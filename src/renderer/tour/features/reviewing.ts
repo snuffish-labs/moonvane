@@ -99,7 +99,7 @@ export const REVIEWING: FeatureGroup = {
       wayIn: "Left of the diffs in Review.",
       keys: "{review.filterToo} filter · ↑ ↓ ← →",
       shortcuts: [
-        "Review: Next or previous change, across the files, in Review and Cloud review",
+        "Review: Next or previous change, across the files, in Review and Cloud review; in zen mode the one that shows",
         "Review: Previous or next file, in Review and Cloud review",
         "Review: Filter the files too, in a session's Review, Cloud review and your own pull request",
       ],
@@ -243,7 +243,7 @@ export const REVIEWING: FeatureGroup = {
       wayIn: "Ask once code is selected, or a line's right-click menu, in Review.",
       keys: "{session.message}",
       shortcuts: [
-        "Review: Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, and ask more in its box; outside the code, or in an empty question, go to the chat's message box",
+        "Review: Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, or in zen mode about the change, and ask more in its box; outside the code, or in an empty question, go to the chat's message box",
       ],
       place: "review",
       demonstration: {
@@ -435,6 +435,40 @@ export const REVIEWING: FeatureGroup = {
             says: "A click on the row opens it, for when you do want to look.",
             does: [{ click: "Generated" }],
             shows: "web+412",
+          },
+        ],
+      },
+    },
+    {
+      id: "review-in-zen-mode",
+      name: "One change at a time",
+      does: "Zen mode reads Claude's changes one by one with nothing around them, and sends your review at the end.",
+      wayIn: "The key, in Review.",
+      keys: "{pull.zen} · {leader} {space.zen} · J K",
+      shortcuts: ["Review: Leave zen mode, in a session's Review"],
+      place: "review",
+      demonstration: {
+        from: "a dark mode switch",
+        steps: [
+          {
+            says: "Review shows every change Claude made, file by file.",
+            does: [{ press: "{session.review}" }],
+            shows: "0 of 4 viewed",
+          },
+          {
+            says: "{pull.zen} shows the first one alone, with a bar for each change on top.",
+            does: [{ press: "{pull.zen}" }],
+            shows: "Leave zen",
+          },
+          {
+            says: "J goes to the next change and K back. A file you have read to its end is marked viewed.",
+            does: [{ press: "J" }],
+            shows: "change 2 of",
+          },
+          {
+            says: "Esc goes back to all the files, at the line you were on.",
+            does: [{ press: "Esc" }],
+            shows: "1 of 4 viewed",
           },
         ],
       },

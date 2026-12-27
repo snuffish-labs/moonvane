@@ -53,6 +53,7 @@ describe("OpenCloud and CloudView (CS7)", () => {
         asked={null}
         keys={true}
         onNotNow={vi.fn()}
+        onReviewing={vi.fn()}
         onShowLocal={null}
         onError={vi.fn()}
       />,
@@ -81,7 +82,14 @@ describe("OpenCloud and CloudView (CS7)", () => {
     vi.stubGlobal("moonvane", {
       cloud: { work: async () => ({ files: [], commits: [] }), diff: async () => [] },
     });
-    const props = { onOpen: vi.fn(), onRemove: vi.fn(), onNotNow: vi.fn(), onError: vi.fn(), onShowLocal: null };
+    const props = {
+      onOpen: vi.fn(),
+      onRemove: vi.fn(),
+      onNotNow: vi.fn(),
+      onReviewing: vi.fn(),
+      onError: vi.fn(),
+      onShowLocal: null,
+    };
     render(<OpenCloud session={row} now={2_000} onHome={async () => undefined} asked={null} keys {...props} />);
     const chip = key === "%" ? "%" : "Ctrl⇧U";
     expect(screen.getByRole("button", { name: /^Review/ }).textContent).toBe(`Review${chip}`);
@@ -178,6 +186,7 @@ describe("OpenCloud and CloudView (CS7)", () => {
         asked={null}
         keys={true}
         onNotNow={vi.fn()}
+        onReviewing={vi.fn()}
         onShowLocal={local ? vi.fn() : null}
         onError={onError}
       />
@@ -252,6 +261,7 @@ describe("OpenCloud and CloudView (CS7)", () => {
         asked={null}
         keys={true}
         onNotNow={vi.fn()}
+        onReviewing={vi.fn()}
         onShowLocal={null}
         onError={onError}
       />

@@ -144,6 +144,29 @@ can't be asked anything until it runs again.
 **Approve** is off while the scope has no changes and you have no drafts. When everything in the session's folder is
 committed and pushed, a line over the files says so.
 
+## Read one change at a time
+
+Press ⇧Z (or Space then Z) for zen mode. It takes you through the changes in the scope you picked, one at a time, with
+everything else hidden.
+
+![Zen mode on one change: a bar for each change on top, grouped by file, the file and function, the code in a column in the middle, and Next change and Revert under it](images/review-zen.png#gh-dark-mode-only)
+![Zen mode on one change: a bar for each change on top, grouped by file, the file and function, the code in a column in the middle, and Next change and Revert under it](images/review-zen-latte.png#gh-light-mode-only)
+
+- J goes to the next change and K back. Generated files are left out.
+- C comments on the cursor's line. Your comments stand under the change.
+- ⌘L asks Claude about the change, in a box under it. Select some lines first to ask about only those.
+- **Revert** takes the change back out of the file, after you confirm. The next one takes its place.
+- A file counts as viewed when you go on from its last change, once you have seen all of them.
+
+After the last change you get a list of them all, with what you did in each. Click one to go back to it, or send your
+review from there with **Request changes** or **Approve**.
+
+![The end of zen mode: You have read all 6 changes, each change with what you did there, and Request changes and Approve below them](images/review-zen-end.png#gh-dark-mode-only)
+![The end of zen mode: You have read all 6 changes, each change with what you did there, and Request changes and Approve below them](images/review-zen-end-latte.png#gh-light-mode-only)
+
+Press ⇧Z or Esc to go back to all the files, at the line you were on. In a window narrower than 960px the review is one
+column already, so ⇧Z does nothing.
+
 ## Undo one change
 
 **Revert hunk** takes one hunk back out of the file, after you confirm with **Revert**. It changes the file, not

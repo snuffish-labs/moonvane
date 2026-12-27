@@ -38,7 +38,7 @@ const DEFAULT = "";
 
 /**
  * The model's row in the session's list: the one picked; under Default, the list's Default row or the model running
- * (`current`). As vc's SettingsController finds it, so the menu offers what the session takes.
+ * (`current`). As core's SettingsController finds it, so the menu offers what the session takes.
  */
 function modelRow(s: SessionSettings, current: string | null) {
   if (s.model !== null) return s.models.find((m) => m.value === s.model);

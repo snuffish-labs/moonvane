@@ -20,7 +20,7 @@ function targetIn(main: HTMLElement): HTMLElement | null {
   return [...main.querySelectorAll<HTMLElement>(TARGET)].find(drawn) ?? null;
 }
 
-/** Whether a sheet or popover is open over the window; a view's own overlay (vc's "Starting") sits inside `main`. */
+/** Whether a sheet or popover is open over the window; a view's own overlay (a session's "Starting") sits inside `main`. */
 export const sheetOver = (main: HTMLElement) =>
   [...document.querySelectorAll('[role="dialog"]')].some((d) => !main.contains(d) && !isAside(d));
 
@@ -223,7 +223,7 @@ export const useKeyMode = (): KeyMode => useCursor(modeNow);
 /** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-list-title"`). */
 const LIST = "[data-nav-list]";
 
-/** How long after a first g a second one still means the top, as vc's own gg in the chat. */
+/** How long after a first g a second one still means the top. */
 const GG_MS = 800;
 
 /** The rows of a list that can take focus, in the order they are drawn. */
@@ -294,7 +294,7 @@ function freeHl(e: KeyboardEvent, main: HTMLElement): boolean {
 
 /**
  * Settings › Vim's h and l between panes, set to Always: a bare h or l focuses the pane left or right, as Space h and
- * Space l do. The window hears it after the views, so a view that uses the key (vc's L for its Live pane) keeps it.
+ * Space l do. The window hears it after the views, so a view that uses the key itself keeps it.
  */
 function paneKey(e: KeyboardEvent, main: HTMLElement | null, vim: VimSettings): boolean {
   if (!main || !vim.vimKeys || vim.hlPanes !== "always" || !freeHl(e, main)) return false;
@@ -323,7 +323,7 @@ function panes(main: HTMLElement): HTMLElement[] {
     document.querySelector<HTMLElement>(".kd-sidebar");
   const rows = [...main.querySelectorAll<HTMLElement>(".kd-settings-main, .kd-tour-main")].find(drawn);
   if (side && rows) return [side, rows];
-  // vc's rail (the chat) and pane (the screen) side by side; a pane nested in another isn't one of its own.
+  // A session's rail (the chat) and pane (the surface) side by side; a pane nested in another isn't one of its own.
   const inner = [...main.querySelectorAll<HTMLElement>(".rail, .pane")].filter(
     (p) => drawn(p) && p.parentElement?.closest(".rail, .pane") === null,
   );

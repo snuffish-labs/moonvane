@@ -2174,18 +2174,18 @@ for it on 2026-12-27 and picked *One change at a time* from
 
 ## ZS · Zen mode in a session's Review
 
-The changes of a session, read one at a time as a teammate's pull request is. Snuffish asked for it on 2026-12-27. What
-stands around each change waits for Snuffish's pick of
-[three directions](https://claude.ai/artifact/GhXFveTU73uXVwzNWzA4wH); ZS1 doesn't depend on it. The tracking issue is
+The changes of a session, read one at a time as a teammate's pull request is. Snuffish asked for it on 2026-12-27 and
+picked *The same as in pull requests* from
+[three directions](https://claude.ai/artifact/GhXFveTU73uXVwzNWzA4wH). The tracking issue is
 [#2062](https://github.com/snuffish-labs/moonvane/issues/2062). In order.
 
 - ✓ **ZS1.** Zen mode moves to where both reviews can use it
   ([#2063](https://github.com/snuffish-labs/moonvane/issues/2063)).
 
-- [ ] **ZS2.** Zen mode in a session's Review
+- ✓ **ZS2.** Zen mode in a session's Review
   ([#2064](https://github.com/snuffish-labs/moonvane/issues/2064)).
 
-- [ ] **ZS3.** The guide, its pictures and the Tour
+- ✓ **ZS3.** The guide, its pictures and the Tour
   ([#2065](https://github.com/snuffish-labs/moonvane/issues/2065)).
 
 ## GH · GitHub beside Azure DevOps

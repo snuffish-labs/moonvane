@@ -81,7 +81,7 @@ afterEach(() => {
 // What was viewed is kept per pull request while the window is open, so each review gets its own.
 let id = 0;
 type Tab = "Overview" | "Files" | "Threads" | "Iterations";
-async function open(tab: Tab, over: Partial<InboxPull> = {}, pushes = [push(1), push(2)]) {
+async function open(tab: Tab, over: Partial<InboxPull> = {}, pushes = [push(1), push(2)], threads = [thread]) {
   const readAgain = vi.fn(() => Promise.resolve());
   const range = vi.fn();
   render(
@@ -94,7 +94,7 @@ async function open(tab: Tab, over: Partial<InboxPull> = {}, pushes = [push(1), 
         return Promise.resolve(["src/pay.ts", "docs/pay.md"].map(file));
       }}
       iterations={() => Promise.resolve(pushes)}
-      threads={() => Promise.resolve([thread])}
+      threads={() => Promise.resolve(threads)}
       lines={() => Promise.resolve(["a", "b", "pay(card)", "later()"])}
       {...{ pushRead: refused, post: refused, readAgain, readYours: undefined }}
       onReviewing={() => undefined}
@@ -407,4 +407,75 @@ it("keeps ⌘ with the key a US keyboard types \\ with for the rail, until a sho
   bindKeys({ "window.history": "Mod+'" });
   press();
   expect(rail()).toBe(!shown);
+});
+
+describe("the keys in Threads once a reply's box or its Discard has gone", () => {
+  const other: PullThread = { ...thread, id: 2, line: 4 };
+  const box = () => screen.queryByRole("textbox", { name: "Reply in thread 1" });
+  /** Presses a key where the focus is, as a keyboard does. */
+  const press = (key: string, held = {}) => fireEvent.keyDown(document.activeElement as Element, { key, ...held });
+  const write = async () => {
+    await open("Threads", {}, undefined, [thread, other]);
+    press("r");
+    fireEvent.change(box() as HTMLElement, { target: { value: "Yes, once." } });
+  };
+  const save = () => press("Enter", { metaKey: true });
+  const works = () => {
+    expect(box()).toBeNull();
+    press("x");
+    expect(region("Thread on pay.ts:3").textContent).toContain("Resolved when you post.");
+    press("j");
+    expect(region("Thread on pay.ts:4")).toBeTruthy();
+    press("r");
+    expect(screen.getByRole("textbox", { name: "Reply in thread 2" })).toBeTruthy();
+  };
+
+  it("work after ⌘↵ saves the reply", async () => {
+    await write();
+    save();
+    expect(region("Thread on pay.ts:3").textContent).toContain("Yes, once.");
+    works();
+  });
+
+  it("work after Esc drops it", async () => {
+    await write();
+    press("Escape");
+    works();
+  });
+
+  it("work after Cancel", async () => {
+    await write();
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel/ }));
+    works();
+  });
+
+  it("work after a saved reply is discarded", async () => {
+    await write();
+    save();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(region("Thread on pay.ts:3").textContent).not.toContain("Yes, once.");
+    works();
+  });
+
+  it("go back to the reply being written, with its words, when an earlier one is discarded", async () => {
+    await write();
+    save();
+    press("r");
+    fireEvent.change(box() as HTMLElement, { target: { value: "And log it." } });
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    press("r");
+    expect((box() as HTMLTextAreaElement).value).toBe("And log it.");
+    expect(document.activeElement).toBe(box());
+  });
+});
+
+it("keeps stepping the tabs with ⇧⇥ from the Threads tab, which goes away with the focus in it", async () => {
+  await open("Threads");
+  screen.getByRole("region", { name: "Threads tab" }).focus();
+  const step = () => fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+  const shown = (name: RegExp) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
+  step();
+  expect(shown(/^Files/)).toBe("true");
+  step();
+  expect(shown(/^Overview/)).toBe("true");
 });

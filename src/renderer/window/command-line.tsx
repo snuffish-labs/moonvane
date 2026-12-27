@@ -85,7 +85,7 @@ export function useCommandLine(on: boolean, mac: boolean): [boolean, () => void,
       e.preventDefault();
       show();
     };
-    // vc hands a : from a screen frame to the window itself, where the document never sees it.
+    // A : from a screen's frame is handed to the window itself, where the document never sees it.
     const onPassed = (e: KeyboardEvent) => !(e.target instanceof Node) && onKey(e);
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("keydown", onPassed);

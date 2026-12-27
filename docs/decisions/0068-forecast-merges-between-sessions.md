@@ -1,6 +1,6 @@
 # 0068. Sessions are told apart, not told: a merge forecast on their rows
 
-- **Status:** Accepted
+- **Status:** Accepted; which pull request is named superseded by [2059](2059-the-pull-request-a-conflict-came-with.md)
 - **Date:** 2026-12-23
 
 ## Context

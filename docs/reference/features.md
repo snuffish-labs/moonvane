@@ -117,6 +117,7 @@ claims.
 | Overview ruler | The whole file as a strip, with its changes and your drafts. Press it to go there. | The diffs' right edge. | | |
 | Changed images | A picture as it was beside how it is, with its size. | In the diffs, where Claude changed an image. | | |
 | Generated files, folded | Lock files and migrations wait in a row of their own and don't count as files to read. | Generated, at the end of the file list. | | |
+| One change at a time | Zen mode reads Claude's changes one by one with nothing around them, and sends your review at the end. | The key, in Review. | ⇧Z · Space Z · J K | |
 | Approve or request changes | Sends all your drafts to Claude as one message, and starts Since my review anew. | The buttons on top of Review. | ⌘↵ · ⇧⌘↵ | |
 
 ## Sidebar and workspaces

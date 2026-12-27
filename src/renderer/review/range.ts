@@ -4,7 +4,7 @@
 import type { DiffLine as Line } from "@moonvane/core";
 import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
 import { isKey } from "../bound-keys.js";
-import { cursorRow, inCode, OPEN_ROW, takesComment } from "../code/code-field.js";
+import { cursorRow, inCode, OPEN_ROW, reveal, takesComment } from "../code/code-field.js";
 import { pathAt } from "../code/file-at.js";
 import { typing } from "../keys.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
@@ -97,6 +97,8 @@ export function usePickRange(
 export function backToWriting(review: HTMLElement | null): boolean {
   const box = review?.querySelector<HTMLTextAreaElement>("textarea[data-writing]");
   if (!box?.value.trim()) return false;
+  // Zen mode hides what isn't in the change that shows.
+  reveal(box);
   box.focus();
   return true;
 }
