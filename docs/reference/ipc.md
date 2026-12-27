@@ -178,7 +178,7 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. |
+| `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. Since they parted is `{ parted }`, the commit from the row's Would conflict line. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
 | `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |
