@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
 import { byNext } from "../../../src/renderer/pulls/next.js";
@@ -81,6 +85,37 @@ describe("what Claude is told", () => {
     expect(text).toContain('!7 "Keep the cart" (feature/cart → main) conflicts with main');
     expect(text).toContain("`refs/kladler/targets/7`");
     expect(text).toContain("Don't push");
+  });
+
+  it("has the merge name the branches, not the clone's ref, whatever they are called", async () => {
+    const [source, target] = ["feature/it's-$(id)", 'release/"x"'];
+    const dir = mkdtempSync(join(tmpdir(), "kd-solve-"));
+    const sh = (command: string) =>
+      execFileSync("sh", ["-c", command], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+    const commit = (text: string) => {
+      writeFileSync(join(dir, "cart.ts"), text);
+      git("add", ".");
+      git("commit", "-m", "Change the cart");
+    };
+    git("init", "-b", source);
+    git("config", "user.name", "Sam K");
+    git("config", "user.email", "sam@example.com");
+    commit("one\n");
+    git("checkout", "--detach");
+    commit("theirs\n");
+    git("update-ref", "refs/kladler/targets/7", "HEAD");
+    git("checkout", source);
+    commit("mine\n");
+
+    const text = await told(pull({ conflicts: true, source, target }), "solve");
+    const [merge = "", finish = ""] = [...text.matchAll(/`(git [^`]+)`/g)].map((m) => m[1]);
+    expect(() => sh(merge)).toThrow();
+    writeFileSync(join(dir, "cart.ts"), "both\n");
+    git("add", ".");
+    sh(finish);
+    expect(sh("git log -1 --format=%B")).toBe(`Merge branch '${target}' into ${source}`);
+    expect(sh("git log -1 --format=%P").split(" ")).toHaveLength(2);
   });
 
   it("names the build that failed and where its log is, and asks before a change", async () => {

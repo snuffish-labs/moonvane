@@ -350,6 +350,19 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     expect(git(bare, "merge-base", "--is-ancestor", moved, "feature/pay")).toBe("");
   });
 
+  it("names the pull request's branch in the merge that brings commits in, also from a worktree on another", async () => {
+    const { bare, push } = azure();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const second = { ...pull(null), id: 8 };
+    const trees = [await checkoutFix(root, pull(null), "t", bare), await checkoutFix(root, second, "t", bare)];
+    expect(git(trees[1] ?? "", "rev-parse", "--abbrev-ref", "HEAD")).toBe("feature/pay-8");
+    for (const tree of trees) commitIn(tree, "a.txt", "pin amount\n");
+    push("from the laptop\n");
+    for (const p of [pull(null), second]) await bringInFix(root, p, "t", bare);
+    for (const tree of trees)
+      expect(git(tree, "log", "-1", "--format=%B")).toBe("Merge branch 'feature/pay' into feature/pay");
+  });
+
   it("pushes only the commits you saw, and leaves what the session committed since for the next Push", async () => {
     const { bare } = azure();
     const root = mkdtempSync(join(tmpdir(), "kd-clones-"));

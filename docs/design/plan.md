@@ -2172,6 +2172,51 @@ for it on 2026-12-27 and picked *One change at a time* from
 - ✓ **ZM5.** The guide, its pictures and the Tour
   ([#2029](https://github.com/snuffish-labs/moonvane/issues/2029)).
 
+## GH · GitHub beside Azure DevOps
+
+Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked for it on 2026-12-27. How the two live
+together waits for Snuffish's pick of [three directions](https://claude.ai/artifact/CQ62aiVQ9uxzE2ZBMbk4GQ); what
+maps to what, and what is left out, is there too. The tracking issue is
+[#2041](https://github.com/snuffish-labs/moonvane/issues/2041). In order, landed in four groups: GH1–GH4, GH5–GH7,
+GH8–GH10 and GH11–GH12. How the code is split and signs in is
+[decision 2054](../decisions/2054-github-is-a-second-source.md).
+
+- [ ] **GH1.** Share what is true of any pull request between two sources
+  ([#2042](https://github.com/snuffish-labs/moonvane/issues/2042)).
+
+- [ ] **GH2.** Sign in with the GitHub CLI and sync your pull requests
+  ([#2043](https://github.com/snuffish-labs/moonvane/issues/2043)).
+
+- [ ] **GH3.** Show GitHub's pull requests in the list and its panel
+  ([#2044](https://github.com/snuffish-labs/moonvane/issues/2044)).
+
+- [ ] **GH4.** Review a GitHub pull request, read only
+  ([#2045](https://github.com/snuffish-labs/moonvane/issues/2045)).
+
+- [ ] **GH5.** Post a review on a GitHub pull request
+  ([#2046](https://github.com/snuffish-labs/moonvane/issues/2046)).
+
+- [ ] **GH6.** Work through comments on your own GitHub pull request
+  ([#2047](https://github.com/snuffish-labs/moonvane/issues/2047)).
+
+- [ ] **GH7.** Merge your own GitHub pull request
+  ([#2048](https://github.com/snuffish-labs/moonvane/issues/2048)).
+
+- [ ] **GH8.** Show your GitHub issues and an issue's page
+  ([#2049](https://github.com/snuffish-labs/moonvane/issues/2049)).
+
+- [ ] **GH9.** Start a session from a GitHub issue
+  ([#2050](https://github.com/snuffish-labs/moonvane/issues/2050)).
+
+- [ ] **GH10.** Mentions and failed checks from GitHub in Needs you
+  ([#2051](https://github.com/snuffish-labs/moonvane/issues/2051)).
+
+- [ ] **GH11.** Comment on, move and edit a GitHub issue
+  ([#2052](https://github.com/snuffish-labs/moonvane/issues/2052)).
+
+- [ ] **GH12.** The guide, its pictures and the Tour for GitHub
+  ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

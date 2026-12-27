@@ -11,6 +11,7 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  Step,
   ThreadStatus,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
@@ -73,7 +74,7 @@ import { isOpen } from "./open-threads.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
-import { type Pushed, pushedSince } from "./pushed.js";
+import { type Pushed, pushedSince, stepsInFiles, stepsInLines } from "./pushed.js";
 import {
   AskBox,
   askUnder,
@@ -776,7 +777,8 @@ export function PullReview({
     show: (r) => openPushes(r, tabFor(asked)),
     onError: setRangeError,
   });
-  const [step, setStep] = useStep(pull, pushed);
+  const since = useChangedSteps(pull, pushed, (r) => diff({ organization, repositoryId, id }, r));
+  const [step, setStep] = useStep(pull, since.changed);
   const jumpToDraft = (to: PullDraft | PostSettle) => {
     zen.show(draftPlace(to, all, (t) => underOf(t) !== undefined, inlineDraft));
     setTab("files");
@@ -1175,6 +1177,7 @@ export function PullReview({
             onJump={jumpToDraft}
             readAgain={readAgain}
             pushed={pushed}
+            changed={since.changed}
             onNew={openPushes}
             onFinish={() => setPosting({ vote: null })}
             wrap={wrap}
@@ -1206,6 +1209,8 @@ export function PullReview({
       <Notices
         waitsFor={waitsFor}
         rangeError={rangeError}
+        stepsError={since.error}
+        onOverview={tab === "overview"}
         talk={talk.state === "error" ? talk.message : null}
         draftError={draftError}
         loaded={loaded}
@@ -1392,6 +1397,9 @@ function Notices(props: {
   /** What the changes asked for wait for, in words. */
   waitsFor: string | null;
   rangeError: string | null;
+  /** Why the steps that changed aren't known, which only Overview shows. */
+  stepsError: string | null;
+  onOverview: boolean;
   talk: string | null;
   draftError: string | null;
   loaded: Loading<FileDiff[]>;
@@ -1400,7 +1408,7 @@ function Notices(props: {
   onFiles: boolean;
   above: ReactNode;
 }) {
-  const { waitsFor, rangeError, talk, draftError, loaded, empty, onFiles, above } = props;
+  const { waitsFor, rangeError, stepsError, onOverview, talk, draftError, loaded, empty, onFiles, above } = props;
   return (
     <>
       {waitsFor && (
@@ -1411,6 +1419,11 @@ function Notices(props: {
       {rangeError && (
         <p className="kd-review-error" role="alert">
           {rangeError}
+        </p>
+      )}
+      {stepsError && onOverview && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read which lines changed since you looked, so every step in a changed file is marked: {stepsError}
         </p>
       )}
       {talk !== null && (
@@ -1443,16 +1456,35 @@ function whereSettled(threads: PullThread[], s: PostSettle): string {
 }
 
 /**
- * The walkthrough's open step (plan WO3), kept while another tab is shown; a new push has other steps. Until you go to
- * one, it is the first about what was pushed since you looked, else the first.
+ * The steps with lines pushed since you looked; `changed` is null while they are looked up. When that can't be known,
+ * it is every step of a file pushed to, and `error` says why the diff couldn't be read.
  */
-function useStep(pull: InboxPull, pushed: Pushed | null): [number, (at: number) => void] {
+function useChangedSteps(
+  pull: InboxPull,
+  pushed: Pushed | null,
+  diff: (range: PushRange) => Promise<FileDiff[]>,
+): { changed: ReadonlySet<Step> | null; error: string | null } {
+  const steps = readOf(pull)?.walk?.steps;
+  // The steps' line numbers are the head's, which the pushes can be ahead of until the next sync.
+  const range = pushed && steps && pushed.head === pull.head ? pushed.range : null;
+  const key = `${draftsKey(pull)}@${pull.head} ${range ? rangeKey(range) : "none"}`;
+  const since = useLoad(() => (range ? diff(range) : Promise.resolve(null)), key);
+  if (!pushed || !steps || since.key !== key || since.state === "loading") return { changed: null, error: null };
+  if (since.state === "error") return { changed: stepsInFiles(steps, pushed), error: since.message };
+  return { changed: since.value ? stepsInLines(steps, since.value) : stepsInFiles(steps, pushed), error: null };
+}
+
+/**
+ * The walkthrough's open step (plan WO3), kept while another tab is shown; a new push has other steps. Until you go to
+ * one, it is the first that `changed` since you looked, else the first.
+ */
+function useStep(pull: InboxPull, changed: ReadonlySet<Step> | null): [number, (at: number) => void] {
   const { head } = pull;
   const [step, setStep] = useState<{ head: string | null; at: number } | null>(null);
   const steps = (pull.firstRead?.state === "read" && pull.firstRead.read.walk?.steps) || [];
   const first = Math.max(
     0,
-    steps.findIndex((s) => pushed?.paths.has(s.path)),
+    steps.findIndex((s) => changed?.has(s)),
   );
   return [step?.head === head ? step.at : first, (at) => setStep({ head, at })];
 }
