@@ -1610,7 +1610,8 @@ Your own pull request also gets a worktree on a local branch named for its sourc
 works ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). The clone has no remote, so nothing there
 can push by itself. Push is the only way out: main fetches the branch again, refuses when Azure DevOps has commits the
 fix branch lacks (Bring them in merges them first, undoing a conflict), and pushes without force. The merge's
-message names the pull request's branch, not the clone's ref, since everyone in the repository reads it.
+message names the pull request's branch, not the clone's ref, since everyone in the repository reads it; Claude gets the
+message for Solve with Claude's merge the same way.
 
 Where a name is declared is searched in the clone too (`definitions.ts`,
 [decision 0049](decisions/0049-search-the-clone-for-definitions.md)): `git grep` over the pull request's commit, from
