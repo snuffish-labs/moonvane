@@ -691,6 +691,8 @@ export class Agent {
     /** null goes back to the default model. */
     setModel: async (model: string | null): Promise<void> => {
       await this.live().setModel(model ?? undefined);
+      // Its reading names the model that runs now, which for null only Claude Code knows.
+      void this.refreshContext();
     },
     /** Resolves with the mode now in effect, which may differ from the one asked for. */
     setMode: async (mode: NonNullable<Options["permissionMode"]>): Promise<string> => {

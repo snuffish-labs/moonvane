@@ -37,14 +37,15 @@ const MODE_NOTES: Record<string, string> = {
 const DEFAULT = "";
 
 /**
- * The model's row in the session's list: the one picked; under Default, the list's Default row or the model running
- * (`current`). As core's SettingsController finds it, so the menu offers what the session takes.
+ * The model's row in the session's list: the one picked; under Default, the model running (`current`), else the
+ * list's Default row. As core's SettingsController finds it, so the menu offers what the session takes.
  */
 function modelRow(s: SessionSettings, current: string | null) {
   if (s.model !== null) return s.models.find((m) => m.value === s.model);
   return (
-    s.models.find((m) => m.value === "default") ??
-    s.models.find((m) => current !== null && (m.value === current || m.resolvedModel === current))
+    s.models.find(
+      (m) => m.value !== "default" && current !== null && (m.value === current || m.resolvedModel === current),
+    ) ?? s.models.find((m) => m.value === "default")
   );
 }
 
@@ -75,12 +76,7 @@ function modeNote({ mode, coordinator }: SessionSettings): string | undefined {
  * does the user's own default, which may be one that edits without asking.
  */
 export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
-  // Claude Code calls its Default row "Default (recommended)", and the user's settings can run another model.
-  const running =
-    s.model === null && current !== null
-      ? s.models.find((m) => m.value !== "default" && m.resolvedModel === current)
-      : undefined;
-  const model = (running ?? modelRow(s, current))?.displayName ?? s.model ?? "Default model";
+  const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
   return [model, s.effort, modeWords(s), context === null ? null : `ctx ${Math.round(context.percent)}%`]
     .filter(Boolean)
     .join(" · ");

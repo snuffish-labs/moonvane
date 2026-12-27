@@ -620,7 +620,9 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     const next = await rewound(hub, messageId, boot.cwd, trusted);
     if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
-    const { mode, model, effort } = hub.sessionSettings();
+    const { mode, model: shown, effort } = hub.sessionSettings();
+    // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
+    const model = next.sessionId ? hub.pickedModel() : shown;
     // Claude Code says its mode in its first turn: before that, it is the one it was started in.
     const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();

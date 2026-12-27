@@ -300,6 +300,11 @@ export class SessionHub {
     return this.settings.current();
   }
 
+  /** The model the user picked; null when Claude Code chose it. */
+  pickedModel(): string | null {
+    return this.settings.picked();
+  }
+
   /** The model a resumed conversation ran on last: Claude Code goes on with it. */
   goesOnWith(model: string | null): void {
     this.settings.goesOnWith(model);
