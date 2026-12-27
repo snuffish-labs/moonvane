@@ -960,11 +960,15 @@
     min-height: var(--space-12);
     padding: var(--space-2) var(--space-3);
   }
-  /* It takes what is left of the row and cuts the branch, rather than a row of its own. */
+  /* It takes what is left of the row and cuts the branch, and has a row of its own only when the button doesn't fit. */
   .kd-strip-pull {
     flex: 1 1 0;
-    justify-content: flex-end;
+    min-width: min-content;
     margin-right: 0;
+  }
+  .kd-strip-pull-words {
+    flex: 1 1 auto;
+    width: 0;
   }
   .kd-plan-gap:has(+ .kd-strip-pull) {
     display: none;
