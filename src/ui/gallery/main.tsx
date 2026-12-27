@@ -706,7 +706,7 @@ const noActions: RowActions = {
 
 function WindowSample() {
   const drag = useSessionDrag(() => undefined);
-  const { rows, ...order } = useRowOrder(windowRows(), drag.session !== null);
+  const { rows, ...order } = useRowOrder(windowRows(), drag, async () => true);
   const { route: at, go } = useRoute();
   const route = shownOf(at, windowSessions, "a", []);
   const session = sessionOf(route);

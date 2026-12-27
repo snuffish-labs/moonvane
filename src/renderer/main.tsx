@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -126,7 +127,7 @@ import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
 import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
-import { asEnter, type OpenAt } from "./pulls/place.js";
+import { asEnter, askedOf, type OpenAt } from "./pulls/place.js";
 import { useRefused } from "./pulls/refused.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
@@ -252,12 +253,14 @@ const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
 const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain, merge } = bridge().pulls;
 const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post, readAgain };
+/** The same of a review whose pull request is open and no longer asks you. */
+const { postLeft, leftThreads } = bridge().pulls;
 
 /** What the Review tab, or a teammate's review, is asked to show as you come to it. */
 const askIn = ({ land }: SessionAt): ReviewAsk | null =>
   typeof land === "object" && land && "review" in land ? land.review : null;
 const partIn = ({ land }: SessionAt): Asked | null =>
-  typeof land === "object" && land && "part" in land ? land : null;
+  typeof land === "object" && land && !("review" in land) ? land : null;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -1915,6 +1918,7 @@ function ReviewOf({
   | "onBack"
   | "onStart"
   | "onDiscard"
+  | "leftCalls"
   | "wrap"
 >) {
   return (
@@ -1969,6 +1973,7 @@ function OwnPullOver({
     | "asReviewer"
     | "thread"
     | "times"
+    | "asked"
     | "claude"
     | "stopped"
     | "ended"
@@ -1980,6 +1985,8 @@ function OwnPullOver({
   useEffect(() => {
     if (shown) box.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [shown]);
+  // One object for each time it was opened, since a new one asks again.
+  const asked = useMemo(() => own && askedOf(own), [own]);
   const { asReviewer, thread, times } = own ?? { asReviewer: false, thread: null, times: 0 };
   if (!info?.own || !(shown || asReviewer)) return null;
   const start = (pull: InboxPull) => {
@@ -1997,7 +2004,7 @@ function OwnPullOver({
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
             <OwnPull
               {...rest}
-              {...{ asReviewer, thread, times, shown }}
+              {...{ asReviewer, thread, times, asked, shown }}
               id={info.id}
               pull={info.own}
               claude={views.client(info.id)}
@@ -2376,7 +2383,17 @@ function App({ views }: { views: SessionViews }) {
     [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
-  const order = useRowOrder(rows, drag.session !== null);
+  const order = useRowOrder(rows, drag, (ids) =>
+    bridge()
+      .workspaces.order(ids)
+      .then(
+        () => true,
+        (err: unknown) => {
+          setNotice(`Couldn't move the workspace: ${errorText(err)}`);
+          return false;
+        },
+      ),
+  );
   useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
   const toldOfWaiting = useRef(new Set<string>());
@@ -2552,8 +2569,10 @@ function App({ views }: { views: SessionViews }) {
   const steps = useStartStep(views, showChat, setNotice);
   const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, setNotice));
   /** Shows the session `id` of a pull request: a teammate's review (RS2), or your own at `at` (RS5). */
-  const showPullIn = (id: string, pull: InboxPull, { part, ...own }: OpenAt) =>
-    go({ view: "session", id, ...(pull.group === "yours" ? { over: "pull", own } : { land: part ? { part } : null }) });
+  const showPullIn = (id: string, pull: InboxPull, at: OpenAt) => {
+    const { part, ...own } = at;
+    go({ view: "session", id, ...(pull.group === "yours" ? { over: "pull", own } : { land: askedOf(at) }) });
+  };
   /** The same, starting it if it has none; `before` runs right before it shows. */
   const showPullSession = (pull: InboxPull, at: OpenAt, before?: () => void) => {
     const show = (id: string) => {
@@ -3079,6 +3098,7 @@ function App({ views }: { views: SessionViews }) {
                   onReviewing={onReviewing}
                   onBack={backToPulls}
                   onDiscard={discardReview}
+                  leftCalls={{ post: postLeft, threads: leftThreads, say: setNotice }}
                   onStart={(pull) => void startReview(pull, sessions, goToSession, setNotice)}
                   wrap={vim.listWrap}
                 />
@@ -3103,7 +3123,7 @@ function App({ views }: { views: SessionViews }) {
   );
   return (
     <CodeLooks value={codeLook}>
-      <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
+      <FolderDrop disabled={drag.on} onDropFolder={dropFolder}>
         <SignedIn value={organizations}>
           <Linked value={links}>{content}</Linked>
         </SignedIn>

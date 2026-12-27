@@ -7,6 +7,8 @@ import { keyOf } from "../pulls/next.js";
 import type { Go, Route, To } from "./route.js";
 
 export type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
+/** One place in a pull request that a written link is to: a comment thread, or a file by its path. */
+export type LinkPlace = { thread: number } | { path: string };
 /** `name` is what Esc's button says. */
 export type CameFrom = { name: string; to: To };
 
@@ -38,7 +40,10 @@ function cameFrom(
   if (view !== "session" || session.id === null) throw new Error(`No link to follow stands in ${view}`);
   const { id, over, page, own } = session;
   const name = on ? `!${on.id}` : sessionName(id);
-  return { name, to: { view, id, over, page, returned, ...(own && { own: { ...own, thread: null } }) } };
+  return {
+    name,
+    to: { view, id, over, page, returned, ...(own && { own: { ...own, thread: null, place: undefined } }) },
+  };
 }
 
 /** What the links that stand in `at` do. */
@@ -54,7 +59,10 @@ export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: strin
     );
     if (!pull) return null;
     return () =>
-      go({ view: "pulls", row: keyOf(pull), open: null, from: cameFrom(at, { on, to, written }, sessionName) });
+      go({
+        ...{ view: "pulls", row: keyOf(pull), open: null, place: to.place ?? null },
+        from: cameFrom(at, { on, to, written }, sessionName),
+      });
   },
   onBack: go,
   returned: at.returned,

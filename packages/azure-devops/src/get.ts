@@ -109,7 +109,14 @@ export async function send(
   url: string,
   auth: string,
   fetcher: typeof fetch,
-  options: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown; type?: string; accept?: string } = {},
+  options: {
+    method?: "GET" | "POST" | "PUT" | "PATCH";
+    body?: unknown;
+    type?: string;
+    accept?: string;
+    /** What ends it instead of the timeout. */
+    signal?: AbortSignal;
+  } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = { Authorization: auth };
   if (options.accept) headers.Accept = options.accept;
@@ -117,7 +124,7 @@ export async function send(
   const res = await fetcher(url, {
     ...(options.method ? { method: options.method } : {}),
     headers,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: options.signal ?? AbortSignal.timeout(TIMEOUT_MS),
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   }).catch((err: unknown) => {
     throw noAnswer(err);
@@ -141,6 +148,29 @@ export async function send(
 /** A GET that answered OK; a refused sign-in or any other status throws `DevOpsRefused`. */
 export function get(url: string, auth: string, fetcher: typeof fetch): Promise<Response> {
   return send(url, auth, fetcher);
+}
+
+/**
+ * A GET's bytes. The timeout starts again with each piece that comes: several large files at once share the connection,
+ * so each may take long, but one that stops coming still fails.
+ */
+export async function getBytes(url: string, auth: string, fetcher: typeof fetch): Promise<Buffer> {
+  const stalled = new AbortController();
+  const timer = setTimeout(
+    () => stalled.abort(new DOMException("Azure DevOps stopped answering", "TimeoutError")),
+    TIMEOUT_MS,
+  );
+  try {
+    const res = await send(url, auth, fetcher, { signal: stalled.signal });
+    const pieces: Uint8Array[] = [];
+    for await (const piece of res.body ?? []) {
+      pieces.push(piece);
+      timer.refresh();
+    }
+    return Buffer.concat(pieces);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function readJson(res: Response): Promise<unknown> {

@@ -6,6 +6,7 @@ import {
   avatarRefOf,
   inboxRepos,
   mergeOf,
+  postLeftOf,
   postOf,
   rangeOf,
   readReply,
@@ -20,6 +21,7 @@ import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "../feedback/feedback-issue.js";
 import type { NeedsYou } from "../needs-you/needs-you.js";
+import type { ReviewPull } from "../sessions/sessions.js";
 import type { spendFile } from "../sessions/spend.js";
 import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
 import type { MainSettings } from "../settings/main-settings.js";
@@ -69,6 +71,8 @@ const PULLS_READ_AGAIN = "pulls:read-again";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
+const PULLS_POST_LEFT = "pulls:post-left";
+const PULLS_LEFT_THREADS = "pulls:left-threads";
 const PULLS_POSTED = "pulls:posted";
 const PULLS_POSTED_PUT_AWAY = "pulls:posted-put-away";
 const PULLS_VIEWED = "pulls:viewed";
@@ -195,6 +199,8 @@ export interface ServePullsDeps {
     | "iterations"
     | "readPush"
     | "post"
+    | "postLeft"
+    | "leftThreads"
     | "postedReviews"
     | "postedPutAway"
     | "readPullsNow"
@@ -208,6 +214,8 @@ export interface ServePullsDeps {
   startOwn: (found: NonNullable<ReturnType<AzureDevOps["own"]>>) => string;
   /** A review went out whole, vote and all. */
   reviewSent: (pull: PullKey) => void;
+  /** The pull request of a review that no longer asks you, open as of the last sync; null for any other. */
+  leftPull: (pull: PullKey) => ReviewPull | null;
   /** Has the page's own storage written to disk now; Chromium otherwise waits some seconds. */
   keepPageStorage: () => void;
   repoFileLink: MainSettings["repoFileLink"];
@@ -224,6 +232,7 @@ export function servePulls(deps: ServePullsDeps): void {
     startReview,
     startOwn,
     reviewSent,
+    leftPull,
     keepPageStorage,
     repoFileLink,
     repoCheckouts,
@@ -280,6 +289,21 @@ export function servePulls(deps: ServePullsDeps): void {
     const outcome = await devOps.post(key, postOf(value));
     if (outcome.error === null && !outcome.newer) reviewSent(key);
     return outcome;
+  });
+  // The window can only name a review of yours; whether it is open and yours to post, `postLeft` asks Azure DevOps.
+  const left = (key: PullKey): ReviewPull => {
+    const pull = leftPull(key);
+    if (!pull) throw new Error(`!${key.id} isn't a review whose pull request is open and no longer asks you`);
+    return pull;
+  };
+  handle(PULLS_LEFT_THREADS, (value) => {
+    const key = pullKeyOf(value);
+    left(key);
+    return devOps.leftThreads(key);
+  });
+  handle(PULLS_POST_LEFT, (value) => {
+    const key = pullKeyOf(value);
+    return devOps.postLeft(key, left(key).me, postLeftOf(value));
   });
   handle(PULLS_POSTED, () => devOps.postedReviews());
   handle(PULLS_POSTED_PUT_AWAY, () => {

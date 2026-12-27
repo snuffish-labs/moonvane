@@ -530,6 +530,15 @@ describe("a review session", () => {
     late("left");
     await settled();
     expect(sessions.list()[0]).not.toHaveProperty("ended");
+    // Only one that is open and no longer asks you may still be posted on.
+    expect(sessions.leftPull(pull)).toBeNull();
+    sessions.noteEnds("5", endOf.mockResolvedValue("left"), noWork);
+    await settled();
+    expect(sessions.leftPull(pull)).toMatchObject({ id: pull.id });
+    expect(sessions.leftPull({ ...pull, id: 8 })).toBeNull();
+    sessions.noteEnds("6", endOf.mockResolvedValue("completed"), noWork);
+    await settled();
+    expect(sessions.leftPull(pull)).toBeNull();
     await quit();
   });
 

@@ -1187,6 +1187,95 @@ describe("operations on one pull request", () => {
     expect(writes).toHaveLength(1);
   });
 
+  describe("your drafts on one that no longer asks you (issue 1868)", () => {
+    const comment = { path: "a.ts", line: 1, removed: false, text: "Why?", thread: 1 };
+    const drafts = { comments: [comment], settles: [{ thread: 2, status: "fixed" as const }] };
+
+    /** Azure DevOps with !2 as `status`, and each write to it. */
+    function leftOne(status: () => string, pushes: string[] = ["c1"]) {
+      const writes: string[] = [];
+      const answers = () => ({
+        "/_apis/git/repositories/r1/pullRequests/2?api": {
+          status: status(),
+          repository: { project: { id: "p1" } },
+        },
+        "/iterations?": { value: pushes.map((c, i) => ({ id: i + 1, sourceRefCommit: { commitId: c } })) },
+        "/changes": { changeEntries: [] },
+        "/commits?": { value: [] },
+        "/threads?": { value: [{ id: 1, comments: [{ id: 1, commentType: "text", content: "Hm" }] }] },
+      });
+      const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+        const at = String(url);
+        if (init?.method && init.method !== "GET") {
+          writes.push(`${init.method} ${at.slice(at.indexOf("/_apis"))}`);
+          return Response.json({});
+        }
+        const answer = Object.entries(answers()).find(([part]) => at.includes(part))?.[1];
+        if (answer) return Response.json(answer);
+        return devOpsFetch(url, init);
+      }) as typeof fetch;
+      return { writes, fetcher };
+    }
+
+    it("go as comments with no vote, once Azure DevOps says it is open", async () => {
+      const { writes, fetcher } = leftOne(() => "active");
+      const { d, child } = await syncedWith([pull(1)], fetcher);
+      expect((await d.leftThreads(keyOf(2))).map((t) => t.id)).toEqual([1]);
+      expect(await d.postLeft(keyOf(2), "me", drafts)).toEqual({ posted: 1, settled: 1, error: null, unsure: false });
+      expect(writes).toEqual([
+        "POST /_apis/git/repositories/r1/pullRequests/2/threads/1/comments?api-version=7.1",
+        "PATCH /_apis/git/repositories/r1/pullRequests/2/threads/2?api-version=7.1",
+      ]);
+      // Kept as a review in the inbox is, for a quit before the window has the answer.
+      expect(await d.postedReviews()).toEqual([{ pull: keyOf(2), ...drafts, unsure: null }]);
+      await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    });
+
+    it("stay when it was completed or abandoned meanwhile, or asks you again", async () => {
+      let status = "completed";
+      const { writes, fetcher } = leftOne(() => status);
+      const { d } = await syncedWith([pull(1)], fetcher);
+      await expect(d.postLeft(keyOf(2), "me", drafts)).rejects.toThrow("!2 was completed");
+      status = "abandoned";
+      await expect(d.postLeft(keyOf(2), "me", drafts)).rejects.toThrow("!2 was abandoned");
+      await expect(d.leftThreads(keyOf(2))).rejects.toThrow("!2 was abandoned");
+      status = "active";
+      const again = await syncedWith([pull(2)], fetcher);
+      await expect(again.d.postLeft(keyOf(2), "me", drafts)).rejects.toThrow("!2 asks you for a review again");
+      expect(writes).toEqual([]);
+    });
+
+    it("stay when you are signed in as someone else, or nobody knows who began the review", async () => {
+      const { writes, fetcher } = leftOne(() => "active");
+      const { d } = await syncedWith([pull(1)], fetcher);
+      await expect(d.postLeft(keyOf(2), "kim", drafts)).rejects.toThrow("signed in as someone else");
+      await expect(d.postLeft(keyOf(2), undefined, drafts)).rejects.toThrow("which account a review is by");
+      expect(writes).toEqual([]);
+    });
+
+    it("are sent once when Post comes twice", async () => {
+      const { writes, fetcher } = leftOne(() => "active");
+      const { d } = await syncedWith([pull(1)], fetcher);
+      const first = d.postLeft(keyOf(2), "me", drafts);
+      await expect(d.postLeft(keyOf(2), "me", drafts)).rejects.toThrow("being posted already");
+      expect(await first).toMatchObject({ posted: 1, settled: 1 });
+      expect(writes).toHaveLength(2);
+    });
+
+    it("never go on a push nobody knows, and wait until you saw a newer one", async () => {
+      const { writes, fetcher } = leftOne(() => "active", ["c1", "c2"]);
+      const { d } = await syncedWith([pull(1)], fetcher);
+      const onLine = { path: "a.ts", line: 1, removed: true, text: "Why?" };
+      const post = (head: object, seen?: object) =>
+        d.postLeft(keyOf(2), "me", { comments: [{ ...onLine, ...head }], settles: [], ...seen });
+      await expect(post({})).rejects.toThrow("doesn't say which push it was written on");
+      expect(await post({ head: "c1" })).toMatchObject({ posted: 0, error: null, newer: { head: "c2" } });
+      expect(writes).toEqual([]);
+      expect(await post({ head: "c1" }, { seen: "c2" })).toMatchObject({ posted: 1, error: null });
+      expect(writes).toHaveLength(1);
+    });
+  });
+
   it("knows after a crash what of a review went out, and which comment may have, until its drafts are put away", async () => {
     let answers = 0;
     const stopsAtThird = (async (url: string | URL | Request, init?: RequestInit) => {

@@ -692,7 +692,8 @@ in the same file's list, written in the same rename; a launch maps each place to
 **Order.** Main keeps the workspaces in the order you made. The window sorts what it shows
 (`src/renderer/window/row-order.ts`), by a choice kept in its own storage, and holds the rows still while you reach for
 one. Pinned rows come first and those that need you next; a pin is a number on the workspace, its place among the pinned
-(`workspace:pin`), saved with the layout. A plan's next phase shares the pin of the phases
+(`workspace:pin`), saved with the layout. `workspace:order` puts the rows in
+another order, and the pinned ones' pins with them. A plan's next phase shares the pin of the phases
 before it, whose rows are hidden. `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
 keeps that across launches.
 
@@ -860,6 +861,12 @@ organization the sign-in reaches, in upper or lower case, and a work item's or a
 address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
 (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
+
+An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`) carries that as a
+`LinkPlace`: a thread's number, digits only, or a path, which is only ever compared with the paths the pull request
+changes. It stays in the route (`place` in `PullsAt`) until you pick another row or go elsewhere.
+`src/renderer/pulls/linked-place.tsx` says in the panel what it is, with the threads read over `moonvane.pulls.threads`,
+which starts no session. Going on hands it to the review as what it is asked to show (`Asked`), also to one already open.
 
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
 them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
@@ -1581,12 +1588,16 @@ removes it. A file that is broken or from an older MoonVane, lacking a field the
 `pull-list.json.corrupt`, which the log says; signing out removes that one too.
 
 **Diffs, threads and pushes.** For a pull request in the inbox, the class reads the changes from Azure DevOps, fetches
-each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
-diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
+each blob it lacks, eight at once, into a git repository in the profile (`pull-blobs`), checked against the id Azure
+DevOps named, and diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. While a review is
 posted, `pull-posting.json` says after each answer what is in Azure DevOps, and the window drops those drafts at the next
-launch when it closed before it had the outcome. How Files
+launch when it closed before it had the outcome. `postLeft` is the one exception to the inbox: it posts your drafts on a
+review that a sync found open and no longer asking you (`Sessions.leftPull`), with no vote. It asks Azure DevOps first
+whether the pull request is open and whether the sign-in is who the review began as (`me` on the session's pull request),
+and `leftThreads` reads the threads your replies there need
+([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)). How Files
 lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or

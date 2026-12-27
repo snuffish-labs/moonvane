@@ -125,7 +125,7 @@ more than one press.
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| ↵ | Start the review, or work through the comments on your own | |
+| ↵ | Start the review, or work through the comments on your own; after a link to one comment or file, go on to it | |
 | A | Review the whole pull request, where ↵ shows only what was pushed since your review | `pulls.whole` |
 | N | Go to the next one to review | `pulls.next` |
 | V | Open View: group, sort, and what to leave out; ⌫ in it has everything back | `pulls.view` |
@@ -248,6 +248,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more | `pull.ask` |
 | ⌘\ | Hide or show the context rail | `pull.rail` |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) | |
+| ⌘↵ | Post your drafts as comments, on a pull request that is open and no longer asks you | |
 | Esc | Back to the pull requests; in zen mode, out of it first | |
 | ⇧C | Go to the open chapter in the file tree, in Files | `pull.chapter` |
 | ]] / [[ | Open the next or previous chapter in the file tree | |

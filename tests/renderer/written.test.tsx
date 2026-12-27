@@ -8,6 +8,7 @@ import type {
   Work,
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,7 @@ import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
 import { type To, useRoute } from "../../src/renderer/window/route.js";
 import { SignedIn, targetOf } from "../../src/renderer/written.js";
+import { focusedFile } from "../helpers/code-lines.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details, html } from "./devops/work-item-details.js";
@@ -129,6 +131,7 @@ const devOps = {
 };
 
 let go: (to: To) => void;
+const opened = vi.fn();
 
 function Views() {
   const { route, go: move, change } = useRoute();
@@ -142,13 +145,22 @@ function Views() {
     <SignedIn value={[organization]}>
       <Linked value={linksOf(route, move, inbox, (id) => `Session ${id}`)}>
         <main ref={main} tabIndex={-1}>
-          {view === "pulls" && <PullsView {...calls} inbox={inbox} now={NOW} at={at} onAt={change.pulls} />}
+          {view === "pulls" && (
+            <PullsView
+              {...{ ...calls, inbox, now: NOW, at, onAt: change.pulls }}
+              onOpen={(pull, how) => {
+                opened(pull.id, how);
+                move({ view: "pulls", row: keyOf(pull), open: { key: keyOf(pull), ...how } });
+              }}
+            />
+          )}
           {inSession.current && (
             // The window keeps a session behind another view.
             <div hidden={view !== "session"}>
               <ReviewSession
                 {...{ ...calls, inbox, now: NOW, id: "7", pull: the1482, shown: true, stopped: null, ended: undefined }}
                 {...{ onDiscard: () => {}, onStart: () => {}, onBack: () => {} }}
+                leftCalls={{ post: never, threads: async () => [], say: () => {} }}
               />
             </div>
           )}
@@ -193,6 +205,16 @@ describe("the address of a link", () => {
     [`${itemUrl(9012)}?view=x#12`, { kind: "item", organization, id: 9012 }],
     [pullUrl(1482), { kind: "pull", organization, id: 1482 }],
     ["https://dev.azure.com/contoso/_git/web/pullrequest/1482?_a=files", { kind: "pull", organization, id: 1482 }],
+    [`${pullUrl(1482)}?discussionId=40`, { kind: "pull", organization, id: 1482, place: { thread: 40 } }],
+    [
+      `${pullUrl(1482)}?_a=files&path=%2Fsrc%2Fa%20b.ts`,
+      { kind: "pull", organization, id: 1482, place: { path: "src/a b.ts" } },
+    ],
+    [
+      `${pullUrl(1482)}?_a=files&path=/src/a.ts&discussionId=40`,
+      { kind: "pull", organization, id: 1482, place: { thread: 40 } },
+    ],
+    [`${itemUrl(9012)}?discussionId=40`, { kind: "item", organization, id: 9012 }],
     ["https://contoso.visualstudio.com/web/_workitems/edit/9012", { kind: "item", organization, id: 9012 }],
     ["https://Contoso.VisualStudio.com/_workitems/edit/9012", { kind: "item", organization, id: 9012 }],
     [
@@ -200,6 +222,18 @@ describe("the address of a link", () => {
       { kind: "pull", organization, id: 1482 },
     ],
   ])("%s is one of ours", (url, target) => expect(targetOf(url)).toEqual(target));
+
+  it.each([
+    "discussionId=4x",
+    "discussionId=0",
+    "discussionId=-4",
+    "discussionId=99999999999",
+    "path=/a.ts",
+    "_a=files&path=/",
+    "_a=files&path=/src/",
+  ])("leaves out what isn't a comment's number or a file's path, as in %s", (rest) =>
+    expect(targetOf(`${pullUrl(1482)}?${rest}`)).toEqual({ kind: "pull", organization, id: 1482 }),
+  );
 
   it.each([
     "",
@@ -547,5 +581,180 @@ describe("a link on a pull request", () => {
     await follow("the item");
     expect(document.activeElement).toBe(box);
     expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
+  });
+});
+
+describe("a link to one place in a pull request", () => {
+  const file = (path: string): FileDiff => ({
+    ...{ path, status: "modified", binary: false, added: 1, removed: 0, blob: path },
+    hunks: [
+      {
+        ...{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, section: "" },
+        lines: [{ kind: "add", new: 1, text: `export const at = "${path}";` }],
+      },
+    ],
+  });
+  const onLine: PullThread = {
+    ...thread(50, "Does this run twice?"),
+    ...{ path: "src/payments/PaymentRetryWorker.ts", line: 41 },
+    comments: [{ id: 1, author: "Mira Holm", text: "Does this run twice?", published: inbox.at }],
+  };
+  /** Shows an item whose text links to `query` in a pull request, and follows that. */
+  const led = async (query: string, id = 1482) => {
+    items[9013] = details(9013, { organization, description: html(`<a href="${pullUrl(id)}?${query}">there</a>`) });
+    show({ view: "devops", open: [{ organization, id: 9013, title: "Tell" }] });
+    expect(await follow("there")).toBe(true);
+    return within(picked(id));
+  };
+  const enter = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+  const toRow = (id: number) => {
+    const { title } = pulls.find((p) => p.id === id) as InboxPull;
+    act(() =>
+      within(screen.getByRole("region", { name: "Pull requests" }))
+        .getByRole("button", { name: title })
+        .focus(),
+    );
+  };
+  const tab = (name: RegExp) => screen.findByRole("tab", { name }).then((t) => t.getAttribute("aria-selected"));
+
+  beforeEach(() => {
+    opened.mockClear();
+    vi.spyOn(calls, "threads").mockResolvedValue([...threads, onLine]);
+    vi.spyOn(calls, "diff").mockResolvedValue([file("src/a.ts"), file("src/b.ts")] as never);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("says whose comment it is and where, and ↵ goes on to it in the review's Threads", async () => {
+    let answer: (all: PullThread[]) => void = () => {};
+    vi.mocked(calls.threads).mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const panel = await led("discussionId=50");
+    expect(panel.getByText(/^The link is to/).textContent).toBe("The link is to a comment");
+    await act(async () => answer([onLine]));
+    await panel.findByText("Mira's comment");
+    expect(panel.getByText(/^The link is to/).textContent).toBe(
+      "The link is to Mira's comment on PaymentRetryWorker.ts:41",
+    );
+    const button = (name: RegExp) => panel.getByRole("button", { name });
+    expect(button(/^Go on to the comment/).dataset.variant).toBe("primary");
+    expect(within(button(/^Go on to the comment/)).getByText("↵")).toBeTruthy();
+    expect(button(/^Go on reviewing/).dataset.variant).toBe("secondary");
+    expect(within(button(/^Go on reviewing/)).queryByText("↵")).toBeNull();
+    // Following it opened nothing by itself.
+    expect(opened).not.toHaveBeenCalled();
+    toRow(1482);
+    enter();
+    expect(await screen.findByRole("region", { name: "Thread 50" })).toBeTruthy();
+    expect(await tab(/^Threads/)).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says no more than that it is a comment when the comments can't be read", async () => {
+    vi.mocked(calls.threads).mockRejectedValue(new Error("HTTP 500"));
+    const panel = await led("discussionId=50");
+    await act(async () => {});
+    expect(panel.getByText(/^The link is to/).textContent).toBe("The link is to a comment");
+  });
+
+  it("names a comment on the whole pull request, and one of yours", async () => {
+    vi.mocked(calls.threads).mockResolvedValue([
+      { ...onLine, path: null, line: null, comments: onLine.comments.map((c) => ({ ...c, authorId: the1482.me })) },
+    ]);
+    const panel = await led("discussionId=50");
+    await panel.findByText("your comment");
+    expect(panel.getByText(/^The link is to/).textContent).toBe("The link is to your comment on the pull request");
+  });
+
+  it("opens the review and says so when the comment isn't there", async () => {
+    const panel = await led("discussionId=77");
+    fireEvent.click(await panel.findByRole("button", { name: /^Go on to the comment/ }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't find the comment the link is to/);
+    expect(await tab(/^Threads/)).toBe("true");
+  });
+
+  it("goes on to a file in the review's Files", async () => {
+    const panel = await led("_a=files&path=/src/b.ts");
+    expect((await panel.findByText(/^The link is to/)).textContent).toBe("The link is to b.ts");
+    toRow(1482);
+    enter();
+    expect(await tab(/^Files/)).toBe("true");
+    await waitFor(() => expect(focusedFile()).toBe("src/b.ts"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens the review and says so when the pull request doesn't change the file", async () => {
+    const panel = await led("_a=files&path=/src/gone.ts");
+    fireEvent.click(await panel.findByRole("button", { name: /^Go on to the file/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't open src/gone.ts in Files: this pull request doesn't change it.",
+    );
+    expect(await tab(/^Files/)).toBe("true");
+  });
+
+  it("still goes back to the link on Esc, and forgets the place once you pick another row", async () => {
+    await led("discussionId=50");
+    esc();
+    const back = await link("there");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    fireEvent.click(back);
+    expect(within(picked(1482)).getByText(/^The link is to/)).toBeTruthy();
+    toRow(1482);
+    expect(within(picked(1482)).getByText(/^The link is to/)).toBeTruthy();
+    toRow(1471);
+    expect(screen.queryByText(/^The link is to/)).toBeNull();
+    toRow(1482);
+    expect(within(picked(1482)).getByRole("button", { name: /^(Start|Go on review)/ }).dataset.variant).toBe("primary");
+    expect(screen.queryByText(/^The link is to/)).toBeNull();
+  });
+
+  it("forgets the place when you go to Pull requests another way", async () => {
+    await led("discussionId=50");
+    act(() => go({ view: "home" }));
+    act(() => go({ view: "pulls" }));
+    expect(picked(1482)).toBeTruthy();
+    expect(screen.queryByText(/^The link is to/)).toBeNull();
+  });
+
+  it("goes on to the card of a comment on your own", async () => {
+    const panel = await led("discussionId=41", own.id);
+    fireEvent.click(await panel.findByRole("button", { name: /^Go on to the comment/ }));
+    await screen.findByRole("region", { name: `Your PR !${own.id}` });
+    const card = (await link("an item")).closest("li");
+    expect(card?.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("goes on to a resolved comment on your own in its review, as the cards leave it out", async () => {
+    vi.mocked(calls.threads).mockResolvedValue([...threads, { ...onLine, status: "fixed" }]);
+    const panel = await led("discussionId=50", own.id);
+    await panel.findByText("Mira's comment");
+    fireEvent.click(panel.getByRole("button", { name: /^Go on to the comment/ }));
+    expect(await screen.findByRole("region", { name: "Thread 50" })).toBeTruthy();
+  });
+
+  it("says why a settled comment on your own has no card, when you go on before it was read", async () => {
+    vi.mocked(calls.threads)
+      .mockReturnValueOnce(never())
+      .mockResolvedValue([...threads, { ...onLine, status: "fixed" }]);
+    const panel = await led("discussionId=50", own.id);
+    fireEvent.click(panel.getByRole("button", { name: /^Go on to the comment/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("isn't here: it is settled");
+  });
+
+  it("says so when a comment on your own isn't there", async () => {
+    const panel = await led("discussionId=77", own.id);
+    fireEvent.click(await panel.findByRole("button", { name: /^Go on to the comment/ }));
+    await screen.findByRole("region", { name: `Your PR !${own.id}` });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Couldn't find the comment the link is to/);
+  });
+
+  it.each([
+    ["src/b.ts", null],
+    ["src/gone.ts", "Couldn't open src/gone.ts in Files: this pull request doesn't change it."],
+  ])("goes on to %s of your own in its Files", async (path, says) => {
+    const panel = await led(`_a=files&path=/${path}`, own.id);
+    fireEvent.click(await panel.findByRole("button", { name: /^Go on to the file/ }));
+    await screen.findByRole("region", { name: `Your PR !${own.id}` });
+    expect(await tab(/^Files/)).toBe("true");
+    if (says) expect((await screen.findByRole("alert")).textContent).toBe(says);
+    else await waitFor(() => expect(focusedFile()).toBe(path));
   });
 });

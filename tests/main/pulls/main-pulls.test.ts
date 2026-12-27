@@ -28,6 +28,7 @@ import {
   syncedPulls,
   yourPulls,
 } from "../../../src/main/pulls/main-pulls.js";
+import type { ReviewPull } from "../../../src/main/sessions/sessions.js";
 
 type Role = "page" | "panel" | "settings" | "other";
 type FakeEvent = {
@@ -176,6 +177,8 @@ describe("servePulls IPC handlers", () => {
       review: vi.fn<() => { cwd: string } | null>(() => ({ cwd: checkoutDir })),
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
+      postLeft: vi.fn(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
+      leftThreads: vi.fn(async () => []),
       post: vi.fn<() => Promise<PostOutcome>>(async () => ({ posted: 1, settled: 0, error: null, unsure: false })),
       viewedFiles: vi.fn(() => [{ path: "src/a.ts", blob: "a1" }]),
       markViewed: vi.fn(async () => {}),
@@ -187,6 +190,7 @@ describe("servePulls IPC handlers", () => {
     const startReview = vi.fn(() => "7");
     const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
+    const leftPull = vi.fn<() => ReviewPull | null>(() => null);
     const keepPageStorage = vi.fn();
 
     servePulls({
@@ -197,6 +201,7 @@ describe("servePulls IPC handlers", () => {
       startReview,
       startOwn,
       reviewSent,
+      leftPull,
       keepPageStorage,
       repoFileLink,
       repoCheckouts,
@@ -216,6 +221,7 @@ describe("servePulls IPC handlers", () => {
       startReview,
       startOwn,
       reviewSent,
+      leftPull,
       keepPageStorage,
       repoFileLink,
       repoCheckouts,
@@ -257,6 +263,20 @@ describe("servePulls IPC handlers", () => {
     expect(h.reviewSent).not.toHaveBeenCalled();
     await h.invoke("pulls:post", review);
     expect(h.reviewSent).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);
+  });
+
+  it("posts on a pull request outside the inbox only for a review it left, as who began it and with no vote", async () => {
+    const h = setupPulls();
+    const ask = { ...VALID_PULL_KEY, comments: [], settles: [], vote: "approve", seen: "b", me: "kim" };
+    const refused = /isn't a review whose pull request is open and no longer asks you/;
+    expect(() => h.invoke("pulls:post-left", ask)).toThrow(refused);
+    expect(() => h.invoke("pulls:left-threads", ask)).toThrow(refused);
+    h.leftPull.mockReturnValue({ ...VALID_PULL_KEY, title: "Pay", repository: "web", source: "pay", me: "u-me" });
+    await h.invoke("pulls:left-threads", ask);
+    expect(h.devOps.leftThreads).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY);
+    await h.invoke("pulls:post-left", ask);
+    const sent = { comments: [], settles: [], seen: "b" };
+    expect(h.devOps.postLeft).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY, "u-me", sent);
   });
 
   it("has the drafts on disk before it forgets what was posted", async () => {

@@ -44,6 +44,8 @@ const ITS_QUESTION = `.kd-window-session:has(${COORDINATOR}) .kd-band:not(:has(.
 const CLOUD = '.kd-window-session:has([aria-label="Runs on"])';
 const PULLS = ".kd-pulls";
 const PULL = ".kd-pull-review";
+/** A review whose pull request is no longer in the inbox. */
+const LEFT = ".kd-pull-missing";
 const YOURS = ".kd-yours";
 const WORK = ".kd-work, .kd-item";
 const SPRINT = ".kd-sprint";
@@ -239,6 +241,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
   "sort-workspaces": [...click("Sort workspaces")],
+  "order-workspaces": [drop('.kd-sidebar-list:has([data-dragged="gap"])')],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
   "merge-forecast": [...click("Would conflict with…")],
@@ -299,7 +302,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pull-request-list": [...press("{window.pulls} · {leader} {space.pulls}"), ...click("Pull requests", SIDEBAR)],
   "claudes-first-read": [inside(".kd-list-row:has(.kd-pull-read)"), inside(".kd-pull-read")],
   "pull-request-beside-the-list": [...press("L · H", { in: PULLS }), inside(`${PULLS} [data-nav-list]`)],
-  "pull-request-to-its-work-item": [inside("button.kd-linked"), inside("a[data-here]")],
+  "pull-request-to-its-work-item": [inside("button.kd-linked"), inside("a[data-here]"), inside(".kd-pull-linked")],
   "find-and-view-pull-requests": [
     ...press("{pulls.find} · {pulls.view}", { in: PULLS }),
     inside(".kd-pulls-find"),
@@ -356,6 +359,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "review-whats-new": [...press("{pulls.whole}", { in: PULLS }), ...click("Review what's new · Whole pull request")],
   "finish-review": [...press("⇧⌘↵", { in: PULL }), ...click("Finish review")],
+  "post-what-is-left": [...press("⌘↵", { in: LEFT }), ...click("Post…", LEFT)],
   "work-through-comments": [
     ...click("Work through comments"),
     ...press("J · K · {ownPull.reply} · N · ↵", { in: YOURS }),

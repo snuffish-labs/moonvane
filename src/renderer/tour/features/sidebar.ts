@@ -227,6 +227,14 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "order-workspaces",
+      name: "Order workspaces by hand",
+      does: "Put the rows in the order you like. The others make room as you drag, and the order is kept.",
+      wayIn: "Drag a row up or down the list.",
+      place: "session",
+      noDemonstration: "It is all in the drag, which the example can't do for you.",
+    },
+    {
       id: "pin-a-workspace",
       name: "Pin a workspace",
       does: "A pinned row stays on top, so its number stays the same.",

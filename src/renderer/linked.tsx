@@ -4,7 +4,7 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { createContext, type ReactNode, type Ref, useContext } from "react";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
-import type { PullKey } from "./window/came-from.js";
+import type { LinkPlace, PullKey } from "./window/came-from.js";
 import type { To } from "./window/route.js";
 import "./linked.css";
 
@@ -13,10 +13,11 @@ export type Links = {
   onItem: (item: OpenItem, on?: PullKey, written?: string) => void;
   /**
    * Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. An address in a text doesn't
-   * have the repository's id, and needs none: Azure DevOps numbers pull requests across the organization.
+   * have the repository's id, and needs none: Azure DevOps numbers pull requests across the organization. `place`: what
+   * in it the address is of.
    */
   toPull: (
-    pull: Omit<PullKey, "repositoryId"> & Partial<PullKey>,
+    pull: Omit<PullKey, "repositoryId"> & Partial<PullKey> & { place?: LinkPlace | null },
     on?: PullKey,
     written?: string,
   ) => (() => void) | null;
