@@ -6,44 +6,56 @@ import type { Links } from "../linked.js";
 import { keyOf } from "../pulls/next.js";
 import type { Go, Route, To } from "./route.js";
 
-export type PullKey = Pick<InboxPull, "organization" | "id">;
+export type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 /** `name` is what Esc's button says. */
 export type CameFrom = { name: string; to: To };
 
 /**
- * The way back to `at`. `on`: the pull request the link stood on. `to`: the one it goes to. Each way back holds the one
- * before it, so Esc retraces every link.
+ * The way back to `at`. `on`: the pull request the link stood on. `to`: the one it goes to. `written`: the address of a
+ * link in a text. Each way back holds the one before it, so Esc retraces every link.
  */
 function cameFrom(
   at: Route,
-  { on, to }: { on?: PullKey | undefined; to?: PullKey },
+  { on, to, written }: { on?: PullKey | undefined; to?: Pick<PullKey, "id">; written?: string | undefined },
   sessionName: (id: string) => string,
 ): CameFrom {
   const { view, session, pulls, devops } = at;
   if (view === "devops") {
     const { tab, open, from } = devops;
     const item = open.at(-1);
-    return { name: item ? `#${item.id}` : TAB_NAMES[tab], to: { view, tab, open, from, linked: to?.id ?? null } };
+    return {
+      name: item ? `#${item.id}` : TAB_NAMES[tab],
+      to: { view, tab, open, from, linked: written ?? to?.id ?? null },
+    };
   }
+  const returned = on && keyOf(on);
   // The first row counts as picked before any was.
   if (view === "pulls" && on) {
     // What a review was asked to show as it opened isn't asked again.
-    const open = pulls.open && { key: pulls.open.key, asReviewer: pulls.open.asReviewer, thread: pulls.open.thread };
-    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open } };
+    const open = pulls.open && { key: pulls.open.key, asReviewer: pulls.open.asReviewer, thread: null };
+    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open, returned } };
   }
   if (view !== "session" || session.id === null) throw new Error(`No link to follow stands in ${view}`);
   const { id, over, page, own } = session;
   const name = on ? `!${on.id}` : sessionName(id);
-  return { name, to: { view, id, over, page, ...(own && { own }) } };
+  return { name, to: { view, id, over, page, returned, ...(own && { own: { ...own, thread: null } }) } };
 }
 
 /** What the links that stand in `at` do. */
 export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
   onItem: (item, on) => go({ view: "devops", open: [item], from: cameFrom(at, { on }, sessionName) }),
-  toPull: (to) => {
-    const row = keyOf(to);
-    if (inbox.state !== "synced" || !inbox.pulls.some((p) => keyOf(p) === row)) return null;
-    return () => go({ view: "pulls", row, open: null, from: cameFrom(at, { to }, sessionName) });
+  toPull: (to, on, written) => {
+    const pulls = inbox.state === "synced" ? inbox.pulls : [];
+    const pull = pulls.find(
+      (p) =>
+        p.organization === to.organization &&
+        p.id === to.id &&
+        (to.repositoryId === undefined || p.repositoryId === to.repositoryId),
+    );
+    if (!pull) return null;
+    return () =>
+      go({ view: "pulls", row: keyOf(pull), open: null, from: cameFrom(at, { on, to, written }, sessionName) });
   },
   onBack: go,
+  returned: at.returned,
 });

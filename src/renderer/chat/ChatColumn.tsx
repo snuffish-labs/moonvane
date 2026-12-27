@@ -10,6 +10,7 @@ import { HandoffBanner, StoppedFilesBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
 import type { AskedAt } from "../review/find-asked.js";
+import { bashCommand } from "../session/session-client.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
 import { OpenAskedContext } from "./AskedPlace.js";
@@ -207,9 +208,19 @@ function useArrivals({ land, onLanded, live, starting }: ChatColumnProps): numbe
   return arrivals;
 }
 
+/** What the subagents pane puts in the message box, for the user to go on from. */
+const USE_SUBAGENTS = "Use subagents for this: ";
+
+function withSubagents(draft: string): string {
+  if (draft.includes(USE_SUBAGENTS)) return draft;
+  // After a "!" it would be part of the shell command.
+  const parts = bashCommand(draft) === null ? [draft, USE_SUBAGENTS] : [USE_SUBAGENTS, draft];
+  return parts.filter(Boolean).join("\n\n");
+}
+
 /**
- * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
- * cards, the subagents and the message box. vc still owns the session's state and hands it in.
+ * MoonVane's chat column inside the session view (plan 0d4c2c2): the conversation with its
+ * cards, the subagents and the message box. The view still owns the session's state and hands it in.
  */
 export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
@@ -279,7 +290,15 @@ export function ChatColumn(props: ChatColumnProps) {
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <OpenAskedContext.Provider value={props.onAsked}>
-            <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
+            <Subagents
+              slot={props.subagents}
+              cards={props.cards}
+              calls={agentCalls}
+              onAsk={() => {
+                props.setDraft(withSubagents(props.draft));
+                setStartersUsed((n) => n + 1);
+              }}
+            >
               <ChatLog
                 messages={messages}
                 busy={busy}

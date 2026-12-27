@@ -104,8 +104,9 @@ Every page is listed in the [docs index](docs/README.md).
 ## Develop
 
 MoonVane is an Electron app in TypeScript and React, in one npm workspace with the surface DSL
-([`packages/dsl`](packages/dsl)), the session core ([`packages/core`](packages/core)) and the Azure DevOps sync
-([`packages/azure-devops`](packages/azure-devops)).
+([`packages/dsl`](packages/dsl)), the session core ([`packages/core`](packages/core)), what is true of any
+pull request ([`packages/pulls`](packages/pulls)), the Azure DevOps sync
+([`packages/azure-devops`](packages/azure-devops)) and the GitHub sync ([`packages/github`](packages/github)).
 
 ```sh
 npm run check    # typecheck, lint (Biome, Knip), docs and tests

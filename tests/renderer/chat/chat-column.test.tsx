@@ -116,7 +116,15 @@ function column(
           questions: [{ question: "Which page first?", header: "Page", multiSelect: false, options: [] }],
         },
       ]}
-      subagents={{ list: [agent], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+      subagents={{
+        list: [agent],
+        stop: vi.fn(),
+        note: vi.fn(),
+        noteSent: null,
+        shown: null,
+        show: () => undefined,
+        pane: (c) => c,
+      }}
       empty={empty}
       handoff={undefined}
       {...handlers}
@@ -493,7 +501,15 @@ describe("ChatColumn", () => {
             attachments={[]}
             focusSignal={0}
             cards={[]}
-            subagents={{ list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+            subagents={{
+              list: [],
+              stop: vi.fn(),
+              note: vi.fn(),
+              noteSent: null,
+              shown: null,
+              show: () => undefined,
+              pane: (c) => c,
+            }}
             handoff={undefined}
             setDraft={vi.fn()}
             send={vi.fn()}

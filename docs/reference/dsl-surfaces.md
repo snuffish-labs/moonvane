@@ -288,7 +288,7 @@ surface "migration" title="Move orders to v2" wait=false {
   [feed's](#feeds) name, or `constructor` or `prototype`, stand inside `each` (`invalid-owner`) or inside another owner's section (`nested-owner`).
 - **What the section shows.** `SectionWorker` (`src/renderer/surface/SectionWorker.tsx`) names the owner and, from the
   session's subagents, says Running, Done, Failed or Stopped. When a name was used more than once, it follows the newest.
-  Stop ends that subagent, and Note tells Claude something about it, both as the subagents panel does.
+  Stop ends that subagent, and Note tells Claude something about it, both as the subagents pane does.
 - **When a worker ends,** only its section's line changes: the surface and the other sections stay open. History, and a
   session reopened later, show just the name.
 

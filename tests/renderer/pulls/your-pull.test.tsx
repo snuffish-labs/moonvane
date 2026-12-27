@@ -796,6 +796,20 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
     ).toEqual([["Fix in a session"], ["Reply"], ["Fix it"]]);
   });
 
+  it("shows code in a next step as code, and leaves the backticks in the reply it drafts", async () => {
+    const coded: ThreadSuggestion[] = [
+      { thread: 2, step: "answer", why: "", reply: "See `retry`." },
+      { thread: 1, step: "fix", why: "Pin `Amount`.", reply: "" },
+    ];
+    open(synced([pull({ id: 1901 })]), undefined, { suggest: () => Promise.resolve(coded) });
+    const view = await screen.findByRole("region", { name: "Your PR !1901" });
+    await within(view).findByText("Claude sorted them by what they need from you.", { exact: false });
+    const codes = () => [...view.querySelectorAll(".kd-yours-claude code")].map((c) => c.textContent);
+    expect(codes()).toEqual(["Amount", "retry"]);
+    fireEvent.click(within(view).getByRole("button", { name: /^Reply/ }));
+    expect((within(view).getByRole("textbox") as HTMLTextAreaElement).value).toBe("See `retry`.");
+  });
+
   it("opens Reply with Claude's draft on ↵ for an answer, and posts only what you send", async () => {
     const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
     const fix = vi.fn(() => Promise.resolve("s-1"));
@@ -891,7 +905,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         onMergeFailed={() => undefined}
         startStep={() => undefined}
         starting={[]}
-        at={{ open: { key: "contoso/2102", asReviewer: false, thread: 2 } }}
+        at={{ open: { key: "contoso/r-web-shop/2102", asReviewer: false, thread: 2 } }}
         yours={{
           fix: () => Promise.reject(new Error("no")),
           reply: () => Promise.reject(new Error("no")),

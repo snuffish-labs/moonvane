@@ -38,9 +38,11 @@ export function OpenCloud(props: {
   onNotNow: () => void;
   /** Shows the session it was brought home to; null while none is open. */
   onShowLocal: (() => void) | null;
+  /** Tells the window whether Review of its branch shows; false once the view closes. */
+  onReviewing: (reviewing: boolean) => void;
   onError: (message: string) => void;
 }) {
-  const { session, asked, onError } = props;
+  const { session, asked, onReviewing, onError } = props;
   const { id } = session;
   const [reviewing, setReviewing] = useState(false);
   // The newest commit as Open a pull request… was pressed; null while its sheet is closed.
@@ -51,6 +53,10 @@ export function OpenCloud(props: {
   const { sha } = session.pushed ?? {};
   // Review needs a pushed branch and the branch it started from to compare with.
   const reviewable = session.pushed !== null && session.from !== null;
+  useEffect(() => {
+    onReviewing(reviewing);
+    return () => onReviewing(false);
+  }, [reviewing, onReviewing]);
   // Asked from the row's menu and by ⌘⌫ too, and Review would cover it.
   useEffect(() => {
     if (asked) setReviewing(false);

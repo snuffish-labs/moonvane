@@ -210,8 +210,8 @@ type Rows = {
   onKeep: (item: WorkItemRow) => void;
   /** The row that is open in place: its failed build, or what is asked of an old item. */
   unfolded: string | null;
-  /** The pull request you came back from, whose link in the item beside the list gets the focus. */
-  linked: number | null;
+  /** The link you came back to, in the item beside the list: it gets the focus. */
+  linked: number | string | null;
   onUnfold: (key: string | null) => void;
   onFix: OnFix;
   /** Why an item wasn't moved, when nothing here can say it. */
@@ -758,6 +758,7 @@ function ReadPage(
             onSetAside={onSetAside}
             draftingTo={draftingTo}
             onSettings={() => onSignIn()}
+            linked={rows.linked}
           />
         )}
       </Body>
@@ -905,19 +906,20 @@ function useKept(keeping: Pick<WorkBridge, "onKept" | "keep">, onError: (message
 /** Opens items over the list, and goes back from one: to the item under it, to what you followed a link from, or to the tab. */
 function useWayBack({ open, from }: DevOpsAt, onAt: (change: (was: DevOpsAt) => DevOpsAt) => void) {
   const links = useContext(Linked);
-  const onOpen = (next: readonly OpenItem[]) =>
+  /** `linked`: the link that gets the focus. */
+  const show = (next: readonly OpenItem[], linked: string | null) =>
     // Closed to the list, or opened from anywhere but the item the link led to, it has no link behind it.
     onAt((was) => ({
       ...was,
       open: next,
-      linked: null,
+      linked,
       from: next[0] && was.open[0] && threadKey(next[0]) === threadKey(was.open[0]) ? was.from : null,
     }));
   const under = open.at(-2);
   return {
-    onOpen,
+    onOpen: (next: readonly OpenItem[]) => show(next, null),
     onBack: () => {
-      onOpen(open.slice(0, -1));
+      show(open.slice(0, -1), open.at(-1)?.link ?? null);
       if (!under && from) links?.onBack(from.to);
     },
     /** Where back is, by name; undefined for the tab. */
@@ -974,7 +976,10 @@ export function DevOpsView(
     (key: string) => onAt((was) => (was.picked === key ? was : { ...was, picked: key, linked: null })),
     [onAt],
   );
-  const onPickThread = useCallback((key: string) => onAt((was) => ({ ...was, thread: key })), [onAt]);
+  const onPickThread = useCallback(
+    (key: string) => onAt((was) => (was.thread === key ? was : { ...was, thread: key, linked: null })),
+    [onAt],
+  );
   const onUnfold = (key: string | null) => onAt((was) => ({ ...was, unfolded: key }));
   const actions = { onReadNow, onSignIn };
   const item = open.at(-1);

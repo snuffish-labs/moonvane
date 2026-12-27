@@ -211,6 +211,7 @@ export const USES: Record<string, readonly Use[]> = {
   "overview-ruler": [inside(".kd-ruler, .kd-ruler *")],
   "changed-images": [inside(".kd-image-diff")],
   "generated-files": [...click("Generated", REVIEW)],
+  "review-in-zen-mode": [...press("{pull.zen}", { in: REVIEW }), ...press("{leader} {space.zen}", { in: REVIEW })],
   "approve-or-request-changes": [
     ...press("⌘↵ · ⇧⌘↵", { in: REVIEW, alone: true }),
     ...click("Approve · Request changes", REVIEW),
@@ -296,7 +297,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pull-request-list": [...press("{window.pulls} · {leader} {space.pulls}"), ...click("Pull requests", SIDEBAR)],
   "claudes-first-read": [inside(".kd-list-row:has(.kd-pull-read)"), inside(".kd-pull-read")],
   "pull-request-beside-the-list": [...press("L · H", { in: PULLS }), inside(`${PULLS} [data-nav-list]`)],
-  "pull-request-to-its-work-item": [inside("button.kd-linked")],
+  "pull-request-to-its-work-item": [inside("button.kd-linked"), inside("a[data-here]")],
   "find-and-view-pull-requests": [
     ...press("{pulls.find} · {pulls.view}", { in: PULLS }),
     inside(".kd-pulls-find"),

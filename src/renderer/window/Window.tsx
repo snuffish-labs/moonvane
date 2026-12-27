@@ -27,8 +27,8 @@ import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
 import { modKey, pressed, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
-import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
+import { TOGGLE_ZEN } from "../review/toggle-zen.js";
 import { partOfSettings } from "../settings/place.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
@@ -180,8 +180,10 @@ interface WindowProps {
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
   pullsCrumb: string | null;
-  /** Where the open pull request's review is in zen mode, which hides the sidebar; false out of it, null with none open. */
+  /** Where the open review is in zen mode, which hides the sidebar; false out of it, null with none open. */
   zen: string | false | null;
+  /** The breadcrumb's words while a session's Review is in zen mode (board ZS-change): "Review · Whole session". */
+  zenCrumb?: string | null;
   /** Where the window is, which its sidebar and title bar mark, and what takes it to another view. */
   route: Route;
   /** What Settings and the Tour go back to; the same as `route` in every other view. */
@@ -887,6 +889,8 @@ function Breadcrumb(
     pull: string | null;
     /** The work item open in DevOps, named in its place. */
     item: string | null;
+    /** What a session's Review in zen mode shows, said after the session. */
+    zen: string | null | undefined;
     /** The part of Settings or the Tour that shows. */
     part: string;
     onOpenPull?: (() => void) | undefined;
@@ -895,6 +899,16 @@ function Breadcrumb(
   const { mac, view, shown, waiting, over, onOver, onOpenPull } = props;
   const own = isCover(view) ? props.part : ownView(view, props.pull, props.item);
   if (!shown && own === null) return <div className="kd-crumb" />;
+  if (shown && props.zen)
+    return (
+      <nav className="kd-crumb" aria-label="Where you are" data-zen>
+        <span className="kd-crumb-place" title={shown.folder}>
+          {placeOf(view, shown)}
+        </span>
+        <span className="kd-crumb-title">{shown.name}</span>
+        <span className="kd-crumb-place">{props.zen}</span>
+      </nav>
+    );
   return (
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
@@ -1238,6 +1252,7 @@ export function Window(props: WindowProps) {
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}
           item={props.workCrumb}
+          zen={props.zenCrumb}
           part={partShown(props)}
           onOpenPull={props.onOpenPull}
         />

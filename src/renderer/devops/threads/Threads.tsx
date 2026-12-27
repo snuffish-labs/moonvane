@@ -24,8 +24,9 @@ import { clicks } from "../../list/clicks.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
+import { useWrittenBack, WrittenOn } from "../../written.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
-import { ReadPicture, RichText } from "../item/RichText.js";
+import { linksTo, ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
@@ -47,12 +48,14 @@ function Row(props: {
   thread: Discussion;
   now: number;
   picked: boolean;
+  /** Gets the focus when the view does. */
+  focused: boolean;
   /** The list's one tab stop. */
   rests: boolean;
   onPick: () => void;
   onOpen: () => void;
 }) {
-  const { thread, now, picked, rests, onPick, onOpen } = props;
+  const { thread, now, picked, focused, rests, onPick, onOpen } = props;
   const { comment, comments } = thread;
   return (
     <li className="kd-thread-row" data-picked={picked || undefined}>
@@ -64,7 +67,7 @@ function Row(props: {
             className="kd-thread-title"
             tabIndex={rests ? 0 : -1}
             aria-current={picked || undefined}
-            data-view-focus={picked || undefined}
+            data-view-focus={focused || undefined}
             onFocus={onPick}
             {...clicks(onOpen, onPick)}
           >
@@ -176,6 +179,8 @@ function useEnd(said: RefObject<HTMLUListElement | null>, comments: readonly Ite
   return { toStart, onScroll };
 }
 
+const holdsLink = (comments: readonly ItemComment[], href: string) => comments.some((c) => linksTo(c.text, href));
+
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Picked(props: {
@@ -204,9 +209,11 @@ function Picked(props: {
   const { item, again } = read;
   const waits = waitsForYou(thread);
   const drafted = isDrafted(props.drafting.draft);
-  const [open, setOpen] = useState(false);
   const { comments } = thread;
   const folded = foldedCount(comments, waits ? thread.comment.id : null);
+  const back = useWrittenBack();
+  // The earlier comments are open when they hold the link you came back to, as the link takes the focus.
+  const [open, setOpen] = useState(() => back !== null && holdsLink(comments.slice(0, folded), back));
   const [first, ...rest] = comments.slice(0, folded);
   const onOpen = () => {
     flushSync(() => setOpen(!open));
@@ -376,9 +383,11 @@ export function Threads(
     /** Your draft to an item, by `threadKey`. */
     draftingTo: (key: string) => Drafting;
     onSettings: () => void;
+    /** The address of the link you came back to, which gets the focus. */
+    linked: number | string | null;
   },
 ) {
-  const { threads, now, items, picked, onPick, onOpen, onSetAside } = props;
+  const { threads, now, items, picked, linked, onPick, onOpen, onSetAside } = props;
   const groups = groupThreads(threads);
   const { you, others, quiet } = groups;
   const { lead, rest } = threadLead(groups, now);
@@ -407,12 +416,14 @@ export function Threads(
     onSetAside(shown, at >= 0);
   };
   useThreadKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
+  const onLink = typeof linked === "string" && shown !== undefined && holdsLink(shown.comments, linked);
   const rowOf = (d: Discussion) => (
     <Row
       key={threadKey(d)}
       thread={d}
       now={now}
       picked={d === shown}
+      focused={d === shown && !onLink}
       rests={d === (gone ? rows[0] : shown)}
       onPick={() => onPick(threadKey(d))}
       onOpen={() => onOpen(itemOf(d))}
@@ -445,22 +456,26 @@ export function Threads(
       <Divider {...list} className="kd-threads-divider" what="threads list" dir="row" step={5} unit={shareOfParent} />
       {shown && (
         <ReadPicture value={readPicture}>
-          <Picked
-            key={threadKey(shown)}
-            thread={shown}
-            now={now}
-            onOpen={() => onOpen(itemOf(shown))}
-            // The list's tab stop, which is the first row once the discussion's own is gone.
-            onRest={() =>
-              root.current?.querySelector<HTMLElement>('.kd-thread-title[tabindex="0"]')?.focus({ preventScroll: true })
-            }
-            onSetAside={setAside}
-            {...{ said, root, items }}
-            readAt={props.readAt}
-            drafting={props.draftingTo(threadKey(shown))}
-            onSettings={props.onSettings}
-            gone={gone}
-          />
+          <WrittenOn on={{ item: shown, onItem: onOpen }} back={linked}>
+            <Picked
+              key={threadKey(shown)}
+              thread={shown}
+              now={now}
+              onOpen={() => onOpen(itemOf(shown))}
+              // The list's tab stop, which is the first row once the discussion's own is gone.
+              onRest={() =>
+                root.current
+                  ?.querySelector<HTMLElement>('.kd-thread-title[tabindex="0"]')
+                  ?.focus({ preventScroll: true })
+              }
+              onSetAside={setAside}
+              {...{ said, root, items }}
+              readAt={props.readAt}
+              drafting={props.draftingTo(threadKey(shown))}
+              onSettings={props.onSettings}
+              gone={gone}
+            />
+          </WrittenOn>
         </ReadPicture>
       )}
     </div>

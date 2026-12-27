@@ -1,6 +1,7 @@
 // What every review has around its diffs: the file list beside them, which its key hides and a narrow review opens
 // over them, Unified or Split in the header, and the keys that go down the changes and to the list's filter.
 
+import type { FileDiff } from "@moonvane/core";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -17,7 +18,7 @@ import { typing } from "../keys.js";
 import type { useDiffs } from "./Diffs.js";
 import { isGenerated } from "./generated.js";
 import { ReviewBody } from "./panels.js";
-import { isViewed } from "./viewed.js";
+import { isViewed, type Viewed } from "./viewed.js";
 
 type Room = "wide" | "cramped" | "narrow";
 
@@ -214,11 +215,15 @@ export function useShell(
   diffs: ReturnType<typeof useDiffs>,
   onToggleViewed: (at: Element) => void,
   mac: boolean,
+  /** Told before the filter is asked for, whose list zen mode hides. */
+  onFilter?: () => void,
 ) {
   const filter = useRef<HTMLInputElement>(null);
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
-  const { room } = useRoom(root, (to, at) => setOpen(to === "narrow" && at?.closest(".kd-review-filter") != null));
+  const { room, small } = useRoom(root, (to, at) =>
+    setOpen(to === "narrow" && at?.closest(".kd-review-filter") != null),
+  );
   const narrow = room === "narrow";
   // The list has to be drawn before its filter can take the focus.
   const [toFilter, setToFilter] = useState(false);
@@ -240,13 +245,20 @@ export function useShell(
     if (key === "list") toggleList();
     else if (key === "viewed") onToggleViewed(e.target as Element);
     else if (key === "filter") {
+      onFilter?.();
       if (narrow) setOpen(true);
       else setHidden(false);
       setToFilter(true);
     } else diffs.move(key.to, key.step, false);
     return true;
   };
-  return { filter, narrow, hidden, open, setOpen, onKey };
+  return { filter, narrow, small, hidden, open, setOpen, onKey };
+}
+
+/** How many files of a review you viewed, of all there are to read: generated ones don't count (decision 0037). */
+export function viewedOf(files: readonly FileDiff[], viewed: Viewed) {
+  const toReview = files.filter((f) => !isGenerated(f));
+  return { seen: toReview.filter((f) => isViewed(viewed, f)).length, all: toReview.length };
 }
 
 /** The diffs with the file list of `useShell` beside them, or over them from a bar while the review is narrow. */
@@ -254,11 +266,13 @@ export function ShellBody(props: {
   shell: ReturnType<typeof useShell>;
   of: ReturnType<typeof useDiffs>;
   list: ReactNode;
+  /** Zen mode shows the diffs alone. */
+  alone?: boolean;
   children: ReactNode;
 }) {
-  const { shell, of, list, children } = props;
+  const { shell, of, list, alone = false, children } = props;
   const { narrow, hidden, open, setOpen } = shell;
-  const toReview = of.files.filter((f) => !isGenerated(f));
+  const { seen, all } = viewedOf(of.files, of.viewed);
   return (
     <ReviewBody
       files={
@@ -272,19 +286,14 @@ export function ShellBody(props: {
           }}
           onLeave={() => setOpen(false)}
         >
-          {list}
+          {!alone && list}
         </ListSlot>
       }
-      filesShown={!narrow && !hidden}
+      filesShown={!narrow && !hidden && !alone}
       rail={null}
       railShown={false}
     >
-      <NarrowBar
-        narrow={narrow}
-        seen={toReview.filter((f) => isViewed(of.viewed, f)).length}
-        files={toReview.length}
-        onFiles={() => setOpen(true)}
-      />
+      <NarrowBar narrow={narrow && !alone} seen={seen} files={all} onFiles={() => setOpen(true)} />
       {children}
     </ReviewBody>
   );

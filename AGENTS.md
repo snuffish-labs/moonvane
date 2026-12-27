@@ -15,15 +15,15 @@ for the full life cycle of a change.
 
 ## Commands
 
-- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for MoonVane, `@moonvane/dsl`, `@moonvane/core`
-  and `@moonvane/azure-devops`. Run it before you push.
+- `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for MoonVane, `@moonvane/dsl`, `@moonvane/core`,
+  `@moonvane/pulls`, `@moonvane/azure-devops` and `@moonvane/github`. Run it before you push.
 - `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
   Edits made through Bash skip the format hook; run `npm run format` before you push.
 - `npm run test:smoke` launches the built app (`npm run build`) and checks the window. On Linux without a display, run
   it under `xvfb-run -a`.
-- MoonVane and its packages (`packages/dsl`, `packages/core`, `packages/azure-devops`) are one npm workspace: `npm ci`
-  at the root installs all of them, and `npm test` runs MoonVane's tests against `@moonvane/core`'s real `SessionHub`.
+- MoonVane and its packages (`packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops`, `packages/github`) are one npm workspace:
+  `npm ci` at the root installs all of them, and `npm test` runs MoonVane's tests against `@moonvane/core`'s real `SessionHub`.
 - `npm start -- --dir <folder>` builds MoonVane and its workspace packages, then runs the app.
 
 ## Rules

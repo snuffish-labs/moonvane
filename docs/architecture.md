@@ -102,9 +102,11 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **PR clones.** `packages/azure-devops/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
+- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
-- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
+- **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
+
+- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`); `packages/pulls` (`first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
@@ -742,8 +744,8 @@ the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the
 list for both rows, without the files Review calls generated
 ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
 its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
-its `HEAD` already holds that commit; the row then gets the branch and, when the newest commit to the first file
-there names one, the pull request. MoonVane doesn't fetch for this, and turns that end before a repository's forecast
+its `HEAD` already holds that commit; the row then gets the branch and, when the commit there from which the first file
+conflicts names one, the pull request (`conflictsSince`, [decision 2059](decisions/2059-the-pull-request-a-conflict-came-with.md)). MoonVane doesn't fetch for this, and turns that end before a repository's forecast
 has started share that one. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
 nothing of it is saved.
 
@@ -766,6 +768,12 @@ that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a re
 same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
+
+**Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
+transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
+same `SubagentTracker` a live agent goes through, so steps, names and who started whom read the same. All of them have
+ended: with an answer, with an error, or stopped when the session closed while they worked. It reads
+the files itself, since the SDK's reader leaves out what came before a compact. The new Claude Code's tracker starts with them, so an agent Claude resumes keeps its earlier steps.
 
 **Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
 (`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
@@ -833,7 +841,16 @@ another view.
 
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
-way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it.
+way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it. Esc back to a pull
+request names it in the route (`returned`): only then its review starts where you left it (`pulls/left.tsx`). An item
+opened over another keeps the address of the link that opened it (`link`), which gets the focus on the way back.
+
+A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
+(`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
+organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path. Any other
+address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
+(`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
+text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
 
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
 them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
@@ -1366,9 +1383,10 @@ each keep their own cookies, so a code used in Safari may not pair the page on t
 
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
-`@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
-Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in its
-`pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
+`@moonvane/azure-devops/protocol` (types and browser-safe read helpers). What isn't about Azure DevOps is in
+`packages/pulls`, which it imports and whose protocol its own passes on. Main, through its `AzureDevOps`, is the only process that writes to
+Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in
+`packages/pulls`'s `pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
 nothing when that isn't the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being
 told. A draft pull request that `open-pull.ts` opens was read for nobody, so there it doesn't ask.
 
@@ -1534,8 +1552,10 @@ them, and signing in as someone else is refused until then. The copy keeps where
 be moved to another state without network.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
-Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
-head while your vote stands is "updated". The window orders them by what to do next and says why
+Azure DevOps' list says how you voted, not on which push, so the class remembers your vote and the source head in
+`pull-reviews.json`: a later head is "updated", also when that push reset your vote. For a vote it hasn't seen, cast in the
+browser, the sync takes the time from Azure DevOps' own note in the pull request's threads and finds the push it was on
+(`voted-on.ts`). A vote you took back is forgotten. The window orders them by what to do next and says why
 (`src/renderer/pulls/next.ts`). A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
@@ -1604,7 +1624,9 @@ is the cards, the pushes to reviews, the new mentions, the failed builds and the
 
 MoonVane keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
 and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
-(`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. Each pull request gets a
+(`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. A fix session can write that
+config, where git finds programs to run, so a fetch or push with the sign-in runs from an empty repository (`apart`) that
+shares only the clone's objects. That stops what a session wrote, not a program it left running as the same user. Each pull request gets a
 detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed. Git links a
 clone and its worktrees by absolute path, so at launch, before the first sync, `repairCheckouts` links them again in
 case the profile folder moved, as the rename to MoonVane did ([decision 0038](decisions/0038-rename-to-moonvane.md)).
@@ -1694,7 +1716,7 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 (`@moonvane/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
-and renderer. Main and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
+and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
 `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `plan-draft`, `process`,
 `protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
@@ -1724,9 +1746,9 @@ size to their budgets. The full list is in [Development › What CI checks](deve
 `electron-builder.yml` builds an ad-hoc signed macOS app (zip) and a Linux AppImage
 ([decision 0003](decisions/0003-tech-stack.md)); the Package workflow builds both from `main` and checks that the
 packaged app starts the packaged session host. MoonVane's code goes in `app.asar`, with its production dependencies in
-`app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core` and
-`@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
-checks that the packaged main loads all three. `@moonvane/core` and its production dependencies go beside `app.asar` in
+`app.asar/node_modules`. Those include the workspace packages main imports (`@moonvane/dsl`, `@moonvane/core`,
+`@moonvane/pulls` and `@moonvane/azure-devops`), which is why they are in the root `dependencies`, not `devDependencies`; the Package workflow
+checks that the packaged main loads all four. `@moonvane/core` and its production dependencies go beside `app.asar` in
 `resources/core/node_modules` (staged from the workspace lockfile by `npm run core:deps`), and the Azure DevOps sync in
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
 app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no

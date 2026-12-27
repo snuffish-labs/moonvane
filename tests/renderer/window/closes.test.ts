@@ -15,7 +15,7 @@ const read: Work = {
   offline: false,
   next: null,
 };
-const pull = (id: number) => ({ organization: "contoso", id }) as InboxPull;
+const pull = (id: number) => ({ organization: "contoso", repositoryId: "r1", id }) as InboxPull;
 const inboxOf = (...pulls: InboxPull[]): Inbox => ({ state: "synced", at: "", pulls, failures: [], error: null });
 const item = { organization: "shop", id: 9012, title: "Retry" };
 
@@ -29,7 +29,7 @@ function window(first: { work: Work; inbox: Inbox }) {
     },
     { initialProps: first },
   );
-  const open = { key: "contoso/7", asReviewer: true, thread: null };
+  const open = { key: "contoso/r1/7", asReviewer: true, thread: null };
   const ways: To[] = [{ view: "devops", open: [item] }, { view: "pulls", open }, { view: "needs-you" }];
   for (const to of ways) act(() => hook.result.current.go(to));
   const { route } = hook.result.current;

@@ -59,7 +59,7 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
           {pipeline} in {repository}
         </p>
         {pull !== null && (
-          <PullLink pull={{ organization, id: pull }} url={`https://dev.azure.com/${at.join("/")}`}>
+          <PullLink pull={{ organization, repositoryId, id: pull }} url={`https://dev.azure.com/${at.join("/")}`}>
             Pull request !{pull}
           </PullLink>
         )}

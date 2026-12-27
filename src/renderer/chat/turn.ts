@@ -217,6 +217,10 @@ export function lasted(ms: number): string {
   return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
 
+/** How long a subagent has worked, or did. */
+export const timeOf = (s: { startedAt: number; endedAt: number | null }, now: number) =>
+  elapsed(Math.max(0, Math.floor(((s.endedAt ?? now) - s.startedAt) / 1000)));
+
 /** `42s`, then `3m 07s`. */
 export function elapsed(secs: number): string {
   return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;

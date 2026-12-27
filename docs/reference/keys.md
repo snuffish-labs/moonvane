@@ -153,7 +153,10 @@ more than one press.
 | ⌥↑ / ⌥↓ | Move the phase, in the New plan sheet | |
 | ⌘S | Save the plan, in the New plan sheet | `plan.save` |
 | ⌘↵ | Draft the plan or start phase 1, in the New plan sheet | |
-| ⌘. | Stop every running subagent, in the subagents panel | `subagents.stop` |
+| ⌘. | Stop every running subagent, in the subagents pane | `subagents.stop` |
+| ⌫ | Go back to every subagent, in the subagents pane | |
+| ↵ | Go to what a subagent waits for, in the subagents pane | |
+| Esc | Close the subagents pane | |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
 | E | Archive once the turn ends, when Archive asks | `session.archiveLater` |
@@ -206,7 +209,7 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| J / K | Next or previous change, across the files, in Review and Cloud review | |
+| J / K | Next or previous change, across the files, in Review and Cloud review; in zen mode the one that shows | |
 | [ / ] | Previous or next file, in Review and Cloud review | |
 | V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter | `review.viewed` |
 | ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in | |
@@ -221,8 +224,9 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |
 | W | Wrap the file's diff lines, or unwrap them | `review.wrap` |
 | R | Show the newest, once files have changed under a session's Review | `review.newest` |
-| ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, and ask more in its box; outside the code, or in an empty question, go to the chat's message box | `session.message` |
+| ⌘L | Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, or in zen mode about the change, and ask more in its box; outside the code, or in an empty question, go to the chat's message box | `session.message` |
 | C | Turn Claude's answer to a question about lines into your comment on them | `pull.commentAnswer` |
+| Esc | Leave zen mode, in a session's Review | |
 | ⌘↵ | Approve the changes, in a session's Review | |
 | ⇧⌘↵ | Request changes, in a session's Review | |
 

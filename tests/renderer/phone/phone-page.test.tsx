@@ -76,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   location.hash = "";
   vi.unstubAllGlobals();
 });
@@ -431,6 +432,26 @@ it("gives its address once when the page is shown again as you answer iOS's ques
   expect(posted).toEqual([GIVEN]);
 });
 
+it("gives its address once when you press Turn on before the page has looked whether it may", async () => {
+  const { keys } = canNotify("granted");
+  // On a busy phone React shows the page first and runs its effects after a pause, here longer than any press takes.
+  let clock = performance.now();
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 10));
+  const early = new MutationObserver(() => {
+    const button = screen.queryByRole("button", { name: "Turn on" });
+    if (!button) return;
+    early.disconnect();
+    button.click();
+  });
+  early.observe(document.body, { childList: true, subtree: true });
+  render(<PhonePage />);
+  await waitFor(() => expect(posted).toEqual([GIVEN]));
+  await waitFor(() => expect(screen.queryByText("Hear when something needs you")).toBeNull());
+  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  expect(posted).toEqual([GIVEN]);
+  expect(keys).toEqual(["the key"]);
+});
+
 it("tries again when the page was shown again while giving its address was cut off", async () => {
   canNotify("granted", "granted");
   const answers = fetch;
@@ -473,6 +494,27 @@ it("gives its address again each time it opens, also after it was tied to anothe
   await waitFor(() => expect(posted).toEqual([GIVEN]));
   expect(old.unsubscribe).toHaveBeenCalledOnce();
   expect(screen.queryByText("Hear when something needs you")).toBeNull();
+});
+
+it("gives its address again when this phone is paired anew without the page closing", async () => {
+  canNotify("granted", "granted");
+  const answers = fetch;
+  let arrive: () => void = () => undefined;
+  const late = new Promise<void>((ok) => (arrive = ok));
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const reply = await answers(path, init);
+    // MoonVane's answer to the first comes only once the phone was removed.
+    if (path === "/api/push" && init && posted.length === 1) await late;
+    return reply;
+  });
+  render(<PhonePage />);
+  await waitFor(() => expect(posted).toEqual([GIVEN]));
+  paired = false;
+  act(() => streams.at(-1)?.onerror?.());
+  fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "7QK4-M2XD" } });
+  await act(async () => arrive());
+  await press("Pair");
+  await waitFor(() => expect(posted).toEqual([GIVEN, GIVEN]));
 });
 
 it("says why notifications couldn't be turned on, and lets you try again", async () => {

@@ -2172,16 +2172,51 @@ for it on 2026-12-27 and picked *One change at a time* from
 - ✓ **ZM5.** The guide, its pictures and the Tour
   ([#2029](https://github.com/snuffish-labs/moonvane/issues/2029)).
 
+## SG · Subagents beside the chat
+
+The Subagents view becomes a pane beside the chat. Snuffish asked for it on 2026-12-27 and picked *Beside the chat* from
+[three directions](https://claude.ai/artifact/4KUuGApmMWbYoGWaTuZNxx). The tracking issue, with what was found first, is
+[#2060](https://github.com/snuffish-labs/moonvane/issues/2060). In order.
+
+- ✓ **SG1.** A resumed session's subagents come back
+  ([#2061](https://github.com/snuffish-labs/moonvane/issues/2061)).
+
+- ✓ **SG2.** The pane beside the chat
+  ([#2071](https://github.com/snuffish-labs/moonvane/issues/2071)).
+
+- ✓ **SG3.** Quote a step with a click, and what to do without agents
+  ([#2072](https://github.com/snuffish-labs/moonvane/issues/2072)).
+
+- ✓ **SG4.** The guide and its pictures
+  ([#2073](https://github.com/snuffish-labs/moonvane/issues/2073)).
+
+## ZS · Zen mode in a session's Review
+
+The changes of a session, read one at a time as a teammate's pull request is. Snuffish asked for it on 2026-12-27 and
+picked *The same as in pull requests* from
+[three directions](https://claude.ai/artifact/GhXFveTU73uXVwzNWzA4wH). The tracking issue is
+[#2062](https://github.com/snuffish-labs/moonvane/issues/2062). In order.
+
+- ✓ **ZS1.** Zen mode moves to where both reviews can use it
+  ([#2063](https://github.com/snuffish-labs/moonvane/issues/2063)).
+
+- ✓ **ZS2.** Zen mode in a session's Review
+  ([#2064](https://github.com/snuffish-labs/moonvane/issues/2064)).
+
+- ✓ **ZS3.** The guide, its pictures and the Tour
+  ([#2065](https://github.com/snuffish-labs/moonvane/issues/2065)).
+
 ## GH · GitHub beside Azure DevOps
 
-Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked for it on 2026-12-27. How the two live
-together waits for Snuffish's pick of [three directions](https://claude.ai/artifact/CQ62aiVQ9uxzE2ZBMbk4GQ); what
-maps to what, and what is left out, is there too. The tracking issue is
+Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked for it on 2026-12-27 and picked
+the same day: one list for both ([three directions](https://claude.ai/artifact/CQ62aiVQ9uxzE2ZBMbk4GQ), with what maps to
+what and what is left out), the repository's name on every row, and finding and ticking the repositories to track. The
+boards are `GH-*` in [`boards/`](boards/README.md), and why is in [decision 2057](../decisions/2057-both-places-share-one-list.md). The tracking issue is
 [#2041](https://github.com/snuffish-labs/moonvane/issues/2041). In order, landed in four groups: GH1–GH4, GH5–GH7,
 GH8–GH10 and GH11–GH12. How the code is split and signs in is
 [decision 2054](../decisions/2054-github-is-a-second-source.md).
 
-- [ ] **GH1.** Share what is true of any pull request between two sources
+- ✓ **GH1.** Share what is true of any pull request between two sources
   ([#2042](https://github.com/snuffish-labs/moonvane/issues/2042)).
 
 - [ ] **GH2.** Sign in with the GitHub CLI and sync your pull requests

@@ -93,7 +93,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
-| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core` or `packages/azure-devops`, such as a key or a setting that [no feature claims](#the-list-of-features) |
+| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
@@ -107,7 +107,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
 CI runs these as parallel jobs: the docs check, the visual checks (four jobs that share the files) and MoonVane's other
-checks (including `@moonvane/dsl`, `@moonvane/core` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
+checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
@@ -303,7 +303,7 @@ then verifies the packaged modules with `node` against the isolated copy:
   the isolated resources folder, and stop with the line that says they run only inside MoonVane.
 - Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths `cwd`,
   `default-model`, `diff`, `env`, `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`,
-  `read-only`, plus `@moonvane/azure-devops` and its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
+  `read-only`, plus `@moonvane/pulls` and `@moonvane/azure-devops`, each with its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step

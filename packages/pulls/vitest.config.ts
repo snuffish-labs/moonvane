@@ -1,0 +1,23 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+import { coverage } from "../../vitest.coverage.ts";
+
+export default defineConfig({
+  // Tests run @moonvane/core from its source, so it needs no build first.
+  resolve: {
+    alias: [
+      { find: /^@moonvane\/core$/, replacement: fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
+      {
+        find: /^@moonvane\/core\/json-file$/,
+        replacement: fileURLToPath(new URL("../core/src/json-file.ts", import.meta.url)),
+      },
+    ],
+  },
+  test: {
+    include: ["tests/**/*.test.ts"],
+    environment: "node",
+    setupFiles: ["tests/setup.ts"],
+    testTimeout: 20_000,
+    coverage: coverage({ lines: 96, statements: 93, functions: 93, branches: 86 }),
+  },
+});

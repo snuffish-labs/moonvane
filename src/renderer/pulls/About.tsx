@@ -5,6 +5,7 @@ import { CommentMarkdown } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
 import { Folded } from "../find/unfold.js";
 import { ItemLink } from "../linked.js";
+import { useWrittenBack } from "../written.js";
 
 /** A longer description opens with its first lines, so it doesn't push the review off the page. */
 const LINES = 10;
@@ -55,7 +56,9 @@ export function Facts({ facts }: { facts: [string, ReactNode][] }) {
 
 /** The author's own description of the pull request, as they wrote it. */
 export function Description({ pull }: { pull: InboxPull }) {
-  const [all, setAll] = useState(false);
+  // Whole when you come back to a link in it, which may stand in what is cut off.
+  const back = useWrittenBack();
+  const [all, setAll] = useState(back !== null);
   const { about } = pull;
   const text = "error" in about ? "" : about.description;
   const opening = openingOf(text);

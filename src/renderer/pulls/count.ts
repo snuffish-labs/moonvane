@@ -22,7 +22,10 @@ export function pullsStatus(inbox: Inbox): string | null {
 export type Reviewing = {
   id: number;
   title: string;
+  /** What Finish review sends, as its button counts it: your comments, replies and the threads you settled. */
   drafts: number;
+  /** The comments and replies alone. */
+  comments: number;
   /** How many files are viewed, of how many; null until they are read, and while only two pushes are compared. */
   files: { viewed: number; all: number } | null;
   /** Where the last motion landed, such as "change 3 of 9" (plan RX13), or "lines 21–23 picked"; null before any. */
@@ -30,9 +33,6 @@ export type Reviewing = {
   /** Where you are in zen mode, such as "change 2 of 6 · ~15 min left", which the title bar says; null out of it. */
   zen: string | null;
 };
-
-/** Space z's event: the open review goes into zen mode or out of it. */
-export const TOGGLE_ZEN = "kd-toggle-zen";
 
 /**
  * The window's words on Pull requests: the status bar's and the breadcrumb's. With a review open (board V-PR),
@@ -44,7 +44,7 @@ export function pullsWords(
   inbox: Inbox,
 ): { status: string | null; crumb: string | null; zen: string | false | null } {
   if (open === null) return { status: pullsStatus(inbox), crumb: null, zen: null };
-  const drafted = open.drafts === 1 ? "1 comment drafted" : `${open.drafts} comments drafted`;
+  const drafted = open.comments === 1 ? "1 comment drafted" : `${open.comments} comments drafted`;
   const landed = open.landed === null ? "" : ` · ${open.landed}`;
   return {
     status: `Reviewing !${open.id} · ${drafted}${landed}`,

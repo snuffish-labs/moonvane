@@ -123,6 +123,17 @@ describe("the merge dialog", () => {
     expect(merge).toHaveBeenCalledTimes(2);
   });
 
+  it("doesn't say it merges cleanly once a merge was stopped, also while it is tried again", async () => {
+    const stopped = "Azure DevOps stopped the merge: it conflicts with the target branch. !1477 wasn't merged.";
+    const { merge, dialog } = await open(pull(), () => Promise.reject(new Error(stopped)));
+    await press(mergeButton());
+    expect(screen.getByRole("alert").textContent).toBe(stopped);
+    expect(dialog.textContent).not.toContain("Merges cleanly");
+    merge.mockReturnValueOnce(new Promise(() => undefined));
+    await press(mergeButton());
+    expect(dialog.textContent).not.toContain("Merges cleanly");
+  });
+
   it("says so when Azure DevOps is still merging, with nothing left to press but Close", async () => {
     const { onClose } = await open(pull(), () => Promise.resolve("merging"));
     await press(mergeButton());

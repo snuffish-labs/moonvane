@@ -44,8 +44,9 @@ type Place = { group: NextGroup; rank: number; reason: Reason | null };
 /** `on`: the pull request right above it that it builds on. */
 export type NextPull = { pull: InboxPull; group: NextGroup; reason: Reason | null; on: InboxPull | null };
 
-/** Pull request ids repeat across organizations, so a key names both. */
-export const keyOf = (p: Pick<InboxPull, "organization" | "id">) => `${p.organization}/${p.id}`;
+/** A number can stand for one pull request in each repository, so a key names the repository too. */
+export const keyOf = (p: Pick<InboxPull, "organization" | "repositoryId" | "id">) =>
+  `${p.organization}/${p.repositoryId}/${p.id}`;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

@@ -236,7 +236,10 @@ const session: Row[] = [
   fixed("together", "⌥↑ / ⌥↓", "Move the phase, in the New plan sheet", ["plan"]),
   change("plan.save", "Save the plan, in the New plan sheet", ["plan"]),
   fixed("go", "⌘↵", "Draft the plan or start phase 1, in the New plan sheet", ["plan"]),
-  change("subagents.stop", "Stop every running subagent, in the subagents panel", ["subagents"]),
+  change("subagents.stop", "Stop every running subagent, in the subagents pane", ["subagents"]),
+  fixed("go", "⌫", "Go back to every subagent, in the subagents pane", ["subagents"]),
+  fixed("go", "↵", "Go to what a subagent waits for, in the subagents pane", ["subagents"]),
+  fixed("app", "Esc", "Close the subagents pane", ["subagents"]),
   change("session.archive", "Archive the session", [...OVER_SESSION, ...PULL]),
   fixed("go", "↵", "Stop the turn and archive, when Archive asks", ["archive"]),
   change("session.archiveLater", "Archive once the turn ends, when Archive asks", ["archive"]),
@@ -285,10 +288,12 @@ const surface: Row[] = [
 ];
 
 const review: Row[] = [
-  fixed("together", "J / K", "Next or previous change, across the files, in Review and Cloud review", [
-    "review",
-    "cloud review",
-  ]),
+  fixed(
+    "together",
+    "J / K",
+    "Next or previous change, across the files, in Review and Cloud review; in zen mode the one that shows",
+    ["review", "cloud review"],
+  ),
   fixed("together", "[ / ]", "Previous or next file, in Review and Cloud review", ["review", "cloud review"]),
   change(
     "review.viewed",
@@ -321,13 +326,14 @@ const review: Row[] = [
   change("review.newest", "Show the newest, once files have changed under a session's Review", ["review"]),
   change(
     "session.message",
-    "Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, and ask more in its box; outside the code, or in an empty question, go to the chat's message box",
+    "Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, or in zen mode about the change, and ask more in its box; outside the code, or in an empty question, go to the chat's message box",
     ["review", "session answer"],
   ),
   change("pull.commentAnswer", "Turn Claude's answer to a question about lines into your comment on them", [
     "answer",
     "session answer",
   ]),
+  fixed("app", "Esc", "Leave zen mode, in a session's Review", ["review"]),
   fixed("go", "⌘↵", "Approve the changes, in a session's Review", ["review"]),
   fixed("go", "⇧⌘↵", "Request changes, in a session's Review", ["review"]),
 ];
@@ -361,7 +367,10 @@ const pull: Row[] = [
   fixed("two", "gd", "Peek at the definition of a name in the diff; again, of the next name on the line", MOTIONS),
   fixed("go", "↵ / ⇧↵", "In a peek, go to the definition, or list the name's uses in the pull request", ["files"]),
   fixed("two", "zc / zo", "Fold or open the change the focus is in", MOTIONS),
-  change("pull.zen", "Zen mode: read one change at a time, with nothing around it, or go back to all of them", PULL),
+  change("pull.zen", "Zen mode: read one change at a time, with nothing around it, or go back to all of them", [
+    ...PULL,
+    "review",
+  ]),
   fixed("together", "[ / ]", "Step through the filters, in Threads", ["threads"]),
   fixed("go", "↵", "Open the step or the file in Files, in Overview", ["overview"]),
   fixed(

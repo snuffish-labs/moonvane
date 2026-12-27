@@ -5,6 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import type { Reviewing } from "./count.js";
 import { onDrafts } from "./drafts.js";
 import { endWords, unsentOf } from "./ended.js";
+import { KeepsReview } from "./left.js";
 import { PullReview, useFocusOnOpen } from "./PullReview.js";
 import { Banner } from "./SyncState.js";
 import { samePull } from "./same-pull.js";
@@ -192,16 +193,18 @@ export function ReviewSession({
     <div className="kd-pull-session">
       {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
       {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
-      <PullReview
-        {...calls}
-        pull={read.pull}
-        syncedAt={read.at}
-        active={shown}
-        stopped={stopped !== null}
-        onReviewing={reviewing}
-        readYours={undefined}
-        onBack={back}
-      />
+      <KeepsReview pull={read.pull}>
+        <PullReview
+          {...calls}
+          pull={read.pull}
+          syncedAt={read.at}
+          active={shown}
+          stopped={stopped !== null}
+          onReviewing={reviewing}
+          readYours={undefined}
+          onBack={back}
+        />
+      </KeepsReview>
     </div>
   );
 }

@@ -41,6 +41,7 @@ import { usePanelSize } from "../../panel-size.js";
 import { Avatar } from "../../parts/Avatar.js";
 import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
+import { WrittenOn } from "../../written.js";
 import { sessionFor, sessionsOf } from "../groups.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs, pressedIn } from "../ours.js";
@@ -63,7 +64,8 @@ import "./item.css";
 
 const nameOf = (person: WorkItemPerson) => (person.you ? "You" : person.name);
 /** An item the page shows, with its title until it is read. */
-export type OpenItem = WorkItemKey & { title: string };
+/** `link`: the address of the link in a text that opened it, which gets the focus on the way back. */
+export type OpenItem = WorkItemKey & { title: string; link?: string };
 const openOf = ({ organization, id, title }: NearItem): OpenItem => ({ organization, id, title });
 
 /** You stand out by the accent; everyone else is neutral. */
@@ -359,7 +361,7 @@ function PullLine({ pull, organization, focused }: { pull: ItemPull; organizatio
     <p className="kd-item-line">
       <GitPullRequest aria-hidden="true" />
       <span>
-        <PullLink pull={{ organization, id: pull.id }} url={pull.url} focus={link}>
+        <PullLink pull={{ organization, repositoryId: pull.repositoryId, id: pull.id }} url={pull.url} focus={link}>
           !{pull.id} {pull.title}
         </PullLink>
         <span className="kd-item-note">{says}</span>
@@ -400,7 +402,7 @@ function Details(
     now: number;
     keyed: boolean;
     onOpen: (item: OpenItem) => void;
-    linked: number | null;
+    linked: number | string | null;
   } & Shown,
 ) {
   const { item, failed, onOpen } = props;
@@ -709,8 +711,8 @@ function ItemBody(
     said?: boolean;
     /** Whether Azure DevOps is offline. */
     offline?: boolean;
-    /** The pull request you came back from. */
-    linked?: number | null;
+    /** The link you came back to. */
+    linked?: number | string | null;
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory, here } = props;
@@ -748,7 +750,7 @@ function ItemBody(
             <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
               {!item && error === null && <p className="kd-item-note">Reading #{id}…</p>}
               {item && (
-                <>
+                <WrittenOn on={{ item: { organization, id }, onItem: props.onOpen }} back={props.linked ?? null}>
                   <div className="kd-item-fold">
                     <First item={item} fix={here?.fix} />
                     <span>{item.state}</span>
@@ -780,7 +782,7 @@ function ItemBody(
                       />
                     )}
                   </Body>
-                </>
+                </WrittenOn>
               )}
             </div>
           </div>
@@ -924,8 +926,8 @@ type ForYou = {
 export function WorkItemPage(
   props: ForYou & {
     item: OpenItem;
-    /** The pull request you came back from: its link gets the focus. */
-    linked?: number | null;
+    /** The link you came back to, which gets the focus. */
+    linked?: number | string | null;
     /** Where Esc goes, as its button says. */
     from: string;
     items: ItemsBridge;
@@ -1098,8 +1100,8 @@ export function WorkItemBeside(props: {
   onRest: () => void;
   /** The item takes the list's place. */
   onFull: () => void;
-  /** The pull request you came back from: its link gets the focus. */
-  linked: number | null;
+  /** The link you came back to, which gets the focus. */
+  linked: number | string | null;
   onOpen: (item: OpenItem) => void;
 }) {
   const { items, now, onOpen } = props;

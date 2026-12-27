@@ -74,6 +74,34 @@ send it, point at its mark and press **Edit** or **Remove**. Rewinding to a mess
 
 Text on a surface isn't quoted this way: use its own **Comment**.
 
+## Follow its subagents
+
+Claude can hand a part of the work to a subagent, which goes on by itself. Each has a row under **Asked** in the turn
+that started it. Press ⇧⌘A to see all of them beside the chat:
+
+![A session with the Subagents pane beside the chat: one subagent waits for you with Review, two work with Stop, three have ended, one of them in red with why it failed](images/subagents.png#gh-dark-mode-only)
+![A session with the Subagents pane beside the chat: one subagent waits for you with Review, two work with Stop, three have ended, one of them in red with why it failed](images/subagents-latte.png#gh-light-mode-only)
+
+- One that waits for you comes first. **Review** (↵) goes to its card in the chat.
+- **Stop** ends one, and **Stop all** (⌘.) ends every one that runs. Claude goes on.
+- A subagent that another one started stands under it.
+- The pane takes the stage's place until you close it with Esc. A surface that starts to wait for your answer brings the
+  stage back.
+
+Click a row to open that subagent:
+
+![One subagent open in the pane: its time, tools and tokens, its steps with one quoted, and the quote over the note to Claude](images/subagent.png#gh-dark-mode-only)
+![One subagent open in the pane: its time, tools and tokens, its steps with one quoted, and the quote over the note to Claude](images/subagent-latte.png#gh-light-mode-only)
+
+1. Read what Claude asked it, its steps, and what it found. ⌫ goes back to all of them.
+2. Click a step to quote it, or press its **quote** button. The quote stands over the note, and a second click takes it
+   away.
+3. Write what Claude should know about this subagent, and press **Send to Claude** (⌘↵). The note goes to Claude, not to
+   the subagent. A note you haven't sent stays while the pane is closed.
+
+When a session has no subagents, **Ask Claude to use some** (↵) puts the request in the message box. Finish the sentence
+there and send it.
+
 ## Modes
 
 The mode decides which tools ask you first. You can change it later from the session menu.

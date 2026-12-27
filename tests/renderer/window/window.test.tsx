@@ -11,7 +11,7 @@ import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { ageOf } from "../../../src/renderer/clock.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
-import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
+import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
 import type { SettingsAt } from "../../../src/renderer/settings/place.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
@@ -3576,7 +3576,8 @@ describe("a review session's row", () => {
     repository: "web",
     source: "x",
   };
-  const said = { id: 1482, title: "Retry", drafts: 3, files: { viewed: 12, all: 40 }, landed: null, zen: null };
+  const files = { viewed: 12, all: 40 };
+  const said = { id: 1482, title: "Retry", drafts: 3, comments: 2, files, landed: null, zen: null };
 
   it("is named after the pull request, and says how many files are viewed and how many drafts wait", () => {
     expect(nameOf({ cwd: "/clones/r1-pr-1482", task: "Reads the pull request", pull })).toBe("!1482 Retry");

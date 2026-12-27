@@ -51,7 +51,7 @@ claims.
 | Rename, mark done, archive | Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it. | The session menu, or a session row's right-click menu. | ⌘R · ⌘D · ⌘⌫ | |
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself. | The session menu's button at the status bar; in a plan's session also the strip on top. | | |
-| Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the panel lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
+| Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the pane beside the chat lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
 | A turn that broke | A band says what happened and what you can do. A session that stopped can be started again. | On top of the turn that an error ended. | R starts it again | |
@@ -117,6 +117,7 @@ claims.
 | Overview ruler | The whole file as a strip, with its changes and your drafts. Press it to go there. | The diffs' right edge. | | |
 | Changed images | A picture as it was beside how it is, with its size. | In the diffs, where Claude changed an image. | | |
 | Generated files, folded | Lock files and migrations wait in a row of their own and don't count as files to read. | Generated, at the end of the file list. | | |
+| One change at a time | Zen mode reads Claude's changes one by one with nothing around them, and sends your review at the end. | The key, in Review. | ⇧Z · Space Z · J K | |
 | Approve or request changes | Sends all your drafts to Claude as one message, and starts Since my review anew. | The buttons on top of Review. | ⌘↵ · ⇧⌘↵ | |
 
 ## Sidebar and workspaces
@@ -193,7 +194,7 @@ claims.
 | Pull requests by what's next | What to review now, what of yours needs you, what is ready to merge and what waits for others, each with why. | Pull requests in the sidebar. | ⇧⌘P · Space P | An Azure DevOps sign-in. |
 | Claude's first read | How many minutes each takes to review, and whether Claude found a likely bug or something worth asking. | The end of a teammate's row; point at the bars. | | An Azure DevOps sign-in, and Claude allowed to read the code. |
 | The picked one beside the list | What it does, what is new or in the way, how votes and checks stand, and what to read first. | Click a row. In a narrow window it opens under the row. | L opens · H closes | An Azure DevOps sign-in. |
-| To its work item and back | Opens the work item a pull request is for, and from a work item its pull request in the list. | Click the work item beside the list, or a pull request on a work item's page. | Esc comes back | An Azure DevOps sign-in. |
+| To its work item and back | Opens the work item a pull request is for, and from a work item its pull request in the list. | Click the work item beside the list, a pull request on a work item's page, or a link to either in a description or a comment. | Esc comes back | An Azure DevOps sign-in. |
 | Find, group and sort | Search by title, number, person or branch, group the list another way, and leave out what you don't want to see. | The field and View, over the list. | / · V · ⇥ steps the tabs | An Azure DevOps sign-in. |
 | Next one to review, and sync | Go to the next that waits for you, or read the list from Azure DevOps at once. | In the list, or the sync's own words over it. | N · R | An Azure DevOps sign-in. |
 | Stacked pull requests | One that builds on another stands right after it, and says which to review first. | “Review !n first” on a row. | | An Azure DevOps sign-in. |

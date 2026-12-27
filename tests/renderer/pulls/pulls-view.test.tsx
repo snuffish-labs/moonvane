@@ -259,9 +259,25 @@ describe("the pull request inbox", () => {
 
   it("opens on the row picked last, whose review Start review asks for", () => {
     const onOpen = vi.fn();
-    render(<PullsView {...props()} onOpen={onOpen} at={{ row: "contoso/2" }} />);
+    render(<PullsView {...props()} onOpen={onOpen} at={{ row: "contoso/r-web-shop/2" }} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }), { asReviewer: true, thread: null });
+  });
+
+  it("picks only one of two pull requests that have the same number in two repositories", () => {
+    const twin = pull(1, "waiting", { title: "Twin", repository: "docs", repositoryId: "r-docs" });
+    const onOpen = vi.fn();
+    render(
+      <PullsView
+        {...props()}
+        inbox={synced([pull(1, "waiting"), twin])}
+        onOpen={onOpen}
+        at={{ row: "contoso/r-docs/1" }}
+      />,
+    );
+    expect(document.querySelectorAll("[data-picked]")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Twin" }), expect.anything());
   });
 
   it("offers what was pushed since your review, or the whole pull request", async () => {
@@ -735,7 +751,7 @@ describe("the pull request inbox", () => {
   });
 
   it("unfolds the group of the pull request that a review came back from", () => {
-    render(<PullsView {...props()} inbox={synced(long())} at={{ row: "contoso/3" }} />);
+    render(<PullsView {...props()} inbox={synced(long())} at={{ row: "contoso/r-web-shop/3" }} />);
     expect(screen.getByRole("button", { name: "Change 3" }).getAttribute("aria-current")).toBe("true");
   });
 
@@ -829,7 +845,7 @@ describe("the pull request inbox", () => {
   });
 
   it("opens the first one also when a pull request was asked for, or a folded group picked, before any showed", () => {
-    const asked = { row: "contoso/9" };
+    const asked = { row: "contoso/r-web-shop/9" };
     const at = (inbox: Inbox) => <PullsView {...props()} inbox={inbox} at={asked} />;
     const shown = render(at({ state: "syncing" }));
     shown.rerender(at(synced([pull(1, "waiting")])));
@@ -878,7 +894,7 @@ describe("the pull request inbox", () => {
     });
 
     it("isn't asked twice while its session is on its way", () => {
-      const { startStep } = show(synced([pull(1, "waiting"), conflict]), ["contoso/4"]);
+      const { startStep } = show(synced([pull(1, "waiting"), conflict]), ["contoso/r-web-shop/4"]);
       expect(rowOf("Change 4").getByText("Starting Claude…")).toBeTruthy();
       act(() => title("Change 4").focus());
       fireEvent.keyDown(title("Change 4"), { key: "s" });
@@ -2060,7 +2076,7 @@ describe("the pull request inbox", () => {
       expect(await screen.findByText("Couldn't keep which files you viewed: disk full")).toBeTruthy();
       expect(walk.getByText("1 of 2 viewed")).toBeTruthy();
       // Another pull request with the same files, opened from the palette over this one.
-      rerender(view({ open: { key: "contoso/44", asReviewer: true, thread: null } }));
+      rerender(view({ open: { key: "contoso/r-web-shop/44", asReviewer: true, thread: null } }));
       const other = await screen.findByRole("region", { name: "Review !44" });
       openFiles(other);
       expect(await within(other).findAllByText("0 of 2 viewed")).toHaveLength(2);
@@ -2898,13 +2914,14 @@ describe("the pull request inbox", () => {
     const post = vi.fn((..._: unknown[]) =>
       Promise.resolve<PostOutcome>({ posted: 0, settled: 1, error: null, unsure: false }),
     );
+    const onReviewing = vi.fn();
     render(
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
         starting={[]}
-        onReviewing={() => undefined}
+        onReviewing={onReviewing}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -2926,9 +2943,15 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(tab, { key: "x" });
     expect(tab.textContent).toContain("Resolved when you post.");
     expect(within(screen.getByRole("navigation", { name: "Threads" })).getByText("resolving")).toBeTruthy();
+    // It is no comment, but Finish review sends it, and the sidebar says that it waits.
+    expect(onReviewing).toHaveBeenLastCalledWith(expect.objectContaining({ drafts: 1, comments: 0 }));
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toContain("1");
+    openFiles();
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 1" }));
     // Kept like a draft: nothing went to Azure DevOps yet.
     expect(post).not.toHaveBeenCalled();
-    fireEvent.keyDown(tab, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Threads tab" }), { key: "Enter", metaKey: true });
     const first = await screen.findByRole("dialog", { name: "Finish review of !1" });
     expect(within(first).getByRole("listitem").textContent).toBe("Thread on pay.ts:3Resolve this threadJumpRemove");
     // Jump shows the thread in Files.
@@ -3472,6 +3495,7 @@ describe("the pull request inbox", () => {
         id: 1,
         title: pull(1, "waiting").title,
         drafts: 0,
+        comments: 0,
         files: { viewed: 0, all: 1 },
         landed: null,
         zen: null,
@@ -3482,6 +3506,7 @@ describe("the pull request inbox", () => {
       id: 1,
       title: pull(1, "waiting").title,
       drafts: 1,
+      comments: 1,
       files: { viewed: 0, all: 1 },
       landed: null,
       zen: null,
@@ -3495,7 +3520,7 @@ describe("the pull request inbox", () => {
     });
     expect(
       pullsWords(
-        { id: 1482, title: "Checkout retry", drafts: 3, files: null, landed: null, zen: "change 2 of 6" },
+        { id: 1482, title: "Checkout retry", drafts: 4, comments: 3, files: null, landed: null, zen: "change 2 of 6" },
         synced([]),
       ),
     ).toEqual({
@@ -3505,7 +3530,7 @@ describe("the pull request inbox", () => {
     });
     expect(
       pullsWords(
-        { id: 1482, title: "Checkout retry", drafts: 1, files: null, landed: "change 3 of 9", zen: null },
+        { id: 1482, title: "Checkout retry", drafts: 1, comments: 1, files: null, landed: "change 3 of 9", zen: null },
         synced([]),
       ).status,
     ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");

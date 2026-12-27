@@ -46,7 +46,7 @@ export const phaseDone: PhaseDone = {
   tokens: 612_000,
 };
 
-/** What phase 2's vc says on connecting: the board's chat and a context 61% full, compacting at 80%. */
+/** What phase 2's session host says on connecting: the board's chat and a context 61% full, compacting at 80%. */
 export const phaseHello = {
   type: "hello",
   context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },

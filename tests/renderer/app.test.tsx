@@ -1099,7 +1099,10 @@ describe("the Tour", () => {
     await ask(() => menu());
     expect((await heading()).textContent).toBe("New session");
     await says("Esc goes back to Session b");
-    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Tour/New session");
+    // The line gets the feature's name a moment after the heading does.
+    await waitFor(() =>
+      expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Tour/New session"),
+    );
     await press("Escape");
     expect(front()).toBe("Session b");
     expect(screen.queryByRole("navigation", { name: "Features" })).toBeNull();
@@ -2588,6 +2591,17 @@ describe("a cloud session", () => {
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-over");
   });
 
+  it("opens the ? sheet on Review's keys over its Review", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    await open({ sessions: two }, { cloud: cloud([{ ...csv, pushed }]) });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    await clickLate(/^Review/);
+    await screen.findByRole("region", { name: "Review the branch" });
+    await press("?");
+    const sheet = await screen.findByLabelText("Keyboard shortcuts");
+    expect(within(sheet).getByRole("radio", { checked: true }).closest("label")?.textContent).toBe("Review");
+  });
+
   it("says what its branch has on GitHub, and since when once that is a while ago", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
     const ahead = { commits: 2, added: 111, removed: 9 };
@@ -3215,4 +3229,44 @@ it("restores focus inside DevOps when ⇧⌘D or the sidebar opens it with a pag
   expect(document.activeElement).not.toBe(devopsEntry);
   await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: `#${TASK.id}` })).toBeNull());
+});
+
+it("opens a link in a description here once main says you sign in to its organization", async () => {
+  const text = (org: string, id: number) =>
+    `<a href="https://dev.azure.com/${org}/Payments/_workitems/edit/${id}">${org} ${id}</a>`;
+  const item = { ...TASK, description: { format: "html" as const, text: text("shop", 9012) + text("other", 9012) } };
+  const read = vi.fn(async ({ id }: { id: number }) => (id === TASK.id ? item : { ...TASK, id, title: "Retry cards" }));
+  const inbox: Inbox = { state: "synced", at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
+  await open({ sessions: two, work: withTask, inbox }, { items: { read, organizations: async () => ["shop"] } });
+  await press("d", { ctrlKey: true, shiftKey: true });
+  await act(async () => void fireEvent.click(await screen.findByText(TASK.title)));
+  const page = await screen.findByRole("region", { name: `#${TASK.id}` });
+  const link = (name: string) => within(page).findByRole("link", { name });
+  // The browser gets the one it isn't: nothing took the click.
+  expect(fireEvent.click(await link("other 9012"))).toBe(true);
+  await act(async () => void fireEvent.click(await link("shop 9012")));
+  expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
+});
+
+it("opens a link to an organization you gain while the app runs, after the next sync", async () => {
+  const to = "https://dev.azure.com/gained/Payments/_workitems/edit/9012";
+  const item = { ...TASK, description: { format: "html" as const, text: `<a href="${to}">the new one</a>` } };
+  const read = vi.fn(async ({ id }: { id: number }) => (id === TASK.id ? item : { ...TASK, id, title: "Retry cards" }));
+  const inbox = { state: "synced" as const, at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
+  let push: (inbox: Inbox) => void = () => undefined;
+  const onChange = (fn: (inbox: Inbox) => void) => {
+    push = fn;
+    fn(inbox);
+    return () => undefined;
+  };
+  const organizations = vi.fn(async () => ["shop"]);
+  await open({ sessions: two, work: withTask }, { items: { read, organizations }, pulls: { onChange } });
+  await press("d", { ctrlKey: true, shiftKey: true });
+  await act(async () => void fireEvent.click(await screen.findByText(TASK.title)));
+  const link = () => screen.findByRole("link", { name: "the new one" });
+  expect(fireEvent.click(await link())).toBe(true);
+  organizations.mockResolvedValue(["gained", "shop"]);
+  await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z" }));
+  await act(async () => void fireEvent.click(await link()));
+  expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
 });

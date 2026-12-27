@@ -45,6 +45,7 @@ const view = (over: Partial<CloudRow> = {}) => (
     asked={null}
     keys={true}
     onNotNow={() => undefined}
+    onReviewing={() => undefined}
   />
 );
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });

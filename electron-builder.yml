@@ -35,14 +35,39 @@ extraResources:
       - dist/**
       - "!dist/**/*.map"
       - package.json
+  - from: packages/pulls
+    to: azure-devops/node_modules/@moonvane/pulls
+    filter:
+      - dist/**
+      - "!dist/**/*.map"
+      - package.json
   - from: packages/core
     to: azure-devops/node_modules/@moonvane/core
     filter:
       - dist/**
       - "!dist/**/*.map"
       - package.json
+  # The GitHub sync, staged the same way (plan GH2).
+  - from: packages/github
+    to: github
+    filter:
+      - dist/**
+      - "!dist/**/*.map"
+      - package.json
+  - from: packages/pulls
+    to: github/node_modules/@moonvane/pulls
+    filter:
+      - dist/**
+      - "!dist/**/*.map"
+      - package.json
+  - from: packages/core
+    to: github/node_modules/@moonvane/core
+    filter:
+      - dist/**
+      - "!dist/**/*.map"
+      - package.json
 electronFuses:
-  # Sessions, the Azure DevOps sync and the read-only host all run in utilityProcess; never expose Electron as Node.
+  # Sessions, the Azure DevOps and GitHub syncs and the read-only host all run in utilityProcess; never expose Electron as Node.
   runAsNode: false
   enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false

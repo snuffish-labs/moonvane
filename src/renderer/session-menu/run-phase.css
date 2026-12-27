@@ -20,7 +20,7 @@
 .kd-run-phase-group + .kd-run-phase-group {
   margin-top: var(--space-3);
 }
-/* Gap is set here because ui-sdk's radio-group rule, loaded by vc's view, spaces the rows. */
+/* Gap is set here because ui-sdk's radio-group rule spaces the rows. */
 .kd-run-phase-list {
   display: flex;
   flex-direction: column;
