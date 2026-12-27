@@ -171,12 +171,14 @@ export async function storeBlob(repo: string, content: Buffer): Promise<string> 
   return (await git(repo, ["hash-object", "-w", "--stdin"], undefined, content)).trim();
 }
 
-/** Whether `repo` holds the blob `id` already. */
-export function hasBlob(repo: string, id: string): Promise<boolean> {
-  return git(repo, ["cat-file", "-e", `${id}^{blob}`]).then(
-    () => true,
-    () => false,
-  );
+/** The blobs of `ids` that `repo` doesn't hold yet, each once. One git process answers for them all. */
+export async function missingBlobs(repo: string, ids: readonly string[]): Promise<string[]> {
+  const asked = [...new Set(ids)];
+  if (asked.length === 0) return [];
+  const said = await git(repo, ["cat-file", "--batch-check=%(objecttype)"], undefined, `${asked.join("\n")}\n`);
+  // A line for each, in the order asked.
+  const types = said.split("\n");
+  return asked.filter((_, i) => types[i] !== "blob");
 }
 
 /** What changed from tree `a` to tree `b`. */
