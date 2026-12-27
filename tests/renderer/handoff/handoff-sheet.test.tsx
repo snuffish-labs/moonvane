@@ -103,7 +103,9 @@ describe("HandoffSheet", () => {
       questions: ["Apple Pay in phase 3?"],
     });
     await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled());
-    expect(props.onSaved).toHaveBeenCalledWith("Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md");
+    expect(props.onSaved).toHaveBeenCalledWith({
+      news: "Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md",
+    });
   });
 
   it("saves on its changed key alone, which the button shows", async () => {
