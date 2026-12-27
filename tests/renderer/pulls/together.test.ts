@@ -67,7 +67,7 @@ it("goes on when a review moves to its session", async () => {
   show(null);
   show(1);
   await vote(1);
-  expect(opened).toEqual(["contoso/1", "contoso/2"]);
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/2"]);
 });
 
 it("stops when you leave, also when you come back and vote", async () => {
