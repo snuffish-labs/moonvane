@@ -929,6 +929,43 @@ export const PULLS: FeatureGroup = {
       },
     },
     {
+      id: "checks-on-your-own",
+      name: "See what stops the merge",
+      does: "Each check on your own pull request, what stops the merge first. A failed build says why, and a session can fix it.",
+      wayIn: "The Checks tab, on your own pull request.",
+      keys: "J K · ↵ fixes",
+      needs: DEVOPS,
+      shortcuts: [
+        "Review: Move to the next or previous check, on your own pull request",
+        "Review: Fix the picked check's build in a session, on your own pull request",
+      ],
+      place: "pulls",
+      demonstration: {
+        from: "a failed build on yours",
+        steps: [
+          {
+            says: "Your pull request can't be merged yet.",
+            does: [
+              { press: "{window.pulls}" },
+              { click: "Show retry status on the admin page" },
+              { click: "Work through comments" },
+            ],
+            shows: "4 comments to work through",
+          },
+          {
+            says: "Checks lists what stops it first: the build, with the end of its log.",
+            does: [{ click: "Checks" }],
+            shows: "2 checks stop the merge",
+          },
+          {
+            says: "Fix in a session gives the log to the pull request's session. You push the fix yourself.",
+            does: [{ click: "Fix in a session" }],
+            shows: "Fix the cause Claude found on this branch",
+          },
+        ],
+      },
+    },
+    {
       id: "push-and-ask-again",
       name: "Push fixes, ask for re-review",
       does: "Pushes what the session committed, then tells every reviewer in one comment you can change first.",

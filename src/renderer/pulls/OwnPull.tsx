@@ -150,6 +150,7 @@ export function OwnPull({
             start={thread}
             place={calls.asked && "place" in calls.asked ? calls.asked.place : undefined}
             busy={busy}
+            now={calls.now}
             onBack={back}
           />
         </KeepsReview>
