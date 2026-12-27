@@ -19,6 +19,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
+import { ageOf } from "../clock.js";
 import { inCode, letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
@@ -34,8 +35,9 @@ import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
 import { type Act, CardAction, type Fix, useFixes } from "./CardAction.js";
+import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
 import { useHoldsLinks, useLeft, useStays } from "./left.js";
-import { isOpen } from "./open-threads.js";
+import { isOpen, isTalk } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
@@ -62,9 +64,17 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
   [-5]: { text: "wait for author", tone: "waiting" },
   [-10]: { text: "rejected", tone: "error" },
 };
+/** The same of a review on GitHub, where one who only commented took no side. */
+const REVIEW: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting" | "error" }> = {
+  ...VOTE,
+  0: { text: "no review yet" },
+  [-5]: { text: "requested changes", tone: "waiting" },
+};
+const standOf = (pull: InboxPull, r: Reviewer) =>
+  onGitHub(pull) ? (r.declined ? { text: "commented" } : REVIEW[r.vote]) : VOTE[r.vote];
 
 /**
- * What the author view does beyond reading: each is sent only when you press for it, and none writes to Azure DevOps
+ * What the author view does beyond reading: each is sent only when you press for it, and none writes to the host
  * on its own (plan M6).
  */
 export type YoursActions = {
@@ -158,7 +168,7 @@ function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode
       <Button variant="quiet" kbd="Esc" onClick={onBack}>
         Pull requests
       </Button>
-      <span className="kd-pull-id">!{pull.id}</span>
+      <span className="kd-pull-id">{numberOf(pull)}</span>
       <h2 className="kd-pull-title">{pull.title}</h2>
       <span className="kd-pull-author">
         <Avatar name={pull.author.name} avatar={pull.author.avatar} />
@@ -172,7 +182,7 @@ function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode
         target="_blank"
         rel="noreferrer"
       >
-        Open in Azure DevOps ↗
+        {openThere(pull)} ↗
       </a>
     </header>
   );
@@ -210,7 +220,8 @@ function YourTabBar(props: {
   );
 }
 
-function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
+function Reviewers({ pull }: { pull: InboxPull }) {
+  const of = pull.reviewers;
   return (
     <>
       <h3 className="kd-pulls-caps">Reviewers</h3>
@@ -220,8 +231,8 @@ function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
           <li key={r.id} className="kd-yours-reviewer">
             <Avatar name={r.name} avatar={r.avatar} />
             <b>{r.name}</b>
-            <span className="kd-yours-vote" data-tone={VOTE[r.vote].tone}>
-              {VOTE[r.vote].text}
+            <span className="kd-yours-vote" data-tone={standOf(pull, r).tone}>
+              {standOf(pull, r).text}
             </span>
           </li>
         ))}
@@ -245,7 +256,7 @@ function useWork(start: number | null) {
 /**
  * The author view of your own pull request (board F-Author, plan M6): the reviewers' threads to work through as cards,
  * beside the reviewers and their votes. N and J go to the next card, K to the one before, ↵ fixes the picked one in a
- * session on the PR's branch (YP3), Esc goes back to the inbox. Nothing here writes to Azure DevOps.
+ * session on the PR's branch (YP3), Esc goes back to the inbox. Nothing here writes to the host.
  */
 export function YourPull(props: {
   pull: InboxPull;
@@ -328,9 +339,12 @@ export function YourPull(props: {
     };
   }, [organization, repositoryId, id, head, replied]);
 
+  // What was said on the whole pull request on GitHub is no thread: nothing there says that it is done.
+  const all = loaded.state === "ready" ? loaded.threads : [];
+  const talk = all.filter(isTalk).reverse();
+  const isYours = (t: PullThread) => t.comments[0]?.authorId === pull.author.id;
   // A thread you started yourself is a note to the reviewers, not something they asked of you.
-  const asked =
-    loaded.state === "ready" ? loaded.threads.filter((t) => t.comments[0]?.authorId !== pull.author.id) : [];
+  const asked = all.filter((t) => !isTalk(t) && !isYours(t));
   const suggestionOf = (t: PullThread) => (suggesting.state === "ready" ? suggesting.by.get(t.id) : undefined);
   const rank = (t: PullThread) => {
     const step = suggestionOf(t)?.step;
@@ -338,7 +352,8 @@ export function YourPull(props: {
   };
   // Oldest first among equals: Array.prototype.sort is stable.
   const open = asked.filter(isOpen).sort((a, b) => rank(a) - rank(b));
-  const current = open.find((t) => t.id === picked) ?? open[0];
+  const order = [...open, ...talk.filter((t) => !isYours(t))];
+  const current = order.find((t) => t.id === picked) ?? order[0];
   // With nothing left to work through, the pull request opens on its files.
   const shown = tab ?? (loaded.state === "ready" && open.length === 0 && start === null ? "files" : "comments");
   const act = (t: PullThread, a: Act) => {
@@ -353,7 +368,7 @@ export function YourPull(props: {
   };
   const actOf = (t: PullThread): Act => {
     const step = suggestionOf(t)?.step;
-    return step ? ACT_OF[step] : "fix";
+    return step ? ACT_OF[step] : isTalk(t) ? "reply" : "fix";
   };
 
   const fix = (t: PullThread, oneLine: boolean) => startFix(t, () => actions.fix(pull, t, oneLine));
@@ -363,7 +378,7 @@ export function YourPull(props: {
     setPicked(next.id);
     document.getElementById(`kd-yours-thread-${next.id}`)?.scrollIntoView?.({ block: "nearest" });
   };
-  const threadList = walk(open, current, wrap, goTo);
+  const threadList = walk(order, current, wrap, goTo);
   const checkList = useChecks({
     pull,
     builds: actions.failedBuilds,
@@ -419,11 +434,37 @@ export function YourPull(props: {
     tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
 
+  const card = (t: PullThread) => (
+    <Card
+      key={t.id}
+      thread={t}
+      picked={t === current}
+      fix={fixOf(t)}
+      suggestion={suggestionOf(t) ?? null}
+      main={isYours(t) ? null : actOf(t)}
+      now={now}
+      onPick={() => setPicked(t.id)}
+      picksBack={start === null}
+      onAct={(a) => act(t, a)}
+      onOpenSession={onOpenSession}
+      onOpenFile={openMarkdownFile}
+      ringOf={actions.ringOf}
+      writing={writing?.thread === t.id ? writing : null}
+      onCancel={() => setWriting(null)}
+      onReply={async (text, resolve) => {
+        await actions.reply(pull, { thread: t.id, text, resolve, ...(isTalk(t) && { onWhole: true }) });
+        // You may be writing in another thread by now.
+        setWriting((w) => (w?.thread === t.id ? null : w));
+        setReplied((n) => n + 1);
+      }}
+    />
+  );
+
   return (
     <section
       ref={root}
       className="kd-review kd-yours"
-      aria-label={`Your PR !${pull.id}`}
+      aria-label={`Your PR ${numberOf(pull)}`}
       tabIndex={-1}
       {...(list && { "data-view-focus": "" })}
       onKeyDown={onKeyDown}
@@ -453,10 +494,10 @@ export function YourPull(props: {
         className="kd-yours-body"
         aside={
           <aside className="kd-yours-side" aria-label="Reviewers">
-            <Reviewers of={pull.reviewers} />
+            <Reviewers pull={pull} />
             <h3 className="kd-pulls-caps">When you are done</h3>
             <p className="kd-yours-done">
-              Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to Azure DevOps
+              Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to {hostOf(pull)}{" "}
               before you press.
             </p>
             <PushFixes pull={pull} actions={actions} busy={busy} />
@@ -492,37 +533,13 @@ export function YourPull(props: {
         <div className="kd-yours-comments" hidden={shown !== "comments"} inert={shown !== "comments"}>
           <Findable>
             <div className="kd-yours-main" role="tabpanel" aria-label="Comments">
-              <ThreadsState of={loaded} />
+              <ThreadsState of={loaded} host={hostOf(pull)} />
               {loaded.state === "ready" && (
                 <>
                   <CommentsHead open={open.length} asked={asked.length} suggesting={suggesting} onNext={next} />
                   <YoursAlerts seenError={seenError} openError={openError} />
-                  <ul className="kd-yours-list">
-                    {open.map((t) => (
-                      <Card
-                        key={t.id}
-                        thread={t}
-                        picked={t === current}
-                        fix={fixOf(t)}
-                        suggestion={suggestionOf(t) ?? null}
-                        main={actOf(t)}
-                        onPick={() => setPicked(t.id)}
-                        picksBack={start === null}
-                        onAct={(a) => act(t, a)}
-                        onOpenSession={onOpenSession}
-                        onOpenFile={openMarkdownFile}
-                        ringOf={actions.ringOf}
-                        writing={writing?.thread === t.id ? writing : null}
-                        onCancel={() => setWriting(null)}
-                        onReply={async (text, resolve) => {
-                          await actions.reply(pull, { thread: t.id, text, resolve });
-                          // You may be writing in another thread by now.
-                          setWriting((w) => (w?.thread === t.id ? null : w));
-                          setReplied((n) => n + 1);
-                        }}
-                      />
-                    ))}
-                  </ul>
+                  <ul className="kd-yours-list">{open.map(card)}</ul>
+                  <Talk>{talk.map(card)}</Talk>
                 </>
               )}
             </div>
@@ -539,13 +556,23 @@ export function YourPull(props: {
       {asking && loaded.state === "ready" && (
         <ReReviewSheet
           pull={pull}
-          reviewers={pull.reviewers.map((r) => r.name)}
           draft={reReviewDraft(pull.author.id, loaded.threads)}
           post={(text) => actions.askReReview(pull, text)}
           onClose={() => setAsking(false)}
         />
       )}
     </section>
+  );
+}
+
+/** What was said on the whole pull request on GitHub, yours too, newest first (board GH-yours). */
+function Talk({ children }: { children: ReactNode[] }) {
+  if (children.length === 0) return null;
+  return (
+    <>
+      <h3 className="kd-pulls-caps">Comments on the whole pull request</h3>
+      <ul className="kd-yours-list">{children}</ul>
+    </>
   );
 }
 
@@ -613,7 +640,7 @@ function YourFiles(props: {
       data-view-focus=""
       onKeyDown={shell.onKey}
     >
-      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
+      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from {hostOf(pull)}…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
           Couldn't read the changes: {loaded.message}
@@ -662,13 +689,13 @@ function YourFiles(props: {
 }
 
 /** Why there are no threads to show yet. */
-function ThreadsState({ of: loaded }: { of: Loading }) {
+function ThreadsState({ of: loaded, host }: { of: Loading; host: string }) {
   return (
     <>
       {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
       {loaded.state === "error" && (
         <p className="kd-pulls-note" role="alert">
-          Couldn't read the threads from Azure DevOps: {loaded.message}
+          Couldn't read the threads from {host}: {loaded.message}
         </p>
       )}
     </>
@@ -739,8 +766,9 @@ function Card(props: {
   fix: Fix | null;
   /** Claude's next step for this thread (YP5), if it gave one. */
   suggestion: ThreadSuggestion | null;
-  /** What the main button does: Claude's step, or Fix in a session without one. */
-  main: Act;
+  /** What the main button does: Claude's step, or Fix in a session without one. Null on what you wrote yourself. */
+  main: Act | null;
+  now: number;
   onPick: () => void;
   /** Whether the link you come back to picks its card, as no thread was asked for. */
   picksBack: boolean;
@@ -759,6 +787,7 @@ function Card(props: {
     fix,
     suggestion,
     main,
+    now,
     onPick,
     onAct,
     onOpenSession,
@@ -800,7 +829,9 @@ function Card(props: {
               {placeOf(thread)} <span aria-hidden="true">↗</span>
             </button>
           ) : (
-            <span className="kd-yours-place">{placeOf(thread)}</span>
+            <span className="kd-yours-place">
+              {isTalk(thread) ? ageOf(Math.max(0, now - Date.parse(first.published))) : placeOf(thread)}
+            </span>
           )}
         </p>
         <CommentMarkdown source={first.text} onOpenFile={onOpenFile} />
@@ -822,12 +853,15 @@ function Card(props: {
             focused={picked}
             pushBack={writing.pushBack}
             draft={writing.text ?? suggestion?.reply ?? ""}
+            resolves={!isTalk(thread)}
             onCancel={onCancel}
             onReply={onReply}
           />
         )}
       </div>
-      <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
+      {main && (
+        <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
+      )}
     </li>
   );
 }
@@ -843,6 +877,8 @@ function ReplyBox(props: {
   pushBack: boolean;
   /** Claude's draft reply (YP5), to edit; empty when there is none. */
   draft: string;
+  /** Whether it can resolve what it answers. */
+  resolves: boolean;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
@@ -899,7 +935,7 @@ function ReplyBox(props: {
         <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onCancel}>
           Cancel
         </Button>
-        {!pushBack && (
+        {!pushBack && props.resolves && (
           <Button variant="secondary" disabled={!text.trim() || posting} onClick={() => send(true)}>
             Reply and resolve
           </Button>
@@ -920,7 +956,7 @@ function ReplyBox(props: {
 type Pushing = { state: "reading" } | { state: "ready"; fix: FixState | null } | { state: "working" };
 
 /**
- * The fix branch against Azure DevOps (YP4): the commits the fix sessions made, and Push, which sends them only when
+ * The fix branch against the host (YP4): the commits the fix sessions made, and Push, which sends them only when
  * pressed and never forced. When the PR's branch moved since, Push waits and Bring them in merges the new commits.
  */
 function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolean }) {
@@ -968,7 +1004,7 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolea
   return (
     <section className="kd-yours-push" aria-label="Push">
       {at.state === "reading" && <p className="kd-yours-none">Reading the fix branch…</p>}
-      {at.state === "working" && <p className="kd-yours-none">Talking to Azure DevOps…</p>}
+      {at.state === "working" && <p className="kd-yours-none">Talking to {hostOf(pull)}…</p>}
       {fix && n === 0 && fix.behind === 0 && (
         <p className="kd-yours-none">Nothing to push: the fix branch matches {pull.source}.</p>
       )}
@@ -983,7 +1019,7 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions; busy: boolea
       {fix && fix.behind > 0 && (
         <>
           <p className="kd-yours-moved">
-            {pull.source} moved on Azure DevOps: {fix.behind === 1 ? "1 new commit" : `${fix.behind} new commits`}.
+            {pull.source} moved on {hostOf(pull)}: {fix.behind === 1 ? "1 new commit" : `${fix.behind} new commits`}.
             Bring them in before you push.
           </p>
           <span>

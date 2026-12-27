@@ -68,7 +68,15 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
   list.onComments(
     [
       {
-        ...{ organization: "shop", repositoryId: "r1", pull: 42, title: "Billing", thread: 7, comment: 1 },
+        ...{
+          organization: "shop",
+          repositoryId: "r1",
+          repository: "web",
+          pull: 42,
+          title: "Billing",
+          thread: 7,
+          comment: 1,
+        },
         ...{ author: "Jonas B.", text: "Why retry?", path: null, line: null, published: at },
       },
     ],

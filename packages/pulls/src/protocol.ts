@@ -3,8 +3,8 @@
 
 import type { FirstRead } from "./first-read.js";
 
+export type { NewComment } from "./comments.js";
 export type { PullEnd } from "./ends.js";
-
 export type {
   Chapter,
   FirstRead,
@@ -32,7 +32,7 @@ export type {
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullIteration, PushRange } from "./pushes.js";
-export type { PostAt, PostComment, PostOutcome, PostSettle } from "./review.js";
+export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./review.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 
@@ -44,8 +44,16 @@ export const byBot = (p: Pick<Pull, "author" | "source">) =>
 /** A reviewer's vote, as the host counts it. */
 export type Vote = 10 | 5 | 0 | -5 | -10;
 
-/** `declined`: their vote isn't waited for: they said they won't review it, or on GitHub reviewed it with only a comment. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when it has none. */
-export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean; declined?: true };
+/** `declined`: their vote isn't waited for: they said they won't review it, or on GitHub reviewed it with only a comment. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when it has none. `bot`: a program that reviews by itself, which nobody can ask on GitHub. */
+export type Reviewer = {
+  id: string;
+  name: string;
+  avatar?: string;
+  vote: Vote;
+  required: boolean;
+  declined?: true;
+  bot?: true;
+};
 
 /**
  * One branch policy that applies to a pull request, by the name the host gives it, and where it stands. Two can
@@ -120,6 +128,8 @@ export type Pull = {
   draft: boolean;
   /** Branch names without `refs/heads/`. */
   source: string;
+  /** The repository that has the source branch, `owner/name`, when it is a fork; null once that is deleted. */
+  fork?: string | null;
   target: string;
   /** The source branch's latest commit: when it moves, the pull request changed. Null until the host has one. */
   head: string | null;

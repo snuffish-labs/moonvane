@@ -95,7 +95,7 @@ tells of, and the Threads tab puts what people said on the whole pull request un
 has GitHub's three verdicts: *Approve*, *Request changes* and *Comment*. Your comments on the code and the verdict go as
 one review, then your replies and the threads you resolved. *Request changes* needs at least one comment on the
 code. GitHub takes comments only on lines it shows among the changes, so one on another line goes in the review's text,
-with its file and line. Your own open on GitHub in your browser.
+with its file and line. You [work through the comments on your own](work-through-comments-on-your-pr.md) here too, but merge them on GitHub.
 
 ## Have Claude start on your own
 

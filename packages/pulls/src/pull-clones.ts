@@ -9,6 +9,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import type { PullKey } from "./inbox.js";
+import { hostOfKey } from "./number.js";
 import type { Pull } from "./protocol.js";
 
 /** What finds a pull request's branch: where its repository lives and which commit to check out. */
@@ -265,7 +266,7 @@ export function pushFix(root: string, p: PullCheckout, auth: string, head: strin
     if (!state) throw new Error("No fix has started on this pull request, so there is nothing to push");
     if (state.behind > 0)
       throw new Error(
-        `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
+        `${p.source} moved on ${hostOfKey(p) ? "GitHub" : "Azure DevOps"} since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
       );
     const tree = fixDir(root, p);
     // An amend or a rebase since took the commit off the branch: pushed anyway, the new ones could never follow it.
@@ -327,16 +328,17 @@ export function bringInFix(root: string, p: PullCheckout, auth: string, remote: 
  * Readies your own pull request's branch for its session to merge the target into: the target fetched, since the fix
  * worktree has no remote to fetch it from (decision 0023), and commits pushed from elsewhere brought in, which a push
  * would be refused without. Returns the ref that has the target. Rejects when the branch here holds the target already:
- * then only a push is left.
+ * then only a push is left. `targetIn` has the target where the branch is in a fork, which `remote` is.
  */
 export async function readyToSolve(
   root: string,
   p: PullCheckout & Pick<Pull, "target">,
   auth: string,
   remote: string,
+  targetIn = remote,
 ): Promise<string> {
   const ref = targetRef(p);
-  await inRepo(repoDir(root, p), () => fetchRef(root, p, `refs/heads/${p.target}`, ref, auth, remote));
+  await inRepo(repoDir(root, p), () => fetchRef(root, p, `refs/heads/${p.target}`, ref, auth, targetIn));
   const state = await fixState(root, p, auth, remote);
   // Its first checkout is still to come, and starts from what is on the host.
   if (!state) return ref;

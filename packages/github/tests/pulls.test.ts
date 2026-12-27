@@ -67,6 +67,30 @@ const read = async (pulls: Made[], where?: Record<string, [number, number?][]>) 
 const one = async (extra: object) => (await read([pull(1, extra)]))[0];
 
 describe("your pull requests on GitHub", () => {
+  it("say which fork has their branch, and whether it is there still", async () => {
+    expect(await one({})).not.toHaveProperty("fork");
+    const fork = { isCrossRepository: true, headRepository: { nameWithOwner: "sam-l/web" } };
+    expect(await one(fork)).toMatchObject({ fork: "sam-l/web" });
+    expect(await one({ ...fork, headRepository: null })).toMatchObject({ fork: null });
+    const { pulls, missing } = await readPulls(
+      WEB,
+      "sam-l",
+      "made-up",
+      github([pull(1, { ...fork, headRepository: { nameWithOwner: "sam-l/../web?x" } })]).get,
+    );
+    expect([pulls, missing]).toEqual([[], [expect.stringContaining("isn't one")]]);
+  });
+
+  it("say which of their reviewers is a bot", async () => {
+    const latest = (...of: [string, string][]) =>
+      list(...of.map(([login, __typename]) => ({ state: "COMMENTED", author: { ...by(login), __typename } })));
+    const found = await one({ latestReviews: latest(["review-bot", "Bot"], ["mira", "User"]) });
+    expect(found?.reviewers.map((r) => [r.id, r.bot])).toEqual([
+      ["review-bot", true],
+      ["mira", undefined],
+    ]);
+  });
+
   it("are those of every search and page in the repositories you track, each once, newest first", async () => {
     const { asked, get } = github([pull(1), pull(2), pull(3), pull(4)], {
       "author:@me": [[1], [3, 777]],

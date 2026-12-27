@@ -905,17 +905,16 @@ describe("going from one view to another", () => {
     await screen.findByRole("region", { name: "Review !7" });
   });
 
-  it("opens a teammate's pull request on GitHub from the palette in its session, and your own on GitHub", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  it("opens a teammate's pull request on GitHub from the palette in its session, and your own beside its session", async () => {
     const review = vi.fn(async (): Promise<string | null> => "b");
-    await open({ sessions: two, gitHub: gitHubRead(Date.now()) }, { pulls: { review } });
+    const own = vi.fn(async (): Promise<string | null> => null);
+    await open({ sessions: two, gitHub: gitHubRead(Date.now()) }, { pulls: { review, own } });
     await run("Tiles: keep the last zoom");
     await waitFor(() => expect(front()).toBe("Session b"));
     expect(review).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: "501", id: 214 }));
-    expect(opened).not.toHaveBeenCalled();
     await run("Search: find a place");
-    expect(opened).toHaveBeenCalledWith("https://github.com/example-labs/atlas/pull/217", "_blank", "noopener");
-    opened.mockRestore();
+    await screen.findByRole("region", { name: "Your PR #217" });
+    expect(own).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: "501", id: 217 }));
   });
 
   it("opens your own pull request in Pull requests at the thread a card in Needs you is about", async () => {
@@ -924,7 +923,15 @@ describe("going from one view to another", () => {
       ...{ id, comments: [{ id: 1, author: "Jonas B", text, published: at }] },
     });
     const comment = {
-      ...{ organization: "contoso", repositoryId: "r", pull: 7, title: "Retry the payment", thread: 2, comment: 1 },
+      ...{
+        organization: "contoso",
+        repositoryId: "r",
+        repository: "web",
+        pull: 7,
+        title: "Retry the payment",
+        thread: 2,
+        comment: 1,
+      },
       ...{ author: "Jonas B", text: "Cap it?", path: null, line: null, published: at },
     };
     const onChange = (fn: (inbox: Inbox) => void) => {
@@ -1512,7 +1519,15 @@ describe("a card in Needs you", () => {
   describe("with a push to a review and a comment on your own pull request waiting", () => {
     const push = { iteration: 3, answered: 1, threads: 1, by: "Anna L.", at };
     const comment = {
-      ...{ organization, repositoryId: "r1", pull: 7, title: "Retry a payment", thread: 1, comment: 1 },
+      ...{
+        organization,
+        repositoryId: "r1",
+        repository: "web",
+        pull: 7,
+        title: "Retry a payment",
+        thread: 1,
+        comment: 1,
+      },
       ...{ author: "Jonas B", text: "Why retry?", path: null, line: null, published: at },
     };
     const opened = () => document.querySelector(".kd-needs-card-head .kd-needs-kind")?.textContent;

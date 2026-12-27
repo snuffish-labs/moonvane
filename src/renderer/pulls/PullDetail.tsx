@@ -27,7 +27,7 @@ import {
 } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
-import { hostOf, numberOf, onGitHub, opensOnGitHub, openThere } from "./host.js";
+import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
 import { hasNews, opensAuthorView } from "./place.js";
@@ -37,7 +37,6 @@ const mac = navigator.userAgent.includes("Macintosh");
 
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {
-  if (opensOnGitHub(pull)) return "Open on GitHub";
   if (opensAuthorView(pull)) return "Work through comments";
   if (hasNews(pull)) return "Review what's new";
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
@@ -118,7 +117,7 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
             Whole pull request
           </Button>
         )}
-        {!opensOnGitHub(pull) && opensAuthorView(pull) && (
+        {opensAuthorView(pull) && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review
           </Button>
@@ -229,12 +228,9 @@ export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: 
         {look && <Look kind={look.kind} label={LABELS[look.kind]} text={look.text} />}
       </Stands>
       <Do entry={entry} picked={picked} {...acts} />
-      {/* For one that opens there the button does it. */}
-      {!opensOnGitHub(pull) && (
-        <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
-          {openThere(pull)}
-        </a>
-      )}
+      <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
+        {openThere(pull)}
+      </a>
     </div>
   );
 }

@@ -231,7 +231,7 @@ export class Entries {
    * The sessions as they are now. A push waits in one until you open it, what Claude asked in its chat until it gets a
    * message, and what a coordinator decided until you look at its conversation. One that doesn't run can't take an answer.
    */
-  onSessions(list: readonly Pick<SessionInfo, "id" | "state" | "push" | "asked" | "decided">[]): void {
+  onSessions(list: readonly Pick<SessionInfo, "id" | "state" | "push" | "pull" | "asked" | "decided">[]): void {
     const before = this.list;
     this.asked = list
       .flatMap(({ id, state, asked }) =>
@@ -239,8 +239,8 @@ export class Entries {
       )
       .sort((a, b) => a.since - b.since);
     this.decided = list.flatMap(({ id, decided }) => (decided ? [decidedEntry({ ...decided, sessionId: id })] : []));
-    this.pushes = list.flatMap(({ id, push }) =>
-      push ? [pushEntry({ sessionId: id, name: this.sessionName(id), push })] : [],
+    this.pushes = list.flatMap(({ id, push, pull }) =>
+      push ? [pushEntry({ sessionId: id, name: this.sessionName(id), repository: pull?.repository, push })] : [],
     );
     const had = new Set(before.map(entryKey));
     const news = this.pushes.filter((p) => this.known.has(p.push.sessionId) && !had.has(entryKey(p)));

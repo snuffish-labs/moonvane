@@ -3,6 +3,7 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
+import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 
 const HOUR = 3_600_000;
@@ -112,3 +113,78 @@ export const gitHubRead = (now: number): GitHubState => ({
   },
   error: null,
 });
+
+/** What waits on the board GH-needs-you: a push and comments from one place, a comment from the other. */
+export const waitingInBoth = (now: number) => {
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const [push] = pushed;
+  if (!push) throw new Error("NY-push has no push");
+  const pull = { organization: "shop", repositoryId: "r1", repository: "shop-api", id: 1482, source: "retry" };
+  return {
+    sessions: [{ ...push, pull: { ...pull, title: "Retry failed card payments" } }],
+    comments: [
+      ...commented,
+      {
+        ...{ organization: "example-labs", repositoryId: REPOSITORIES.atlas, repository: "atlas", pull: 217 },
+        ...{ title: "Search: find a place by its coordinates", thread: 31, comment: 1, author: tove.name },
+        ...{ path: "src/search/parse-place.ts", line: 31, published: ago(8) },
+        text: "Does this take a comma as the decimal sign? People here write 59,33 18,06.",
+      },
+    ],
+  };
+};
+
+/** The board GH-yours: your own pull request with threads to work through, and comments on the whole of it. */
+export const yoursOnGitHub = (now: number) => {
+  const own = pulls(now).find((p) => p.id === 217);
+  if (!own) throw new Error("GH-pulls has no #217");
+  const said = (id: number, by: { id: string; name: string }, minutes: number, text: string, over = {}) => ({
+    ...{ id, status: "active" as const, path: null, line: null, removed: false, iteration: null },
+    comments: [
+      { id, author: by.name, authorId: by.id, text, published: new Date(now - minutes * 60_000).toISOString() },
+    ],
+    ...over,
+  });
+  const at = (line: number) => ({ path: "src/search/parse-place.ts", line });
+  const whole = { status: "comment" as const };
+  const bot = { id: "size-bot", name: "size-bot" };
+  return {
+    own: {
+      ...{
+        id: "own",
+        cwd: "/Users/me/pull-clones/example-labs/501-fix-217",
+        state: "running" as const,
+        startedAt: now,
+      },
+      own,
+    },
+    threads: [
+      said(12, bot, 180, "Bundle size: 412.6 kB, 1.8 kB more than `main`.", whole),
+      said(
+        11,
+        mira,
+        40,
+        "Nice. Does it also work with the format the old app exported, degrees and minutes? If not, can we say that in the help text?",
+        whole,
+      ),
+      said(3, tove, 30, "Typo: longitute.", { ...at(12), status: "fixed" as const }),
+      said(2, tove, 9, "A latitude over 90 should say so, not find nothing.", at(44)),
+      said(1, tove, 8, "Does this take a comma as the decimal sign? People here write `59,33 18,06`.", at(31)),
+    ],
+    suggestions: [
+      {
+        thread: 1,
+        step: "fix" as const,
+        why: "The parser splits on a comma, so 59,33 becomes two numbers.",
+        reply: "",
+      },
+      { thread: 2, step: "one-line" as const, why: "Say “Latitude goes from −90 to 90”.", reply: "" },
+      {
+        thread: 11,
+        step: "answer" as const,
+        why: "The help text doesn't say it.",
+        reply: "Not yet: it reads decimal degrees only. I'll say so in the help text.",
+      },
+    ],
+  };
+};

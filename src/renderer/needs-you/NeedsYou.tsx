@@ -12,6 +12,7 @@ import {
   type PastAsk,
   pushSentence,
   quickSurfaceReply,
+  repositoryOf,
   type SurfaceAsk,
   summaryOf,
   type Waiting,
@@ -587,6 +588,7 @@ export function NeedsYou(props: NeedsYouProps) {
           </span>
           <AskText asked={wordsOf(item).row} command={"sessionId" in item ? commandOf(item.card) : null} />
           <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
+            {repositoryOf(item) && <b>{repositoryOf(item)} </b>}
             <span>{about(item)}</span> · {waited(item)}
           </span>
         </button>

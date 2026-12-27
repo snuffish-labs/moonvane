@@ -16,6 +16,8 @@ export type ThreadComment = {
   author: string;
   authorId?: string;
   avatar?: string;
+  /** A program wrote it. */
+  bot?: true;
   text: string;
   published: string;
 };

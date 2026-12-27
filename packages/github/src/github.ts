@@ -8,30 +8,48 @@ import { blobBase64, blobLines, type FileDiff, withGenerated } from "@moonvane/c
 import { isGenerated } from "@moonvane/core/generated";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import {
+  addedComments,
+  allSeen,
   type BranchNews,
+  bringInFix,
+  checkoutFix,
   checkoutPull,
+  commentsKey,
   type DefinitionAsk,
   type Ended,
   FirstReads,
   findDefinitions,
   firstReadContext,
+  fixDir,
+  fixState,
   type GroupedPull,
   inPullWorktree,
   KeptEnds,
+  type NewComment,
+  newComments,
   PostingReviews,
   type PostOutcome,
+  type PostReply,
   type PullEnd,
   type PullKey,
   type PushRead,
   pruneCheckouts,
   pullOfWorktree,
+  pushFix,
+  readSeenComments,
+  readyToSolve,
   reopenedContext,
   repairCheckouts,
+  type SeenComments,
   type SentReview,
+  type ThreadSuggestion,
+  type Unpushed,
+  unpushed,
   type ViewedFile,
   ViewedFiles,
   viewedKey,
   worktreeDir,
+  writeSeenComments,
 } from "@moonvane/pulls";
 import {
   askThreads,
@@ -44,17 +62,22 @@ import {
 } from "@moonvane/pulls/code-reads";
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
+import { RateLimited } from "./ask.js";
 import { askEnd } from "./ends.js";
 import { placeOnGitHub } from "./place.js";
-import { type GitHubReview, postToGitHub, stepOnGitHub } from "./post.js";
+import { askReReview, type GitHubReview, postReply, postToGitHub, stepOnGitHub } from "./post.js";
 import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
-import { gitOf, PullPushes } from "./pushes.js";
+import { branchOf, gitOf, PullPushes, type ReadPull } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type GitHubLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
+
+/** Whether a comment on your whole pull request may wait for an answer: a person's, with none of yours after it. */
+const asksYou = (pull: Pick<InboxPull, "author">, { comments: [said] }: PullThread, later: PullThread[]) =>
+  !said?.bot && !later.some((t) => t.status === "comment" && t.comments[0]?.authorId === pull.author.id);
 
 export class GitHub {
   private readonly sync: GitHubSync;
@@ -77,6 +100,13 @@ export class GitHub {
   private readonly firstReads: FirstReads;
   /** Claude's reads of pushes, by the push: each costs a read of code. */
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
+  /** Claude's next steps on your own, by the pull request, its head and what was said. */
+  private readonly suggestions = new Map<string, Promise<ThreadSuggestion[]>>();
+  /** Reviewers' comments on your own pull requests that you haven't seen. */
+  private fresh: NewComment[] = [];
+  private readonly commentsFile: string;
+  /** Settles once the last change of that file is written, or has failed. */
+  private seenChanged: Promise<void> = Promise.resolve();
   /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
   private readonly toRead = new Map<string, { head: string | null; files: ViewedFile[] }>();
   /** The clone that has each file version a diff named. */
@@ -86,7 +116,7 @@ export class GitHub {
 
   constructor(
     private readonly deps: {
-      /** The profile folder, whose `github` folder has the clones, first-reads.json, pull-ends.json, pull-posting.json and pull-viewed.json. */
+      /** The profile folder, whose `github` folder has the clones, first-reads.json, pull-ends.json, pull-comments.json, pull-posting.json and pull-viewed.json. */
       profile: string;
       /** Whether MoonVane uses the CLI's sign-in, and the repositories you track, by id, as they are now. */
       settings: () => { gitHub: boolean; tracked: Record<string, string> };
@@ -101,11 +131,14 @@ export class GitHub {
       reviewFolders: () => readonly string[];
       fetch: typeof fetch;
       onChange: (state: GitHubState) => void;
+      /** The reviewers' new comments changed; `added` are those a read just found. */
+      onComments: (added: NewComment[]) => void;
       log: GitHubLog;
     },
   ) {
     const folder = join(deps.profile, "github");
     this.clones = join(folder, "pull-clones");
+    this.commentsFile = join(folder, "pull-comments.json");
     this.pushes = new PullPushes(this.clones, deps.fetch);
     this.viewed = new ViewedFiles(join(folder, "pull-viewed.json"));
     this.ends = new KeptEnds(join(folder, "pull-ends.json"));
@@ -135,6 +168,9 @@ export class GitHub {
           this.tell();
           this.countViewed(read).catch((err: unknown) =>
             deps.log.error("forgetting the files you viewed in closed pull requests on GitHub", err),
+          );
+          this.findNewComments(read).catch((err: unknown) =>
+            deps.log.error("reading new comments on your pull requests on GitHub", err),
           );
           // One can be gone from the list only because GitHub left a repository out.
           if (read.missing.length === 0)
@@ -178,6 +214,7 @@ export class GitHub {
       this.error = null;
       this.firstReads.want([], []);
       this.firstReads.stop();
+      this.setFresh([]);
     }
     this.tell();
   }
@@ -377,6 +414,211 @@ export class GitHub {
       // It moves in the list, or has the push that stopped the post.
       this.readNow();
     }
+  }
+
+  /** Your own pull request in the list. */
+  private yours(key: PullKey): InboxPull {
+    const pull = this.pull(key);
+    if (pull.group !== "yours")
+      throw new Error(`#${pull.id} isn't yours: only your own pull requests are worked on here`);
+    return pull;
+  }
+
+  /** What `work` does with the branch of your own pull request, in its session's worktree. */
+  private async onBranch<T>(
+    key: PullKey,
+    work: (pull: InboxPull, auth: string, remote: string, token: string) => Promise<T>,
+  ): Promise<T> {
+    this.yours(key);
+    return this.ofPull(key, async (pull, token) => {
+      const { auth, remote } = branchOf(pull, token);
+      return work(pull, auth, remote, token);
+    });
+  }
+
+  /**
+   * Your own pull request to work on in a session: the folder its worktree has, and what puts its branch there. The
+   * session commits there, and only Push sends anything back. Null when Settings › Accounts has Claude read no code in
+   * its repository, so no session may start.
+   */
+  own(key: PullKey): PullSession | null {
+    const pull = this.yours(key);
+    if (!this.mayRead(pull)) return null;
+    const checkout = () => this.onBranch(key, (now, auth, remote) => checkoutFix(this.clones, now, auth, remote));
+    return { pull, cwd: fixDir(this.clones, pull), checkout };
+  }
+
+  /** Your own pull request's branch made ready for its session to merge the target; the ref that has the target. */
+  async target(key: PullKey): Promise<string> {
+    if (!this.mayRead(this.yours(key))) throw new Error(NO_READING);
+    return this.onBranch(key, (pull, auth, remote, token) =>
+      readyToSolve(this.clones, pull, auth, remote, gitOf(pull, token).remote),
+    );
+  }
+
+  async fixState(key: PullKey) {
+    return this.onBranch(key, (pull, auth, remote) => fixState(this.clones, pull, auth, remote));
+  }
+
+  async bringIn(key: PullKey): Promise<void> {
+    return this.onBranch(key, (pull, auth, remote) => bringInFix(this.clones, pull, auth, remote));
+  }
+
+  // A write to GitHub: only your Push sends the fix branch, and never forced (decision 0023).
+  async push(key: PullKey, head: string): Promise<void> {
+    await this.onBranch(key, async (pull, auth, remote, token) => {
+      await this.stillYou(token);
+      await pushFix(this.clones, pull, auth, head, remote);
+      this.deps.log.info(
+        `github: pushed the fixes to ${pull.source} on ${pull.organization}/${pull.repository} #${pull.id}`,
+      );
+    });
+    this.readNow();
+  }
+
+  /** What the session of your own pull request never pushed; null when it can't be read, which the log says. */
+  async unpushed(pull: PullKey): Promise<Unpushed | null> {
+    try {
+      return await unpushed(this.clones, pull);
+    } catch (err) {
+      this.deps.log.error(`reading what the session of pull request #${pull.id} never pushed`, err);
+      return null;
+    }
+  }
+
+  // A write to GitHub: only your Reply sends it, in a reviewer's thread on your own pull request.
+  reply(key: PullKey, reply: PostReply): Promise<void> {
+    const what = `replying in thread ${reply.thread}`;
+    return this.write(key, what, (pull, token) => postReply(pull, reply, token, this.deps.fetch));
+  }
+
+  // A write to GitHub: only your Post in the re-review sheet sends it.
+  async reReview(key: PullKey, words: string): Promise<void> {
+    const ask = (pull: ReadPull & InboxPull, token: string) => askReReview(pull, words, token, this.deps.fetch);
+    await this.write(key, "asking for a new look", ask);
+    this.readNow();
+  }
+
+  /** Sends one thing to your own pull request, and says in the log how it went. */
+  private async write(
+    key: PullKey,
+    what: string,
+    send: (pull: InboxPull, token: string) => Promise<void>,
+  ): Promise<void> {
+    this.yours(key);
+    await this.ofPull(key, async (pull, token) => {
+      const at = `${pull.organization}/${pull.repository} #${pull.id}`;
+      const me = await this.stillYou(token);
+      try {
+        await send({ ...pull, me }, token);
+      } catch (err) {
+        const limit = err instanceof Error && err.cause ? err.cause : err;
+        if (limit instanceof RateLimited) this.sync.hold(limit.until);
+        throw new Error(this.deps.log.error(`${what} on ${at}`, err));
+      }
+      this.deps.log.info(`github: done ${what} on ${at}`);
+    });
+  }
+
+  /**
+   * Claude's next step for each reviewer's open thread on your own pull request, read-only. Asked again when the branch
+   * moves or a thread gets a comment.
+   */
+  async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
+    if (!this.mayRead(this.yours(key))) throw new Error(NO_READING);
+    return this.ofPull(key, async (pull, token) => {
+      // Threads you started yourself are notes to the reviewers, as the author view leaves them out.
+      const all = await pullThreads(pull, [], token, this.deps.fetch);
+      const threads = all.filter(
+        (t, i) =>
+          t.comments[0]?.authorId !== pull.author.id &&
+          (t.status === "active" || (t.status === "comment" && asksYou(pull, t, all.slice(i + 1)))),
+      );
+      if (threads.length === 0) return [];
+      const said = threads.map((t) => [t.id, t.comments.length]);
+      const at = JSON.stringify([viewedKey(pull), pull.head, said]);
+      const known = this.suggestions.get(at);
+      if (known !== undefined) return known;
+      const asked = this.reads.nextSteps(pull, askThreads(threads), this.codeOf(pull, null, token));
+      this.suggestions.set(at, asked);
+      asked.catch(() => this.suggestions.delete(at));
+      return asked;
+    });
+  }
+
+  /** New reviewer comments on your own pull requests, oldest first per pull request. */
+  comments(): NewComment[] {
+    return this.fresh;
+  }
+
+  /** Opening your own pull request sees its comments: Needs you stops listing them. */
+  async seen(key: PullKey): Promise<void> {
+    this.yours(key);
+    const at = commentsKey(key);
+    await this.ofPull(key, async (pull, token) => {
+      const threads = await pullThreads(pull, [], token, this.deps.fetch);
+      await this.changeSeen((seen) => ({ ...seen, [at]: allSeen(pull, threads) }));
+    });
+    this.setFresh(this.fresh.filter((c) => commentsKey({ ...c, id: c.pull }) !== at));
+  }
+
+  private setFresh(fresh: NewComment[]): void {
+    const added = addedComments(this.fresh, fresh);
+    if (added.length === 0 && fresh.length === this.fresh.length) return;
+    this.fresh = fresh;
+    this.deps.onComments(added);
+  }
+
+  /** Changes the file of seen comments, one change at a time: you can open a pull request while a read goes on. */
+  private changeSeen(change: (seen: SeenComments) => SeenComments): Promise<void> {
+    const changed = this.seenChanged.then(async () =>
+      writeSeenComments(this.commentsFile, change(await readSeenComments(this.commentsFile))),
+    );
+    // Whoever asked for it hears of a failure; the next change is tried all the same.
+    this.seenChanged = changed.catch(() => undefined);
+    return changed;
+  }
+
+  /**
+   * Your own pull requests' threads, read for comments you haven't seen. One whose threads can't be read keeps the
+   * comments it had; the seen ones of pull requests no longer open are forgotten.
+   */
+  private async findNewComments({ pulls, missing }: { pulls: GroupedPull[]; missing: string[] }): Promise<void> {
+    const yours = pulls.filter((p) => p.group === "yours");
+    const read = new Map<GroupedPull, PullThread[]>();
+    for (const pull of yours) {
+      const asked = this.sync.unlessHeld(async () => pullThreads(pull, [], await this.deps.token(), this.deps.fetch));
+      await asked.then(
+        (threads) => read.set(pull, threads),
+        (err: unknown) =>
+          this.deps.log.warn(
+            `github: couldn't read the threads of #${pull.id} for new comments: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+      );
+    }
+    const fresh: NewComment[] = [];
+    // Compared with what you have seen by now, which can be more than when the threads were read.
+    await this.changeSeen((seen) => {
+      // One can be gone from the list only because GitHub left a repository out.
+      const next: SeenComments = missing.length > 0 ? { ...seen } : {};
+      const open = new Set(yours.map(commentsKey));
+      if (missing.length > 0) fresh.push(...this.fresh.filter((c) => !open.has(commentsKey({ ...c, id: c.pull }))));
+      for (const pull of yours) {
+        const key = commentsKey(pull);
+        const threads = read.get(pull);
+        if (threads) {
+          const found = newComments(pull, threads, seen[key]);
+          next[key] = found.seen;
+          fresh.push(...found.fresh);
+        } else {
+          if (seen[key]) next[key] = seen[key];
+          fresh.push(...this.fresh.filter((c) => commentsKey({ ...c, id: c.pull }) === key));
+        }
+      }
+      return next;
+    });
+    // Not once you stopped using GitHub, perhaps to go on as someone else.
+    if (this.read) this.setFresh(fresh);
   }
 
   /**

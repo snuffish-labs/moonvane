@@ -28,7 +28,7 @@ import {
   upToOf,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
-import type { Builds, InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
+import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
@@ -1766,6 +1766,7 @@ const gitHub = new GitHub({
     tellReviews();
     win?.webContents.send("github:changed", state);
   },
+  onComments: tellComments,
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
 });
 
@@ -1786,7 +1787,13 @@ const follows = new Follows({
 function tellReviews(): void {
   sessions?.tellPushes();
   sessions?.tellFirstReads();
-  sessions?.noteEnds(hosts.readAt, hosts.endOf, (pull) => devOps.unpushed(pull));
+  sessions?.noteEnds(hosts.readAt, hosts.endOf, hosts.unpushed);
+}
+/** Tells the window and Needs you of the reviewers' new comments; `added` are those a read just found. */
+function tellComments(added: NewComment[]): void {
+  const comments = hosts.comments();
+  win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
+  entries.onComments(comments, added);
 }
 devOps.onChange((inbox, added) => {
   void follows.look(inbox);
@@ -1796,11 +1803,7 @@ devOps.onChange((inbox, added) => {
   tellReviews();
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.
-  if (added) {
-    const comments = devOps.comments();
-    win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
-    entries.onComments(comments, added);
-  }
+  if (added) tellComments(added);
 });
 devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
 devOps.onDiscussions((discussions, added) => {
@@ -2186,6 +2189,7 @@ app.whenReady().then(async () => {
       handle,
       devOps,
       gitHub,
+      comments: hosts.comments,
       startReview: (found) => startReview(found, null),
       startOwn: (found) =>
         showStart(

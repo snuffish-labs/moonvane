@@ -146,7 +146,15 @@ describe("the menu-bar answer panel", () => {
   });
 
   const comment = {
-    ...{ organization: "acme", repositoryId: "repo-1", pull: 42, title: "Billing", thread: 7, comment: 1 },
+    ...{
+      organization: "acme",
+      repositoryId: "repo-1",
+      repository: "web",
+      pull: 42,
+      title: "Billing",
+      thread: 7,
+      comment: 1,
+    },
     ...{ author: "Mina", text: "Please handle", path: "src/billing.ts", line: 19 },
     published: "2026-12-17T10:00:00Z",
   };

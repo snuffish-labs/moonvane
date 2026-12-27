@@ -14,6 +14,6 @@ export { setAsideOf } from "./mention-notes.js";
 export { mergeOf } from "./merge.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export type { DraftPull } from "./open-pull.js";
-export { postOf, readReply } from "./post.js";
+export { postOf } from "./post.js";
 export { moreOf, searchOf } from "./search.js";
 export { editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./write.js";

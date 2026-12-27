@@ -18,7 +18,14 @@ export const pushed: SessionInfo[] = [
   },
 ];
 
-const comment = { organization: "shop", repositoryId: "r1", pull: 1507, title: "Show why a refund failed", comment: 1 };
+const comment = {
+  organization: "shop",
+  repositoryId: "r1",
+  repository: "shop-api",
+  pull: 1507,
+  title: "Show why a refund failed",
+  comment: 1,
+};
 const table = "src/refunds/RefundTable.tsx";
 export const commented: NonNullable<BridgeData["comments"]> = [
   {

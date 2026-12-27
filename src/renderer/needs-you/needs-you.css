@@ -232,6 +232,10 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
   max-width: 50%;
   white-space: pre;
 }
+.kd-needs-row-about > b {
+  flex: none;
+  color: var(--fg);
+}
 .kd-needs-row-about > span {
   overflow: hidden;
   text-overflow: ellipsis;

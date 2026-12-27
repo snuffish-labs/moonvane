@@ -46,7 +46,15 @@ const build: ExplainedBuild = {
   ...{ url: "https://dev.azure.com/shop/p1/_build/results?buildId=5", cause: null },
 };
 const comment: NewComment = {
-  ...{ organization: "shop", repositoryId: "r1", pull: 7, title: "Retry a payment", thread: 1, comment: 1 },
+  ...{
+    organization: "shop",
+    repositoryId: "r1",
+    repository: "web",
+    pull: 7,
+    title: "Retry a payment",
+    thread: 1,
+    comment: 1,
+  },
   ...{ author: "Jonas B.", text: "Why retry?", path: null, line: null, published: at },
 };
 const push = pushEntry({

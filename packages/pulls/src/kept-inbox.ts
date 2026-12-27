@@ -39,9 +39,9 @@ const failure = having({ organization: text, error: text, partial: flag });
 
 /**
  * Every field the window reads: a new one needs a check here, which is what tells a file from an older MoonVane. Only
- * Azure DevOps's list is kept, which names no `host`.
+ * Azure DevOps's list is kept, which names no `host` and no `fork`.
  */
-const PULL: Record<Exclude<keyof GroupedPull, "host">, Check> = {
+const PULL: Record<Exclude<keyof GroupedPull, "host" | "fork">, Check> = {
   organization: text,
   project: text,
   projectId: text,

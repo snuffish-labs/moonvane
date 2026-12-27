@@ -126,7 +126,7 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
-import { bothInboxes, opensOnGitHub } from "./pulls/host.js";
+import { bothInboxes, numberOf } from "./pulls/host.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, type OpenAt } from "./pulls/place.js";
@@ -1770,7 +1770,7 @@ async function openOwn(
     if (session !== null) show(session);
     return session !== null;
   } catch (err) {
-    notice(`Couldn't start a session for !${pull.id}: ${errorText(err)}`);
+    notice(`Couldn't start a session for ${numberOf(pull)}: ${errorText(err)}`);
     return false;
   }
 }
@@ -1793,7 +1793,7 @@ async function tellStep(
     const { stepMessage } = await import("./pulls/own-step.js");
     await views.sendWhenRunning(id, await stepMessage(pull, step, bridge().pulls));
   } catch (err) {
-    notice(`Claude wasn't asked about !${pull.id}: ${errorText(err)}`);
+    notice(`Claude wasn't asked about ${numberOf(pull)}: ${errorText(err)}`);
   }
 }
 
@@ -1867,7 +1867,7 @@ async function startReview(
     notice(`Settings › Accounts has Claude read no code in ${repository}, so its session stays stopped.`);
     return true;
   } catch (err) {
-    notice(`Couldn't start a session for the review of !${id}: ${errorText(err)}`);
+    notice(`Couldn't start a session for the review of ${numberOf({ repositoryId, id })}: ${errorText(err)}`);
     return false;
   }
 }
@@ -2517,8 +2517,6 @@ function App({ views }: { views: SessionViews }) {
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
   const openPullOf = (key: string, thread: number | null) => {
     const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
-    // Where ↵ on its row opens it.
-    if (pull && opensOnGitHub(pull)) return void window.open(pull.url, "_blank", "noopener");
     const at = pull && thread === null ? asEnter(pull) : { asReviewer: false, thread };
     if (pull) openPull(pull, at);
     // It opens there once a sync brings it.

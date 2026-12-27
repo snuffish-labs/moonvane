@@ -1725,7 +1725,7 @@ Claude, and each class gives it the checkout and the changed files. Claude reads
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
 
-Only your Post writes to GitHub (`post.ts`). Your comments on lines and your verdict go as one review, so GitHub takes all
+Only what you press sends anything to GitHub (`post.ts`). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
 of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when
 someone pushed since. After a force push GitHub no longer takes that commit: the review goes on the latest one, each
 comment on the line it moved to. GitHub refuses a review for one comment on a line outside the changes it shows, so
@@ -1734,6 +1734,14 @@ that went out before a reply stopped is remembered with the drafts, so that it i
 MoonVane looks for the review on GitHub and offers to send again only when it isn't there. Before each Post it asks
 GitHub who the sign-in is, so that a review isn't sent as someone else. How far a post came is kept in
 `pull-posting.json` as for Azure DevOps (`PostingReviews` in `packages/pulls`).
+
+Your own pull request is worked on as one on Azure DevOps: its session is in a worktree with no remote, and only Push
+sends its commits, never forced. They go to the branch itself, which can be in a fork, where the read says so (`fork`);
+the target is fetched from the repository the pull request goes to. After each read MoonVane reads the threads of your own for
+comments you haven't seen (`pull-comments.json`), and main joins them with those from Azure DevOps (`both-hosts.ts`).
+Reply answers in the thread and can resolve it. Ask for re-review asks each reviewer for a new review, as GitHub's own
+button does, and posts your note as a comment; bots are left out, and the note names whoever GitHub won't ask. Each
+of these too asks GitHub first who the sign-in is.
 
 ## Logs and feedback
 

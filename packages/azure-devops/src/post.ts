@@ -3,7 +3,7 @@
 // module that writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes
 // `fetch` in.
 
-import { type PostComment, type PostSettle, reviewOf, type SentParts, stepOf } from "@moonvane/pulls";
+import { type PostComment, type PostReply, type PostSettle, reviewOf, type SentParts, stepOf } from "@moonvane/pulls";
 import { DevOpsRefused, type PullRef, pullUrl, send } from "./get.js";
 
 /** The votes Post offers, as Azure DevOps numbers them. None is picked for the user. */
@@ -137,9 +137,6 @@ export function postOf(value: unknown): PostReview {
   return { ...review, vote };
 }
 
-/** Your reply in a reviewer's thread on your own pull request (plan M6, YP2), and whether it resolves the thread. */
-export type PostReply = { thread: number; text: string; resolve: boolean };
-
 /**
  * Posts `reply` into its thread, then marks the thread resolved if asked. Throws with what went out when it stops: the
  * reply is either surely posted, surely not, or unknown because Azure DevOps didn't answer.
@@ -165,18 +162,6 @@ export async function postReply(ref: PullRef, reply: PostReply, auth: string, fe
         : "the reply was posted, but the thread wasn't resolved";
     throw new Error(`${why}: ${what}.`);
   }
-}
-
-/** The window's reply, checked where it enters main: a thread, some text, and whether to resolve. */
-export function readReply(value: unknown): PostReply {
-  const { thread, text, resolve } = (typeof value === "object" && value !== null ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  if (!(Number.isInteger(thread) && (thread as number) > 0 && typeof text === "string" && text.trim() !== ""))
-    throw new Error("A reply needs its thread and text");
-  if (typeof resolve !== "boolean") throw new Error("A reply says whether it resolves its thread");
-  return { thread: thread as number, text, resolve };
 }
 
 /**

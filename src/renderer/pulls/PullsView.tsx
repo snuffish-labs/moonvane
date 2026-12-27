@@ -31,7 +31,7 @@ import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
-import { type BothInbox, opensOnGitHub } from "./host.js";
+import { type BothInbox, onGitHub } from "./host.js";
 import { foldOf, leadOf } from "./lead.js";
 import { KeepsReview } from "./left.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
@@ -86,8 +86,6 @@ function rowMenu(
   chips: Chips,
   act: { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep },
 ) {
-  if (opensOnGitHub(pull))
-    return [[{ label: "Open on GitHub", ...(picked ? { keys: "↵" } : {}), onSelect: act.onReview }]];
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
     label: opensAuthorView(pull) ? "Work through comments" : hasNews(pull) ? "Review what's new" : "Start review",
@@ -261,11 +259,7 @@ function footOf(inbox: Inbox, lines: PullLines, step: NextStep, chips: Chips): r
   if (find.words.length > 0) return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
   if (!room.beside) return NARROW_FOOT;
   if (at && !at.pull) return footOn(chips, at.together ? "review together" : "unfold group", false);
-  return footOn(
-    chips,
-    at?.pull && opensOnGitHub(at.pull) ? "open on GitHub" : "review",
-    step !== null && typeof step !== "string" && step.shortcut === "pulls.start",
-  );
+  return footOn(chips, "review", step !== null && typeof step !== "string" && step.shortcut === "pulls.start");
 }
 
 const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
@@ -423,9 +417,10 @@ function InboxList(props: {
   // Azure DevOps has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
   const claudeStep = (e: NextPull): NextStep => {
-    const step = opensOnGitHub(e.pull) ? null : stepOf(e);
+    const step = stepOf(e);
     if (!step) return null;
-    if (inbox.state !== "synced" || inbox.kept) return "When synced";
+    // Only Azure DevOps' list is kept from the last run; one from GitHub was read in this one.
+    if (inbox.state !== "synced" || (inbox.kept && !onGitHub(e.pull))) return "When synced";
     if (inbox.offline) return "When you're online";
     const key = keyOf(e.pull);
     if (starting.includes(key)) return "Starting Claude…";
@@ -644,8 +639,7 @@ export function PullsView({
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
-  const review = (p: InboxPull) =>
-    opensOnGitHub(p) ? void window.open(p.url, "_blank", "noopener") : onOpen(p, asEnter(p));
+  const review = (p: InboxPull) => onOpen(p, asEnter(p));
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (

@@ -275,6 +275,8 @@ tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over 
 after one press on a repository, `GH-work` My work, `GH-needs-you` Needs you, and `GH-track` the repositories you track in
 Settings › Accounts. `GH-pulls` and `GH-one-repository` win over `PL-*` and `F-Author` on the rows of the
 list, the repositories over it and the panel's head. `GH-work` wins over the DevOps mockups' rows once GH8 builds it.
+`GH-yours` is your own pull request on GitHub with the comments on the whole of it, drawn the same way after direction A
+that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047).
 
 The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
 direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of
