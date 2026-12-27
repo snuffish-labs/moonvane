@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { groupPulls, pullKeyOf, readSeen, writeSeen } from "../src/inbox.js";
+import { groupPulls, keepVote, pullKeyOf, readSeen, reviewedHead, writeSeen } from "../src/inbox.js";
 import type { Pull, Vote } from "../src/protocol.js";
 
 const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
@@ -104,6 +104,15 @@ describe("pull-reviews.json", () => {
     expect(await readSeen(f)).toEqual({});
     await writeSeen(f, { [KEY]: { vote: 10, head: null } });
     expect(await readSeen(f)).toEqual({ [KEY]: { vote: 10, head: null } });
+  });
+
+  it("keeps the head a vote cast here was on, beside your other votes", async () => {
+    const f = file();
+    await writeSeen(f, { [KEY]: { vote: 10, head: "c9" } });
+    await keepVote(f, pull(4), -5);
+    const seen = await readSeen(f);
+    expect(seen).toEqual({ [KEY]: { vote: 10, head: "c9" }, "shop/Payments/web/4": { vote: -5, head: "c1" } });
+    expect([reviewedHead(seen, pull(4)), reviewedHead(seen, pull(5))]).toEqual(["c1", null]);
   });
 
   it("quarantines truncated or wrong-shape JSON and returns an empty map", async () => {

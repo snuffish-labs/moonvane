@@ -3,10 +3,15 @@ import { defineConfig } from "vitest/config";
 import { coverage } from "../../vitest.coverage.ts";
 
 export default defineConfig({
-  // Tests run @moonvane/core from its source, so it needs no build first.
+  // Tests run @moonvane/core and @moonvane/pulls from their source, so they need no build first.
   resolve: {
     alias: [
       { find: /^@moonvane\/core$/, replacement: fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
+      { find: /^@moonvane\/pulls$/, replacement: fileURLToPath(new URL("../pulls/src/index.ts", import.meta.url)) },
+      {
+        find: /^@moonvane\/pulls\/protocol$/,
+        replacement: fileURLToPath(new URL("../pulls/src/protocol.ts", import.meta.url)),
+      },
       {
         find: /^@moonvane\/core\/json-file$/,
         replacement: fileURLToPath(new URL("../core/src/json-file.ts", import.meta.url)),

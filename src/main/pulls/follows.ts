@@ -2,11 +2,12 @@
 // that session until you send it or say Not now, which is kept in pull-follows.json. Nothing here sends.
 
 import { readFile } from "node:fs/promises";
-import { pullKeyOf, workItemKeyOf } from "@moonvane/azure-devops";
+import { workItemKeyOf } from "@moonvane/azure-devops";
 import type { Follow, Inbox, InboxPull, PullEnd, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { findTranscript } from "@moonvane/core/cwd";
 import { git } from "@moonvane/core/diff";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { pullKeyOf } from "@moonvane/pulls";
 import { azureRepoOf, originOf, pullsFrom } from "../plans/phase-checks.js";
 import { namesBranch, type SessionInfo } from "../sessions/sessions.js";
 

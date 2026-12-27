@@ -24,6 +24,8 @@ on:
       - packages/azure-devops/package.json
       # The packaged main and the sync process run the package's build.
       - packages/azure-devops/src/**
+      - packages/pulls/package.json
+      - packages/pulls/src/**
   workflow_dispatch:
 
 permissions:
@@ -133,6 +135,8 @@ jobs:
               "@moonvane/core/read-only",
               "@moonvane/azure-devops",
               "@moonvane/azure-devops/protocol",
+              "@moonvane/pulls",
+              "@moonvane/pulls/protocol",
             ];
             (async () => {
               for (const name of names) {
