@@ -2237,6 +2237,9 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH7.** Merge your own GitHub pull request
   ([#2048](https://github.com/snuffish-labs/moonvane/issues/2048)).
 
+- ✓ **GH7's button in two more places.** Merging in Azure DevOps, and replying on your own pull request
+  ([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)).
+
 - [ ] **GH8.** Show your GitHub issues and an issue's page
   ([#2049](https://github.com/snuffish-labs/moonvane/issues/2049)).
 

@@ -58,7 +58,7 @@ describe("daily DevOps workflow picks", () => {
     expect(task2.checked).toBe(true);
     expect(story.checked).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Merge into main/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Squash and merge/ }));
     await waitFor(() =>
       expect(merge).toHaveBeenCalledWith({
         head: HEAD,

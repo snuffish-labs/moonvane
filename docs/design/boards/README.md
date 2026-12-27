@@ -48,6 +48,11 @@ boards, which are older. *Checks* is built since; `F-Author-checks` below wins o
 from three for [#2077](https://github.com/snuffish-labs/moonvane/issues/2077). Its Needs you count leaves out the failed build,
 which the app counts.
 
+`F-Author-reply` is its reply box with the ways to reply open, taken from the build on 2026-12-27 after direction B of
+[#2048](https://github.com/snuffish-labs/moonvane/issues/2048), which Snuffish picked here too
+([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)). `PL-merge` was taken again the same day for the same
+reason, with the ways to merge open.
+
 `F-Author-files` is its Files tab, taken from the build on 2026-12-26: the shell every review has, after D3 of the same picks.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at

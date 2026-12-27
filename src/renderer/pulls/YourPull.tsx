@@ -16,6 +16,7 @@ import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { SplitButton } from "../../ui/components/SplitButton.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
@@ -245,10 +246,15 @@ function Reviewers({ pull }: { pull: InboxPull }) {
 function useWork(start: number | null) {
   const left = useLeft();
   const [picked, setPicked] = useState(start ?? left.replyTo);
-  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
+  const [writing, setWriting] = useState<{
+    thread: number;
+    pushBack: boolean;
+    resolve?: boolean;
+    text?: string;
+  } | null>(
     left.replyTo === null || !left.replyText.trim()
       ? null
-      : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
+      : { thread: left.replyTo, pushBack: left.pushBack, resolve: left.resolve, text: left.replyText },
   );
   return { picked, setPicked, writing, setWriting };
 }
@@ -777,7 +783,7 @@ function Card(props: {
   onOpenFile?: OpenFileHandler | undefined;
   ringOf: (session: string) => RingState | null;
   /** The reply box, when open on this card. */
-  writing: { pushBack: boolean; text?: string } | null;
+  writing: { pushBack: boolean; resolve?: boolean; text?: string } | null;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
@@ -854,6 +860,7 @@ function Card(props: {
             pushBack={writing.pushBack}
             draft={writing.text ?? suggestion?.reply ?? ""}
             resolves={!isTalk(thread)}
+            resolve={writing.resolve ?? false}
             onCancel={onCancel}
             onReply={onReply}
           />
@@ -866,9 +873,13 @@ function Card(props: {
   );
 }
 
+type ReplyWay = "reply" | "resolve";
+const REPLY: { value: ReplyWay; label: string } = { value: "reply", label: "Reply" };
+const RESOLVES: typeof REPLY = { value: "resolve", label: "Reply and resolve" };
+
 /**
- * Writing a reply in a reviewer's thread: ⌘↵ posts it (Reply, or Push back, which leaves the thread active); Reply and
- * resolve also marks it resolved. Nothing is sent before one of those is pressed; a failure keeps the text.
+ * Writing a reply in a reviewer's thread: ⌘↵ does what its button says (Reply; Reply and resolve, which also marks the
+ * thread resolved; or Push back, which leaves it active). Nothing is sent before that; a failure keeps the text.
  */
 function ReplyBox(props: {
   thread: number;
@@ -879,6 +890,8 @@ function ReplyBox(props: {
   draft: string;
   /** Whether it can resolve what it answers. */
   resolves: boolean;
+  /** Whether it starts as Reply and resolve, picked before a link was followed. */
+  resolve: boolean;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
@@ -889,17 +902,21 @@ function ReplyBox(props: {
   });
   const late = useLate();
   const posting = state.state === "posting";
-  useStays({ replyTo: thread, replyText: text, pushBack });
+  const [picked, setPicked] = useState<ReplyWay>(props.resolve ? "resolve" : "reply");
+  // The open box can turn into Push back, which leaves the thread active whatever was picked before.
+  const way = pushBack || !props.resolves ? "reply" : picked;
+  useStays({ replyTo: thread, replyText: text, pushBack, resolve: way === "resolve" });
   // One on its way would come back as unsent and go out twice, or be lost if it is refused.
   useHoldsLinks(() => posting);
-  const send = (resolve: boolean) => {
+  const send = () => {
     if (!text.trim() || posting) return;
     setState({ state: "posting" });
-    onReply(text, resolve).catch((err: unknown) => {
+    onReply(text, way === "resolve").catch((err: unknown) => {
       late(err);
       setState({ state: "failed", error: errorText(err) });
     });
   };
+  const ways = pushBack ? [{ ...REPLY, label: "Push back" }] : props.resolves ? [REPLY, RESOLVES] : [REPLY];
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons inside the reply box.
     <div
@@ -913,7 +930,8 @@ function ReplyBox(props: {
         }
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
-          send(false);
+          // Held on a way in the menu, it picks that and closes the menu; its repeats come here.
+          if (!e.repeat) send();
         }
       }}
     >
@@ -935,19 +953,13 @@ function ReplyBox(props: {
         <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onCancel}>
           Cancel
         </Button>
-        {!pushBack && props.resolves && (
-          <Button variant="secondary" disabled={!text.trim() || posting} onClick={() => send(true)}>
-            Reply and resolve
-          </Button>
-        )}
-        <Button
-          variant="primary"
+        <SplitButton
+          ways={{ name: "Ways to reply", all: ways, way, onWay: setPicked }}
           kbd={modKey(isMac(), "↵")}
-          disabled={!text.trim() || posting}
-          onClick={() => send(false)}
-        >
-          {posting ? "Posting…" : pushBack ? "Push back" : "Reply"}
-        </Button>
+          busy={posting ? "Posting…" : null}
+          waits={!text.trim()}
+          onPress={send}
+        />
       </span>
     </div>
   );

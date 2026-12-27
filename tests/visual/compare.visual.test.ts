@@ -2057,6 +2057,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Receipt email: show VAT per line" }).click();
       await p.getByRole("button", { name: /^Merge…/ }).click();
+      await p.getByRole("button", { name: "Ways to merge" }).click();
     },
     data: listData,
   },
@@ -2463,6 +2464,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           .evaluate((el) => getComputedStyle(el).backgroundColor);
       expect(await ground(".kd-yours-card")).toBe(await ground(".kd-yours-side"));
       expect(await ground(".kd-yours-card")).not.toBe(await ground(".kd-yours"));
+    },
+    data: authorData,
+  },
+  {
+    board: "F-Author-reply",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      await p.keyboard.press("r");
+      await p
+        .getByRole("textbox", { name: /^Reply in thread/ })
+        .fill("Pinned Amount, and Retry shrinks to an icon now.");
+      await p.getByRole("button", { name: "Ways to reply" }).click();
+      await p.getByRole("menuitemradio", { name: "Reply and resolve" }).click();
+      await p.getByRole("button", { name: "Ways to reply" }).click();
     },
     data: authorData,
   },

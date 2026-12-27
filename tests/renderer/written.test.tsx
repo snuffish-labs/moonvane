@@ -372,15 +372,18 @@ describe("a link on a pull request", () => {
     await waitFor(() => expect(document.activeElement).toBe(back));
   });
 
-  it("comes back to your own, with the reply you were writing", async () => {
+  it("comes back to your own, with the reply you were writing and the way it goes", async () => {
     show(review(own, false));
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ways to reply" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Reply and resolve" }));
     expect(await follow("an item")).toBe(true);
     await page(9012);
     esc();
     expect(await screen.findByDisplayValue("It is")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Reply and resolve/ })).toBeTruthy();
   });
 
   it("opens your own on the thread asked for, not where a link left it", async () => {
@@ -403,7 +406,7 @@ describe("a link on a pull request", () => {
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
-    fireEvent.click(screen.getByRole("button", { name: "Reply and resolve" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Reply ?(⌘|Ctrl)/ }));
     expect(await follow("an item")).toBe(true);
     expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
     expect(screen.getByDisplayValue("It is")).toBeTruthy();

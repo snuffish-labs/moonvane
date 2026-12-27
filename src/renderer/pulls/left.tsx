@@ -19,6 +19,8 @@ export type Left = {
   replyTo: number | null;
   replyText: string;
   pushBack: boolean;
+  /** Whether that reply also resolves the thread. */
+  resolve: boolean;
   tab: ReviewTab | null;
   thread: number | null | undefined;
   filter: Filter;
@@ -32,15 +34,15 @@ type LeftOver = Left & { back: number | string | null };
 // By pull request, while the app runs.
 const lefts = new Map<string, LeftOver>();
 const EMPTY: Left = {
-  ...{ replyTo: null, replyText: "", pushBack: false, tab: null, thread: null, range: null },
+  ...{ replyTo: null, replyText: "", pushBack: false, resolve: false, tab: null, thread: null, range: null },
   ...{ filter: "all", mine: false },
   question: { text: "", about: null },
 };
 const FRESH: LeftOver = { ...EMPTY, back: null };
 
 /** Once the way back is forgotten, only what you were writing is still there. */
-function wordsOf({ replyTo, replyText, pushBack, question }: Left): LeftOver {
-  return { ...FRESH, ...(replyText.trim() && { replyTo, replyText, pushBack }), question };
+function wordsOf({ replyTo, replyText, pushBack, resolve, question }: Left): LeftOver {
+  return { ...FRESH, ...(replyText.trim() && { replyTo, replyText, pushBack, resolve }), question };
 }
 
 type Keeps = {

@@ -5,6 +5,12 @@ import type { MergeAsk, WorkItem } from "@moonvane/azure-devops/protocol";
 import { useState } from "react";
 import { Choice, type Frame, listed, type Merged, MergeFrame } from "./MergeFrame.js";
 
+/** Azure DevOps can also rebase and fast-forward, which MoonVane doesn't offer (decision 0061). */
+const WAYS = [
+  { value: "squash", label: "Squash and merge" },
+  { value: "merge", label: "Merge with a merge commit" },
+] as const;
+
 type SelectiveItem = { id: number; label: string; defaultOn: boolean };
 
 function selectiveItemsOf(workItems: readonly WorkItem[]): SelectiveItem[] {
@@ -41,7 +47,8 @@ function closeLabelOf(workItems: readonly WorkItem[]): string {
 export function MergeDialog(props: Frame & { merge: (ask: MergeAsk) => Promise<Merged> }) {
   const { merge, ...frame } = props;
   const [pull] = useState(props.pull);
-  const [squash, setSquash] = useState(true);
+  const [way, setWay] = useState<(typeof WAYS)[number]["value"]>("squash");
+  const squash = way === "squash";
   const [deleteBranch, setDeleteBranch] = useState(true);
   const workItems = "error" in pull.about ? [] : pull.about.workItems;
   const hasOpenTasks = workItems.some((w) => (w.openTasks?.length ?? 0) > 0);
@@ -59,7 +66,7 @@ export function MergeDialog(props: Frame & { merge: (ask: MergeAsk) => Promise<M
     <MergeFrame
       {...frame}
       title={`Merge !${pull.id} into ${pull.target}?`}
-      action={`Merge into ${pull.target}`}
+      action={{ name: "Ways to merge", all: WAYS, way, onWay: setWay }}
       busyAction="Merging…"
       changes={`This changes ${pull.target} in Azure DevOps, and everyone sees it.`}
       stillMerging={`Azure DevOps has taken the merge and is still merging. !${pull.id} leaves the list when it is done.`}
@@ -67,9 +74,6 @@ export function MergeDialog(props: Frame & { merge: (ask: MergeAsk) => Promise<M
     >
       {(busy) => (
         <div className="kd-merge-lines">
-          <Choice on={squash} set={setSquash} busy={busy}>
-            Squash into one commit
-          </Choice>
           <Choice on={deleteBranch} set={setDeleteBranch} busy={busy}>
             Delete the branch {pull.source}
           </Choice>

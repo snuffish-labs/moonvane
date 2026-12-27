@@ -577,6 +577,12 @@ describe("your pull request's files (#537)", () => {
   });
 });
 
+/** Picks Reply and resolve behind the arrow of the card's reply box. */
+const pickResolve = (card: HTMLElement) => {
+  fireEvent.click(within(card).getByRole("button", { name: "Ways to reply" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Reply and resolve" }));
+};
+
 describe("replying in a reviewer's thread (plan M6, YP2)", () => {
   it("posts a reply only when you press it, then reads the threads again", async () => {
     const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
@@ -610,16 +616,59 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     fireEvent.click(first);
     fireEvent.keyDown(view, { key: "r" });
     fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
-    fireEvent.click(within(first).getByRole("button", { name: "Reply and resolve" }));
+    pickResolve(first);
+    expect(within(first).queryByRole("button", { name: /^Reply ?⌘|^Reply ?Ctrl/ })).toBeNull();
+    fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true, repeat: true });
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true });
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
 
     const second = await within(view).findByRole("listitem", { name: "Anna L on AdminTable.tsx:12" });
     fireEvent.click(within(second).getByRole("button", { name: /^Push back/ }));
     const box = within(second).getByRole("textbox", { name: "Push back in thread 2" });
-    expect(within(second).queryByRole("button", { name: "Reply and resolve" })).toBeNull();
+    expect(within(second).queryByRole("button", { name: "Ways to reply" })).toBeNull();
     fireEvent.change(box, { target: { value: "Support needs it." } });
     fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 2, text: "Support needs it.", resolve: false });
+  });
+
+  it("lets you pick Reply and resolve before you write, and sends nothing without words", async () => {
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
+    open(synced([pull({ id: 1604 })]), undefined, { reply });
+    const view = await screen.findByRole("region", { name: "Your PR !1604" });
+    const first = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(first);
+    fireEvent.keyDown(view, { key: "r" });
+    pickResolve(first);
+    const send = within(first).getByRole("button", { name: /^Reply and resolve/ }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true });
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
+    fireEvent.click(send);
+    expect(reply).toHaveBeenCalledExactlyOnceWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
+  });
+
+  it("doesn't resolve a thread you push back on, though you had picked Reply and resolve in its box", async () => {
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
+    const suggest = () =>
+      Promise.resolve<ThreadSuggestion[]>([{ thread: 1, step: "push back", why: "Support needs it.", reply: "" }]);
+    open(synced([pull({ id: 1605 })]), undefined, { reply, suggest });
+    const view = await screen.findByRole("region", { name: "Your PR !1605" });
+    await within(view).findByText("suggest: push back");
+    const first = within(view).getByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(first);
+    fireEvent.keyDown(view, { key: "r" });
+    pickResolve(first);
+    fireEvent.click(within(first).getByRole("button", { name: /^Push back/ }));
+    const box = within(first).getByRole("textbox", { name: "Push back in thread 1" });
+    fireEvent.change(box, { target: { value: "Support needs it." } });
+    fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
+    expect(reply).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      thread: 1,
+      text: "Support needs it.",
+      resolve: false,
+    });
   });
 
   it("keeps what you write in another thread when a reply goes out meanwhile", async () => {
@@ -811,7 +860,7 @@ describe("Your PR on GitHub (plan GH6)", () => {
     expect(theirs?.getAttribute("aria-current")).toBe("true");
     fireEvent.keyDown(view, { key: "Enter" });
     fireEvent.change(await within(view).findByRole("textbox"), { target: { value: "Both are fixed." } });
-    expect(within(view).queryByRole("button", { name: "Reply and resolve" })).toBeNull();
+    expect(within(view).queryByRole("button", { name: "Ways to reply" })).toBeNull();
     fireEvent.keyDown(within(view).getByRole("textbox"), { key: "Enter", metaKey: true });
     const sent = { thread: 8, text: "Both are fixed.", resolve: false, onWhole: true };
     await waitFor(() => expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 87 }), sent));

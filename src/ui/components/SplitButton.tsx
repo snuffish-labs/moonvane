@@ -13,17 +13,21 @@ export type Ways<T extends string> = {
   onWay: (way: T) => void;
 };
 
-/** `busy`: the words while it is done, when nothing can be pressed; null before. With one way it is a plain button. */
+/**
+ * `busy`: the words while it is done, when nothing can be pressed; null before. `waits`: it can't be done yet, but its
+ * way can be picked. With one way it is a plain button.
+ */
 export function SplitButton<T extends string>(props: {
   ways: Ways<T>;
   kbd: string;
   busy: string | null;
+  waits?: boolean;
   onPress: () => void;
 }) {
   const { kbd, busy, onPress } = props;
   const { name, all, way, onWay } = props.ways;
   const press = (
-    <Button variant="primary" kbd={kbd} disabled={busy !== null} onClick={onPress}>
+    <Button variant="primary" kbd={kbd} disabled={busy !== null || props.waits} onClick={onPress}>
       {busy ?? all.find((w) => w.value === way)?.label}
     </Button>
   );

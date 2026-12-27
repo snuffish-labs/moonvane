@@ -114,15 +114,15 @@ you, as [work through comments on your pull request](work-through-comments-on-yo
 ## Merge your own
 
 Press M on a pull request under *Yours, ready to merge*, or **Merge…** in the panel. MoonVane asks first: the dialog says who
-approved, that the build passed and that it merges cleanly, and what will happen. *Squash into one commit* and *Delete
-the branch* are ticked; closing its tasks is not. **Merge into main** (⌘↵) merges it in Azure DevOps, and Esc leaves it
-as it is.
+approved, that the build passed and that it merges cleanly, and what will happen. *Delete the branch* is
+ticked; closing its tasks is not. **Squash and merge** (⌘↵) merges it in Azure DevOps, and Esc leaves it as it is. To
+keep each commit, pick **Merge with a merge commit** behind the arrow beside the button, then press the button. Picking
+it merges nothing.
 
 If someone pushed since the list was read, or a policy says no, nothing is merged and the dialog says why. While the list
 is an old one, as when you are offline, the panel says *Merge when synced*.
 
-On GitHub the button says how it merges, such as **Squash and merge**. The arrow beside it has the other ways the
-repository allows; picking one changes the button and merges nothing. MoonVane starts with the way you used last. The dialog asks
+On GitHub the arrow has the ways the repository allows. MoonVane starts with the way you used last. The dialog asks
 about the branch only where GitHub doesn't delete it itself, and never touches one in a fork.
 
 Where the branch you target has a merge queue, the button is **Put in the queue**. GitHub then tests the pull request
