@@ -45,14 +45,17 @@ export {
   headOf,
   inPullWorktree,
   isBranchName,
+  keepCommits,
   type PullCheckout,
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
   readyToSolve,
   repairCheckouts,
+  repoDir,
   type Unpushed,
   unpushed,
   worktreeDir,
 } from "./pull-clones.js";
+export { rangeOf } from "./pushes.js";
 export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./viewed.js";

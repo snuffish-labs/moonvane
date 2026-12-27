@@ -26,6 +26,8 @@ export type {
 } from "./pull-ask.js";
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
+export type { PullIteration, PushRange } from "./pushes.js";
+export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 
 const BOT = /\b(renovate|dependabot)\b/i;

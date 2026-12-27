@@ -2,7 +2,8 @@
 // pushed in between, and a line number alone would put it on other code.
 
 import type { FileDiff } from "@moonvane/core/diff";
-import { type PushRange, placedOn, pullDiff } from "./diff.js";
+import type { PushRange } from "@moonvane/pulls/protocol";
+import { placedOn, pullDiff } from "./diff.js";
 import type { PullRef } from "./get.js";
 import { commitsAt, pushesOf } from "./iterations.js";
 import type { PostComment, PostReview } from "./post.js";

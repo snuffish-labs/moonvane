@@ -1,8 +1,13 @@
 import { EventEmitter } from "node:events";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ViewedFiles } from "@moonvane/pulls";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitHub } from "../src/github.js";
 import type { GitHubState } from "../src/protocol.js";
 import { SYNC_EVERY, type SyncChild, type SyncRequest } from "../src/sync-child.js";
+import { origin } from "./origin.js";
 
 /** Stands in for the utilityProcess: records what main sends, and lets a test answer or end it. */
 class FakeChild extends EventEmitter {
@@ -26,12 +31,19 @@ const read = (...repositories: string[]) => ({
   missing: [],
 });
 
-function made(settings: { gitHub: boolean; tracked: Record<string, string> }, token = async () => "made-up") {
+function made(
+  settings: { gitHub: boolean; tracked: Record<string, string> },
+  token = async () => "made-up",
+  profile = "/nowhere",
+) {
   const children: FakeChild[] = [];
   const told: GitHubState[] = [];
   const asked = vi.fn(token);
-  const fetched = vi.fn(async (url: string) => Response.json(url.endsWith("/user") ? account : []));
+  const fetched = vi.fn(async (url: string, _init?: RequestInit) =>
+    Response.json(url.endsWith("/user") ? account : []),
+  );
   const gitHub = new GitHub({
+    profile,
     settings: () => settings,
     token: asked,
     forkSync: () => {
@@ -41,6 +53,7 @@ function made(settings: { gitHub: boolean; tracked: Record<string, string> }, to
     },
     fetch: fetched as unknown as typeof fetch,
     onChange: (state) => told.push(state),
+    log: { info: () => undefined, warn: () => undefined, error: (_, err) => String(err) },
   });
   const child = () => children.at(-1) as FakeChild;
   const say = async (data: unknown) => {
@@ -184,6 +197,7 @@ it("tries to start the process again when you do, after it couldn't", () => {
   });
   const settings = { gitHub: true, tracked: web };
   const gitHub = new GitHub({
+    ...{ profile: "/nowhere", log: { info: () => undefined, warn: () => undefined, error: String } },
     ...{ settings: () => settings, token: async () => "made-up", fetch, onChange: () => undefined },
     forkSync,
   });
@@ -208,4 +222,82 @@ it("says who the CLI is signed in as and which repositories there are, each with
   expect(await gitHub.account()).toEqual(account);
   expect(await gitHub.repositories()).toEqual({ repositories: [], hidden: false });
   expect(asked).toHaveBeenCalledTimes(2);
+});
+
+describe("a pull request in the list", () => {
+  const key = { organization: "harbor", repositoryId: "501", id: 7 };
+
+  /** MoonVane with pull request 7 read, whose commits a repository standing in for GitHub's has. */
+  async function reviewing() {
+    vi.useRealTimers();
+    const { base, push } = origin();
+    const head = push(base, "Pay by card", { "pay.ts": "two\n" });
+    const profile = mkdtempSync(join(tmpdir(), "gh-profile-"));
+    const made7 = made({ gitHub: true, tracked: web }, undefined, profile);
+    const { gitHub, child, fetched } = made7;
+    await gitHub.load();
+    fetched.mockImplementation(async (_url, init?: RequestInit) => {
+      const list = String(init?.body).includes("reviewThreads(")
+        ? [
+            {
+              path: "pay.ts",
+              line: 1,
+              comments: {
+                nodes: [{ databaseId: 41, body: "Why?", createdAt: "", originalCommit: { oid: head } }],
+              },
+            },
+          ]
+        : [];
+      return Response.json({
+        data: {
+          repository: {
+            pullRequest: {
+              headRefOid: head,
+              baseRefOid: base,
+              timelineItems: { nodes: [] },
+              list: { nodes: list },
+            },
+          },
+        },
+      });
+    });
+    gitHub.follow();
+    child().emit("message", { type: "ready" });
+    const pull = { ...key, project: "harbor", repository: "web", source: "pay", head, me: "sam-l", group: "waiting" };
+    child().emit("message", { type: "read", account, tracked: ["501"], pulls: [pull], missing: [] });
+    const viewed = () => {
+      const state = gitHub.state();
+      return state.state === "on" ? state.read?.open[0]?.viewed : undefined;
+    };
+    return { ...made7, profile, head, viewed };
+  }
+
+  it("is only one it read", async () => {
+    const { gitHub } = await reviewing();
+    expect(gitHub.has(key)).toBe(true);
+    expect(gitHub.has({ ...key, id: 8 })).toBe(false);
+    await expect(gitHub.diff({ ...key, id: 8 }, null)).rejects.toThrow("isn't in the list any more");
+  });
+
+  it("has its files, their lines and its threads, on the push each was written on", async () => {
+    const { gitHub, head } = await reviewing();
+    const [file] = await gitHub.diff(key, null);
+    expect(file).toMatchObject({ path: "pay.ts", added: 1, removed: 1 });
+    const blob = file?.blob ?? "";
+    expect(gitHub.hasBlob(blob)).toBe(true);
+    expect(gitHub.hasBlob("made-up")).toBe(false);
+    expect(await gitHub.lines(blob)).toEqual(["two"]);
+    expect(await gitHub.iterations(key)).toMatchObject([{ id: 1, head }]);
+    expect(await gitHub.threads(key)).toMatchObject([{ id: 41, path: "pay.ts", line: 1, iteration: 1 }]);
+  });
+
+  it("counts the files you viewed, also after the next launch", async () => {
+    const { gitHub, viewed, profile } = await reviewing();
+    const [file] = await gitHub.diff(key, null);
+    await gitHub.markViewed(key, [{ path: "pay.ts", blob: file?.blob ?? null }], true);
+    expect(viewed()).toEqual({ seen: 1, files: 1 });
+    const kept = new ViewedFiles(join(profile, "github", "pull-viewed.json"));
+    await kept.load();
+    expect(kept.of(key)).toEqual(gitHub.viewedFiles(key));
+  });
 });
