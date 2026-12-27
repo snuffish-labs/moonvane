@@ -87,6 +87,7 @@ const yours = {
   read: async () => {},
   suggest: async () => [],
   fixState: async () => null,
+  failedBuilds: [],
   ringOf: () => null,
   reply: never,
 } as unknown as ComponentProps<typeof PullsView>["yours"];
