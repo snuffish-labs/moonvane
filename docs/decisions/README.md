@@ -135,6 +135,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2015. Who edited a file and who switched the branch is read from the transcripts](2015-whose-work-is-read-from-the-transcripts.md) | Accepted | 2026-12-26 |
 | [2030. Zen mode shows one change at a time](2030-zen-shows-one-change.md) | Accepted | 2026-12-27 |
 | [2054. GitHub is a second source, in a package of its own that signs in with the GitHub CLI](2054-github-is-a-second-source.md) | Accepted | 2026-12-27 |
+| [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
 
 ## Adding a record
 

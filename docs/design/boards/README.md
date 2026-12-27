@@ -262,3 +262,9 @@ direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/mo
 `ZM-first`, `ZM-change` and `ZM-end` show zen mode in a teammate's review: a chapter's first change with its story, a
 change with what is said about it under the code, and the page after the last one. They are drawn in Mocha and Latte
 after direction A that Snuffish picked for [#2024](https://github.com/snuffish-labs/moonvane/issues/2024).
+
+The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
+over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and
+tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over the list, `GH-one-repository` the same
+after one press on a repository, `GH-work` My work, `GH-needs-you` Needs you, and `GH-track` the repositories you track in
+Settings › Accounts. They win over the rows of `PL-*`, `F-Author` and the DevOps mockups once GH3 and GH8 build them.

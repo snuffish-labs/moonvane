@@ -23,6 +23,7 @@ import { Button } from "../../ui/components/Button.js";
 import { isKey } from "../bound-keys.js";
 import { Chevron } from "../list/ListGroup.js";
 import { useRestFocus } from "../list/rest-focus.js";
+import { WrittenOn } from "../written.js";
 import { keyOf, sprintOf } from "./groups.js";
 import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, ReadPicture, RichText } from "./item/RichText.js";
@@ -219,49 +220,51 @@ export function ItemPanel(props: {
   const openRelated = (next: OpenItem) => (keyOf(next) === keyOf(item) ? onOpen(next) : onOpen(item, next));
   return (
     <ReadPicture value={readPicture}>
-      <aside ref={panel} className="kd-item-panel" aria-label={`#${item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
-        <header>
-          <ItemMark item={key}>{mark}</ItemMark>
-          <span className="kd-list-number">
-            #{item.id}
-            {read && ` · ${read.type} · ${read.state}`}
-          </span>
-          <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
-            Open
-          </Button>
-        </header>
-        <h2>{read?.title ?? item.title}</h2>
-        <p className="kd-item-panel-who">{who ?? (read && <Who item={read} />)}</p>
-        <div className="kd-item-panel-does">
-          <StartButton item={key} />
-          {beside.move(key, read?.readOnly === "any")}
-        </div>
-        {read?.readOnly && <ReadOnly what={read.readOnly} onSettings={onSettings} />}
-        {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
-        {asked && (
-          <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
-            {answers && (
-              <Reply
-                {...drafting}
-                id={item.id}
-                item={read}
-                comments={asked.comments}
-                items={items}
-                root={root}
-                draftKey
-                {...(waits && drafted && notNow && { notNow })}
-                onChanged={again}
-                onLeave={onRest}
-              />
-            )}
-          </Asked>
-        )}
-        {read ? (
-          <Said item={read} onOpen={openRelated} />
-        ) : (
-          !error && <p className="kd-item-note">Reading what it says…</p>
-        )}
-      </aside>
+      <WrittenOn on={{ item: key, onItem: openRelated }}>
+        <aside ref={panel} className="kd-item-panel" aria-label={`#${item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
+          <header>
+            <ItemMark item={key}>{mark}</ItemMark>
+            <span className="kd-list-number">
+              #{item.id}
+              {read && ` · ${read.type} · ${read.state}`}
+            </span>
+            <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
+              Open
+            </Button>
+          </header>
+          <h2>{read?.title ?? item.title}</h2>
+          <p className="kd-item-panel-who">{who ?? (read && <Who item={read} />)}</p>
+          <div className="kd-item-panel-does">
+            <StartButton item={key} />
+            {beside.move(key, read?.readOnly === "any")}
+          </div>
+          {read?.readOnly && <ReadOnly what={read.readOnly} onSettings={onSettings} />}
+          {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
+          {asked && (
+            <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
+              {answers && (
+                <Reply
+                  {...drafting}
+                  id={item.id}
+                  item={read}
+                  comments={asked.comments}
+                  items={items}
+                  root={root}
+                  draftKey
+                  {...(waits && drafted && notNow && { notNow })}
+                  onChanged={again}
+                  onLeave={onRest}
+                />
+              )}
+            </Asked>
+          )}
+          {read ? (
+            <Said item={read} onOpen={openRelated} />
+          ) : (
+            !error && <p className="kd-item-note">Reading what it says…</p>
+          )}
+        </aside>
+      </WrittenOn>
     </ReadPicture>
   );
 }
