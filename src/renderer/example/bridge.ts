@@ -41,6 +41,7 @@ import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../main/plans/plans.js";
 import type { ItemFollow } from "../../main/pulls/follows.js";
+import type { SessionPullTarget } from "../../main/pulls/session-pull.js";
 import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
@@ -73,6 +74,8 @@ export type BridgeData = {
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
   waiting: Entry[];
   inbox: Inbox;
+  /** The pushed branch that every session here could open a pull request from; none when left out. */
+  pullTarget?: SessionPullTarget;
   /** Your open work items; signed out when left out. */
   work?: Work;
   /** The failed builds on your branches; signed out without them. */
@@ -106,6 +109,8 @@ export type BridgeData = {
   unsent?: readonly Unsent[];
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
+  /** Every branch a session's work can land on, by its id; refused without it. */
+  targets?: Record<string, string[]>;
   /** Where a work item can go; refused without it. */
   states?: StateChoice[];
   sprints?: SprintChoice[];
@@ -319,6 +324,8 @@ export function installBridge(data: BridgeData): void {
       return null;
     },
     markDone: refused,
+    landOn: refused,
+    targetsOf: async (id) => data.targets?.[id] ?? refused(),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     tour: {
       marks: (fn) => {
@@ -776,7 +783,7 @@ export function installBridge(data: BridgeData): void {
         fn({});
         return () => undefined;
       },
-      sessionTarget: async () => null,
+      sessionTarget: async () => data.pullTarget ?? null,
       openSessionPull: refused,
     },
     feedback: {

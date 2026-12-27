@@ -5,7 +5,7 @@ import { Divider } from "../../ui/components/Divider.js";
 import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 
 /** A panel's widths in pixels, the name its width is kept under, and what its divider calls it. */
-interface Panel extends PanelRange {
+export interface Panel extends PanelRange {
   name: string;
   what: string;
   side: "before" | "after";
@@ -15,6 +15,8 @@ const FILES: Panel = { name: "review-files", what: "file list", side: "before", 
 const RAIL: Panel = { name: "review-rail", what: "context", side: "after", usual: 256, min: 220, max: 480 };
 /** The Threads and Pushes lists. */
 export const LIST: Panel = { name: "review-threads", what: "list", side: "before", usual: 364, min: 340, max: 560 };
+/** The Pushes list of your own pull request, beside its reviewers. */
+export const PUSHES: Panel = { name: "review-pushes", what: "list", side: "before", usual: 300, min: 300, max: 480 };
 export const OVERVIEW: Panel = {
   name: "review-overview",
   what: "your review",

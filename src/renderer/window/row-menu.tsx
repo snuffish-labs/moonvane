@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
+import type { Clash } from "../../ui/components/SessionRow.js";
 import { type Chips, useKeys } from "../bound-keys.js";
 import type { SessionEntry } from "./Window.js";
 
@@ -10,8 +11,8 @@ export interface RowActions {
   rename: (id: string) => void;
   /** Review, on what changed in the session's folder since you looked at it. */
   diffSince: (id: string) => void;
-  /** Review, on one file of the session's branch: where its work would conflict with another session's. */
-  reviewFile: (id: string, path: string) => void;
+  /** Review, on the file a line under the row names, in what the session's side changed since the two parted. */
+  reviewClash: (id: string, clash: Clash) => void;
   markDone: (id: string) => void;
   handOff: (id: string) => void;
   runPlan: (id: string) => void;
@@ -21,6 +22,10 @@ export interface RowActions {
   openCloud: (id: string) => void;
   /** Brings a cloud session home to a local session. */
   bringHome: (id: string) => void;
+  /** Says where the work on the session's `branch` lands: on another, or null when it isn't merged anywhere. */
+  landOn: (id: string, branch: string, to: string | null) => void;
+  /** Opens every branch that the work on `branch` can land on, to pick from. */
+  pickTarget: (id: string, branch: string) => void;
   /** Pins the session's workspace, or takes its pin off. */
   pin: (id: string, on: boolean) => void;
 }
@@ -34,6 +39,29 @@ interface MenuContext {
   actions: RowActions;
   /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
   onPlace: (session: string, key: "v" | "s" | "t") => void;
+}
+
+/** Lands on (board `LO-menu`), for a session whose branch lands somewhere: the default branch, the likely ones, any other, or none. */
+function landsOnMenu({ id, landsOn }: SessionEntry, actions: RowActions): MenuSubmenu[] {
+  if (!landsOn) return [];
+  const { branch, main, likely, to } = landsOn;
+  const choice = (label: string, target: string | null): MenuAction => ({
+    label,
+    checked: target === to,
+    onSelect: () => actions.landOn(id, branch, target),
+  });
+  return [
+    {
+      label: "Lands on",
+      groups: [
+        [
+          ...[main, ...likely].map((name) => choice(name, name)),
+          { label: "Another branch…", onSelect: () => actions.pickTarget(id, branch) },
+        ],
+        [choice("It isn’t merged anywhere", null)],
+      ],
+    },
+  ];
 }
 
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
@@ -72,9 +100,10 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       : [{ label: pinned ? "Unpin workspace" : "Pin workspace", onSelect: () => actions.pin(s.id, !pinned) }];
   const end: (MenuAction | MenuSubmenu)[][] = [
     [
+      ...landsOnMenu(s, actions),
       {
         label: "Place in this workspace",
-        items: [place("Beside", "v"), place("Below", "s"), place("As a tab", "t")],
+        groups: [[place("Beside", "v"), place("Below", "s"), place("As a tab", "t")]],
       },
       ...pin,
     ],

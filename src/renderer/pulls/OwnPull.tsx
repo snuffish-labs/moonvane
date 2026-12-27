@@ -146,6 +146,7 @@ export function OwnPull({
             threads={calls.threads}
             actions={yours}
             diff={calls.diff}
+            iterations={calls.iterations}
             lines={calls.lines}
             start={thread}
             place={calls.asked && "place" in calls.asked ? calls.asked.place : undefined}

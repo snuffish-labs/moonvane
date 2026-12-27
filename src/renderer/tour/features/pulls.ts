@@ -785,7 +785,7 @@ export const PULLS: FeatureGroup = {
       id: "compare-pushes",
       name: "Compare two pushes",
       does: "Pick any two and read only what changed between them.",
-      wayIn: "The review's Iterations tab.",
+      wayIn: "The Iterations tab, in a review or on your own pull request.",
       keys: "F from · T to · ↵ · {pull.everyChange} all",
       needs: DEVOPS,
       shortcuts: [
