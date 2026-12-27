@@ -29,7 +29,17 @@ const said: StatusMessage[] = [
 
 /** The window with the real drag of sessions, as main.tsx gives it. */
 function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order">) {
-  return <Bare {...props} order={useRowOrder(props.rows, false)} drag={useSessionDrag(vi.fn())} />;
+  return (
+    <Bare
+      {...props}
+      order={useRowOrder(
+        props.rows,
+        { on: false, row: null },
+        vi.fn(async () => true),
+      )}
+      drag={useSessionDrag(vi.fn())}
+    />
+  );
 }
 
 function win(messages: readonly StatusMessage[] = said) {

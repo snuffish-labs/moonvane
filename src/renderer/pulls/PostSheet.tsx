@@ -29,7 +29,7 @@ const VOTES: { vote: PostVote; label: string; note: string }[] = [
 ];
 
 /** A draft the sheet lists: the code it is on, when that isn't its lines whole, names it among others on its line. */
-type Listed = Omit<PostComment, "head"> & { part?: Part; head: string | null };
+export type Listed = Omit<PostComment, "head"> & { part?: Part; head: string | null };
 
 /** Where a comment goes: its line, or the thread it replies in (on a line, a file or the whole pull request). */
 function whereOf(c: Listed): string {
@@ -63,7 +63,7 @@ export type SheetSettle = PostSettle & { where: string };
 type Landing = Newer["landings"][number];
 
 /** Where a comment goes after a newer push: "src/pay.ts:10 → 14", or that its line changed. */
-function Moved({ c, to }: { c: Listed; to: Landing }) {
+export function Moved({ c, to }: { c: Listed; to: Landing }) {
   if (c.thread !== undefined) return whereOf(c);
   if (to === null)
     return (
@@ -75,8 +75,8 @@ function Moved({ c, to }: { c: Listed; to: Landing }) {
   return to.line === c.line ? whereOf(c) : `${whereOf(c)} → ${linesOf(to)}`;
 }
 
-/** What was pushed while you reviewed, and what your vote would mean then. */
-function NewerNotice({ newer, vote }: { newer: Newer; vote: PostVote | null }) {
+/** What was pushed while you reviewed, and what your vote, when one goes too, would mean then. */
+export function NewerNotice({ newer, vote }: { newer: Newer; vote: PostVote | null }) {
   const n = newer.commits.length;
   // A branch reset to an earlier commit is a push that brought none.
   const what = n === 0 ? "changed the branch" : `pushed ${counted(n, "commit")}`;
@@ -84,23 +84,40 @@ function NewerNotice({ newer, vote }: { newer: Newer; vote: PostVote | null }) {
   return (
     <p className="kd-post-newer" role="alert">
       <strong>Nothing was posted yet.</strong> {newer.by} {what} while you reviewed
-      {n === 1 ? `: “${newer.commits[0]}”` : ""}. Your vote, {picked}, would count for it too.
+      {n === 1 ? `: “${newer.commits[0]}”` : ""}.{picked && ` Your vote, ${picked}, would count for it too.`}
     </p>
   );
 }
 
+/** A draft as Post sends it. */
+export const toPost = ({ path, line, end, removed, text, part, thread, head }: Listed): PostComment => ({
+  path,
+  line,
+  ...(end === undefined ? {} : { end }),
+  removed,
+  text,
+  ...(part === undefined ? {} : { part: { from: part.from, to: part.to } }),
+  ...(thread === undefined ? {} : { thread }),
+  ...(thread !== undefined || head === null ? {} : { head }),
+});
+
 /** What happens to the comments whose lines a newer push changed. */
-const onChanged = (n: number) =>
+export const onChanged = (n: number) =>
   n === 1
     ? "The comment on the changed line goes on the version you read, so its author still sees what it was about."
     : `The ${n} comments on changed lines go on the version you read, so their author still sees what they were about.`;
 
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
-/** What the send button does: "Post 2 comments and vote", the threads you settled counted too. */
+/** What goes out: "2 comments, 1 thread", the threads you settled counted too. */
+export const whatGoes = (comments: number, threads: number) =>
+  [comments > 0 ? counted(comments, "comment") : "", threads > 0 ? counted(threads, "thread") : ""]
+    .filter(Boolean)
+    .join(", ");
+
+/** What the send button does: "Post 2 comments and vote". */
 function sendLabel(comments: number, threads: number): string {
-  const parts = [comments > 0 ? counted(comments, "comment") : "", threads > 0 ? counted(threads, "thread") : ""];
-  const what = parts.filter(Boolean).join(", ");
+  const what = whatGoes(comments, threads);
   return what ? `Post ${what} and vote` : "Post your vote";
 }
 
@@ -191,16 +208,7 @@ export function PostSheet<C extends Listed>(props: {
     setPosting(true);
     setError(null);
     post(
-      left.map(({ path, line, end, removed, text, part, thread, head }) => ({
-        path,
-        line,
-        ...(end === undefined ? {} : { end }),
-        removed,
-        text,
-        ...(part === undefined ? {} : { part: { from: part.from, to: part.to } }),
-        ...(thread === undefined ? {} : { thread }),
-        ...(thread !== undefined || head === null ? {} : { head }),
-      })),
+      left.map(toPost),
       leftSettles.map(({ thread, status }) => ({ thread, status })),
       vote,
       newer?.push.head ?? null,

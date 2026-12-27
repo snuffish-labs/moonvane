@@ -580,12 +580,14 @@ export type WorkspacesBridge = {
    * when asking for them now fails.
    */
   on(fn: (rows: Workspace[]) => void, onError: (err: Error) => void): () => void;
-  /** Moves a session onto a pane's side or middle, into a workspace or along a whole side of it, or into a row of its own. */
+  /** Moves a session onto a pane's side or middle, along a whole side of a workspace, or into a row of its own. */
   move(session: string, to: Target): Promise<void>;
   /** Shows a session in its pane and focuses it in its workspace. */
   activate(session: string): Promise<void>;
   /** Pins a session's workspace, or takes its pin off. */
   pin(session: string, on: boolean): Promise<void>;
+  /** Puts the workspaces in the order of `rows`, their ids, and the pinned ones' pins too. */
+  order(rows: string[]): Promise<void>;
   /** Sets a divider: the split's first side takes `ratio` of the space. */
   resize(split: string, ratio: number): Promise<void>;
   /** Gives every split in a workspace an even share. */
@@ -1049,6 +1051,19 @@ export type PullsBridge = {
     vote: PostVote,
     at: PostAt,
   ): Promise<PostOutcome>;
+  /**
+   * Posts your drafts on a review whose pull request is open and no longer asks you (issue 1868), as comments and never
+   * with a vote. Resolves as `post` does; `seen` names the newer push the window showed. Rejects when nothing was tried:
+   * the pull request was completed or abandoned meanwhile, or the sign-in isn't who the review began as.
+   */
+  postLeft(
+    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
+    comments: PostComment[],
+    settles: PostSettle[],
+    seen: string | undefined,
+  ): Promise<PostOutcome>;
+  /** The threads on such a pull request, which your replies and thread states there need. */
+  leftThreads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
   /**
    * What of the reviews you posted is in Azure DevOps while the window may still have it as drafts: a quit or a crash
    * came before it had the answer. Asked before the window first shows.

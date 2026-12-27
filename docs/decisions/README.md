@@ -138,10 +138,12 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2059. The line names the pull request the conflict came with](2059-the-pull-request-a-conflict-came-with.md) | Accepted | 2026-12-27 |
 | [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
+| [2099. Your drafts can go to a pull request that no longer asks you](2099-drafts-can-go-to-a-pull-request-that-left.md) | Accepted | 2026-12-27 |
 | [2101. You say where a branch lands, and the forecast goes by it](2101-you-say-where-a-branch-lands.md) | Accepted | 2026-12-27 |
 | [2105. A Would conflict line opens Review on what changed since the two parted](2105-review-since-they-parted.md) | Accepted | 2026-12-27 |
 | [2100. The user signs in to an MCP server through a method the SDK doesn't type](2100-mcp-sign-in-is-untyped.md) | Accepted | 2026-12-27 |
 | [2103. Design directions are drawn only in Mocha](2103-directions-are-drawn-in-mocha.md) | Accepted | 2026-12-27 |
+| [2112. A drag in the list of workspaces only changes its order](2112-a-drag-in-the-list-only-orders-it.md) | Accepted | 2026-12-27 |
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 
 ## Adding a record

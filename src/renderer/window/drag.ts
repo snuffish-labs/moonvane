@@ -17,14 +17,20 @@ export function zoneAt(x: number, y: number): Zone {
 }
 
 /**
- * A session dragged in the window (WS4): a tab, a plain row or a slide-out member, onto a pane, a row or "its own row".
- * `over` names the drop target under the pointer, so it can show what a drop there does.
+ * What is dragged in the window (WS4): a session, as a tab, a row or a slide-out member, onto a pane or "its own row",
+ * and a workspace by its row, up or down the list. A row with one session is both. `over` names the drop target under the pointer, so it can show what a drop there does.
  */
 export interface SessionDrag {
   session: string | null;
+  row: string | null;
+  /** Whether anything is dragged. */
+  on: boolean;
   over: string | null;
-  /** What a drag source spreads on itself. */
-  source(session: string): {
+  /** What a drag source spreads on itself: the session a pane would take, and the workspace whose row this is. */
+  source(
+    session: string | null,
+    row?: string,
+  ): {
     draggable: true;
     onDragStart: (e: DragEvent) => void;
     onDragEnd: () => void;
@@ -45,7 +51,7 @@ export interface SessionDrag {
 
 /** The drag the window shares between the sidebar and the stage; `move` asks main to put the session where it fell. */
 export function useSessionDrag(move: (session: string, to: Target) => void): SessionDrag {
-  const [drag, setDrag] = useState<{ session: string; over: string | null } | null>(null);
+  const [drag, setDrag] = useState<{ session: string | null; row: string | null; over: string | null } | null>(null);
   // The timer that shows the drop targets once a drag has begun: a drag that ends before it runs must not start.
   const starting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const end = useCallback(() => {
@@ -67,14 +73,18 @@ export function useSessionDrag(move: (session: string, to: Target) => void): Ses
     const session = drag?.session ?? null;
     return {
       session,
+      row: drag?.row ?? null,
+      on: drag !== null,
       over: drag?.over ?? null,
-      source: (id) => ({
+      source: (id, row) => ({
         draggable: true,
         onDragStart: (e) => {
-          e.dataTransfer.setData("text/plain", id);
+          // A text field takes no drag of this type, so a workspace let go over one leaves no text in it.
+          if (id === null) e.dataTransfer.setData("application/x-moonvane-workspace", "");
+          else e.dataTransfer.setData("text/plain", id);
           e.dataTransfer.effectAllowed = "move";
           // The drop targets show once the drag has begun: drawn inside dragstart over the source, Chromium drops it.
-          starting.current = setTimeout(() => setDrag({ session: id, over: null }), 0);
+          starting.current = setTimeout(() => setDrag({ session: id, row: row ?? null, over: null }), 0);
         },
         onDragEnd: end,
       }),
@@ -84,11 +94,11 @@ export function useSessionDrag(move: (session: string, to: Target) => void): Ses
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
           const k = key(e);
-          if (k !== drag?.over) setDrag({ session, over: k });
+          if (k !== drag?.over) setDrag((d) => d && { ...d, over: k });
         },
         onDragLeave: (e) => {
           if (!session || (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) return;
-          setDrag({ session, over: null });
+          setDrag((d) => d && { ...d, over: null });
         },
         onDrop: (e) => {
           if (!session) return;

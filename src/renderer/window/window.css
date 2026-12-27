@@ -824,16 +824,37 @@ body,
   font: var(--text-xs) / var(--leading-xs) var(--font-ui);
 }
 
-/* A session dragged over a row (WS4) joins it when dropped; over any of a coordinator's, the coordinator's shows it. */
-.kd-workspace[data-drop] > .kd-workspace-row,
-.kd-workspace[data-drop] > .kd-session,
-.kd-workspace-led[data-drop] > :first-child > .kd-session {
-  outline: var(--focus-width) solid var(--pick);
-  outline-offset: calc(var(--focus-width) * -1);
-}
-/* A plain row, like a tab and a slide-out member, can be dragged onto a pane or a row (WS4). */
-.kd-workspace[draggable="true"] > .kd-session {
+/* A row can be dragged up or down the list, and with one session onto a pane too (WS4). */
+.kd-workspace[draggable="true"] > .kd-session,
+.kd-workspace-row[draggable="true"] :is(.kd-workspace-main, .kd-workspace-cell) {
   cursor: grab;
+}
+/* The dragged row over the list is the gap it lands in (board WO-move), as high as the row. */
+[data-dragged="gap"] {
+  position: relative;
+  & > * {
+    visibility: hidden;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: var(--space-1) var(--space-2);
+    border: var(--rule) dashed var(--pick);
+    border-radius: var(--radius-2);
+  }
+}
+/* Away from the list, as over a pane, it stands back where it was (board WO-join). */
+[data-dragged="away"] :is(.kd-session-name, .kd-session-status, .kd-session-path) {
+  color: var(--fg-3);
+}
+/* The browser holds the hover where a drag began, so the row that moves in there would be lit and slide out. */
+.kd-sidebar-list:has([data-dragged]) {
+  & .kd-workspace-fly {
+    visibility: hidden;
+  }
+  & :is(.kd-session, .kd-workspace-row):not([aria-current="true"]):hover {
+    background: transparent;
+  }
 }
 /* Drops pass through a slide-out that stays out over the panes while one of its members is dragged, as "Drop here for its own row" shows. */
 .kd-window[data-dragging="true"] .kd-workspace-fly {
@@ -1459,21 +1480,21 @@ body,
   /*
    * What a row or an entry says, in a card beside it while you point at it or reach it with the keyboard. The card is
    * in its button, so a click on it opens the same. Pressing the row itself hides it, so a drag's picture is of the
-   * row alone, and so does the row's right-click menu.
+   * row alone, and so do the drag itself and the row's right-click menu.
    */
   .kd-sidebar-entry,
   .kd-session {
     anchor-name: --kd-rail;
     anchor-scope: --kd-rail;
   }
-  .kd-sidebar
+  .kd-sidebar:not(:has([data-dragged]))
     button:hover:not(
       :active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)),
       .kd-workspace[data-open] > *,
       [data-open]
     )
     > :is(.kd-sidebar-words, .kd-session-words),
-  .kd-sidebar:not(:has(button:hover, [data-open]))
+  .kd-sidebar:not(:has(button:hover, [data-open], [data-dragged]))
     button:focus-visible:not(:active)
     > :is(.kd-sidebar-words, .kd-session-words) {
     position: fixed;

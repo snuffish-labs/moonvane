@@ -7,9 +7,16 @@ import { readLists, writeList } from "../review/kept.js";
 
 /**
  * A draft with the source commit it was written on: after a push its line may hold other code. With `thread`, it is a
- * reply in that teammate's thread (T3b), and its path and line are the thread's.
+ * reply in that teammate's thread (T3b), and its path and line are the thread's. `me` is who you were in Azure DevOps when
+ * you wrote it; none in one from before it was kept.
  */
-export type PullDraft = DraftComment & { head: string | null; thread?: number };
+export type PullDraft = DraftComment & { head: string | null; thread?: number; me?: string };
+
+/** `next`, with what isn't in `before` signed by `me`, who writes now. */
+export const signed = <T extends { me?: string }>(before: readonly T[], next: readonly T[], me: string): T[] =>
+  next.map((d) => (before.includes(d) ? d : { ...d, me }));
+
+const isMe = (v: object) => !("me" in v) || typeof v.me === "string";
 
 /** What a pull request's drafts are kept under. */
 export const draftsKey = (p: { organization: string; repositoryId: string; id: number }) =>
@@ -20,16 +27,19 @@ const STORE = "kladler.pullDrafts";
 const isDraft = (v: unknown): v is PullDraft => {
   if (!isDraftComment(v)) return false;
   const { head, thread } = v as DraftComment & Record<string, unknown>;
-  return (typeof head === "string" || head === null) && (thread === undefined || typeof thread === "number");
+  return (typeof head === "string" || head === null) && (thread === undefined || typeof thread === "number") && isMe(v);
 };
 
 /** The threads you resolved or marked won't fix (TT2), kept until Post sends them like your comments. */
 const SETTLES = "kladler.pullSettles";
 
-const isSettle = (v: unknown): v is PostSettle => {
+/** A thread state with who you were when you chose it, as in a draft. */
+export type PullSettle = PostSettle & { me?: string };
+
+const isSettle = (v: unknown): v is PullSettle => {
   if (typeof v !== "object" || v === null) return false;
   const s = v as Record<string, unknown>;
-  return typeof s.thread === "number" && (s.status === "fixed" || s.status === "wontFix");
+  return typeof s.thread === "number" && (s.status === "fixed" || s.status === "wontFix") && isMe(v);
 };
 
 const listeners = new Set<() => void>();
@@ -56,12 +66,12 @@ export function writeDrafts(key: string, drafts: PullDraft[]): void {
 }
 
 /** The thread states waiting for Post on one pull request; throws when they can't be read. */
-export function readSettles(key: string): PostSettle[] {
+export function readSettles(key: string): PullSettle[] {
   return readLists(SETTLES, isSettle)[key] ?? [];
 }
 
 /** Keeps the thread states waiting for Post on one pull request. Throws when the page's storage refuses them. */
-export function writeSettles(key: string, settles: PostSettle[]): void {
+export function writeSettles(key: string, settles: PullSettle[]): void {
   write(SETTLES, isSettle, key, settles);
 }
 

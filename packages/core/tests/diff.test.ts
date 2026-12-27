@@ -18,11 +18,15 @@ import {
   blobBase64,
   blobLines,
   branchBase,
+  cacheRepo,
   diffSince,
   hunkOf,
+  missingBlobs,
   revertHunk,
   git as run,
   snapshot,
+  storeBlob,
+  treeOf,
   withGenerated,
 } from "../src/diff.js";
 
@@ -160,6 +164,17 @@ describe("diffSince", () => {
   it("refuses a base that git would read as an option", async () => {
     const cwd = repo({ "a.txt": "a\n" });
     await expect(diffSince(cwd, "--output=x")).rejects.toThrow(/Not a git revision/);
+  });
+});
+
+describe("missingBlobs", () => {
+  it("names each blob the repository lacks once, in the order asked", async () => {
+    const repo = await cacheRepo(mkdtempSync(join(tmpdir(), "kladler-blobs-")));
+    const kept = await storeBlob(repo, Buffer.from("kept\n"));
+    const tree = await treeOf(repo, [{ path: "a.txt", blob: kept }]);
+    const [one, two] = ["1".repeat(40), "2".repeat(40)];
+    expect(await missingBlobs(repo, [two, kept, one, tree, two])).toEqual([two, one, tree]);
+    expect(await missingBlobs(repo, [])).toEqual([]);
   });
 });
 

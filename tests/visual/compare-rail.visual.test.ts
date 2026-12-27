@@ -149,22 +149,31 @@ describe("the sidebar's rail beside its boards", () => {
     await page.getByRole("menuitem", { name: /^Rename/ }).waitFor();
     expect(await width()).toBe(1);
     await page.keyboard.press("Escape");
-    // Dragged: a drop place that fits the rail, and no card over the panes.
+    // Dragged: a gap where it lands, and no card over the panes.
     const from = await row.boundingBox();
     if (!from) throw new Error("The row isn't drawn");
     await page.mouse.move(from.x + 20, from.y + 10);
     await page.mouse.down();
     await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
+    await page.locator("[data-dragged]").waitFor();
+    await expect.poll(() => width()).toBe(1);
+    // The title bar says where it can go, also in a window this narrow.
+    const hint = page.locator(".kd-titlebar-drag");
+    expect(await hint.evaluate((el) => el.clientWidth)).toBeGreaterThan(150);
+    await page.screenshot({ path: resolve(out, "build", "SR-rail-drag.png") });
+    await page.mouse.up();
+    // A session that shares its workspace: a drop place that fits the rail.
+    await page.locator(".kd-workspace-row").first().hover();
+    const member = await page.locator(".kd-workspace-member:visible").first().boundingBox();
+    if (!member) throw new Error("The slide-out isn't drawn");
+    await page.mouse.move(member.x + 40, member.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(member.x + 60, member.y + 30, { steps: 4 });
     const own = page.getByText("Drop here for its own row");
     await own.waitFor();
     expect(await own.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= 44)).toBe(
       true,
     );
-    expect(await width()).toBe(1);
-    // The title bar says where it can go, also in a window this narrow.
-    const hint = page.locator(".kd-titlebar-drag");
-    expect(await hint.evaluate((el) => el.clientWidth)).toBeGreaterThan(150);
-    await page.screenshot({ path: resolve(out, "build", "SR-rail-drag.png") });
     await page.mouse.up();
     await page.close();
   }, 60_000);

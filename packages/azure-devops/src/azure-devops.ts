@@ -75,7 +75,7 @@ import {
 } from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
 import { type PushRange, pullDiff } from "./diff.js";
-import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
+import { askEnd, endKey, openPull, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type Follow, itemsOf, whenMerged, whenOpened } from "./follow.js";
 import { type PullRef, remoteOf, SignInRefused, Unreachable } from "./get.js";
 import { type ItemHistory, readHistory } from "./history.js";
@@ -108,10 +108,13 @@ import { type NamedRepo, readable } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
 import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
+  type PostComment,
   PostError,
+  type PostLeft,
   type PostOutcome,
   type PostReply,
   type PostReview,
+  type PostVote,
   postReply,
   postReReview,
   postReview,
@@ -312,6 +315,8 @@ export class AzureDevOps {
   private readonly clones: string;
   /** Your pull requests being merged now, by `endKey`: each merge is sent once. */
   private readonly merging = new Set<string>();
+  /** Pull requests that no longer ask you, whose drafts are being posted. */
+  private readonly postingLeft = new Set<string>();
   /** The search for a definition running now or last. */
   private search: AbortController | null = null;
   private readonly firstReads: FirstReads;
@@ -1520,33 +1525,87 @@ export class AzureDevOps {
   async post(key: PullKey, review: PostReview): Promise<PostOutcome> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.signed(key));
-    const { settles, vote } = review;
+    const { vote } = review;
     const { comments, newer } = await placeReview(pull, review, auth, this.deps.fetch, await this.blobs());
     if (newer && newer.head !== review.seen) {
       // For the window to show that push.
       void this.sync.sync("sync");
       return { posted: 0, settled: 0, error: null, unsure: false, newer };
     }
-    const progress = await this.posting.start(key, review.comments, settles);
+    try {
+      const outcome = await this.sendReview(key, pull, pull.me, review, comments, vote, auth);
+      if (outcome.error === null)
+        // It went out: failing here would have it posted twice.
+        await keepVote(this.seenFile, pull, VOTES[vote]).catch((err: unknown) =>
+          this.deps.log.error(`keeping which push of ${pull.organization} !${pull.id} you voted on`, err),
+        );
+      return outcome;
+    } finally {
+      // The vote moves the pull request in the inbox; the next sync shows it.
+      void this.sync.sync("sync");
+    }
+  }
+
+  /** Sends a review whose comments are `placed`, keeping how far it has come; a null `vote` votes nothing. */
+  private async sendReview(
+    key: PullKey,
+    ref: PullRef,
+    you: string,
+    { comments, settles }: Pick<PostReview, "comments" | "settles">,
+    placed: readonly PostComment[],
+    vote: PostVote | null,
+    auth: string,
+  ): Promise<PostOutcome> {
+    const progress = await this.posting.start(key, comments, settles, vote !== null);
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
-      await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch, progress.sent);
+      await postReview(ref, you, placed, settles, vote, auth, this.deps.fetch, progress.sent);
       await progress.ended(comments.length, settles.length, null);
       this.deps.log.info(
-        `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
-      );
-      // It went out: failing here would have it posted twice.
-      await keepVote(this.seenFile, pull, VOTES[vote]).catch((err: unknown) =>
-        this.deps.log.error(`keeping which push of ${pull.organization} !${pull.id} you voted on`, err),
+        `azure devops: posted ${comments.length} comments, ${settles.length} thread states and ${vote === null ? "no" : "a"} vote on ${ref.organization} !${ref.id}`,
       );
       return { posted: comments.length, settled: settles.length, error: null, unsure: false };
     } catch (err) {
       if (!(err instanceof PostError)) throw err;
-      const error = this.deps.log.error(`posting a review on ${pull.organization} !${pull.id}`, err);
+      const error = this.deps.log.error(`posting a review on ${ref.organization} !${ref.id}`, err);
       await progress.ended(err.posted, err.settled, err.unsure ? error : null);
       return { posted: err.posted, settled: err.settled, error, unsure: err.unsure };
+    }
+  }
+
+  /** The threads on an open pull request that no longer asks you: your drafts can answer some of them. */
+  async leftThreads(key: PullKey) {
+    const auth = await this.auth();
+    return pullThreads(await openPull(key, auth, this.deps.fetch), auth, this.deps.fetch);
+  }
+
+  // A write to Azure DevOps: only Post on a review whose pull request no longer asks you sends it (issue 1868), with no
+  // vote. The inbox doesn't have that one, so Azure DevOps says now whether it is open. `me` is who the review began as.
+  async postLeft(key: PullKey, me: string | undefined, review: PostLeft): Promise<PostOutcome> {
+    const at = endKey(key);
+    if (this.postingLeft.has(at)) throw new Error(`Your drafts on !${key.id} are being posted already`);
+    this.postingLeft.add(at);
+    try {
+      const { person } = this;
+      const auth = await this.auth();
+      if (me === undefined)
+        throw new Error(
+          "This review began before MoonVane kept which account a review is by, so it can't tell that it is yours to post",
+        );
+      // It would go on the latest push, where its line number can be other code.
+      if (review.comments.some((c) => c.thread === undefined && c.head === undefined))
+        throw new Error("One of the comments doesn't say which push it was written on");
+      const you = await yourId(key.organization, auth, this.deps.fetch, new Map());
+      if (you !== me || person.isOver)
+        throw new Error("Azure DevOps is signed in as someone else than this review began as");
+      const ref = await openPull(key, auth, this.deps.fetch);
+      const { comments, newer } = await placeReview(ref, review, auth, this.deps.fetch, await this.blobs());
+      if (newer && newer.head !== review.seen) return { posted: 0, settled: 0, error: null, unsure: false, newer };
+      if (this.find(key)) throw new Error(`!${key.id} asks you for a review again: post from its review`);
+      return await this.sendReview(key, ref, you, review, comments, null, auth);
     } finally {
-      // The vote moves the pull request in the inbox; the next sync shows it.
+      this.postingLeft.delete(at);
+      // It can have been completed, or ask you again.
       void this.sync.sync("sync");
     }
   }
