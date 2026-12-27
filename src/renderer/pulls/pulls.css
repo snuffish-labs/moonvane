@@ -1814,6 +1814,14 @@
 .kd-yours-card[aria-current="true"] {
   border-color: var(--accent);
 }
+/* A check's state, where a comment has its author's picture. */
+.kd-yours-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+}
 .kd-yours-said {
   display: flex;
   flex: 1;
