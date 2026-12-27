@@ -106,7 +106,7 @@ describe("Settings › Keyboard", () => {
     pressKey("F2", box(RENAME));
     await waitFor(() => expect(row(RENAME).textContent).toBe(`${RENAME}was ⌘RResetF2`));
     expect(bindKey.mock.calls).toEqual([["session.rename", "F2"]]);
-    // Told a moment after the row shows the new key.
+    // Said after the row is drawn, so it can come a moment later.
     await waitFor(() => expect(listenForKey.mock.calls).toEqual([[true], [false]]));
     expect(screen.getByText("1 changed")).toBeTruthy();
 
