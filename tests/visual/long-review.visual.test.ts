@@ -1,0 +1,124 @@
+import type { Page } from "playwright-core";
+import { describe, expect, it } from "vitest";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
+import { allocator } from "../../src/renderer/example/diff-data.js";
+import { builtPages } from "./diff-page.js";
+
+/**
+ * A review of many files leaves the lines far from the view out of the page's layout (#2123), so it opens quickly, and
+ * counts how they wrap, so its scrollbar is where it will be once they are drawn.
+ */
+const openWindow = builtPages(4215);
+
+const WORDS =
+  "public async Task<Room> pallet-lift => await rooms.Where(room shelf harvest cancel, token) return null".split(" ");
+/** Lines of code of many lengths, the same each time: about one in four wraps. */
+const text = (i: number) =>
+  "\t".repeat(i % 3) +
+  Array.from({ length: 2 + ((i * 7) % 23) }, (_, w) => WORDS[(i * 5 + w * 3) % WORDS.length]).join(" ");
+
+const files = Array.from({ length: 40 }, (_, f) => ({
+  path: `src/Orchard.Api/Storage/File${String(f).padStart(2, "0")}.cs`,
+  status: "modified" as const,
+  binary: false,
+  added: 200,
+  removed: 100,
+  blob: `blob-${f}`,
+  hunks: [
+    {
+      oldStart: 1,
+      oldLines: 100,
+      newStart: 1,
+      newLines: 200,
+      section: "",
+      lines: [
+        ...Array.from({ length: 100 }, (_, i) => ({ kind: "del" as const, old: i + 1, text: text(f + i) })),
+        ...Array.from({ length: 200 }, (_, i) => ({ kind: "add" as const, new: i + 1, text: text(f + i * 2) })),
+      ],
+    },
+  ],
+}));
+
+const data: BridgeData = { ...allocator, pullDiffs: files };
+
+/** What `act` has the browser style, in elements. */
+async function styled(page: Page, act: () => Promise<unknown>): Promise<number> {
+  const cdp = await page.context().newCDPSession(page);
+  let count = 0;
+  cdp.on("Tracing.dataCollected", ({ value }) => {
+    for (const { name, args } of value as unknown as { name: string; args: { elementCount?: number } }[])
+      if (name === "UpdateLayoutTree") count += args.elementCount ?? 0;
+  });
+  const done = new Promise<unknown>((resolve) => cdp.once("Tracing.tracingComplete", resolve));
+  await cdp.send("Tracing.start", { categories: "devtools.timeline" });
+  await act();
+  await cdp.send("Tracing.end");
+  await done;
+  await cdp.detach();
+  return count;
+}
+
+const height = (page: Page) => page.locator(".kd-review-diffs").evaluate((pane) => pane.scrollHeight);
+
+/** Goes past every file, so each is drawn. */
+const drawAll = (page: Page) =>
+  page.locator(".kd-review-diffs").evaluate(async (pane) => {
+    for (const file of pane.querySelectorAll(".kd-review-file")) {
+      file.scrollIntoView();
+      while (file.querySelector(".kd-review-rows-later")) await new Promise((r) => requestAnimationFrame(r));
+    }
+  });
+
+describe("A review of 40 files and 12,000 lines", () => {
+  it.each(["Unified", "Split"])(
+    "opens without laying out each line, and keeps its height as they are drawn: %s",
+    async (look) => {
+      const page = await openWindow("mocha", "mac", data);
+      await page.keyboard.press("Meta+Shift+p");
+      await page.getByRole("button", { name: "Start review" }).click();
+      await page.getByRole("tab", { name: /^Files/ }).waitFor();
+      const count = await styled(page, async () => {
+        await page.getByRole("tab", { name: /^Files/ }).click();
+        await page.locator(".kd-review-diffs .kd-code").first().waitFor();
+      });
+      await page.getByRole("button", { name: look, exact: true }).click();
+      const [undrawn, before] = [await page.locator(".kd-review-rows-later").count(), await height(page)];
+      expect(undrawn).toBeGreaterThan(30);
+      // A row for each line alone is far lower.
+      expect(before).toBeGreaterThan(1.15 * 20 * (look === "Split" ? 200 : 300) * files.length);
+      await drawAll(page);
+      const after = await height(page);
+      expect(Math.abs(after - before) / after).toBeLessThan(0.005);
+      // Its stand-in lines alone are over 20,000 elements.
+      expect(count).toBeLessThan(12_000);
+    },
+  );
+
+  it("knows how far a file scrolls sideways without wrap, and counts again when the code grows", async () => {
+    const page = await openWindow("mocha", "mac", data);
+    await page.keyboard.press("Meta+Shift+p");
+    await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
+    await page.locator(".kd-review-diffs .kd-code").first().waitFor();
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--code-size", "16px");
+      document.documentElement.style.setProperty("--diff-row", "24px");
+    });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const before = await height(page);
+    const last = page.locator(".kd-review-file").last();
+    const wide = () => last.locator(".kd-review-lines").evaluate((lines) => lines.scrollWidth);
+    // As its W does.
+    await last.getByRole("button", { name: /^Wrap/ }).evaluate((wrap: HTMLElement) => wrap.click());
+    // Only the file scrolls sideways, not the diffs.
+    expect(await page.locator(".kd-review-diffs").evaluate((pane) => pane.scrollWidth - pane.clientWidth)).toBe(0);
+    const undrawn = await wide();
+    expect(await last.locator(".kd-review-rows-later").count()).toBe(1);
+    await last.getByRole("button", { name: /^Wrap/ }).evaluate((wrap: HTMLElement) => wrap.click());
+    await drawAll(page);
+    const after = await height(page);
+    expect(Math.abs(after - before) / after).toBeLessThan(0.005);
+    await last.getByRole("button", { name: /^Wrap/ }).evaluate((wrap: HTMLElement) => wrap.click());
+    expect(Math.abs((await wide()) - undrawn)).toBeLessThan(10);
+  });
+});

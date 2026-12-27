@@ -9,6 +9,7 @@ import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from ".
 import { FindInDiffs } from "./FindInDiffs.js";
 import type { OpenGaps } from "./gaps.js";
 import { useFileInView } from "./in-view.js";
+import { DiffsSizes, useSizes } from "./LaterRows.js";
 import { type Kind, move } from "./move.js";
 import { WithRuler } from "./Ruler.js";
 import type { RulerNote } from "./ruler-marks.js";
@@ -133,6 +134,8 @@ export function Diffs(props: {
   const { of, writing, notes, file, over, above, below, narrowed = false, onReveal, hasNotes } = props;
   const { files, viewed, draw, inView, views } = of;
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
+  const chars = useRef<HTMLDivElement>(null);
+  const sizes = useSizes(of.pane, chars);
   const opened = (f: FileDiff) => {
     const own = file(f);
     return of.held(f.path, writing) ? { ...own, folded: false, keepDrawn: true } : own;
@@ -150,20 +153,23 @@ export function Diffs(props: {
         onFocus={inView.onFocus}
       >
         {above}
-        {files.map((f) => (
-          <Fragment key={f.path}>
-            {over?.(f)}
-            <ReviewedFile
-              file={f}
-              viewed={isViewed(viewed, f)}
-              changed={isChanged(viewed, f)}
-              writing={writing?.path === f.path ? writing : null}
-              acts={acts}
-              views={views}
-              {...opened(f)}
-            />
-          </Fragment>
-        ))}
+        <div ref={chars} className="kd-review-chars" aria-hidden="true" />
+        <DiffsSizes value={sizes}>
+          {files.map((f) => (
+            <Fragment key={f.path}>
+              {over?.(f)}
+              <ReviewedFile
+                file={f}
+                viewed={isViewed(viewed, f)}
+                changed={isChanged(viewed, f)}
+                writing={writing?.path === f.path ? writing : null}
+                acts={acts}
+                views={views}
+                {...opened(f)}
+              />
+            </Fragment>
+          ))}
+        </DiffsSizes>
         {below}
         {props.acts.onWrite && <SelectionComment onWrite={props.acts.onWrite} ask={props.acts.ask} />}
       </section>
