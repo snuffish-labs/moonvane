@@ -24,6 +24,8 @@ on:
       - packages/azure-devops/package.json
       # The packaged main and the sync process run the package's build.
       - packages/azure-devops/src/**
+      - packages/github/package.json
+      - packages/github/src/**
       - packages/pulls/package.json
       - packages/pulls/src/**
   workflow_dispatch:

@@ -3,6 +3,7 @@
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
 import { isObject } from "@moonvane/core/json-file";
+import { isBranchName } from "@moonvane/pulls";
 import { pullAbout } from "./about.js";
 import { avatarOf } from "./avatar.js";
 import { withComments } from "./comment-counts.js";
@@ -63,19 +64,6 @@ export function commitOf(v: unknown): string | null {
     throw new Error(`Azure DevOps sent a commit id that isn't one: ${JSON.stringify(v)}`);
   }
   return v;
-}
-
-/**
- * Whether `name` is a branch name git takes, by the rules `git check-ref-format --branch` applies: the source branch
- * goes into a fetch refspec, so a `:`, `..` or leading `-` could fetch something else or read as an option.
- */
-function isBranchName(name: string): boolean {
-  if (name === "" || name === "@" || name === "HEAD" || name.startsWith("-")) return false;
-  if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".")) return false;
-  // Control characters and space, then ~ ^ : ? * [ and \, and the sequences .., // and @{.
-  if ([...name].some((c) => c.charCodeAt(0) <= 0x20 || c.charCodeAt(0) === 0x7f)) return false;
-  if (/[~^:?*[\\]|\.\.|\/\/|@\{/.test(name)) return false;
-  return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
 export function branch(ref: unknown): string {

@@ -1,0 +1,255 @@
+import { describe, expect, it } from "vitest";
+import { RateLimited } from "../src/ask.js";
+import { readPulls } from "../src/pulls.js";
+
+const HEAD = "a".repeat(40);
+const OLD = "b".repeat(40);
+const by = (login: string, name: string | null = null) => ({ login, name });
+const list = (...nodes: unknown[]) => ({ nodes });
+const passed = { __typename: "CheckRun", id: "c1", name: "test", status: "COMPLETED", conclusion: "SUCCESS" };
+const checks = (...contexts: unknown[]) => list({ commit: { statusCheckRollup: { contexts: list(...contexts) } } });
+
+const pull = (number: number, extra: object = {}) => ({
+  id: `P${number}`,
+  number,
+  title: `Pull ${number}`,
+  body: "Why.",
+  url: `https://github.com/harbor/web/pull/${number}`,
+  createdAt: `2026-12-0${number}T09:00:00Z`,
+  isDraft: false,
+  mergeable: "MERGEABLE",
+  state: "OPEN",
+  headRefName: "feature/pay",
+  headRefOid: HEAD,
+  baseRefName: "main",
+  additions: 3,
+  deletions: 1,
+  changedFiles: 2,
+  author: by("jonas", "Jonas Berg"),
+  repository: { databaseId: 501, name: "web", owner: { login: "harbor" } },
+  labels: list(),
+  closingIssuesReferences: list(),
+  reviewRequests: list(),
+  latestReviews: list(),
+  latestOpinionatedReviews: list(),
+  reviewThreads: list(),
+  commits: checks(),
+  ...extra,
+});
+type Made = ReturnType<typeof pull>;
+
+/** GitHub standing in: `where` says which search finds a pull request, by its number, and in which repository. */
+function github(pulls: Made[], where: Record<string, [number, number?][]> = {}) {
+  const asked: { query: string; variables: Record<string, unknown> }[] = [];
+  const found = { "review-requested:@me": pulls.map((p): [number, number?] => [p.number]), ...where };
+  const get = (async (url: string, init: RequestInit) => {
+    if (url.includes("/user/teams")) return Response.json([{ slug: "pay", organization: { login: "harbor" } }]);
+    const ask = JSON.parse(String(init.body));
+    asked.push(ask);
+    if (ask.variables.ids) {
+      const nodes = ask.variables.ids.map((id: string) => pulls.find((p) => `P${p.number}` === id) ?? null);
+      return Response.json({ data: { nodes } });
+    }
+    const all = Object.entries(found).find(([words]) => ask.variables.search.endsWith(words))?.[1] ?? [];
+    // One on each page, so every page has to be asked for.
+    const at = Number(ask.variables.after ?? 0);
+    const one = all[at];
+    const nodes = one ? [{ id: `P${one[0]}`, repository: { databaseId: one[1] ?? 501 } }] : [];
+    const pageInfo = { hasNextPage: at + 1 < all.length, endCursor: String(at + 1) };
+    return Response.json({ data: { search: { pageInfo, nodes } } });
+  }) as unknown as typeof fetch;
+  return { asked, get };
+}
+const read = async (pulls: Made[], where?: Record<string, [number, number?][]>) =>
+  (await readPulls(["501"], "sam-l", "made-up", github(pulls, where).get)).pulls;
+const one = async (extra: object) => (await read([pull(1, extra)]))[0];
+
+describe("your pull requests on GitHub", () => {
+  it("are those of every search and page in the repositories you track, each once, newest first", async () => {
+    const { asked, get } = github([pull(1), pull(2), pull(3), pull(4)], {
+      "author:@me": [[1], [3, 777]],
+      "review-requested:@me": [[2], [1]],
+      "reviewed-by:@me": [[4]],
+    });
+    const { pulls, missing } = await readPulls(["501"], "sam-l", "made-up", get);
+    expect(pulls.map((p) => p.id)).toEqual([4, 2, 1]);
+    expect(missing).toEqual([]);
+    // What is in a repository you don't track isn't read further.
+    expect(asked.at(-1)?.variables.ids).not.toContain("P3");
+  });
+
+  it("asks GitHub nothing while you track no repository", async () => {
+    const { asked, get } = github([pull(1)]);
+    expect(await readPulls([], "sam-l", "made-up", get)).toEqual({ pulls: [], missing: [] });
+    expect(asked).toEqual([]);
+  });
+
+  it("leaves out one merged since the search was made", async () => {
+    expect(await read([pull(1, { state: "MERGED" })])).toEqual([]);
+  });
+
+  it("carries what the list shows", async () => {
+    const it = await one({
+      isDraft: true,
+      mergeable: "CONFLICTING",
+      labels: list({ name: "payments" }),
+      closingIssuesReferences: list({ number: 12, title: "Cards fail" }),
+    });
+    expect(it).toMatchObject({
+      organization: "harbor",
+      repository: "web",
+      repositoryId: "501",
+      author: { id: "jonas", name: "Jonas Berg" },
+      draft: true,
+      conflicts: true,
+      head: HEAD,
+      stats: { files: 2, added: 3, removed: 1 },
+      tags: ["payments"],
+      about: { description: "Why.", workItems: [{ id: 12, title: "Cards fail" }] },
+    });
+  });
+
+  it("knows an author whose account is gone as ghost", async () => {
+    expect((await one({ author: null }))?.author).toEqual({ id: "ghost", name: "ghost" });
+  });
+
+  it.each([
+    ["a branch that git would read as something else", { headRefName: "--upload-pack=x" }],
+    ["a commit that isn't one", { headRefOid: "HEAD" }],
+    [
+      "an owner that would leave the clones folder",
+      { repository: { databaseId: 1, name: "web", owner: { login: ".." } } },
+    ],
+  ])("refuses %s", async (_what, extra) => {
+    await expect(one(extra)).rejects.toThrow("GitHub sent");
+  });
+});
+
+describe("what a pull request on GitHub asks of you", () => {
+  const you = { asCodeOwner: false, requestedReviewer: by("sam-l") };
+  const team = { asCodeOwner: true, requestedReviewer: { combinedSlug: "harbor/pay", name: "Pay" } };
+  const reviewed = (state: string, oid: string) => ({ state, commit: { oid }, author: by("sam-l") });
+  const place = async (extra: object) => {
+    const p = await one(extra);
+    return [p?.group, p?.askedAs];
+  };
+
+  it("is a review while you or your team is asked, also asked again after one", async () => {
+    expect(await place({ reviewRequests: list(you) })).toEqual(["waiting", "sam-l"]);
+    expect(await place({ reviewRequests: list(team) })).toEqual(["waiting", "harbor/pay"]);
+    const before = { latestReviews: list(reviewed("APPROVED", HEAD)) };
+    expect(await place({ ...before, reviewRequests: list(you) })).toEqual(["waiting", "sam-l"]);
+  });
+
+  it("is a review when your team is asked again, and names your team among those asked", async () => {
+    const other = { asCodeOwner: false, requestedReviewer: { combinedSlug: "harbor/docs", name: "Docs" } };
+    const again = { latestReviews: list(reviewed("COMMENTED", HEAD)), reviewRequests: list(other, team) };
+    expect(await place(again)).toEqual(["waiting", "harbor/pay"]);
+    // Asked of a team you aren't in, and found only since you reviewed it.
+    const reviewedOnly = { "review-requested:@me": [], "reviewed-by:@me": [[1]] } as Record<string, [number][]>;
+    expect((await read([pull(1, { ...again, reviewRequests: list(other) })], reviewedOnly))[0]?.group).toBe("reviewed");
+  });
+
+  it("is nothing once you reviewed, also with only a comment, until a push comes", async () => {
+    expect(await place({ latestReviews: list(reviewed("COMMENTED", HEAD)) })).toEqual(["reviewed", "sam-l"]);
+    expect(await place({ latestReviews: list(reviewed("APPROVED", OLD)) })).toEqual(["updated", "sam-l"]);
+  });
+
+  it("is yours when you wrote it", async () => {
+    expect(await place({ author: by("sam-l") })).toEqual(["yours", null]);
+  });
+
+  it("keeps an approval that a comment came after, and shows who is still asked", async () => {
+    const p = await one({
+      reviewRequests: list(team, { asCodeOwner: false, requestedReviewer: null }),
+      latestReviews: list(reviewed("COMMENTED", HEAD), { state: "CHANGES_REQUESTED", author: by("mira", "Mira") }),
+      latestOpinionatedReviews: list(
+        { state: "APPROVED", author: by("sam-l") },
+        { state: "CHANGES_REQUESTED", author: by("mira") },
+      ),
+    });
+    expect(p?.reviewers).toEqual([
+      { id: "harbor/pay", name: "Pay", vote: 0, required: true },
+      { id: "sam-l", name: "sam-l", vote: 10, required: false },
+      { id: "mira", name: "Mira", vote: -5, required: false },
+    ]);
+  });
+});
+
+describe("a pull request's checks and comments on GitHub", () => {
+  const build = async (state: string | null, ...contexts: unknown[]) => {
+    const statusCheckRollup = state && { state, contexts: list(...contexts) };
+    return (await one({ commits: list({ commit: { statusCheckRollup } }) }))?.checks;
+  };
+
+  it("say what GitHub says of them all, and where each one stands", async () => {
+    const skipped = { ...passed, id: "c2", conclusion: "SKIPPED" };
+    const running = { ...passed, id: "c3", status: "IN_PROGRESS", conclusion: null };
+    const old = { __typename: "StatusContext", id: "s1", context: "ci/old", state: "FAILURE" };
+    expect(await build(null)).toMatchObject({ build: "none", list: [] });
+    expect(await build("PENDING", { ...old, state: "PENDING" })).toMatchObject({ build: "running" });
+    // One that isn't in the list may have failed.
+    expect(await build("FAILURE", passed)).toMatchObject({ build: "failed", list: [{ state: "passed" }] });
+    expect(await build("FAILURE", skipped, running, old)).toMatchObject({
+      list: [{ state: "passed" }, { state: "running" }, { name: "ci/old", state: "failed" }],
+    });
+  });
+
+  it("are said to be cut when there are more than one read takes", async () => {
+    const reviewThreads = { nodes: [], pageInfo: { hasNextPage: true } };
+    const { missing } = await readPulls(["501"], "sam-l", "made-up", github([pull(1, { reviewThreads })]).get);
+    expect(missing).toEqual(["harbor/web #1 has over 100 checks or threads. MoonVane read 100."]);
+  });
+
+  it("count the open threads, and yours that wait for an answer", async () => {
+    const thread = (first: string, last: string, body: string, isResolved = false) => ({
+      isResolved,
+      first: list({ author: by(first) }),
+      last: list({ author: by(last), body }),
+    });
+    const reviewThreads = list(
+      thread("sam-l", "sam-l", "Why 100 ms?"),
+      thread("sam-l", "jonas", "Fixed."),
+      thread("sam-l", "sam-l", "Never mind.", true),
+      thread("mira", "mira", "Typo."),
+    );
+    const yours = { answered: 2, all: 3, unanswered: "Why 100 ms?" };
+    expect((await one({ reviewThreads }))?.comments).toEqual({ open: 3, yours });
+    // On your own, a thread you opened isn't one to work through.
+    expect((await one({ reviewThreads, author: by("sam-l") }))?.comments).toEqual({ open: 1, yours });
+  });
+});
+
+describe("a read GitHub doesn't fully answer", () => {
+  const answering = (body: unknown, init: ResponseInit = {}) =>
+    readPulls(["501"], "sam-l", "made-up", (async () => Response.json(body, init)) as typeof fetch);
+
+  it("says what is missing beside what came", async () => {
+    const message = "Resource protected by organization SAML enforcement.";
+    const data = { search: { pageInfo: { hasNextPage: false }, nodes: [null] } };
+    expect(await answering({ data, errors: [{ type: "FORBIDDEN", message }] })).toEqual({
+      pulls: [],
+      missing: [message],
+    });
+  });
+
+  it("says when GitHub may be asked again", async () => {
+    const until = async (body: unknown, init: ResponseInit) => {
+      const err = await answering(body, init).catch((e: unknown) => e);
+      if (!(err instanceof RateLimited)) throw err;
+      return err.until;
+    };
+    const now = Date.now();
+    expect((await until({}, { status: 429, headers: { "retry-after": "30" } })) - now).toBeLessThan(40_000);
+    const reset = Math.round(now / 1000) + 600;
+    const headers = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) };
+    expect(await until({ errors: [{ type: "RATE_LIMITED" }] }, { headers })).toBe(reset * 1000);
+    expect(await until({ message: "slow down" }, { status: 429 })).toBeGreaterThanOrEqual(now + 60_000);
+  });
+
+  it("says why when nothing came", async () => {
+    await expect(answering({}, { status: 401 })).rejects.toThrow("refused the sign-in");
+    await expect(answering({}, { status: 502 })).rejects.toThrow("GitHub answered 502");
+    await expect(answering({ data: null, errors: [{ message: "Bad query" }] })).rejects.toThrow("Bad query");
+  });
+});

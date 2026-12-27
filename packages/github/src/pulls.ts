@@ -1,0 +1,318 @@
+// The open pull requests on GitHub that you wrote, that ask you or a team of yours, or that you reviewed, in the
+// repositories you track (plan GH2). GitHub finds them across all repositories, so the others are left out here, before
+// the slow part is read.
+
+import { isObject } from "@moonvane/core/json-file";
+import { type GroupedPull, isBranchName } from "@moonvane/pulls";
+import type { Checks, Policy, PullComments, Reviewer, Vote } from "@moonvane/pulls/protocol";
+import { ask, type Json } from "./ask.js";
+import { read } from "./rest.js";
+
+/** What a read brought. `missing`: what GitHub left out, and why. */
+export type PullsRead = { pulls: GroupedPull[]; missing: string[] };
+
+/** Results per page of a search, and pull requests per read of their details: more at once and GitHub may give up. */
+const PAGE = 100;
+const DETAILS = 20;
+
+const FIND = `query ($search: String!, $after: String) {
+  search(type: ISSUE, query: $search, first: ${PAGE}, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest { id repository { databaseId } } }
+  }
+}`;
+
+/** `review-requested` counts a request to a team you are in. */
+const REQUESTED = "review-requested:@me";
+const SEARCHES = ["author:@me", REQUESTED, "reviewed-by:@me"];
+
+const PULLS = `query ($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id number title body url createdAt isDraft mergeable state
+      headRefName headRefOid baseRefName additions deletions changedFiles
+      author { login ... on User { name } }
+      repository { databaseId name owner { login } }
+      labels(first: 50) { nodes { name } }
+      closingIssuesReferences(first: 50) { nodes { number title } }
+      reviewRequests(first: 100) {
+        nodes { asCodeOwner requestedReviewer { ... on User { login name } ... on Team { combinedSlug name } } }
+      }
+      latestReviews(first: 100) { nodes { state commit { oid } author { login ... on User { name } } } }
+      latestOpinionatedReviews(first: 100) { nodes { state author { login } } }
+      reviewThreads(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          isResolved
+          first: comments(first: 1) { nodes { author { login } } }
+          last: comments(last: 1) { nodes { author { login } body } }
+        }
+      }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes {
+        __typename
+        ... on CheckRun { id name status conclusion }
+        ... on StatusContext { id context state }
+      } } } } } }
+    }
+  }
+}`;
+
+const text = (v: unknown, what: string): string => {
+  if (typeof v !== "string") throw new Error(`GitHub sent ${what} without text`);
+  return v;
+};
+const count = (v: unknown, what: string): number => {
+  if (typeof v !== "number") throw new Error(`GitHub sent ${what} without a number`);
+  return v;
+};
+const inside = (v: unknown): Json => (isObject(v) ? v : {});
+const nodes = (v: unknown): Json[] => {
+  const list = inside(v).nodes;
+  return Array.isArray(list) ? list.filter(isObject) : [];
+};
+
+function branch(v: unknown): string {
+  const name = text(v, "a branch");
+  if (!isBranchName(name)) throw new Error(`GitHub sent a branch name git doesn't take: ${JSON.stringify(name)}`);
+  return name;
+}
+
+/** Text that is safe as one folder name: the clones folder joins the owner into a path. */
+function owner(v: unknown): string {
+  const name = text(v, "an owner");
+  if (!/^\w[\w-]*$/.test(name)) throw new Error(`GitHub sent an owner's name that isn't one: ${JSON.stringify(name)}`);
+  return name;
+}
+
+function commit(v: unknown): string {
+  const id = text(v, "a commit");
+  if (!/^[0-9a-f]{40,64}$/.test(id)) throw new Error(`GitHub sent a commit id that isn't one: ${JSON.stringify(id)}`);
+  return id;
+}
+
+/** Someone deleted their account: GitHub sends nobody and shows @ghost. */
+const loginOf = (author: unknown) => (isObject(author) ? text(author.login, "a login") : "ghost");
+const personOf = (author: unknown) => {
+  const login = loginOf(author);
+  const { name } = inside(author);
+  return { id: login, name: typeof name === "string" && name !== "" ? name : login };
+};
+
+const VOTES: Record<string, Vote> = { APPROVED: 10, CHANGES_REQUESTED: -5 };
+
+/** Those asked and not answered yet, a team by its `owner/team`, then those who reviewed. */
+function reviewersOf(pull: Json): Reviewer[] {
+  const asked = nodes(pull.reviewRequests).flatMap(({ requestedReviewer, asCodeOwner }): Reviewer[] => {
+    // GitHub names nobody for a team you may not see.
+    if (!isObject(requestedReviewer)) return [];
+    const { combinedSlug, login, name } = requestedReviewer;
+    const id = typeof combinedSlug === "string" ? combinedSlug : login;
+    if (typeof id !== "string") return [];
+    return [{ id, name: typeof name === "string" && name ? name : id, vote: 0, required: asCodeOwner === true }];
+  });
+  // A comment after an approval leaves the approval standing, and only this list says so.
+  const stands = new Map(nodes(pull.latestOpinionatedReviews).map((r) => [loginOf(r.author), r.state]));
+  const reviewed = nodes(pull.latestReviews)
+    .map(({ author }): Reviewer => {
+      const person = personOf(author);
+      return { ...person, vote: VOTES[String(stands.get(person.id))] ?? 0, required: false };
+    })
+    .filter((r) => !asked.some((a) => a.id === r.id));
+  return [...asked, ...reviewed];
+}
+
+/** A check's word for where it stands; one that was skipped or is neutral stops nothing. */
+function stateOf(check: Json): Policy["state"] {
+  if (check.__typename === "StatusContext") {
+    if (check.state === "SUCCESS") return "passed";
+    return check.state === "PENDING" || check.state === "EXPECTED" ? "running" : "failed";
+  }
+  if (check.status !== "COMPLETED") return "running";
+  return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(String(check.conclusion)) ? "passed" : "failed";
+}
+
+/** GitHub's own word for all of them, also those past the ones in the list. */
+const BUILDS: Record<string, "passed" | "failed" | "running"> = {
+  SUCCESS: "passed",
+  FAILURE: "failed",
+  ERROR: "failed",
+  PENDING: "running",
+  EXPECTED: "running",
+};
+
+function checksOf(pull: Json): Checks {
+  const last = inside(nodes(pull.commits)[0]?.commit);
+  const rollup = inside(last.statusCheckRollup);
+  const list = nodes(rollup.contexts).map((check): Policy => {
+    const name = text(check.name ?? check.context, "a check");
+    return { id: text(check.id, "a check"), name, about: "build", state: stateOf(check), blocking: false };
+  });
+  return { build: BUILDS[String(rollup.state)] ?? "none", policies: { passed: 0, required: 0 }, list };
+}
+
+function commentsOf(pull: Json, me: string): PullComments {
+  const threads = nodes(pull.reviewThreads).map((t) => {
+    const last = nodes(t.last)[0];
+    return {
+      resolved: t.isResolved === true,
+      by: loginOf(nodes(t.first)[0]?.author),
+      lastBy: loginOf(last?.author),
+      said: typeof last?.body === "string" ? last.body : "",
+    };
+  });
+  const own = loginOf(pull.author) === me;
+  const mine = threads.filter((t) => t.by === me);
+  const waiting = mine.filter((t) => !t.resolved && t.lastBy === me);
+  return {
+    open: threads.filter((t) => !t.resolved && !(own && t.by === me)).length,
+    yours: {
+      answered: mine.length - waiting.length,
+      all: mine.length,
+      ...(waiting[0] ? { unanswered: waiting[0].said } : {}),
+    },
+  };
+}
+
+/** You: your login, the teams you are in, and the pull requests GitHub says ask you or one of those teams. */
+type You = { me: string; teams: ReadonlySet<string>; asked: ReadonlySet<string> };
+
+/** What it asks of you: which group it is in, and whether you or a team of yours is asked. */
+function placeOf(
+  pull: Json,
+  author: string,
+  head: string,
+  { me, teams, asked: askYou }: You,
+): Pick<GroupedPull, "group" | "askedAs"> {
+  if (author === me) return { group: "yours", askedAs: null };
+  const asked = nodes(pull.reviewRequests).map(({ requestedReviewer }) => inside(requestedReviewer));
+  const review = nodes(pull.latestReviews).find((r) => loginOf(r.author) === me);
+  const slugs = asked.flatMap(({ combinedSlug }) => (typeof combinedSlug === "string" ? [combinedSlug] : []));
+  // A team above yours is asked with it, and isn't in your list.
+  const team = askYou.has(text(pull.id, "a pull request")) ? (slugs.find((s) => teams.has(s)) ?? slugs[0]) : undefined;
+  const askedYou = asked.some((a) => a.login === me);
+  // GitHub drops the request once you review, also with only a comment, and brings it back when you are asked again.
+  const waiting = askedYou || team !== undefined || !review;
+  const askedAs = askedYou || !team ? me : team;
+  if (waiting) return { group: "waiting", askedAs };
+  return { group: inside(review?.commit).oid === head ? "reviewed" : "updated", askedAs };
+}
+
+/** One pull request, checked here where it enters. */
+function pullOf(pull: Json, you: You): GroupedPull {
+  const repository = inside(pull.repository);
+  const organization = owner(inside(repository.owner).login);
+  const head = commit(pull.headRefOid);
+  const author = personOf(pull.author);
+  const reviewers = reviewersOf(pull);
+  return {
+    organization,
+    project: organization,
+    projectId: organization,
+    repository: text(repository.name, "a repository"),
+    repositoryId: String(count(repository.databaseId, "a repository")),
+    id: count(pull.number, "a pull request"),
+    title: text(pull.title, "a title"),
+    author,
+    created: text(pull.createdAt, "a date"),
+    draft: pull.isDraft === true,
+    source: branch(pull.headRefName),
+    target: branch(pull.baseRefName),
+    head,
+    conflicts: pull.mergeable === "CONFLICTING" ? true : pull.mergeable === "MERGEABLE" ? false : null,
+    reviewers,
+    checks: checksOf(pull),
+    stats: {
+      files: count(pull.changedFiles, "a size"),
+      added: count(pull.additions, "a size"),
+      removed: count(pull.deletions, "a size"),
+    },
+    comments: commentsOf(pull, you.me),
+    tags: nodes(pull.labels).map((l) => text(l.name, "a label")),
+    about: {
+      description: text(pull.body, "a description"),
+      workItems: nodes(pull.closingIssuesReferences).map((i) => ({
+        id: count(i.number, "an issue"),
+        title: text(i.title, "an issue"),
+      })),
+      titlesError: null,
+    },
+    url: text(pull.url, "an address"),
+    me: you.me,
+    ...placeOf(pull, author.id, head, you),
+  };
+}
+
+/** Whether it has more checks or threads than one read takes. */
+function isCut(pull: Json): boolean {
+  const { statusCheckRollup } = inside(nodes(pull.commits)[0]?.commit);
+  const lists = [pull.reviewThreads, inside(statusCheckRollup).contexts];
+  return lists.some((list) => inside(inside(list).pageInfo).hasNextPage === true);
+}
+
+/** The teams you are in, each as `owner/team`. */
+async function teamsOf(token: string, get: typeof fetch): Promise<Set<string>> {
+  const teams = new Set<string>();
+  for (let page = 1; ; page++) {
+    const { body } = await read(`/user/teams?per_page=${PAGE}&page=${page}`, token, get);
+    if (!Array.isArray(body)) throw new Error("GitHub sent no list of teams");
+    for (const team of body.filter(isObject))
+      teams.add(`${text(inside(team.organization).login, "a team")}/${text(team.slug, "a team")}`);
+    if (body.length < PAGE) return teams;
+  }
+}
+
+/** The ids of the open pull requests a search finds in the repositories with the ids `tracked`, every page. */
+async function found(search: string, tracked: ReadonlySet<string>, token: string, get: typeof fetch) {
+  const ids: string[] = [];
+  const missing: string[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const answer = await ask(FIND, { search: `is:pr is:open archived:false ${search}`, after }, token, get);
+    missing.push(...answer.missing);
+    const { nodes: page, pageInfo } = inside(answer.data.search);
+    for (const node of nodes({ nodes: page })) {
+      const { databaseId } = inside(node.repository);
+      if (tracked.has(String(databaseId))) ids.push(text(node.id, "a pull request"));
+    }
+    const { hasNextPage, endCursor } = inside(pageInfo);
+    if (hasNextPage !== true) return { ids, missing };
+    after = text(endCursor, "a page");
+  }
+}
+
+/**
+ * One read, newest first. `tracked` are the ids of the repositories you ticked, and `me` your login. It rejects
+ * when GitHub can't be read at all.
+ */
+export async function readPulls(
+  tracked: readonly string[],
+  me: string,
+  token: string,
+  get: typeof fetch,
+): Promise<PullsRead> {
+  if (tracked.length === 0) return { pulls: [], missing: [] };
+  const ticked = new Set(tracked);
+  const finds = [];
+  // One at a time: GitHub limits those who ask many things at once.
+  for (const search of SEARCHES) finds.push(await found(search, ticked, token, get));
+  const ids = [...new Set(finds.flatMap((f) => f.ids))];
+  const missing = finds.flatMap((f) => f.missing);
+  const asked = new Set(finds[SEARCHES.indexOf(REQUESTED)]?.ids);
+  const you = { me, asked, teams: asked.size > 0 ? await teamsOf(token, get) : new Set<string>() };
+  const pulls: GroupedPull[] = [];
+  for (let i = 0; i < ids.length; i += DETAILS) {
+    const answer = await ask(PULLS, { ids: ids.slice(i, i + DETAILS) }, token, get);
+    missing.push(...answer.missing);
+    // The search lags: it still finds a pull request that was merged a moment ago.
+    for (const node of nodes(answer.data).filter((p) => p.state === "OPEN")) {
+      const pull = pullOf(node, you);
+      pulls.push(pull);
+      if (isCut(node))
+        missing.push(
+          `${pull.organization}/${pull.repository} #${pull.id} has over 100 checks or threads. MoonVane read 100.`,
+        );
+    }
+  }
+  pulls.sort((a, b) => b.created.localeCompare(a.created));
+  return { pulls, missing: [...new Set(missing)] };
+}
