@@ -106,6 +106,22 @@ describe("the inbox's groups", () => {
     expect(groupPulls([pull(3, { votedOn: "c1" })], seen, []).pulls[0]?.group).toBe("waiting");
   });
 
+  it("puts one that asks only your team back to waiting when the team's vote is gone", () => {
+    const team = { askedAs: "team", head: "c2" };
+    const seen = { [KEY]: { vote: 10, head: "c1" } };
+    const reset = groupPulls([pull(3, team)], seen, []);
+    expect(reset.pulls[0]?.group).toBe("waiting");
+    expect(reset.seen).toEqual({});
+    // You voted yourself, so the push is news since your review.
+    expect(groupPulls([pull(3, { ...team, votedOn: "c1" })], {}, []).pulls[0]?.group).toBe("updated");
+  });
+
+  it("takes the push from the history when you voted here before the pull request had a head", () => {
+    const seen = { [KEY]: { vote: 10, head: null } };
+    const pushed = groupPulls([pull(3, { reviewers: voted(10), head: "c2", votedOn: "c1" })], seen, []);
+    expect(pushed.pulls[0]?.group).toBe("updated");
+  });
+
   it("looks again at the next sync when the history of a new vote couldn't be read", () => {
     const failed = groupPulls([pull(3, { reviewers: voted(10), head: "c2", votedOn: { error: "503" } })], {}, []);
     expect(failed.pulls[0]?.group).toBe("reviewed");

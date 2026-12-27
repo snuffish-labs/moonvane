@@ -40,12 +40,14 @@ export async function keepVote(
 }
 
 /** The head your last vote was on; null when you have none, or took it back. */
-function headAtVote({ head, votedOn }: SyncedPull, vote: number, before: Seen[string] | undefined): string | null {
+function headAtVote({ head, votedOn, askedAs, me }: SyncedPull, vote: number, before: Seen[string] | undefined): string | null {
   if (vote === 0 && votedOn === null) return null;
   const said = typeof votedOn === "string" ? votedOn : null;
   if (said !== null && said === head) return said;
+  // Your team's vote that is gone was no review of yours, so nothing is new since one.
+  if (vote === 0 && askedAs !== me && said === null) return null;
   // What was kept goes before an older push in the history, which may not have the same vote cast again.
-  if (before && (vote === 0 || before.vote === vote)) return before.head;
+  if (before && (vote === 0 || before.vote === vote)) return before.head ?? said;
   return said ?? (vote === 0 ? null : head);
 }
 
