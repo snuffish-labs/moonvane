@@ -2177,7 +2177,7 @@ for it on 2026-12-27 and picked *One change at a time* from
 Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked for it on 2026-12-27 and picked
 the same day: one list for both ([three directions](https://claude.ai/artifact/CQ62aiVQ9uxzE2ZBMbk4GQ), with what maps to
 what and what is left out), the repository's name on every row, and finding and ticking the repositories to track. The
-boards are `GH-*` in [`boards/`](boards/README.md). The tracking issue is
+boards are `GH-*` in [`boards/`](boards/README.md), and why is in [decision 2057](../decisions/2057-both-places-share-one-list.md). The tracking issue is
 [#2041](https://github.com/snuffish-labs/moonvane/issues/2041). In order, landed in four groups: GH1–GH4, GH5–GH7,
 GH8–GH10 and GH11–GH12. How the code is split and signs in is
 [decision 2054](../decisions/2054-github-is-a-second-source.md).
