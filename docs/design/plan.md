@@ -2163,7 +2163,7 @@ for it on 2026-12-27 and picked *One change at a time* from
 - ✓ **ZM2.** Comments, suggestions and drafts under the change
   ([#2026](https://github.com/snuffish-labs/moonvane/issues/2026)).
 
-- **ZM3.** Files viewed by themselves, and the end page
+- ✓ **ZM3.** Files viewed by themselves, and the end page
   ([#2027](https://github.com/snuffish-labs/moonvane/issues/2027)).
 
 - **ZM4.** Threads, Iterations and asking Claude in zen mode

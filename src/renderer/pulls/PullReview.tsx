@@ -89,8 +89,9 @@ import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useS
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { ZenMap, ZenNext } from "./ZenStage.js";
-import { arrowTab, useZen } from "./zen.js";
+import { ZenBelow } from "./ZenEndPage.js";
+import { ZenMap } from "./ZenStage.js";
+import { arrowTab, useZen, type ZenKeys } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -710,6 +711,7 @@ export function PullReview({
     oneChapter: reading.reading !== null,
     read: readOf(pull),
     viewed,
+    onRead: (f) => markAll([f], true),
     onLeave: (to) => goTo.to(to),
   });
   const filter = useFileFilter(listed);
@@ -954,7 +956,7 @@ export function PullReview({
     }
     if (typing(e.target) || !isKey(e.nativeEvent, "review.viewed", mac)) return;
     e.preventDefault();
-    const file = zen.file ?? diffs.fileForV(e.target as Element);
+    const file = zen.fileForV(() => diffs.fileForV(e.target as Element));
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
@@ -981,7 +983,7 @@ export function PullReview({
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
-    <div className="kd-pull-above" hidden={zen.index > 0}>
+    <div className="kd-pull-above" hidden={zen.pastFirst}>
       {draftsAbove.length > 0 && (
         <section className="kd-review-conversation" aria-label="Your other drafts">
           {draftsAbove.map((d) => (
@@ -1248,10 +1250,18 @@ export function PullReview({
               writing={writing}
               notes={rulerNotes}
               hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
-              above={aboveFiles}
+              above={zen.above(aboveFiles)}
               narrowed={listed.length < files.length}
               over={zen.over}
-              below={<ZenNext {...zen} files={listed} />}
+              below={
+                <ZenBelow
+                  {...{ zen, suggestions, files: listed, threads: all, others: aboveFiles }}
+                  drafts={drafts.filter((d) => (d.thread === undefined ? inlineDraft(d) : !strayReply(d)))}
+                  ready={finishDrafts}
+                  viewed={`${seen} of ${nonGeneratedCount(listed)} files viewed`}
+                  onFinish={() => setPosting({ vote: null })}
+                />
+              }
               onReveal={(place) => {
                 motions.unfold(place.path);
                 zen.show(place);
@@ -1339,7 +1349,7 @@ export function PullReview({
           focusOn,
           chips,
           mac,
-          zen.on,
+          zen.keysAs(suggestions.left),
         )}
       />
     </section>
@@ -1471,11 +1481,20 @@ function keysOf(
   focus: FocusOn,
   chips: Chips,
   mac: boolean,
-  zen: boolean,
+  zen: ZenKeys,
 ): [string, string][] {
   const keys = keysIn(tab, has, focus, chips, mac);
   // Board ZM-change; a suggestion or a selection has its own.
   if (!zen || !["diffs", "line"].includes(focus)) return keys;
+  // Board ZM-end.
+  if (zen !== "change")
+    return [
+      ["K", "back"],
+      ...(zen.suggestions > 0
+        ? ([[chips("pull.nextSuggestion"), "next suggestion"]] satisfies [string, string][])
+        : []),
+      [modKey(mac, "↵", true), "finish review"],
+    ];
   return [
     ["J", "next"],
     ["K", "back"],

@@ -2,7 +2,7 @@
 
 import type { InboxPull, PullThread, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Reviewing, TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
@@ -131,9 +131,10 @@ describe("zen mode", () => {
     expect([shown(), where()]).toEqual([[WAIT], "change 2 of 3 · ~9 min left"]);
     press("j");
     expect([shown(), where()]).toEqual([[CARD], "change 3 of 3 · ~3 min left"]);
-    // The lockfile isn't read, so this is the end.
-    expect(screen.queryByRole("button", { name: /^Next change/ })).toBeNull();
-    press("j");
+    // The lockfile isn't read, so this is the last, and the end comes after it.
+    press("j", "j");
+    expect([shown(), where()]).toEqual([[], "all read"]);
+    press("k");
     expect(shown()).toEqual([CARD]);
     press("k", "k", "k");
     expect(shown()).toEqual([PAY]);
@@ -218,7 +219,7 @@ describe("zen mode", () => {
   });
   it("starts anew from another tab, not at what was looked at before it", async () => {
     await open();
-    press("Shift+Z", "j", "j", "Shift+Z");
+    press("Shift+Z", "j", "Shift+Z");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     press("Shift+Z");
     await waitFor(() => expect(shown()).toEqual([PAY]));
@@ -388,5 +389,56 @@ describe("zen mode", () => {
     await open({ said: [{ ...on, removed: true }], diff: [file("src/card.ts", gone)] });
     press("Shift+Z");
     expect(screen.getByRole("region", { name: "Thread 5" }).textContent).toContain("Removed line 9, Anna Lind");
+  });
+
+  const isViewed = (path: string) =>
+    within(screen.getByRole("article", { name: path })).getByRole<HTMLInputElement>("checkbox").checked;
+
+  it("marks a file viewed once all its changes have shown and you go on", async () => {
+    await open();
+    press("Shift+Z", "]", "]", "j");
+    // Its first change never showed: ]] went past it, and the end says so.
+    expect(screen.getByRole("heading", { name: "You have read 2 of 3 changes" })).toBeTruthy();
+    press("Escape");
+    expect([isViewed("src/pay.ts"), isViewed("src/card.ts")]).toEqual([false, true]);
+    press("Shift+Z");
+    while (screen.queryByRole("region", { name: "The end of the changes" }) === null) press("j");
+    press("k", "k");
+    press("j", "j");
+    expect(screen.getByRole("heading", { name: "You have read all 3 changes" })).toBeTruthy();
+    press("Shift+Z");
+    expect([isViewed("src/pay.ts"), isViewed("src/card.ts")]).toEqual([true, true]);
+  });
+
+  it("ends with every change, what waits, and the ways on", async () => {
+    const at = (path: string, line: number, text: string) => ({ path, line, text });
+    const loose = at("src/card.ts", 90, "No such line.");
+    await open({ comments: [at("src/pay.ts", 4, "One."), at("src/pay.ts", 41, "Two."), loose] });
+    press("Shift+Z", "a", "j", "j", "j");
+    const end = screen.getByRole("region", { name: "The end of the changes" });
+    expect(document.activeElement).toBe(end);
+    expect([...end.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "✓pay.ts · lines 3–41 comment drafted",
+      "●pay.ts · lines 40–41Suggestion on line 41 waits",
+      "✓card.ts · lines 8–9Read",
+    ]);
+    expect(end.textContent).toContain("2 suggestions have no answer yet. One comment is ready to send.");
+    expect(end.textContent).toContain("2 of 2 files viewed");
+    // What has no line in the diff stands there too.
+    expect(screen.getByText("No such line.")).toBeTruthy();
+    press("Mod+Shift+Enter");
+    expect(await screen.findByRole("dialog", { name: /^Finish review/ })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /^Go to the next suggestion/ }));
+    expect(shown()).toEqual([WAIT]);
+  });
+
+  it("goes from the end to a change, or out to the last one", async () => {
+    await open();
+    press("Shift+Z", "j", "j", "j");
+    fireEvent.click(screen.getByRole("button", { name: /^pay.ts · lines 40/ }));
+    expect(shown()).toEqual([WAIT]);
+    press("j", "j", "Escape");
+    await waitFor(() => expect(cursorLine()).toBe("src/card.ts 9"));
   });
 });

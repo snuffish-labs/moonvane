@@ -282,5 +282,19 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     else if (!e.repeat) act(what, target);
   };
 
-  return { inline, mark, above, keys, left: offered.length, placed, paths: new Set(offered.map((c) => c.path)) };
+  // Handled ones of this push, for zen mode's end page.
+  const handled = [...read, ...fromChat].filter(
+    (c) => !isOld(c) && !offered.some((o) => suggestionKey(o) === suggestionKey(c)),
+  );
+  return {
+    inline,
+    mark,
+    above,
+    keys,
+    next,
+    left: offered.length,
+    placed,
+    handled,
+    paths: new Set(offered.map((c) => c.path)),
+  };
 }

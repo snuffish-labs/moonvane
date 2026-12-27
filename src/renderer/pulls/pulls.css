@@ -687,6 +687,55 @@
   color: var(--fg);
   font-size: inherit;
 }
+/* The end (board ZM-end): each change, what you did there or what waits. */
+.kd-zen-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  outline: none;
+}
+.kd-zen-end > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-zen-end li {
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: var(--rule) solid var(--line);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kd-zen-end-mark {
+  color: var(--done);
+}
+.kd-zen-end li > button {
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.kd-zen-end li > button:hover {
+  text-decoration: underline;
+}
+.kd-zen-end li b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-zen-end-says {
+  color: var(--fg-2);
+}
+.kd-zen-end [data-waits] :is(.kd-zen-end-mark, .kd-zen-end-says) {
+  color: var(--waiting);
+}
 .kd-zen-next {
   display: flex;
   align-items: center;
