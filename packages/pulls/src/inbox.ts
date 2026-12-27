@@ -40,7 +40,11 @@ export async function keepVote(
 }
 
 /** The head your last vote was on; null when you have none, or took it back. */
-function headAtVote({ head, votedOn, askedAs, me }: SyncedPull, vote: number, before: Seen[string] | undefined): string | null {
+function headAtVote(
+  { head, votedOn, askedAs, me }: SyncedPull,
+  vote: number,
+  before: Seen[string] | undefined,
+): string | null {
   if (vote === 0 && votedOn === null) return null;
   const said = typeof votedOn === "string" ? votedOn : null;
   if (said !== null && said === head) return said;
