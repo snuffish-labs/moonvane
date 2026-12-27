@@ -213,6 +213,11 @@ describe("servePulls IPC handlers", () => {
       post: vi.fn(async () => ({ posted: 0, settled: 0, error: null, unsure: false })),
       postedReviews: vi.fn(async () => []),
       postedPutAway: vi.fn(async () => {}),
+      own: vi.fn(() => null),
+      target: vi.fn(async () => "refs/kladler/targets/7"),
+      ...{ fixState: vi.fn(async () => null), push: vi.fn(async () => {}), bringIn: vi.fn(async () => {}) },
+      ...{ reReview: vi.fn(async () => {}), reply: vi.fn(async () => {}) },
+      ...{ suggest: vi.fn(async () => []), seen: vi.fn(async () => {}) },
     };
 
     servePulls({
@@ -221,6 +226,7 @@ describe("servePulls IPC handlers", () => {
       },
       gitHub,
       devOps: real ?? (devOps as never),
+      comments: () => [],
       startReview,
       startOwn,
       reviewSent,
@@ -342,6 +348,26 @@ describe("servePulls IPC handlers", () => {
     expect(await h.invoke("pulls:image", "hub1")).toBe("aHVi");
     for (const ask of [h.devOps.diff, h.devOps.threads, h.devOps.iterations, h.devOps.lines, h.devOps.markViewed])
       expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("has the host of your own pull request do what you ask of it", async () => {
+    const h = setupPulls();
+    const key = { organization: "harbor", repositoryId: "501", id: 87 };
+    const head = "a".repeat(40);
+    const reply = { thread: 41, text: "Done.", resolve: true };
+    h.invoke("pulls:own", key);
+    await h.invoke("pulls:push", { ...key, head });
+    await h.invoke("pulls:re-review", { ...key, text: "Again?" });
+    await h.invoke("pulls:reply", { ...key, ...reply });
+    for (const what of ["target", "fix-state", "bring-in", "suggest", "seen"]) await h.invoke(`pulls:${what}`, key);
+    expect(h.gitHub.push).toHaveBeenCalledWith(key, head);
+    expect(h.gitHub.reReview).toHaveBeenCalledWith(key, "Again?");
+    expect(h.gitHub.reply).toHaveBeenCalledWith(key, reply);
+    for (const what of ["own", "target", "fixState", "bringIn", "suggest", "seen"] as const) {
+      expect(h.gitHub[what]).toHaveBeenCalledExactlyOnceWith(key);
+      expect(h.devOps[what]).not.toHaveBeenCalled();
+    }
+    for (const what of ["push", "reReview", "reply"] as const) expect(h.devOps[what]).not.toHaveBeenCalled();
   });
 
   it("validates payloads at the edge", async () => {

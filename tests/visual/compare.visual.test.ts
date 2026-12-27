@@ -132,6 +132,7 @@ import {
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
+import { discussions, THREADS, work } from "../../src/renderer/example/thread-data.js";
 import {
   commandsWait,
   deletedFile,
@@ -146,7 +147,7 @@ import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
-import { azurePulls, gitHubRead } from "./github-data.js";
+import { azurePulls, gitHubRead, waitingInBoth, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -2027,6 +2028,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: /^Tiles: keep/ }).click();
     },
     data: bothData,
+  },
+  {
+    board: "GH-needs-you",
+    keys: ["Meta+0"],
+    open: (p) => p.getByRole("region", { name: "Your pull requests" }).waitFor(),
+    data: {
+      ...bothData,
+      ...waitingInBoth(now),
+      work,
+      discussions: discussions(THREADS.filter((t) => t.id === 9012)),
+    },
+  },
+  {
+    board: "GH-yours",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Search: find a place/ }).click();
+      await p.getByRole("button", { name: /^Work through comments/ }).click();
+      await p.getByRole("heading", { name: "Comments on the whole pull request" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...bothData, sessions: [], ...yoursOnGitHub(now) },
   },
   {
     board: "PL-reading",

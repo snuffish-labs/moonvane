@@ -1880,6 +1880,9 @@
   padding: 0;
   list-style: none;
 }
+.kd-yours-list + .kd-pulls-caps {
+  margin-top: var(--space-3);
+}
 .kd-yours-card {
   display: flex;
   align-items: flex-start;

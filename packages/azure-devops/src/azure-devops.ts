@@ -11,10 +11,13 @@ import { blobBase64, blobLines, cacheRepo, withGenerated } from "@moonvane/core/
 import { isGenerated } from "@moonvane/core/generated";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import {
+  addedComments,
+  allSeen,
   type BranchNews,
   bringInFix,
   checkoutFix,
   checkoutPull,
+  commentsKey,
   type DefinitionAsk,
   type Ended,
   endKey,
@@ -30,9 +33,11 @@ import {
   KeptEnds,
   KeptInbox,
   keepVote,
+  newComments,
   type PostComment,
   PostingReviews,
   type PostOutcome,
+  type PostReply,
   type PullCheckout,
   type PullEnd,
   type PullKey,
@@ -41,12 +46,15 @@ import {
   pullOfWorktree,
   pushFix,
   readSeen,
+  readSeenComments,
   readyToSolve,
   reopenedContext,
   repairCheckouts,
   reviewedHead,
+  type SeenComments,
   type SentReview,
   type ThreadSuggestion,
+  toWorkThrough,
   type Unpushed,
   unpushed,
   type ViewedFile,
@@ -54,6 +62,7 @@ import {
   viewedKey,
   worktreeDir,
   writeSeen,
+  writeSeenComments,
 } from "@moonvane/pulls";
 import {
   askThreads,
@@ -70,16 +79,6 @@ import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./accoun
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
 import { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
-import {
-  addedComments,
-  allSeen,
-  commentsKey,
-  newComments,
-  readSeenComments,
-  type SeenComments,
-  toWorkThrough,
-  writeSeenComments,
-} from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
 import { pullDiff } from "./diff.js";
 import { askEnd, openPull } from "./ends.js";
@@ -117,7 +116,6 @@ import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox
 import {
   PostError,
   type PostLeft,
-  type PostReply,
   type PostReview,
   type PostVote,
   postReply,

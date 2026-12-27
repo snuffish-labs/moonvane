@@ -746,20 +746,26 @@ describe("the pull request inbox", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it("opens your own on GitHub there, with none of the buttons MoonVane has only for Azure DevOps", () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  it("works through your own on GitHub here, as on Azure DevOps, but for the merge", () => {
     const url = "https://github.com/example-labs/atlas/pull/3";
     const issue = { id: 9, title: "Cart is lost", url: "https://github.com/example-labs/atlas/issues/9" };
     const about = { description: "", workItems: [issue], titlesError: null };
-    view(synced([pull(3, "yours", { host: "github", repositoryId: "501", conflicts: true, url, about })]));
+    const hub = { host: "github" as const, repositoryId: "501", url, about };
+    const approved = { reviewers: [{ id: "mira", name: "Mira K.", vote: 10 as const, required: false }] };
+    view(
+      synced([
+        pull(3, "yours", { ...hub, conflicts: true, toWorkThrough: 2 }),
+        pull(4, "yours", { ...hub, ...approved }),
+      ]),
+    );
     const row = screen.getByRole("button", { name: "Change 3" });
     expect(row.closest("li")?.textContent).toContain("web-shop #3");
     expect(screen.getByRole("link", { name: "#9 Cart is lost" }).getAttribute("href")).toBe(issue.url);
-    expect(screen.queryByRole("button", { name: /Solve with Claude|Start review|comments/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Open on GitHub/ }));
-    expect(opened).toHaveBeenCalledWith(url, "_blank", "noopener");
-    fireEvent.contextMenu(row);
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Open on GitHub↵"]);
+    expect(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe(url);
+    screen.getByRole("button", { name: /^Solve with Claude/ });
+    expect(screen.queryByRole("button", { name: /^Merge…/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
+    expect(screen.getByRole("region", { name: "Your PR #3" })).toBeTruthy();
   });
 
   it("leaves the menu its own keys, and goes back to where you were after a search that moved", async () => {
@@ -1037,6 +1043,12 @@ describe("the pull request inbox", () => {
       fireEvent.keyDown(title("Change 4"), { key: "s" });
       expect(startStep).not.toHaveBeenCalled();
     });
+  });
+
+  it("offers Claude's step on one from GitHub while Azure DevOps' list is from the last run", () => {
+    const hub = pull(4, "yours", { host: "github", repositoryId: "501", conflicts: true });
+    render(<PullsView {...props()} inbox={{ ...synced([hub]), gitHub: "too", kept: true } as BothInbox} />);
+    screen.getByRole("button", { name: /^Solve with Claude/ });
   });
 
   describe("merging your own that is ready", () => {

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { placeOnGitHub } from "../src/place.js";
 import { git, origin } from "./origin.js";
 
-const head = (commit: string) => ({ commit, by: "Jonas Berg", at: null });
+const head = (commit: string) => ({ commit, by: { id: "jonas", name: "Jonas Berg" }, at: null });
 const on = (path: string, line: number, at: string, extra: object = {}) => ({
   ...{ path, line, removed: false, text: `Said on ${path}`, head: at },
   ...extra,

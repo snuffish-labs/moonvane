@@ -29,7 +29,7 @@ import { nextTab } from "../tabs.js";
 import { type PullDraft, type PullSettle, readSettles, signed, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { useLeftList, useStays } from "./left.js";
-import { isOpen, isSettled, stateOf } from "./open-threads.js";
+import { isOpen, isSettled, isTalk, stateOf } from "./open-threads.js";
 import { endKey } from "./tab-keys.js";
 
 /**
@@ -349,7 +349,7 @@ export function ThreadsTab(props: {
   const shown = threads.filter(fits);
   const open = shown.filter(isOpen);
   const settled = shown.filter(isSettled);
-  const comments = shown.filter((t) => t.status === "comment");
+  const comments = shown.filter(isTalk);
   const order = [...open, ...settled, ...comments];
   const current = order.find((t) => t.id === picked) ?? order[0];
   useStays({ thread: current?.id, filter, mine });

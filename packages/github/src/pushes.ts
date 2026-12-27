@@ -4,7 +4,7 @@
 
 import { diffTrees, type FileDiff, git } from "@moonvane/core/diff";
 import { keepHeads, type PullCheckout } from "@moonvane/pulls";
-import type { PullIteration, PushRange } from "@moonvane/pulls/protocol";
+import type { Pull, PullIteration, PushRange } from "@moonvane/pulls/protocol";
 import { ask, type Json } from "./ask.js";
 import { commit, inside, loginOf, nodes, personOf, text } from "./parts.js";
 
@@ -206,6 +206,15 @@ export const gitOf = ({ organization, repository }: PullCheckout, token: string)
   auth: `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
   remote: `https://github.com/${organization}/${repository}.git`,
 });
+
+/** The same for your own pull request's branch, which can be in a fork: its fixes are pushed there. */
+export function branchOf(pull: PullCheckout & Pick<Pull, "fork">, token: string) {
+  const { auth, remote } = gitOf(pull, token);
+  if (pull.fork === undefined) return { auth, remote };
+  if (pull.fork === null)
+    throw new Error(`The fork that had ${pull.source} is deleted, so nothing can be pushed there`);
+  return { auth, remote: `https://github.com/${pull.fork}.git` };
+}
 
 const keyOf = (p: PullCheckout) => `${p.repositoryId}/${p.id}`;
 

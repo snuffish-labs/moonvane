@@ -8,7 +8,7 @@ import { count, inside, nodes, personOf, text } from "./parts.js";
 import { askOfPull, nextOf } from "./pushes.js";
 
 // Comments have outgrown `databaseId`, which is 32 bits.
-const SAID = "fullDatabaseId body createdAt author { login ... on User { name } }";
+const SAID = "fullDatabaseId body createdAt author { __typename login ... on User { name } }";
 /** One question a list: they are paged apart. */
 const LISTS = {
   threads: `list: reviewThreads(first: 50, after: $after) {
@@ -38,6 +38,7 @@ function commentOf(c: Json): ThreadComment {
     id: count(Number(text(c.fullDatabaseId, "a comment's number")), "a comment"),
     author: name,
     authorId: id,
+    ...(inside(c.author).__typename === "Bot" && { bot: true as const }),
     text: text(c.body, "a comment"),
     published: text(c.createdAt, "a date"),
   };

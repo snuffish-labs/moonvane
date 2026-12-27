@@ -682,10 +682,12 @@ describe("the palette", () => {
     expect(findItems(items, "!1482").map((i) => i.label)).toEqual(["Checkout: retry payments"]);
   });
 
-  it("doesn't start Claude on your own on GitHub, which MoonVane only opens there", () => {
-    const hub = { ...pull(214, "Keep the last zoom", "yours"), host: "github" as const };
-    const items = paletteItems(context({ inbox: synced([hub]) }));
-    expect(items.find((i) => i.tag === "#214")?.start).toBeUndefined();
+  it("starts Claude on your own on GitHub too", () => {
+    const startPull = vi.fn();
+    const hub = { ...pull(214, "Keep the last zoom", "yours"), host: "github" as const, repositoryId: "501" };
+    const items = paletteItems(context({ inbox: synced([hub]), startPull }));
+    items.find((i) => i.tag === "#214")?.start?.();
+    expect(startPull).toHaveBeenCalledOnce();
   });
 
   it("finds GitHub's pull requests by the number GitHub writes, and by !", () => {

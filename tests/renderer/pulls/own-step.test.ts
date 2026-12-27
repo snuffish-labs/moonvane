@@ -126,6 +126,12 @@ describe("what Claude is told", () => {
     expect(text).toContain("Don't push");
   });
 
+  it("numbers a pull request as GitHub does, and keeps Claude from writing there", async () => {
+    const text = await told(pull({ conflicts: true, host: "github", repositoryId: "501" }), "solve");
+    expect(text).toContain('#7 "Keep the cart" (feature/cart → main) conflicts with main');
+    expect(text).toContain("Don't push and don't write on GitHub");
+  });
+
   it("quotes the reviewers' open threads, not settled ones or your own notes, and sends nothing", async () => {
     const text = await told(pull({ toWorkThrough: 1 }), "answers", [
       thread(1, "Anna L", "Why is the name read twice?"),

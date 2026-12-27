@@ -118,6 +118,27 @@ export function commentOf(c: unknown): PostComment {
   };
 }
 
+/** Your reply in a reviewer's thread on your own pull request (plan M6, YP2), and whether it resolves the thread. */
+export type PostReply = {
+  thread: number;
+  text: string;
+  resolve: boolean;
+  /** It answers a comment on the whole pull request, which on GitHub is no thread: the reply is one more comment. */
+  onWhole?: true;
+};
+
+/** The window's reply, checked where it enters main: a thread, some text, and whether to resolve. */
+export function readReply(value: unknown): PostReply {
+  const { thread, text, resolve, onWhole } = (typeof value === "object" && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  if (!(Number.isInteger(thread) && (thread as number) > 0 && typeof text === "string" && text.trim() !== ""))
+    throw new Error("A reply needs its thread and text");
+  if (typeof resolve !== "boolean") throw new Error("A reply says whether it resolves its thread");
+  return { thread: thread as number, text, resolve, ...(onWhole === true && { onWhole }) };
+}
+
 /** What a post sends next, once `posted` comments and `settled` thread states are there: "comment 3 of 4". */
 export function stepOf(posted: number, comments: number, settled: number, settles: number): string {
   if (posted < comments) return `comment ${posted + 1} of ${comments}`;

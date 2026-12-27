@@ -919,6 +919,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
   const comment: NewComment = {
     organization: "contoso",
     repositoryId: "r1",
+    repository: "web",
     pull: 1507,
     title: "Retry status",
     thread: 4,
@@ -945,6 +946,13 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
   });
 
+  it("name the repository first, and the pull request as its host does", () => {
+    const hub = { ...comment, repositoryId: "501", repository: "atlas", pull: 217 };
+    render(<Queue queue={[question, ...commentEntries([hub])]} />);
+    const pulls = screen.getByRole("region", { name: "Your pull requests" });
+    expect(within(pulls).getByRole("button").textContent).toContain("atlas #217 AdminTable.tsx:48 · 5m");
+  });
+
   it("share one card when they are on the same pull request, which lists them and opens at the first", () => {
     const wide = { ...comment, thread: 5, text: "Cut off at 1280.", line: 72 };
     const whole = { ...comment, thread: 6, author: "Mira K.", text: "Good to go otherwise.", path: null, line: null };
@@ -954,7 +962,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     render(<Queue queue={[question, ...all]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
     const [row, alone] = within(pulls).getAllByRole("button");
-    expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.!1507 Retry status · 5m");
+    expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.web !1507 Retry status · 5m");
     expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48 · 5m");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
     expect(counts).toEqual(["3", "1", "0", "0", "0", "2", "0"]);
@@ -988,6 +996,13 @@ describe("pushes to the pull requests you review", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     fireEvent.click(within(reviews).getByRole("button", { name: /^Open the review/ }));
     expect(go.mock.calls).toEqual([[to("2")], [to("2")]]);
+  });
+
+  it("name the repository first", () => {
+    const entry = pushEntry({ sessionId: "2", name: "!1482 Retry payments", repository: "shop-api", push });
+    render(<Queue queue={[question, entry]} />);
+    const reviews = screen.getByRole("region", { name: "Your reviews" });
+    expect(within(reviews).getByRole("button").textContent).toContain("shop-api !1482 Retry payments · 5m");
   });
 
   it("say no more than is known of one from before a review kept who pushed and when", () => {

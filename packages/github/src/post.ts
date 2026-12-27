@@ -1,8 +1,17 @@
 // Posting to GitHub (plan GH5): your comments and verdict as one review, then your replies, then the threads you resolved.
-// The only module that writes to GitHub; nothing calls it but the user's Post. No Electron import: callers pass `fetch` in.
+// On your own pull request (GH6): a reply, and asking for a new look. The only module that writes to GitHub but for the
+// push of a fix; nothing calls it but the user's Post, Reply and Ask for re-review. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { type PostComment, type PostOutcome, type PostSettle, reviewOf, type SentParts } from "@moonvane/pulls";
+import {
+  type PostComment,
+  type PostOutcome,
+  type PostReply,
+  type PostSettle,
+  reviewOf,
+  type SentParts,
+} from "@moonvane/pulls";
+import type { Pull } from "@moonvane/pulls/protocol";
 import { ask, type Json, RateLimited, refuse } from "./ask.js";
 import { loginOf } from "./parts.js";
 import type { Placement } from "./place.js";
@@ -149,6 +158,15 @@ async function sendReview(
   }
 }
 
+/** Your words in a thread, or on the whole pull request without one. */
+const say = (pull: ReadPull, thread: number | undefined, words: string, token: string, get: typeof fetch) =>
+  send(
+    `${urlOf(pull)}/${thread === undefined ? `issues/${pull.id}/comments` : `pulls/${pull.id}/comments/${thread}/replies`}`,
+    { body: words.trim() },
+    token,
+    get,
+  );
+
 /** What a post sends next, for the case that MoonVane closes meanwhile. */
 export const stepOnGitHub = (posted: number, comments: number) =>
   posted === 0 ? "your review" : posted < comments ? "your next reply" : "the rest";
@@ -190,8 +208,8 @@ export async function postToGitHub(
   for (const [i, c] of replies.entries()) {
     try {
       // What was said on the whole pull request has no thread there: a reply is one more comment.
-      const to = c.path === "" ? `issues/${pull.id}/comments` : `pulls/${pull.id}/comments/${c.thread}/replies`;
-      await send(`${urlOf(pull)}/${to}`, { body: c.text.trim() }, token, get);
+      const thread = c.path === "" ? undefined : c.thread;
+      await say(pull, thread, c.text, token, get);
     } catch (err) {
       const unsure = !isNo(err);
       const which = `reply ${i + 1} of ${replies.length}`;
@@ -222,4 +240,69 @@ async function resolve(ids: ReadonlyMap<number, string>, { thread }: PostSettle,
   if (!id) throw new Error("GitHub no longer has a thread you resolved");
   const { data, missing } = await ask(RESOLVE, { thread: id }, token, get);
   if (!isObject(data.resolveReviewThread)) throw new Error(missing.join(" ") || "GitHub didn't resolve the thread");
+}
+
+/**
+ * Your reply in a reviewer's thread on your own pull request, which it then resolves if you asked for that. Throws with
+ * what of it is there when it stops.
+ */
+export async function postReply(pull: ReadPull, reply: PostReply, token: string, get: typeof fetch): Promise<void> {
+  const ids = reply.onWhole ? null : await threadIds(pull, token, get);
+  if (ids && !ids.has(reply.thread)) throw new Error("GitHub no longer has that thread, so the reply wasn't posted.");
+  await say(pull, ids ? reply.thread : undefined, reply.text, token, get).catch((err: unknown) => {
+    throw new Error(
+      isNo(err)
+        ? `${said(err)}: the reply wasn't posted.`
+        : `${said(err)}: GitHub didn't answer, so the reply may have been posted. Check the thread before posting again.`,
+      { cause: err },
+    );
+  });
+  if (!ids || !reply.resolve) return;
+  await resolve(ids, { thread: reply.thread, status: "fixed" }, token, get).catch((err: unknown) => {
+    throw new Error(`${said(err)}: the reply was posted, but the thread wasn't resolved.`, { cause: err });
+  });
+}
+
+/** Asks one reviewer for a new look; false when GitHub doesn't let you ask them. */
+async function requestFrom(pull: ReadPull, reviewer: string, token: string, get: typeof fetch): Promise<boolean> {
+  const [, team] = reviewer.split("/");
+  const who = team === undefined ? { reviewers: [reviewer] } : { team_reviewers: [team] };
+  try {
+    await send(`${urlOf(pull)}/pulls/${pull.id}/requested_reviewers`, who, token, get);
+    return true;
+  } catch (err) {
+    if (err instanceof Refused) return false;
+    throw err;
+  }
+}
+
+/**
+ * Asks each of your reviewers for a new look, as GitHub's own button does, and then posts your note on the whole pull
+ * request. Someone GitHub doesn't let you ask, such as one who isn't in the repository, is named in the note instead.
+ */
+export async function askReReview(
+  pull: ReadPull & Pick<Pull, "reviewers">,
+  words: string,
+  token: string,
+  get: typeof fetch,
+): Promise<void> {
+  const people = pull.reviewers.filter((r) => !r.bot).map((r) => r.id);
+  const asked: string[] = [];
+  const named: string[] = [];
+  const stop = (err: unknown, note: string) => {
+    const who =
+      asked.length === 0
+        ? "nobody was asked"
+        : `${asked.length} of your reviewers ${asked.length === 1 ? "was" : "were"} asked`;
+    return new Error(`${said(err)}: ${who}, and ${note}. Check the pull request before asking again.`, { cause: err });
+  };
+  for (const id of people) {
+    const took = await requestFrom(pull, id, token, get).catch((err: unknown) => {
+      throw stop(err, "the note wasn't posted");
+    });
+    (took ? asked : named).push(took ? id : `@${id}`);
+  }
+  await say(pull, undefined, [...named, words.trim()].join(" "), token, get).catch((err: unknown) => {
+    throw stop(err, isNo(err) ? "the note wasn't posted" : "the note may have been posted");
+  });
 }

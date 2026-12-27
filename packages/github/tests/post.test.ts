@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { type GitHubReview, gitHubReviewOf, postToGitHub } from "../src/post.js";
+import { describe, expect, it, vi } from "vitest";
+import { askReReview, type GitHubReview, gitHubReviewOf, postReply, postToGitHub } from "../src/post.js";
 
 const READ = "a".repeat(40);
 const pull = {
@@ -57,7 +57,7 @@ function gitHub(...answers: (number | "lost" | "down")[]) {
       async () => undefined,
     );
   };
-  return { asked, post, onSent };
+  return { asked, post, onSent, get };
 }
 
 it("sends every comment and the verdict as one review on the commit you read, then replies and resolved threads", async () => {
@@ -152,4 +152,54 @@ it("is read as its comments and verdict, or refused", () => {
   expect(() => gitHubReviewOf({ ...review, vote: "reject" })).toThrow("A verdict is one of approve, changes, comment");
   expect(() => gitHubReviewOf({ ...review, comments: [reply(41), comment(3)] })).toThrow("after the comments");
   expect(() => gitHubReviewOf({ ...review, settles: [{ thread: 41, status: "wontFix" }] })).toThrow("only be resolved");
+});
+
+describe("on your own pull request", () => {
+  const answer = (at: ReturnType<typeof gitHub>, resolve = true) =>
+    postReply(pull, { thread: 41, text: " Done. ", resolve }, "made-up", at.get);
+
+  it("replies in the thread, and resolves it only when you ask for that", async () => {
+    const at = gitHub();
+    await answer(at, false);
+    expect(at.asked).toMatchObject([{ url: "pulls/7/comments/41/replies", body: { body: "Done." } }]);
+    await answer(at);
+    expect(at.asked.at(-1)).toMatchObject({ url: "graphql", body: { thread: "T41" } });
+  });
+
+  it("answers a comment on the whole pull request with one more, which resolves nothing", async () => {
+    const at = gitHub();
+    await postReply(pull, { thread: 90, text: " Both. ", resolve: true, onWhole: true }, "made-up", at.get);
+    expect(at.asked).toMatchObject([{ url: "issues/7/comments", body: { body: "Both." } }]);
+  });
+
+  it("says what of a reply is there when it stops", async () => {
+    await expect(answer(gitHub(422))).rejects.toThrow("could not be resolved: the reply wasn't posted");
+    await expect(answer(gitHub("lost"))).rejects.toThrow("the reply may have been posted");
+    await expect(answer(gitHub(200, 422))).rejects.toThrow("the reply was posted, but the thread wasn't resolved");
+    const gone = postReply(pull, { thread: 99, text: "Done.", resolve: true }, "made-up", gitHub().get);
+    await expect(gone).rejects.toThrow("no longer has that thread");
+  });
+
+  const person = (id: string, extra: object = {}) => ({ id, name: id, vote: 0 as const, required: false, ...extra });
+  const reviewers = [person("mira"), person("review-bot", { bot: true }), person("harbor/pay"), person("jonas")];
+  const askAgain = (at: ReturnType<typeof gitHub>) =>
+    askReReview({ ...pull, reviewers }, " Fixed. ", "made-up", at.get);
+
+  it("asks each reviewer but the bots for a new look, and names in the note one GitHub won't ask", async () => {
+    const at = gitHub(200, 200, 422);
+    await askAgain(at);
+    expect(at.asked.map((a) => [a.url, a.body])).toEqual([
+      ["pulls/7/requested_reviewers", { reviewers: ["mira"] }],
+      ["pulls/7/requested_reviewers", { team_reviewers: ["pay"] }],
+      ["pulls/7/requested_reviewers", { reviewers: ["jonas"] }],
+      ["issues/7/comments", { body: "@jonas Fixed." }],
+    ]);
+  });
+
+  it("says who was asked when it stops", async () => {
+    await expect(askAgain(gitHub(200, "down"))).rejects.toThrow("1 of your reviewers was asked, and the note wasn't");
+    await expect(askAgain(gitHub(200, 200, 200, "lost"))).rejects.toThrow(
+      "3 of your reviewers were asked, and the note may",
+    );
+  });
 });

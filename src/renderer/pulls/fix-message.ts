@@ -1,4 +1,7 @@
 import type { ExplainedBuild, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import { hostOf, numberOf, onGitHub } from "./host.js";
+
+type Told = Pick<InboxPull, "repositoryId" | "id" | "title" | "source" | "target">;
 
 const quote = (text: string) =>
   text
@@ -10,6 +13,10 @@ const quote = (text: string) =>
 /** Where a thread is, in words: its file and line, its file, or the whole pull request. */
 const whereOf = (t: Pick<PullThread, "path" | "line">) =>
   t.path === null ? "the whole pull request" : t.line ? `${t.path}, line ${t.line}` : t.path;
+
+/** Where nothing is to be written: "in Azure DevOps", "on GitHub". */
+export const inHost = (pull: Pick<InboxPull, "repositoryId">) =>
+  onGitHub(pull) ? `on ${hostOf(pull)}` : `in ${hostOf(pull)}`;
 
 /** Every comment of a thread, quoted, with who wrote it and where it stands. */
 export function saidIn({ comments: [first, ...rest], ...thread }: PullThread): string[] {
@@ -24,28 +31,22 @@ export function saidIn({ comments: [first, ...rest], ...thread }: PullThread): s
  * Claude may do; for Fix it (YP6), just the one-line change. It commits and stops there; pushing and replying stay with
  * you (decision 0023).
  */
-export function fixMessage(
-  pull: Pick<InboxPull, "id" | "title" | "source" | "target">,
-  thread: PullThread,
-  oneLine = false,
-): string {
+export function fixMessage(pull: Told, thread: PullThread, oneLine = false): string {
+  const there = inHost(pull);
   return [
-    `Fix a reviewer's comment on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}).`,
+    `Fix a reviewer's comment on my pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}).`,
     ...saidIn(thread),
     oneLine
       ? "It is a one-line change: make just that change, nothing around it, and commit it with a message that says " +
-        "what it fixes. Don't push and don't reply in Azure DevOps."
+        `what it fixes. Don't push and don't reply ${there}.`
       : "Make the change on this branch and commit it with a message that says what it fixes. Don't push and don't " +
-        "reply in Azure DevOps: I look at the commit, push it from MoonVane and write the reply myself.",
+        `reply ${there}: I look at the commit, push it from MoonVane and write the reply myself.`,
   ].join("\n\n");
 }
 
 /** What the session is asked about a failed build of the pull request, over the build's log and its cause. */
-export const buildFixWords = (
-  pull: Pick<InboxPull, "id" | "title" | "source" | "target">,
-  { pipeline, cause }: Pick<ExplainedBuild, "pipeline" | "cause">,
-): string =>
-  `The build ${pipeline} failed on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}). ` +
+export const buildFixWords = (pull: Told, { pipeline, cause }: Pick<ExplainedBuild, "pipeline" | "cause">): string =>
+  `The build ${pipeline} failed on my pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}). ` +
   `Fix the cause${cause?.state === "read" ? " Claude found" : ""} on this branch, run what failed again, and commit the ` +
-  "fix with a message that says what it fixes. Don't push and don't write in Azure DevOps: I look at the commit and push " +
+  `fix with a message that says what it fixes. Don't push and don't write ${inHost(pull)}: I look at the commit and push ` +
   "it from MoonVane myself.";

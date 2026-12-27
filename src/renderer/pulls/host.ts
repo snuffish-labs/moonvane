@@ -11,9 +11,6 @@ export const numberOf = numberOfKey;
 
 export const onGitHub = (pull: Key) => hostOfKey(pull) === "github";
 
-/** Your own on GitHub opens there: MoonVane works on none of those yet. */
-export const opensOnGitHub = (pull: Key & Pick<InboxPull, "group">) => onGitHub(pull) && pull.group === "yours";
-
 export const hostOf = (pull: Key) => (onGitHub(pull) ? "GitHub" : "Azure DevOps");
 
 /** What you give as you finish a review. */

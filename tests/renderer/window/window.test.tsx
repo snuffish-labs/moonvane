@@ -2494,7 +2494,16 @@ describe("a row from main's process state", () => {
   it("needs you for a reviewer's new comment on your own pull request, unless the session itself waits", () => {
     const own = { organization: "o", repositoryId: "r", id: 7, title: "Pay", repository: "web", source: "feature/pay" };
     const comment = (pull: number): NewComment => ({
-      ...{ organization: "o", repositoryId: "r", pull, title: "Pay", thread: 3, comment: 1, author: "Jonas" },
+      ...{
+        organization: "o",
+        repositoryId: "r",
+        repository: "web",
+        pull,
+        title: "Pay",
+        thread: 3,
+        comment: 1,
+        author: "Jonas",
+      },
       ...{ text: "Why?", path: null, line: null, published: "2026-12-16T10:00:00Z" },
     });
     const row = entry("1", "pay");

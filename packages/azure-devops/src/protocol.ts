@@ -7,7 +7,6 @@ import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
 import type { ItemComment, NearItem, WorkItemPerson } from "./item.js";
 
 export * from "@moonvane/pulls/protocol";
-export type { NewComment } from "./comments.js";
 export type { CriteriaCheck, CriterionCheck } from "./criteria.js";
 export type { Follow, FollowChange } from "./follow.js";
 export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./history.js";
@@ -35,7 +34,7 @@ export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
 export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./outbox.js";
-export type { PostReply, PostVote } from "./post.js";
+export type { PostVote } from "./post.js";
 export type { SprintChoice } from "./sprint.js";
 export type { Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";
 export type { DevOpsAccount, DevOpsSignIn };

@@ -1,5 +1,5 @@
 import type { PullThread } from "@moonvane/azure-devops/protocol";
-import { isOpen } from "./open-threads.js";
+import { isOpen, isSettled } from "./open-threads.js";
 
 /** Where a thread is, in words: its file and line, its file, or the whole pull request. */
 const whereOf = (t: PullThread) =>
@@ -12,7 +12,7 @@ const whereOf = (t: PullThread) =>
  */
 export function reReviewDraft(me: string, threads: PullThread[]): string {
   const asked = threads.filter((t) => t.comments[0] !== undefined && t.comments[0].authorId !== me);
-  const resolved = asked.filter((t) => !isOpen(t)).map(whereOf);
+  const resolved = asked.filter(isSettled).map(whereOf);
   const answered = asked.filter((t) => isOpen(t) && t.comments.at(-1)?.authorId === me).map(whereOf);
   const lines = [
     ...resolved.map((w) => `- Resolved: ${w}`),

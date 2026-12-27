@@ -10,6 +10,7 @@ import type {
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
 import type { ApprovalCard, Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
 import type { CloudRow, CloudSession } from "../main/cloud/cloud-sessions.js";
 import { firstWords } from "./cloud-words.js";
@@ -269,7 +270,8 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     body: pushWords(push),
   }),
   comments: (all) => {
-    const [{ author, pull, text }] = all;
+    const [first] = all;
+    const { author, text } = first;
     if (all.length > 1) {
       const from = new Intl.ListFormat("en").format(new Set(all.map((c) => c.author)));
       const says = `${all.length} new comments from ${from}`;
@@ -280,7 +282,7 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       kind: "Comment",
       row: `${author}: ${text}`,
       menu: `${author}: ${line(text)}`,
-      title: `${author} commented on !${pull}`,
+      title: `${author} commented on ${numberOfComments(first)}`,
       body: cut(text, 200),
     };
   },
@@ -316,10 +318,13 @@ export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
 export const commentPlace = ({ path, line }: NewComment): string | null =>
   path === null || line === null ? path : `${path.slice(path.lastIndexOf("/") + 1)}:${line}`;
 
+const numberOfComments = ({ repositoryId, pull }: NewComment) => numberOfKey({ repositoryId, id: pull });
+
 /** What new comments are on: the pull request by its title, or one comment's place in it. */
 function commentedOn([first, ...more]: NewComments): string {
   const at = more.length > 0 ? first.title : commentPlace(first);
-  return at === null ? `!${first.pull}` : `!${first.pull} ${at}`;
+  const number = numberOfComments(first);
+  return at === null ? number : `${number} ${at}`;
 }
 
 /** What an entry that waits outside the sessions is about: its plan, work item, branch, review, pull request or cloud session. */
@@ -330,6 +335,12 @@ export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry): string {
   if ("build" in entry) return entry.build.branch;
   if ("push" in entry) return entry.push.name;
   return commentedOn(entry.comments);
+}
+
+/** The repository of the pull request an entry is about, which its row names first (board GH-needs-you); null for others. */
+export function repositoryOf(entry: Entry): string | null {
+  if ("push" in entry) return entry.push.repository ?? null;
+  return "comments" in entry ? entry.comments[0].repository : null;
 }
 
 /** What an entry is about, as its row says it: the session it waits in, or what it names in Azure DevOps. */
@@ -441,7 +452,7 @@ export const asksYou = <S extends Parameters<typeof waitsForReply>[0] & { starte
 ): s is S & { asked: ChatAsk } => s.startedBy !== undefined && waitsForReply(s);
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
-export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };
+export type WaitingPush = { sessionId: string; name: string; repository?: string | undefined; push: ReviewPush };
 
 /** `pushWords` where they stand alone: "Push 3 answers 2 of 4 threads". */
 export const pushSentence = (push: ReviewPush): string => pushWords(push).replace(/^p/, "P");

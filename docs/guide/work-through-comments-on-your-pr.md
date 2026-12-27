@@ -132,3 +132,17 @@ Under the reviewers, *When you are done* lists the commits the session made.
 In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and
 which your replies answered. Edit it, then press **Post** (⌘↵). MoonVane posts it as one comment that mentions every
 reviewer, so Azure DevOps tells them.
+
+## Your pull requests on GitHub
+
+Once you [track the repository](change-settings.md#track-github-repositories), your own pull request there opens in the
+same view, with the same keys. What differs:
+
+- The reviewers' line says *approved*, *requested changes* or *commented*, where Azure DevOps has votes.
+- **Push *n* commits** pushes to the branch you opened the pull request from, also when it is in a fork.
+- **Ask for re-review** asks each reviewer for a new review, as the button on GitHub does, and posts your note as a
+  comment. Bots aren't asked.
+- Comments on the whole pull request stand under the threads, with yours among them. Nobody can resolve one on GitHub,
+  so they don't count as comments to work through. **Reply** (R) posts your answer as one more comment.
+- **Checks** doesn't say why a check failed, nor which must pass: GitHub doesn't tell. **Open on GitHub** has their logs.
+- You merge it on GitHub.

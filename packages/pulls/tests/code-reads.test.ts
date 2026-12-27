@@ -123,8 +123,8 @@ describe("what a review session is told of a push", () => {
 it("asks Claude about the threads someone still waits on, with who said what", () => {
   const comments = [{ author: "Mira", text: "Why?" }];
   const of = (id: number, status: string) => ({ id, status, path: "a.ts", line: 3, comments }) as unknown as PullThread;
-  const threads = [of(4, "active"), of(5, "fixed"), of(6, "pending")];
-  expect(askThreads(threads)).toEqual([4, 6].map((id) => ({ ...thread, id })));
+  const threads = [of(4, "active"), of(5, "fixed"), of(6, "pending"), of(7, "comment")];
+  expect(askThreads(threads)).toEqual([4, 6, 7].map((id) => ({ ...thread, id })));
 });
 
 it("leaves out the repositories Settings has Claude never read", () => {

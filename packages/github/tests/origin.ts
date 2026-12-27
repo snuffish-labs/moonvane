@@ -36,11 +36,20 @@ export function origin() {
     git(dir, "update-ref", "refs/pull/7/head", head);
     return head;
   };
+  /** A fork of it, which has the pull request's branch at `head`; its folder. */
+  const fork = (head: string) => {
+    const copy = mkdtempSync(join(tmpdir(), "gh-fork-"));
+    execFileSync("git", ["clone", "--quiet", "--bare", dir, copy]);
+    git(copy, "fetch", "--quiet", dir, "+refs/pull/7/head:refs/heads/pay");
+    git(copy, "update-ref", "refs/heads/pay", head);
+    writeFileSync(config, `[url "file://${copy}"]\n\tinsteadOf = https://github.com/sam-l/web.git\n`, { flag: "a" });
+    return copy;
+  };
   /** The main branch moved on. */
   const land = (files: Record<string, string>) => {
     git(dir, "checkout", "--quiet", "main");
     for (const [file, text] of Object.entries(files)) write(file, text);
     return commit("landed");
   };
-  return { dir, base, push, land };
+  return { dir, base, push, land, fork };
 }

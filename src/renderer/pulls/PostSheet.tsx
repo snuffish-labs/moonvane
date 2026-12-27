@@ -142,6 +142,12 @@ export function Moved({ c, to }: { c: Listed; to: Landing }) {
   return to.line === c.line ? whereOf(c) : `${whereOf(c)} → ${linesOf(to)}`;
 }
 
+/** "vote, Approve": the one picked, by its label; null before one is. */
+function named(pull: Reviewed, vote: Vote | null): string | null {
+  const picked = votesOn(pull).find((v) => v.vote === vote);
+  return picked ? `${verdictWord(pull)}, ${picked.label}` : null;
+}
+
 /** What was pushed while you reviewed, and what your vote, when one goes too, would mean then. */
 export function NewerNotice({ newer, vote }: { newer: Newer; vote: string | null }) {
   const n = newer.commits.length;
@@ -273,7 +279,6 @@ export function PostSheet<C extends Listed>(props: {
   const { pull, picked, comments, settles, older, unsure, voted, isOutside, post } = props;
   const { onPosted, onJump, onSeeChanges, onRemove, onRemoveSettle, onClose } = props;
   const [vote, setVote] = useState<Vote | null>(picked ?? voteFor(voted, comments.length + settles.length));
-  const chosen = votesOn(pull).find((v) => v.vote === vote);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(unsure);
   // After a partial post, only the comments that didn't go out are left to send.
@@ -391,7 +396,7 @@ export function PostSheet<C extends Listed>(props: {
           </header>
           <div className="kd-sheet-body">
             {newer ? (
-              <NewerNotice newer={newer.push} vote={chosen ? `${verdictWord(pull)}, ${chosen.label}` : null} />
+              <NewerNotice newer={newer.push} vote={named(pull, vote)} />
             ) : (
               <p className="kd-sheet-note">Nothing goes to {hostOf(pull)} until you post.</p>
             )}

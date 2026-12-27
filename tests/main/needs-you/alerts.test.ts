@@ -79,6 +79,7 @@ const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 
 const comment = (id: number, over: Partial<NewComment> = {}): NewComment => ({
   organization: "acme",
   repositoryId: "repo-1",
+  repository: "web",
   pull: 42,
   title: "Add alerts",
   thread: 10,

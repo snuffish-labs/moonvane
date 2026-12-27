@@ -47,7 +47,7 @@ export const NO_READING = "Settings › Accounts has Claude read no code in this
 /** The threads someone still waits on, as Claude is told them. */
 export const askThreads = (threads: readonly PullThread[]): AskThread[] =>
   threads
-    .filter((t) => t.status === "active" || t.status === "pending")
+    .filter((t) => t.status === "active" || t.status === "pending" || t.status === "comment")
     .map((t) => ({ id: t.id, path: t.path, line: t.line, said: t.comments.map((c) => `${c.author}: ${c.text}`) }));
 
 /** The pull requests Claude may read: those outside the repositories opted out in Settings › Accounts. */
