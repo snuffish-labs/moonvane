@@ -57,7 +57,7 @@ import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
 import type { Looked } from "./looked.js";
 import { checkoutOf, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
-import type { ReviewScope, Reviews } from "./review.js";
+import type { AskedScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
@@ -190,7 +190,7 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES: readonly ReviewScope[] = ["turn", "looked", "review", "session", "branch", "uncommitted"];
+const SCOPES = ["turn", "looked", "review", "session", "branch", "uncommitted"] as const;
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -269,7 +269,10 @@ export function parseHistoryArchiveArg(arg: unknown): { id: string; archived: bo
   return { id, archived };
 }
 
-export function parseReviewScope(scope: unknown): ReviewScope {
+export function parseReviewScope(scope: unknown): AskedScope {
+  const { parted } = recordOf(scope);
+  // A whole commit id, so nothing the page sends reaches git as a branch or an option.
+  if (typeof parted === "string" && /^[0-9a-f]{40,64}$/.test(parted)) return { parted };
   const known = SCOPES.find((s) => s === scope);
   if (!known) throw new Error("MoonVane got a review request it can't read.");
   return known;

@@ -6,7 +6,7 @@ export const rowActions = (over: Partial<RowActions> = {}): RowActions => ({
   newIn: vi.fn(),
   rename: vi.fn(),
   diffSince: vi.fn(),
-  reviewFile: vi.fn(),
+  reviewClash: vi.fn(),
   markDone: vi.fn(),
   handOff: vi.fn(),
   runPlan: vi.fn(),

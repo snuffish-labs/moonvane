@@ -151,7 +151,7 @@ describe("the rows of a coordinator and its sessions", () => {
   it("says that sessions of its would conflict while it asks you about that, and what they do otherwise", () => {
     const card: SessionSnapshot["card"] = { id: "q", kind: "question", questions: [], coordinator: true };
     const clash = (id: string, session: string) =>
-      info(id, { startedBy: "c", wouldConflict: [{ session, files: ["package.json"] }] });
+      info(id, { startedBy: "c", wouldConflict: [{ session, files: ["package.json"], parted: "" }] });
     const all = [clash("a", "b"), clash("b", "a"), info("d", { startedBy: "c" })];
     const say = (sessions: typeof all, asks = true) =>
       coordinatorRows(

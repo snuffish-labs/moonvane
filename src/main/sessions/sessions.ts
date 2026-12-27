@@ -127,9 +127,13 @@ export type QuietCount = { count: number; at: number };
 /**
  * What a session's folder would conflict with if the two were merged now (plan AW4), and the files it would conflict
  * in: another session's folder, a different checkout of the same repository, or the branch its work lands on as last
- * fetched, with the pull request the conflict in the first file came with when its commit names one.
+ * fetched, with the pull request the conflict in the first file came with when its commit names one. `parted` is the
+ * commit the two have in common, where that merge starts.
  */
-export type WouldConflict = { files: string[] } & ({ session: string } | { branch: string; pull?: number });
+export type WouldConflict = { files: string[]; parted: string } & (
+  | { session: string }
+  | { branch: string; pull?: number }
+);
 
 /**
  * The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push.

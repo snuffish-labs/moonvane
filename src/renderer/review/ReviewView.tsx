@@ -14,12 +14,12 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { ReviewScope } from "../../main/sessions/review.js";
+import type { AskedScope, ReviewScope } from "../../main/sessions/review.js";
 import type { SessionDiff } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
-import type { WorkLeft } from "../../ui/components/SessionRow.js";
+import type { Clash, WorkLeft } from "../../ui/components/SessionRow.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
@@ -50,6 +50,7 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "review", label: "Since my review" },
   { scope: "session", label: "Whole session" },
   { scope: "branch", label: "Branch vs main" },
+  { scope: "parted", label: "Since they parted" },
   { scope: "uncommitted", label: "Not committed" },
 ];
 
@@ -90,9 +91,10 @@ function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDi
 
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
- * the session changed, or among all its `branch` changed since it left main, or the lines a question was about.
+ * the session changed, or among all its side changed since it parted from what it would conflict with (`clash`, that
+ * line's id on its row), or the lines a question was about.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true } | AskedAt;
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; clash?: string } | AskedAt;
 
 /** Where the review is in zen mode, such as "change 2 of 6", null out of it, and the scope it shows. */
 export type ZenAt = { where: string | null; scope: string };
@@ -105,7 +107,7 @@ type ReviewProps = {
   /** The session's link, which its drafts and the files you viewed are kept under: `sessionId` is another at each launch. */
   link: string;
   /** The bridge's `moonvane.review.diff`. */
-  diff: (sessionId: string, scope: ReviewScope) => Promise<SessionDiff[]>;
+  diff: (sessionId: string, scope: AskedScope) => Promise<SessionDiff[]>;
   /** The bridge's `moonvane.review.newer`. */
   newer: (sessionId: string) => Promise<number>;
   /** Told once a review is sent: the window closes Review, and main starts Since my review again from now. */
@@ -127,6 +129,8 @@ type ReviewProps = {
   shown?: boolean;
   /** What the session's folder has left to commit and push: with nothing left, the review says so. */
   workLeft?: WorkLeft | undefined;
+  /** The Would conflict lines on the session's row: while it has one, there is Since they parted. */
+  clashes?: readonly Clash[] | undefined;
   /** Told where zen mode is, for the title bar, and null as the review goes. */
   onZen?: (at: ZenAt | null) => void;
   /** ⌘L outside the code: back to the session's chat, with the caret in its message box. */
@@ -138,6 +142,7 @@ type ReviewProps = {
 };
 
 const NONE: Viewed = new Map();
+const NO_CLASHES: readonly Clash[] = [];
 
 type Latest = {
   drafts: DraftComment[];
@@ -221,6 +226,8 @@ function useAskKey(props: {
 /** The review's bar: what it shows, how, and your answer to it. */
 function Head(props: {
   scope: ReviewScope;
+  /** Whether Since they parted is one of the scopes. */
+  parted: boolean;
   onScope: (scope: ReviewScope) => void;
   split: boolean;
   onSplit: (split: boolean) => void;
@@ -229,13 +236,13 @@ function Head(props: {
   onFinish: (verdict: Verdict) => void;
   mac: boolean;
 }) {
-  const { scope, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
+  const { scope, parted, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
   return (
     <header className="kd-review-bar">
       <h2 className="kd-review-title">Review</h2>
       <fieldset className="kd-review-scopes">
         <legend className="kd-sr-only">Scope</legend>
-        {SCOPES.map((s) => (
+        {SCOPES.filter((s) => s.scope !== "parted" || parted).map((s) => (
           <button
             key={s.scope}
             type="button"
@@ -335,6 +342,7 @@ export function ReviewView(props: ReviewProps) {
     approvalWaiting,
     shown = true,
     workLeft,
+    clashes = NO_CLASHES,
     onZen,
     onChat,
     askBox,
@@ -342,6 +350,8 @@ export function ReviewView(props: ReviewProps) {
   } = props;
   const chips = useKeys(mac);
   const [scope, setScope] = useState<ReviewScope>("review");
+  // The line on the row that Since they parted is about, by its id: each has a commit of its own where the two parted.
+  const [clashId, setClashId] = useState<string | null>(null);
   const [split, setSplit] = useSplit();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState(NONE);
@@ -480,8 +490,8 @@ export function ReviewView(props: ReviewProps) {
     onFiles: true,
     toFiles: () => undefined,
     only: () => null,
-    diff: scope,
-    range: scope,
+    diff: scope === "parted" ? `parted ${clashId}` : scope,
+    range: scope === "parted" ? `parted ${clashId}` : scope,
     changing: true,
     files,
     chapters: null,
@@ -527,8 +537,18 @@ export function ReviewView(props: ReviewProps) {
   });
 
   // As they are once a read has come back, which can be long after it was asked for.
-  const latest = useRef({ drafts, lines, setDrafts, asking });
-  latest.current = { drafts, lines, setDrafts, asking };
+  const latest = useRef({ drafts, lines, setDrafts, asking, clashes });
+  latest.current = { drafts, lines, setDrafts, asking, clashes };
+
+  // The line went, as once the work merges or the other session is archived: "they" are no more. The branch's changes
+  // show instead, once no comment or question is open under its lines, which those changes may not hold.
+  const partedGone = scope === "parted" && !clashes.some((c) => c.id === clashId);
+  const isOpen = writing !== null || asking.at !== null;
+  useEffect(() => {
+    if (!partedGone || isOpen) return;
+    orSession.current = true;
+    setScope("branch");
+  }, [partedGone, isOpen]);
 
   useEffect(() => {
     let current = true;
@@ -536,9 +556,14 @@ export function ReviewView(props: ReviewProps) {
     keepDiffs.current = false;
     const elseSession = orSession.current && scope === "branch";
     if (elseSession) orSession.current = false;
+    // Read from where the forecast says they parted now, which moves when either side takes the other's work in.
+    const parted = latest.current.clashes.find((c) => c.id === clashId)?.parted;
+    const asked = scope !== "parted" ? scope : parted !== undefined ? { parted } : null;
+    // Its line went, so another scope is about to be read.
+    if (!asked) return;
     setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
     const at = Date.now();
-    diff(sessionId, scope).then(
+    diff(sessionId, asked).then(
       async (files) => {
         const move = await followLines(latest, files, sessionId);
         if (!current) return;
@@ -551,7 +576,7 @@ export function ReviewView(props: ReviewProps) {
     return () => {
       current = false;
     };
-  }, [diff, sessionId, scope, round]);
+  }, [diff, sessionId, scope, clashId, round]);
   const inLines = useCursor(() => pane.current?.contains(cursorRow()) === true);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   const asked = useFindAsked({
@@ -575,7 +600,12 @@ export function ReviewView(props: ReviewProps) {
       orSession.current = what === "branch";
     } else if ("asked" in what) asked.find(what);
     else {
-      setScope(what.branch ? "branch" : "session");
+      setScope(what.clash === undefined ? "session" : "parted");
+      if (what.clash !== undefined) {
+        // Another line's commit is another diff: the one on screen isn't kept meanwhile.
+        if (what.clash !== clashId) keepDiffs.current = false;
+        setClashId(what.clash);
+      }
       setGoTo(what.path);
       orSession.current = false;
     }
@@ -646,8 +676,11 @@ export function ReviewView(props: ReviewProps) {
       {zen.outside(
         <Head
           {...{ scope, split, nothingToSend, mac }}
+          parted={clashes.length > 0 || scope === "parted"}
           onScope={(to) => {
             asked.clear();
+            // The line you picked last, else the row's first.
+            if (to === "parted" && !clashes.some((c) => c.id === clashId)) setClashId(clashes[0]?.id ?? null);
             setScope(to);
           }}
           onSplit={setSplit}

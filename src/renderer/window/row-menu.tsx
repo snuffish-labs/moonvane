@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
+import type { Clash } from "../../ui/components/SessionRow.js";
 import { type Chips, useKeys } from "../bound-keys.js";
 import type { SessionEntry } from "./Window.js";
 
@@ -10,8 +11,8 @@ export interface RowActions {
   rename: (id: string) => void;
   /** Review, on what changed in the session's folder since you looked at it. */
   diffSince: (id: string) => void;
-  /** Review, on one file of the session's branch: where its work would conflict with another session's. */
-  reviewFile: (id: string, path: string) => void;
+  /** Review, on the file a line under the row names, in what the session's side changed since the two parted. */
+  reviewClash: (id: string, clash: Clash) => void;
   markDone: (id: string) => void;
   handOff: (id: string) => void;
   runPlan: (id: string) => void;

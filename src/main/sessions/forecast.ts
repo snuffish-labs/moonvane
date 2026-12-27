@@ -21,10 +21,16 @@ type ForecastOptions = {
 
 type Folder = { cwd: string; tree: string };
 
-/** The files a checkout would conflict in, without those Review folds away as generated. */
-async function clash(a: Folder, b: Folder | { commit: string }): Promise<string[]> {
-  const files = (await mergeConflicts(a, b)).map((path) => ({ path }));
-  return (await withGenerated(a.cwd, files)).filter((f) => !isGenerated(f)).map((f) => f.path);
+/** The files a checkout would conflict in, without those Review folds away as generated, and where the two parted. */
+async function clash(a: Folder, b: Folder | { commit: string }): Promise<{ files: string[]; parted: string } | null> {
+  const found = await mergeConflicts(a, b);
+  if (!found) return null;
+  const all = await withGenerated(
+    a.cwd,
+    found.files.map((path) => ({ path })),
+  );
+  const files = all.filter((f) => !isGenerated(f)).map((f) => f.path);
+  return files.length === 0 ? null : { files, parted: found.parted };
 }
 
 /** Where every branch of the repository is, yours and as last fetched: a commit, a merge or a fetch changes it. */
@@ -49,11 +55,11 @@ async function landing(cwd: string, folder: () => Promise<Folder>): Promise<Woul
   const target = await landsOn(cwd);
   if (!target) return null;
   const here = await folder();
-  const files = await clash(here, target);
-  const [first] = files;
-  if (first === undefined) return null;
+  const found = await clash(here, target);
+  const first = found?.files[0];
+  if (!found || first === undefined) return null;
   const pull = pullOf(await conflictsSince(here, target.commit, first));
-  return { branch: target.branch, ...(pull === undefined ? {} : { pull }), files };
+  return { branch: target.branch, ...(pull === undefined ? {} : { pull }), ...found };
 }
 
 /**
@@ -73,10 +79,10 @@ async function clashesOf(sessions: { id: string; checkout: string }[]): Promise<
   const sessionsIn = (cwd: string) => sessions.filter((s) => s.checkout === cwd).map((s) => s.id);
   if (folders.length > 1) await Promise.all(folders.map(folder));
   for (const [a, b] of pairs(folders)) {
-    const files = await clash(await folder(a), await folder(b));
-    if (files.length === 0) continue;
-    found.get(a)?.push(...sessionsIn(b).map((session) => ({ session, files })));
-    found.get(b)?.push(...sessionsIn(a).map((session) => ({ session, files })));
+    const both = await clash(await folder(a), await folder(b));
+    if (!both) continue;
+    found.get(a)?.push(...sessionsIn(b).map((session) => ({ session, ...both })));
+    found.get(b)?.push(...sessionsIn(a).map((session) => ({ session, ...both })));
   }
   const targets = await Promise.all(folders.map((cwd) => landing(cwd, () => folder(cwd))));
   for (const [i, cwd] of folders.entries()) {

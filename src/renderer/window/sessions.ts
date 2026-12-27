@@ -40,7 +40,9 @@ export function withClashes(
       const other = named(with_);
       const [first = "", ...rest] = with_.files;
       const file = first.slice(first.lastIndexOf("/") + 1);
-      if (other) clashes.set(other.id, { id: other.id, name: other.name, file, path: first, more: rest.length });
+      const { parted } = with_;
+      if (other)
+        clashes.set(other.id, { id: other.id, name: other.name, file, path: first, more: rest.length, parted });
     }
     return clashes.size === 0 ? row : { ...row, clashes: [...clashes.values()] };
   });

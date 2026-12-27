@@ -1,6 +1,7 @@
 // MoonVane: what Claude changed in each session, for the Review tab (plan step 6b). Each scope is a diff from a point
 // in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it
-// (without what came in from main since), where its branch left main, or its last commit.
+// (without what came in from main since), where its branch left main, where it parted from the work it would conflict
+// with, or its last commit.
 
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -26,8 +27,11 @@ import type { Editors, SessionDiff } from "../../shared/ipc.js";
 import { sessionEditorLink } from "../settings/editor.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
 
-/** This turn, Since I looked (what the row last counted, or your review after it), Since my review, Whole session, Branch vs main, or Not committed. */
-export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "uncommitted";
+/** This turn, Since I looked (what the row last counted, or your review after it), Since my review, Whole session, Branch vs main, Since they parted, or Not committed. */
+export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "parted" | "uncommitted";
+
+/** A scope as main is asked for it: Since they parted comes with the commit, which the merge forecast gave the row. */
+export type AskedScope = Exclude<ReviewScope, "parted"> | { parted: string };
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
 export type ChangedFile = { file: string; path: string };
@@ -203,7 +207,7 @@ export class Reviews {
   }
 
   /** What Review shows in `scope`. */
-  async diff(id: string, scope: ReviewScope): Promise<SessionDiff[]> {
+  async diff(id: string, scope: AskedScope): Promise<SessionDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
@@ -233,15 +237,18 @@ export class Reviews {
   }
 
   /** `now`: the folder as it is, for This turn. */
-  private async changes(id: string, scope: ReviewScope, now?: Point): Promise<FileDiff[]> {
+  private async changes(id: string, scope: AskedScope, now?: Point): Promise<FileDiff[]> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     if (scope === "branch")
       return withGenerated(session.cwd, await diffSince(session.cwd, await branchBase(session.cwd)));
-    if (scope === "uncommitted") {
-      // The whole repository, as git status counts, also from a folder inside it.
+    if (scope === "uncommitted" || typeof scope === "object") {
+      // The whole repository, as git status and the merge forecast count, also from a folder inside it.
       const root = await repoRoot(realpathSync(session.cwd));
-      return withGenerated(root, await diffSince(root, await lastCommit(root)));
+      return withGenerated(
+        root,
+        await diffSince(root, scope === "uncommitted" ? await lastCommit(root) : scope.parted),
+      );
     }
     const point = await this.pointOf(id, scope, now);
     if ("error" in point) throw point.error;
@@ -266,12 +273,14 @@ export class Reviews {
   }
 
   /** From when the edits count that `scope` can show; what was committed before it isn't in it. */
-  private async fromOf(id: string, scope: ReviewScope, now: Point): Promise<From> {
+  private async fromOf(id: string, scope: AskedScope, now: Point): Promise<From> {
     const cwd = this.sessions.get(id)?.cwd;
     if (cwd && scope === "uncommitted") return { since: null, committed: await lastCommitted(cwd) };
-    if (cwd && scope === "branch")
-      return { since: Number(await git(cwd, ["log", "-1", "--format=%ct", await branchBase(cwd)])) * 1000 };
-    if (scope === "branch" || scope === "uncommitted") return { since: null };
+    if (cwd && (scope === "branch" || typeof scope === "object")) {
+      const from = scope === "branch" ? await branchBase(cwd) : scope.parted;
+      return { since: Number(await git(cwd, ["log", "-1", "--format=%ct", from])) * 1000 };
+    }
+    if (scope === "branch" || scope === "uncommitted" || typeof scope === "object") return { since: null };
     const point = await this.pointOf(id, scope, now);
     return { since: "error" in point ? null : point.at * 1000 };
   }

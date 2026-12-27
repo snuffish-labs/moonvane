@@ -92,7 +92,7 @@ import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plan
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPullTarget } from "../main/pulls/session-pull.js";
-import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
+import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
@@ -156,7 +156,7 @@ export type SessionDiff = FileDiff & { editors?: Editors };
 /** What Claude changed in a session, for the Review tab (plan step 6). */
 export type ReviewBridge = {
   /** The session's changes in `scope`; rejects with git's message, for a folder outside git say. */
-  diff(sessionId: string, scope: ReviewScope): Promise<SessionDiff[]>;
+  diff(sessionId: string, scope: AskedScope): Promise<SessionDiff[]>;
   /** The files the session has changed since it started, for a mockup's Review changes; rejects as `diff` does. */
   changed(sessionId: string): Promise<ChangedFile[]>;
   /** How many files have changed since `diff` last read the session's folder. */

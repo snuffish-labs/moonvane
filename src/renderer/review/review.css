@@ -18,9 +18,13 @@
   border-bottom: var(--rule) solid var(--line);
 }
 
-/* The segmented control of DESIGN.md: one edge around the scopes, the chosen one filled. */
+/*
+ * The segmented control of DESIGN.md: one edge around the scopes, the chosen one filled. Where they don't fit one row, as
+ * with Since they parted in a small window, they go on a second one rather than out of sight.
+ */
 .kd-review-scopes {
   display: inline-flex;
+  flex-wrap: wrap;
   margin: 0;
   padding: 0;
   min-inline-size: 0;

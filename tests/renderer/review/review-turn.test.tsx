@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import type { FileDiff } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { codeLine, commentOnLine } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
-import type { ReviewScope } from "../../../src/main/sessions/review.js";
+import type { AskedScope } from "../../../src/main/sessions/review.js";
 import { type ReviewAsk, ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import type { Clash } from "../../../src/ui/components/SessionRow.js";
 
 afterEach(cleanup);
 
-const diff = vi.fn((_id: string, _scope: ReviewScope) => Promise.resolve<FileDiff[]>([]));
+const diff = vi.fn((_id: string, _scope: AskedScope) => Promise.resolve<FileDiff[]>([]));
 
 const LINE = { kind: "add" as const, text: "a", new: 1 };
 const HUNK = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines: [LINE] };
@@ -187,12 +188,6 @@ describe("the Review tab asked for from the chat", () => {
     expect(pressed("Whole session")).toBe("true");
   });
 
-  it("switches to Branch vs main for a file the session's work would conflict in", async () => {
-    render(view({ path: "src/needs-you.ts", branch: true }));
-    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "branch"));
-    expect(screen.getByRole("button", { name: "Branch vs main" }).getAttribute("aria-pressed")).toBe("true");
-  });
-
   it("switches to Not committed when an empty session asks, and keeps a comment being typed when asked again", async () => {
     diff.mockResolvedValue([ADDED]);
     const { rerender } = render(view("uncommitted"));
@@ -245,5 +240,110 @@ describe("the Review tab asked for from the chat", () => {
   it("says an approval still waits in the chat, which the verdict doesn't answer", () => {
     render(view(null, vi.fn(), "Edit"));
     expect(screen.getByRole("status").textContent).toContain("Approve Edit? is still waiting in the chat.");
+  });
+});
+
+describe("Since they parted, for a row whose work would conflict", () => {
+  const clash = (id: string, parted: string): Clash => ({
+    ...{ id, name: id, file: "a.ts", path: "a.ts", more: 0 },
+    parted,
+  });
+  const [other, main] = [clash("2", "a1"), clash("branch main", "b2")];
+  const review = (clashes: Clash[] | undefined, more: Partial<ComponentProps<typeof ReviewView>> = {}) => (
+    <ReviewView
+      newer={() => Promise.resolve(0)}
+      onChat={() => undefined}
+      sessionId="1"
+      link="1-link"
+      diff={diff}
+      reviewed={() => Promise.resolve()}
+      send={() => {}}
+      lines={() => Promise.resolve([])}
+      revert={() => Promise.resolve()}
+      open={() => Promise.resolve()}
+      clashes={clashes}
+      {...more}
+    />
+  );
+  const scopes = () =>
+    within(screen.getByRole("group", { name: "Scope" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+  const pressed = () => screen.getAllByRole("button", { pressed: true }).map((b) => b.textContent)[0];
+  const read = (scope: AskedScope) => waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", scope));
+
+  afterEach(() => void diff.mockResolvedValue([]));
+
+  it("stands after Branch vs main only while the row has a line, and starts from the first one's commit", async () => {
+    const { rerender } = render(review(undefined));
+    expect(scopes()).not.toContain("Since they parted");
+    rerender(review([other, main]));
+    expect(scopes().slice(-3)).toEqual(["Branch vs main", "Since they parted", "Not committed"]);
+    fireEvent.click(screen.getByRole("button", { name: "Since they parted" }));
+    await read({ parted: "a1" });
+    fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
+    await read("session");
+    rerender(review(undefined));
+    expect(scopes()).not.toContain("Since they parted");
+    expect(pressed()).toBe("Whole session");
+  });
+
+  it("starts from the commit of the line you picked, and the button goes back to that line", async () => {
+    const { rerender } = render(review([other, main], { ask: { path: "a.ts", clash: "branch main" } }));
+    await read({ parted: "b2" });
+    expect(pressed()).toBe("Since they parted");
+    fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
+    await read("session");
+    fireEvent.click(screen.getByRole("button", { name: "Since they parted" }));
+    await read({ parted: "b2" });
+    rerender(review([other, main], { ask: { path: "a.ts", clash: "2" } }));
+    await read({ parted: "a1" });
+  });
+
+  it("starts from where they parted by then when it is read again", async () => {
+    const ask = { path: "a.ts", clash: "2" };
+    const { rerender } = render(review([other], { ask, shown: true }));
+    await read({ parted: "a1" });
+    const reads = diff.mock.calls.length;
+    rerender(review([clash("2", "c3")], { ask, shown: false }));
+    await act(async () => {});
+    // It stands still while you read, as every scope does.
+    expect(diff.mock.calls.length).toBe(reads);
+    rerender(review([clash("2", "c3")], { ask, shown: true }));
+    await read({ parted: "c3" });
+  });
+
+  it("goes to Branch vs main once its line goes, also while the row has another, and to the session where that is empty", async () => {
+    diff.mockResolvedValue([ADDED]);
+    const ask = { path: "a.ts", clash: "2" };
+    const { rerender } = render(review([other, main], { ask }));
+    await read({ parted: "a1" });
+    rerender(review([main], { ask }));
+    await read("branch");
+    expect(pressed()).toBe("Branch vs main");
+    cleanup();
+    const again = render(review([other], { ask }));
+    await read({ parted: "a1" });
+    diff.mockResolvedValue([]);
+    again.rerender(review(undefined, { ask }));
+    await read("session");
+    expect(pressed()).toBe("Whole session");
+  });
+
+  it("stays while a comment is being written, and goes once that is done", async () => {
+    diff.mockResolvedValue([ADDED]);
+    const ask = { path: "a.ts", clash: "2" };
+    const { rerender } = render(review([other], { ask }));
+    await waitFor(() => expect(codeLine(1)).toBeTruthy());
+    commentOnLine(1);
+    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
+    fireEvent.change(comment, { target: { value: "Why?" } });
+    rerender(review(undefined, { ask }));
+    await act(async () => {});
+    expect(comment.isConnected).toBe(true);
+    expect(pressed()).toBe("Since they parted");
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
+    await read("branch");
+    expect(scopes()).not.toContain("Since they parted");
   });
 });
