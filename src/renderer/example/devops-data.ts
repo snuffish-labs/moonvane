@@ -247,6 +247,7 @@ export const failedBuild = (now: number, items: number[] = []): Builds => ({
         repository: "api",
         id: 5,
         pipeline: "refunds",
+        definition: 1,
         items,
         pull: 1468,
       },

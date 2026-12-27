@@ -149,6 +149,7 @@ export function OwnPull({
             lines={calls.lines}
             start={thread}
             busy={busy}
+            now={calls.now}
             onBack={back}
           />
         </KeepsReview>

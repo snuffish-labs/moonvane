@@ -652,7 +652,7 @@ it("makes the details 240 to 480px wide with their divider, wider to the left, a
 
 const build: ExplainedBuild = {
   ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: null },
-  ...{ pipeline: "web", items: [9012], branch: "feature/fast-search", commit: "abc123" },
+  ...{ pipeline: "web", definition: 1, items: [9012], branch: "feature/fast-search", commit: "abc123" },
   finished: new Date(NOW - 25 * 60_000).toISOString(),
   url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
   step: { name: "npm test", log: "41 passed, 1 failed", cut: false, page: "&view=logs" },

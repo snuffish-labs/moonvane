@@ -167,7 +167,14 @@ describe("the menu-bar answer panel", () => {
       "failed build",
       buildEntry({
         ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "api", id: 5, items: [] },
-        ...{ pipeline: "web", pull: null, branch: "feature/9052-mask-logs", commit: "a".repeat(40), cause: null },
+        ...{
+          pipeline: "web",
+          definition: 1,
+          pull: null,
+          branch: "feature/9052-mask-logs",
+          commit: "a".repeat(40),
+          cause: null,
+        },
         finished: "2026-12-20T09:00:00Z",
         url: "https://dev.azure.com/shop/p1/_build/results?buildId=5",
         step: { name: "npm test", log: "41 passed, 1 failed", cut: false, page: "&view=logs&t=t1" },

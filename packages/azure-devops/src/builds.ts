@@ -133,11 +133,14 @@ async function failedNow(build: Json, project: Project): Promise<ReadBuild | nul
   const [last = build] = latest(await listed(`${url}/_apis/build/builds?${FINISHED}&${same}&${API}`, auth, get));
   if (last.result !== "failed") return null;
   if (typeof last.id !== "number") throw new Error("Azure DevOps sent a build without a number");
+  const definition = idOf(last.definition);
+  if (typeof definition !== "number") throw new Error("Azure DevOps sent a build without its pipeline's number");
   return {
     repositoryId: text(idOf(last.repository), "a build's repository"),
     repository: text(isObject(last.repository) ? last.repository.name : null, "a repository's name"),
     id: last.id,
     pipeline: text(isObject(last.definition) ? last.definition.name : null, "a pipeline"),
+    definition,
     ...branch,
     commit: text(last.sourceVersion, "a build's commit"),
     finished: text(last.finishTime, "when a build finished"),

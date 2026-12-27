@@ -114,6 +114,7 @@ describe("the failed builds on your branches", () => {
         project: "Payments",
         id: 5,
         pipeline: "web",
+        definition: 1,
         branch: "feature/9052-mask-logs",
         pull: null,
         items: [9052],

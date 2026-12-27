@@ -94,6 +94,10 @@ function policyAbout(config: Json): Policy["about"] {
   return type === BUILD_POLICY ? "build" : VOTE_POLICIES.includes(type) ? "votes" : "other";
 }
 
+/** The pipeline a build policy runs. */
+const pipelineOf = ({ settings }: Json) =>
+  isObject(settings) && typeof settings.buildDefinitionId === "number" ? { pipeline: settings.buildDefinitionId } : {};
+
 /** A policy's name: a build policy's own name when it has one, else its type's, as Azure DevOps shows them. */
 function policyName(config: Json): string {
   const settings = isObject(config.settings) ? config.settings : {};
@@ -132,6 +136,7 @@ export function checksOf(evaluations: Json[]): Checks {
       about: policyAbout(e.config),
       state: policyState(e.status),
       blocking: e.config.isBlocking === true,
+      ...pipelineOf(e.config),
     })),
   };
 }

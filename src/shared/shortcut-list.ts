@@ -385,8 +385,10 @@ const pull: Row[] = [
   change("pull.everyChange", "Show every change again, in Iterations", ["iterations"]),
   change("ownPull.askAgain", "Ask for re-review, on your own pull request", ["own pull"]),
   fixed("together", "N / J / K", "Move to the next or previous open thread, on your own pull request", ["own pull"]),
+  fixed("together", "J / K", "Move to the next or previous check, on your own pull request", ["own pull"]),
   change("ownPull.reply", "Reply to the picked thread, on your own pull request", ["own pull"]),
   fixed("go", "↵", "Act on the picked thread, on your own pull request", ["own pull"]),
+  fixed("go", "↵", "Fix the picked check's build in a session, on your own pull request", ["own pull"]),
 ];
 
 const devops: Row[] = [

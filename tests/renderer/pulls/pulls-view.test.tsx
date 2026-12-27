@@ -112,6 +112,8 @@ const noYours = {
   push: nope,
   bringIn: nope,
   askReReview: nope,
+  failedBuilds: [],
+  fixBuild: nope,
   suggest: nope,
   ringOf: () => null,
   seen: () => Promise.resolve(),

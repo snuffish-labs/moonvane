@@ -809,6 +809,7 @@ describe("failed builds on your branches (plan DO17)", () => {
       repository: "api",
       id: 5,
       pipeline: "web",
+      definition: 1,
       items: [],
       pull: null,
     },
@@ -1222,7 +1223,15 @@ const mentioned = mentionEntry({
   comment: { id: 7, author: { name: "Anna L." }, text: "Which?", created: new Date(NOW).toISOString() },
 });
 const failed = buildEntry({
-  ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "api", id: 5, pipeline: "web" },
+  ...{
+    organization: "shop",
+    project: "Payments",
+    repositoryId: "r1",
+    repository: "api",
+    id: 5,
+    pipeline: "web",
+    definition: 1,
+  },
   ...{ items: [], pull: null, branch: "main", commit: "a".repeat(40), finished: new Date(NOW).toISOString() },
   ...{ url: "https://dev.azure.com/shop/p1/_build/results?buildId=5", step: null, cause: null },
 });

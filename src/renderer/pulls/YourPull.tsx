@@ -1,4 +1,6 @@
 import type {
+  ExplainedBuild,
+  FailedStep,
   FixState,
   InboxPull,
   PostReply,
@@ -9,6 +11,7 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -22,6 +25,7 @@ import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
+import { fixable } from "../parts/FailedBuild.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
@@ -30,7 +34,10 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
+import { type Act, CardAction, type Fix } from "./CardAction.js";
+import { type Check, checksOf } from "./checks.js";
 import { useHoldsLinks, useLeft, useStays } from "./left.js";
+import { keyOf } from "./next.js";
 import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
@@ -38,6 +45,7 @@ import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
 import { arrowTab, endKey } from "./tab-keys.js";
 import { useViewed } from "./viewed.js";
+import { checkId, YourChecks } from "./YourChecks.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
@@ -65,6 +73,10 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
 export type YoursActions = {
   /** Sends the thread to the pull request's session to fix (YP3), once it runs; resolves with the session's id. */
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
+  /** The failed builds on your branches, as last read. */
+  failedBuilds: readonly ExplainedBuild[];
+  /** Sends a failed build of the pull request to its session to fix, as `fix` does a thread. */
+  fixBuild: (pull: InboxPull, build: ExplainedBuild, step: FailedStep) => Promise<string>;
   /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
   seen: (pull: Ref) => Promise<void>;
   /** You opened its review, as a teammate's (issue 584): Claude's first read of it, with chapters, comes next. */
@@ -85,22 +97,11 @@ export type YoursActions = {
   onOpenSession: (id: string) => void;
 };
 
-/**
- * What a card's main button does: fix in a session, fix it (the same session, asked for just a one-line change), or
- * open the reply box to answer or to push back.
- */
-type Act = "fix" | "fixIt" | "reply" | "pushBack";
 const ACT_OF: Record<ThreadSuggestion["step"], Act> = {
   fix: "fix",
   "one-line": "fixIt",
   answer: "reply",
   "push back": "pushBack",
-};
-const ACT_LABEL: Record<Act, string> = {
-  fix: "Fix in a session",
-  fixIt: "Fix it",
-  reply: "Reply",
-  pushBack: "Push back",
 };
 /** Cards in the order of what they need from you (board F-Author): fixes, then answers, push-backs, one-liners. */
 const NO_RANK = 4;
@@ -109,26 +110,27 @@ const ORDER: Record<ThreadSuggestion["step"], number> = { fix: 0, answer: 1, "pu
 type Suggesting =
   { state: "reading" } | { state: "ready"; by: Map<number, ThreadSuggestion> } | { state: "none"; why: string };
 
-/** A thread's fix (YP3): on its way to the session, asked for in it, or why it couldn't be. */
-type Fix = { state: "starting" } | { state: "started"; session: string } | { state: "failed"; error: string };
-// Kept while the page lives, by pull request and thread, so going back to the inbox and opening the PR again keeps them.
-const fixesByThread = new Map<string, Fix>();
-const fixKey = (pull: InboxPull, t: PullThread) => `${pull.organization}/${pull.repositoryId}/${pull.id}/${t.id}`;
+// Kept while the page lives, by pull request and card, so going back to the inbox and opening the PR again keeps them.
+const fixes = new Map<string, Fix>();
+const fixKey = (pull: InboxPull, card: PullThread | ExplainedBuild) =>
+  `${keyOf(pull)}/${"comments" in card ? card.id : buildId(card)}`;
 
 /** The view's tabs, as ⇥ steps through them. */
-const YOUR_TABS = ["comments", "files"] as const;
+const YOUR_TABS = ["comments", "files", "checks"] as const;
+type YourTab = (typeof YOUR_TABS)[number];
+const TAB_NAME: Record<YourTab, string> = { comments: "Comments", files: "Files", checks: "Checks" };
 const cardHints = (chips: Chips): readonly KeyHint[] => [
   [["J", "K"], "next, previous"],
   [["↵"], "act"],
   [[chips("ownPull.reply")], "reply"],
 ];
+const checkHints = (acts: boolean): readonly KeyHint[] => [
+  [["J", "K"], "next, previous"],
+  ...(acts ? [[["↵"], "act"] satisfies KeyHint] : []),
+];
 /** The keys at the foot: a card's or, on Files, the ones every review has, only while there is one to act on. */
-const footOf = (
-  shown: (typeof YOUR_TABS)[number],
-  has: Record<typeof shown, boolean>,
-  chips: Chips,
-): readonly KeyHint[] => [
-  ...(!has[shown] ? [] : (shown === "files" ? shellKeys : cardHints)(chips)),
+const footOf = (shown: YourTab, keys: Record<YourTab, readonly KeyHint[]>): readonly KeyHint[] => [
+  ...keys[shown],
   [["⇥"], "switch tab"],
   [["Esc"], "pull requests"],
 ];
@@ -162,40 +164,31 @@ function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode
 }
 
 function YourTabBar(props: {
-  shown: (typeof YOUR_TABS)[number];
-  comments: number;
-  files: number | null;
-  commentsRef: RefObject<HTMLButtonElement | null>;
-  filesRef: RefObject<HTMLButtonElement | null>;
-  onTab: (tab: (typeof YOUR_TABS)[number]) => void;
+  shown: YourTab;
+  /** How many each holds; null before that is read. */
+  counts: Record<YourTab, number | null>;
+  tabs: RefObject<HTMLDivElement | null>;
+  onTab: (tab: YourTab) => void;
   onKeyDown: (e: KeyboardEvent) => void;
 }) {
-  const { shown, comments, files, commentsRef, filesRef, onTab, onKeyDown } = props;
+  const { shown, counts, tabs, onTab, onKeyDown } = props;
   return (
     <div className="kd-pull-tabs-bar">
-      <div className="kd-tab-strip kd-pull-tabs" role="tablist" aria-label="Your PR" onKeyDown={onKeyDown}>
-        <button
-          ref={commentsRef}
-          type="button"
-          className="kd-tab"
-          role="tab"
-          aria-selected={shown === "comments"}
-          tabIndex={shown === "comments" ? 0 : -1}
-          onClick={() => onTab("comments")}
-        >
-          Comments · {comments}
-        </button>
-        <button
-          ref={filesRef}
-          type="button"
-          className="kd-tab"
-          role="tab"
-          aria-selected={shown === "files"}
-          tabIndex={shown === "files" ? 0 : -1}
-          onClick={() => onTab("files")}
-        >
-          Files{files === null ? "" : ` · ${files}`}
-        </button>
+      <div ref={tabs} className="kd-tab-strip kd-pull-tabs" role="tablist" aria-label="Your PR" onKeyDown={onKeyDown}>
+        {YOUR_TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            className="kd-tab"
+            role="tab"
+            aria-selected={shown === tab}
+            tabIndex={shown === tab ? 0 : -1}
+            onClick={() => onTab(tab)}
+          >
+            {TAB_NAME[tab]}
+            {counts[tab] !== null && ` · ${counts[tab]}`}
+          </button>
+        ))}
       </div>
       <Kbd keys="⇥" />
     </div>
@@ -254,16 +247,17 @@ export function YourPull(props: {
   openFile?: (path: string, line: number | null) => Promise<void>;
   /** Whether its session is working: when it stops, it may have made commits to push. */
   busy?: boolean;
+  now: number;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
-  const { pull, threads, actions, start, onBack, busy = false, wrap = false } = props;
-  const [tab, setTab] = useState<"comments" | "files" | null>(null);
+  const { pull, threads, actions, start, onBack, busy = false, now, wrap = false } = props;
+  const [tab, setTab] = useState<YourTab | null>(null);
   const pendingG = useRef(false);
   const [split, setSplit] = useSplit();
   const [hasFiles, setHasFiles] = useState(false);
-  const commentsTab = useRef<HTMLButtonElement>(null);
-  const filesTab = useRef<HTMLButtonElement>(null);
+  const [pickedCheck, setPickedCheck] = useState<string | null>(null);
+  const tabs = useRef<HTMLDivElement>(null);
   const { onOpenSession } = actions;
   const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
@@ -347,45 +341,70 @@ export function YourPull(props: {
     return step ? ACT_OF[step] : "fix";
   };
 
-  // A session that is gone took its fixes with it: the thread can be sent to the next one.
-  const fixOf = (t: PullThread) => {
-    const kept = fixesByThread.get(fixKey(pull, t)) ?? null;
+  // A session that is gone took its fixes with it: the card can be sent to the next one.
+  const fixOf = (card: PullThread | ExplainedBuild) => {
+    const kept = fixes.get(fixKey(pull, card)) ?? null;
     return kept?.state === "started" && actions.ringOf(kept.session) === null ? null : kept;
   };
-  const setFix = (t: PullThread, fix: Fix) => {
-    fixesByThread.set(fixKey(pull, t), fix);
-    setFixes((n) => n + 1);
-  };
-  const fix = (t: PullThread, oneLine = false) => {
-    if (fixOf(t)?.state === "starting") return;
-    setFix(t, { state: "starting" });
-    actions.fix(pull, t, oneLine).then(
-      (session) => setFix(t, { state: "started", session }),
-      (err: unknown) => setFix(t, { state: "failed", error: errorText(err) }),
+  const startFix = (card: PullThread | ExplainedBuild, send: () => Promise<string>) => {
+    if (fixOf(card)?.state === "starting") return;
+    const set = (fix: Fix) => {
+      fixes.set(fixKey(pull, card), fix);
+      setFixes((n) => n + 1);
+    };
+    set({ state: "starting" });
+    send().then(
+      (session) => set({ state: "started", session }),
+      (err: unknown) => set({ state: "failed", error: errorText(err) }),
     );
   };
+  const fix = (t: PullThread, oneLine: boolean) => startFix(t, () => actions.fix(pull, t, oneLine));
+
+  const checks = checksOf(pull, actions.failedBuilds);
+  const check = checks.find((c) => c.policy.id === pickedCheck) ?? checks[0];
+  // The step a session fixes a check's build from: what its button and ↵ do.
+  const pressOf = ({ build }: Check) => {
+    const step = build && fixable(build);
+    if (!step) return null;
+    const running = fixOf(build);
+    return running?.state === "started"
+      ? () => onOpenSession(running.session)
+      : () => startFix(build, () => actions.fixBuild(pull, build, step));
+  };
+  const pressCheck = check && pressOf(check);
 
   const goTo = (next: PullThread | undefined) => {
     if (!next) return;
     setPicked(next.id);
     document.getElementById(`kd-yours-thread-${next.id}`)?.scrollIntoView?.({ block: "nearest" });
   };
-  const move = (by: number) => current && goTo(open[stepIndex(open.indexOf(current), by, open.length, wrap)]);
-  const toFirst = () => goTo(open[0]);
-  const toLast = () => goTo(open.at(-1));
+  const goToCheck = (next: Check | undefined) => {
+    if (!next) return;
+    setPickedCheck(next.policy.id);
+    document.getElementById(checkId(next))?.scrollIntoView?.({ block: "nearest" });
+  };
+  const move = (by: number) => {
+    if (shown === "checks") check && goToCheck(checks[stepIndex(checks.indexOf(check), by, checks.length, wrap)]);
+    else current && goTo(open[stepIndex(open.indexOf(current), by, open.length, wrap)]);
+  };
+  const toFirst = () => (shown === "checks" ? goToCheck(checks[0]) : goTo(open[0]));
+  const toLast = () => (shown === "checks" ? goToCheck(checks.at(-1)) : goTo(open.at(-1)));
 
-  const cardKeys = (onButton: boolean): Record<string, (() => void) | undefined> => ({
-    Escape: onBack,
-    n: () => move(1),
-    j: () => move(1),
-    k: () => move(-1),
-    ArrowDown: () => move(1),
-    ArrowUp: () => move(-1),
-    Home: toFirst,
-    End: toLast,
-    // ↵ on a focused button presses that button instead.
-    Enter: current && !onButton ? () => press(current) : undefined,
-  });
+  const cardKeys = (onButton: boolean): Record<string, (() => void) | undefined> => {
+    const enter = shown === "checks" ? (pressCheck ?? undefined) : current && (() => press(current));
+    return {
+      Escape: onBack,
+      ...(shown === "comments" && { n: () => move(1) }),
+      j: () => move(1),
+      k: () => move(-1),
+      ArrowDown: () => move(1),
+      ArrowUp: () => move(-1),
+      Home: toFirst,
+      End: toLast,
+      // ↵ on a focused button presses that button instead.
+      Enter: onButton ? undefined : enter,
+    };
+  };
 
   const runCardKey = (e: KeyboardEvent) => {
     const target = e.target as Element;
@@ -415,7 +434,7 @@ export function YourPull(props: {
       root.current?.focus();
       return;
     }
-    if (shown === "comments" && endKey(e, pendingG, toFirst, toLast)) return;
+    if (shown !== "files" && endKey(e, pendingG, toFirst, toLast)) return;
     runCardKey(e);
   };
 
@@ -426,7 +445,7 @@ export function YourPull(props: {
     e.stopPropagation();
     // Files takes the focus as it opens, so the tab takes it back once it has.
     flushSync(() => setTab(next));
-    (next === "comments" ? commentsTab : filesTab).current?.focus();
+    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   };
 
   return (
@@ -435,7 +454,7 @@ export function YourPull(props: {
       className="kd-review kd-yours"
       aria-label={`Your PR !${pull.id}`}
       tabIndex={-1}
-      {...(shown === "comments" ? { "data-view-focus": "" } : {})}
+      {...(shown !== "files" ? { "data-view-focus": "" } : {})}
       onKeyDown={onKeyDown}
     >
       <YourHead
@@ -445,10 +464,12 @@ export function YourPull(props: {
       />
       <YourTabBar
         shown={shown}
-        comments={open.length}
-        files={"files" in pull.stats ? pull.stats.files : null}
-        commentsRef={commentsTab}
-        filesRef={filesTab}
+        counts={{
+          comments: open.length,
+          files: "files" in pull.stats ? pull.stats.files : null,
+          checks: "list" in pull.checks ? checks.length : null,
+        }}
+        tabs={tabs}
         onTab={setTab}
         onKeyDown={onTabKey}
       />
@@ -485,7 +506,15 @@ export function YourPull(props: {
             onFiles={setHasFiles}
           />
         )}
-        {/* Kept while Files shows, with what you began to write; inert, so ⌘F is the diffs' alone there. */}
+        {shown === "checks" && (
+          <YourChecks
+            {...{ pull, now, checks, fixOf, pressOf }}
+            picked={check}
+            onPick={(c) => setPickedCheck(c.policy.id)}
+            ringOf={actions.ringOf}
+          />
+        )}
+        {/* Kept while another tab shows, with what you began to write; inert, so ⌘F is the diffs' alone there. */}
         <div className="kd-yours-comments" hidden={shown !== "comments"} inert={shown !== "comments"}>
           <Findable>
             <div className="kd-yours-main" role="tabpanel" aria-label="Comments">
@@ -546,7 +575,13 @@ export function YourPull(props: {
           </Findable>
         </div>
       </WithSidePanel>
-      <KeysFooter hints={footOf(shown, { files: hasFiles, comments: current !== undefined }, chips)} />
+      <KeysFooter
+        hints={footOf(shown, {
+          comments: current ? cardHints(chips) : [],
+          files: hasFiles ? shellKeys(chips) : [],
+          checks: check ? checkHints(pressCheck !== null) : [],
+        })}
+      />
       {asking && loaded.state === "ready" && (
         <ReReviewSheet
           pull={pull}
@@ -801,45 +836,6 @@ function Card(props: {
       </div>
       <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
     </li>
-  );
-}
-
-/** How the session a card's fix went to is going, from its ring: at work, waiting on you, or done (its turn ended). */
-function sessionNote(ring: RingState | null): string {
-  if (ring === "working") return "working in a session";
-  if (ring === "waiting") return "the session waits on you";
-  return "done in session";
-}
-
-/** A card's main button (Claude's step, or Fix in a session), and how its fix session is going. */
-function CardAction(props: {
-  picked: boolean;
-  fix: Fix | null;
-  main: Act;
-  onAct: (act: Act) => void;
-  onOpenSession: (id: string) => void;
-  ringOf: (session: string) => RingState | null;
-}) {
-  const { picked, fix, main, onAct, onOpenSession, ringOf } = props;
-  return (
-    <div className="kd-yours-act">
-      {/* One button, as the board draws it: once a fix session runs, it opens that session instead of a second. */}
-      <Button
-        variant={picked ? "primary" : "secondary"}
-        {...(picked ? { kbd: "↵" } : {})}
-        disabled={fix?.state === "starting" && (main === "fix" || main === "fixIt")}
-        onClick={() => (fix?.state === "started" ? onOpenSession(fix.session) : onAct(main))}
-      >
-        {ACT_LABEL[main]}
-      </Button>
-      {fix?.state === "starting" && <span className="kd-yours-note">Checking out the branch…</span>}
-      {fix?.state === "started" && <span className="kd-yours-note">{sessionNote(ringOf(fix.session))}</span>}
-      {fix?.state === "failed" && (
-        <span className="kd-yours-note" role="alert">
-          Couldn't start the fix: {fix.error}
-        </span>
-      )}
-    </div>
   );
 }
 

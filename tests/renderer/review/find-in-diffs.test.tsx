@@ -60,7 +60,14 @@ function openPull(files: FileDiff[]) {
       {...{ iterations: nothing, lines: nothing, threads: nothing, diff: () => Promise.resolve(files) }}
       yours={{
         ...yours,
-        ...{ askReReview: refused, suggest: refused, ringOf: () => null, seen: () => Promise.resolve() },
+        ...{
+          failedBuilds: [],
+          fixBuild: refused,
+          askReReview: refused,
+          suggest: refused,
+          ringOf: () => null,
+          seen: () => Promise.resolve(),
+        },
         ...{ read: () => Promise.resolve(), onOpenSession: () => undefined },
       }}
     />,

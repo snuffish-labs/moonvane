@@ -43,7 +43,14 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
         {...{ iterations: nothing, lines: nothing, threads: nothing, diff: () => Promise.resolve(diffs) }}
         yours={{
           ...yours,
-          ...{ askReReview: refused, suggest: refused, ringOf: () => null, seen: () => Promise.resolve() },
+          ...{
+            failedBuilds: [],
+            fixBuild: refused,
+            askReReview: refused,
+            suggest: refused,
+            ringOf: () => null,
+            seen: () => Promise.resolve(),
+          },
           ...{ read: () => Promise.resolve(), onOpenSession: () => undefined },
         }}
       />

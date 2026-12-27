@@ -43,7 +43,11 @@ the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards h
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
 raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
 *Iterations*, which aren't built. The tabs' counts and the foot follow the same picks in the build of the `PRD-*` and `V-PR`
-boards, which are older.
+boards, which are older. *Checks* is built since; `F-Author-checks` below wins on the tabs.
+
+`F-Author-checks` is its Checks tab, drawn over the build on 2026-12-27 after direction *A · Two new tabs* that Snuffish picked
+from three for [#2077](https://github.com/snuffish-labs/moonvane/issues/2077). Its Needs you count leaves out the failed build,
+which the app counts.
 
 `F-Author-files` is its Files tab, taken from the build on 2026-12-26: the shell every review has, after D3 of the same picks.
 

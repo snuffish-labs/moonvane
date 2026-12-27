@@ -264,8 +264,10 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | A | Show every change again, in Iterations | `pull.everyChange` |
 | ⇧⌘R | Ask for re-review, on your own pull request | `ownPull.askAgain` |
 | N / J / K | Move to the next or previous open thread, on your own pull request | |
+| J / K | Move to the next or previous check, on your own pull request | |
 | R | Reply to the picked thread, on your own pull request | `ownPull.reply` |
 | ↵ | Act on the picked thread, on your own pull request | |
+| ↵ | Fix the picked check's build in a session, on your own pull request | |
 
 ## DevOps
 

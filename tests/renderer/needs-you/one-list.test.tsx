@@ -32,7 +32,15 @@ const failed: Builds = {
   ...{ ...read, state: "synced", failures: [] },
   items: [
     {
-      ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "api", id: 5, pipeline: "web" },
+      ...{
+        organization: "shop",
+        project: "Payments",
+        repositoryId: "r1",
+        repository: "api",
+        id: 5,
+        pipeline: "web",
+        definition: 1,
+      },
       ...{ items: [], pull: null, branch: "feature/mask-logs", commit: "a".repeat(40), finished: at, cause: null },
       ...{ url: "https://dev.azure.com/shop/p1/_build/results?buildId=5", step: null },
     },

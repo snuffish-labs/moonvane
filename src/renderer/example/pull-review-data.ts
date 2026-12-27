@@ -1,7 +1,14 @@
 // The pull requests of the review boards (V-PR, PRD-* and F-Author): !1482 of a teammate's, with Claude's first read, its
 // pushes and its threads, and !1507 of yours with its comments. All made up.
 
-import type { InboxPull, PullIteration, PullThread, PushRead, ThreadSuggestion } from "@moonvane/azure-devops/protocol";
+import type {
+  Builds,
+  InboxPull,
+  PullIteration,
+  PullThread,
+  PushRead,
+  ThreadSuggestion,
+} from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { file, line } from "./diff-lines.js";
@@ -348,6 +355,65 @@ export const yourPull: InboxPull = pull({
   ],
   askedAs: null,
 });
+/** The same with its build failed too, and that build as it was read (board F-Author-checks). */
+export const yourFailedPull: InboxPull = {
+  ...yourPull,
+  head: "4e1b7d2".padEnd(40, "0"),
+  checks: {
+    build: "failed",
+    policies: { passed: 1, required: 3 },
+    list: [
+      { id: "1", name: "Build", about: "build", state: "failed", blocking: true, pipeline: 1 },
+      { id: "2", name: "Minimum number of reviewers", about: "votes", state: "failed", blocking: true },
+      { id: "3", name: "Work item linking", about: "other", state: "passed", blocking: true },
+    ],
+  },
+};
+export const yourFailedBuilds: Builds = {
+  state: "synced",
+  at: new Date(now).toISOString(),
+  failures: [],
+  error: null,
+  signInRefused: false,
+  offline: false,
+  next: null,
+  items: [
+    {
+      organization: yourPull.organization,
+      project: yourPull.project,
+      repositoryId: yourPull.repositoryId,
+      repository: yourPull.repository,
+      id: 7,
+      pipeline: "web-shop",
+      definition: 1,
+      branch: yourPull.source,
+      pull: yourPull.id,
+      items: [],
+      commit: "4e1b7d2".padEnd(40, "0"),
+      finished: new Date(now - 35 * 60_000).toISOString(),
+      url: "https://dev.azure.com/contoso/web/_build/results?buildId=7",
+      step: {
+        name: "npm test",
+        log: [
+          "$ npm test",
+          "✗ the admin table shows every column",
+          "  AdminTable.test.tsx:21  expected 8 columns, got 9",
+          "86 passed, 1 failed",
+          "##[error]Process completed with exit code 1.",
+        ].join("\n"),
+        cut: true,
+        page: "&view=logs",
+      },
+      cause: {
+        state: "read",
+        cause: {
+          title: "a test expects 8 columns",
+          why: "The admin table has 9 columns now, and a test still expects 8.",
+        },
+      },
+    },
+  ],
+};
 const yourThread = (id: number, author: string, path: string, line: number | null, text: string) => ({
   id,
   status: "active" as const,

@@ -41,7 +41,15 @@ const mention: Discussion = {
   url: "https://dev.azure.com/shop/Payments/_workitems/edit/9012",
 };
 const build: ExplainedBuild = {
-  ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "api", id: 5, pipeline: "web" },
+  ...{
+    organization: "shop",
+    project: "Payments",
+    repositoryId: "r1",
+    repository: "api",
+    id: 5,
+    pipeline: "web",
+    definition: 1,
+  },
   ...{ items: [], pull: null, branch: "feature/mask-logs", commit: "a".repeat(40), finished: at, step: null },
   ...{ url: "https://dev.azure.com/shop/p1/_build/results?buildId=5", cause: null },
 };

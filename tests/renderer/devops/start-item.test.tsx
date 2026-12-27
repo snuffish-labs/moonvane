@@ -56,6 +56,7 @@ const BUILD: ExplainedBuild = {
   ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: 1468 },
   ...{
     pipeline: "web",
+    definition: 1,
     items: [],
     branch: "feature/9052-mask-logs",
     commit: "abc123",
