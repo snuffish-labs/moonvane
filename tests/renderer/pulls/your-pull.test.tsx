@@ -1188,6 +1188,23 @@ describe("Iterations of your own pull request (#2077)", () => {
     await waitFor(() => expect(iterations).toHaveBeenCalledTimes(2));
   });
 
+  it("keeps the list and what you picked in it while another push is read", async () => {
+    let arrive = (_: PullIteration[]): void => undefined;
+    const later = new Promise<PullIteration[]>((resolve) => {
+      arrive = resolve;
+    });
+    const iterations = vi.fn(() => later).mockImplementationOnce(all);
+    const { sync } = await show(iterations);
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    for (const key of ["j", "j", "f"]) press(key);
+    sync(pull({ head: "def" }));
+    expect(comparing()).toBe("Comparing 1 → 3");
+    await act(async () => arrive([push(1), push(2), push(3), push(4)]));
+    expect(tab(/^Iterations/).textContent).toBe("Iterations · 4");
+    expect(comparing()).toBe("Comparing 1 → 3");
+  });
+
   it("compares the last push with the one before, and says which are yours by account", async () => {
     // Someone else with your display name.
     const { diff } = await show(() => Promise.resolve([push(1), push(2, { authorId: "other" }), push(3)]));

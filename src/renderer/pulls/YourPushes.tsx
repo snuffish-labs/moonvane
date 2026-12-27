@@ -23,7 +23,8 @@ export const pushHints = (count: number | null, chips: Chips): readonly KeyHint[
 
 /**
  * Your pull request's pushes, with yours by "You". They take several requests, so they are read once their tab is `open`,
- * and again there only after a push or a read that failed.
+ * and again there only after a push or a read that failed. An open tab keeps the list, and what you picked in it, while it
+ * is read again; one that opens later starts from the new list.
  */
 export function usePushes(
   read: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>,
@@ -37,9 +38,13 @@ export function usePushes(
   const has = had?.key === key;
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again for another key, not for each sync's new `pull`.
   useEffect(() => {
-    if (!open || has) return;
-    let current = true;
     setFailed(null);
+    if (has) return;
+    if (!open) {
+      setHad(null);
+      return;
+    }
+    let current = true;
     read({ organization, repositoryId, id }).then(
       (pushes) => current && setHad({ key, pushes }),
       (err: unknown) => current && setFailed(errorText(err)),
@@ -48,11 +53,10 @@ export function usePushes(
       current = false;
     };
   }, [open, has, key]);
-  if (has) {
-    const byYou = (p: PullIteration) => (p.authorId === pull.author.id ? { ...p, author: "You" } : p);
-    return { loaded: { state: "ready", value: had.pushes.map(byYou) }, count: had.pushes.length };
-  }
-  return { loaded: failed === null ? { state: "loading" } : { state: "error", message: failed }, count: null };
+  if (failed !== null) return { loaded: { state: "error", message: failed }, count: null };
+  if (!had) return { loaded: { state: "loading" }, count: null };
+  const byYou = (p: PullIteration) => (p.authorId === pull.author.id ? { ...p, author: "You" } : p);
+  return { loaded: { state: "ready", value: had.pushes.map(byYou) }, count: had.pushes.length };
 }
 
 /** The Iterations tab of your own pull request (board F-Author-iterations): a review's, without Claude's read of a push. */
