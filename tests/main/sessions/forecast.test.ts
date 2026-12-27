@@ -482,16 +482,16 @@ describe("where a branch's work lands", () => {
     const { forecasts, said, lands } = setup({ "1": fix });
     await said({ "1": [onMain] });
     expect(lands()["1"]).toEqual({ branch: "fix", main: "main", to: "main", likely: ["release/2.4"] });
-    await forecasts.landOn("1", "release/2.4");
+    await forecasts.landOn("1", "fix", "release/2.4");
     await said({ "1": [onRelease] });
     expect(lands()["1"]?.to).toBe("release/2.4");
     // Kept in the profile, so it holds after a restart.
     const again = setup({ "1": fix });
     await again.said({ "1": [onRelease] });
-    await again.forecasts.landOn("1", null);
+    await again.forecasts.landOn("1", "fix", null);
     await again.said({});
     expect(again.lands()["1"]?.to).toBeNull();
-    await again.forecasts.landOn("1", "main");
+    await again.forecasts.landOn("1", "fix", "main");
     await again.said({ "1": [onMain] });
     expect(JSON.parse(readFileSync(join(root, "lands-on.json"), "utf8"))).toEqual({});
   }, 20_000);
@@ -503,7 +503,7 @@ describe("where a branch's work lands", () => {
     const { forecasts, said } = setup({ "1": fix, "2": join(root, "other") });
     const files = ["needs-you.ts", "sidebar.ts"];
     await said({ "1": [{ session: "2", files }, onMain], "2": [{ session: "1", files }] });
-    await forecasts.landOn("1", null);
+    await forecasts.landOn("1", "fix", null);
     await said({ "1": [{ session: "2", files }], "2": [{ session: "1", files }] });
   });
 
@@ -511,13 +511,15 @@ describe("where a branch's work lands", () => {
     const { fix } = released();
     const { forecasts, said, lands } = setup({ "1": fix });
     await said({ "1": [onMain] });
-    await forecasts.landOn("1", "release/2.4");
+    await forecasts.landOn("1", "fix", "release/2.4");
     await said({ "1": [onRelease] });
     git(fix, "checkout", "-q", "-b", "elsewhere");
     // The menu was about the branch the folder was on.
-    await expect(forecasts.landOn("1", null)).rejects.toThrow("The folder is on elsewhere now, not on fix.");
+    await expect(forecasts.landOn("1", "fix", null)).rejects.toThrow("The folder is on elsewhere now, not on fix.");
     await said({ "1": [onMain] });
     expect(lands()["1"]?.branch).toBe("elsewhere");
+    // Also once the list has the new branch: the menu was open since before.
+    await expect(forecasts.landOn("1", "fix", null)).rejects.toThrow("The folder is on elsewhere now, not on fix.");
     git(fix, "checkout", "-q", "fix");
     await vi.waitFor(
       () => {
@@ -532,8 +534,8 @@ describe("where a branch's work lands", () => {
     const { main, fix } = released();
     const { forecasts, said, lands, failed } = setup({ "1": fix });
     await said({ "1": [onMain] });
-    await expect(forecasts.landOn("1", "release/9")).rejects.toThrow("There is no branch release/9 here.");
-    await forecasts.landOn("1", "release/2.4");
+    await expect(forecasts.landOn("1", "fix", "release/9")).rejects.toThrow("There is no branch release/9 here.");
+    await forecasts.landOn("1", "fix", "release/2.4");
     await said({ "1": [onRelease] });
     git(main, "branch", "-q", "-D", "release/2.4");
     forecasts.turnEnded("1");
@@ -578,9 +580,52 @@ describe("where a branch's work lands", () => {
     expect(all.toSorted()).toEqual(
       ["2.3.x", "develop", "epic", "main", "maint/1", "release/2.4", "releases/1", "topic", "v2"].toSorted(),
     );
-    await forecasts.landOn("1", "epic");
+    await forecasts.landOn("1", "fix", "epic");
     await vi.waitFor(() => expect(lands()["1"]?.to).toBe("epic"), { timeout: 4000 });
     expect(lands()["1"]?.likely).toContain("epic");
+  });
+
+  it("shows a choice at once, also when the folders can't be compared", async () => {
+    const { main, fix } = released();
+    const other = join(root, "other");
+    git(main, "worktree", "add", "-q", other, "-b", "other", "main");
+    const { forecasts, said, lands, failed } = setup({ "1": fix, "2": other });
+    await said({
+      "1": [{ session: "2", files: ["needs-you.ts"] }, onMain],
+      "2": [{ session: "1", files: ["needs-you.ts"] }],
+    });
+    // A file that git can't add, so the other checkout can't be kept as a tree.
+    mkdirSync(join(other, "nested"));
+    git(join(other, "nested"), "init", "-q");
+    await forecasts.landOn("1", "fix", "release/2.4");
+    expect(lands()["1"]?.to).toBe("release/2.4");
+    await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 4000 });
+    expect(lands()["1"]?.to).toBe("release/2.4");
+  });
+
+  it("compares though the file can't be cleared of a branch that is gone, and says so once", async () => {
+    const { main, fix } = released();
+    git(main, "branch", "-q", "old");
+    writeFileSync(join(root, "lands-on.json"), JSON.stringify({ [main]: { old: null } }));
+    // Where the new file is written first, so nothing can be.
+    mkdirSync(join(root, "lands-on.json.tmp"));
+    git(main, "branch", "-q", "-D", "old");
+    const { forecasts, said, failed, compared } = setup({ "1": fix });
+    await said({ "1": [onMain] });
+    forecasts.turnEnded("1");
+    await compared(2);
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the choice of a branch without a commit yet", async () => {
+    const { fix } = released();
+    git(fix, "checkout", "-q", "--orphan", "pages");
+    const { forecasts, lands, compared } = setup({ "1": fix });
+    await vi.waitFor(() => expect(lands()["1"]?.branch).toBe("pages"), { timeout: 4000 });
+    await compared(1);
+    await forecasts.landOn("1", "pages", null);
+    await compared(2);
+    expect(lands()["1"]?.to).toBeNull();
   });
 
   it("goes by origin's branch before your own of that name", async () => {
@@ -592,7 +637,7 @@ describe("where a branch's work lands", () => {
     writeFileSync(join(clone, "sidebar.ts"), "one\nFIX\nthree\n");
     const { forecasts, said, lands } = setup({ "1": clone });
     await vi.waitFor(() => expect(lands()["1"]).toBeDefined(), { timeout: 4000 });
-    await forecasts.landOn("1", "release/2.4");
+    await forecasts.landOn("1", "fix", "release/2.4");
     await said({ "1": [onRelease] });
   });
 });
