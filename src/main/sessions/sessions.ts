@@ -127,9 +127,19 @@ export type QuietCount = { count: number; at: number };
 /**
  * What a session's folder would conflict with if the two were merged now (plan AW4), and the files it would conflict
  * in: another session's folder, a different checkout of the same repository, or the branch its work lands on as last
- * fetched, with the pull request the conflict in the first file came with when its commit names one.
+ * fetched, with the pull request the conflict in the first file came with when its commit names one. `parted` is the
+ * commit the two have in common, where that merge starts.
  */
-export type WouldConflict = { files: string[] } & ({ session: string } | { branch: string; pull?: number });
+export type WouldConflict = { files: string[]; parted: string } & (
+  | { session: string }
+  | { branch: string; pull?: number }
+);
+
+/**
+ * Where the work on a session's `branch` lands, for its row's Lands on menu: `to` is that branch, or null when you said
+ * it isn't merged anywhere. `main` is the repository's default branch, and `likely` the others the menu lists.
+ */
+export type LandsOn = { branch: string; main: string; to: string | null; likely: string[] };
 
 /**
  * The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push.
@@ -246,6 +256,8 @@ export type SessionInfo = {
   sinceLooked?: SinceLooked;
   /** The sessions its work would conflict with; absent for none. */
   wouldConflict?: WouldConflict[];
+  /** Where its branch lands; absent outside git, on the default branch and for a session that changes nothing. */
+  landsOn?: LandsOn;
   /** How a done session's work was checked, read from its transcript; null when it edited nothing or that can't be read, absent until it is read. */
   checked?: Checked | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
@@ -1329,7 +1341,7 @@ export class Sessions {
 
   /** The folder of `entry` is gone. What it held is no longer known, and what can be made again of it is still to be read. */
   private noteGone(entry: Entry, atLaunch: boolean): void {
-    const { workLeft: _left, sinceLooked: _since, wouldConflict: _clashes, ...info } = entry.info;
+    const { workLeft: _left, sinceLooked: _since, wouldConflict: _clashes, landsOn: _lands, ...info } = entry.info;
     const folderGone: FolderGone = atLaunch ? { atLaunch: true } : {};
     entry.info = { ...info, folderGone };
     entry.lostFiles = true;
@@ -1442,6 +1454,15 @@ export class Sessions {
     if (!entry || JSON.stringify(entry.info.wouldConflict) === JSON.stringify(clashes)) return;
     const { wouldConflict: _, ...info } = entry.info;
     entry.info = clashes ? { ...info, wouldConflict: clashes } : info;
+    this.changed();
+  }
+
+  /** Notes where the work on a session's branch lands, or that there is nothing to choose; a gone session is left be. */
+  noteLandsOn(id: string, landsOn: LandsOn | undefined): void {
+    const entry = this.entries.get(id);
+    if (!entry || JSON.stringify(entry.info.landsOn) === JSON.stringify(landsOn)) return;
+    const { landsOn: _, ...info } = entry.info;
+    entry.info = landsOn ? { ...info, landsOn } : info;
     this.changed();
   }
 

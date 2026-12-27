@@ -386,7 +386,7 @@ describe("what was said of lines in a session's Review", () => {
   it("opens from the place in the chat, in a wider scope when this one hasn't the lines", async () => {
     const { kept } = await answered();
     cleanup();
-    const scopes: string[] = [];
+    const scopes: unknown[] = [];
     const diff: Props["diff"] = async (_, scope) => {
       scopes.push(scope);
       return scope === "session" ? [vat(["// VAT"])] : [{ ...vat(), path: "src/other.ts" }];
@@ -462,7 +462,7 @@ describe("what was said of lines in a session's Review", () => {
   });
 
   it("stops looking for them once you pick another scope", async () => {
-    const scopes: string[] = [];
+    const scopes: unknown[] = [];
     const { again } = await open(running(), {
       diff: async (_, scope) => {
         scopes.push(scope);

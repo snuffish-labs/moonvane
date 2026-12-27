@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Forecasts } from "../../../src/main/sessions/forecast.js";
-import type { SessionInfo, WouldConflict } from "../../../src/main/sessions/sessions.js";
+import { LandsOnFile } from "../../../src/main/sessions/lands-on.js";
+import { Reviews } from "../../../src/main/sessions/review.js";
+import type { LandsOn, SessionInfo, WouldConflict } from "../../../src/main/sessions/sessions.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -35,29 +37,51 @@ function repo(...worktrees: string[]): string[] {
   return [main, ...worktrees.map((name) => join(root, name))];
 }
 
+/** What a row was told, without where the two parted, which `parted` keeps. */
+type Told = { files: string[]; session?: string; branch?: string; pull?: number };
+
 /** Sessions by id in their folders, and what their rows were last told. */
 function setup(folders: Record<string, string>, more: Record<string, Partial<SessionInfo>> = {}) {
   let sessions = Object.entries(folders).map(
     ([id, cwd]): SessionInfo => ({ id, cwd, state: "running", startedAt: 0, ...more[id] }),
   );
-  const rows = new Map<string, WouldConflict[]>();
+  const rows = new Map<string, Told[]>();
+  /** Where each session parted from what it would conflict with, line by line. */
+  const parted = new Map<string, string[]>();
   const failed = vi.fn();
+  const chosen = new LandsOnFile(join(root, "lands-on.json"));
+  chosen.load();
   let told = 0;
   /** What each session would conflict with, each time a forecast was over. */
-  const found: Record<string, WouldConflict[]>[] = [];
+  const found: Record<string, Told[]>[] = [];
   const forecasts = new Forecasts({
     sessions: () => sessions,
     note: (id, clashes) => {
       if (id === "1") told += 1;
-      if (clashes) rows.set(id, clashes);
+      parted.set(
+        id,
+        (clashes ?? []).map((c) => c.parted),
+      );
+      const line = clashes?.map(({ parted: _, ...rest }: WouldConflict): Told => rest);
+      if (line) rows.set(id, line);
       else rows.delete(id);
+    },
+    chosen,
+    noteLandsOn: (id, landsOn) => {
+      const { landsOn: _, ...info } = sessions.find((s) => s.id === id) ?? {
+        id,
+        cwd: "",
+        state: "stopped",
+        startedAt: 0,
+      };
+      sessions = sessions.map((s) => (s.id === id ? { ...info, ...(landsOn && { landsOn }) } : s));
     },
     compared: () => void found.push(Object.fromEntries(rows)),
     failed,
   });
   forecasts.track(sessions);
   // Each forecast is some thirty runs of git, which takes a while beside the rest of the suite.
-  const said = (expected: Record<string, WouldConflict[]>) =>
+  const said = (expected: Record<string, Told[]>) =>
     vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected), { timeout: 4000 });
   /** Resolves once `times` forecasts have ended, since each one tells every row, also of no conflict. */
   const compared = (times: number) => vi.waitFor(() => expect(told).toBe(times), { timeout: 4000 });
@@ -75,7 +99,10 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
     sessions = [...sessions, { id, cwd, state: "running", startedAt: 0 }];
     forecasts.track(sessions);
   };
-  return { forecasts, failed, found, said, compared, archive, change, start };
+  /** Where each session's branch lands, for those with something to choose. */
+  const lands = (): Record<string, LandsOn> =>
+    Object.fromEntries(sessions.flatMap((s) => (s.landsOn ? [[s.id, s.landsOn]] : [])));
+  return { forecasts, failed, found, parted, said, compared, archive, change, start, lands };
 }
 
 describe("which sessions' work would conflict", () => {
@@ -113,6 +140,34 @@ describe("which sessions' work would conflict", () => {
     await vi.waitFor(() => expect(found).toEqual([both]), { timeout: 4000 });
     forecasts.turnEnded("2");
     await vi.waitFor(() => expect(found).toEqual([both, both]), { timeout: 4000 });
+  });
+
+  it("says where the two parted, from which Review holds the file, also when the branch's own changes lack it", async () => {
+    const [main, a] = repo("a") as [string, string];
+    const start = git(main, "rev-parse", "HEAD").trim();
+    // One session committed on main itself. The other works in a folder below the top, and changed the file outside it.
+    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\n");
+    git(main, "commit", "-q", "-am", "On main itself");
+    const below = join(a, "app");
+    mkdirSync(below);
+    writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
+    const { said, parted } = setup({ "1": main, "2": below });
+    await said({
+      "1": [{ session: "2", files: ["needs-you.ts"] }],
+      "2": [
+        { session: "1", files: ["needs-you.ts"] },
+        { branch: "main", files: ["needs-you.ts"] },
+      ],
+    });
+    expect(Object.fromEntries(parted)).toEqual({ "1": [start], "2": [start, start] });
+    const reviews = new Reviews();
+    await Promise.all([reviews.track("1", main), reviews.track("2", below)]);
+    const paths = async (id: string, scope: Parameters<Reviews["diff"]>[1]) =>
+      (await reviews.diff(id, scope)).map((f) => f.path);
+    for (const id of ["1", "2"]) {
+      expect(await paths(id, "branch")).toEqual([]);
+      expect(await paths(id, { parted: start })).toEqual(["needs-you.ts"]);
+    }
   });
 
   it("marks no session while only one has changed a line", async () => {
@@ -442,4 +497,192 @@ describe("which sessions' work would conflict", () => {
     );
     await said({});
   });
+});
+
+describe("where a branch's work lands", () => {
+  /** A repository with release/2.4, which changed the same line as main since work on `fix` started from it. */
+  function released() {
+    const [main, fix] = repo("fix") as [string, string];
+    git(main, "checkout", "-q", "-b", "release/2.4");
+    writeFileSync(join(main, "sidebar.ts"), "one\nRELEASE\nthree\n");
+    git(main, "commit", "-q", "-am", "Merged PR 231: Round in 2.4");
+    git(main, "checkout", "-q", "main");
+    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\n");
+    git(main, "commit", "-q", "-am", "Merged PR 214: Round on main");
+    writeFileSync(join(fix, "needs-you.ts"), "one\nFIX\nthree\n");
+    writeFileSync(join(fix, "sidebar.ts"), "one\nFIX\nthree\n");
+    return { main, fix };
+  }
+  const onMain = { branch: "main", pull: 214, files: ["needs-you.ts"] };
+  const onRelease = { branch: "release/2.4", pull: 231, files: ["sidebar.ts"] };
+
+  it("compares with the branch you chose, with none when it isn't merged anywhere, and with the default again", async () => {
+    const { fix } = released();
+    const { forecasts, said, lands } = setup({ "1": fix });
+    await said({ "1": [onMain] });
+    expect(lands()["1"]).toEqual({ branch: "fix", main: "main", to: "main", likely: ["release/2.4"] });
+    await forecasts.landOn("1", "fix", "release/2.4");
+    await said({ "1": [onRelease] });
+    expect(lands()["1"]?.to).toBe("release/2.4");
+    // Kept in the profile, so it holds after a restart.
+    const again = setup({ "1": fix });
+    await again.said({ "1": [onRelease] });
+    await again.forecasts.landOn("1", "fix", null);
+    await again.said({});
+    expect(again.lands()["1"]?.to).toBeNull();
+    await again.forecasts.landOn("1", "fix", "main");
+    await again.said({ "1": [onMain] });
+    expect(JSON.parse(readFileSync(join(root, "lands-on.json"), "utf8"))).toEqual({});
+  }, 20_000);
+
+  it("still says what two sessions would conflict in when one isn't merged anywhere", async () => {
+    const { main, fix } = released();
+    git(main, "worktree", "add", "-q", join(root, "other"), "-b", "other", "main");
+    writeFileSync(join(root, "other", "sidebar.ts"), "one\nOTHER\nthree\n");
+    const { forecasts, said } = setup({ "1": fix, "2": join(root, "other") });
+    const files = ["needs-you.ts", "sidebar.ts"];
+    await said({ "1": [{ session: "2", files }, onMain], "2": [{ session: "1", files }] });
+    await forecasts.landOn("1", "fix", null);
+    await said({ "1": [{ session: "2", files }], "2": [{ session: "1", files }] });
+  });
+
+  it("goes by the branch the folder is on, also once you switch it in a terminal", async () => {
+    const { fix } = released();
+    const { forecasts, said, lands } = setup({ "1": fix });
+    await said({ "1": [onMain] });
+    await forecasts.landOn("1", "fix", "release/2.4");
+    await said({ "1": [onRelease] });
+    git(fix, "checkout", "-q", "-b", "elsewhere");
+    // The menu was about the branch the folder was on.
+    await expect(forecasts.landOn("1", "fix", null)).rejects.toThrow("The folder is on elsewhere now, not on fix.");
+    await said({ "1": [onMain] });
+    expect(lands()["1"]?.branch).toBe("elsewhere");
+    // Also once the list has the new branch: the menu was open since before.
+    await expect(forecasts.landOn("1", "fix", null)).rejects.toThrow("The folder is on elsewhere now, not on fix.");
+    git(fix, "checkout", "-q", "fix");
+    await vi.waitFor(
+      () => {
+        forecasts.look();
+        return said({ "1": [onRelease] });
+      },
+      { timeout: 8000 },
+    );
+  }, 20_000);
+
+  it("keeps a chosen branch that is deleted in sight and compares with none, and forgets a branch that goes", async () => {
+    const { main, fix } = released();
+    const { forecasts, said, lands, failed } = setup({ "1": fix });
+    await said({ "1": [onMain] });
+    await expect(forecasts.landOn("1", "fix", "release/9")).rejects.toThrow("There is no branch release/9 here.");
+    await forecasts.landOn("1", "fix", "release/2.4");
+    await said({ "1": [onRelease] });
+    git(main, "branch", "-q", "-D", "release/2.4");
+    forecasts.turnEnded("1");
+    await said({});
+    expect(lands()["1"]).toEqual({ branch: "fix", main: "main", to: "release/2.4", likely: ["release/2.4"] });
+    // Another branch of the same name starts without a choice.
+    git(fix, "checkout", "-q", "--detach");
+    git(fix, "branch", "-q", "-D", "fix");
+    forecasts.turnEnded("1");
+    await said({ "1": [onMain] });
+    git(fix, "checkout", "-q", "-b", "fix");
+    forecasts.turnEnded("1");
+    await vi.waitFor(() => expect(lands()["1"]?.to).toBe("main"), { timeout: 4000 });
+    expect(failed).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("has nothing to choose on the default branch, on none, for a session that only reads and outside git", async () => {
+    const { main, fix } = released();
+    git(main, "worktree", "add", "-q", "--detach", join(root, "loose"));
+    mkdirSync(join(root, "plain"));
+    const { said, lands } = setup(
+      { "1": fix, "2": main, "3": join(root, "loose"), "4": fix, "5": join(root, "plain") },
+      { "4": { readOnly: true } },
+    );
+    const files = ["needs-you.ts"];
+    await vi.waitFor(() => expect(Object.keys(lands())).toEqual(["1"]), { timeout: 4000 });
+    await said({
+      "1": [{ session: "2", files }, { session: "3", files }, onMain],
+      "2": [{ session: "1", files }],
+      "3": [{ session: "1", files }],
+    });
+  });
+
+  it("lists the branches others merge into and those chosen before, five at most, and all of them when asked", async () => {
+    const { main, fix } = released();
+    for (const name of ["develop", "2.3.x", "v2", "maint/1", "releases/1", "topic", "epic"]) git(main, "branch", name);
+    const { forecasts, said, lands } = setup({ "1": fix });
+    await said({ "1": [onMain] });
+    expect(lands()["1"]?.likely).toHaveLength(5);
+    expect(lands()["1"]?.likely).not.toContain("epic");
+    const all = await forecasts.targetsOf("1");
+    expect(all.toSorted()).toEqual(
+      ["2.3.x", "develop", "epic", "main", "maint/1", "release/2.4", "releases/1", "topic", "v2"].toSorted(),
+    );
+    await forecasts.landOn("1", "fix", "epic");
+    await vi.waitFor(() => expect(lands()["1"]?.to).toBe("epic"), { timeout: 4000 });
+    expect(lands()["1"]?.likely).toContain("epic");
+  });
+
+  it("shows a choice at once, also when the folders can't be compared", async () => {
+    const { main, fix } = released();
+    const other = join(root, "other");
+    git(main, "worktree", "add", "-q", other, "-b", "other", "main");
+    const { forecasts, said, lands, failed } = setup({ "1": fix, "2": other });
+    await said({
+      "1": [{ session: "2", files: ["needs-you.ts"] }, onMain],
+      "2": [{ session: "1", files: ["needs-you.ts"] }],
+    });
+    // A file that git can't add, so the other checkout can't be kept as a tree.
+    mkdirSync(join(other, "nested"));
+    git(join(other, "nested"), "init", "-q");
+    await forecasts.landOn("1", "fix", "release/2.4");
+    expect(lands()["1"]?.to).toBe("release/2.4");
+    await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 4000 });
+    expect(lands()["1"]?.to).toBe("release/2.4");
+  });
+
+  it("compares though the file can't be cleared of a branch that is gone, and says so once", async () => {
+    const { main, fix } = released();
+    git(main, "branch", "-q", "old");
+    writeFileSync(join(root, "lands-on.json"), JSON.stringify({ [main]: { old: null } }));
+    // Where the new file is written first, so nothing can be.
+    mkdirSync(join(root, "lands-on.json.tmp"));
+    git(main, "branch", "-q", "-D", "old");
+    const { forecasts, said, failed, compared } = setup({ "1": fix });
+    await said({ "1": [onMain] });
+    forecasts.turnEnded("1");
+    await compared(2);
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the choice of a branch without a commit yet", async () => {
+    const { fix } = released();
+    git(fix, "checkout", "-q", "--orphan", "pages");
+    const { forecasts, lands, compared } = setup({ "1": fix });
+    await vi.waitFor(() => expect(lands()["1"]?.branch).toBe("pages"), { timeout: 4000 });
+    await compared(1);
+    await forecasts.landOn("1", "pages", null);
+    await compared(2);
+    expect(lands()["1"]?.to).toBeNull();
+  });
+
+  it("goes by origin's branch before your own of that name", async () => {
+    const { main } = released();
+    git(root, "clone", "-q", main, join(root, "clone"));
+    const clone = join(root, "clone");
+    git(clone, "branch", "-q", "release/2.4", "origin/main~1");
+    git(clone, "checkout", "-q", "-b", "fix", "origin/main~1");
+    writeFileSync(join(clone, "sidebar.ts"), "one\nFIX\nthree\n");
+    const { forecasts, said, lands } = setup({ "1": clone });
+    await vi.waitFor(() => expect(lands()["1"]).toBeDefined(), { timeout: 4000 });
+    await forecasts.landOn("1", "fix", "release/2.4");
+    await said({ "1": [onRelease] });
+  });
+});
+
+it("says that a file it can't read holds no choices", () => {
+  const file = join(root, "lands-on.json");
+  writeFileSync(file, JSON.stringify({ "/repo": { fix: 4 } }));
+  expect(() => new LandsOnFile(file).load()).toThrow("doesn't say where branches land");
 });

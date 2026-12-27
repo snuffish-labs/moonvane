@@ -43,6 +43,7 @@ do.
 | Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests in Azure DevOps ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |
+| Lands on | The branch a branch's work goes into, which the merge forecast compares with: the repository's default branch until you pick another, or none, in a session row's right-click menu ([decision 2101](decisions/2101-you-say-where-a-branch-lands.md)). |
 | Merge forecast | Whether a session's folder would merge with another session's, or with the branch it lands on as last fetched, if merged now, asked of git at each turn's end. A row says "Would conflict with" when not ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). |
 | Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
