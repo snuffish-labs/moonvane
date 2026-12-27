@@ -58,9 +58,7 @@ const PULL: Record<keyof GroupedPull, Check> = {
     having({
       build: text,
       policies: having({ passed: number, required: number }),
-      list: listOf(
-        having({ id: text, name: text, about: text, state: text, blocking: flag, pipeline: orNone(number) }),
-      ),
+      list: listOf(having({ id: text, name: text, about: text, state: text, blocking: flag, build: orNone(number) })),
     }),
   ),
   stats: orError(having({ files: number, added: number, removed: number })),

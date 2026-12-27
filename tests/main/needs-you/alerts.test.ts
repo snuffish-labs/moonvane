@@ -99,7 +99,6 @@ const build = (id: number): ExplainedBuild => ({
     repository: "api",
     id,
     pipeline: "web",
-    definition: 1,
     items: [],
     pull: null,
   },

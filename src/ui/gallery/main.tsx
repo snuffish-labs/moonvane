@@ -791,6 +791,7 @@ function WindowSample() {
               bringIn: () => Promise.reject(new Error("no push in the gallery")),
               askReReview: () => Promise.reject(new Error("no re-review in the gallery")),
               failedBuilds: [],
+              buildsTrouble: null,
               fixBuild: () => Promise.reject(new Error("no fix in the gallery")),
               suggest: () => Promise.resolve([]),
               ringOf: () => null,

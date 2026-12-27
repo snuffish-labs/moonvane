@@ -94,9 +94,9 @@ function policyAbout(config: Json): Policy["about"] {
   return type === BUILD_POLICY ? "build" : VOTE_POLICIES.includes(type) ? "votes" : "other";
 }
 
-/** The pipeline a build policy runs. */
-const pipelineOf = ({ settings }: Json) =>
-  isObject(settings) && typeof settings.buildDefinitionId === "number" ? { pipeline: settings.buildDefinitionId } : {};
+/** The build a build policy goes by. */
+const buildOf = (context: unknown) =>
+  isObject(context) && typeof context.buildId === "number" ? { build: context.buildId } : {};
 
 /** A policy's name: a build policy's own name when it has one, else its type's, as Azure DevOps shows them. */
 function policyName(config: Json): string {
@@ -113,7 +113,7 @@ const policyState = (status: unknown): Policy["state"] =>
 /** A pull request's checks from its policy evaluations. */
 export function checksOf(evaluations: Json[]): Checks {
   const applying = evaluations
-    .map((e) => ({ status: e.status, config: isObject(e.configuration) ? e.configuration : {} }))
+    .map((e) => ({ status: e.status, context: e.context, config: isObject(e.configuration) ? e.configuration : {} }))
     .filter((e) => e.status !== "notApplicable" && e.config.isEnabled !== false);
   const builds = applying
     .filter((e) => isObject(e.config.type) && e.config.type.id === BUILD_POLICY)
@@ -136,7 +136,7 @@ export function checksOf(evaluations: Json[]): Checks {
       about: policyAbout(e.config),
       state: policyState(e.status),
       blocking: e.config.isBlocking === true,
-      ...pipelineOf(e.config),
+      ...buildOf(e.context),
     })),
   };
 }

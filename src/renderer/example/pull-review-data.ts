@@ -363,7 +363,7 @@ export const yourFailedPull: InboxPull = {
     build: "failed",
     policies: { passed: 1, required: 3 },
     list: [
-      { id: "1", name: "Build", about: "build", state: "failed", blocking: true, pipeline: 1 },
+      { id: "1", name: "Build", about: "build", state: "failed", blocking: true, build: 7 },
       { id: "2", name: "Minimum number of reviewers", about: "votes", state: "failed", blocking: true },
       { id: "3", name: "Work item linking", about: "other", state: "passed", blocking: true },
     ],
@@ -385,7 +385,6 @@ export const yourFailedBuilds: Builds = {
       repository: yourPull.repository,
       id: 7,
       pipeline: "web-shop",
-      definition: 1,
       branch: yourPull.source,
       pull: yourPull.id,
       items: [],

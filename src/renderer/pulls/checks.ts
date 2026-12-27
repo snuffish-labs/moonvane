@@ -15,9 +15,9 @@ const rank = (p: Policy) => (p.state === "passed" ? 4 : (isStop(p) ? 0 : 2) + (p
 /** The policies in the order the tab lists them. `builds`: every failed build read, of any pull request. */
 export function checksOf(pull: InboxPull, builds: readonly ExplainedBuild[]): Check[] {
   if ("error" in pull.checks) return [];
-  const failed = builds.filter((b) => b.pull !== null && samePull({ ...b, id: b.pull }, pull));
-  const buildOf = ({ about, state, pipeline }: Policy) =>
-    about === "build" && state === "failed" ? failed.find((b) => b.definition === pipeline) : undefined;
+  const mine = builds.filter((b) => b.pull !== null && samePull({ ...b, id: b.pull }, pull));
+  // The very build the policy goes by: an older one, or one of the branch alone, failed for its own reasons.
+  const buildOf = ({ state, build }: Policy) => (state === "failed" ? mine.find((b) => b.id === build) : undefined);
   return pull.checks.list
     .toSorted((a, b) => rank(a) - rank(b))
     .map((policy) => ({ policy, build: buildOf(policy) ?? null }));

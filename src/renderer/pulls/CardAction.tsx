@@ -1,5 +1,10 @@
+import type { ExplainedBuild, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import { useState } from "react";
+import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { errorText } from "../error-text.js";
+import { keyOf } from "./next.js";
 
 /**
  * What a card's main button does: fix in a session, fix it (the same session, asked for just a one-line change), or
@@ -15,6 +20,34 @@ const ACT_LABEL: Record<Act, string> = {
 
 /** A card's fix (YP3): on its way to the session, asked for in it, or why it couldn't be. */
 export type Fix = { state: "starting" } | { state: "started"; session: string } | { state: "failed"; error: string };
+// Kept while the page lives, by pull request and card, so going back to the inbox and opening the PR again keeps them.
+const fixes = new Map<string, Fix>();
+const fixKey = (pull: InboxPull, card: PullThread | ExplainedBuild) =>
+  `${keyOf(pull)}/${"comments" in card ? card.id : buildId(card)}`;
+
+/** How the fix of each card is going. `startFix` sends one, which resolves with the session it went to. */
+export function useFixes(pull: InboxPull, ringOf: (session: string) => RingState | null) {
+  const [, setChanged] = useState(0);
+  // A session that is gone took its fixes with it: the card can be sent to the next one.
+  const fixOf = (card: PullThread | ExplainedBuild) => {
+    const kept = fixes.get(fixKey(pull, card)) ?? null;
+    return kept?.state === "started" && ringOf(kept.session) === null ? null : kept;
+  };
+  const startFix = (card: PullThread | ExplainedBuild, send: () => Promise<string>) => {
+    if (fixOf(card)?.state === "starting") return;
+    const set = (fix: Fix) => {
+      fixes.set(fixKey(pull, card), fix);
+      setChanged((n) => n + 1);
+    };
+    set({ state: "starting" });
+    send().then(
+      (session) => set({ state: "started", session }),
+      (err: unknown) => set({ state: "failed", error: errorText(err) }),
+    );
+  };
+  return { fixOf, startFix };
+}
+
 /** How the session a card's fix went to is going, from its ring: at work, waiting on you, or done (its turn ended). */
 function sessionNote(ring: RingState | null): string {
   if (ring === "working") return "working in a session";

@@ -113,6 +113,7 @@ const noYours = {
   bringIn: nope,
   askReReview: nope,
   failedBuilds: [],
+  buildsTrouble: null,
   fixBuild: nope,
   suggest: nope,
   ringOf: () => null,

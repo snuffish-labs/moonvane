@@ -812,7 +812,6 @@ const build = (id: number, organization = "shop"): FailedBuild => ({
   repository: "api",
   id,
   pipeline: "web",
-  definition: 1,
   items: [],
   branch: "feature/9052-mask-logs",
   pull: null,

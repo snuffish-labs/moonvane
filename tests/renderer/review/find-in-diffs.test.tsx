@@ -62,6 +62,7 @@ function openPull(files: FileDiff[]) {
         ...yours,
         ...{
           failedBuilds: [],
+          buildsTrouble: null,
           fixBuild: refused,
           askReReview: refused,
           suggest: refused,

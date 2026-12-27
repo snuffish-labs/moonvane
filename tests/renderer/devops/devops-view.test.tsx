@@ -1073,7 +1073,7 @@ it("says that there is nothing for a stand-up, and why one couldn't be written, 
 
 const failed = (over: Partial<ExplainedBuild> = {}): ExplainedBuild => ({
   ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: 1468 },
-  ...{ pipeline: "web", definition: 1, items: [2], branch: "feature/mask-logs", commit: "abc123" },
+  ...{ pipeline: "web", items: [2], branch: "feature/mask-logs", commit: "abc123" },
   finished: new Date(NOW - 25 * 60_000).toISOString(),
   url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
   step: { name: "npm test", log: "41 passed, 1 failed\n##[error]Exit code 1.", cut: false, page: "&view=logs" },

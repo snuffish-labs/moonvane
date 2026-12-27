@@ -1796,7 +1796,7 @@ function useStartStep(views: SessionViews, showChat: (session: string) => void, 
 function yoursActions(
   views: SessionViews,
   sessions: readonly SessionSnapshot[],
-  failedBuilds: readonly ExplainedBuild[],
+  builds: Builds,
   showChat: (session: string) => void,
   notice: (text: string) => void,
 ): YoursActions {
@@ -1815,7 +1815,8 @@ function yoursActions(
   };
   return {
     ...{ seen, read, reply, fixState, push, bringIn, askReReview, suggest },
-    failedBuilds,
+    failedBuilds: waitingBuilds(builds),
+    buildsTrouble: buildsTrouble(builds),
     fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine)),
     fixBuild: (pull, build, step) =>
       toSession(pull, "failed build", async () => {
@@ -2471,7 +2472,7 @@ function App({ views }: { views: SessionViews }) {
     });
   };
   const steps = useStartStep(views, showChat, setNotice);
-  const yours = refused.yours(yoursActions(views, sessions, builds, showChat, setNotice));
+  const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, setNotice));
   /** Shows a pull request's session, starting it if it has none: a teammate's review (RS2), or your own at `at` (RS5). */
   const showPullSession = (pull: InboxPull, at: OpenAt) => {
     const { part, ...own } = at;

@@ -1,14 +1,51 @@
-import type { ExplainedBuild, InboxPull, Policy } from "@moonvane/azure-devops/protocol";
+import type { ExplainedBuild, FailedStep, InboxPull, Policy } from "@moonvane/azure-devops/protocol";
+import { useState } from "react";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { ageOf } from "../clock.js";
 import { Findable } from "../find/Findable.js";
 import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
-import { CardAction, type Fix } from "./CardAction.js";
-import { type Check, stopsLine, votesLine } from "./checks.js";
+import { CardAction, type Fix, type useFixes } from "./CardAction.js";
+import { type Check, checksOf, stopsLine, votesLine } from "./checks.js";
+import { walk } from "./tab-keys.js";
 
-/** A check's card in the page, for J and K to bring in view. */
-export const checkId = (c: Check) => `kd-yours-check-${c.policy.id}`;
+const checkId = (c: Check) => `kd-yours-check-${c.policy.id}`;
+
+/** The checks with the one picked, which the view's keys go through and act on. */
+export function useChecks(props: {
+  pull: InboxPull;
+  builds: readonly ExplainedBuild[];
+  fixes: ReturnType<typeof useFixes>;
+  fix: (pull: InboxPull, build: ExplainedBuild, step: FailedStep) => Promise<string>;
+  onOpenSession: (id: string) => void;
+  wrap: boolean;
+}) {
+  const { pull, builds, fixes, fix, onOpenSession, wrap } = props;
+  const [id, setId] = useState<string | null>(null);
+  const checks = checksOf(pull, builds);
+  const picked = checks.find((c) => c.policy.id === id) ?? checks[0];
+  const goTo = (next: Check | undefined) => {
+    if (!next) return;
+    setId(next.policy.id);
+    document.getElementById(checkId(next))?.scrollIntoView?.({ block: "nearest" });
+  };
+  // What a check's button and ↵ do: fix its build, or open the session that does. Null when no session can.
+  const pressOf = ({ build }: Check) => {
+    const step = build && fixable(build);
+    if (!step) return null;
+    const running = fixes.fixOf(build);
+    return running?.state === "started"
+      ? () => onOpenSession(running.session)
+      : () => fixes.startFix(build, () => fix(pull, build, step));
+  };
+  return {
+    ...{ checks, picked, pressOf, onPick: (c: Check) => setId(c.policy.id) },
+    press: picked ? pressOf(picked) : null,
+    // Null when they couldn't be read.
+    count: "error" in pull.checks ? null : checks.length,
+    ...walk(checks, picked, wrap, goTo),
+  };
+}
 
 const STATE: Record<Policy["state"], { ring: RingState; word: string }> = {
   passed: { ring: "done", word: "passed" },
@@ -28,9 +65,11 @@ function standing({ policy, build }: Check, pull: InboxPull, now: number): strin
 }
 
 /** What there is to say of a check beyond its state; null when MoonVane knows no more. */
-function saysOf({ policy, build }: Check, pull: InboxPull): string | null {
+function saysOf({ policy, build }: Check, pull: InboxPull, trouble: string | null): string | null {
   if (policy.state === "passed") return "Nothing to do.";
   if (build) return whyOf(build);
+  if (policy.about === "build" && policy.state === "failed" && trouble)
+    return `Couldn't read why it failed: ${trouble}`;
   return policy.about === "votes" ? votesLine(pull.reviewers) : null;
 }
 
@@ -41,15 +80,14 @@ function saysOf({ policy, build }: Check, pull: InboxPull): string | null {
 export function YourChecks(props: {
   pull: InboxPull;
   now: number;
-  checks: readonly Check[];
-  picked: Check | undefined;
-  onPick: (check: Check) => void;
+  of: ReturnType<typeof useChecks>;
   fixOf: (build: ExplainedBuild) => Fix | null;
-  /** What a check's button does; null for one that no session can fix. */
-  pressOf: (check: Check) => (() => void) | null;
   ringOf: (session: string) => RingState | null;
+  /** Why failed builds may be missing. */
+  trouble: string | null;
 }) {
-  const { pull, now, checks, picked, onPick, fixOf, pressOf, ringOf } = props;
+  const { pull, now, fixOf, ringOf, trouble } = props;
+  const { checks, picked, onPick, pressOf } = props.of;
   const passed = checks.filter((c) => c.policy.state === "passed").length;
   return (
     <Findable>
@@ -76,7 +114,7 @@ export function YourChecks(props: {
             <ul className="kd-yours-list">
               {checks.map((c) => {
                 const press = pressOf(c);
-                const says = saysOf(c, pull);
+                const says = saysOf(c, pull, trouble);
                 return (
                   // biome-ignore lint/a11y/useKeyWithClickEvents: J and K pick a card from the keyboard.
                   <li

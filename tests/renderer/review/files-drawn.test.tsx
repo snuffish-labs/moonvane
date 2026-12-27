@@ -59,6 +59,7 @@ function openPull() {
         ...yours,
         ...{
           failedBuilds: [],
+          buildsTrouble: null,
           fixBuild: refused,
           askReReview: refused,
           suggest: refused,

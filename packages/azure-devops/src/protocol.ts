@@ -94,7 +94,7 @@ export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; 
 /**
  * One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. Two can
  * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
- * `pipeline` is the id of the pipeline a build policy runs; absent on the others, and in a list kept by an older MoonVane.
+ * `build` is the number of the build a build policy last asked for; absent before it has, and on the others.
  */
 export type Policy = {
   id: string;
@@ -102,7 +102,7 @@ export type Policy = {
   about: "build" | "votes" | "other";
   state: "passed" | "failed" | "running";
   blocking: boolean;
-  pipeline?: number;
+  build?: number;
 };
 
 /**
@@ -318,8 +318,6 @@ export type FailedBuild = {
   repository: string;
   id: number;
   pipeline: string;
-  /** The pipeline's id. */
-  definition: number;
   branch: string;
   /** Your open pull request it ran for, or null. */
   pull: number | null;

@@ -340,6 +340,7 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
           bringIn: refused,
           askReReview: refused,
           failedBuilds: [],
+          buildsTrouble: null,
           fixBuild: refused,
         },
         ...{ fixState: () => Promise.resolve(null), suggest: () => Promise.resolve([]), ringOf: () => null },

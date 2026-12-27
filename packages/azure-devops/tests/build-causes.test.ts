@@ -9,7 +9,6 @@ const build = (id: number, finished = "2026-12-21T09:00:00Z"): FailedBuild => ({
   repository: "api",
   id,
   pipeline: "web",
-  definition: 1,
   items: [],
   branch: "feature/9052-mask-logs",
   pull: null,

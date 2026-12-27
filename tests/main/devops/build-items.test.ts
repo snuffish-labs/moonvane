@@ -27,7 +27,6 @@ const build = (items: number[], branch = "fix/rounding"): ExplainedBuild => ({
   repositoryId: "r1",
   id: 501,
   pipeline: "CI",
-  definition: 1,
   branch,
   pull: 88,
   commit: "abc123",

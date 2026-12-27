@@ -163,6 +163,7 @@ const view = (
         bringIn: nope,
         askReReview: nope,
         failedBuilds: [],
+        buildsTrouble: null,
         fixBuild: nope,
         suggest: () => Promise.resolve([]),
         ringOf: () => "working",
@@ -908,6 +909,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
           bringIn: () => Promise.reject(new Error("no")),
           askReReview: () => Promise.reject(new Error("no")),
           failedBuilds: [],
+          buildsTrouble: null,
           fixBuild: () => Promise.reject(new Error("no")),
           suggest: () => Promise.resolve([]),
           ringOf: () => null,
@@ -1012,7 +1014,7 @@ const FAILED: ExplainedBuild = {
     id: 7,
     pull: 1507,
   },
-  ...{ pipeline: "web", definition: 3, items: [], branch: "feature/admin-col", commit: "abc" },
+  ...{ pipeline: "web", items: [], branch: "feature/admin-col", commit: "abc" },
   finished: "2026-12-17T11:25:00Z",
   url: "https://dev.azure.com/contoso/Shop/_build/results?buildId=7",
   step: { name: "npm test", log: "86 passed, 1 failed\n##[error]exit code 1", cut: false, page: "&view=logs" },
@@ -1036,10 +1038,10 @@ describe("Checks of your own pull request (#2077)", () => {
   it("lists what stops the merge first, each with its state and what it waits for", async () => {
     const list = checks(
       policy("Work items", "other", "passed"),
-      policy("Lint", "build", "failed", { blocking: false, pipeline: 9 }),
+      policy("Lint", "build", "failed", { blocking: false, build: 9 }),
       policy("Comments", "other", "running"),
       policy("Reviewers", "votes", "failed"),
-      policy("CI", "build", "failed", { pipeline: 3 }),
+      policy("CI", "build", "failed", { build: 7 }),
     );
     const { panel } = await openChecks({ checks: list }, { failedBuilds: [FAILED] });
     expect(panel.getByRole("heading", { name: "3 checks stop the merge" })).toBeTruthy();
@@ -1054,14 +1056,15 @@ describe("Checks of your own pull request (#2077)", () => {
     expect(panel.getByRole("link", { name: "Open the log ↗" }).getAttribute("href")).toBe(`${FAILED.url}&view=logs`);
   });
 
-  it("shows no other pull request's build, and no commit you never pushed", async () => {
-    const of = { checks: checks(policy("CI", "build", "failed", { pipeline: 3 })) };
-    await openChecks(of, {
-      failedBuilds: [
-        { ...FAILED, pull: 1 },
-        { ...FAILED, organization: "fabrikam" },
-      ],
-    });
+  it("shows no other build than the policy's, and no commit you never pushed", async () => {
+    const of = { checks: checks(policy("CI", "build", "failed", { build: 7 })) };
+    // Nor one from before the latest push, or of the branch alone, which has another number.
+    const others = [
+      { ...FAILED, pull: 1 },
+      { ...FAILED, organization: "fabrikam" },
+      { ...FAILED, id: 6 },
+    ];
+    await openChecks(of, { failedBuilds: others });
     expect(cards()).toEqual(["CImust pass · failed"]);
     expect(foot()).not.toContain("act");
     cleanup();
@@ -1072,9 +1075,11 @@ describe("Checks of your own pull request (#2077)", () => {
   it("picks with J and K, and ↵ sends the picked build to the session, then opens that", async () => {
     const fixBuild = vi.fn(() => Promise.resolve("s-7"));
     const onOpenSession = vi.fn();
-    const list = checks(policy("CI", "build", "failed", { pipeline: 3 }), policy("Reviewers", "votes", "failed"));
+    const list = checks(policy("CI", "build", "failed", { build: 7 }), policy("Reviewers", "votes", "failed"));
     const { region, panel } = await openChecks({ checks: list }, { failedBuilds: [FAILED], fixBuild, onOpenSession });
     expect(panel.getByText("Fixes go to its session; nothing is pushed or posted until you say so.")).toBeTruthy();
+    // Not the tab you clicked, whose ↵ would be its own.
+    expect(document.activeElement).toBe(region);
     fireEvent.keyDown(region, { key: "j" });
     expect(panel.getByRole("listitem", { current: true }).getAttribute("aria-label")).toBe("Reviewers");
     expect(foot()).not.toContain("act");
@@ -1091,10 +1096,13 @@ describe("Checks of your own pull request (#2077)", () => {
   });
 
   it("offers no fix, and doesn't speak of one, where Claude may not read the code", async () => {
-    const of = { checks: checks(policy("CI", "build", "failed", { pipeline: 3 })) };
+    const of = { checks: checks(policy("CI", "build", "failed", { build: 7 })) };
     const { panel } = await openChecks(of, { failedBuilds: [{ ...FAILED, cause: null }] });
     expect(panel.queryByRole("button")).toBeNull();
     expect(panel.queryByText(/Fixes go to its session/)).toBeNull();
+    cleanup();
+    await openChecks(of, { buildsTrouble: "The token can't read your builds." });
+    expect(cards()).toEqual(["CImust pass · failedCouldn't read why it failed: The token can't read your builds."]);
   });
 
   it("says when nothing stops the merge, when there are no checks, and why they couldn't be read", async () => {

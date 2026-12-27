@@ -11,7 +11,6 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -25,7 +24,6 @@ import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
-import { fixable } from "../parts/FailedBuild.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
@@ -34,18 +32,16 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
-import { type Act, CardAction, type Fix } from "./CardAction.js";
-import { type Check, checksOf } from "./checks.js";
+import { type Act, CardAction, type Fix, useFixes } from "./CardAction.js";
 import { useHoldsLinks, useLeft, useStays } from "./left.js";
-import { keyOf } from "./next.js";
 import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
-import { arrowTab, endKey } from "./tab-keys.js";
+import { arrowTab, endKey, walk } from "./tab-keys.js";
 import { useViewed } from "./viewed.js";
-import { checkId, YourChecks } from "./YourChecks.js";
+import { useChecks, YourChecks } from "./YourChecks.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
@@ -75,6 +71,8 @@ export type YoursActions = {
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
   /** The failed builds on your branches, as last read. */
   failedBuilds: readonly ExplainedBuild[];
+  /** Why some may be missing from those; null when they all came. */
+  buildsTrouble: string | null;
   /** Sends a failed build of the pull request to its session to fix, as `fix` does a thread. */
   fixBuild: (pull: InboxPull, build: ExplainedBuild, step: FailedStep) => Promise<string>;
   /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
@@ -110,11 +108,6 @@ const ORDER: Record<ThreadSuggestion["step"], number> = { fix: 0, answer: 1, "pu
 type Suggesting =
   { state: "reading" } | { state: "ready"; by: Map<number, ThreadSuggestion> } | { state: "none"; why: string };
 
-// Kept while the page lives, by pull request and card, so going back to the inbox and opening the PR again keeps them.
-const fixes = new Map<string, Fix>();
-const fixKey = (pull: InboxPull, card: PullThread | ExplainedBuild) =>
-  `${keyOf(pull)}/${"comments" in card ? card.id : buildId(card)}`;
-
 /** The view's tabs, as ⇥ steps through them. */
 const YOUR_TABS = ["comments", "files", "checks"] as const;
 type YourTab = (typeof YOUR_TABS)[number];
@@ -124,9 +117,9 @@ const cardHints = (chips: Chips): readonly KeyHint[] => [
   [["↵"], "act"],
   [[chips("ownPull.reply")], "reply"],
 ];
-const checkHints = (acts: boolean): readonly KeyHint[] => [
-  [["J", "K"], "next, previous"],
-  ...(acts ? [[["↵"], "act"] satisfies KeyHint] : []),
+const checkHints = ({ picked, press }: ReturnType<typeof useChecks>): readonly KeyHint[] => [
+  ...(picked ? [[["J", "K"], "next, previous"] satisfies KeyHint] : []),
+  ...(press ? [[["↵"], "act"] satisfies KeyHint] : []),
 ];
 /** The keys at the foot: a card's or, on Files, the ones every review has, only while there is one to act on. */
 const footOf = (shown: YourTab, keys: Record<YourTab, readonly KeyHint[]>): readonly KeyHint[] => [
@@ -134,8 +127,29 @@ const footOf = (shown: YourTab, keys: Record<YourTab, readonly KeyHint[]>): read
   [["⇥"], "switch tab"],
   [["Esc"], "pull requests"],
 ];
-const stepIndex = (at: number, by: number, len: number, wrap: boolean) =>
-  wrap ? (at + by + len) % len : Math.min(len - 1, Math.max(0, at + by));
+type CardKeys = Record<string, (() => void) | null>;
+type CardList = ReturnType<typeof walk> & {
+  /** What ↵ does with the picked card. */
+  press: (() => void) | null;
+  /** What N does, on Comments alone. */
+  next?: () => void;
+};
+/** What the keys do on a tab of cards; on Files, which has none, only Esc is the view's. */
+const cardKeys = (list: CardList | null, onButton: boolean, onBack: () => void): CardKeys => ({
+  Escape: onBack,
+  ...(list && {
+    n: list.next ?? null,
+    j: () => list.move(1),
+    k: () => list.move(-1),
+    ArrowDown: () => list.move(1),
+    ArrowUp: () => list.move(-1),
+    Home: list.first,
+    End: list.last,
+    // ↵ on a focused button presses that button instead.
+    Enter: onButton ? null : list.press,
+  }),
+});
+const filesIn = ({ stats }: InboxPull) => ("files" in stats ? stats.files : null);
 
 function YourHead({ pull, layout, onBack }: { pull: InboxPull; layout: ReactNode; onBack: () => void }) {
   return (
@@ -256,7 +270,6 @@ export function YourPull(props: {
   const pendingG = useRef(false);
   const [split, setSplit] = useSplit();
   const [hasFiles, setHasFiles] = useState(false);
-  const [pickedCheck, setPickedCheck] = useState<string | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const { onOpenSession } = actions;
   const chips = useKeys();
@@ -264,7 +277,8 @@ export function YourPull(props: {
   const { picked, setPicked, writing, setWriting } = useWork(start);
   const [seenError, setSeenError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
-  const [, setFixes] = useState(0);
+  const fixes = useFixes(pull, actions.ringOf);
+  const { fixOf, startFix } = fixes;
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
   const [asking, setAsking] = useState(false);
@@ -341,77 +355,33 @@ export function YourPull(props: {
     return step ? ACT_OF[step] : "fix";
   };
 
-  // A session that is gone took its fixes with it: the card can be sent to the next one.
-  const fixOf = (card: PullThread | ExplainedBuild) => {
-    const kept = fixes.get(fixKey(pull, card)) ?? null;
-    return kept?.state === "started" && actions.ringOf(kept.session) === null ? null : kept;
-  };
-  const startFix = (card: PullThread | ExplainedBuild, send: () => Promise<string>) => {
-    if (fixOf(card)?.state === "starting") return;
-    const set = (fix: Fix) => {
-      fixes.set(fixKey(pull, card), fix);
-      setFixes((n) => n + 1);
-    };
-    set({ state: "starting" });
-    send().then(
-      (session) => set({ state: "started", session }),
-      (err: unknown) => set({ state: "failed", error: errorText(err) }),
-    );
-  };
   const fix = (t: PullThread, oneLine: boolean) => startFix(t, () => actions.fix(pull, t, oneLine));
-
-  const checks = checksOf(pull, actions.failedBuilds);
-  const check = checks.find((c) => c.policy.id === pickedCheck) ?? checks[0];
-  // The step a session fixes a check's build from: what its button and ↵ do.
-  const pressOf = ({ build }: Check) => {
-    const step = build && fixable(build);
-    if (!step) return null;
-    const running = fixOf(build);
-    return running?.state === "started"
-      ? () => onOpenSession(running.session)
-      : () => startFix(build, () => actions.fixBuild(pull, build, step));
-  };
-  const pressCheck = check && pressOf(check);
 
   const goTo = (next: PullThread | undefined) => {
     if (!next) return;
     setPicked(next.id);
     document.getElementById(`kd-yours-thread-${next.id}`)?.scrollIntoView?.({ block: "nearest" });
   };
-  const goToCheck = (next: Check | undefined) => {
-    if (!next) return;
-    setPickedCheck(next.policy.id);
-    document.getElementById(checkId(next))?.scrollIntoView?.({ block: "nearest" });
-  };
-  const move = (by: number) => {
-    if (shown === "checks") check && goToCheck(checks[stepIndex(checks.indexOf(check), by, checks.length, wrap)]);
-    else current && goTo(open[stepIndex(open.indexOf(current), by, open.length, wrap)]);
-  };
-  const toFirst = () => (shown === "checks" ? goToCheck(checks[0]) : goTo(open[0]));
-  const toLast = () => (shown === "checks" ? goToCheck(checks.at(-1)) : goTo(open.at(-1)));
-
-  const cardKeys = (onButton: boolean): Record<string, (() => void) | undefined> => {
-    const enter = shown === "checks" ? (pressCheck ?? undefined) : current && (() => press(current));
-    return {
-      Escape: onBack,
-      ...(shown === "comments" && { n: () => move(1) }),
-      j: () => move(1),
-      k: () => move(-1),
-      ArrowDown: () => move(1),
-      ArrowUp: () => move(-1),
-      Home: toFirst,
-      End: toLast,
-      // ↵ on a focused button presses that button instead.
-      Enter: onButton ? undefined : enter,
-    };
-  };
+  const threadList = walk(open, current, wrap, goTo);
+  const checkList = useChecks({
+    pull,
+    builds: actions.failedBuilds,
+    fixes,
+    wrap,
+    onOpenSession,
+    fix: actions.fixBuild,
+  });
+  const next = () => threadList.move(1);
+  const list: CardList | null = {
+    comments: { ...threadList, press: current ? () => press(current) : null, next },
+    files: null,
+    checks: checkList,
+  }[shown];
 
   const runCardKey = (e: KeyboardEvent) => {
     const target = e.target as Element;
     if (target.closest("input, textarea")) return;
-    // The card keys act on cards you can see: on Files only Esc does.
-    const keys: Record<string, (() => void) | undefined> =
-      shown === "files" ? { Escape: onBack } : cardKeys(target.closest("a, button") !== null);
+    const keys = cardKeys(list, target.closest("a, button") !== null, onBack);
     const replies = shown === "comments" && current && isKey(e.nativeEvent, "ownPull.reply");
     const run = replies
       ? () => setWriting({ thread: current.id, pushBack: false })
@@ -434,7 +404,7 @@ export function YourPull(props: {
       root.current?.focus();
       return;
     }
-    if (shown !== "files" && endKey(e, pendingG, toFirst, toLast)) return;
+    if (list && endKey(e, pendingG, list.first, list.last)) return;
     runCardKey(e);
   };
 
@@ -454,7 +424,7 @@ export function YourPull(props: {
       className="kd-review kd-yours"
       aria-label={`Your PR !${pull.id}`}
       tabIndex={-1}
-      {...(shown !== "files" ? { "data-view-focus": "" } : {})}
+      {...(list && { "data-view-focus": "" })}
       onKeyDown={onKeyDown}
     >
       <YourHead
@@ -466,11 +436,15 @@ export function YourPull(props: {
         shown={shown}
         counts={{
           comments: open.length,
-          files: "files" in pull.stats ? pull.stats.files : null,
-          checks: "list" in pull.checks ? checks.length : null,
+          files: filesIn(pull),
+          checks: checkList.count,
         }}
         tabs={tabs}
-        onTab={setTab}
+        // The tab would keep the focus, and ↵ with it, which the picked card says is its own.
+        onTab={(next) => {
+          setTab(next);
+          root.current?.focus();
+        }}
         onKeyDown={onTabKey}
       />
       <WithSidePanel
@@ -508,40 +482,19 @@ export function YourPull(props: {
         )}
         {shown === "checks" && (
           <YourChecks
-            {...{ pull, now, checks, fixOf, pressOf }}
-            picked={check}
-            onPick={(c) => setPickedCheck(c.policy.id)}
-            ringOf={actions.ringOf}
+            {...{ pull, now, fixOf, ringOf: actions.ringOf }}
+            of={checkList}
+            trouble={actions.buildsTrouble}
           />
         )}
         {/* Kept while another tab shows, with what you began to write; inert, so ⌘F is the diffs' alone there. */}
         <div className="kd-yours-comments" hidden={shown !== "comments"} inert={shown !== "comments"}>
           <Findable>
             <div className="kd-yours-main" role="tabpanel" aria-label="Comments">
-              {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
-              {loaded.state === "error" && (
-                <p className="kd-pulls-note" role="alert">
-                  Couldn't read the threads from Azure DevOps: {loaded.message}
-                </p>
-              )}
+              <ThreadsState of={loaded} />
               {loaded.state === "ready" && (
                 <>
-                  <div className="kd-yours-title">
-                    <h3>{workLine(open.length)}</h3>
-                    <span className="kd-pulls-tag">
-                      {asked.length - open.length} of {asked.length} resolved
-                    </span>
-                    {open.length > 1 && (
-                      <Button variant="secondary" kbd="N" onClick={() => move(1)}>
-                        Next comment
-                      </Button>
-                    )}
-                  </div>
-                  {open.length > 0 && (
-                    <p className="kd-yours-lede">
-                      {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
-                    </p>
-                  )}
+                  <CommentsHead open={open.length} asked={asked.length} suggesting={suggesting} onNext={next} />
                   <YoursAlerts seenError={seenError} openError={openError} />
                   <ul className="kd-yours-list">
                     {open.map((t) => (
@@ -579,7 +532,7 @@ export function YourPull(props: {
         hints={footOf(shown, {
           comments: current ? cardHints(chips) : [],
           files: hasFiles ? shellKeys(chips) : [],
-          checks: check ? checkHints(pressCheck !== null) : [],
+          checks: checkHints(checkList),
         })}
       />
       {asking && loaded.state === "ready" && (
@@ -704,6 +657,45 @@ function YourFiles(props: {
         </ShellBody>
       )}
     </div>
+  );
+}
+
+/** Why there are no threads to show yet. */
+function ThreadsState({ of: loaded }: { of: Loading }) {
+  return (
+    <>
+      {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
+      {loaded.state === "error" && (
+        <p className="kd-pulls-note" role="alert">
+          Couldn't read the threads from Azure DevOps: {loaded.message}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** How many comments there are to work through, and how the cards are sorted. */
+function CommentsHead(props: { open: number; asked: number; suggesting: Suggesting; onNext: () => void }) {
+  const { open, asked, suggesting, onNext } = props;
+  return (
+    <>
+      <div className="kd-yours-title">
+        <h3>{workLine(open)}</h3>
+        <span className="kd-pulls-tag">
+          {asked - open} of {asked} resolved
+        </span>
+        {open > 1 && (
+          <Button variant="secondary" kbd="N" onClick={onNext}>
+            Next comment
+          </Button>
+        )}
+      </div>
+      {open > 0 && (
+        <p className="kd-yours-lede">
+          {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
+        </p>
+      )}
+    </>
   );
 }
 
