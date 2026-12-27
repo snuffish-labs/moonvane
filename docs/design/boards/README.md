@@ -64,6 +64,11 @@ Claude* in its head, after direction *C · You choose in the palette* that Snuff
 started, and `F-Author-palette` the palette's keys on it. `F-Author-trust` is that page while its session asks whether to load the
 repository's settings, as the same drawing has it.
 
+`F-Author-reply` is its reply box with the ways to reply open, taken from the build on 2026-12-27 after direction B of
+[#2048](https://github.com/snuffish-labs/moonvane/issues/2048), which Snuffish picked here too
+([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)). `PL-merge` was taken again the same day for the same
+reason, with the ways to merge open.
+
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
 `PN-running-here` that session once it runs the phase.

@@ -117,8 +117,8 @@ Archive the session (⌘⌫) when you no longer need it: History keeps its conve
 ## Reply
 
 1. Edit the reply in the box under the comment.
-2. Press **Reply** (⌘↵) to post it into the thread, or **Reply and resolve** to post it and mark the thread resolved.
-   **Push back** posts it and leaves the thread active.
+2. Press **Reply** (⌘↵) to post it into the thread. To mark the thread resolved too, pick **Reply and resolve** behind
+   the arrow beside the button first, then press the button. **Push back** posts it and leaves the thread active.
 
 If posting fails, the box keeps your text and says whether the reply went out.
 

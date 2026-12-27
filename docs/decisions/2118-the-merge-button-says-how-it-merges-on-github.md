@@ -27,5 +27,5 @@ Snuffish picked from [three drawn directions](https://claude.ai/artifact/UEiHw5T
 ## Consequences
 
 - GitHub doesn't document the reasons it gives. One that MoonVane doesn't know is shown as GitHub writes it.
-- The dialogs of the two places differ until Azure DevOps' gets the same button
-  ([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)).
+- Azure DevOps' dialog has the same button since [#2117](https://github.com/snuffish-labs/moonvane/issues/2117), with
+  squash and a merge commit. It starts with squash every time, as its tick did.
