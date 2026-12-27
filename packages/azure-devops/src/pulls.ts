@@ -13,6 +13,7 @@ import type {
   Pull,
   PullStats,
   Reviewer,
+  SyncedPull,
   SyncFailure,
   SyncReply,
   SyncRequest,
@@ -268,7 +269,7 @@ async function organizationPulls(
   sizes: Map<string, PullStats>,
   active: Set<string>,
   progress: { found(count: number): void; read(): void },
-): Promise<Pull[]> {
+): Promise<SyncedPull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const me = await whoIn(org, base, req.auth, get);
   trace.push(`${org}: signed in as ${me.id}, in ${me.groups.length} teams and groups`);
@@ -296,9 +297,10 @@ async function organizationPulls(
   }
   trace.push(`${org}: ${projects.length} projects, ${read} open pull requests, ${found.size} yours or asking you`);
   progress.found(found.size);
-  const pulls: Pull[] = [];
+  const pulls: SyncedPull[] = [];
   for (const pull of await withComments([...found.values()], req.auth, get)) {
     const checks = await pullChecks(base, pull.projectId, pull.id, req.auth, get);
+    if (isObject(pull.votedOn)) trace.push(`${org}: couldn't read your votes on !${pull.id}: ${pull.votedOn.error}`);
     if (pull.head) active.add(sizeKey(pull));
     const about = await pullAbout(pull, req.auth, get);
     pulls.push({ ...pull, checks, about, stats: await statsOf(pull, req.auth, get, sizes) });
@@ -338,7 +340,7 @@ export async function syncPulls(
   sizes: Map<string, PullStats> = new Map(),
   onProgress: (step: SyncStep) => void = () => undefined,
 ): Promise<Omit<Extract<SyncReply, { type: "synced" }>, "wait">> {
-  const pulls: Pull[] = [];
+  const pulls: SyncedPull[] = [];
   const failures: SyncFailure[] = [];
   const trace: string[] = [];
   const active = new Set<string>();

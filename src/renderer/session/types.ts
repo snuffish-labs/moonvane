@@ -13,7 +13,11 @@ export interface SubagentSlot {
   stop: ((id: string) => void) | undefined;
   note: (id: string, text: string, pins: number[]) => void;
   noteSent: { id: string; n: number } | null;
-  overlay: (children: ReactNode) => ReactNode;
+  /** What the pane beside the chat shows: every agent, or the one with this id; null while it is closed. */
+  shown: { id: string | null } | null;
+  show: (shown: { id: string | null } | null) => void;
+  /** Draws the pane in its place. */
+  pane: (children: ReactNode) => ReactNode;
 }
 
 /** Props passed to MoonVane's ChatColumn. */

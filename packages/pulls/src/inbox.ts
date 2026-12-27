@@ -1,10 +1,10 @@
 // The PR inbox's groups (plan M3, R3): which synced pull requests wait on you, changed since your review, or are
-// yours. Azure DevOps keeps no time for a vote, so main remembers the source branch's head at your vote, in
-// pull-reviews.json in the profile. No Electron import, so tests use real files.
+// yours. The list of pull requests says how you voted, not on which push, so main remembers the source branch's head at
+// your vote, in pull-reviews.json in the profile. No Electron import, so tests use real files.
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { InboxGroup, Pull } from "./protocol.js";
+import type { InboxGroup, Pull, SyncedPull } from "./protocol.js";
 
 /** A pull request with its inbox group, before main adds its first read. */
 export type GroupedPull = Pull & { group: InboxGroup };
@@ -20,7 +20,7 @@ export function pullKeyOf(value: unknown): PullKey {
   return { organization, repositoryId, id };
 }
 
-/** Your vote on a pull request, and its head when you cast it, by `pullKey`. */
+/** Your vote on a pull request, 0 once it was reset, and its head when you cast it, by `pullKey`. */
 export type Seen = Record<string, { vote: number; head: string | null }>;
 
 const pullKey = (p: Pick<Pull, "organization" | "project" | "repository" | "id">) =>
@@ -39,27 +39,45 @@ export async function keepVote(
   await writeSeen(file, { ...(await readSeen(file)), [pullKey(p)]: { vote, head: p.head } });
 }
 
+/** The head your last vote was on; null when you have none, or took it back. */
+function headAtVote(
+  { head, votedOn, askedAs, me }: SyncedPull,
+  vote: number,
+  before: Seen[string] | undefined,
+): string | null {
+  if (vote === 0 && votedOn === null) return null;
+  const said = typeof votedOn === "string" ? votedOn : null;
+  if (said !== null && said === head) return said;
+  // Your team's vote that is gone was no review of yours, so nothing is new since one.
+  if (vote === 0 && askedAs !== me && said === null) return null;
+  // What was kept goes before an older push in the history, which may not have the same vote cast again.
+  if (before && (vote === 0 || before.vote === vote)) return before.head ?? said;
+  return said ?? (vote === 0 ? null : head);
+}
+
 /**
- * Each pull's group, and what to remember next. A new or changed vote takes the head as it is now; a reset vote, or
- * a pull request no longer open, is forgotten. Those of organizations that failed this sync are kept as they were.
+ * Each pull's group, and what to remember next. A push that resets your vote is still news since your review; one whose
+ * vote you took back, or no longer open, is forgotten. Those of organizations that failed this sync are kept as they were.
  */
-export function groupPulls(pulls: Pull[], seen: Seen, failed: string[]): { pulls: GroupedPull[]; seen: Seen } {
+export function groupPulls(pulls: SyncedPull[], seen: Seen, failed: string[]): { pulls: GroupedPull[]; seen: Seen } {
   const next: Seen = Object.fromEntries(
     Object.entries(seen).filter(([key]) => failed.some((org) => key.startsWith(`${org}/`))),
   );
-  const grouped = pulls.map((p): GroupedPull => {
+  const grouped = pulls.map((synced): GroupedPull => {
+    const { votedOn, ...p } = synced;
     // Your id as the pull request's organization knows you.
     if (p.author.id === p.me) return { ...p, group: "yours" };
     // A PR that asks only your team stops waiting once the team's vote is in.
     const vote = p.reviewers.find((r) => r.id === p.askedAs)?.vote ?? 0;
-    if (vote === 0) return { ...p, group: "waiting" };
     const key = pullKey(p);
     const before = seen[key];
-    const atVote = before && before.vote === vote ? before : { vote, head: p.head };
-    next[key] = atVote;
-    // A head Azure DevOps hasn't sent yet is no news.
-    const moved = p.head !== null && atVote.head !== null && atVote.head !== p.head;
-    return { ...p, group: moved ? "updated" : "reviewed" };
+    // Not kept, so the next sync asks its history again.
+    if (vote !== 0 && before?.vote !== vote && isObject(votedOn)) return { ...p, group: "reviewed" };
+    const at = headAtVote(synced, vote, before);
+    if (vote !== 0 || at !== null) next[key] = { vote, head: at };
+    // A head the host hasn't sent yet is no news.
+    if (p.head !== null && at !== null && at !== p.head) return { ...p, group: "updated" };
+    return { ...p, group: vote === 0 ? "waiting" : "reviewed" };
   });
   return { pulls: grouped, seen: next };
 }

@@ -170,7 +170,7 @@ describe("what moves in the chat", () => {
       droppedSteps: 0,
     };
     const asked = (list: SubagentInfo[]) => (
-      <AgentsContext.Provider value={{ list, asking: new Set(), stop: undefined, open: () => undefined }}>
+      <AgentsContext.Provider value={{ list, asking: new Map(), stop: undefined, open: () => undefined }}>
         <div data-opened="" data-live="">
           <AskedRows rows={[row("call1")]} onMore={() => undefined} />
         </div>
@@ -370,7 +370,7 @@ describe("what moves in the chat", () => {
       } as unknown as UIMessage;
       const within = (status: SubagentInfo["status"], sent: number, ...more: UIMessage[]) => (
         <AgentsContext.Provider
-          value={{ list: [{ ...agent, status }], asking: new Set(), stop: undefined, open: () => undefined }}
+          value={{ list: [{ ...agent, status }], asking: new Map(), stop: undefined, open: () => undefined }}
         >
           {chat(sent, you("a", "Go"), asked, ...more)}
         </AgentsContext.Provider>

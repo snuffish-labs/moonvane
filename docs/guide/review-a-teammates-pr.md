@@ -23,8 +23,8 @@ there:
 ![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there and how long it takes, then the folded groups under Later, and the first pull request in a panel beside the list](images/pr-inbox.png#gh-dark-mode-only)
 ![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there and how long it takes, then the folded groups under Later, and the first pull request in a panel beside the list](images/pr-inbox-latte.png#gh-light-mode-only)
 
-- **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
-  have waited longest, then those that ask your team. One that builds on another stands right under it, with
+- **Review now.** New pushes since your vote come first, wherever you voted and also when the push reset your vote,
+  then those where only your vote is missing, then the ones that have waited longest, then those that ask your team. One that builds on another stands right under it, with
   **Review !n first**: its branch starts from the other one's.
 - **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
   [Have Claude start on it](#have-claude-start-on-your-own) from here.
@@ -265,7 +265,7 @@ Comments read as Azure DevOps shows them: Markdown with its links, tables, quote
 folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.
 
 A link to a work item or to another pull request in your list opens in MoonVane, from a comment and from the description,
-and **Esc** brings you back with the reply you were writing. Hold ⌘ as you click to open it in the browser.
+and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
 Finish or cancel a comment, a question on a line or a suggestion you are editing first: until then, a link takes you back
 to it.
 

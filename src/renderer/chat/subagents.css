@@ -1,4 +1,4 @@
-/* The subagents panel (docs/design/README.md, "Subagents"). Role tokens only. */
+/* The subagents pane (docs/design/README.md, "Subagents"). Role tokens only. */
 .kd-agents-slot:empty {
   display: none;
 }
@@ -15,131 +15,245 @@
 .kd-agents-rest > span {
   flex: 1;
 }
-/* The panel: the dialog, wide enough for the list of agents beside one agent's work, and as tall as the window. */
-.kd-sheet.kd-agents {
-  width: min(calc(var(--inspector) + var(--dialog)), calc(100vw - 2 * var(--space-8)));
-  height: calc(100dvh - 2 * var(--space-8));
-}
-.kd-agents-body {
+/* The pane beside the chat: a head, then every agent or the one that was opened. */
+.kd-agents {
   display: flex;
   flex: 1;
-  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface);
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
 }
-.kd-agents-list {
+/* It takes focus so its keys work, and shows no ring, as the stage. */
+.kd-agents:focus {
+  outline: none;
+}
+.kd-agents > .kd-empty {
+  margin: auto 0;
+}
+.kd-agents > .kd-empty b {
+  color: var(--fg);
+  font-size: var(--text-md);
+}
+.kd-agents-head {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: var(--space-half);
-  width: var(--inspector);
-  padding: var(--space-2);
-  border-right: var(--rule) solid var(--line);
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-agents-gap {
+  flex: 1;
+}
+.kd-agents-title,
+.kd-agent-title {
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-agent-meta {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-agents-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-agents > .kd-agents-list {
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
   overflow-y: auto;
 }
-.kd-agents-item {
+.kd-agents > .kd-agents-list > li + li {
+  border-top: var(--rule) solid var(--line);
+}
+/* What an agent started itself hangs from its ring. */
+.kd-agents-list .kd-agents-list {
+  margin-left: calc(var(--space-2) - var(--rule));
+  padding-left: var(--space-6);
+  border-left: var(--rule) solid var(--line-frame);
+}
+.kd-agents-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-1);
-  background: transparent;
-  color: var(--fg);
-  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
-  text-align: left;
-  cursor: pointer;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
 }
-.kd-agents-item > svg {
+.kd-agents-row > :is(svg, .kd-ring) {
   flex: none;
   margin-top: var(--space-1);
 }
-.kd-agents-item:hover {
-  background: var(--surface-high);
+.kd-agents-row[data-open] {
+  outline: var(--focus-width) solid var(--pick);
 }
-.kd-agents-item[aria-current="true"] {
-  background: var(--pick-surface);
+.kd-agents-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.kd-agents-item:focus-visible {
+.kd-agents-open:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-agents-menu > .kd-agents-item {
-  width: 100%;
+.kd-agents-open:hover > .kd-agents-name {
+  text-decoration: underline;
 }
-.kd-agents-menu[data-open] > .kd-agents-item {
-  outline: var(--focus-width) solid var(--pick);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-.kd-agents-item-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.kd-agents-item-name {
+.kd-agents-name {
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+/* Two lines of a result at most: the opened agent has it all. */
+.kd-agents-said {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+.kd-agents-said[data-look="waiting"] {
+  color: var(--waiting);
+  font-weight: 600;
+}
+.kd-agents-said[data-look="failed"] {
+  color: var(--error);
+}
+.kd-agents-said[data-look="tool"] {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.kd-agents-time {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+  white-space: nowrap;
 }
 .kd-agent {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
-}
-.kd-agent-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-bottom: var(--rule) solid var(--line);
-}
-.kd-agent-title {
-  margin: 0;
-  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
-}
-.kd-agent-meta {
-  margin: 0;
-  color: var(--fg-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
+  min-height: 0;
 }
 .kd-agent-log {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3);
   overflow-y: auto;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
 }
 .kd-agent-prompt > summary {
   color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   cursor: pointer;
+}
+/* The steps' ground reaches past their words, so the log does too. */
+.kd-agent-log {
+  margin: 0 calc(-1 * var(--space-2));
+}
+.kd-agent-log > :not(.kd-agent-step) {
+  margin-inline: var(--space-2);
 }
 .kd-agent-step {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-1);
+  cursor: pointer;
 }
 .kd-agent-step > :first-child {
   flex: 1;
   min-width: 0;
 }
-/* A pinned step is marked by a rule at its left, in the pick colour the note quotes it with. */
-.kd-agent-step[data-pinned] > :first-child {
-  padding-left: var(--space-2);
-  border-left: var(--rule) solid var(--pick);
+/* Its ground ends with its words, not with the space after a paragraph. */
+.kd-agent-step .kd-md > :last-child {
+  margin-bottom: 0;
+}
+.kd-agent-step > .kd-tool {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-agent-step:hover {
+  background: var(--surface-raised);
+}
+.kd-agent-step[data-quoted] {
+  padding-block: var(--space-1);
+  background: var(--pick-surface);
+}
+.kd-agent-quote {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  cursor: pointer;
+}
+/* Unseen until the step is pointed at or it has the focus: a word on every step would be noise. */
+.kd-agent-step:not([data-quoted], :hover, :focus-within) > .kd-agent-quote {
+  color: transparent;
+}
+.kd-agent-quote:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 .kd-agent-result {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-1);
-  background: var(--surface);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+.kd-agent-found {
+  margin: 0 0 var(--space-1);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 .kd-agent-note {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  padding-top: var(--space-3);
   border-top: var(--rule) solid var(--line);
+}
+.kd-agent-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: calc(4 * var(--space-8));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+.kd-agent-quotes > li {
+  display: flex;
+  flex: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1);
+  background: var(--pick-surface);
+}
+.kd-agent-quotes span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-agent-note-foot {
   display: flex;
@@ -147,5 +261,5 @@
   justify-content: space-between;
   gap: var(--space-2);
   color: var(--fg-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }

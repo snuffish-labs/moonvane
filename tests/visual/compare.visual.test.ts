@@ -136,6 +136,7 @@ import { byNext } from "../../src/renderer/pulls/next.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
+import { agentsHello } from "./agents-board.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -2351,6 +2352,35 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       said: { "1": [cartHello(now, false), receipts] },
     },
   },
+  ...(
+    [
+      ["SG-agents", agentsHello(now, true), "2 work"],
+      [
+        "SG-open",
+        agentsHello(now, false),
+        "One path still rounds by itself",
+        "Check that refunds use the shared lines",
+      ],
+      ["SG-done", agentsHello(now, false), "Found 6 places", "Find every place that shows money"],
+      ["SG-empty", { ...cartHello(now, false), subagents: [] }, "No subagents in this session.", null],
+    ] as const
+  ).map(([board, said, shows, agent]) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      // Its key is the session's, which must be there first.
+      await p.getByRole("textbox", { name: "Message Claude" }).waitFor();
+      await p.keyboard.press("Meta+Shift+a");
+      const pane = p.getByRole("region", { name: "Subagents" });
+      if (agent) await pane.getByRole("button", { name: new RegExp(`^${agent}`) }).click();
+      if (board === "SG-open") await pane.getByText("Refunds read the lines").click();
+      await pane.getByText(shows).first().waitFor();
+    },
+    data: {
+      ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      ...{ said: { "1": [said] }, folder: cartFolder(now) },
+    },
+  })),
   {
     board: "V-Review",
     // Account header, the board's session, then its Review tab.

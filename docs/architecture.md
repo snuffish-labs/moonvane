@@ -841,12 +841,15 @@ another view.
 
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
-way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it.
+way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it. Esc back to a pull
+request names it in the route (`returned`): only then its review starts where you left it (`pulls/left.tsx`). An item
+opened over another keeps the address of the link that opened it (`link`), which gets the focus on the way back.
 
 A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
-(`targetOf`), and takes only `https://dev.azure.com`, an organization the sign-in reaches, spelled the same, and a
-work item's or a pull request's own path. Any other address goes to the browser, as every link did. `App` asks main for
-the organizations once the inbox is read (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
+(`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
+organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path. Any other
+address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
+(`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
 
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
@@ -1549,8 +1552,10 @@ them, and signing in as someone else is refused until then. The copy keeps where
 be moved to another state without network.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
-Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
-head while your vote stands is "updated". The window orders them by what to do next and says why
+Azure DevOps' list says how you voted, not on which push, so the class remembers your vote and the source head in
+`pull-reviews.json`: a later head is "updated", also when that push reset your vote. For a vote it hasn't seen, cast in the
+browser, the sync takes the time from Azure DevOps' own note in the pull request's threads and finds the push it was on
+(`voted-on.ts`). A vote you took back is forgotten. The window orders them by what to do next and says why
 (`src/renderer/pulls/next.ts`). A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
@@ -1616,7 +1621,9 @@ is the cards, the pushes to reviews, the new mentions, the failed builds and the
 
 MoonVane keeps one git clone per teammate's repository in the profile ([decision 0012](decisions/0012-pr-clones.md))
 and fetches a pull request's source branch into it by URL. The sign-in goes to git in the environment
-(`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. Each pull request gets a
+(`GIT_CONFIG_*`), never on the command line or in the clone's config, with prompts off. A fix session can write that
+config, where git finds programs to run, so a fetch or push with the sign-in runs from an empty repository (`apart`) that
+shares only the clone's objects. That stops what a session wrote, not a program it left running as the same user. Each pull request gets a
 detached worktree at the commit the inbox saw; worktrees of pull requests that left the inbox are removed. Git links a
 clone and its worktrees by absolute path, so at launch, before the first sync, `repairCheckouts` links them again in
 case the profile folder moved, as the rename to MoonVane did ([decision 0038](decisions/0038-rename-to-moonvane.md)).

@@ -18,6 +18,8 @@ const PICTURES = [
   ["needs-you", "compare/build/C-queue"],
   ["needs-you-asked", "compare/build/AW-asked"],
   ["chat", "compare/build/CT-open"],
+  ["subagents", "compare/build/SG-agents"],
+  ["subagent", "compare/build/SG-open"],
   ["review", "compare/build/V-Review"],
   ["ask-in-review", "compare/build/AQ-answer"],
   ["find", "compare/build/FN-diff"],

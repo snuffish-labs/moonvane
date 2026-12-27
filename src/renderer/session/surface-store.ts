@@ -65,6 +65,8 @@ export type SurfaceStoreSnapshot = {
   history: readonly ClosedSurfaceRecord[];
   /** Number of open blocking surfaces waiting on the user. */
   waitingCount: number;
+  /** Which those are, by id. */
+  waiting: readonly string[];
 };
 
 const CONFIDENCE_RANK: Record<string, number> = { low: 0, medium: 1, high: 3 };
@@ -285,6 +287,7 @@ function buildSnapshot(
 ): SurfaceStoreSnapshot {
   const ordered = sortSurfaces(open);
   const { inline, pinned, stage, pinnedIds } = partitionOpenSurfaces(ordered, userPinned, userUnpinned);
+  const waiting = ordered.filter((s) => s.summary.wait).map((s) => s.id);
   const hasStreamingStage = streaming !== null && streaming.slot !== "inline";
   const resolvedActive =
     activeId === STREAMING_TAB_ID && hasStreamingStage
@@ -307,7 +310,8 @@ function buildSnapshot(
     patchingIds,
     pendingActions,
     history,
-    waitingCount: ordered.filter((s) => s.summary.wait).length,
+    waitingCount: waiting.length,
+    waiting,
   };
 }
 

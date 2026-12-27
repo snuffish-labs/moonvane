@@ -3323,6 +3323,39 @@ describe("the moon of an empty session (CT11)", () => {
   });
 });
 
+describe("the subagents in a narrow window", () => {
+  it("take the chat's place until they close, and stand beside it once there is room", async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 900 } });
+    await page.addInitScript(installBridge, {
+      past,
+      sessions: [{ id: "1", title: "shop-web", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, false)] },
+      folder: cartFolder(now),
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("ControlOrMeta+1");
+    const chat = page.getByRole("textbox", { name: "Message Claude" });
+    await chat.waitFor();
+    await page.keyboard.press("ControlOrMeta+Shift+a");
+    const pane = page.getByRole("region", { name: "Subagents" });
+    await pane.waitFor();
+    await chat.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await chat.waitFor();
+    expect(await pane.isVisible()).toBe(true);
+    await page.setViewportSize({ width: 800, height: 900 });
+    await chat.waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await chat.waitFor();
+    expect(await pane.count()).toBe(0);
+    await page.close();
+  });
+});
+
 describe("the message box in a short chat (issues 981 and 999)", () => {
   const card: Card = {
     id: "c",

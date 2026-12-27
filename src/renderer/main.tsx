@@ -404,31 +404,30 @@ function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: 
   return { inbox, syncNow };
 }
 
-/** The organizations the sign-in reaches, asked for once a sync worked, and after the next one if that failed. */
+/** The organizations the sign-in reaches, asked for after each sync that worked, since they come and go. */
 function useOrganizations(inbox: Inbox, onError: (message: string) => void): readonly string[] {
   const [organizations, setOrganizations] = useState<readonly string[] | null>(null);
   // Someone else may be signing in.
   const unknown = inbox.state === "signed-out" || inbox.state === "syncing";
   const synced = inbox.state === "synced" && !inbox.kept && !inbox.offline && !inbox.signInRefused ? inbox.at : null;
-  const asks = organizations === null ? synced : null;
   useEffect(() => {
     if (unknown) setOrganizations(null);
   }, [unknown]);
   useEffect(() => {
-    if (asks === null) return;
+    if (synced === null) return;
     let current = true;
     const failed = (err: unknown) =>
-      onError(`Links in texts open in the browser: couldn't read your organizations: ${errorText(err)}`);
+      onError(`Links in texts may open in the browser: couldn't read your organizations: ${errorText(err)}`);
     bridge()
       .items.organizations()
       .then(
-        (names) => current && setOrganizations(names),
+        (names) => current && setOrganizations((was) => (was?.join() === names.join() ? was : names)),
         (err: unknown) => current && failed(err),
       );
     return () => {
       current = false;
     };
-  }, [asks, onError]);
+  }, [synced, onError]);
   return organizations ?? NO_ORGANIZATIONS;
 }
 const NO_ORGANIZATIONS: readonly string[] = [];

@@ -42,7 +42,8 @@ interface WaitingBandProps {
 function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card }) {
   const time = useWaited(since);
   return (
-    <div className="kd-band">
+    // Takes the focus only from Review in the subagents pane, and not on an answer that a second ↵ would give.
+    <div className="kd-band" tabIndex={-1}>
       <CardView
         card={card}
         band={{ time, more: cards.length - 1 }}
