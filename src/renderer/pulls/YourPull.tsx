@@ -225,9 +225,11 @@ function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
 /** The card picked, and the thread whose reply box is open: one at a time, with what you had written over a link. */
 function useWork(start: number | null) {
   const left = useLeft();
-  const [picked, setPicked] = useState(left.replyTo ?? start);
+  const [picked, setPicked] = useState(start ?? left.replyTo);
   const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
-    left.replyTo === null ? null : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
+    left.replyTo === null || !left.replyText.trim()
+      ? null
+      : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
   );
   return { picked, setPicked, writing, setWriting };
 }
@@ -784,6 +786,7 @@ function Card(props: {
         {writing && (
           <ReplyBox
             thread={thread.id}
+            focused={picked}
             pushBack={writing.pushBack}
             draft={writing.text ?? suggestion?.reply ?? ""}
             onCancel={onCancel}
@@ -841,6 +844,8 @@ function CardAction(props: {
  */
 function ReplyBox(props: {
   thread: number;
+  /** Whether its card is the picked one, so the box takes the focus as it opens. */
+  focused: boolean;
   pushBack: boolean;
   /** Claude's draft reply (YP5), to edit; empty when there is none. */
   draft: string;
@@ -849,12 +854,13 @@ function ReplyBox(props: {
 }) {
   const { thread, pushBack, draft, onCancel, onReply } = props;
   const [text, setText] = useState(draft);
-  useStays({ replyTo: thread, replyText: text, pushBack });
   const [state, setState] = useState<{ state: "writing" } | { state: "posting" } | { state: "failed"; error: string }>({
     state: "writing",
   });
   const late = useLate();
   const posting = state.state === "posting";
+  // One on its way must not come back as unsent: it would go out twice.
+  useStays(posting ? {} : { replyTo: thread, replyText: text, pushBack });
   const send = (resolve: boolean) => {
     if (!text.trim() || posting) return;
     setState({ state: "posting" });
@@ -884,7 +890,7 @@ function ReplyBox(props: {
         className="kd-review-input"
         aria-label={`${pushBack ? "Push back" : "Reply"} in thread ${thread}`}
         // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
-        autoFocus
+        autoFocus={props.focused}
         value={text}
         disabled={posting}
         onChange={(e) => setText(e.target.value)}

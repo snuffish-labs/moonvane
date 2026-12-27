@@ -605,7 +605,7 @@ export function PullsView({
   const { open } = at;
   const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
   const onPick = (row: string | null) => onAt((was) => (was.row === row ? was : { ...was, row }));
-  const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from !== null);
+  const inList = usePullLines(entries, at.row, onPick, !reviewed, at.from);
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
@@ -613,7 +613,7 @@ export function PullsView({
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
-      <KeepsReview key={`yours ${keyOf(reviewed)}`} pull={reviewed} start={open.thread}>
+      <KeepsReview key={`yours ${keyOf(reviewed)}`} pull={reviewed}>
         <YourPull
           pull={reviewed}
           threads={threads}

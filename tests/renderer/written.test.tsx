@@ -15,6 +15,7 @@ import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { Linked } from "../../src/renderer/linked.js";
 import { PullsView } from "../../src/renderer/pulls/PullsView.js";
+import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
 import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
 import { type To, useRoute } from "../../src/renderer/window/route.js";
@@ -86,6 +87,7 @@ const yours = {
   suggest: async () => [],
   fixState: async () => null,
   ringOf: () => null,
+  reply: never,
 } as unknown as ComponentProps<typeof PullsView>["yours"];
 const calls = {
   ...{ onSignIn: () => {}, onSyncNow: () => {}, onReviewing: () => {}, onMergeFailed: () => {}, startStep: () => {} },
@@ -161,6 +163,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  writeView(PLAIN);
   vi.unstubAllGlobals();
 });
 
@@ -301,12 +304,48 @@ describe("a link on a pull request", () => {
     const card = async (text: string) => (await screen.findByText(text)).closest("li") as HTMLElement;
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
     await follow("an item");
     await page(9012);
     const key = `${organization}/${own.id}`;
     act(() => go({ view: "pulls", row: key, open: { key, asReviewer: false, thread: 40 } }));
     expect((await card("Why a new endpoint?")).getAttribute("aria-current")).toBe("true");
-    expect(screen.queryByRole("textbox")).toBeNull();
+    // What you had written isn't lost, nor does it take the focus.
+    expect(document.activeElement).not.toBe(screen.getByDisplayValue("It is"));
+  });
+
+  it("doesn't bring back a reply that is being posted, which would go out twice", async () => {
+    show(review(own, false));
+    fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
+    fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply and resolve" }));
+    await follow("an item");
+    await page(9012);
+    esc();
+    await link("an item");
+    expect(screen.queryByDisplayValue("It is")).toBeNull();
+  });
+
+  it("picks one that the view leaves out", async () => {
+    writeView({ ...PLAIN, person: { id: "nobody", name: "Nobody" } });
+    show(review(the1482, true));
+    await follow("the earlier one");
+    expect(picked(1471)).toBeTruthy();
+  });
+
+  it("gives Overview the focus when the link you come back to stands in Threads", async () => {
+    show(review(the1482, true));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+    await screen.findByRole("region", { name: "Thread 40" });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Threads tab" }), { key: "j" });
+    await follow("an item");
+    await page(9012);
+    esc();
+    await link("an item");
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const overview = screen.getByRole("region", { name: "Overview tab" });
+    expect(overview.querySelector(".kd-overview-text")?.hasAttribute("data-view-focus")).toBe(true);
   });
 
   it("isn't followed while it would lose a comment you are writing, which has the focus again", async () => {

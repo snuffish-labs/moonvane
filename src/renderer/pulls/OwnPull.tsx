@@ -140,7 +140,7 @@ export function OwnPull({
           />
         </KeepsReview>
       ) : (
-        <KeepsReview key={times} pull={read.pull} start={thread}>
+        <KeepsReview key={times} pull={read.pull}>
           <YourPull
             pull={read.pull}
             threads={calls.threads}

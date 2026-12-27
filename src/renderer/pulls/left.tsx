@@ -22,7 +22,7 @@ export type Left = {
   question: { text: string; about: Spot | null };
 };
 /** `back`: the link you followed: an item or a pull request by its number, or a written one's address. */
-type LeftOver = Left & { back: number | string | null; start: number | null };
+type LeftOver = Left & { back: number | string | null };
 
 // By pull request, while the app runs.
 const lefts = new Map<string, LeftOver>();
@@ -30,7 +30,7 @@ const EMPTY: Left = {
   ...{ replyTo: null, replyText: "", pushBack: false, tab: null, thread: null },
   question: { text: "", about: null },
 };
-const FRESH: LeftOver = { ...EMPTY, back: null, start: null };
+const FRESH: LeftOver = { ...EMPTY, back: null };
 
 type Keeps = {
   left: LeftOver;
@@ -65,30 +65,29 @@ export function useHoldsLinks(review: RefObject<HTMLElement | null>): void {
 
 /**
  * In Overview (`root`), gives the link you come back to the focus as it opens. Answers the `data-view-focus` of what has
- * it otherwise, which the link has instead then.
+ * it otherwise, which the link has instead then, unless it stands in another tab.
  */
 export function useFocusBack(root: RefObject<HTMLElement | null>): "" | undefined {
-  const back = (useContext(Linked)?.backFrom ?? null) !== null;
-  useEffect(() => root.current?.querySelector<HTMLElement>(":is(.kd-linked, a)[data-view-focus]")?.focus(), [root]);
+  const [back, setBack] = useState((useContext(Linked)?.backFrom ?? null) !== null);
+  useEffect(() => {
+    const link = root.current?.querySelector<HTMLElement>(":is(.kd-linked, a)[data-view-focus]");
+    if (link) link.focus();
+    else setBack(false);
+  }, [root]);
   return back ? undefined : "";
 }
 
-/** Around a pull request that is open: its links keep how it is when you follow one. `start`: the thread it opens on. */
-export function KeepsReview(props: { pull: PullKey; start?: number | null; children: ReactNode }) {
-  const { pull, start = null, children } = props;
+/** Around a pull request that is open: its links keep how it is when you follow one. */
+export function KeepsReview({ pull, children }: { pull: PullKey; children: ReactNode }) {
   const key = keyOf(pull);
-  const [left] = useState(() => {
-    const kept = lefts.get(key);
-    // Asked for on another thread, it isn't on the way back.
-    return kept?.start === start ? kept : FRESH;
-  });
+  const [left] = useState(() => lefts.get(key) ?? FRESH);
   useEffect(() => void lefts.delete(key), [key]);
   const now = useRef<Partial<Left>>({});
   const writing = useRef(() => false);
   const links = useContext(Linked);
   const leave = (back: number | string, go: () => void) => {
     if (writing.current()) return;
-    lefts.set(key, { ...EMPTY, ...now.current, back, start });
+    lefts.set(key, { ...EMPTY, ...now.current, back });
     go();
   };
   const keeping = links && {

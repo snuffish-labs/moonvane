@@ -7,6 +7,7 @@ import { actOf, isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { useRoom, useWindow } from "../list/room.js";
 import { stepTabs } from "../tabs.js";
+import type { CameFrom } from "../window/came-from.js";
 import { foundIn, wordsOf } from "./find.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
@@ -95,7 +96,7 @@ export function usePullLines(
   picked: string | null,
   setPicked: (key: string | null) => void,
   shown: boolean,
-  linked: boolean,
+  linked: CameFrom | null,
 ) {
   const [view, setView] = useState(readView);
   const [viewOpen, setViewOpen] = useState(false);
@@ -131,6 +132,18 @@ export function usePullLines(
   // Among what was found nothing is open until you open it, and clearing it brings the list back as it was.
   const [foundOpen, setFoundOpen] = useState<string | null>(null);
   const setOpened = finding ? setFoundOpen : setChosen;
+  // A link in a review led to another one while this view stayed: it shows as from anywhere else.
+  const [led, setLed] = useState(linked);
+  if (linked !== led) {
+    setLed(linked);
+    if (linked) {
+      setLedTo(picked);
+      setTab("everything");
+      setText("");
+      setFolds({});
+      setChosen(picked);
+    }
+  }
   const quiet = all.every((e) => canFold(e.group, false));
   const first = !quiet && rows[0]?.pull ? rows[0].key : null;
   const inPlace = chosen === null || rows.some((l) => l.key === chosen) ? (chosen ?? null) : first;
