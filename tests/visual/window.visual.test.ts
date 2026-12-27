@@ -991,6 +991,10 @@ describe("Review on what changed since two sessions parted", () => {
     const heading = () => review.getByRole("article", { name: "src/cart/total.ts" }).boundingBox();
     await expect.poll(async () => ((await heading())?.y ?? 900) < 400).toBe(true);
     await page.mouse.move(0, 0);
+    // The code takes its colours a moment after its lines.
+    const colours = () =>
+      review.locator(".kd-diff-code").evaluateAll((all) => all.filter((el) => el.querySelector("span")).length);
+    await expect.poll(colours).toBeGreaterThan(5);
     await page.screenshot({ path: resolve(shots, `review-since-they-parted-${mode}.png`) });
     // Seven scopes are wider than six: none is cut off in a small window either.
     await page.setViewportSize({ width: 700, height: 545 });
