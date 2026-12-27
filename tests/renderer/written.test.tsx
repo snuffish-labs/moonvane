@@ -395,11 +395,13 @@ describe("a link on a pull request", () => {
   it.each([
     ["a comment", "<textarea data-writing>Half a thought</textarea>"],
     ["a question", '<input class="kd-ask-under-input" value="Half a question">'],
+    ["a suggestion", "<p data-suggestion><textarea>Half an edit</textarea></p>"],
   ])("isn't followed while it would lose %s you are writing, which has the focus again", async (_, html) => {
     show(review(the1482, true));
     await link("the item");
-    const box = document.createRange().createContextualFragment(html).firstElementChild as HTMLElement;
-    screen.getByRole("region", { name: "Overview tab" }).append(box);
+    const writing = document.createRange().createContextualFragment(html);
+    const box = writing.querySelector("input, textarea");
+    screen.getByRole("region", { name: "Overview tab" }).append(writing);
     await follow("the item");
     expect(document.activeElement).toBe(box);
     expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();

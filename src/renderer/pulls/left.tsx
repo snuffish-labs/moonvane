@@ -70,13 +70,16 @@ export function useHoldsLinks(holds: () => boolean): void {
   });
 }
 
-/** Gives the focus back to a comment or a question on lines that holds words in `review`; whether there is one. */
+/** Where words are written that only the review keeps: a question on lines, and a suggestion being edited. */
+const WORDS = ".kd-ask-under-input, [data-suggestion] textarea";
+
+/** Gives the focus back to a comment or other `WORDS` being written in `review`; whether there are any. */
 export function backToWords(review: HTMLElement | null): boolean {
   if (backToWriting(review)) return true;
-  const question = review?.querySelector<HTMLInputElement>(".kd-ask-under-input");
-  if (!question?.value.trim()) return false;
-  question.focus();
-  return true;
+  const boxes = review?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(WORDS) ?? [];
+  const box = [...boxes].find((b) => b.value.trim());
+  box?.focus();
+  return box !== undefined;
 }
 
 /**
