@@ -449,10 +449,19 @@ export async function landingBranch(cwd: string): Promise<{ branch: string; comm
   return { branch: name.replace(/^origin\//, ""), commit };
 }
 
-/** The same, or null when `HEAD` already holds its commit or names none itself, which leaves nothing to merge. */
-export async function landsOn(cwd: string): Promise<{ branch: string; commit: string } | null> {
+/** The branch `name` as last fetched: origin's, else a local one. Null when there is neither. */
+async function branchNamed(cwd: string, name: string): Promise<{ branch: string; commit: string } | null> {
+  const ref = await firstRef(cwd, [`refs/remotes/origin/${name}`, `refs/heads/${name}`]);
+  return ref ? { branch: name, commit: (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim() } : null;
+}
+
+/**
+ * The branch `HEAD`'s work lands on: `chosen` where you said which, else `landingBranch`. Null when `HEAD` already holds
+ * its commit or names none itself, which leaves nothing to merge, and when `chosen` is gone.
+ */
+export async function landsOn(cwd: string, chosen?: string): Promise<{ branch: string; commit: string } | null> {
   if (!(await headOf(cwd))) return null;
-  const target = await landingBranch(cwd);
+  const target = await (chosen === undefined ? landingBranch(cwd) : branchNamed(cwd, chosen));
   if (!target || (await answer(cwd, ["merge-base", "--is-ancestor", target.commit, "HEAD"])).ok) return null;
   return target;
 }

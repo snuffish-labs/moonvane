@@ -657,6 +657,13 @@ export type MoonVaneBridge = {
    * in it for you no longer does.
    */
   look(id: string | null): Promise<void>;
+  /**
+   * Says where the work on a session's branch lands (Lands on): a branch, or null when it isn't merged anywhere. Main
+   * keeps it for the branch. Rejects when the folder left that branch, or has no branch `to`.
+   */
+  landOn(id: string, to: string | null): Promise<void>;
+  /** Every branch a session's work can land on, the one with the newest commit first. */
+  targetsOf(id: string): Promise<string[]>;
   /** Where a coordinator works, for the strip over its view: in each of its folders the branch and what `origin` is, or why not. */
   worksIn(id: string): Promise<WorksIn[]>;
   /**

@@ -319,6 +319,8 @@ export function installBridge(data: BridgeData): void {
       return null;
     },
     markDone: refused,
+    landOn: refused,
+    targetsOf: refused,
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     tour: {
       marks: (fn) => {

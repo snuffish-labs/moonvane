@@ -3,16 +3,30 @@
 // git at each turn's end and once a branch has moved, on the folders as they are, committed or not. No Electron import, so tests run it on real
 // repositories.
 
-import { conflictsSince, git, landsOn, mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
+import {
+  conflictsSince,
+  git,
+  landingBranch,
+  landsOn,
+  mergeConflicts,
+  snapshot,
+  withGenerated,
+} from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
-import { checkoutOf, repositoryOf } from "./repository.js";
+import { branchNames, type LandsOnFile, likelyTargets } from "./lands-on.js";
+import { checkoutOf, onDisk, repositoryOf } from "./repository.js";
 import { hasStart } from "./review.js";
 import { inGit } from "./session-folder.js";
-import type { SessionInfo, WouldConflict } from "./sessions.js";
+import type { LandsOn, SessionInfo, WouldConflict } from "./sessions.js";
+import { branchIn } from "./work-left.js";
 
 type ForecastOptions = {
   sessions: () => readonly SessionInfo[];
   note: (id: string, clashes: WouldConflict[] | undefined) => void;
+  /** Where each branch lands that you chose for. */
+  chosen: Pick<LandsOnFile, "in" | "set" | "keepOnly">;
+  /** Where a session's branch lands; undefined when there is nothing to choose. */
+  noteLandsOn: (id: string, landsOn: LandsOn | undefined) => void;
   /** A repository's folders were compared, and `note` heard of each of its sessions. */
   compared: () => void;
   /** A repository's folders couldn't be compared; said once per repository until they can be again. */
@@ -27,9 +41,13 @@ async function clash(a: Folder, b: Folder | { commit: string }): Promise<string[
   return (await withGenerated(a.cwd, files)).filter((f) => !isGenerated(f)).map((f) => f.path);
 }
 
-/** Where every branch of the repository is, yours and as last fetched: a commit, a merge or a fetch changes it. */
-const branchesIn = (repository: string) =>
-  git(repository, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"]);
+/**
+ * Where every branch of the repository is, yours and as last fetched, and which one each checkout is on: a commit, a
+ * merge, a fetch or a switch changes it.
+ */
+const branchesIn = async (repository: string) =>
+  (await git(repository, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"])) +
+  (await git(repository, ["worktree", "list", "--porcelain"]));
 
 /** Every two of `items`, once. */
 const pairs = <T>(items: readonly T[]): [T, T][] =>
@@ -45,8 +63,13 @@ function pullOf(subject: string | null): number | undefined {
 }
 
 /** What a checkout would conflict in with the branch its work lands on, when that branch holds what it doesn't. */
-async function landing(cwd: string, folder: () => Promise<Folder>): Promise<WouldConflict | null> {
-  const target = await landsOn(cwd);
+async function landing(
+  cwd: string,
+  lands: LandsOn | undefined,
+  folder: () => Promise<Folder>,
+): Promise<WouldConflict | null> {
+  if (lands?.to === null) return null;
+  const target = await landsOn(cwd, lands && lands.to !== lands.main ? lands.to : undefined);
   if (!target) return null;
   const here = await folder();
   const files = await clash(here, target);
@@ -60,7 +83,10 @@ async function landing(cwd: string, folder: () => Promise<Folder>): Promise<Woul
  * What each session's work would conflict with: the other checkouts' sessions, then the branch it lands on. Sessions
  * that share a checkout share its conflicts.
  */
-async function clashesOf(sessions: { id: string; checkout: string }[]): Promise<Map<string, WouldConflict[]>> {
+async function clashesOf(
+  sessions: { id: string; checkout: string }[],
+  lands: ReadonlyMap<string, LandsOn | undefined>,
+): Promise<Map<string, WouldConflict[]>> {
   // A checkout with nothing to merge with has no tree kept: one alone whose branch holds all its target has.
   const trees = new Map<string, Promise<string>>();
   const folder = async (cwd: string): Promise<Folder> => {
@@ -78,7 +104,7 @@ async function clashesOf(sessions: { id: string; checkout: string }[]): Promise<
     found.get(a)?.push(...sessionsIn(b).map((session) => ({ session, files })));
     found.get(b)?.push(...sessionsIn(a).map((session) => ({ session, files })));
   }
-  const targets = await Promise.all(folders.map((cwd) => landing(cwd, () => folder(cwd))));
+  const targets = await Promise.all(folders.map((cwd) => landing(cwd, lands.get(cwd), () => folder(cwd))));
   for (const [i, cwd] of folders.entries()) {
     const target = targets[i];
     if (target) found.get(cwd)?.push(target);
@@ -118,6 +144,7 @@ export class Forecasts {
       if (here.get(id) === repository) continue;
       changed.add(repository);
       this.opts.note(id, undefined);
+      this.opts.noteLandsOn(id, undefined);
     }
     for (const [id, repository] of here) if (was.get(id) !== repository) changed.add(repository);
     for (const repository of changed) this.after(repository);
@@ -144,6 +171,53 @@ export class Forecasts {
     }
   }
 
+  /**
+   * You said where the work on a session's branch lands: a branch, or null when it isn't merged anywhere. Rejects when
+   * the folder left the branch the menu was about, or there is no such branch.
+   */
+  async landOn(id: string, to: string | null): Promise<void> {
+    const repository = this.known.get(id);
+    const { cwd, landsOn } = this.opts.sessions().find((s) => s.id === id) ?? {};
+    if (!repository || !cwd || !landsOn) throw new Error("This session has no branch to choose for.");
+    const { branch, main } = landsOn;
+    const now = (await branchIn(cwd))?.name;
+    if (now !== branch) {
+      this.after(repository);
+      throw new Error(`The folder is on ${now ?? "no branch"} now, not on ${branch}.`);
+    }
+    if (to !== null && !(await this.targetsOf(id)).includes(to)) throw new Error(`There is no branch ${to} here.`);
+    this.opts.chosen.set(onDisk(repository), branch, to === main ? undefined : to);
+    this.after(repository);
+  }
+
+  /** Every branch a session's work can land on, the one with the newest commit first. */
+  async targetsOf(id: string): Promise<string[]> {
+    const { cwd, landsOn } = this.opts.sessions().find((s) => s.id === id) ?? {};
+    if (!cwd || !landsOn) throw new Error("This session has no branch to choose for.");
+    return (await branchNames(cwd)).filter((name) => name !== landsOn.branch);
+  }
+
+  /** Where the branch of each checkout lands; undefined on the default branch itself and on none. */
+  private async landsOnIn(repository: string, checkouts: string[]): Promise<Map<string, LandsOn | undefined>> {
+    const at = onDisk(repository);
+    const local = await git(repository, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]);
+    this.opts.chosen.keepOnly(at, new Set(local.split("\n")));
+    const chosen = this.opts.chosen.in(at);
+    const names = await branchNames(repository);
+    const read = async (cwd: string): Promise<LandsOn | undefined> => {
+      const main = (await landingBranch(cwd))?.branch;
+      const branch = (await branchIn(cwd))?.name;
+      if (main === undefined || branch === undefined || branch === main) return undefined;
+      const to = chosen.get(branch);
+      const others = names.filter((name) => name !== main && name !== branch);
+      const likely = likelyTargets(others, chosen.values());
+      // Your choice is always there to see, also one that is gone from the repository.
+      if (typeof to === "string" && to !== main && !likely.includes(to)) likely.unshift(to);
+      return { branch, main, to: to === undefined ? main : to, likely };
+    };
+    return new Map(await Promise.all(checkouts.map(async (cwd) => [cwd, await read(cwd)] as const)));
+  }
+
   /** The repository a session's work would merge in; null for one that only reads, or works outside git. */
   private repositoryOf(s: SessionInfo): string | null {
     if (!hasStart(s)) return null;
@@ -161,9 +235,14 @@ export class Forecasts {
       .filter(([, r]) => r === repository)
       .map(([id]) => this.opts.sessions().find((s) => s.id === id))
       .flatMap((s) => (s ? [{ id: s.id, checkout: checkoutOf(s.cwd) }] : []));
-    // A session that left while git compared is no longer on the list of this repository.
-    for (const [id, found] of await clashesOf(sessions)) {
-      if (this.known.get(id) === repository) this.opts.note(id, found.length === 0 ? undefined : found);
+    const lands = await this.landsOnIn(repository, [...new Set(sessions.map((s) => s.checkout))]);
+    const clashes = await clashesOf(sessions, lands);
+    for (const { id, checkout } of sessions) {
+      // A session that left while git compared is no longer on the list of this repository.
+      if (this.known.get(id) !== repository) continue;
+      const found = clashes.get(id) ?? [];
+      this.opts.noteLandsOn(id, lands.get(checkout));
+      this.opts.note(id, found.length === 0 ? undefined : found);
     }
     this.branches.set(repository, branches);
     this.opts.compared();
