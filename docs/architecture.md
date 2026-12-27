@@ -1576,8 +1576,8 @@ removes it. A file that is broken or from an older MoonVane, lacking a field the
 `pull-list.json.corrupt`, which the log says; signing out removes that one too.
 
 **Diffs, threads and pushes.** For a pull request in the inbox, the class reads the changes from Azure DevOps, fetches
-each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
-diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
+each blob it lacks, eight at once, into a git repository in the profile (`pull-blobs`), checked against the id Azure
+DevOps named, and diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. While a review is
 posted, `pull-posting.json` says after each answer what is in Azure DevOps, and the window drops those drafts at the next

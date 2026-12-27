@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   DevOpsRefused,
   get,
+  getBytes,
   getJson,
   iterationChanges,
   latestIteration,
@@ -178,5 +179,35 @@ describe("Azure DevOps HTTP helpers", () => {
   it("throws when a pull request has no iterations yet", async () => {
     const empty = (async () => json({ value: [] })) as typeof fetch;
     await expect(latestIteration(REF, "Bearer t", empty)).rejects.toThrow("Pull request 42 has no iterations yet");
+  });
+
+  it("waits for a slow file for as long as pieces of it come, and gives up on one that stops", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    /** Sends a piece every 50 seconds, `pieces` of them, and then ends or, with `stops`, says nothing more. */
+    const slow = (pieces: number, stops: boolean) =>
+      (async (_: unknown, init: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          async start(to) {
+            init.signal?.addEventListener("abort", () => to.error(init.signal?.reason));
+            for (let i = 0; i < pieces; i += 1) {
+              await new Promise((done) => setTimeout(done, 50_000));
+              to.enqueue(Buffer.from(`${i}`));
+            }
+            if (!stops) to.close();
+          },
+        });
+        return new Response(body);
+      }) as typeof fetch;
+    const whole = getBytes("https://dev.azure.com/x", "Bearer t", slow(4, false));
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect((await whole).toString()).toBe("0123");
+    const stopped = expect(getBytes("https://dev.azure.com/x", "Bearer t", slow(2, true))).rejects.toThrow(
+      "Azure DevOps stopped answering",
+    );
+    await vi.advanceTimersByTimeAsync(160_000);
+    await stopped;
   });
 });

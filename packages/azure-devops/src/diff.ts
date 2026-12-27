@@ -2,8 +2,8 @@
 // blobs fetched from Azure DevOps into a cache repository in the profile, and diffed as two git trees, so the view
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
-import { blobLines, diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@moonvane/core/diff";
-import { get, iterationChanges, latestIteration, type PullRef, repoUrl } from "./get.js";
+import { blobLines, diffTrees, type FileDiff, missingBlobs, storeBlob, treeOf } from "@moonvane/core/diff";
+import { getBytes, iterationChanges, latestIteration, type PullRef, repoUrl } from "./get.js";
 import type { PostComment } from "./post.js";
 
 /**
@@ -56,12 +56,39 @@ async function changesOf(
   });
 }
 
-/** Fetches a blob into `repo` unless it is there, and checks it is the blob Azure DevOps named. */
-async function fetchBlob(repoBase: string, blob: string, auth: string, fetcher: typeof fetch, repo: string) {
-  if (await hasBlob(repo, blob)) return;
-  const res = await get(`${repoBase}/blobs/${blob}?$format=octetstream&api-version=7.1`, auth, fetcher);
-  const stored = await storeBlob(repo, Buffer.from(await res.arrayBuffer()));
-  if (stored !== blob) throw new Error(`Azure DevOps sent other content for blob ${blob}`);
+/** How many blobs are fetched at once: one at a time, a pull request of 128 files took 20 seconds to open. */
+const AT_ONCE = 8;
+
+/**
+ * Fetches the blobs that `repo` lacks into it, and checks each is the one Azure DevOps named. The first that fails, as
+ * when Azure DevOps asks to be left alone, ends it: no more are asked for, and those stored are there for the next try.
+ */
+async function fetchBlobs(
+  repoBase: string,
+  blobs: readonly (string | null)[],
+  auth: string,
+  fetcher: typeof fetch,
+  repo: string,
+): Promise<void> {
+  const left = await missingBlobs(
+    repo,
+    blobs.filter((blob) => blob !== null),
+  );
+  const fetchNext = async () => {
+    for (let blob = left.pop(); blob !== undefined; blob = left.pop()) {
+      const url = `${repoBase}/blobs/${blob}?$format=octetstream&api-version=7.1`;
+      const stored = await storeBlob(repo, await getBytes(url, auth, fetcher));
+      if (stored !== blob) throw new Error(`Azure DevOps sent other content for blob ${blob}`);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, () =>
+      fetchNext().catch((err: unknown) => {
+        left.length = 0;
+        throw err;
+      }),
+    ),
+  );
 }
 
 /**
@@ -77,9 +104,13 @@ export async function pullDiff(
 ): Promise<FileDiff[]> {
   const repoBase = repoUrl(ref);
   const changes = await changesOf(ref, range, auth, fetcher);
-  for (const c of changes) {
-    for (const blob of [c.oldBlob, c.blob]) if (blob) await fetchBlob(repoBase, blob, auth, fetcher, repo);
-  }
+  await fetchBlobs(
+    repoBase,
+    changes.flatMap((c) => [c.oldBlob, c.blob]),
+    auth,
+    fetcher,
+    repo,
+  );
   const before = await treeOf(
     repo,
     changes.flatMap((c) => (c.oldBlob ? [{ path: c.oldPath, blob: c.oldBlob }] : [])),
@@ -109,7 +140,7 @@ export async function placedOn(
   for (const c of comments) {
     const change = c.thread === undefined ? changes.find((x) => x.path === c.path) : undefined;
     const blob = c.removed ? change?.oldBlob : change?.blob;
-    if (blob) await fetchBlob(repoUrl(ref), blob, auth, fetcher, repo);
+    await fetchBlobs(repoUrl(ref), [blob ?? null], auth, fetcher, repo);
     const endOffset = blob ? await endOf(repo, blob, c.end ?? c.line) : null;
     placed.push({
       ...c,
