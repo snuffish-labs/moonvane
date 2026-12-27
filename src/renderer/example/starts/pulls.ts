@@ -9,7 +9,15 @@ import { hello, start } from "../demo-data.js";
 import { file, line } from "../diff-lines.js";
 import { FOLLOWS, HELLO, ITEMS, session } from "../item-data.js";
 import { orderDiffs, pullList } from "../pull-list-data.js";
-import { placed, reviewSession, yourNextSteps, yourPull, yourThreads } from "../pull-review-data.js";
+import {
+  placed,
+  reviewSession,
+  yourFailedBuilds,
+  yourFailedPull,
+  yourNextSteps,
+  yourPull,
+  yourThreads,
+} from "../pull-review-data.js";
 import {
   retryDefinitions,
   retryDiffs,
@@ -109,9 +117,9 @@ const diffOfPushes = (bridge: MoonVaneBridge) => {
 
 const yoursSession = ownSession(yourPull.id, yourPull.title, yourPull.repository, yourPull.source);
 /** The pull request of yours that Jonas waits for you on, with the session its comments are worked through in. */
-const yours = (over: Partial<BridgeData>): BridgeData => ({
+const yours = (over: Partial<BridgeData>, pull = yourPull): BridgeData => ({
   ...start,
-  inbox: synced([{ ...yourPull, toWorkThrough: 4 }, ...pullList(now).filter((p) => p.group !== "yours")]),
+  inbox: synced([{ ...pull, toWorkThrough: 4 }, ...pullList(now).filter((p) => p.group !== "yours")]),
   own: yoursSession,
   said: {
     ...start.said,
@@ -216,6 +224,9 @@ export const starts: Record<string, () => Start> = {
       "Claude fixes it": () =>
         answers(yoursSession.id, "Amount keeps its width now, and Retry shrinks instead. It is committed, not pushed."),
     },
+  }),
+  "a failed build on yours": () => ({
+    data: yours({ threads: yourThreads, suggestions: yourNextSteps, builds: yourFailedBuilds }, yourFailedPull),
   }),
   "fixes to push": () => ({
     data: yours({ threads: yourThreads.map((t) => (t.id === 1 || t.id === 4 ? { ...t, status: "fixed" } : t)) }),
