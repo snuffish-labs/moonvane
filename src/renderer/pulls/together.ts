@@ -10,6 +10,7 @@ import type {
   PostVote,
 } from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef } from "react";
+import type { News } from "../window/messages.js";
 import { keyOf } from "./next.js";
 
 type Post = (
@@ -26,6 +27,8 @@ type Run = {
   voted: number;
   /** Its review has shown, so when another view shows, you have left. */
   shown: boolean;
+  /** What the window says of it while it goes on. */
+  says: string;
 };
 
 /** Goes through updates from one vote to the next, until you leave. */
@@ -36,7 +39,7 @@ export function useTogether(props: {
   post: Post;
   /** Opens a pull request's review, or the list with null. */
   open: (next: InboxPull | null) => void;
-  onNotice: (text: string) => void;
+  onNotice: (said: string | News | { over: string }) => void;
 }) {
   const { post } = props;
   const showing = props.showing?.id;
@@ -46,7 +49,10 @@ export function useTogether(props: {
   useEffect(() => {
     if (!run.current) return;
     if (showing === run.current.pulls[run.current.at]?.id) run.current.shown = true;
-    else if (run.current.shown) run.current = null;
+    else if (run.current.shown) {
+      now.current.onNotice({ over: run.current.says });
+      run.current = null;
+    }
   }, [showing]);
   /** One can be merged or closed on the way. */
   const waits = (pull: InboxPull) => {
@@ -56,15 +62,16 @@ export function useTogether(props: {
   const go = (pulls: InboxPull[], from: number, voted: number) => {
     const at = pulls.findIndex((p, i) => i >= from && waits(p));
     const next = pulls[at];
-    run.current = next ? { pulls, at, voted, shown: false } : null;
-    now.current.open(next ?? null);
     const all = pulls.length;
-    if (next) now.current.onNotice(`Dependency updates, ${at + 1} of ${all}`);
-    else if (voted === all) now.current.onNotice(`All ${all} dependency updates have your vote.`);
+    const says = `Dependency updates, ${at + 1} of ${all}`;
+    run.current = next ? { pulls, at, voted, shown: false, says } : null;
+    now.current.open(next ?? null);
+    if (next) now.current.onNotice(says);
+    else if (voted === all) now.current.onNotice({ news: `All ${all} dependency updates have your vote.` });
     else
-      now.current.onNotice(
-        `${voted} of ${all} dependency updates have your vote. The rest were closed or voted on meanwhile, or couldn't be read.`,
-      );
+      now.current.onNotice({
+        news: `${voted} of ${all} dependency updates have your vote. The rest were closed or voted on meanwhile, or couldn't be read.`,
+      });
   };
   return {
     start: (pulls: InboxPull[]) => go(pulls, 0, 0),
