@@ -22,8 +22,10 @@ export function pullsStatus(inbox: Inbox): string | null {
 export type Reviewing = {
   id: number;
   title: string;
-  /** The comments and replies Finish review sends; a thread you settled is none, though Finish review counts it. */
+  /** What Finish review sends, as its button counts it: your comments, replies and the threads you settled. */
   drafts: number;
+  /** The comments and replies alone. */
+  comments: number;
   /** How many files are viewed, of how many; null until they are read, and while only two pushes are compared. */
   files: { viewed: number; all: number } | null;
   /** Where the last motion landed, such as "change 3 of 9" (plan RX13), or "lines 21–23 picked"; null before any. */
@@ -45,7 +47,7 @@ export function pullsWords(
   inbox: Inbox,
 ): { status: string | null; crumb: string | null; zen: string | false | null } {
   if (open === null) return { status: pullsStatus(inbox), crumb: null, zen: null };
-  const drafted = open.drafts === 1 ? "1 comment drafted" : `${open.drafts} comments drafted`;
+  const drafted = open.comments === 1 ? "1 comment drafted" : `${open.comments} comments drafted`;
   const landed = open.landed === null ? "" : ` · ${open.landed}`;
   return {
     status: `Reviewing !${open.id} · ${drafted}${landed}`,

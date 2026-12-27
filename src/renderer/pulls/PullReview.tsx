@@ -996,7 +996,8 @@ export function PullReview({
   useReport(onReviewing, {
     id,
     title: pull.title,
-    drafts: sendable.length,
+    drafts: finishDrafts,
+    comments: sendable.length,
     viewed: totalSeen,
     all: toView(loaded, range),
     landed: at,
@@ -1583,10 +1584,10 @@ function useReport(
   onReviewing: (r: Reviewing | null) => void,
   r: Omit<Reviewing, "files"> & { viewed: number; all: number | null },
 ): void {
-  const { id, title, drafts, viewed, all, landed, zen } = r;
+  const { id, title, drafts, comments, viewed, all, landed, zen } = r;
   useEffect(() => {
-    onReviewing({ id, title, drafts, files: all === null ? null : { viewed, all }, landed, zen });
-  }, [onReviewing, id, title, drafts, viewed, all, landed, zen]);
+    onReviewing({ id, title, drafts, comments, files: all === null ? null : { viewed, all }, landed, zen });
+  }, [onReviewing, id, title, drafts, comments, viewed, all, landed, zen]);
   useEffect(() => () => onReviewing(null), [onReviewing]);
 }
 
