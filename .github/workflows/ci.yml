@@ -100,6 +100,8 @@ jobs:
         run: npm run typecheck -w @moonvane/pulls && npm test -w @moonvane/pulls -- --coverage
       - name: Azure DevOps typecheck and tests
         run: npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops -- --coverage
+      - name: GitHub typecheck and tests
+        run: npm run typecheck -w @moonvane/github && npm test -w @moonvane/github -- --coverage
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
