@@ -333,7 +333,16 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
   describe("on your own pull request", () => {
     const openYours = async () => {
       const actions: YoursActions = {
-        ...{ fix: refused, reply: refused, push: refused, bringIn: refused, askReReview: refused },
+        ...{
+          fix: refused,
+          reply: refused,
+          push: refused,
+          bringIn: refused,
+          askReReview: refused,
+          failedBuilds: [],
+          buildsTrouble: null,
+          fixBuild: refused,
+        },
         ...{ fixState: () => Promise.resolve(null), suggest: () => Promise.resolve([]), ringOf: () => null },
         ...{ seen: () => Promise.resolve(), read: () => Promise.resolve(), onOpenSession: () => undefined },
       };
@@ -342,7 +351,7 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
       const threads = () => Promise.resolve([thread]);
       render(
         <YourPull
-          {...{ pull: yours, threads, actions, diff, start: null }}
+          {...{ pull: yours, threads, actions, diff, start: null, now: 0 }}
           lines={() => Promise.resolve([])}
           onBack={() => undefined}
         />,

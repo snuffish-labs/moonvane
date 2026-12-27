@@ -1384,7 +1384,17 @@ describe("Ask Claude in a review session", () => {
         asReviewer={false}
         thread={null}
         yours={{
-          ...{ fix: nope, reply: nope, push, bringIn: nope, askReReview: nope, suggest: async () => [] },
+          ...{
+            fix: nope,
+            reply: nope,
+            push,
+            bringIn: nope,
+            askReReview: nope,
+            failedBuilds: [],
+            buildsTrouble: null,
+            fixBuild: nope,
+            suggest: async () => [],
+          },
           fixState: async () => fix,
           seen: async () => undefined,
           read: async () => undefined,
@@ -1423,7 +1433,17 @@ describe("Ask Claude in a review session", () => {
         asReviewer
         thread={null}
         yours={{
-          ...{ fix: nope, reply: nope, push: nope, bringIn: nope, askReReview: nope, suggest: nope },
+          ...{
+            fix: nope,
+            reply: nope,
+            push: nope,
+            bringIn: nope,
+            askReReview: nope,
+            failedBuilds: [],
+            buildsTrouble: null,
+            fixBuild: nope,
+            suggest: nope,
+          },
           fixState,
           seen: async () => undefined,
           read: async () => undefined,

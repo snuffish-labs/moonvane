@@ -219,6 +219,7 @@ claims.
 | Finish review | Read your drafts once more, pick a vote and post it all. No vote is picked for you. | Finish review, in the review's head. | ⇧⌘↵ | An Azure DevOps sign-in. |
 | Post drafts it no longer asks for | When an open pull request stops asking you, your drafts can still go there as comments, without a vote. | Post n comments, in a review that no longer asks you. | ⌘↵ | An Azure DevOps sign-in. |
 | Work through comments | Each comment on your own pull request with a next step Claude suggests: fix it in a session, reply or push back. | Work through comments, on your own pull request. | ↵ · N · J K · R replies | An Azure DevOps sign-in. |
+| See what stops the merge | Each check on your own pull request, what stops the merge first. A failed build says why, and a session can fix it. | The Checks tab, on your own pull request. | J K · ↵ fixes | An Azure DevOps sign-in. |
 | Push fixes, ask for re-review | Pushes what the session committed, then tells every reviewer in one comment you can change first. | When you are done, beside the comments on your own pull request. | ⇧⌘R asks again | An Azure DevOps sign-in. |
 | Link it to its work item | Offers to link a session's pull request to the item it is for and to move its tasks. Nothing goes before Send. | A card over that session's message box. Settings › Accounts turns it off. | | An Azure DevOps sign-in, and a session started from an item. |
 | Pull requests in ⌘K | Find one by its title or its number and open it. | ! and a number or a word, in ⌘K. | ⌘K, then ! | An Azure DevOps sign-in. |
