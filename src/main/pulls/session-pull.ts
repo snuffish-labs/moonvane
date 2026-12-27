@@ -2,7 +2,7 @@
 // Nothing here sends until the user confirms in the Open PR sheet.
 
 import type { AzureDevOps } from "@moonvane/azure-devops";
-import type { Inbox } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
 import { DESCRIPTION_MAX, type PullText, TITLE_MAX } from "../../shared/cloud-pull-text.js";
 import { pullTextOf } from "../cloud/cloud-pull-open.js";
@@ -52,30 +52,67 @@ async function defaultText(cwd: string, branch: string, fallbackTitle?: string):
   };
 }
 
+/** The pull request a session's branch has open, by its key in the inbox, or the branch while it has none. */
+export type SessionPull =
+  { open: Pick<InboxPull, "organization" | "repositoryId" | "id"> } | { target: SessionPullTarget };
+
+/** The Azure DevOps repository and branch of a folder; null without either, or while the inbox can't say what is open. */
+async function branchOf(cwd: string, inbox: Inbox) {
+  if (inbox.state !== "synced" || inbox.offline || inbox.signInRefused) return null;
+  const repo = azureRepoOf(await originOf(cwd));
+  if (!repo) return null;
+  const source = (await git(cwd, ["branch", "--show-current"]).catch(() => "")).trim();
+  return source ? { repo, source, pulls: pullsFrom(repo, source, inbox.pulls) } : null;
+}
+
 /**
  * Resolves the Azure DevOps pull request target for a local session's working folder, or null when the folder isn't on
  * a pushed non-default Azure DevOps branch with commits of its own, Azure DevOps isn't signed in, or an active pull
  * request is already open.
  */
-export async function sessionPullTarget(
-  cwd: string,
-  inbox: Inbox,
-  fallbackTitle?: string,
-): Promise<SessionPullTarget | null> {
-  if (inbox.state !== "synced" || inbox.offline || inbox.signInRefused) return null;
-  const repo = azureRepoOf(await originOf(cwd));
-  if (!repo) return null;
-  const source = (await git(cwd, ["branch", "--show-current"]).catch(() => "")).trim();
-  if (!source) return null;
+async function sessionPullTarget(cwd: string, inbox: Inbox, fallbackTitle?: string): Promise<SessionPullTarget | null> {
+  const branch = await branchOf(cwd, inbox);
+  if (!branch || branch.pulls.length > 0) return null;
+  const { repo, source } = branch;
   const target = await defaultTargetOf(cwd);
   if (!target || source === target) return null;
   if (!(await isPushed(cwd, source))) return null;
-  if (pullsFrom(repo, source, inbox.pulls).length > 0) return null;
   const own = `refs/remotes/origin/${target}..refs/remotes/origin/${source}`;
   const commits = Number(await git(cwd, ["rev-list", "--count", own]));
   if (commits === 0) return null;
   const text = await defaultText(cwd, source, fallbackTitle);
   return { ...repo, source, target, commits, ...text };
+}
+
+/** What the strip over a session's chat says of its branch's pull request; null for nothing. */
+export async function sessionPull(
+  devOps: Pick<AzureDevOps, "state" | "pullFrom">,
+  cwd: string,
+  fallbackTitle?: string,
+): Promise<SessionPull | null> {
+  const inbox = devOps.state();
+  const yours = (await branchOf(cwd, inbox))?.pulls.find((p) => p.group === "yours");
+  if (yours) return { open: { organization: yours.organization, repositoryId: yours.repositoryId, id: yours.id } };
+  const target = await sessionPullTarget(cwd, inbox, fallbackTitle);
+  if (!target) return null;
+  // The inbox only has open ones. After a squash merge the branch still has commits its target doesn't.
+  const last = await devOps.pullFrom({ ...target, since: 0 });
+  if (!last) return { target };
+  return last.ended && (await hasMore(cwd, target.source, last.head)) ? { target } : null;
+}
+
+/**
+ * Whether the pushed branch, as this folder last fetched it, has commits that aren't in the pull request that ended at
+ * `ended`. One this folder never fetched was pushed from elsewhere, so the folder is the one behind.
+ */
+async function hasMore(cwd: string, source: string, ended: string | null): Promise<boolean> {
+  if (!ended) return true;
+  const known = await git(cwd, ["cat-file", "-e", `${ended}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
+  if (!known) return false;
+  return Number(await git(cwd, ["rev-list", "--count", `${ended}..refs/remotes/origin/${source}`])) > 0;
 }
 
 /**
