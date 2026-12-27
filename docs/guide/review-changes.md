@@ -19,6 +19,7 @@ The scope picker at the top decides where the diff starts. Every scope ends at t
 ```mermaid
 flowchart LR
   Main(["The branch left main"]) -->|"Branch vs main"| Now(["Now: the files on disk"])
+  Parted(["The two sides of a<br/>Would conflict line parted"]) -->|"Since they parted"| Now
   Commit(["Your last commit"]) -->|"Not committed"| Now
   Start(["The session started"]) -->|"Whole session"| Now
   Last(["Your last Approve<br/>or Request changes"]) -->|"Since my review"| Now
@@ -33,6 +34,7 @@ flowchart LR
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
+| Since they parted | This session's side parted from the one it [would conflict with](work-in-workspaces.md). It is there only while the session's row says **Would conflict**, and that line opens it at the file. When the row has two such lines, it is about the one you picked last, or the first. Once that line goes, Review goes to Branch vs main |
 | Not committed | Your last commit; an empty session's **Review** opens this one |
 
 The first four leave out what came in from `main` in the meantime, such as by a pull or a merge, and keep the

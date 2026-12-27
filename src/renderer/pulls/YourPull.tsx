@@ -4,7 +4,9 @@ import type {
   FixState,
   InboxPull,
   PostReply,
+  PullIteration,
   PullThread,
+  PushRange,
   Reviewer,
   ThreadSuggestion,
 } from "@moonvane/azure-devops/protocol";
@@ -43,12 +45,15 @@ import { openWithError, useRepoOpener } from "./Threads.js";
 import { arrowTab, endKey, walk } from "./tab-keys.js";
 import { useViewed } from "./viewed.js";
 import { useChecks, YourChecks } from "./YourChecks.js";
+import { pushHints, usePushes, YourPushes } from "./YourPushes.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
 const chord = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 type Loading = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; threads: PullThread[] };
+
+const threadsIn = (loaded: Loading) => (loaded.state === "ready" ? loaded.threads : []);
 
 /** Where a thread is: its file and line, its file, or the whole pull request. */
 const placeOf = (t: PullThread) =>
@@ -110,9 +115,14 @@ type Suggesting =
   { state: "reading" } | { state: "ready"; by: Map<number, ThreadSuggestion> } | { state: "none"; why: string };
 
 /** The view's tabs, as ⇥ steps through them. */
-const YOUR_TABS = ["comments", "files", "checks"] as const;
+const YOUR_TABS = ["comments", "files", "checks", "iterations"] as const;
 type YourTab = (typeof YOUR_TABS)[number];
-const TAB_NAME: Record<YourTab, string> = { comments: "Comments", files: "Files", checks: "Checks" };
+const TAB_NAME: Record<YourTab, string> = {
+  comments: "Comments",
+  files: "Files",
+  checks: "Checks",
+  iterations: "Iterations",
+};
 const cardHints = (chips: Chips): readonly KeyHint[] => [
   [["J", "K"], "next, previous"],
   [["↵"], "act"],
@@ -135,7 +145,7 @@ type CardList = ReturnType<typeof walk> & {
   /** What N does, on Comments alone. */
   next?: () => void;
 };
-/** What the keys do on a tab of cards; on Files, which has none, only Esc is the view's. */
+/** What the keys do on a tab of cards; on Files and Iterations, which have none, only Esc is the view's. */
 const cardKeys = (list: CardList | null, onButton: boolean, onBack: () => void): CardKeys => ({
   Escape: onBack,
   ...(list && {
@@ -252,7 +262,8 @@ export function YourPull(props: {
   threads: (pull: Ref) => Promise<PullThread[]>;
   actions: YoursActions;
   /** The pull request's changes, for the Files tab. */
-  diff: (pull: Ref) => Promise<FileDiff[]>;
+  diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>;
+  iterations: (pull: Ref) => Promise<PullIteration[]>;
   /** A file's lines by blob, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
   /** The thread to pick first, as Needs you asked; null for the first card. */
@@ -372,11 +383,15 @@ export function YourPull(props: {
     onOpenSession,
     fix: actions.fixBuild,
   });
+  // The pushes compared in Files, from Open in Files; null: every change.
+  const [range, setRange] = useState<PushRange | null>(null);
+  const pushes = usePushes(props.iterations, pull, shown === "iterations");
   const next = () => threadList.move(1);
   const list: CardList | null = {
     comments: { ...threadList, press: current ? () => press(current) : null, next },
     files: null,
     checks: checkList,
+    iterations: null,
   }[shown];
 
   const runCardKey = (e: KeyboardEvent) => {
@@ -439,6 +454,7 @@ export function YourPull(props: {
           comments: open.length,
           files: filesIn(pull),
           checks: checkList.count,
+          iterations: pushes.count,
         }}
         tabs={tabs}
         // The tab would keep the focus, and ↵ with it, which the picked card says is its own.
@@ -475,6 +491,8 @@ export function YourPull(props: {
           <YourFiles
             pull={pull}
             diff={props.diff}
+            range={range}
+            onAll={() => setRange(null)}
             lines={props.lines}
             openFile={openInCheckout}
             split={split}
@@ -486,6 +504,18 @@ export function YourPull(props: {
             {...{ pull, now, fixOf, ringOf: actions.ringOf }}
             of={checkList}
             trouble={actions.buildsTrouble}
+          />
+        )}
+        {shown === "iterations" && (
+          <YourPushes
+            {...{ pull, now, wrap }}
+            pushes={pushes.loaded}
+            threads={threadsIn(loaded)}
+            changes={(r) => props.diff({ organization, repositoryId, id }, r)}
+            onOpen={(r) => {
+              setRange(r);
+              setTab("files");
+            }}
           />
         )}
         {/* Kept while another tab shows, with what you began to write; inert, so ⌘F is the diffs' alone there. */}
@@ -534,6 +564,7 @@ export function YourPull(props: {
           comments: current ? cardHints(chips) : [],
           files: hasFiles ? shellKeys(chips) : [],
           checks: checkHints(checkList),
+          iterations: pushHints(pushes.count, chips),
         })}
       />
       {asking && loaded.state === "ready" && (
@@ -558,14 +589,17 @@ type FilesLoading = { state: "loading" } | { state: "ready"; files: FileDiff[] }
  */
 function YourFiles(props: {
   pull: InboxPull;
-  diff: (pull: Ref) => Promise<FileDiff[]>;
+  diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>;
+  /** The pushes compared; null for every change. */
+  range: PushRange | null;
+  onAll: () => void;
   lines: (blob: string) => Promise<string[]>;
   openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
   split: boolean;
   /** Told whether there are files to go through, for the keys at the foot. */
   onFiles: (any: boolean) => void;
 }) {
-  const { pull, diff, lines, openFile, split, onFiles } = props;
+  const { pull, diff, range, onAll, lines, openFile, split, onFiles } = props;
   const { organization, repositoryId, id, head } = pull;
   const [loaded, setLoaded] = useState<FilesLoading>({ state: "loading" });
   const [viewedError, setViewedError] = useState<string | null>(null);
@@ -574,14 +608,14 @@ function YourFiles(props: {
   useEffect(() => {
     let current = true;
     setLoaded({ state: "loading" });
-    diff({ organization, repositoryId, id }).then(
+    diff({ organization, repositoryId, id }, ...(range ? [range] : [])).then(
       (list) => current && setLoaded({ state: "ready", files: list }),
       (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
     return () => {
       current = false;
     };
-  }, [diff, organization, repositoryId, id, head]);
+  }, [diff, organization, repositoryId, id, head, range]);
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   useEffect(() => onFiles(files.length > 0), [files, onFiles]);
   const diffs = useDiffs(files, viewed);
@@ -613,6 +647,21 @@ function YourFiles(props: {
       data-view-focus=""
       onKeyDown={shell.onKey}
     >
+      {range && (
+        // Over the list and not in it, which a narrow window hides, and which isn't there when nothing changed.
+        <p className="kd-pull-walk-chapter kd-yours-range">
+          Iteration {range.from === 0 ? pull.target : range.from} → {range.to}
+          <Button
+            variant="quiet"
+            onClick={() => {
+              onAll();
+              root.current?.focus();
+            }}
+          >
+            All changes
+          </Button>
+        </p>
+      )}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
@@ -625,7 +674,10 @@ function YourFiles(props: {
         </p>
       )}
       {loaded.state === "ready" && files.length === 0 && (
-        <EmptyState scene="calm" line="This pull request changes no files." />
+        <EmptyState
+          scene="calm"
+          line={range ? "Nothing changed between these pushes." : "This pull request changes no files."}
+        />
       )}
       {files.length > 0 && (
         <ShellBody

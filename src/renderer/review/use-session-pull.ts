@@ -19,7 +19,7 @@ function eligible(session: SessionInfo | undefined): boolean {
 }
 
 export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
-  const [target, setTarget] = useState<SessionPullTarget | null>(null);
+  const [found, setFound] = useState<{ id: string; target: SessionPullTarget } | null>(null);
   const [open, setOpen] = useState(false);
 
   const canCheck = eligible(session) && inbox.state === "synced" && !inbox.offline && !inbox.signInRefused;
@@ -31,7 +31,7 @@ export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
 
   useEffect(() => {
     if (refreshKey === null) {
-      setTarget(null);
+      setFound(null);
       setOpen(false);
       return;
     }
@@ -40,13 +40,13 @@ export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
     bridge()
       .pulls.sessionTarget(id)
       .then(
-        (found) => {
+        (target) => {
           if (!current) return;
-          setTarget(found);
-          if (found === null) setOpen(false);
+          setFound(target && { id, target });
+          if (target === null) setOpen(false);
         },
         () => {
-          if (current) setTarget(null);
+          if (current) setFound(null);
         },
       );
     return () => {
@@ -54,16 +54,17 @@ export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
     };
   }, [refreshKey]);
 
-  const openSheet = () => setOpen(true);
+  // Until the shown session's own answer is here, the last one is another session's branch.
+  const target = found?.id === sessionId ? found.target : null;
   return {
     target,
-    open: open && target !== null && sessionId !== null,
+    open: open && target !== null,
     sessionId,
-    onOpenPull: target !== null && sessionId !== null ? openSheet : undefined,
+    openSheet: () => setOpen(true),
     closeSheet: () => setOpen(false),
     clear: () => {
       setOpen(false);
-      setTarget(null);
+      setFound(null);
     },
   };
 }

@@ -1568,18 +1568,34 @@ describe("Sessions", () => {
     const started = sessions.start("/work", null);
     last().ready();
     await started;
-    const clashes = [{ session: "2", files: ["needs-you.ts", "sidebar.ts"] }];
+    const clashes = [{ session: "2", files: ["needs-you.ts", "sidebar.ts"], parted: "1a2b3c" }];
     sessions.noteWouldConflict("1", clashes);
     expect(sessions.list()[0]?.wouldConflict).toEqual(clashes);
     // The same again tells no window.
     const told = lists.length;
-    sessions.noteWouldConflict("1", [{ session: "2", files: ["needs-you.ts", "sidebar.ts"] }]);
+    sessions.noteWouldConflict("1", [{ session: "2", files: ["needs-you.ts", "sidebar.ts"], parted: "1a2b3c" }]);
     expect(lists).toHaveLength(told);
     sessions.noteWouldConflict("1", undefined);
     expect(sessions.list()[0]).not.toHaveProperty("wouldConflict");
     expect(lists).toHaveLength(told + 1);
     // A session archived while git compared.
     sessions.noteWouldConflict("9", clashes);
+  });
+
+  it("notes where a session's branch lands, and drops it once there is nothing to choose", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work", null);
+    last().ready();
+    await started;
+    const landsOn = { branch: "fix", main: "main", to: "release/2.4", likely: ["release/2.4"] };
+    sessions.noteLandsOn("1", landsOn);
+    expect(sessions.list()[0]?.landsOn).toEqual(landsOn);
+    // The same again tells no window.
+    const told = lists.length;
+    sessions.noteLandsOn("1", { ...landsOn });
+    expect(lists).toHaveLength(told);
+    sessions.noteLandsOn("1", undefined);
+    expect(sessions.list()[0]).not.toHaveProperty("landsOn");
   });
 
   it("notes how a done session's work was checked, and forgets it with the mark", async () => {

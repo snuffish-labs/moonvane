@@ -116,7 +116,7 @@ export function repository(now: Partial<Record<ReviewScope, FileDiff[]>> = {}) {
     });
   return {
     answers: ({ review }: MoonVaneBridge) => {
-      review.diff = async (_session, scope) => scopes[scope] ?? all;
+      review.diff = async (_session, scope) => scopes[typeof scope === "object" ? "parted" : scope] ?? all;
       review.lines = async (_session, blob) => linesOf(blob);
       review.reviewed = async () => {
         scopes.review = [];

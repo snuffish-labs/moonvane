@@ -146,6 +146,7 @@ import { pullChecks } from "./pulls/pull-checks.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
+import { LandsOnFile } from "./sessions/lands-on.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
 import { hasStart, Reviews } from "./sessions/review.js";
@@ -1148,10 +1149,15 @@ const workLeft = new WorkLeft({
   inFront: () => !quitting && (win?.isFocused() === true || sessions?.workSideBySide() === true),
 });
 
+/** Which branch each branch's work lands on, where you said so. */
+const landsOnFile = new LandsOnFile(join(app.getPath("userData"), "lands-on.json"));
+
 /** Which sessions' work would conflict if merged now, for their rows (plan AW4). */
 const forecasts = new Forecasts({
   sessions: () => sessions?.list() ?? [],
   note: (id, clashes) => sessions?.noteWouldConflict(id, clashes),
+  chosen: landsOnFile,
+  noteLandsOn: (id, landsOn) => sessions?.noteLandsOn(id, landsOn),
   compared: () => wakes.compared(),
   failed: (repository, err) => log.error(`forecasting merges between the sessions in ${repository}`, err),
 });
@@ -1908,6 +1914,12 @@ app.whenReady().then(async () => {
       "MoonVane can't read what the Tour marks",
       "Every feature counts as not tried until you use it again.",
     );
+    load(
+      landsOnFile,
+      "lands-on.json",
+      "MoonVane can't read where your branches land",
+      "Each counts as landing on the default branch until you pick another under Lands on again.",
+    );
     // Before any session comes back: a queued one wants its branch.
     worktrees
       .clearUnfinished()
@@ -2009,6 +2021,7 @@ app.whenReady().then(async () => {
       },
       reviews,
       looked,
+      forecasts,
       waitingMessages,
       quitAsk,
       plans,
