@@ -830,8 +830,8 @@ export function PullReview({
     // Not when it is drawn again elsewhere with its words, or in a pane you aren't in.
     takesFocus: active && replyText === "",
     onWrite: (open) => {
-      // One is written at a time: another thread's, with words in it, takes the focus rather than lose them.
-      if (open && replyTo !== t.id && replyText.trim() && backToReply(root.current, replyTo)) return;
+      // One is written at a time: one with words in it, here or in another thread, takes the focus rather than lose them.
+      if (open && replyText.trim() && backToReply(root.current, replyTo)) return;
       setReplyTo(open ? t.id : null);
       setReplyText("");
       if (!open) refocus();

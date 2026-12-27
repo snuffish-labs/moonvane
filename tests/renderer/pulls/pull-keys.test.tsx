@@ -446,4 +446,15 @@ describe("the keys in Threads once a reply's box or its Discard has gone", () =>
     expect(region("Thread on pay.ts:3").textContent).not.toContain("Yes, once.");
     works();
   });
+
+  it("go back to the reply being written, with its words, when an earlier one is discarded", async () => {
+    await write();
+    save();
+    press("r");
+    fireEvent.change(box() as HTMLElement, { target: { value: "And log it." } });
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    press("r");
+    expect((box() as HTMLTextAreaElement).value).toBe("And log it.");
+    expect(document.activeElement).toBe(box());
+  });
 });
