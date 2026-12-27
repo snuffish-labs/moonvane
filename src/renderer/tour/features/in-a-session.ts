@@ -541,6 +541,40 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "mcp-servers",
+      name: "MCP servers",
+      does: "Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools.",
+      wayIn: "MCP at the status bar, beside the model.",
+      keys: "{session.mcp}",
+      shortcuts: [
+        "Session: Show the MCP servers",
+        "Session: Find a tool, in an MCP server's menu",
+        "Session: Go back to every MCP server, in an MCP server's menu",
+      ],
+      place: "session",
+      demonstration: {
+        from: "MCP servers",
+        steps: [
+          { says: "The bar says that two of five servers need you.", does: [], shows: "2 of 5 need you" },
+          {
+            says: "{session.mcp} lists them: one didn't start, one needs you to sign in.",
+            does: [{ press: "{session.mcp}" }],
+            shows: "Needs you to sign in",
+          },
+          {
+            says: "Sign in opens the server's own page in your browser. Then it works.",
+            does: [{ happens: "You have signed in" }],
+            shows: "14 tools",
+          },
+          {
+            says: "Open a server to see its tools, and which of them can change things.",
+            does: [{ click: "playwright" }],
+            shows: "yours, in every folder",
+          },
+        ],
+      },
+    },
+    {
       id: "tests-after-the-last-edit",
       name: "Whether tests ran",
       does: "A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself.",

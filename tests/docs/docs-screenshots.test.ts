@@ -20,6 +20,7 @@ const PICTURES = [
   ["chat", "compare/build/CT-open"],
   ["subagents", "compare/build/SG-agents"],
   ["subagent", "compare/build/SG-open"],
+  ["mcp-servers", "compare/build/MC-list"],
   ["review", "compare/build/V-Review"],
   ["ask-in-review", "compare/build/AQ-answer"],
   ["find", "compare/build/FN-diff"],

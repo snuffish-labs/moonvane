@@ -1,4 +1,4 @@
-import type { TurnInfo } from "@moonvane/core/protocol";
+import type { McpServerInfo, McpToolInfo, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { contextOf } from "./context-data.js";
@@ -395,3 +395,28 @@ function hello(messages: UIMessage[], busy = false) {
     stopped: false,
   };
 }
+
+const tool = (name: string, does?: McpToolInfo["does"]): McpToolInfo => ({ name, ...(does && { does }) });
+const some = (n: number) => Array.from({ length: n }, (_, i) => tool(`tool_${i + 1}`));
+
+/** Five MCP servers, two of which need you; with `signedIn`, one. */
+export const mcpServers = (signedIn = false): McpServerInfo[] => [
+  { name: "postgres", status: "failed", from: "project", error: 'Executable not found in $PATH: "uvx"', tools: [] },
+  { name: "sentry", status: signedIn ? "connected" : "needs-auth", from: "user", tools: signedIn ? some(14) : [] },
+  {
+    ...{ name: "playwright", status: "connected", from: "user" },
+    tools: [
+      tool("browser_navigate"),
+      ...["snapshot", "take_screenshot"].map((name) => tool(`browser_${name}`, "reads")),
+      ...["click", "type", "fill_form"].map((name) => tool(`browser_${name}`, "changes")),
+      ...["console_messages", "network_requests"].map((name) => tool(`browser_${name}`, "reads")),
+      ...["press_key", "drag", "evaluate", "file_upload"].map((name) => tool(`browser_${name}`, "changes")),
+      ...["handle_dialog", "install", "resize", "run_code"].map((name) => tool(`browser_${name}`, "changes")),
+      ...["select_option", "close"].map((name) => tool(`browser_${name}`, "changes")),
+      ...["hover", "wait_for"].map((name) => tool(`browser_${name}`, "reads")),
+      ...["tabs", "navigate_back"].map((name) => tool(`browser_${name}`)),
+    ],
+  },
+  { name: "Linear", status: "connected", from: "claudeai", tools: some(31) },
+  { name: "figma", status: "disabled", from: "user", tools: [] },
+];
