@@ -120,7 +120,10 @@ export class FirstReads {
       .sort(inListOrder);
     const ahead = this.#ahead.flatMap((key) => wanted.filter((p) => pullKey(p) === key));
     const rest = wanted.filter((p) => !ahead.includes(p));
-    this.#ahead = ahead.map(pullKey);
+    // One this sync couldn't tell about keeps its place for the next.
+    const untold = (key: string) =>
+      failedOrgs.some((org) => key.startsWith(`${org}/`)) || pulls.some((p) => p.head === null && pullKey(p) === key);
+    this.#ahead = this.#ahead.filter((key) => untold(key) || ahead.some((p) => pullKey(p) === key));
     this.#queue = [...ahead, ...rest.filter(asked), ...rest.filter((p) => !asked(p))];
     this.#changed();
     this.#next();
@@ -132,7 +135,8 @@ export class FirstReads {
    */
   ask(pull: Grouped): void {
     this.#asked.add(pullKey(pull));
-    if (pull.head === null || this.#settled(pull)) return;
+    // The review asks again at each push, which is no reason to pass one you opened since.
+    if (pull.head === null || this.#settled(pull) || this.#inLine(pull)) return;
     this.#readNext(pull);
   }
 
@@ -143,7 +147,7 @@ export class FirstReads {
 
   /** You opened the review of a teammate's pull request: it is read next when it is in line, and else as it was. */
   opened(pull: Grouped): void {
-    if (this.#queue.some((q) => pullKey(q) === pullKey(pull))) this.#readNext(pull);
+    if (this.#inLine(pull)) this.#readNext(pull);
   }
 
   /** Read again, for a pull request whose read failed: it is read next. */
@@ -170,6 +174,10 @@ export class FirstReads {
       this.#failed.get(key)?.head === p.head ||
       (this.#reading?.key === key && this.#reading.head === p.head)
     );
+  }
+
+  #inLine(p: Pull): boolean {
+    return this.#queue.some((q) => pullKey(q) === pullKey(p));
   }
 
   /** Puts a pull request first in line, also when it is in line already. */

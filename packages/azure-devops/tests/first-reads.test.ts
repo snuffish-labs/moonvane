@@ -42,6 +42,9 @@ const readOf = (p: Pull): FirstRead => ({
   walk: null,
 });
 
+/** A sync that lists the pull requests while Azure DevOps hasn't sent where !3 is. */
+const noHead = (reads: FirstReads) => reads.want([pull(1), pull(2), pull(3, { head: null })], []);
+
 /**
  * A read that ends when the test says so, and the pull requests it was asked for, in order. Pass `changed` to
  * `FirstReads`, so `end` can wait until the read it ends is kept on disk (or failed) and the next one has started.
@@ -151,17 +154,35 @@ describe("Claude's first reads", () => {
     expect(r.asked.map((p) => p.id)).toEqual([1]);
   });
 
-  it("moves your own up again when you open its review while it is in line", async () => {
+  it("keeps the place of one you opened when your own review asks again at a push", async () => {
     const r = reader();
     const reads = new FirstReads(file(), r.read, r.changed);
-    const yours = [pull(4, { group: "yours" }), pull(5, { group: "yours" })] as const;
-    reads.want([pull(1), pull(2), ...yours], []);
-    reads.ask(yours[0]);
-    reads.ask(yours[1]);
-    reads.ask(yours[0]);
+    const yours = pull(4, { group: "yours" });
+    reads.want([yours], []);
+    reads.ask(yours);
+    await r.end();
+    reads.want([pull(1), pull(2), pull(3), yours], []);
+    reads.opened(pull(3));
+    const pushed = pull(4, { group: "yours", head: "c2" });
+    reads.want([pull(1), pull(2), pull(3), pushed], []);
+    reads.ask(pushed);
     await r.end();
     await r.end();
-    expect(r.asked.map((p) => p.id)).toEqual([1, 4, 5]);
+    expect(r.asked.map((p) => p.id)).toEqual([4, 1, 3, 4]);
+  });
+
+  it("keeps the place of one you opened through a sync that can't tell where it is", async () => {
+    for (const missed of [(reads: FirstReads) => reads.want([], ["shop"]), noHead]) {
+      const r = reader();
+      const reads = new FirstReads(file(), r.read, r.changed);
+      const all = [pull(1), pull(2), pull(3)];
+      reads.want(all, []);
+      reads.opened(pull(3));
+      missed(reads);
+      reads.want(all, []);
+      await r.end();
+      expect(r.asked.map((p) => p.id)).toEqual([1, 3]);
+    }
   });
 
   it("keeps a read per push across restarts, and reads again after a new push", async () => {
