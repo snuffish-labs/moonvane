@@ -2,12 +2,12 @@
 import "../../helpers/setup-ui-sdk.js";
 import type { ContextParts } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
 
 afterEach(cleanup);
 
-const NO_PULL = { pull: null, onOpenPull: () => undefined };
 const PARTS: ContextParts = {
   loaded: [
     { id: "system_prompt", name: "System prompt", tokens: 3200, about: null },
@@ -29,6 +29,7 @@ const PARTS: ContextParts = {
 const SESSION = { live: true, onCompact: vi.fn(), onReadAgain: vi.fn() };
 const meterOf = () => screen.getByRole("button", { name: /^Context / });
 const barOf = () => meterOf().querySelector(".kd-context-bar");
+const NO_PULL = { pull: null, onOpenPull: () => undefined, opened: null, onGoToPull: () => undefined };
 
 describe("PlanStrip", () => {
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
@@ -285,8 +286,10 @@ describe("PlanStrip", () => {
     };
     const strip = (commits: number, inPlan: boolean) => (
       <PlanStrip
-        {...{ starting: false, warnAt: null, context: null, pane: false, onPane: vi.fn(), onOpenPull }}
+        {...{ starting: false, warnAt: null, context: null, pane: false, onPane: vi.fn() }}
         {...SESSION}
+        {...NO_PULL}
+        onOpenPull={onOpenPull}
         plan={inPlan ? plan : null}
         pull={{ ...pull, commits }}
       />
@@ -300,6 +303,48 @@ describe("PlanStrip", () => {
     expect(words()?.textContent).toBe("fix/rounding");
     expect(words()?.title).toBe("fix/rounding into main · 1 commit pushed");
     expect(screen.getByRole("button", { name: "Open PR" })).toBeTruthy();
+  });
+
+  it("says how your pull request is doing beside Go to PR, and only the last of it in a plan", () => {
+    const onGoToPull = vi.fn();
+    const plan = {
+      ...{ file: "docs/plan.md", path: "/shop-web/docs/plan.md", title: "Checkout rewrite", current: 1 },
+      phases: [{ number: 1, name: "Payment API", done: false }],
+      ...{ handoffs: [], error: null },
+    };
+    type Opened = ComponentProps<typeof PlanStrip>["opened"];
+    const words = (opened: Opened, inPlan = false) => {
+      cleanup();
+      render(
+        <PlanStrip
+          {...{ starting: false, warnAt: null, context: null, pane: false, onPane: vi.fn() }}
+          {...SESSION}
+          {...NO_PULL}
+          onGoToPull={onGoToPull}
+          plan={inPlan ? plan : null}
+          opened={opened}
+        />,
+      );
+      const line = screen.getByRole("button", { name: "Go to PR" }).parentElement;
+      return [...(line?.querySelectorAll(":scope > b, :scope > span") ?? [])].map((e) => e.textContent);
+    };
+    expect(words({ key: "contoso/r/482", id: 482, draft: true, build: "running", last: null })).toEqual([
+      "!482",
+      "Draft",
+      "Build running",
+    ]);
+    const commented: Opened = {
+      ...{ key: "contoso/r/482", id: 482, draft: true, build: "passed" },
+      last: { text: "2 comments to answer", state: "waiting" },
+    };
+    expect(words(commented)).toEqual(["!482", "Draft", "Build passed", "2 comments to answer"]);
+    fireEvent.click(screen.getByRole("button", { name: "Go to PR" }));
+    expect(onGoToPull).toHaveBeenCalledExactlyOnceWith("contoso/r/482");
+    expect(words(commented, true)).toEqual(["!482", "2 comments to answer"]);
+    expect(words({ key: "contoso/r/482", id: 482, draft: true, build: "failed", last: null }, true)).toEqual([
+      "!482",
+      "Build failed",
+    ]);
   });
 });
 
