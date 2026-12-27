@@ -67,6 +67,19 @@ describe("usedIn", () => {
     ]);
   });
 
+  it.each([
+    ["src/cart.ts", "src/Cart.vue"],
+    ["src/OrderService.java", "src/Checkout.kt"],
+    ["src/Order.cs", "src/Order.xaml"],
+    ["src/A.VB", "src/b.vb"],
+    ["bin/lib", "bin/release"],
+  ])("finds what %s declares in %s", (from, to) => {
+    const declaring = file(from, [add("class Order", 1)]);
+    expect(usedIn(declaring, [declaring, file(to, [add("Order next", 4)])])).toEqual([
+      { names: ["Order"], path: to, line: 4 },
+    ]);
+  });
+
   it("finds nothing for a file that declares nothing", () => {
     const docs = file("docs/payments.md", [add("Retries wait a minute.", 1)]);
     expect(usedIn(docs, [docs, file("a.md", [add("Retries", 1)])])).toEqual([]);

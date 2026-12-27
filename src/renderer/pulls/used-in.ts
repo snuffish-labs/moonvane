@@ -105,12 +105,18 @@ const wordOf = (names: readonly string[]) =>
 /** An added line that uses a name, by its new line number, with its text. */
 export type Use = { path: string; line: number; text: string };
 
-/** Languages that use each other's names, as main's search for a definition groups them. */
-const TOGETHER = [SCRIPTS, new Set(["csharp", "razor"])];
+/** Languages that use each other's names, by their grammar, or by their extension where there is none. */
+const TOGETHER = [
+  new Set([...SCRIPTS, "vue", "svelte"]),
+  new Set(["csharp", "razor", "xaml"]),
+  new Set(["java", "kotlin"]),
+];
 /** The language a file's names belong to: its group's or its own, or its extension where no grammar knows it. */
 function namesOf(path: string): unknown {
-  const lang = languageOf(path);
-  return lang ? (TOGETHER.find((g) => g.has(lang)) ?? lang) : path.slice(path.lastIndexOf(".") + 1);
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  // Every file without an extension is alike, since its name doesn't say its language.
+  const lang = languageOf(path) ?? (name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "");
+  return TOGETHER.find((g) => g.has(lang)) ?? lang;
 }
 
 /** Each added line that uses a name read in `path`, in any file of that language, the files in order. */
