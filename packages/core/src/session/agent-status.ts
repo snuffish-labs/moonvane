@@ -1,5 +1,11 @@
 import type { UsageUpdate } from "../agent.js";
-import { EMPTY_USAGE, type SlashCommandInfo, type SubagentInfo, type UsageInfo } from "../protocol.js";
+import {
+  EMPTY_USAGE,
+  type McpServerInfo,
+  type SlashCommandInfo,
+  type SubagentInfo,
+  type UsageInfo,
+} from "../protocol.js";
 
 export type AuthState = "starting" | "subscription" | "failed";
 
@@ -8,6 +14,7 @@ export type AgentStatusMsg =
   | { type: "project-settings"; loaded: boolean }
   | { type: "subagent"; subagent: SubagentInfo }
   | { type: "commands"; commands: SlashCommandInfo[] }
+  | { type: "mcp-servers"; servers: McpServerInfo[] }
   | { type: "usage"; usage: UsageInfo };
 
 export type AgentStatusHello = {
@@ -16,6 +23,7 @@ export type AgentStatusHello = {
   projectSettings: boolean | null;
   usage: UsageInfo;
   commands: SlashCommandInfo[];
+  mcpServers: McpServerInfo[];
   subagents: SubagentInfo[];
 };
 
@@ -28,6 +36,7 @@ export class AgentStatus {
   private authError: string | undefined;
   usage: UsageInfo = EMPTY_USAGE;
   private commands: SlashCommandInfo[] = [];
+  mcpServers: McpServerInfo[] = [];
   /** This session's subagents by task id, in start order. */
   private subagents = new Map<string, SubagentInfo>();
 
@@ -41,6 +50,7 @@ export class AgentStatus {
       projectSettings: this.projectSettings,
       usage: this.usage,
       commands: this.commands,
+      mcpServers: this.mcpServers,
       subagents: [...this.subagents.values()],
     };
   }
@@ -71,6 +81,11 @@ export class AgentStatus {
   setCommands(commands: SlashCommandInfo[]): void {
     this.commands = commands;
     this.broadcast({ type: "commands", commands });
+  }
+
+  setMcpServers(servers: McpServerInfo[]): void {
+    this.mcpServers = servers;
+    this.broadcast({ type: "mcp-servers", servers });
   }
 
   /** Merges a usage reading from the agent and sends the whole meter to every tab. */

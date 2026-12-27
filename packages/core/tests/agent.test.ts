@@ -999,3 +999,21 @@ describe("agent.ts interrupt, stopTask and append", () => {
     expect(() => agent.append("late")).toThrow(/stopped/);
   });
 });
+
+it("reads the MCP servers after the start and after a turn, and stops once it closes", async () => {
+  let asked = 0;
+  const { fn } = scriptedQuery([[{ type: "result", subtype: "success", is_error: false } as unknown as SDKMessage]]);
+  const withServers: QueryFn = (args) =>
+    Object.assign(fn(args), {
+      mcpServerStatus: async () => [{ name: "docs", status: ++asked > 1 ? "failed" : "connected" }],
+    });
+  const seen: string[] = [];
+  const onMcpServers = (servers: { status: string }[]) => void seen.push(...servers.map((s) => s.status));
+  const agent = new Agent(config(), { ...events(), onMcpServers }, withServers);
+  await agent.start();
+  await vi.waitFor(() => expect(seen).toEqual(["connected"]));
+  agent.send("hi");
+  await vi.waitFor(() => expect(seen).toEqual(["connected", "failed"]));
+  agent.close();
+  await expect(agent.mcp.refresh()).rejects.toThrow("Claude Code has stopped.");
+});

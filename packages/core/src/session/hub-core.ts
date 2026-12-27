@@ -1,4 +1,5 @@
 import type { Clock } from "../lifecycle.js";
+import type { McpServers } from "../mcp.js";
 import type { EffortLevel, ImageInput, ModelOption, PermissionMode } from "../protocol.js";
 import type { Transcript } from "../transcript.js";
 import type { AuthState } from "./agent-status.js";
@@ -28,6 +29,8 @@ export type SessionAgent = {
   interrupt: () => Promise<void>;
   /** Stops one subagent by its task id (D5); absent on agents that cannot. */
   stopTask?: (taskId: string) => Promise<void>;
+  /** The user's MCP servers; absent on agents without them. */
+  mcp?: Pick<McpServers, "refresh" | "retry" | "turn" | "signIn">;
   close: () => void;
   sessionId: string | null;
   /** True once the agent has stopped; sends to it throw. */

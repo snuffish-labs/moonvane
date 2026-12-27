@@ -16,10 +16,12 @@ import { Channel, normalizeResult, resultErrorText, STOPPED_CODE, toAgentSdk } f
 import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.js";
 import { assertAccount, assertSubscription } from "./env.js";
 import { type Feature, featureOptions } from "./feature.js";
+import { McpServers } from "./mcp.js";
 import {
   EFFORT_LEVELS,
   type EffortLevel,
   type ImageInput,
+  type McpServerInfo,
   type ModelOption,
   type RateLimit,
   type SlashCommandInfo,
@@ -100,6 +102,8 @@ export type AgentEvents = {
   onUsage?: (update: UsageUpdate) => void;
   /** The slash commands and skills the session offers. */
   onCommands?: (commands: SlashCommandInfo[]) => void;
+  /** The MCP servers of the user's that the session has, whenever one changes. */
+  onMcpServers?: (servers: McpServerInfo[]) => void;
   /** A subagent started, did something or ended. */
   onSubagent?: (subagent: SubagentInfo) => void;
   /** A subagent made the tool call `toolUseId` (AskerIndex). */
@@ -284,6 +288,8 @@ export class Agent {
   mode: string | null = null;
   private subagents: SubagentTracker;
   private tasks: BackgroundTaskTracker;
+  /** The user's MCP servers in this session. */
+  readonly mcp: McpServers;
 
   constructor(
     private cfg: AgentConfig,
@@ -297,6 +303,10 @@ export class Agent {
       this.cfg.subagents,
     );
     this.tasks = new BackgroundTaskTracker((tasks) => this.events.onBackgroundTasks?.(tasks));
+    this.mcp = new McpServers(
+      () => this.live(),
+      (servers) => this.events.onMcpServers?.(servers),
+    );
   }
 
   private async *input(): AsyncIterable<SDKUserMessage> {
@@ -320,6 +330,12 @@ export class Agent {
     this.events.onReady(this.sessionId);
     void this.refreshContext();
     void this.refreshCommands();
+    this.lookAtServers();
+  }
+
+  /** An older CLI or a closing session keeps the last reading; the window that asks itself hears why. */
+  private lookAtServers(): void {
+    if (this.events.onMcpServers) void this.mcp.refresh().catch(() => undefined);
   }
 
   /** Lists the session's slash commands and skills for the composer's `/` menu. */
@@ -452,6 +468,7 @@ export class Agent {
     // An answer comes in: that request went through.
     else if (msg.type === "stream_event" && !isSubagentMessage(msg)) this.retries = 0;
     this.onUsageMessage(msg);
+    if (msg.type === "result") this.lookAtServers();
     this.subagents.handle(msg);
     this.tasks.handle(msg);
     this.routeToTurn(msg);
@@ -639,6 +656,7 @@ export class Agent {
     if (this.closed) return;
     this.closed = true;
     this.wake?.();
+    this.mcp.close();
     this.q?.close();
   }
 

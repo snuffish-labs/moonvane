@@ -48,6 +48,20 @@ export type FolderSettings = {
   /** Settings files that are there but could not be read, with why. */
   unreadable: string[];
 };
+/** A tool of an MCP server. `does` is what the server says of it, which nothing checks; absent when it says neither. */
+export type McpToolInfo = { name: string; does?: "reads" | "changes" };
+/** An MCP server of a running session, never with its address, headers or arguments: they can hold keys. */
+export type McpServerInfo = {
+  name: string;
+  /** `connected` can be out of date: Claude Code doesn't notice a server that dies until it is used. */
+  status: "connected" | "failed" | "needs-auth" | "pending" | "disabled";
+  /** Why it failed. */
+  error?: string;
+  /** Where it was set up: `user`, `project`, `local`, `claudeai`, `plugin` and the like; null when Claude Code doesn't say. */
+  from: string | null;
+  /** Empty until it is connected. */
+  tools: McpToolInfo[];
+};
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
