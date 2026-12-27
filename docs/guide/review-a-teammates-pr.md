@@ -125,7 +125,7 @@ file.
 
 A note at the top says when something needs you to know it. While Claude is still reading, or if its read failed, you get
 the files biggest first instead of the walkthrough, and **Read again** (R) has Claude try once more. After a new push,
-the note says who pushed and which steps to look at again, and **Show only what's new** (N) opens just those changes.
+the note says who pushed and which steps to look at again, because their lines changed, and **Show only what's new** (N) opens just those changes.
 Once you have viewed every file, your comments stand before the steps to read through. Nothing is posted before you finish the review.
 
 When Claude split the pull request into chapters, the file tree on Files lists them in the order to read them, and the

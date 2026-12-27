@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
-import { pushedSince } from "../../../src/renderer/pulls/pushed.js";
+import { pushedSince, stepsInLines } from "../../../src/renderer/pulls/pushed.js";
 import { cursorLine, focusedFile } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -107,6 +107,8 @@ type Setup = {
   read?: (blob: string) => Promise<string[]>;
   pushes?: PullIteration[];
   diff?: FileDiff[];
+  /** The diff between two pushes. */
+  between?: () => Promise<FileDiff[]>;
   over?: Partial<InboxPull>;
   readAgain?: () => Promise<void>;
   wrap?: boolean;
@@ -115,6 +117,7 @@ async function open({
   read = () => Promise.resolve(FILE),
   pushes = [],
   diff = [pay, docs],
+  between = () => Promise.resolve([docs]),
   over = {},
   readAgain,
   wrap = false,
@@ -125,7 +128,7 @@ async function open({
       pull={{ ...pull, id: ++lastId, ...over }}
       now={NOW}
       syncedAt="2026-12-22T12:00:00Z"
-      diff={(_, range) => Promise.resolve(range ? [docs] : diff)}
+      diff={(_, range) => (range ? between() : Promise.resolve(diff))}
       iterations={() => Promise.resolve(pushes)}
       pushRead={() => Promise.reject(new Error("No read"))}
       lines={lines}
@@ -371,6 +374,66 @@ describe("Overview's states", () => {
     expect(await screen.findByRole("article", { name: "docs/pay.md" })).toBeTruthy();
   });
 
+  describe("when the push is the one Claude's steps were read at", () => {
+    /** Two steps of one file, lines 1 to 10 and 20 to 30, and a push to it. */
+    const openPushed = (between: () => Promise<FileDiff[]>, head = "abc") => {
+      if (pull.firstRead?.state !== "read") throw new Error("The pull request is read");
+      const [first, second] = steps;
+      if (!first || !second) throw new Error("The walkthrough has two steps");
+      const walk = { lead: "Two parts.", steps: [on(first, 1, 10), on(second, 20, 30)] };
+      const pushes = [pushed(1, [], { reviewed: true }), pushed(2, ["src/pay.ts"], { head })];
+      const over = { firstRead: { state: "read" as const, read: { ...pull.firstRead.read, walk } } };
+      return open({ pushes, between, over });
+    };
+    const on = (s: Step, from: number, to: number): Step => ({ ...s, from, to, notes: [] });
+    const marks = () => screen.queryAllByText("changed since you looked");
+
+    it("marks only the step whose lines changed", async () => {
+      await openPushed(() => Promise.resolve([pay]));
+      await waitFor(() => expect(main().textContent).toContain("1 file changed. Look at step 1 again."));
+      expect(marks()).toHaveLength(1);
+      expect(within(step(1)).getByText("changed since you looked")).toBeTruthy();
+    });
+
+    it("says no step is about it when only lines between the steps changed, or the pushes cancel out", async () => {
+      const lines = [{ kind: "add" as const, new: 15, text: "x" }];
+      const hunk = { oldStart: 14, oldLines: 0, newStart: 15, newLines: 1, section: "", lines };
+      await openPushed(() => Promise.resolve([{ ...pay, hunks: [hunk] }]));
+      await waitFor(() => expect(main().textContent).toContain("No step is about what changed."));
+      expect(marks()).toHaveLength(0);
+      cleanup();
+      await openPushed(() => Promise.resolve([]));
+      await waitFor(() => expect(main().textContent).toContain("No step is about what changed."));
+    });
+
+    it("marks nothing until the changed lines are read", async () => {
+      let answer = (_: FileDiff[]) => {};
+      await openPushed(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      await waitFor(() => expect(main().textContent).toContain("1 file changed."));
+      expect(main().textContent).not.toMatch(/Look at step|No step/);
+      expect(marks()).toHaveLength(0);
+      await act(async () => answer([pay]));
+      expect(marks()).toHaveLength(1);
+    });
+
+    it("marks every step of the file, and says why, when the changed lines can't be read", async () => {
+      await openPushed(() => Promise.reject(new Error("Azure DevOps is down")));
+      expect((await screen.findByRole("alert")).textContent).toMatch(/every step in a changed file.*DevOps is down/);
+      expect(marks()).toHaveLength(2);
+    });
+
+    it("marks every step of the file when the steps were read at another push than the latest", async () => {
+      await openPushed(() => Promise.resolve([pay]), "newer");
+      await waitFor(() => expect(marks()).toHaveLength(2));
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("knows what is new only from the push you saw", () => {
     const pushes = [pushed(1, ["a"]), pushed(2, ["b"]), pushed(3, ["c"])];
     const from = (opened: string | null, reviewed?: number) =>
@@ -581,5 +644,48 @@ describe("the walkthrough in Overview", () => {
     await waitFor(() => expect(screen.queryByRole("article", { name: "src/pay.ts" })).toBeNull());
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     await waitFor(() => expect(step(1).textContent).toContain("fail(card)"));
+  });
+});
+
+describe("the steps whose lines a push changed", () => {
+  type Row = FileDiff["hunks"][number]["lines"][number];
+  const add = (now: number): Row => ({ kind: "add", new: now, text: "x" });
+  const del = (old: number): Row => ({ kind: "del", old, text: "x" });
+  const same = (old: number, now: number): Row => ({ kind: "context", old, new: now, text: "x" });
+  /** Whether a step for lines 20 to 30 changed, by a hunk that starts at the line `at` of the file now. */
+  const isChanged = (at: number, lines: Row[], over: Partial<FileDiff> = {}) => {
+    const [first] = steps;
+    if (!first) throw new Error("The walkthrough has steps");
+    const newLines = lines.filter((l) => l.new !== undefined).length;
+    const hunk = { oldStart: 1, oldLines: 1, newStart: at, newLines, section: "", lines };
+    const since: FileDiff = { ...pay, hunks: lines.length > 0 ? [hunk] : [], ...over };
+    return stepsInLines([{ ...first, from: 20, to: 30 }], [since]).size === 1;
+  };
+
+  it("counts added and replaced lines from its first to its last, and none beside them", () => {
+    expect([19, 20, 30, 31].map((n) => isChanged(n, [add(n)]))).toEqual([false, true, true, false]);
+    expect([19, 20, 30, 31].map((n) => isChanged(n, [del(n), add(n)]))).toEqual([false, true, true, false]);
+  });
+
+  it("counts fewer lines put in the place of others beside it, since some may have been its own", () => {
+    const shorter = (n: number) => isChanged(n, [del(n), del(n + 1), add(n)]);
+    expect([18, 19, 31, 32].map(shorter)).toEqual([false, true, true, false]);
+  });
+
+  it("doesn't count lines that only moved down under others", () => {
+    expect(isChanged(5, [same(5, 5), add(6), add(7), same(6, 8)])).toBe(false);
+    expect(isChanged(17, [add(17), same(17, 18), same(18, 19), same(19, 20)])).toBe(false);
+  });
+
+  it("counts lines only removed in it or right beside it", () => {
+    const cutAfter = (n: number) => isChanged(n, [same(n + 5, n), del(n + 6), del(n + 7), same(n + 8, n + 1)]);
+    expect([18, 19, 25, 30, 31].map(cutAfter)).toEqual([false, true, true, true, false]);
+  });
+
+  it("counts a file whose lines aren't known, not one that was only renamed", () => {
+    expect(isChanged(1, [], { binary: true })).toBe(true);
+    expect(isChanged(1, [], { status: "renamed", oldPath: "src/old.ts", blob: null })).toBe(false);
+    expect(isChanged(20, [add(20)], { status: "renamed", oldPath: "src/old.ts" })).toBe(true);
+    expect(isChanged(1, [], { path: "src/other.ts", binary: true })).toBe(false);
   });
 });
