@@ -7,10 +7,11 @@ import { inboxRepos, neverReadChange } from "@moonvane/azure-devops";
 import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
+import { isObject } from "@moonvane/core/json-file";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
-import { isKeyRow, KEY_ROWS, type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
+import { type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
 import {
   archiveChange,
   type CodeLook,
@@ -76,11 +77,15 @@ export interface MainSettingsDeps {
   linuxExecPath: string;
   log: Log;
   onError: (title: string, detail: string) => void;
+  /** What an error titled `title` said is no longer so. */
+  onErrorGone: (title: string) => void;
   setThemeSource: (source: "system" | "dark" | "light") => void;
   isDark: () => boolean;
   /** Holds a key for the whole system, for the next waiting card; false when another app has it. */
   holdJump: (key: string) => boolean;
-  releaseJump: (key: string) => void;
+  releaseJump: (key: string) => boolean;
+  /** Whether the menu's keys and the zoom's go to the page instead. */
+  keysToPage: (on: boolean) => void;
   /** The keys are others than before, for what doesn't ask for them each time. */
   onKeysChanged: () => void;
   applyStatusRing: () => void;
@@ -128,8 +133,7 @@ const projectOf = (item: Pick<SessionItem, "organization" | "project">) => `${it
 
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** What an entry that can't be used at launch comes to. */
-const KEYS_LEFT_OUT = "What is wrong there has its own key.";
+const KEYS_ERROR = "MoonVane could not use your key map";
 
 const sameKeys = (a: KeyMap, b: KeyMap) => (Object.keys(a) as ShortcutId[]).every((id) => a[id] === b[id]);
 
@@ -144,6 +148,10 @@ export class MainSettings {
   private readonly deps: MainSettingsDeps;
   private settings: Settings = DEFAULT_SETTINGS;
   private keyMap: KeyMap = DEFAULT_KEYS;
+  /** Whether Settings waits for a new key. */
+  private listening = false;
+  /** Whether MoonVane held the key for every app when that wait began. */
+  private hadJump = false;
   /** What was wrong with keys.json when it was last read, as you were told; "" when nothing was. */
   private keysWrong = "";
   private stopKeyWatch: (() => void) | null = null;
@@ -251,16 +259,18 @@ export class MainSettings {
         wrong.push(`"${ANYWHERE}" can't change: ${reasonOf(err)}`);
       }
     }
-    this.keysWrong = wrong.join(". ");
+    this.keysWrong = wrong.join("; ");
     // MoonVane's own change to such a file is read back too, and has nothing in it that isn't in use.
     if (this.keysWrong === told && keys && sameKeys(keys, this.keyMap)) return;
-    this.tellKeysWrong(at === "save" ? "Your keys stay as they were." : KEYS_LEFT_OUT);
+    this.deps.onErrorGone(KEYS_ERROR);
+    const atLaunch = keys ? "A shortcut it can't use is on its own key." : "Every shortcut is on its own key.";
+    this.tellKeysWrong(at === "save" ? "Your keys stay as they were." : atLaunch);
   }
 
   private tellKeysWrong(so: string): void {
     if (!this.keysWrong) return;
     const id = this.deps.log.error("reading the key map", new Error(this.keysWrong));
-    this.deps.onError("MoonVane could not use your key map", withErrorId(`${so} In keys.json, ${this.keysWrong}.`, id));
+    this.deps.onError(KEYS_ERROR, withErrorId(`${so} In keys.json, ${this.keysWrong}.`, id));
   }
 
   /** Reads the key map at launch, and again whenever it is saved, telling the window each time. */
@@ -300,6 +310,9 @@ export class MainSettings {
       pending.then(() => null),
     );
     this.applyLook(target);
+    if (this.listening) {
+      this.listenForKey(false).catch((err: unknown) => this.deps.log.error("ending the wait for a new key", err));
+    }
   }
 
   /** Chained per window, so a quick change and change back never leaves the first insert behind. */
@@ -439,7 +452,7 @@ export class MainSettings {
     const [was, next] = [this.keyMap[ANYWHERE], keys[ANYWHERE]];
     if (next !== was && this.settings.systemJump) {
       if (!this.deps.holdJump(next)) {
-        throw new Error(`Another app has ${keyText(next, this.isMac())}. Free it there, or pick another key`);
+        throw new Error(`Another app has ${keyText(next, this.isMac())}`);
       }
       this.deps.releaseJump(was);
     }
@@ -450,7 +463,23 @@ export class MainSettings {
   /** keys.json as a Settings change asks for it: a key rebound, or the defaults back; null for any other setting. */
   private async keysChange(key: unknown, value: unknown): Promise<KeysFile | null> {
     if (key === "resetKeys") return {};
-    return isKeyRow(key) ? withKey(await this.keysToChange(), KEY_ROWS[key], value, this.isMac()) : null;
+    if (key !== "bindKey") return null;
+    if (!isObject(value) || typeof value.id !== "string") throw new Error("bindKey needs a shortcut's id and a key");
+    return withKey(await this.keysToChange(), value.id, value.key, this.isMac());
+  }
+
+  /** While Settings waits for a new key, every key comes to the page, also the menu's and the one for every app. */
+  listenForKey(on: boolean): Promise<void> {
+    return this.inTurn(async () => {
+      this.listening = on;
+      this.deps.keysToPage(on);
+      const key = this.keyMap[ANYWHERE];
+      if (!this.settings.systemJump) return;
+      if (on) this.hadJump = this.deps.releaseJump(key);
+      else if (!this.deps.holdJump(key) && this.hadJump) {
+        throw new Error(`Another app took ${keyText(key, this.isMac())} meanwhile, so it no longer works from there`);
+      }
+    });
   }
 
   /**
@@ -463,7 +492,7 @@ export class MainSettings {
       throw new Error(`${first}: ${reasonOf(err)}`);
     });
     const { keys, wrong } = keysIn(file, this.isMac());
-    if (wrong.size > 0 && !sameKeys(keys, this.keyMap)) throw new Error(`${first}: ${[...wrong.values()].join(". ")}`);
+    if (wrong.size > 0 && !sameKeys(keys, this.keyMap)) throw new Error(`${first}: ${[...wrong.values()].join("; ")}`);
     return file;
   }
 

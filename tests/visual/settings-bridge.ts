@@ -9,15 +9,16 @@ import {
   settings,
   teams,
 } from "../../src/renderer/example/settings-data.js";
+import type { KeyMap } from "../../src/shared/key-map.js";
 import type { PhoneState } from "../../src/shared/phone.js";
 import { pickMore } from "./more.js";
 import { windowReady } from "./window-ready.js";
 
 /** Main's side of `window.moonvane.settings`, over the window's own: these answers, and nothing changes. */
-export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() => {
+export const settingsStubWith = (phone: PhoneState, phoneOn: boolean, keys: Partial<KeyMap> = {}) => `(() => {
   const phone = ${JSON.stringify(phone)};
   if (phone.code) phone.code.until = Date.now() + 112000;
-  const settings = ${JSON.stringify({ ...settings, phone: phoneOn })};
+  const settings = ${JSON.stringify({ ...settings, phone: phoneOn, keyMap: { ...settings.keyMap, ...keys } })};
   const teams = ${JSON.stringify(teams)};
   const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
   Object.assign(window.moonvane, {
@@ -25,6 +26,8 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() =>
       onChange(fn) { fn(settings); return () => {}; },
       onOpen() { return () => {}; },
       set: async () => {},
+      bindKey: async () => {},
+      listenForKey: async () => {},
       effort: async () => (${JSON.stringify(effort)}),
       repos: async () => [],
       pickRepoCheckout: async () => null,
@@ -53,10 +56,10 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean) => `(() =>
   });
 })()`;
 
-export const settingsStub = settingsStubWith(
-  { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] },
-  false,
-);
+/** Settings with no phone, and `keys` changed. */
+export const settingsStubFor = (keys: Partial<KeyMap> = {}) =>
+  settingsStubWith({ tailscale: "off", address: { state: "waiting" }, code: null, phones: [] }, false, keys);
+export const settingsStub = settingsStubFor();
 
 /** Opens Settings in the built main window at `url`, on the section named, with `stubs` over its bridge. */
 export async function showSettings(

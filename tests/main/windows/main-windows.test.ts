@@ -73,6 +73,8 @@ interface FakeWindow extends WindowHandle {
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
   emitInput(input: WindowInputEvent): { defaultPrevented: boolean };
+  /** Whether the menu's keys go to the page. */
+  menuIgnored: boolean;
   emitWillNavigate(url: string): { defaultPrevented: boolean };
   emitWillFrameNavigate(event: Omit<FrameNavigateEvent, "preventDefault">): { defaultPrevented: boolean };
   failNextLoad(err: Error): void;
@@ -111,6 +113,9 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     mainFrame,
     session: { addWordToSpellCheckerDictionary: actions.addWord },
     isLoadingMainFrame: () => win.loading,
+    setIgnoreMenuShortcuts: (ignore) => {
+      win.menuIgnored = ignore;
+    },
     once(event, listener) {
       const list = wcOnce.get(event) ?? [];
       list.push(listener);
@@ -145,6 +150,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     loadedUrls,
     bounds: { x: 0, y: 0, width: options.width, height: options.height },
     loading: false,
+    menuIgnored: false,
     destroyed: false,
     minimized: false,
     maximized: false,
@@ -1193,8 +1199,9 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     const h = createHarness({ systemJump: true, keys: { ...DEFAULT_KEYS, "window.nextCardAnywhere": "Ctrl+Alt+F5" } });
     h.windows.applyJump();
     expect([...h.registeredShortcuts.keys()]).toEqual(["Control+Alt+F5"]);
-    h.windows.releaseJump("Ctrl+Alt+F5");
+    expect(h.windows.releaseJump("Ctrl+Alt+F5")).toBe(true);
     expect(h.registeredShortcuts.size).toBe(0);
+    expect(h.windows.releaseJump("Ctrl+Alt+F5")).toBe(false);
   });
 });
 
@@ -1326,6 +1333,19 @@ describe("openSettings, fromSettings, and setMenu", () => {
     expect(press("linux", { key: "+", control: true, alt: true })).toEqual([]);
     expect(press("linux", { key: "0", control: true })).toEqual([]);
     expect(press("linux", { type: "keyUp", key: "+", control: true })).toEqual([]);
+  });
+
+  it("leaves the menu's keys and the zoom's to the page while Settings waits for a new one", () => {
+    const h = createHarness({ platform: "darwin" });
+    h.windows.keysToPage(true);
+    h.windows.createWindow(PAGE_URL);
+    const [w] = h.createdWindows;
+    h.windows.keysToPage(true);
+    expect(w?.menuIgnored).toBe(true);
+    expect(w?.emitInput({ type: "keyDown", key: "+", meta: true })).toEqual({ defaultPrevented: false });
+    h.windows.keysToPage(false);
+    expect(w?.menuIgnored).toBe(false);
+    expect(w?.emitInput({ type: "keyDown", key: "+", meta: true })).toEqual({ defaultPrevented: true });
   });
 
   it("keeps macOS's traffic lights in the middle of the title bar as it zooms", () => {

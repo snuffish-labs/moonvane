@@ -176,25 +176,23 @@ describe("a demonstration", () => {
   });
 });
 
-describe("the keys a demonstration runs with", () => {
-  const steps = [{ says: "", does: [{ press: "⌘0" }, { press: "X" }], shows: "" }];
-  it("are yours, unless it needs one of them for something else", () => {
-    const yours = { ...DEFAULT_KEYS, leader: "," };
-    expect(keysFor(steps, yours)).toEqual(yours);
-    expect(keysFor(steps, { ...yours, leader: "X" })).toEqual(DEFAULT_KEYS);
+describe("the keys a demonstration presses", () => {
+  it("are the ones you gave each shortcut, whatever they are", () => {
+    for (const id of ["leader", "window.needsYou", "queue.skip"] as const)
+      for (const key of ["Space", ",", "F2", "Backspace", "Mod+Shift+U", "Mod+Alt+J", "-", "%"]) {
+        const press = new KeyboardEvent("keydown", keyEvent(`{${id}}`, { ...DEFAULT_KEYS, [id]: key }));
+        expect(keyOf(press, isMac())).toBe(key);
+      }
   });
-  it("are the first ones when it presses yours with ⇧ or ⌘ for something else", () => {
-    const rename = [{ says: "", does: [{ press: "⇧R" }], shows: "" }];
-    expect(keysFor(rename, { ...DEFAULT_KEYS, leader: "Shift+R" })).toEqual(DEFAULT_KEYS);
-  });
-  it("are pressed as you would, whatever keys they are", () => {
-    for (const leader of ["Space", ",", "F2", "Backspace", "Mod+Shift+U", "Mod+Alt+J", "-"]) {
-      const press = new KeyboardEvent("keydown", keyEvent("{leader}", { ...DEFAULT_KEYS, leader }));
-      expect(keyOf(press, isMac())).toBe(leader);
-    }
-  });
-  it("are the first ones for the shortcuts its steps say and press", () => {
-    expect(keysFor(steps, { ...DEFAULT_KEYS, "window.needsYou": "F2" })).toEqual(DEFAULT_KEYS);
+
+  it("have the leader, hint or command line key as it was where that one would take a press meant for another", () => {
+    const steps = (...presses: string[]) => presses.map((press) => ({ says: "", does: [{ press }], shows: "" }));
+    // An older keys.json may have it on another shortcut's key.
+    const old = { ...DEFAULT_KEYS, hints: "T", leader: "," };
+    expect(keysFor(steps("{window.devops}", "{devops.tasks}"), old)).toEqual({ ...old, hints: DEFAULT_KEYS.hints });
+    expect(keysFor(steps("{hints}", "{devops.board}"), old)).toEqual(old);
+    // After the leader a key is no longer the leader, nor the hints.
+    expect(keysFor(steps("{leader} {space.settings}", "{leader}", "{space.theme}"), old)).toEqual(old);
   });
 });
 

@@ -48,7 +48,7 @@ type Props = {
   onBack: () => void;
   /** Names the shown feature, for the title bar. */
   onShown: (name: string) => void;
-  /** The leader, hint and command line keys as they are bound. */
+  /** The keys as they are bound. */
   keys: KeyMap;
   acts: PlaceActs;
   mac: boolean;
@@ -174,7 +174,8 @@ export function TourView({ at, onAt, onBack, onShown, keys, acts, mac }: Props) 
           />
         ))}
       </nav>
-      <div className="kd-tour-main" key={feature.id}>
+      {/* An example keeps the keys it started with, so a changed one starts it over. */}
+      <div className="kd-tour-main" key={`${feature.id} ${Object.values(keys).join(" ")}`}>
         {feature.demonstration ? (
           <Demonstrated {...page} demonstration={feature.demonstration} />
         ) : (

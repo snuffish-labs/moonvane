@@ -314,21 +314,15 @@ const review: Row[] = [
   change("review.suggest", "Suggest a change to the new lines, in a comment box", DIFFS),
   change("review.wrap", "Wrap the file's diff lines, or unwrap them", DIFFS),
   change("review.newest", "Show the newest, once files have changed under a session's Review", ["review"]),
-  // One shortcut, so both rows change together: over code it asks there, elsewhere it goes to the chat.
   change(
     "session.message",
-    "Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review; in the box it opens, ask more",
+    "Ask Claude about the code selected in the diff, or the cursor's line, in a session's Review, and ask more in its box; outside the code, or in an empty question, go to the chat's message box",
     ["review", "session answer"],
   ),
   change("pull.commentAnswer", "Turn Claude's answer to a question about lines into your comment on them", [
     "answer",
     "session answer",
   ]),
-  change(
-    "session.message",
-    "Go to the chat's message box, in a session's Review, from outside the code or from an empty question",
-    ["review"],
-  ),
   fixed("go", "⌘↵", "Approve the changes, in a session's Review", ["review"]),
   fixed("go", "⇧⌘↵", "Request changes, in a session's Review", ["review"]),
 ];
@@ -508,8 +502,11 @@ function meet(a: Place, b: Place): boolean {
   return a === "everywhere" || b === "everywhere";
 }
 
+/** The row that has a key, by its name and its tab. */
+export type Holder = { tab: Tab; name: string };
+
 /** The tab and the row that has `key` where `id` works, with the keys as bound; null when it is free there. */
-export function holderOf(id: ShortcutId, key: string, keys: KeyMap): { tab: Tab; name: string } | null {
+export function holderOf(id: ShortcutId, key: string, keys: KeyMap): Holder | null {
   const at = TABS.flatMap((t) => t.rows.filter((r) => r.id === id).flatMap((r) => r.at));
   for (const { title, rows } of TABS) {
     const row = rows.find(

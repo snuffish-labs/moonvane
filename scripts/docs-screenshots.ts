@@ -72,6 +72,8 @@ const SHOTS = {
   "command-line-latte.png": "compare/build/K-command-latte.png",
   "shortcuts.png": "compare/build/V-Keys-mocha.png",
   "shortcuts-latte.png": "compare/build/V-Keys-latte.png",
+  "change-keys.png": "compare/build/KB-keys-mocha.png",
+  "change-keys-latte.png": "compare/build/KB-keys-latte.png",
   "workspace.png": "compare/build/Workspace-mocha.png",
   "workspace-latte.png": "compare/build/Workspace-latte.png",
   "pane-keys.png": "compare/build/Workspace-keys-mocha.png",

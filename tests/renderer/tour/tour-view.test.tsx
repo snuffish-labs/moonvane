@@ -11,6 +11,7 @@ import { normalKey } from "../../../src/renderer/window/focus.js";
 import { moved, START, type To } from "../../../src/renderer/window/route.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
+import type { KeyMap } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import type { TourMarks } from "../../../src/shared/tour-marks.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
@@ -68,12 +69,14 @@ function show(feature: string | null = null, acts: Partial<PlaceActs> = {}, mac 
     ...acts,
   };
   const memory = { lastG: { at: 0 }, typed: { at: 0, field: null } };
-  render(
+  const page = (keys: KeyMap) => (
     <main tabIndex={-1} onKeyDown={(e) => normalKey(e.nativeEvent, e.currentTarget, memory, vimOf(DEFAULT_SETTINGS))}>
-      <Tour {...{ feature, onBack, onShown, mac }} keys={DEFAULT_KEYS} acts={its} />
-    </main>,
+      <Tour {...{ feature, onBack, onShown, mac }} keys={keys} acts={its} />
+    </main>
   );
-  return { onBack, onShown, went, acts: its };
+  const { rerender } = render(page(DEFAULT_KEYS));
+  const bind = (keys: KeyMap) => rerender(page(keys));
+  return { bind, onBack, onShown, went, acts: its };
 }
 
 const list = () => screen.getByRole("navigation", { name: "Features" });
@@ -312,6 +315,19 @@ describe("Open, on a feature's page", () => {
     press("Enter");
     expect(step()).toBe("2 of 3");
     expect(fact("Way in")).toBeUndefined();
+  });
+
+  it("starts a demonstration over with the new key when you change one while its page waits behind Settings", () => {
+    const { bind } = show("undo-an-answer");
+    press("ArrowRight");
+    press("ArrowRight");
+    bind({ ...DEFAULT_KEYS, "queue.undo": "F2" });
+    const example = within(screen.getByRole("region", { name: "Example" }));
+    expect(example.getByText(/^\d of \d$/).textContent).toBe("1 of 3");
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowRight");
+    example.getByText("The card folds with Undo while the answer waits. Press F2, or let it go.");
   });
 });
 

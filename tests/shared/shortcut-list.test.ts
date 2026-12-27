@@ -13,6 +13,13 @@ describe("the list of shortcuts", () => {
     expect(ids.filter((id) => !rows.some((r) => r.id === id))).toEqual([]);
   });
 
+  it("has a shortcut once in a tab, where Settings gives it one box", () => {
+    for (const { title, rows } of TABS) {
+      const ids = rows.flatMap((r) => r.id ?? []);
+      expect(ids, title).toEqual([...new Set(ids)]);
+    }
+  });
+
   it("gives no two shortcuts one key where both work, as the defaults stand", () => {
     expect(ids.flatMap((id) => holderOf(id, DEFAULT_KEYS[id], DEFAULT_KEYS) ?? [])).toEqual([]);
   });

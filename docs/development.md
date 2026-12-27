@@ -262,6 +262,10 @@ A new feature comes with these, in the pull request that builds it:
 - **What counts as using it**, in `src/renderer/tour/uses.ts`, unless a command or a setting it claims says that already.
   `tests/renderer/tour/uses.test.ts` names a feature that nothing can notice.
 
+Write a key that can change by its shortcut's id in `src/shared/default-keys.ts`, such as `{window.palette}` or
+`{leader} {space.needsYou}`, in every text and press, so the Tour shows and presses the key a person has. A key that
+can't change stays as it is, such as `⌘↵`. The same test names one that is written out.
+
 To write a demonstration, name in each step what you do and what must then be on screen, and use the example data in
 `src/renderer/example/` or a new start in `src/renderer/example/starts/`. Build, then play it alone:
 `npx vitest run --config vitest.visual.config.ts tests/visual/demonstrations-<group> -t "<id>"`.
