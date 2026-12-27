@@ -428,7 +428,7 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   hub.goesOnWith(lastModel(stored));
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
   try {
-    const subagents = await storedSubagents(fromId, stored);
+    const subagents = await storedSubagents(fromId);
     for (const s of subagents) hub.setSubagent(s);
     return subagents;
   } catch (err) {

@@ -208,9 +208,8 @@ const NO_RESPONSE = "No response requested.";
 /** What the SDK hands over with a stored entry but leaves out of its types. */
 type StoredFacts = { timestamp?: unknown; isCompactSummary?: unknown; isQueuedCommand?: unknown };
 
-/** When an entry was written, in ms since the epoch; null when it doesn't say. */
-export function writtenAt(m: SessionMessage | undefined): number | null {
-  const at = Date.parse(String((m as StoredFacts | undefined)?.timestamp));
+function writtenAt(m: SessionMessage): number | null {
+  const at = Date.parse(String((m as StoredFacts).timestamp));
   return Number.isNaN(at) ? null : at;
 }
 

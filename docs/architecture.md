@@ -770,8 +770,8 @@ without times gets none.
 **Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
 transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
 same `SubagentTracker` a live agent goes through, so steps, names and who started whom read the same. All of them have
-ended: with an answer, with an error, or stopped when the session closed while they worked. Their tokens aren't in the
-transcripts. The new Claude Code's tracker starts with them, so an agent Claude resumes keeps its earlier steps.
+ended: with an answer, with an error, or stopped when the session closed while they worked. It reads
+the files itself, since the SDK's reader leaves out what came before a compact. The new Claude Code's tracker starts with them, so an agent Claude resumes keeps its earlier steps.
 
 **Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
 (`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
