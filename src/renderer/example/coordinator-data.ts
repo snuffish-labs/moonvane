@@ -1010,8 +1010,29 @@ const CHANGED: [file: string, added: number, removed: number][] = [
   ["export.test.ts", 37, 0],
 ];
 
+/** What #4215 says when it is done, as board CO-session-done shows it. */
+const REPORTED = {
+  report: {
+    done: "The PDF export and its tests. 326 tests pass.",
+    left: "",
+    learned: "The PDF library's version is pinned in the manifest.",
+  },
+  answer: "The report list has a PDF export, built on #4211.",
+};
+
+/** #4215 is done, with something left and more to tell (board CO-session-report). */
+export const sessionReportsAtLength = (): BridgeData =>
+  sessionReports({
+    report: {
+      done: "The report list exports to PDF from its toolbar, with the filters that are on. A long customer name ran out of its column at 960px, so I made the page landscape and checked it again with a second screenshot (commit `4be19c2`, not pushed). The export reads the filter from #4211's branch instead of its own copy. All 326 tests pass.",
+      left: "The branch sits on 4 commits of #4211 that aren't merged. Merge #4211 first, or cherry-pick `4be19c2` and `91d0f3a` onto main.",
+      learned: "The PDF library's version is pinned in the manifest, so an upgrade of the others doesn't move it.",
+    },
+    answer: `${REPORTED.answer}\n\nThe button stands beside Filter in the toolbar. It exports what the list shows, with the filters that are on, and says how many reports went in.`,
+  });
+
 /** #4215 is done: it reported to its coordinator at the end of its last answer (board CO-session-done). */
-export function sessionReports(): BridgeData {
+export function sessionReports({ report, answer } = REPORTED): BridgeData {
   const before = briefedSessions();
   const endedAt = clockAt(9, 9);
   const passed = [321, 326, 318, 326];
@@ -1024,11 +1045,6 @@ export function sessionReports(): BridgeData {
     ...{ ...s, done: true as const, branch: { name: s.branch?.name ?? "", pushed: true } },
     checked: { tests: "passed" as const, count: passed[i] ?? 0 },
   }));
-  const report = {
-    done: "the PDF export and its tests, 326 tests pass",
-    left: "nothing",
-    learned: "the PDF library's version is pinned in the manifest",
-  };
   const last: UIMessage[] = [
     asked(
       "restart",
@@ -1049,7 +1065,7 @@ export function sessionReports(): BridgeData {
         ...did("test", "Bash", { command: "npm test" }, " Tests  326 passed (326)"),
         ...did("report", REPORT_TOOL, report),
         ...did("done", "mcp__kladler-phase__work_done", {}),
-        { type: "text", content: "The report list has a PDF export, built on #4211." },
+        { type: "text", content: answer },
       ],
     },
   ];

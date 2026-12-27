@@ -315,8 +315,43 @@
   gap: var(--space-1);
 }
 /* The turn's headline says all of the reply, so the report stands right under what the turn did. */
-.kd-reply:has(+ .kd-report):has(> .kd-msg > .kd-md:empty) {
+.kd-reply:has(+ .kd-told):has(> .kd-msg > .kd-md:empty) {
   display: none;
+}
+/* A report to the coordinator, on the ground the coordinator's own messages have. */
+.kd-told {
+  box-sizing: border-box;
+  max-width: var(--chat-text);
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--surface-high);
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-told dl {
+  display: grid;
+  grid-template-columns: var(--space-16) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+.kd-told dt {
+  color: var(--fg-2);
+  font-weight: 600;
+}
+.kd-told dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-told dd[data-open] {
+  font-weight: 600;
+}
+.kd-told code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
 }
 .kd-reply-actions {
   display: flex;

@@ -112,7 +112,7 @@ export const COORDINATOR: FeatureGroup = {
           {
             says: "When it is done, it reports to the coordinator what it did and what it learned.",
             does: [{ happens: "#4211 is done" }],
-            shows: "Report to the coordinator.",
+            shows: "Report · to the coordinator",
           },
         ],
       },
