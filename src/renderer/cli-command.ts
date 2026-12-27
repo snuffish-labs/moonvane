@@ -2,7 +2,7 @@
 // own so the window's first bundle doesn't pull History in.
 
 /** A word for a POSIX shell: in single quotes, with any single quote closed, escaped and reopened. */
-const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+export const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
 /** The terminal command that goes on with a Claude Code session in the CLI, in its own folder. */
 export const cliCommand = (session: { cwd: string; sessionId: string }) =>

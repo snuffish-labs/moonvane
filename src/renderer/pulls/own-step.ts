@@ -2,6 +2,7 @@
 // It works in the pull request's own session, on its branch; pushing and answering stay with you (decision 0023).
 
 import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import { shellWord } from "../cli-command.js";
 import { saidIn } from "./fix-message.js";
 import type { NextPull } from "./next.js";
 import { isOpen } from "./open-threads.js";
@@ -34,14 +35,19 @@ type Told = Pick<InboxPull, "id" | "title" | "source" | "target" | "url" | "chec
 
 const STAYS = "Don't push and don't write in Azure DevOps: I do both myself from MoonVane.";
 
-/** `ref`: where the clone has the target branch, just fetched. The worktree has no remote to fetch it from. */
-const solveMessage = (pull: Told, ref: string) =>
-  [
+/**
+ * `ref`: where the clone has the target branch, just fetched. The worktree has no remote to fetch it from. The merge's
+ * message is given, since everyone in the repository reads it and git's own would name that ref.
+ */
+const solveMessage = (pull: Told, ref: string) => {
+  const message = shellWord(`Merge branch '${pull.target}' into ${pull.source}`);
+  return [
     `My pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}) conflicts with ${pull.target}. Solve it on this branch.`,
-    `${pull.target} was just fetched to \`${ref}\`. Merge that ref into this branch; there is no remote to fetch from, and don't rebase. ` +
+    `${pull.target} was just fetched to \`${ref}\`. Merge it into this branch with \`git merge -m ${message} ${ref}\`; there is no remote to fetch from, and don't rebase. ` +
       "Keep what both sides meant. Where they want different things and the code doesn't say which is right, ask me.",
-    `Run the tests that cover what clashed, then commit the merge and say what you did with each conflict. ${STAYS}`,
+    `Run the tests that cover what clashed, then commit the merge with \`git commit --no-edit --cleanup=strip\`, which keeps that message, and say what you did with each conflict. ${STAYS}`,
   ].join("\n\n");
+};
 
 function causeMessage(pull: Told): string {
   const failed =

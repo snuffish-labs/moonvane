@@ -248,9 +248,10 @@ export function bringInFix(root: string, p: PullCheckout, auth: string, remote =
     const tree = fixDir(root, p);
     if (!existsSync(tree)) throw new Error("No fix has started on this pull request");
     await fetchPull(root, p, auth, remote);
-    const ref = pullRef(p);
+    // Pushed for everyone to read: git's own message would name the clone's ref, and a local branch such as x-8.
+    const message = `Merge branch '${p.source}' into ${p.source}`;
     try {
-      await git(tree, ["merge", "--quiet", "--no-edit", ref]);
+      await git(tree, ["merge", "--quiet", "-m", message, pullRef(p)]);
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       // A merge stopped by a conflict is undone; one that never started (uncommitted changes) left nothing to undo.
