@@ -2190,6 +2190,14 @@ The Subagents view becomes a pane beside the chat. Snuffish asked for it on 2026
 - ✓ **SG4.** The guide and its pictures
   ([#2073](https://github.com/snuffish-labs/moonvane/issues/2073)).
 
+## CX · What fills the context
+
+The context meter over a session opens what fills it. Snuffish asked for it on 2026-12-27 and picked *What fills it* from
+[three directions](https://claude.ai/artifact/5gnQExtdDSNr1R6mPpPKPh).
+
+- ✓ **CX1.** A click on the meter lists the parts with their sizes, boards `CX-open`, `CX-new` and `CX-failed`
+  ([#2097](https://github.com/snuffish-labs/moonvane/issues/2097)).
+
 ## ZS · Zen mode in a session's Review
 
 The changes of a session, read one at a time as a teammate's pull request is. Snuffish asked for it on 2026-12-27 and

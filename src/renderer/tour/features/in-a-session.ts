@@ -474,8 +474,8 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "context-meter",
       name: "Context meter",
-      does: "Says how full the conversation is, with a mark where Claude Code compacts by itself.",
-      wayIn: "The session menu's button at the status bar; in a plan's session also the strip on top.",
+      does: "Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it.",
+      wayIn: "Click Context over the session. The session menu's button at the status bar has the percent too.",
       place: "session",
       demonstration: {
         from: "Claude is done",
@@ -489,6 +489,11 @@ export const IN_A_SESSION: FeatureGroup = {
             says: "Claude read a lot, and now it is nearly there.",
             does: [{ happens: "Claude reads a lot" }],
             shows: "780k · 78%",
+          },
+          {
+            says: "Click it to see what fills it, such as what each tool gave back.",
+            does: [{ click: "Context 780k · 78%" }],
+            shows: "What tools gave back",
           },
         ],
       },

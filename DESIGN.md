@@ -384,9 +384,18 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   all the strip shows.
 - The meter is `--context-meter` wide, mono `--text-xs`: "Context" in `--fg-2`, the figure (`612k · 61%`, the percent
   rounded as the status bar's `ctx`) in `--fg` weight 600, and under them a `--space-1` bar in `--accent` on `--line`
-  with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
-  percent and where it compacts. In a plan session at or past Settings' Suggest a handoff at (60% by default), the bar
-  is `--waiting` (peach, as what needs you) instead of `--accent`, and its text says it's a good time to hand off.
+  with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. In a plan session at or past Settings'
+  Suggest a handoff at (60% by default), the bar is `--waiting` (peach, as what needs you) instead of `--accent`. The
+  whole meter is a button, `--radius-1` on `--surface-high` while hovered or open, its ground `--space-1` `--space-2`
+  around it; its title says where Claude Code compacts, and that it's a good time to hand off.
+- It opens what fills the context (board `CX-open`): a popover `--space-1` under it, in line with its right end, as wide
+  and drawn as the usage meters' (`--usage`, `--surface-raised`, a `--rule` `--line-pop` edge, `--radius-2`, inset
+  `--space-3`). A title in `--text-md` weight 600, the room left in `--fg-2`, then *The conversation* and *Loaded before
+  you write* in small caps, each with its size at the right in mono `--fg`. A row is the part's name in `--text-sm`, what
+  it is made of after a dot in `--fg-2`, its size in mono `--text-xs` `--fg-2`, and a `--space-1` bar in `--accent` on
+  `--line`, as long as its share of the largest part. The tools stand `--space-4` in under what tools gave back, without
+  bars. Over a `--line` hairline at the foot: *Shares are estimates* and a secondary Compact context. A reading that
+  failed says why in `--error`, over a secondary Try again.
 - In a session that runs a plan's phase, the strip starts with where the session is (board `I-Plan`,
   [decision 0080](docs/decisions/0080-the-strip-says-where-the-pane-lists.md)), one button that shows or hides the Plan
   pane: `--space-8` tall, `--radius-1`, inline padding `--space-2`, gap `--space-2`, on `--surface-high` while hovered or
@@ -498,7 +507,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 
 ### Workspace row
 
-- A session whose work would conflict with another's says so on a line of its own, the row's last (board [*1A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-Main)): a warning triangle, 1em with `--stroke-2` lines and `--space-1` before the words, then `Would conflict with Needs you groups · needs-you.ts`, or `Would conflict with main since PR 214 · README.md` for the branch it lands on, in the UI font, `--text-xs`, `--waiting`. The words wrap beside the mark. On a hovered or selected row the words are `--fg-2`, as a check's are, and the mark keeps its colour. Under a row of its own the line is a button without a frame, `--space-1` under the row's words and on the row's ground; its words are underlined under the pointer, and it takes the focus ring. In a workspace's slide-out the line is words in the member's row, and on the rail, which has no room under a row, the row holds the words for a screen reader.
+- A session whose work would conflict with another's says so on a line of its own, the row's last (board [*1A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-Main)): a warning triangle, 1em with `--stroke-2` lines and `--space-1` before the words, then `Would conflict with Needs you groups · needs-you.ts`, or `Would conflict with main since PR 214 · README.md` for the branch it lands on, in the UI font, `--text-xs`, `--waiting`. The words wrap beside the mark. On a hovered or selected row the words are `--fg-2`, as a check's are, and the mark keeps its colour. Under a row of its own the line is a button without a frame, on the row's ground. It takes clicks over 24px, so the room over and under its words is half of what 24px leaves, at least `--space-1`, and two lines stand on each other's edge; its words are underlined under the pointer, and it takes the focus ring. In a workspace's slide-out the line is words in the member's row, and on the rail, which has no room under a row, the row holds the words for a screen reader.
 - While a row counts changes since you looked, the head of `WORKSPACES` says `4 MOVED SINCE 09:53` in the heading's own small caps and `--fg-2` (board [*3C*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P3C)): under the heading, across the sidebar. The rail leaves it out with the heading.
 - The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0026](docs/decisions/0026-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged, unless they sort by recent activity: a `--icon-sm` icon button right of the heading, `--space-1` of padding and `--radius-1`, `--fg-2`, `--fg` under the pointer and `--accent` while the list isn't in their order. It opens a [menu](#menu) with Your order and Recent activity, a tick after the one picked. The rail leaves it out with the heading. Pinned rows stand first, then those that wait for you, with nothing between the groups; a pinned row's name starts with a 14px pin, drawn as a plan's link icon is.
 - New session is a + and its key chip at the right of the `WORKSPACES` heading (board `SM-foot`), `--control-md` tall as an entry is, `--space-3` from the edge. In a sidebar under 220px it has `--space-1` around it and before its edge, since Ctrl N is wider than ⌘N.

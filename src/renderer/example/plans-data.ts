@@ -3,6 +3,7 @@ import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { PastPlan } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { PastSession } from "../../shared/ipc.js";
+import { contextOf } from "./context-data.js";
 
 // A made-up shop's plan to rewrite its checkout: its phases, their sessions and the handoffs between them.
 
@@ -80,7 +81,7 @@ export const phaseHello = {
   },
   usage: {
     model: "claude-opus-5-5",
-    context: { tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 },
+    context: contextOf(612_000),
     costUsd: 0,
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     turns: 1,
@@ -132,7 +133,7 @@ export const nextHello = {
       ],
     },
   ],
-  usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
+  usage: { ...phaseHello.usage, context: contextOf(14_000) },
 };
 
 /** The I-Plan board: phase 3 under way, the first two done and handed off, with the context a fifth full. */
@@ -151,7 +152,7 @@ export const planHello = {
       parts: [{ type: "text", content: "The address and payment steps are on one page. Next I add its tests." }],
     },
   ],
-  usage: { ...phaseHello.usage, context: { tokens: 197_000, max: 1_000_000, percent: 19.7, autoCompact: 800_000 } },
+  usage: { ...phaseHello.usage, context: contextOf(197_000) },
 };
 
 /** The I-Handoff board's handoff, as main writes it from phase 2. */

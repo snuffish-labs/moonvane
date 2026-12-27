@@ -310,6 +310,11 @@ export class SessionViews {
     this.emit();
   }
 
+  /** Has Claude Code say again how full session `id`'s context is and what fills it. */
+  readContext(id: string): void {
+    this.running(id).session.send({ type: "read-context" });
+  }
+
   /**
    * Changes session `id`'s model, effort or mode, or asks something of its MCP servers; the session reports what it
    * took, so a refusal snaps back.

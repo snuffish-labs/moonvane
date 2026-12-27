@@ -31,6 +31,8 @@ export type SessionAgent = {
   stopTask?: (taskId: string) => Promise<void>;
   /** The user's MCP servers; absent on agents without them. */
   mcp?: Pick<McpServers, "refresh" | "retry" | "turn" | "signIn">;
+  /** Reads again how full the context is and what fills it; absent on agents that don't know. */
+  refreshContext?: () => Promise<void>;
   close: () => void;
   sessionId: string | null;
   /** True once the agent has stopped; sends to it throw. */
