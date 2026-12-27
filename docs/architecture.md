@@ -767,6 +767,12 @@ same. When Claude Code goes on by itself, the last turn runs again and the time 
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
 
+**Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
+transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
+same `SubagentTracker` a live agent goes through, so steps, names and who started whom read the same. All of them have
+ended: with an answer, with an error, or stopped when the session closed while they worked. It reads
+the files itself, since the SDK's reader leaves out what came before a compact. The new Claude Code's tracker starts with them, so an agent Claude resumes keeps its earlier steps.
+
 **Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
 (`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the
 session up to the cut, or on a fresh one before the first message, and tells main which, so a restart goes on there. Model, effort, mode and the folder's trust answer
