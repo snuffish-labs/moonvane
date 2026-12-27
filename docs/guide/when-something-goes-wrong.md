@@ -157,6 +157,12 @@ An error MoonVane shows has a six-character id. The same id is in the logs, with
 The logs are in `~/Library/Logs/MoonVane` on macOS and `~/.config/moonvane/logs` on Linux
 ([decision 0005](../decisions/0005-own-log-files.md)).
 
+## A message in the status bar is gone
+
+The status bar shows news, such as an archived session, for 10 seconds. An error stays until something replaces it. To
+read what the bar said before, click its words, or press Space then E: every message since MoonVane started is there,
+the newest first.
+
 ## Send feedback
 
 1. Press ⇧⌘F, or choose Help › Send feedback…. MoonVane takes a picture of the window.
