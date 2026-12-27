@@ -2,8 +2,6 @@ import type {
   Definitions,
   Inbox,
   InboxPull,
-  MergeAsk,
-  MergeState,
   PostAt,
   PostComment,
   PostOutcome,
@@ -29,13 +27,14 @@ import { Linked } from "../linked.js";
 import { PlaceChips } from "../list/PlaceChips.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { CameFrom } from "../window/came-from.js";
+import { AskMerge, type Merge } from "./AskMerge.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { type BothInbox, onGitHub } from "./host.js";
 import { foldOf, leadOf } from "./lead.js";
 import { KeepsReview } from "./left.js";
 import { type LinkedTo, useLinkedTo } from "./linked-place.js";
-import { MergeDialog, type MergePull } from "./MergeDialog.js";
+import type { MergePull } from "./MergeFrame.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
@@ -45,7 +44,7 @@ import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { asEnter, askedOf, hasNews, hasToWorkThrough, type OpenAt, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
-import { mergeOf, sentKey } from "./ready.js";
+import { isReady, mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
 import { syncWords } from "./sync-words.js";
 import { LeftOut, ViewMenu } from "./ViewMenu.js";
@@ -299,9 +298,6 @@ function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow:
   }, [view, on, onSyncNow]);
 }
 
-/** The bridge's `moonvane.pulls.merge`: asked only by the dialog's button. */
-type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask: MergeAsk) => Promise<MergeState>;
-
 /** The list's share of a wide view beside the picked one, in percent. */
 const LIST = { usual: 58.5, min: 40, max: 65 };
 type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
@@ -440,11 +436,12 @@ function InboxList(props: {
     return { ...STEPS[step], shortcut: "pulls.start" as const, run };
   };
   /** What is on its way for a pull request, which its row says instead of its reason. */
-  const doing = ({ pull, group }: NextPull) => {
+  const doing = (e: NextPull) => {
+    const { pull } = e;
     if (starting.includes(keyOf(pull))) return "Starting Claude…";
     const { head } = pull;
     // One that Azure DevOps stopped has a reason again, and isn't ready.
-    return group === "ready" && head !== null && sent.includes(sentKey({ ...pull, head })) ? "Merge sent" : null;
+    return isReady(e) && head !== null && sent.includes(sentKey({ ...pull, head })) ? "Merge sent" : null;
   };
   const nextStep = (e: NextPull): NextStep => {
     const ready = mergeOf(e, inbox, sent);
@@ -547,13 +544,10 @@ function InboxList(props: {
       )}
       {foot.length > 0 && <Foot keys={foot} />}
       {merging && (
-        <MergeDialog
+        <AskMerge
           pull={merging}
-          merge={async (ask) => {
-            const state = await merge(merging, ask);
-            setSent((s) => [...s, sentKey(merging)]);
-            return state;
-          }}
+          merge={merge}
+          onSent={() => setSent((s) => [...s, sentKey(merging)])}
           onLate={onMergeFailed}
           onClose={() => {
             setMerging(null);

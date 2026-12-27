@@ -79,7 +79,14 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
-import type { GitHubState, Repositories, Repository, Verdict } from "@moonvane/github/protocol";
+import type {
+  GitHubMergeAsk,
+  GitHubMergeState,
+  GitHubState,
+  Repositories,
+  Repository,
+  Verdict,
+} from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -1007,11 +1014,14 @@ export type PullsBridge = {
    */
   askReReview(pull: Pick<Pull, "organization" | "repositoryId" | "id">, text: string): Promise<void>;
   /**
-   * Merges your own pull request in Azure DevOps at the commit you saw (plan PL12, decision 0061); sent only when you
-   * press Merge in its dialog. `merging` when Azure DevOps is still at it; rejects with why it wasn't merged, or that
-   * it may have been.
+   * Merges your own pull request at the commit you saw, in the words of its host (plans PL12 and GH7, decision 0061), or
+   * puts it in GitHub's merge queue (`queued`); sent only when you press the button of its dialog. `merging` when the
+   * host is still at it; rejects with why it wasn't merged, or that it may have been.
    */
-  merge(pull: Pick<Pull, "organization" | "repositoryId" | "id">, ask: MergeAsk): Promise<MergeState>;
+  merge(
+    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
+    ask: MergeAsk | GitHubMergeAsk,
+  ): Promise<MergeState | GitHubMergeState>;
   /**
    * Claude's next step for each reviewer's open thread on your own pull request (plan M6, YP5): fix, one-line, answer or
    * push back, why, and a draft reply. Read-only; rejects when Settings has Claude read no code there.

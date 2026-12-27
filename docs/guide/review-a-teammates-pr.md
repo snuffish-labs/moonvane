@@ -95,7 +95,8 @@ tells of, and the Threads tab puts what people said on the whole pull request un
 has GitHub's three verdicts: *Approve*, *Request changes* and *Comment*. Your comments on the code and the verdict go as
 one review, then your replies and the threads you resolved. *Request changes* needs at least one comment on the
 code. GitHub takes comments only on lines it shows among the changes, so one on another line goes in the review's text,
-with its file and line. You [work through the comments on your own](work-through-comments-on-your-pr.md) here too, but merge them on GitHub.
+with its file and line. You [work through the comments on your own](work-through-comments-on-your-pr.md) and
+[merge them](#merge-your-own) here too.
 
 ## Have Claude start on your own
 
@@ -119,6 +120,14 @@ as it is.
 
 If someone pushed since the list was read, or a policy says no, nothing is merged and the dialog says why. While the list
 is an old one, as when you are offline, the panel says *Merge when synced*.
+
+On GitHub the button says how it merges, such as **Squash and merge**. The arrow beside it has the other ways the
+repository allows; picking one changes the button and merges nothing. MoonVane starts with the way you used last. The dialog asks
+about the branch only where GitHub doesn't delete it itself, and never touches one in a fork.
+
+Where the branch you target has a merge queue, the button is **Put in the queue**. GitHub then tests the pull request
+with those ahead of it and merges it. Its row says *In the merge queue, 2nd in line* under *Waiting for others* until it
+is merged. If GitHub throws it out, it moves to *Yours, needs you* with the reason, and **Merge…** puts it back.
 
 ## Find your way in
 

@@ -64,6 +64,7 @@ import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } fro
 import { whoAmI } from "./account.js";
 import { RateLimited } from "./ask.js";
 import { askEnd } from "./ends.js";
+import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./merge.js";
 import { placeOnGitHub } from "./place.js";
 import { askReReview, type GitHubReview, postReply, postToGitHub, stepOnGitHub } from "./post.js";
 import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
@@ -102,6 +103,8 @@ export class GitHub {
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** Claude's next steps on your own, by the pull request, its head and what was said. */
   private readonly suggestions = new Map<string, Promise<ThreadSuggestion[]>>();
+  /** Your pull requests being merged now, by `viewedKey`: each merge is sent once. */
+  private readonly merging = new Set<string>();
   /** Reviewers' comments on your own pull requests that you haven't seen. */
   private fresh: NewComment[] = [];
   private readonly commentsFile: string;
@@ -499,24 +502,51 @@ export class GitHub {
     this.readNow();
   }
 
+  // A write to GitHub: only the button of the merge dialog sends it, for your own pull request (decision 0061).
+  async merge(key: PullKey, ask: GitHubMergeAsk): Promise<GitHubMergeState> {
+    const at = viewedKey(this.yours(key));
+    if (this.merging.has(at)) throw new Error(`#${key.id} is being merged already`);
+    this.merging.add(at);
+    try {
+      const state = await this.write(key, ask.way ? "merging" : "putting in the merge queue", (pull, token) =>
+        mergeOnGitHub(pull, ask, token, this.deps.fetch),
+      );
+      if (state === "queued") this.isQueued(at);
+      return state;
+    } finally {
+      this.merging.delete(at);
+      // Merged, it leaves the list; refused for a new push, it gets the new head.
+      this.readNow();
+    }
+  }
+
+  /** The row says so at once, not only after the next read. */
+  private isQueued(at: string): void {
+    if (!this.read) return;
+    const pulls = this.read.pulls.map((p) =>
+      p.merging && viewedKey(p) === at
+        ? { ...p, merging: { ...p.merging, queue: { state: "in" as const, place: null } } }
+        : p,
+    );
+    this.read = { ...this.read, pulls };
+    this.tell();
+  }
+
   /** Sends one thing to your own pull request, and says in the log how it went. */
-  private async write(
-    key: PullKey,
-    what: string,
-    send: (pull: InboxPull, token: string) => Promise<void>,
-  ): Promise<void> {
+  private async write<T>(key: PullKey, what: string, send: (pull: InboxPull, token: string) => Promise<T>): Promise<T> {
     this.yours(key);
-    await this.ofPull(key, async (pull, token) => {
+    return this.ofPull(key, async (pull, token) => {
       const at = `${pull.organization}/${pull.repository} #${pull.id}`;
       const me = await this.stillYou(token);
       try {
-        await send({ ...pull, me }, token);
+        const went = await send({ ...pull, me }, token);
+        this.deps.log.info(`github: done ${what} on ${at}`);
+        return went;
       } catch (err) {
         const limit = err instanceof Error && err.cause ? err.cause : err;
         if (limit instanceof RateLimited) this.sync.hold(limit.until);
         throw new Error(this.deps.log.error(`${what} on ${at}`, err));
       }
-      this.deps.log.info(`github: done ${what} on ${at}`);
     });
   }
 

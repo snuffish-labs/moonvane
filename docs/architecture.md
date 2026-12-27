@@ -105,7 +105,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `ends.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `merge.ts`, `ends.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
 
 - **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `review.ts`, `landing.ts`, `posting.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed, and a review on its way out ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
@@ -1767,7 +1767,7 @@ Claude, and each class gives it the checkout and the changed files. Claude reads
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
 
-Only what you press sends anything to GitHub (`post.ts`). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
+Only what you press sends anything to GitHub (`post.ts`, `merge.ts`). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
 of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when
 someone pushed since. After a force push GitHub no longer takes that commit: the review goes on the latest one, each
 comment on the line it moved to. GitHub refuses a review for one comment on a line outside the changes it shows, so
@@ -1784,6 +1784,13 @@ comments you haven't seen (`pull-comments.json`), and main joins them with those
 Reply answers in the thread and can resolve it. Ask for re-review asks each reviewer for a new review, as GitHub's own
 button does, and posts your note as a comment; bots are left out, and the note names whoever GitHub won't ask. Each
 of these too asks GitHub first who the sign-in is.
+
+Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-the-list.md), in `merge.ts`. Main compares
+the commit you saw with GitHub's before it sends, and GitHub compares it again when it merges. GitHub answers with an id
+and merges after that (`merge-async`), so main looks for up to ten seconds how it went, and passes on the rule GitHub
+names when it says no. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
+target has a merge queue the same request puts it there. Each read brings its place in the queue, or why it was thrown
+out while that is the last thing that happened to it.
 
 ## Logs and feedback
 

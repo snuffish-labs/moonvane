@@ -309,7 +309,10 @@ after one press on a repository, whose rows then leave its name out (Snuffish, 2
 Settings › Accounts. `GH-pulls` and `GH-one-repository` win over `PL-*` and `F-Author` on the rows of the
 list, the repositories over it and the panel's head. `GH-work` wins over the DevOps mockups' rows once GH8 builds it.
 `GH-yours` is your own pull request on GitHub with the comments on the whole of it, drawn the same way after direction A
-that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047).
+that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047). `GH-merge` is the merge dialog for
+one on GitHub with its ways to merge open, after direction B that Snuffish picked for
+[#2048](https://github.com/snuffish-labs/moonvane/issues/2048), and `GH-queue` the same dialog where the target has a merge
+queue.
 
 The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
 direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of

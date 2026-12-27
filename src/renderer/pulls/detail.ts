@@ -109,6 +109,8 @@ function inTheWay(why: Why, pull: InboxPull): string {
       return onGitHub(pull)
         ? "It stands until they approve, or someone dismisses their review."
         : "Their vote stands until they change it.";
+    case "queue":
+      return "It isn't merged. Look at why on GitHub, or merge again to put it back in the queue.";
     case "policy":
       return `${hostOf(pull)} doesn't merge it until this passes.`;
     default:
