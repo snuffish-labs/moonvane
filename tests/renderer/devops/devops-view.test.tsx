@@ -1617,6 +1617,16 @@ describe("with issues on GitHub", () => {
     expect(screen.queryByRole("button", { name: /^Edit the/ })).toBeNull();
   });
 
+  it("adds sub-issues to an issue with T, where you may change it", async () => {
+    const { items } = show(both, async () => issuePage(NOW));
+    items.split.mockReturnValue(new Promise(() => {}));
+    items.teammates.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByRole("button", { name: "Add sub-issues" })).toBeTruthy();
+    pressKey("T");
+    expect(await screen.findByRole("dialog", { name: "Sub-issues for #187" })).toBeTruthy();
+  });
+
   it("lets someone who may close an issue and not edit it move it alone", async () => {
     show(both, async () => ({ ...issuePage(NOW), readOnly: "text" as const }));
     fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));

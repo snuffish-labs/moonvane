@@ -45,7 +45,7 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : String(er
 const MAY_NOT = new Set(["FORBIDDEN", "INSUFFICIENT_SCOPES"]);
 
 /** Sends one change. Throws when it can't have arrived: without network, or when GitHub asks MoonVane to wait. */
-async function change(
+export async function sendChange(
   mutation: string,
   variables: Json,
   token: string,
@@ -76,8 +76,9 @@ function cameOf(data: unknown, errors: readonly Json[]): IssueSent | Unsure {
   const { done } = inside(data);
   // An error of no type is GitHub's own trouble, which can come after the change was made.
   if (why || !done) return { state: "unsure", error: why || "GitHub didn't say what came of it" };
-  const at = Date.parse(String(inside(inside(done).issue).updatedAt));
-  return { state: "sent", ...(!Number.isNaN(at) && { rev: at }) };
+  const { updatedAt, number } = inside(inside(done).issue);
+  const at = Date.parse(String(updatedAt));
+  return { state: "sent", ...(!Number.isNaN(at) && { rev: at }), ...(typeof number === "number" && { number }) };
 }
 
 const whereOf = ({ organization, id }: IssueKey) => {
@@ -129,7 +130,7 @@ export async function commentOn(
   if (earlier) return { state: same(earlier.html, body) && earlier.you === me ? "sent" : "arrived" };
   const now = { html: body, you: me };
   const sending = { tries: [now, ...(before?.tries ?? [])], after: before?.after ?? newestIn(issue) };
-  const sent = await change(COMMENT, { id, body }, token, get);
+  const sent = await sendChange(COMMENT, { id, body }, token, get);
   if (sent.state !== "unsure") return sent;
   const arrived = await readFor(DISCUSSION, key, token, get).then(
     (read) => arrivedOf(read.issue, sending) === now,
@@ -254,7 +255,7 @@ async function makeChange(
         )
       : ([what === "title" ? SET_TITLE : SET_BODY, { to }] satisfies Request);
   if ("state" in request) return request;
-  const sent = await change(request[0], { id, ...request[1] }, token, get);
+  const sent = await sendChange(request[0], { id, ...request[1] }, token, get);
   return sent.state === "unsure" && (await isMade(key, wanted, token, get)) ? { state: "sent" } : sent;
 }
 

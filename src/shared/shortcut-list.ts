@@ -460,7 +460,11 @@ const devops: Row[] = [
   change("devops.keep", "Keep the open item that nobody has touched for over a month, in My work", ["old item"]),
   fixed("together", "B / X", "Move that item to the backlog, or close it, on a sheet you send", ["old item"]),
   change("devops.outbox", "Open the waiting changes sheet (Outbox), when changes wait to go out", DEVOPS),
-  change("devops.tasks", "Have Claude suggest the tasks of an item that has none, in Sprint", ["sprint"]),
+  change(
+    "devops.tasks",
+    "Have Claude suggest the tasks of an item that has none, in Sprint, or the sub-issues of an issue, on its page",
+    ["sprint", "work item"],
+  ),
   change("devops.board", "Show the sprint as a board, or as a list, in Sprint", ["sprint"]),
   fixed("together", "H / L", "Go to the column on the left or right, on the board", ["sprint"]),
   fixed("together", "[ / ]", "Go to the sprint before or after, in Sprint", ["sprint"]),

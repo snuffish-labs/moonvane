@@ -306,7 +306,12 @@ there stand in **My work** too, in the same groups. Under the title a row names 
   sheet or the box you write in shows all that is sent, and nothing goes before you press Send or Post. Where a
   repository has no statuses, you can close an issue as done or not planned, or open it again. **Duplicate** asks for
   the issue it repeats. Milestones and who is assigned are changed on GitHub.
-- **Without network** what you send waits, beside what waits for Azure DevOps, and goes out when you are back.
+- **Break an issue down.** Press **T** on its page, or click **Add** beside its sub-issues. Claude reads the issue and
+  suggests sub-issues, each with a text, and N adds one of your own, also while Claude reads. Open a row to change its
+  text, pick who gets it, untick what you don't want, and press **Create** (⌘↵). Nothing is created before that. Claude
+  reads the discussion too, unless Settings › Accounts has it read none.
+- **Without network** what you send waits, beside what waits for Azure DevOps, and goes out when you are back. Sub-issues
+  don't wait: create them once you are.
 - **Start with Claude** (S) works as on a work item. MoonVane finds the folder by the repository's address on GitHub, or
   asks for it when you haven't worked there before.
 - **Stand-up** counts your issues and pull requests on GitHub too.

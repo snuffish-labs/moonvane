@@ -6,6 +6,7 @@ import { count, inside, listIn, repositoryOf, text, typeOf } from "./issues.js";
 import type { IssueKey, LinkableOnGitHub } from "./protocol.js";
 
 const PEOPLE = `query ($owner: String!, $name: String!) {
+  viewer { login }
   repository(owner: $owner, name: $name) { assignableUsers(first: 100) { nodes { login } } }
 }`;
 
@@ -31,7 +32,7 @@ export async function peopleOf(key: IssueKey, token: string, get: typeof fetch) 
   if (!assignableUsers) throw new Error(missing.join(" ") || "GitHub didn't say who is in the repository");
   return listIn(assignableUsers).map(({ login }) => {
     const name = text(login, "a person's name");
-    return { id: name, name };
+    return { id: name, name, ...(login === inside(data.viewer).login && { you: true as const }) };
   });
 }
 

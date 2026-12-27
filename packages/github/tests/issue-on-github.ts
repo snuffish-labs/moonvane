@@ -35,6 +35,7 @@ export function issueOnGitHub({
   const sent: Record<string, unknown>[] = [];
   /** What becomes of what is asked next, a question or a change, first to last. */
   const next: Next[] = [];
+  const subIssues: { number: number; title: string; body?: string; who?: unknown; author: { login: string } }[] = [];
   const offline = () => {
     throw new TypeError("fetch failed", { cause: Object.assign(new Error("no such host"), { code: "ENOTFOUND" }) });
   };
@@ -56,6 +57,11 @@ export function issueOnGitHub({
 
   function make(mutation: string, v: Record<string, unknown>) {
     issue.updatedAt += 1000;
+    if (mutation.includes("createIssue")) {
+      const number = 188 + subIssues.length;
+      subIssues.push({ number, title: String(v.title), body: String(v.body), who: v.who, author: { login: hub.me } });
+      return Response.json({ data: { done: { issue: { number } } } });
+    }
     if (mutation.includes("addComment"))
       issue.comments.push({
         ...{ fullDatabaseId: String(31 + issue.comments.length), body: String(v.body) },
@@ -96,6 +102,17 @@ export function issueOnGitHub({
       next.shift();
       return offline();
     }
+    const under = list(subIssues.map((one) => ({ ...one, repository: { nameWithOwner: "harbor/web" } })));
+    if (query.includes("assignableUsers"))
+      return Response.json({
+        data: {
+          viewer: { login: hub.me },
+          repository: {
+            ...{ id: "R_1", assignableUsers: list([{ id: "U_1", login: "sam-l" }]) },
+            issue: { id: "I_187", subIssues: under },
+          },
+        },
+      });
     const found = { 187: shown(), 12: { id: "I_12" } }[Number(variables.number)] ?? null;
     return Response.json({
       data: {
@@ -104,5 +121,5 @@ export function issueOnGitHub({
       },
     });
   }) as unknown as typeof fetch;
-  return Object.assign(hub, { issue, sent, next, get });
+  return Object.assign(hub, { issue, sent, next, subIssues, get });
 }

@@ -128,3 +128,39 @@
 .kd-split-row[data-off] .kd-split-who select {
   color: var(--fg-2);
 }
+/* A sub-issue opens to its text, under its title (board GH-sub-issues). */
+.kd-sub-issue {
+  grid-template-columns: var(--icon) minmax(0, 1fr) auto auto;
+}
+.kd-sub-issue > .kd-split-who {
+  margin-left: 0;
+}
+.kd-sub-issue[data-open] > input[type="text"] {
+  border-color: var(--line-control);
+}
+.kd-sub-issue > textarea {
+  grid-column: 2;
+  margin-bottom: var(--space-2);
+}
+.kd-sub-issue-open {
+  display: grid;
+  place-items: center;
+  grid-column: 4;
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg-2);
+}
+.kd-sub-issue-open:hover {
+  color: var(--fg);
+}
+.kd-sub-issue-open:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-sub-issue[data-open] > .kd-sub-issue-open > svg {
+  transform: rotate(90deg);
+}

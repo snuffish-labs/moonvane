@@ -191,9 +191,22 @@ export type CommentTries = { tries: { html: string; you: string }[]; after: numb
 /** A try of a change that may have arrived, with or without its comment. `after`: the newest comment before it. */
 export type ChangeTry = { change: IssueChange; after: number };
 
-/** What came of something sent to GitHub. `rev`: the issue's revision with it, when GitHub said. */
+/** An issue Claude suggests under another, with its text in Markdown. */
+export type SuggestedIssue = { title: string; text: string };
+
+/** One to make under an issue, as the sheet shows it. `who` gets it, by their login; nobody when null. */
+export type NewSubIssue = SuggestedIssue & { who: string | null };
+
+/** `made` are the numbers of the first of those asked for; the ones after them don't exist, but for an `unsure` one. */
+export type SubIssuesMade = { made: number[] } & (
+  | { state: "sent" }
+  | Extract<IssueSent, { state: "refused" }>
+  | { state: "unsure"; error: string }
+);
+
+/** What came of something sent to GitHub. `rev`: the issue's revision with it, and `number`: a new one's, when GitHub said. */
 export type IssueSent =
-  | { state: "sent"; rev?: number }
+  | { state: "sent"; rev?: number; number?: number }
   /** `mayNot`: you may not do that to this issue. */
   | { state: "refused"; error: string; mayNot: "item" | null };
 

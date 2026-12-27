@@ -124,7 +124,7 @@ export function usePeople(
 }
 
 /** Every login or team after an `@` that GitHub tells of a text. It tells nobody named in code. A company's logins end in `_` and its name. */
-function loginsIn(text: string): Mention[] {
+export function loginsIn(text: string): Mention[] {
   const said = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => " ".repeat(code.length));
   return [...said.matchAll(/(?<![\w@/.-])@([a-z\d](?:[-_]?[a-z\d]){0,38}(?:\/[a-z\d][\w-]*)?)(?![\w-])/gi)].map(
     (found) => ({

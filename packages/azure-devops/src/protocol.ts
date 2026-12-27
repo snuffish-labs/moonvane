@@ -219,12 +219,17 @@ export type StandUp = { since: string; text: StandUpText | null; gaps: string[] 
 
 /**
  * The tasks Claude suggests for an item (plan DO19), each with the hours it may take, null where the team fills none in.
- * `like` are the items whose tasks it went by.
+ * `like` are the items whose tasks it went by. Those for an issue on GitHub have a text, and `discussion` says whether it
+ * went by what was said too (plan GH11).
  */
-export type TaskSuggestion = { tasks: { title: string; hours: number | null }[]; like: number[] };
+export type TaskSuggestion = {
+  tasks: { title: string; hours: number | null; text?: string }[];
+  like: number[];
+  discussion?: boolean;
+};
 
 /** Someone in a team, by their id in the organization. */
-export type Teammate = { id: string; name: string; avatar?: string; email?: string };
+export type Teammate = { id: string; name: string; avatar?: string; email?: string; you?: true };
 
 /** An item of a project, yours or not, open or done (plan DO9). */
 export type FoundItem = NearItem & {

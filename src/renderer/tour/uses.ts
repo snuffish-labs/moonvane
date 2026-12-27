@@ -392,7 +392,12 @@ export const USES: Record<string, readonly Use[]> = {
   sprint: [...press("[ · ]", { in: SPRINT }), ...click("Sprint", ".kd-work-tabs")],
   "sprint-board": [...press("{devops.board} · H · L", { in: SPRINT }), ...click("Board", SPRINT)],
   "sprint-view": [...press("{devops.sprintView}", { in: SPRINT }), ...click("View", SPRINT)],
-  "suggest-tasks": [...press("{devops.tasks}", { in: SPRINT }), ...click("Tasks", SPRINT)],
+  "suggest-tasks": [
+    ...press("{devops.tasks}", { in: SPRINT }),
+    ...click("Tasks", SPRINT),
+    ...press("{devops.tasks}", { in: ITEM }),
+    ...click("Add sub-issues", ITEM),
+  ],
   threads: [
     ...press("{devops.nextDiscussion} · {devops.notNow} · ⇞ · ⇟", { in: THREADS }),
     ...click("Threads", ".kd-work-tabs"),

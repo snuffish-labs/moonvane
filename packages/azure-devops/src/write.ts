@@ -449,8 +449,8 @@ export async function postChange(mover: Mover, change: Move | Edit, before: (Mov
  * tasks it had then, with those that tries before this one made.
  */
 export type NewTasks = { sprint: string; children: number[]; tasks: NewTask[] };
-/** `who` gets it, by their id; nobody when null. */
-type NewTask = { title: string; hours: number | null; who: string | null };
+/** `who` gets it, by their id; nobody when null. `text` is an issue's on GitHub: a task has none. */
+type NewTask = { title: string; hours: number | null; who: string | null; text?: string };
 
 /** `made` are the numbers of the first tasks of those asked for; the ones after them don't exist, but for an `unsure` one. */
 export type Made = { made: number[] } & (
@@ -471,7 +471,8 @@ const isNewTask = (value: unknown): value is NewTask =>
   value.title.trim() !== "" &&
   value.title.length <= TITLE &&
   (value.hours === null || (Number.isFinite(value.hours) && Number(value.hours) > 0)) &&
-  (value.who === null || typeof value.who === "string");
+  (value.who === null || typeof value.who === "string") &&
+  (value.text === undefined || typeof value.text === "string");
 
 /** Tasks from the window, checked where they enter main. */
 export function newTasksOf(value: unknown): NewTasks {
@@ -485,7 +486,14 @@ export function newTasksOf(value: unknown): NewTasks {
     !tasks.every(isNewTask)
   )
     throw new Error("Tasks to make are a sprint, the tasks there are and titles with hours and people");
-  return { sprint, children, tasks: tasks.map(({ title, hours, who }) => ({ title: title.trim(), hours, who })) };
+  return {
+    sprint,
+    children,
+    tasks: tasks.map(({ title, hours, who, text }) => ({
+      ...{ title: title.trim(), hours, who },
+      ...(text !== undefined && { text }),
+    })),
+  };
 }
 
 const parentJson = ({ item, auth, get }: Mover) => getJson(`${itemUrl(item)}?$expand=relations&${API}`, auth, get);
@@ -515,7 +523,7 @@ async function taskType({ item, auth, get }: Mover): Promise<string> {
 }
 
 /** Makes one task under the item, in its area and sprint; its number. */
-type Assigned = Omit<NewTask, "who"> & { account: string | null };
+type Assigned = Omit<NewTask, "who" | "text"> & { account: string | null };
 
 async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, task: Assigned): Promise<number> {
   const { "System.AreaPath": area, "System.IterationPath": sprint } = fieldsOf(parent);
@@ -548,7 +556,11 @@ export async function postTasks(
   { sprint, children, tasks }: NewTasks,
   accountOf: (id: string) => string,
 ): Promise<Made> {
-  const assigned = tasks.map(({ who, ...task }) => ({ ...task, account: who === null ? null : accountOf(who) }));
+  const assigned = tasks.map(({ who, title, hours }) => ({
+    title,
+    hours,
+    account: who === null ? null : accountOf(who),
+  }));
   const parent = await parentJson(mover);
   const made: number[] = [];
   if (fieldsOf(parent)["System.IterationPath"] !== sprint) return { state: "changed", made };
