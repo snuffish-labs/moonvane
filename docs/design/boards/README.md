@@ -65,6 +65,11 @@ was taken off its strip on 2026-12-26, as Snuffish asked. It wins over the strip
 session that runs a plan. Both are drawn over the build on 2026-12-27, in Mocha only, after direction *A · On the strip over
 the chat* that Snuffish picked for [#2104](https://github.com/snuffish-labs/moonvane/issues/2104).
 
+`OP-status` is the same strip once the branch has a pull request with comments to answer, and `OP-status-draft` while it is a
+draft whose build failed. Both are drawn over the build on 2026-12-27, in Mocha only, after direction *B · How it is doing* that
+Snuffish picked for [#2106](https://github.com/snuffish-labs/moonvane/issues/2106). The count beside Pull requests in
+the sidebar is 1 in the app, as the example's inbox has that pull request.
+
 `CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
 ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
 
