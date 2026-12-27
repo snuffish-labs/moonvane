@@ -108,7 +108,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Rename · Mark done · Mark as done · Archive"),
   ],
   "back-to-cli": [...press("{session.terminal}", { in: SESSION }), ...click("Back to CLI")],
-  "context-meter": [...click("Model, effort and mode"), inside(".kd-context")],
+  "context-meter": [...click("Model, effort and mode"), inside(".kd-context, .kd-context-pop")],
   subagents: [
     ...press("{session.subagents}", { in: SESSION }),
     ...press("{leader} {space.subagents}", { in: SESSION }),

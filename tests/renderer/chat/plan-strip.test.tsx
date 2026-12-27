@@ -1,28 +1,50 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "../../helpers/setup-ui-sdk.js";
+import type { ContextParts } from "@moonvane/core/protocol";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
 
 afterEach(cleanup);
+
+const PARTS: ContextParts = {
+  loaded: [
+    { id: "system_prompt", name: "System prompt", tokens: 3200, about: null },
+    { id: "system_tools", name: "System tools", tokens: 11_900, about: null },
+    { id: "skills", name: "Skills", tokens: 5200, about: "42" },
+  ],
+  conversation: {
+    ...{ tokens: 46_700, claude: 10_000, yours: 240, results: 31_000 },
+    tools: [
+      { name: "Bash", tokens: 6800 },
+      { name: "Read", tokens: 14_200 },
+      { name: "Grep", tokens: 3100 },
+      { name: "mcp__github__get_file", tokens: 5000 },
+      { name: "Glob", tokens: 1900 },
+      { name: "Write", tokens: 0 },
+    ],
+  },
+};
+const SESSION = { live: true, onCompact: vi.fn(), onReadAgain: vi.fn() };
+const meterOf = () => screen.getByRole("button", { name: /^Context / });
+const barOf = () => meterOf().querySelector(".kd-context-bar");
 
 describe("PlanStrip", () => {
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
     render(
       <PlanStrip
         starting={false}
+        {...SESSION}
         warnAt={null}
         plan={null}
         pane
         onPane={vi.fn()}
-        context={{ tokens: 612_400, max: 1_000_000, percent: 61.2, autoCompact: 800_000 }}
+        context={{ tokens: 612_400, max: 1_000_000, percent: 61.2, autoCompact: 800_000, parts: PARTS }}
       />,
     );
-    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context612k · 61%");
-    const meter = screen.getByRole("meter", { name: "Context used" });
-    expect(meter.getAttribute("aria-valuenow")).toBe("61");
-    expect(meter.getAttribute("aria-valuetext")).toBe("612k tokens, 61%; Claude Code compacts at 80%");
-    expect(meter.getAttribute("title")).toBe("Claude Code compacts at 80%");
-    expect(meter.querySelector<HTMLElement>(".kd-context-tick")?.style.left).toBe("80%");
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context 612k · 61%");
+    expect(meterOf().getAttribute("title")).toBe("Claude Code compacts at 80%");
+    expect(barOf()?.querySelector<HTMLElement>(".kd-context-tick")?.style.left).toBe("80%");
   });
 
   it("turns the meter peach in a plan session at Settings' Suggest a handoff at, not below it", () => {
@@ -30,43 +52,43 @@ describe("PlanStrip", () => {
       render(
         <PlanStrip
           starting={false}
+          {...SESSION}
           warnAt={60}
           plan={null}
           pane
           onPane={vi.fn()}
-          context={{ tokens: percent * 10_000, max: 1_000_000, percent, autoCompact: null }}
+          context={{ tokens: percent * 10_000, max: 1_000_000, percent, autoCompact: null, parts: PARTS }}
         />,
       );
     strip(59.4);
-    expect(screen.getByRole("meter", { name: "Context used" }).hasAttribute("data-past")).toBe(false);
+    expect(barOf()?.hasAttribute("data-past")).toBe(false);
     cleanup();
     strip(60);
-    const meter = screen.getByRole("meter", { name: "Context used" });
-    expect(meter.hasAttribute("data-past")).toBe(true);
-    expect(meter.getAttribute("aria-valuetext")).toBe("600k tokens, 60%; past 60%, a good time to hand off");
+    expect(barOf()?.hasAttribute("data-past")).toBe(true);
+    expect(meterOf().getAttribute("title")).toBe("Past 60%, a good time to hand off");
   });
 
   it("has no tick when Claude Code won't compact on its own", () => {
     render(
       <PlanStrip
         starting={false}
+        {...SESSION}
         warnAt={null}
         plan={null}
         pane
         onPane={vi.fn()}
-        context={{ tokens: 41_000, max: 200_000, percent: 20.5, autoCompact: null }}
+        context={{ tokens: 41_000, max: 200_000, percent: 20.5, autoCompact: null, parts: PARTS }}
       />,
     );
-    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context41k · 21%");
-    const meter = screen.getByRole("meter", { name: "Context used" });
-    expect(meter.getAttribute("aria-valuetext")).toBe("41k tokens, 21%");
-    expect(meter.querySelector(".kd-context-tick")).toBeNull();
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).toBe("Context 41k · 21%");
+    expect(meterOf().hasAttribute("title")).toBe(false);
+    expect(barOf()?.querySelector(".kd-context-tick")).toBeNull();
   });
 
   it("shows no meter before the session has read its context", () => {
-    render(<PlanStrip starting={false} warnAt={null} plan={null} context={null} pane onPane={vi.fn()} />);
+    render(<PlanStrip starting={false} {...SESSION} warnAt={null} plan={null} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByRole("region", { name: "Plan" })).toBeTruthy();
-    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Context / })).toBeNull();
   });
 
   it("says where the session is in its plan, with a ring per phase and this session's marked", () => {
@@ -84,7 +106,7 @@ describe("PlanStrip", () => {
       error: null,
     };
     const { container } = render(
-      <PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
+      <PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
     );
     const button = screen.getByRole("button", { name: "Checkout rewrite Phase 2/3 · Payment service" });
     expect(button.getAttribute("aria-pressed")).toBe("true");
@@ -97,7 +119,7 @@ describe("PlanStrip", () => {
     const phases = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, name: `Part ${i + 1}`, done: i < 11 }));
     const plan = { file: "plan.md", path: "/plan.md", title: "Long", phases, current: 12, handoffs: [], error: null };
     const { container } = render(
-      <PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
+      <PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
     );
     expect(screen.getByRole("button", { name: "Long Phase 12/13 · Part 12" })).toBeTruthy();
     expect(container.querySelector(".kd-ring")).toBeNull();
@@ -113,7 +135,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
-    render(<PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />);
+    render(<PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />);
     expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "plan.md Phase 1/1 · Map the cart" })).toBeTruthy();
   });
@@ -129,7 +151,9 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(<PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane={false} onPane={onPane} />);
+    render(
+      <PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane={false} onPane={onPane} />,
+    );
     const button = screen.getByRole("button", { name: "docs/plan.md Phase 1" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
@@ -150,7 +174,17 @@ describe("PlanStrip", () => {
       error: null,
       holdingHandoff: "queued" as const,
     };
-    render(<PlanStrip starting={false} warnAt={null} plan={plan} context={null} pane={false} onPane={vi.fn()} />);
+    render(
+      <PlanStrip
+        starting={false}
+        {...SESSION}
+        warnAt={null}
+        plan={plan}
+        context={null}
+        pane={false}
+        onPane={vi.fn()}
+      />,
+    );
     expect(screen.getByText("Handoff waits for queued message")).toBeTruthy();
   });
 
@@ -170,6 +204,7 @@ describe("PlanStrip", () => {
     render(
       <PlanStrip
         starting={false}
+        {...SESSION}
         warnAt={null}
         plan={plan}
         context={null}
@@ -179,5 +214,69 @@ describe("PlanStrip", () => {
       />,
     );
     expect(screen.getByRole("status").textContent).toBe("Paused before compact");
+  });
+});
+
+describe("What fills the context", () => {
+  const strip = (
+    over: Partial<Parameters<typeof PlanStrip>[0]> = {},
+    parts: ContextParts | { error: string } = PARTS,
+  ) =>
+    render(
+      <PlanStrip
+        {...{ starting: false, warnAt: null, plan: null, pane: false, onPane: vi.fn(), ...SESSION }}
+        context={{ tokens: 67_000, max: 1_000_000, percent: 6.7, autoCompact: 967_000, parts }}
+        {...over}
+      />,
+    );
+  const rows = () => screen.getAllByRole("listitem").map((r) => r.textContent);
+
+  it("opens from the meter: the conversation with what each tool gave back, then what is loaded, largest first", async () => {
+    strip();
+    fireEvent.click(meterOf());
+    expect(await screen.findByText("About 900k left before Claude Code compacts.")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "The conversation 46.7k",
+      "Loaded before you write 20.3k",
+    ]);
+    expect(rows()).toEqual([
+      "What tools gave back31.0k",
+      ...["Read14.2k", "Bash6.8k", "get_file5.0k", "2 others5.0k"],
+      ...["Claude's replies and tool calls10.0k", "Everything else5.5k", "Your messages240"],
+      ...["Built-in tools11.9k", "Skills · 425.2k", "System prompt3.2k"],
+    ]);
+  });
+
+  it("compacts from there and closes, and can't while the session isn't running", async () => {
+    const onCompact = vi.fn();
+    strip({ onCompact });
+    fireEvent.click(meterOf());
+    fireEvent.click(await screen.findByRole("button", { name: "Compact context" }));
+    expect(onCompact).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText("What fills the context")).toBeNull());
+    cleanup();
+    strip({ live: false });
+    fireEvent.click(meterOf());
+    expect((await screen.findByRole("button", { name: "Compact context" })).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("offers no Compact before there is a conversation, and shows only what is there", async () => {
+    const conversation = { tokens: 2400, claude: 0, yours: 0, results: 0, tools: [] };
+    strip({}, { ...PARTS, conversation });
+    fireEvent.click(meterOf());
+    expect(await screen.findByText("Shares are estimates")).toBeTruthy();
+    expect(rows()[0]).toBe("Everything else2.4k");
+    expect(screen.queryByRole("button", { name: "Compact context" })).toBeNull();
+  });
+
+  it("says why it can't be read, and asks again", async () => {
+    const onReadAgain = vi.fn();
+    strip({ onReadAgain }, { error: "Claude Code didn't answer" });
+    fireEvent.click(meterOf());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read what fills the context: Claude Code didn't answer",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onReadAgain).toHaveBeenCalledTimes(1);
   });
 });

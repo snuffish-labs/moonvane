@@ -1,12 +1,16 @@
 // The plan strip over the session view (board I · 1 A phase ends, plan HO1b): how full the session's context is, with a
-// tick where Claude Code compacts on its own; for a session that runs a plan's phase, where it is in the plan (HO2b,
+// tick where Claude Code compacts on its own, and what fills it on a click (board CX-open); for a session that runs a plan's phase, where it is in the plan (HO2b,
 // board I-Plan).
 
 import type { UsageInfo } from "@moonvane/core/protocol";
-import type { CSSProperties } from "react";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { type CSSProperties, Suspense, useState } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { lazyView } from "../lazy-view.js";
+
+const ContextDetails = lazyView(async () => (await import("./ContextDetails.js")).ContextDetails);
 
 /** "612k": tokens in thousands, as the board writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
@@ -27,13 +31,18 @@ export function PlanStrip(props: {
   starting: boolean;
   /** True while Claude is paused in PreCompact waiting for Hand off or Compact (PL12). */
   pausedCompact?: boolean;
+  /** Whether the session runs, so it can compact or say again what fills its context. */
+  live: boolean;
+  /** Sends /compact, as the session menu does. */
+  onCompact: () => void;
+  onReadAgain: () => void;
 }) {
   return (
     <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
       {props.plan && (
         <Where plan={props.plan} pane={props.pane} onPane={props.onPane} pausedCompact={props.pausedCompact === true} />
       )}
-      {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
+      {props.context && <ContextMeter {...props} context={props.context} />}
     </section>
   );
 }
@@ -102,43 +111,59 @@ function Where({
   );
 }
 
-function ContextMeter({ context, warnAt }: { context: NonNullable<UsageInfo["context"]>; warnAt: number | null }) {
+/** The meter, which opens what fills the context (board CX-open). */
+function ContextMeter({
+  context,
+  warnAt,
+  live,
+  onCompact,
+  onReadAgain,
+}: {
+  context: NonNullable<UsageInfo["context"]>;
+  warnAt: number | null;
+  live: boolean;
+  onCompact: () => void;
+  onReadAgain: () => void;
+}) {
+  const [open, setOpen] = useState(false);
   // Rounded as the status bar's `ctx 61%` is, so the two never disagree.
   const used = Math.round(context.percent);
   const past = warnAt !== null && used >= warnAt;
   const tick = context.autoCompact === null ? null : Math.round((context.autoCompact / context.max) * 100);
-  const compacts = tick === null ? "" : `Claude Code compacts at ${tick}%`;
-  // A styled bar rather than <meter>, which can't hold the tick; as the footer's usage bars are.
-  const meter = {
-    role: "meter",
-    "aria-label": "Context used",
-    "aria-valuemin": 0,
-    "aria-valuemax": 100,
-    "aria-valuenow": used,
-    "aria-valuetext": [
-      `${thousands(context.tokens)} tokens, ${used}%`,
-      past ? `past ${warnAt}%, a good time to hand off` : "",
-      compacts,
-    ]
-      .filter(Boolean)
-      .join("; "),
-  };
+  const says = [
+    past ? `Past ${warnAt}%, a good time to hand off` : "",
+    tick === null ? "" : `Claude Code compacts at ${tick}%`,
+  ].filter(Boolean);
   return (
-    <div className="kd-context">
-      <span className="kd-context-name">Context</span>
-      <span className="kd-context-figure">
-        {thousands(context.tokens)} · {used}%
-      </span>
-      <span
-        className="kd-context-bar"
-        data-past={past || undefined}
-        // Says what the tick marks to a pointer, as the meter's text does to a screen reader.
-        title={compacts || undefined}
-        style={{ "--used": `${used}%` } as CSSProperties}
-        {...meter}
-      >
-        {tick !== null && <span className="kd-context-tick" style={{ left: `${tick}%` }} />}
-      </span>
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      {/* The title says what the bar's colour and tick mean, to a pointer and to a screen reader. */}
+      <PopoverTrigger className="kd-context" title={says.join("; ") || undefined}>
+        <span className="kd-context-name">Context</span>{" "}
+        <span className="kd-context-figure">
+          {thousands(context.tokens)} · {used}%
+        </span>
+        {/* A styled bar rather than <meter>, which can't hold the tick; as the footer's usage bars are. */}
+        <span
+          className="kd-context-bar"
+          data-past={past || undefined}
+          style={{ "--used": `${used}%` } as CSSProperties}
+          aria-hidden="true"
+        >
+          {tick !== null && <span className="kd-context-tick" style={{ left: `${tick}%` }} />}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent className="kd-context-pop" side="bottom" align="end" sideOffset={4}>
+        <PopoverTitle className="kd-context-title">What fills the context</PopoverTitle>
+        <Suspense fallback={null}>
+          <ContextDetails
+            {...{ context, live, onReadAgain }}
+            onCompact={() => {
+              setOpen(false);
+              onCompact();
+            }}
+          />
+        </Suspense>
+      </PopoverContent>
+    </Popover>
   );
 }
