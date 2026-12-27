@@ -55,6 +55,8 @@ import type { RulerNote } from "../review/ruler-marks.js";
 import { lineWords, Said } from "../review/Said.js";
 import { LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
+import { ZenMap } from "../review/ZenStage.js";
+import { useZen, type ZenKeys } from "../review/zen.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { type Asked, tabFor, useAsked } from "./asked.js";
@@ -87,12 +89,11 @@ import {
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
+import { arrowTab } from "./tab-keys.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
 import { ZenBelow } from "./ZenEndPage.js";
-import { ZenMap } from "./ZenStage.js";
-import { arrowTab, useZen, type ZenKeys } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;

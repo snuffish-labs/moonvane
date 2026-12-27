@@ -11,7 +11,7 @@ import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { ageOf } from "../../../src/renderer/clock.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
-import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
+import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
 import type { SettingsAt } from "../../../src/renderer/settings/place.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";

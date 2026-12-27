@@ -20,7 +20,7 @@ import { nextTab } from "../tabs.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { isOpen } from "./open-threads.js";
-import { endKey } from "./zen.js";
+import { endKey } from "./tab-keys.js";
 
 /**
  * Returns an opener for files inside the configured local checkout of `repoKey` ("organization/repository id"),
