@@ -116,12 +116,14 @@ function NoReview(props: {
 function StillOpen(props: {
   pull: ReviewPull;
   shown: boolean;
+  /** When the inbox was last read. */
+  syncedAt: string | null;
   calls: LeftCalls;
   onDiscard: () => void;
   onBack: () => void;
 }) {
-  const { pull, shown, calls, onDiscard, onBack } = props;
-  const left = useLeftPost(pull, calls, onDiscard);
+  const { pull, shown, syncedAt, calls, onDiscard, onBack } = props;
+  const left = useLeftPost({ pull, shown, syncedAt, calls, onSent: onDiscard });
   return (
     <Missing pull={pull} label={`Review !${pull.id}`} shown={shown} onBack={onBack} onSend={left.send}>
       <Unsent pull={pull} end="left" left={left} onDiscard={onDiscard} />
@@ -150,7 +152,8 @@ export function Missing(props: {
       data-view-focus=""
       tabIndex={-1}
       onKeyDown={(e) => {
-        const sends = onSend && e.key === "Enter" && (e.metaKey || e.ctrlKey);
+        // Not while it is held: that would go on past what the first press had to say. ⇧⌘↵ is Finish review's.
+        const sends = onSend && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.repeat;
         if (e.key !== "Escape" && !sends) return;
         e.preventDefault();
         if (sends) onSend();
@@ -212,7 +215,15 @@ export function ReviewSession({
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
   if (!read && ended === "left")
-    return <StillOpen pull={pull} shown={shown} calls={leftCalls} onDiscard={() => onDiscard(id)} onBack={back} />;
+    return (
+      <StillOpen
+        {...{ pull, shown }}
+        syncedAt={inbox.state === "synced" ? inbox.at : null}
+        calls={leftCalls}
+        onDiscard={() => onDiscard(id)}
+        onBack={back}
+      />
+    );
   if (!read)
     return (
       <NoReview

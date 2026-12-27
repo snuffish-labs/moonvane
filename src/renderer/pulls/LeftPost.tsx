@@ -2,17 +2,26 @@
 // vote. Only what can be placed goes, and what can't is said.
 
 import type { Newer, PostComment, PostOutcome, PostSettle, PullThread } from "@moonvane/azure-devops/protocol";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { useGone } from "../use-gone.js";
-import { draftsKey, type PullDraft, putAway, readDrafts, readSettles, readUnsure } from "./drafts.js";
+import {
+  draftsKey,
+  onDrafts,
+  type PullDraft,
+  type PullSettle,
+  putAway,
+  readDrafts,
+  readSettles,
+  readUnsure,
+} from "./drafts.js";
 import { unsentOf } from "./ended.js";
 import { Moved, NewerNotice, onChanged, toPost, whatGoes } from "./PostSheet.js";
 
-/** What it asks of main, and `say`, the window's word for what comes back once you have left the review. */
+/** What it asks of main, and `say`, the window's word for what comes back while you don't see the review. */
 export type LeftCalls = {
   post: (
     pull: ReviewPull,
@@ -27,7 +36,7 @@ export type LeftCalls = {
 export type LeftPost = ReturnType<typeof useLeftPost>;
 
 /** What is kept on the pull request; nothing when it can't be read, which the review says. */
-function kept(key: string): { drafts: PullDraft[]; settles: PostSettle[]; unsure: string | null } {
+function kept(key: string): { drafts: PullDraft[]; settles: PullSettle[]; unsure: string | null } {
   try {
     return { drafts: readDrafts(key), settles: readSettles(key), unsure: readUnsure(key) };
   } catch {
@@ -35,10 +44,13 @@ function kept(key: string): { drafts: PullDraft[]; settles: PostSettle[]; unsure
   }
 }
 
-/** The threads your replies and thread states are for: Azure DevOps refuses one in a thread that is gone. */
-function useThreads(pull: ReviewPull, needed: boolean, read: LeftCalls["threads"]) {
+/**
+ * The threads your replies and thread states are for: Azure DevOps refuses one in a thread that is gone. Read again when
+ * `asked` changes, with the ones from before shown meanwhile.
+ */
+function useThreads(pull: ReviewPull, needed: boolean, asked: string, read: LeftCalls["threads"]) {
   const [threads, setThreads] = useState<Set<number> | { error: string } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a session keeps its pull request, in a new object each time
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a session keeps its pull request, in a new object each time; `asked` is why it reads again
   useEffect(() => {
     if (!needed) return;
     let on = true;
@@ -49,38 +61,60 @@ function useThreads(pull: ReviewPull, needed: boolean, read: LeftCalls["threads"
     return () => {
       on = false;
     };
-  }, [needed, read]);
+  }, [needed, asked, read]);
   return threads;
 }
 
-/** Post on such a review: what goes, what stays and why, and how it went. `onSent`: all of it is in Azure DevOps. */
-export function useLeftPost(pull: ReviewPull, calls: LeftCalls, onSent: () => void) {
+/**
+ * Post on such a review: what goes, what stays and why, and how it went. `syncedAt` is when the inbox was last read, and
+ * `onSent` says that all of it is in Azure DevOps.
+ */
+export function useLeftPost(props: {
+  pull: ReviewPull;
+  shown: boolean;
+  syncedAt: string | null;
+  calls: LeftCalls;
+  onSent: () => void;
+}) {
+  const { pull, shown, syncedAt, calls, onSent } = props;
   const key = draftsKey(pull);
+  // A post that you left the review during drops what it sent only once it is back.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onDrafts(redraw), []);
   const { drafts, settles, unsure } = kept(key);
   const answers = drafts.some((d) => d.thread !== undefined) || settles.length > 0;
-  const threads = useThreads(pull, answers, calls.threads);
+  const [refusals, refused] = useReducer((n: number) => n + 1, 0);
+  const threads = useThreads(pull, answers, `${syncedAt} ${refusals}`, calls.threads);
   const isThere = (thread: number) => threads instanceof Set && threads.has(thread);
-  // Without its push a comment would go on the latest one, where its line can be other code.
-  const comments = drafts.filter((d) => (d.thread === undefined ? d.head !== null : isThere(d.thread)));
-  const states = settles.filter((s) => isThere(s.thread));
+  // Someone else can have signed in and written on it since: theirs never goes out in your name.
+  const isYours = ({ me }: { me?: string }) => me === pull.me;
+  /** Of what is kept, what goes. */
+  const goOf = (now: ReturnType<typeof kept>) => ({
+    // Without its push a comment would go on the latest one, where its line can be other code.
+    comments: now.drafts.filter((d) => isYours(d) && (d.thread === undefined ? d.head !== null : isThere(d.thread))),
+    states: now.settles.filter((s) => isYours(s) && isThere(s.thread)),
+  });
+  const { comments, states } = goOf({ drafts, settles, unsure });
 
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(unsure);
   /** The push that stopped the last Post, and where each of `comments` goes on it. */
   const [newer, setNewer] = useState<Newer | null>(null);
   const gone = useGone();
+  const seen = useRef(shown);
+  seen.current = shown;
+  const isUnseen = () => gone.current || !seen.current;
   const fail = (why: string) => {
     setError(why);
-    if (gone.current) calls.say(`Your drafts on !${pull.id}: ${why}`);
+    if (isUnseen()) calls.say(`Your drafts on !${pull.id}: ${why}`);
   };
   const goes = whatGoes(comments.length, states.length);
 
-  const ended = (outcome: PostOutcome) => {
+  const ended = (outcome: PostOutcome, { comments, states }: ReturnType<typeof goOf>) => {
     setPosting(false);
     if (outcome.newer) {
       setNewer(outcome.newer);
-      if (gone.current)
-        calls.say(`Your drafts on !${pull.id} weren't posted yet: someone pushed since you wrote them.`);
+      if (isUnseen()) calls.say(`Your drafts on !${pull.id} weren't posted yet: someone pushed since you wrote them.`);
       return;
     }
     // What is left of a post that stopped is placed anew by the next one.
@@ -91,18 +125,27 @@ export function useLeftPost(pull: ReviewPull, calls: LeftCalls, onSent: () => vo
     } catch (err) {
       return fail(`Posted, but MoonVane couldn't drop the drafts, so don't post them again: ${errorText(err)}`);
     }
-    if (outcome.error !== null) fail(outcome.error);
-    else if (unsentOf(pull)?.length === 0) onSent();
+    // A thread that is gone can be why: what is for it then stays, and the rest can go.
+    if (outcome.error !== null) {
+      refused();
+      fail(outcome.error);
+    } else if (unsentOf(pull)?.length === 0) onSent();
   };
   const reading = answers && threads === null;
   const send = () => {
-    if (posting || reading || goes === "") return;
+    // Read anew: what is on screen can be from before an earlier post was put away.
+    const now = goOf(kept(key));
+    if (posting || reading || now.comments.length + now.states.length === 0) return;
     setPosting(true);
     setError(null);
-    calls.post(pull, comments.map(toPost), states, newer?.head).then(ended, (err: unknown) => {
-      setPosting(false);
-      fail(`Nothing was posted: ${errorText(err)}`);
-    });
+    const settled = now.states.map(({ thread, status }) => ({ thread, status }));
+    calls.post(pull, now.comments.map(toPost), settled, newer?.head).then(
+      (outcome) => ended(outcome, now),
+      (err: unknown) => {
+        setPosting(false);
+        fail(`Nothing was posted: ${errorText(err)}`);
+      },
+    );
   };
 
   return {
@@ -116,11 +159,13 @@ export function useLeftPost(pull: ReviewPull, calls: LeftCalls, onSent: () => vo
     reading,
     unread: threads !== null && "error" in threads ? threads.error : null,
     /** Comments nobody knows the push of. */
-    unplaced: drafts.filter((d) => d.thread === undefined && d.head === null).length,
+    unplaced: drafts.filter((d) => isYours(d) && d.thread === undefined && d.head === null).length,
+    /** Drafts by someone else than the review began as, or by nobody knows whom. */
+    others: [...drafts, ...settles].filter((d) => !isYours(d)).length,
     /** Replies and thread states whose thread is gone. */
     orphans:
       threads instanceof Set
-        ? [...drafts.flatMap((d) => d.thread ?? []), ...settles.map((s) => s.thread)].filter((t) => !isThere(t)).length
+        ? [...drafts, ...settles].filter((d) => isYours(d) && d.thread !== undefined && !isThere(d.thread)).length
         : 0,
     /** Where the draft listed at `i` goes on the newer push; null while there is none to speak of. */
     whereNow: (i: number): ReactNode => {
@@ -136,7 +181,7 @@ const waits = (n: number, one: string, more: string) =>
 
 /** What Post would do, what of your drafts it leaves out, and why the last one stopped. */
 export function LeftNotes({ left }: { left: LeftPost }) {
-  const { newer, changed, reading, unread, unplaced, orphans, error } = left;
+  const { newer, changed, reading, unread, unplaced, others, orphans, error } = left;
   return (
     <>
       {newer && <NewerNotice newer={newer} vote={null} />}
@@ -144,7 +189,8 @@ export function LeftNotes({ left }: { left: LeftPost }) {
       {reading && <p className="kd-pulls-note">Reading the threads you answered from Azure DevOps…</p>}
       {unread !== null && (
         <p className="kd-pulls-error" role="alert">
-          Couldn't read the threads you answered, so what you wrote in them can't be posted: {unread}
+          Couldn't read the threads you answered, so what you wrote in them can't be posted until the next sync reads
+          them: {unread}
         </p>
       )}
       {unplaced > 0 && (
@@ -153,6 +199,15 @@ export function LeftNotes({ left }: { left: LeftPost }) {
             unplaced,
             "it doesn't say which push it was written on, so its line may be other code now.",
             "they don't say which push they were written on, so their lines may be other code now.",
+          )}
+        </p>
+      )}
+      {others > 0 && (
+        <p className="kd-pulls-note">
+          {waits(
+            others,
+            "it wasn't written as the account this review began with.",
+            "they weren't written as the account this review began with.",
           )}
         </p>
       )}

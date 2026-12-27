@@ -387,7 +387,7 @@ describe("a review session's view", () => {
   describe("on a pull request that is open and no longer asks you (issue 1868)", () => {
     const key = draftsKey(pull(1));
     const draft = (text: string, more: object = {}) => ({
-      ...{ path: "a.ts", line: 4, removed: false, text, before: [], head: "c1" },
+      ...{ path: "a.ts", line: 4, removed: false, text, before: [], head: "c1", me: "me" },
       ...more,
     });
     const thread = (id: number): PullThread => ({
@@ -443,7 +443,7 @@ describe("a review session's view", () => {
 
     it("counts only what can go, says what can't, and keeps that", async () => {
       writeDrafts(key, [draft("Old", { head: null }), draft("Yes", { thread: 3 }), draft("No", { thread: 5 })]);
-      writeSettles(key, [{ thread: 3, status: "fixed" }]);
+      writeSettles(key, [{ thread: 3, status: "fixed", me: "me" }]);
       const { post, onDiscard } = left(async () => went(1, 1), [thread(3)]);
       // Nothing goes before it is known which threads are there.
       send();
@@ -508,18 +508,76 @@ describe("a review session's view", () => {
       expect(onDiscard).not.toHaveBeenCalled();
     });
 
-    it("says when the threads can't be read, and posts the rest", async () => {
+    it("posts nothing while ⌘↵ is held, or with ⇧⌘↵", async () => {
+      writeDrafts(key, [draft("Why?")]);
+      const { post, onDiscard } = left(async () => went(1));
+      const region = screen.getByRole("region", { name: "Review !1" });
+      fireEvent.keyDown(region, { key: "Enter", metaKey: true, repeat: true });
+      fireEvent.keyDown(region, { key: "Enter", metaKey: true, shiftKey: true });
+      expect(post).not.toHaveBeenCalled();
+      send();
+      await waitFor(() => expect(onDiscard).toHaveBeenCalled());
+    });
+
+    it("leaves out what someone else than who began the review wrote, or nobody knows who", async () => {
+      writeDrafts(key, [draft("Mine"), draft("Theirs", { me: "kim" }), draft("Whose?", { me: undefined })]);
+      const { post } = left(async () => went(1));
+      expect(screen.getByText(/^2 drafts can't be posted: they weren't written as the account/)).toBeTruthy();
+      send();
+      await screen.findByText("It no longer asks you for a review. 2 drafts on it were never sent.");
+      expect(post.mock.calls.map((c) => (c as unknown[]).at(1))).toEqual([[expect.objectContaining({ text: "Mine" })]]);
+    });
+
+    it("no longer offers what a post sent that you left the review during", async () => {
+      writeDrafts(key, [draft("Why?"), draft("Old", { head: null })]);
+      let answer = (_: PostOutcome) => {};
+      const { view } = left(() => new Promise((done) => (answer = done)));
+      send();
+      view.unmount();
+      left(async () => went(1));
+      expect(screen.getByRole("button", { name: /^Post 1 comment/ })).toBeTruthy();
+      await act(async () => answer(went(1)));
+      expect(screen.queryByRole("button", { name: /^Post/ })).toBeNull();
+      expect(screen.getByText(/1 draft on it was never sent/)).toBeTruthy();
+    });
+
+    it("tells the window what stopped it while another session is shown", async () => {
+      writeDrafts(key, [draft("Why?")]);
+      const { say, view, onDiscard, ...calls } = left(() => Promise.reject(new Error("!1 was completed")));
+      send();
+      const leftCalls = { ...calls, say };
+      view.rerender(
+        <ReviewSession {...{ ...base(1), onDiscard, leftCalls }} inbox={synced([])} ended="left" shown={false} />,
+      );
+      await waitFor(() => expect(say).toHaveBeenCalledWith("Your drafts on !1: Nothing was posted: !1 was completed"));
+    });
+
+    it("reads the threads again after a refusal, so one that is gone holds nothing up", async () => {
+      writeDrafts(key, [draft("Gone", { thread: 3 }), draft("Why?")]);
+      const { post, threads } = left(async () => went(1), [thread(3)]);
+      await screen.findByRole("button", { name: /^Post 2 comments/ });
+      threads.mockResolvedValue([]);
+      post.mockResolvedValueOnce({ ...went(0), error: "Thread 3 was deleted" });
+      send();
+      expect(await screen.findByText("1 draft can't be posted: the thread it answers is gone.")).toBeTruthy();
+      send();
+      await screen.findByText(/1 draft on it was never sent/);
+      expect(readDrafts(key).map((d) => d.text)).toEqual(["Gone"]);
+    });
+
+    it("says when the threads can't be read, posts the rest, and reads them again on the next sync", async () => {
       writeDrafts(key, [draft("Why?"), draft("Yes", { thread: 3 })]);
-      const calls = {
-        post: vi.fn(async () => went(1)),
-        threads: () => Promise.reject(new Error("timed out")),
-        say: vi.fn(),
-      };
-      render(<ReviewSession {...base(1)} inbox={synced([])} ended="left" leftCalls={calls} />);
+      const read = vi.fn(async () => [thread(3)]).mockRejectedValueOnce(new Error("timed out"));
+      const calls = { post: vi.fn(async () => went(1)), threads: read, say: vi.fn() };
+      const over = { ...base(1), ended: "left" as const, leftCalls: calls };
+      const { rerender } = render(<ReviewSession {...over} inbox={synced([])} />);
       expect((await screen.findByRole("alert")).textContent).toMatch(
         /^Couldn't read the threads you answered.*timed out$/,
       );
       expect(screen.getByRole("button", { name: /^Post 1 comment/ })).toBeTruthy();
+      rerender(<ReviewSession {...over} inbox={{ ...synced([]), at: "2026-12-16T13:00:00Z" } as Inbox} />);
+      expect(await screen.findByRole("button", { name: /^Post 2 comments/ })).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
     });
   });
 
