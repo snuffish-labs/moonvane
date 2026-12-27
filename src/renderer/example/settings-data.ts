@@ -4,6 +4,7 @@ import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../shared/settings.js";
+import { gitHubIssues } from "./github-issues.js";
 
 /** The Vim-style keys as they are from the start. */
 export const vim: VimSettings = vimOf(DEFAULT_SETTINGS);
@@ -67,6 +68,7 @@ export const gitHubState = (): GitHubState => ({
     at: new Date(Date.now() - 65_000).toISOString(),
     pulls: { "501": 3, "503": 0, "504": 2 },
     open: [],
+    issues: gitHubIssues(Date.now()),
     missing: [],
   },
   error: null,

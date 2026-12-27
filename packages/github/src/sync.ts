@@ -4,6 +4,7 @@
 import { isObject } from "@moonvane/core/json-file";
 import { whoAmI } from "./account.js";
 import { RateLimited } from "./ask.js";
+import { readIssues } from "./issues.js";
 import { readPulls } from "./pulls.js";
 import type { SyncReply, SyncRequest } from "./sync-child.js";
 
@@ -25,7 +26,9 @@ function requestOf(data: unknown): SyncRequest {
 async function read({ token, tracked }: SyncRequest): Promise<SyncReply> {
   try {
     const account = await whoAmI(token, fetch);
-    return { type: "read", account, ...(await readPulls(tracked, account.login, token, fetch)) };
+    const pulls = await readPulls(tracked, account.login, token, fetch);
+    const { issues, missing } = await readIssues(pulls.tracked, token, fetch);
+    return { type: "read", account, ...pulls, issues, missing: [...new Set([...pulls.missing, ...missing])] };
   } catch (err) {
     const until = err instanceof RateLimited ? err.until : null;
     return { type: "failed", error: err instanceof Error ? err.message : String(err), until };

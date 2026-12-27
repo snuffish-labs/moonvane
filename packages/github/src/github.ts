@@ -42,7 +42,7 @@ import {
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
 import { askEnd } from "./ends.js";
-import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
+import type { GitHubAccount, GitHubState, IssueRow, Repositories } from "./protocol.js";
 import { gitOf, PullPushes } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
@@ -59,6 +59,7 @@ export class GitHub {
     at: string;
     tracked: string[];
     pulls: GroupedPull[];
+    issues: IssueRow[];
     missing: string[];
   } | null = null;
   private error: string | null = null;
@@ -223,7 +224,8 @@ export class GitHub {
     const pulls = Object.fromEntries(this.read.tracked.filter((id) => id in tracked).map((id) => [id, 0]));
     const open = this.read.pulls.filter((p) => p.repositoryId in tracked).map((p) => this.inInbox(p));
     for (const { repositoryId: id } of open) pulls[id] = (pulls[id] ?? 0) + 1;
-    return { state: "on", read: { account, at, pulls, open, missing }, error: this.error };
+    const issues = this.read.issues.filter((i) => i.repositoryId in tracked);
+    return { state: "on", read: { account, at, pulls, open, issues, missing }, error: this.error };
   }
 
   private tell(): void {

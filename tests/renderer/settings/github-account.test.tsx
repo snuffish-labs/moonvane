@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { GitHubState, Repositories } from "@moonvane/github/protocol";
+import type { GitHubState, IssueRow, Repositories } from "@moonvane/github/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -24,13 +24,19 @@ const REPOSITORIES: Repositories = {
   ],
   hidden: false,
 };
+const issue = (id: number, repositoryId: string): IssueRow => ({
+  ...{ host: "github", organization: "harbor", repository: "web", repositoryId, id, type: "Bug", title: "Cards fail" },
+  ...{ state: "Todo", category: "proposed", milestone: null, changed: "2026-12-20T09:00:00Z" },
+  url: `https://github.com/harbor/web/issues/${id}`,
+});
 const reading = (extra: object = {}): GitHubState => ({
   state: "on",
   read: {
     account: { id: 7, login: "sam-l", name: "Sam Lind" },
     at: new Date(Date.now() - 65_000).toISOString(),
-    pulls: { "501": 0, "502": 3 },
+    pulls: { "501": 0, "502": 3, "504": 0 },
     open: [],
+    issues: [issue(1, "502"), issue(2, "502"), issue(3, "504")],
     missing: [],
   },
   error: null,
@@ -117,11 +123,12 @@ it("shows the ones last pushed to when many match", async () => {
 });
 
 it("says what is yours in each one you track, under the name it has now, and stops tracking it", async () => {
-  open(reading(), { "501": "harbor/tiles", "502": "harbor/web", "503": "sam-l/roadmap" });
+  open(reading(), { "501": "harbor/tiles", "502": "harbor/web", "503": "sam-l/roadmap", "504": "sam-l/old-map" });
   await field();
   const row = (name: string) => screen.getByText(name).parentElement as HTMLElement;
   expect(within(row("harbor/map-tiles")).getByText("Nothing is yours right now.")).toBeTruthy();
-  expect(within(row("harbor/web")).getByText("3 pull requests are yours.")).toBeTruthy();
+  expect(within(row("harbor/web")).getByText("3 pull requests and 2 issues are yours.")).toBeTruthy();
+  expect(within(row("sam-l/old-map")).getByText("1 issue is yours.")).toBeTruthy();
   expect(within(row("sam-l/roadmap")).getByText("Not read yet.")).toBeTruthy();
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Stop tracking harbor/web" })));
   expect(screen.queryByText("harbor/web")).toBeNull();

@@ -5,12 +5,18 @@
 import { isObject } from "@moonvane/core/json-file";
 import type { GroupedPull } from "@moonvane/pulls";
 import { RateLimited } from "./ask.js";
-import type { GitHubAccount } from "./protocol.js";
+import type { GitHubAccount, IssueRow } from "./protocol.js";
 
 /** `tracked`: the repositories you ticked, their names by id. */
 export type SyncRequest = { token: string; tracked: Record<string, string> };
 /** `tracked`: the ids of those it read, since you may have ticked more meanwhile, and lost some. */
-type Read = { account: GitHubAccount; tracked: string[]; pulls: GroupedPull[]; missing: string[] };
+type Read = {
+  account: GitHubAccount;
+  tracked: string[];
+  pulls: GroupedPull[];
+  issues: IssueRow[];
+  missing: string[];
+};
 export type SyncReply =
   | { type: "ready" }
   | ({ type: "read" } & Read)
@@ -38,6 +44,7 @@ function replyOf(data: unknown): SyncReply {
       isObject(data.account) &&
       Array.isArray(data.tracked) &&
       Array.isArray(data.pulls) &&
+      Array.isArray(data.issues) &&
       Array.isArray(data.missing)
     )
       return data as SyncReply;

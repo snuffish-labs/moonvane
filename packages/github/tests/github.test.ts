@@ -47,6 +47,7 @@ const read = (...repositories: string[]) => ({
   account,
   tracked: ["501"],
   pulls: repositories.map((repositoryId) => ({ repositoryId })),
+  issues: repositories.map((repositoryId) => ({ repositoryId })),
   missing: [],
 });
 
@@ -137,7 +138,7 @@ it("drops a repository you stop tracking at once, and reads one you add after th
   // What the read didn't cover has no count, so it isn't taken for nothing.
   expect(gitHub.state()).toMatchObject({ read: { pulls: { "501": 1 } } });
   settings.tracked = { "502": "harbor/api" };
-  expect(gitHub.state()).toMatchObject({ read: { pulls: {} } });
+  expect(gitHub.state()).toMatchObject({ read: { pulls: {}, issues: [] } });
 });
 
 it("forgets what it read when you stop using it, also what was still on its way", async () => {
