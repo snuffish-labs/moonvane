@@ -1576,7 +1576,8 @@ posted, `pull-posting.json` says after each answer what is in Azure DevOps, and 
 launch when it closed before it had the outcome. `postLeft` is the one exception to the inbox: it posts your drafts on a
 review that a sync found open and no longer asking you (`Sessions.leftPull`), with no vote. It asks Azure DevOps first
 whether the pull request is open and whether the sign-in is who the review began as (`me` on the session's pull request),
-and `leftThreads` reads the threads your replies there need. How Files
+and `leftThreads` reads the threads your replies there need
+([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)). How Files
 lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or
