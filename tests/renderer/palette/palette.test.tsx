@@ -664,7 +664,7 @@ describe("the palette", () => {
   });
 
   it("finds GitHub's pull requests by the number GitHub writes, and by !", () => {
-    const hub = { ...pull(214, "Keep the last zoom"), host: "github" as const };
+    const hub = { ...pull(214, "Keep the last zoom"), host: "github" as const, repositoryId: "501" };
     const items = paletteItems(context({ inbox: synced([hub, pull(1482, "Checkout: retry payments")]) }));
     expect(findItems(items, "#214").map((i) => i.tag)).toEqual(["#214"]);
     expect(findItems(items, "!214").map((i) => i.tag)).toEqual(["#214"]);
@@ -989,7 +989,7 @@ describe("work items in the palette", () => {
 
   it("reads the item with a number that a pull request on GitHub has too", async () => {
     const devOps = azure({ shop: row(214, "Export refunds") });
-    const inbox = synced([{ ...pull(214, "Keep the last zoom"), host: "github" }]);
+    const inbox = synced([{ ...pull(214, "Keep the last zoom"), host: "github", repositoryId: "501" }]);
     render(<Palette items={paletteItems(context({ inbox }))} devOps={devOps} acts={context()} onClose={vi.fn()} />);
     type("#214");
     await waitFor(() => expect(options()).toEqual(["#214 Keep the last zoom", "Export refunds"]));

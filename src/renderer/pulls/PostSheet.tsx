@@ -1,7 +1,15 @@
 // Finish review (plan M3 slice 3, T3; RX5): your draft comments on a teammate's pull request and your vote, sent to
 // Azure DevOps in one go. Nothing reaches Azure DevOps before Post, and no vote is picked for you.
 
-import type { Newer, PostComment, PostOutcome, PostSettle, PostVote, PushRange } from "@moonvane/azure-devops/protocol";
+import type {
+  InboxPull,
+  Newer,
+  PostComment,
+  PostOutcome,
+  PostSettle,
+  PostVote,
+  PushRange,
+} from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
@@ -18,6 +26,7 @@ import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { linesOf, type Part, placeKey } from "../review/comments.js";
+import { numberOf } from "./host.js";
 import { useLate } from "./refused.js";
 
 /** The votes, in Azure DevOps' words, from the kindest. */
@@ -110,12 +119,13 @@ function sendLabel(comments: number, threads: number): string {
  */
 export function FinishReview(props: {
   drafts: number;
+  host: string;
   mac: boolean;
   /** Secondary where another action comes first: Overview, while files are left to read. */
   variant: "primary" | "secondary";
   onFinish: (vote: PostVote | null) => void;
 }) {
-  const { drafts, mac, variant, onFinish } = props;
+  const { drafts, host, mac, variant, onFinish } = props;
   return (
     <div className="kd-finish">
       <Button variant={variant} kbd={modKey(mac, "↵", true)} onClick={() => onFinish(null)}>
@@ -127,25 +137,27 @@ export function FinishReview(props: {
           </span>
         )}
       </Button>
-      <Menu>
-        <MenuTrigger className="kd-button kd-finish-votes" data-variant={variant} aria-label="Finish with a vote">
-          ▾
-        </MenuTrigger>
-        {/* The menu sits inside the review, whose Esc goes back to the inbox and whose single keys act. */}
-        <MenuContent
-          className="kd-ctx"
-          aria-label="Your vote"
-          align="end"
-          sideOffset={4}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          {VOTES.map((v) => (
-            <MenuItem key={v.vote} className="kd-ctx-item" value={v.vote} onSelect={() => onFinish(v.vote)}>
-              <span className="kd-ctx-label">{v.label}</span>
-            </MenuItem>
-          ))}
-        </MenuContent>
-      </Menu>
+      {host !== "GitHub" && (
+        <Menu>
+          <MenuTrigger className="kd-button kd-finish-votes" data-variant={variant} aria-label="Finish with a vote">
+            ▾
+          </MenuTrigger>
+          {/* The menu sits inside the review, whose Esc goes back to the inbox and whose single keys act. */}
+          <MenuContent
+            className="kd-ctx"
+            aria-label="Your vote"
+            align="end"
+            sideOffset={4}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {VOTES.map((v) => (
+              <MenuItem key={v.vote} className="kd-ctx-item" value={v.vote} onSelect={() => onFinish(v.vote)}>
+                <span className="kd-ctx-label">{v.label}</span>
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+      )}
     </div>
   );
 }
@@ -160,7 +172,7 @@ export function FinishReview(props: {
  * `onPosted` gets the comments and states that went out, whether or not the post finished, so they stop being drafts.
  */
 export function PostSheet<C extends Listed>(props: {
-  pull: { id: number };
+  pull: Pick<InboxPull, "repositoryId" | "id">;
   picked: PostVote | null;
   comments: C[];
   settles: SheetSettle[];
@@ -283,10 +295,10 @@ export function PostSheet<C extends Listed>(props: {
   return (
     <Dialog open onOpenChange={(next) => !next && !posting && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet" aria-label={`Finish review of !${pull.id}`} onKeyDown={onKeyDown}>
+      <DialogContent className="kd-sheet" aria-label={`Finish review of ${numberOf(pull)}`} onKeyDown={onKeyDown}>
         <form ref={form} onSubmit={submit}>
           <header className="kd-sheet-bar">
-            <h2 className="kd-sheet-title">Finish review · !{pull.id}</h2>
+            <h2 className="kd-sheet-title">Finish review · {numberOf(pull)}</h2>
             <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onClose}>
               Cancel
             </Button>
@@ -356,6 +368,40 @@ export function PostSheet<C extends Listed>(props: {
             </Button>
           </footer>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** In place of the sheet for a pull request on GitHub: what you drafted stays, and nothing is sent. */
+export function NoPostYet(props: { pull: Pick<InboxPull, "repositoryId" | "id" | "url">; onClose: () => void }) {
+  const { pull, onClose } = props;
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogBackdrop className="kd-scrim" />
+      <DialogContent
+        className="kd-sheet"
+        aria-label={`Finish review of ${numberOf(pull)}`}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") onClose();
+        }}
+      >
+        <header className="kd-sheet-bar">
+          <h2 className="kd-sheet-title">Finish review · {numberOf(pull)}</h2>
+          <Button variant="quiet" kbd="Esc" onClick={onClose}>
+            Cancel
+          </Button>
+        </header>
+        <div className="kd-sheet-body">
+          <p className="kd-sheet-note">
+            MoonVane can't send a review to GitHub yet. Your drafts are kept, and you can finish the review{" "}
+            <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
+              on GitHub
+            </a>
+            .
+          </p>
+        </div>
       </DialogContent>
     </Dialog>
   );

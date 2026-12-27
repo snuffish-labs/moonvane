@@ -172,7 +172,7 @@ describe("a pull request's work item", () => {
 
 describe("a link to a pull request", () => {
   it("leads to none on GitHub with the same owner and number", () => {
-    const hub = { ...pull1482, host: "github" as const };
+    const hub = { ...pull1482, host: "github" as const, repositoryId: "501" };
     const links = (pull: InboxPull) => {
       const both = { ...inbox, pulls: [pull] } as Inbox;
       const at = { view: "session", session: { id: "7", over: null } } as unknown as Route;

@@ -13,6 +13,7 @@ import { backToWriting } from "../review/range.js";
 import { isViewed, type Viewed } from "../review/viewed.js";
 import { Description, Details, Part } from "./About.js";
 import type { PullDraft } from "./drafts.js";
+import { verdictWord } from "./host.js";
 import { useFocusBack } from "./left.js";
 import { isCalm, OverviewSide, readOf, startOf, voteOf } from "./OverviewSide.js";
 import { BiggestFiles, biggestFirst, DraftList, FinishedNote, NoReadNote, PushedNote } from "./OverviewStates.js";
@@ -163,7 +164,7 @@ function Notes(props: {
     <>
       {pushed && !finished && <PushedNote {...{ pushed, steps, changed }} onNew={onNew} />}
       {pull.firstRead?.state !== "read" && <NoReadNote read={pull.firstRead} onReadAgain={again} />}
-      {finished && <FinishedNote drafts={drafts} voted={voteOf(pull) !== 0} />}
+      {finished && <FinishedNote drafts={drafts} voted={voteOf(pull) !== 0} word={verdictWord(pull)} />}
     </>
   );
 }

@@ -104,6 +104,8 @@ export interface SessionEntry {
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
   pull?: boolean;
+  /** Where its pull request is, as the breadcrumb names it. */
+  host?: string;
   /** The session of your own pull request, whose state can need a second line. */
   own?: true;
   /** A cloud session (decision 1546): claude.ai runs it, so it is in no pane and has only its row to remove. */
@@ -182,6 +184,8 @@ interface WindowProps {
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
   pullsCrumb: string | null;
+  /** The place its breadcrumb names: where the open pull request is. */
+  pullsHost?: string | undefined;
   /** Where the open review is in zen mode, which hides the sidebar; false out of it, null with none open. */
   zen: string | false | null;
   /** The breadcrumb's words while a session's Review is in zen mode (board ZS-change): "Review · Whole session". */
@@ -831,10 +835,11 @@ function ownView(view: View, pull: string | null, item: string | null): string |
 }
 
 /** Where the breadcrumb says the shown session or view is. */
-function placeOf(view: View, shown: SessionEntry | undefined): string {
+function placeOf(view: View, shown: SessionEntry | undefined, host: string | undefined): string {
   if (view === "devops") return "DevOps";
   if (isCover(view)) return COVERS[view];
-  return shown?.pull || view === "pulls" ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
+  if (view === "pulls") return host ?? "Azure DevOps";
+  return shown?.host ?? shown?.project ?? shown?.path ?? "all projects";
 }
 
 /** What can stand over a session's chat, as the breadcrumb names it. */
@@ -889,6 +894,8 @@ function Breadcrumb(
     waiting: number;
     /** The teammate's pull request open in Pull requests, named in its place. */
     pull: string | null;
+    /** Where it is. */
+    host: string | undefined;
     fromBoth: boolean | undefined;
     /** The work item open in DevOps, named in its place. */
     item: string | null;
@@ -906,7 +913,7 @@ function Breadcrumb(
     return (
       <nav className="kd-crumb" aria-label="Where you are" data-zen>
         <span className="kd-crumb-place" title={shown.folder}>
-          {placeOf(view, shown)}
+          {placeOf(view, shown, props.host)}
         </span>
         <span className="kd-crumb-title">{shown.name}</span>
         <span className="kd-crumb-place">{props.zen}</span>
@@ -920,7 +927,7 @@ function Breadcrumb(
       {placed && (
         <span className="kd-crumb-path">
           <span className="kd-crumb-place" data-own={own !== null || undefined} title={shown?.folder}>
-            {placeOf(view, shown)}
+            {placeOf(view, shown, props.host)}
           </span>
           <span aria-hidden="true">/</span>
         </span>
@@ -1257,6 +1264,7 @@ export function Window(props: WindowProps) {
         <Breadcrumb
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}
+          host={props.pullsHost}
           fromBoth={props.pullsFromBoth}
           item={props.workCrumb}
           zen={props.zenCrumb}

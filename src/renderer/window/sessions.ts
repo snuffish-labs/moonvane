@@ -13,6 +13,7 @@ import type { RingState } from "../../ui/components/StatusRing.js";
 import { stoppedWords } from "../chat/stopped-words.js";
 import { ageOf, clockTime } from "../clock.js";
 import type { Reviewing } from "../pulls/count.js";
+import { hostOf, onGitHub } from "../pulls/host.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
@@ -97,6 +98,7 @@ const ENDED: Record<PullEnd, string> = {
   abandoned: "Abandoned · drafts not sent",
   left: "Not asked any more · drafts not sent",
 };
+const ENDED_ON_GITHUB = { ...ENDED, completed: "Merged · drafts not sent", abandoned: "Closed · drafts not sent" };
 
 export const counted = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
 
@@ -111,9 +113,9 @@ export function unpushedWords(left: Unpushed | null): string | null {
 }
 
 /** What the row says once the session's pull request ended: your own is only here for what it never sent, or while shown. */
-function endedWords(info: Pick<SessionInfo, "ended" | "own" | "unpushed">): string | null {
+function endedWords(info: Pick<SessionInfo, "ended" | "pull" | "own" | "unpushed">): string | null {
   if (!info.ended) return null;
-  if (!info.own) return ENDED[info.ended];
+  if (!info.own) return (info.pull && onGitHub(info.pull) ? ENDED_ON_GITHUB : ENDED)[info.ended];
   const left = unpushedWords(info.unpushed ?? null);
   return [info.ended === "completed" ? "Completed" : "Abandoned", left].filter((w) => w !== null).join(" · ");
 }
@@ -249,6 +251,7 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
   return {
     ...row,
     pull: true,
+    host: hostOf(pull),
     path: branchPath(pull),
     status:
       REVIEW_STATES.includes(row.status) || row.ring === "waiting"

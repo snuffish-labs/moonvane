@@ -67,6 +67,7 @@ import type { Reviewing } from "./count.js";
 import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUnsure } from "./drafts.js";
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
+import { hostOf, numberOf, onGitHub } from "./host.js";
 import { IterationsTab } from "./Iterations.js";
 import { backToWords, useHoldsLinks, useLeft, useStays } from "./left.js";
 import { useListKeys } from "./list-keys.js";
@@ -75,7 +76,7 @@ import { AskSheet, useNarrowReview } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { isOpen } from "./open-threads.js";
 import { usePeek } from "./Peek.js";
-import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
+import { FinishReview, NoPostYet, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
 import { type Pushed, pushedSince, stepsInFiles, stepsInLines } from "./pushed.js";
 import {
@@ -126,14 +127,15 @@ const askAlone = (box: ReactNode, tab: string, files: number, state: string) =>
   tab === "files" && files === 0 && state !== "loading" ? box : null;
 
 /** What a suggested change of yours says of where it goes. */
-const SUGGESTED_NOTE = "the author can apply it in Azure DevOps";
+const suggestedNote = (pull: InboxPull) =>
+  `the author can apply it ${onGitHub(pull) ? "on GitHub" : "in Azure DevOps"}`;
 
-/** Azure DevOps counts a removed line in the target branch's file, and between two pushes it is an earlier push's. */
+/** The host counts a removed line in the target branch's file, and between two pushes it is an earlier push's. */
 const isLost = (spot: { removed?: boolean } | null, range: PushRange | null) =>
   spot?.removed === true && (range?.from ?? 0) > 0;
 /** Why such a line takes no comment. */
-const REMOVED_BETWEEN =
-  "This line was removed between two pushes, so Azure DevOps would put the comment somewhere else. Comment on a line beside it, or show all changes first.";
+const removedBetween = (pull: InboxPull) =>
+  `This line was removed between two pushes, so ${hostOf(pull)} would put the comment somewhere else. Comment on a line beside it, or show all changes first.`;
 
 const NO_CHAPTERS: Chapter[] = [];
 /** What Files goes by in Claude's order; null without a read. One kept from before reads had chapters still orders them. */
@@ -154,7 +156,7 @@ function useOpenedAt(key: string, head: string | null): string | null {
   return opened;
 }
 
-/** A thread's state as Azure DevOps names it; the resolved ones are the quiet ones. */
+/** A thread's state as its host names it; the resolved ones are the quiet ones. */
 const THREAD_STATUS: Record<ThreadStatus, string> = {
   active: "Active",
   pending: "Pending",
@@ -269,6 +271,7 @@ function ThreadSheet(props: {
 
 function Thread({
   thread,
+  host,
   now,
   where,
   before = null,
@@ -279,6 +282,8 @@ function Thread({
   onOpenFile,
 }: {
   thread: PullThread;
+  /** Where the pull request is: "GitHub" or "Azure DevOps". */
+  host: string;
   now: number;
   where?: string | null;
   /** The lines the thread is on as the diff shows them, for a suggested change in it; null where they aren't known. */
@@ -303,7 +308,8 @@ function Thread({
             <Avatar name={c.author} avatar={c.avatar} />
             <b>{c.author}</b>
             <span className="kd-pull-said-when">
-              in DevOps · {c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
+              {host === "GitHub" ? "on GitHub" : "in DevOps"} ·{" "}
+              {c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
             </span>
             {i === 0 && (
               <span className="kd-pulls-tag" data-status={thread.status}>
@@ -590,6 +596,7 @@ export function PullReview({
 }) {
   const key = draftsKey(pull);
   const { organization, repositoryId, id, head } = pull;
+  const host = hostOf(pull);
   const openInCheckout = useRepoOpener(`${organization}/${repositoryId}`, openFile);
   const [split, setSplit] = useSplit();
   // The walkthrough hides, so the diffs take its width.
@@ -671,7 +678,7 @@ export function PullReview({
   const setWriting = (spot: Spot | null) => {
     if (spot !== null && backToWriting(root.current)) return;
     const lost = isLost(spot, range);
-    setRangeError(lost ? REMOVED_BETWEEN : null);
+    setRangeError(lost ? removedBetween(pull) : null);
     if (lost) return;
     setWriteSpot(spot);
     if (spot === null) refocus();
@@ -909,7 +916,7 @@ export function PullReview({
     drafts: on,
     writing: writing?.path === path ? writing : null,
     ...commentActs,
-    suggestedNote: SUGGESTED_NOTE,
+    suggestedNote: suggestedNote(pull),
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null, said: boolean) => (
@@ -921,6 +928,7 @@ export function PullReview({
           <Thread
             key={t.id}
             thread={t}
+            host={host}
             now={now}
             before={t.line && !t.removed ? linesAt(t.from ?? t.line, t.line) : null}
             said={said}
@@ -1020,6 +1028,7 @@ export function PullReview({
   const finishDrafts = sendable.length + settling.settles.length;
   useReport(onReviewing, {
     id,
+    ...(onGitHub(pull) && { host: "github" as const }),
     title: pull.title,
     drafts: finishDrafts,
     comments: sendable.length,
@@ -1055,6 +1064,7 @@ export function PullReview({
             <Thread
               key={t.id}
               thread={t}
+              host={host}
               now={now}
               where={whereOf(t)}
               applied={applied.keys}
@@ -1124,7 +1134,7 @@ export function PullReview({
     <section
       ref={root}
       className="kd-review kd-pull-review"
-      aria-label={`Review !${pull.id}`}
+      aria-label={`Review ${numberOf(pull)}`}
       {...viewFocusOf(tab)}
       data-narrow={narrow.narrow || undefined}
       tabIndex={-1}
@@ -1147,7 +1157,7 @@ export function PullReview({
             Pull requests
           </Button>
           <span className="kd-pull-id" title={pull.title}>
-            !{pull.id}
+            {numberOf(pull)}
           </span>
           <ReviewTabs
             tab={tab}
@@ -1161,6 +1171,7 @@ export function PullReview({
             layout={<LayoutPick split={split} onSplit={setSplit} />}
             progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
             drafts={finishDrafts}
+            host={host}
             mac={mac}
             onFinish={(vote) => setPosting({ vote })}
           />
@@ -1170,6 +1181,7 @@ export function PullReview({
         {tab === "iterations" && (
           <PushesTab
             pushes={pushes}
+            host={host}
             target={pull.target}
             now={now}
             threads={all}
@@ -1211,6 +1223,7 @@ export function PullReview({
         {tab === "threads" && (
           <ThreadsTab
             threads={all}
+            host={host}
             drafts={drafts}
             files={files}
             isLost={(t) => isLost(t, shownRange)}
@@ -1221,7 +1234,7 @@ export function PullReview({
             me={pull.me}
             thread={(t) => (
               <Thread
-                {...{ thread: t, now, applied: applied.keys }}
+                {...{ thread: t, host, now, applied: applied.keys }}
                 replies={repliesOf(t)}
                 replyKey
                 onOpenFile={openMarkdownFile}
@@ -1237,6 +1250,7 @@ export function PullReview({
         )}
       </OtherTab>
       <Notices
+        host={host}
         waitsFor={waitsFor}
         rangeError={rangeError}
         stepsError={since.error}
@@ -1330,7 +1344,7 @@ export function PullReview({
                   shut: motions.shut.get(f.path),
                   drafts: inline,
                   asked: askLines.at?.path === f.path ? askLines.at : null,
-                  suggestedNote: SUGGESTED_NOTE,
+                  suggestedNote: suggestedNote(pull),
                   onOpen: openInCheckout,
                   keepDrawn: noted || goTo.at === f.path || inline.length > 0,
                   split,
@@ -1345,7 +1359,7 @@ export function PullReview({
               threads={all.filter((t) => underOf(t) !== undefined)}
               thread={(t) => (
                 <Thread
-                  {...{ thread: t, now, applied: applied.keys }}
+                  {...{ thread: t, host, now, applied: applied.keys }}
                   replies={repliesOf(t)}
                   onOpenFile={openMarkdownFile}
                 />
@@ -1446,8 +1460,9 @@ function Notices(props: {
   /** Whether the Files tab is shown. */
   onFiles: boolean;
   above: ReactNode;
+  host: string;
 }) {
-  const { waitsFor, rangeError, stepsError, appliedError, onOverview, talk, draftError } = props;
+  const { host, waitsFor, rangeError, stepsError, appliedError, onOverview, talk, draftError } = props;
   const { loaded, empty, onFiles, above } = props;
   return (
     <>
@@ -1483,7 +1498,7 @@ function Notices(props: {
       )}
       {/* The diffs' scroll, so a long conversation scrolls under the tabs instead of squeezing them. */}
       {empty && onFiles && <div className="kd-review-diffs">{above}</div>}
-      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from Azure DevOps…</p>}
+      {loaded.state === "loading" && <p className="kd-review-note">Reading the changes from {host}…</p>}
       {loaded.state === "error" && (
         <p className="kd-review-error" role="alert">
           Couldn't read the changes: {loaded.message}
@@ -1653,10 +1668,11 @@ function useReport(
   onReviewing: (r: Reviewing | null) => void,
   r: Omit<Reviewing, "files"> & { viewed: number; all: number | null },
 ): void {
-  const { id, title, drafts, comments, viewed, all, landed, zen } = r;
+  const { id, host, title, drafts, comments, viewed, all, landed, zen } = r;
   useEffect(() => {
-    onReviewing({ id, title, drafts, comments, files: all === null ? null : { viewed, all }, landed, zen });
-  }, [onReviewing, id, title, drafts, comments, viewed, all, landed, zen]);
+    const files = all === null ? null : { viewed, all };
+    onReviewing({ id, ...(host && { host }), title, drafts, comments, files, landed, zen });
+  }, [onReviewing, id, host, title, drafts, comments, viewed, all, landed, zen]);
   useEffect(() => () => onReviewing(null), [onReviewing]);
 }
 
@@ -1688,6 +1704,7 @@ function HeadEnd(props: {
   layout: ReactNode;
   progress: ReactNode;
   drafts: number;
+  host: string;
   mac: boolean;
   onFinish: (vote: PostVote | null) => void;
 }) {
@@ -1744,9 +1761,11 @@ function narrowedBy(
 }
 
 /** The Iterations tab once the pushes are read; until then, or when they can't be, it says so. */
-function PushesTab(props: Omit<Parameters<typeof IterationsTab>[0], "pushes"> & { pushes: Loading<PullIteration[]> }) {
-  const { pushes, ...rest } = props;
-  if (pushes.state === "loading") return <p className="kd-review-note">Reading the pushes from Azure DevOps…</p>;
+function PushesTab(
+  props: Omit<Parameters<typeof IterationsTab>[0], "pushes"> & { pushes: Loading<PullIteration[]>; host: string },
+) {
+  const { pushes, host, ...rest } = props;
+  if (pushes.state === "loading") return <p className="kd-review-note">Reading the pushes from {host}…</p>;
   if (pushes.state === "error")
     return (
       <p className="kd-review-error" role="alert">
@@ -1986,11 +2005,16 @@ function PostFoot({
   settles: SheetSettle[];
   onSettled: (gone: SheetSettle[]) => void;
 }) {
+  const close = () => {
+    setPosting(null);
+    refocus();
+  };
   return (
     <>
       {/* Board V-PR: the keys this view answers to, at its foot. */}
       <KeysFooter hints={keys.map(([k, what]): KeyHint => [k.split(" "), what])} />
-      {active && posting && (
+      {active && posting && onGitHub(pull) && <NoPostYet pull={pull} onClose={close} />}
+      {active && posting && !onGitHub(pull) && (
         <PostSheet
           pull={pull}
           picked={posting.vote}
@@ -2007,10 +2031,7 @@ function PostFoot({
           onSeeChanges={onSeeChanges}
           onRemove={(d) => keepDrafts(drafts.filter((x) => x !== d))}
           onRemoveSettle={(s) => onSettled([s])}
-          onClose={() => {
-            setPosting(null);
-            refocus();
-          }}
+          onClose={close}
         />
       )}
     </>

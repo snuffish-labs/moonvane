@@ -721,12 +721,21 @@ describe("the pull request inbox", () => {
     );
   });
 
-  it("opens one on GitHub, with none of the buttons MoonVane has only for Azure DevOps", () => {
+  it("reviews a teammate's on GitHub here, as one on Azure DevOps", () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const url = "https://github.com/example-labs/atlas/pull/3";
+    view(synced([pull(3, "waiting", { host: "github", repositoryId: "501", url })]));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(screen.getByRole("region", { name: "Review #3" })).toBeTruthy();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("opens your own on GitHub there, with none of the buttons MoonVane has only for Azure DevOps", () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     const url = "https://github.com/example-labs/atlas/pull/3";
     const issue = { id: 9, title: "Cart is lost", url: "https://github.com/example-labs/atlas/issues/9" };
     const about = { description: "", workItems: [issue], titlesError: null };
-    view(synced([pull(3, "yours", { host: "github", conflicts: true, url, about })]));
+    view(synced([pull(3, "yours", { host: "github", repositoryId: "501", conflicts: true, url, about })]));
     const row = screen.getByRole("button", { name: "Change 3" });
     expect(row.closest("li")?.textContent).toContain("web-shop #3");
     expect(screen.getByRole("link", { name: "#9 Cart is lost" }).getAttribute("href")).toBe(issue.url);

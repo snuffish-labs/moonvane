@@ -90,7 +90,9 @@ for one.
 
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), their pull requests stand in the
 same list, in the same order and with the same keys. The number says where one is: `#214` on GitHub, `!1482` on Azure
-DevOps. For now you review, answer and merge GitHub's there: ↵ or **Open on GitHub** opens it in your browser.
+DevOps. You review a teammate's as this page says. The Iterations tab lists the pushes GitHub
+tells of, and the Threads tab puts what people said on the whole pull request under *Comments*. MoonVane can't send
+anything to GitHub yet, so **Finish review** leads there and keeps your drafts. Your own open on GitHub in your browser.
 
 ## Have Claude start on your own
 

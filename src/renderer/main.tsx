@@ -126,7 +126,7 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
-import { bothInboxes, onGitHub } from "./pulls/host.js";
+import { bothInboxes, opensOnGitHub } from "./pulls/host.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, type OpenAt } from "./pulls/place.js";
@@ -974,9 +974,9 @@ function useEndedReviews(sessions: readonly SessionSnapshot[], notice: Say) {
   useEffect(() => {
     const check = () => {
       for (const info of spent(sessions)) {
-        if (!info.ended || gone.current.has(info.id)) continue;
+        if (!info.ended || !info.pull || gone.current.has(info.id)) continue;
         gone.current.add(info.id);
-        archiveEnded(info, info.ended, notice);
+        archiveEnded(info, info.pull, info.ended, notice);
       }
     };
     check();
@@ -2517,8 +2517,8 @@ function App({ views }: { views: SessionViews }) {
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
   const openPullOf = (key: string, thread: number | null) => {
     const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
-    // MoonVane reviews none of GitHub's yet, so it opens where ↵ on its row does.
-    if (pull && onGitHub(pull)) return void window.open(pull.url, "_blank", "noopener");
+    // Where ↵ on its row opens it.
+    if (pull && opensOnGitHub(pull)) return void window.open(pull.url, "_blank", "noopener");
     const at = pull && thread === null ? asEnter(pull) : { asReviewer: false, thread };
     if (pull) openPull(pull, at);
     // It opens there once a sync brings it.
@@ -2563,6 +2563,7 @@ function App({ views }: { views: SessionViews }) {
       workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
+      pullsHost={pullWords.host}
       {...zenOf(over, reviewZen, pullWords.zen)}
       {...{ route, behind, go }}
       onPick={pickRow}

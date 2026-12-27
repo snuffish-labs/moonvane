@@ -1,10 +1,11 @@
-import type { Inbox, InboxPull, PullEnd } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullEnd } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useReducer, useRef } from "react";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import type { Reviewing } from "./count.js";
 import { onDrafts } from "./drafts.js";
 import { endWords, unsentOf } from "./ended.js";
+import { type BothInbox, hostOf, numberOf, onGitHub } from "./host.js";
 import { KeepsReview } from "./left.js";
 import { PullReview, useFocusOnOpen } from "./PullReview.js";
 import { Banner } from "./SyncState.js";
@@ -12,26 +13,52 @@ import { samePull } from "./same-pull.js";
 import "./pulls.css";
 
 /** Why the inbox can't say whether it still has the pull request; null when it can. */
-export function unread(inbox: Inbox, pull: ReviewPull): string | null {
-  if (inbox.state === "syncing" || (inbox.state === "synced" && inbox.kept && !inbox.error))
-    return "Reading your pull requests from Azure DevOps…";
-  if (inbox.state === "signed-out") return "Sign in to Azure DevOps in Settings › Accounts to go on with this review.";
-  const failures = inbox.state === "synced" ? inbox.failures : [];
-  const error = inbox.error ?? failures.find((f) => f.organization === pull.organization)?.error;
-  return error ? `Couldn't read your pull requests from Azure DevOps: ${error}` : null;
+export function unread(inbox: BothInbox, pull: ReviewPull): string | null {
+  return onGitHub(pull) ? unreadOnGitHub(inbox, pull) : unreadOnAzure(inbox, pull);
+}
+
+const reading = (pull: ReviewPull) => `Reading your pull requests from ${hostOf(pull)}…`;
+const failed = (pull: ReviewPull, error: string) => `Couldn't read your pull requests from ${hostOf(pull)}: ${error}`;
+
+function unreadOnAzure(inbox: BothInbox, pull: ReviewPull): string | null {
+  if (inbox.state === "syncing" || inbox.reading === hostOf(pull)) return reading(pull);
+  if (inbox.state === "synced" && inbox.kept && !inbox.error) return reading(pull);
+  if (inbox.state === "signed-out" || inbox.gitHub === "alone")
+    return "Sign in to Azure DevOps in Settings › Accounts to go on with this review.";
+  const failures = inbox.state === "synced" ? inbox.failures.filter((f) => f.host !== "github") : [];
+  const of = [pull.organization, "Azure DevOps"];
+  const error = inbox.error ?? failures.find((f) => of.includes(f.organization))?.error;
+  return error ? failed(pull, error) : null;
+}
+
+function unreadOnGitHub(inbox: BothInbox, pull: ReviewPull): string | null {
+  if (inbox.state === "syncing" || inbox.reading === hostOf(pull)) return reading(pull);
+  if (inbox.state === "failed") {
+    const error = inbox.gitHub === "alone" ? inbox.error : inbox.gitHubError;
+    return error === undefined ? "MoonVane hasn't read your pull requests on GitHub yet." : failed(pull, error);
+  }
+  if (inbox.state === "signed-out" || !inbox.gitHub)
+    return "Let MoonVane use the GitHub CLI in Settings › Accounts to go on with this review.";
+  const listed = inbox.pulls.some((p) => samePull(pull, p));
+  // A repository GitHub left out may be the one a missing pull request is in, and says nothing of one that is here.
+  const failure = inbox.failures.find((f) => f.host === "github" && !(f.partial && listed));
+  return failure ? failed(pull, failure.error) : null;
 }
 
 const GONE =
   "It isn't in your inbox any more: it was completed or abandoned, or you no longer review it. Your drafts are kept.";
+const GONE_ON_GITHUB =
+  "It isn't in your inbox any more: it was merged or closed, you no longer review it, or its repository isn't tracked. Your drafts are kept.";
 
 /**
  * The pull request as the inbox has it, or as it last had it while the inbox can't be read: a sync that fails would
  * otherwise take the review, and the comment being typed in it, away.
  */
-export function usePull(inbox: Inbox, pull: ReviewPull, why: string | null) {
+export function usePull(inbox: BothInbox, pull: ReviewPull, why: string | null) {
   const last = useRef<{ pull: InboxPull; at: string } | null>(null);
   const found = inbox.state === "synced" ? inbox.pulls.find((p) => samePull(pull, p)) : undefined;
-  if (found && inbox.state === "synced") last.current = { pull: found, at: inbox.at };
+  if (found && inbox.state === "synced")
+    last.current = { pull: found, at: (onGitHub(pull) && inbox.gitHubAt) || inbox.at };
   else if (why === null) last.current = null;
   return last.current;
 }
@@ -42,13 +69,15 @@ export function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEn
   useEffect(() => onDrafts(redraw), []);
   const unsent = unsentOf(pull);
   if (unsent === null)
-    return <p className="kd-pulls-note">{`It ${endWords(end)}. Your drafts on it couldn't be read, so it stays.`}</p>;
+    return (
+      <p className="kd-pulls-note">{`It ${endWords(pull, end)}. Your drafts on it couldn't be read, so it stays.`}</p>
+    );
   const n = unsent.length;
   const drafts = `${n} ${n === 1 ? "draft" : "drafts"}`;
   return (
     <>
       <p className="kd-pulls-note">
-        {`It ${endWords(end)}. ${n === 0 ? "" : `${drafts} on it ${n === 1 ? "was" : "were"} never sent.`}`}
+        {`It ${endWords(pull, end)}. ${n === 0 ? "" : `${drafts} on it ${n === 1 ? "was" : "were"} never sent.`}`}
       </p>
       {n > 0 && (
         <>
@@ -97,7 +126,7 @@ function NoReview(props: {
 }) {
   const { pull, why, ended, shown, onDiscard, onBack } = props;
   return (
-    <Missing pull={pull} label={`Review !${pull.id}`} shown={shown} onBack={onBack}>
+    <Missing pull={pull} label={`Review ${numberOf(pull)}`} shown={shown} onBack={onBack}>
       {ended ? <Unsent pull={pull} end={ended} onDiscard={onDiscard} /> : <p className="kd-pulls-note">{why}</p>}
     </Missing>
   );
@@ -128,7 +157,7 @@ export function Missing(props: {
       }}
     >
       <h2 className="kd-pulls-preview-title">
-        !{pull.id} {pull.title}
+        {numberOf(pull)} {pull.title}
       </h2>
       {children}
       <Button variant="secondary" kbd="Esc" onClick={onBack}>
@@ -157,7 +186,7 @@ export function ReviewSession({
 }: {
   id: string;
   pull: ReviewPull;
-  inbox: Inbox;
+  inbox: BothInbox;
   shown: boolean;
   /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
   stopped: string | null;
@@ -182,7 +211,7 @@ export function ReviewSession({
     return (
       <NoReview
         pull={pull}
-        why={why ?? GONE}
+        why={why ?? (onGitHub(pull) ? GONE_ON_GITHUB : GONE)}
         ended={ended}
         shown={shown}
         onDiscard={() => onDiscard(id)}

@@ -6,6 +6,7 @@ import { ageOf } from "../clock.js";
 import { Folded } from "../find/unfold.js";
 import { ItemLink } from "../linked.js";
 import { useWrittenBack } from "../written.js";
+import { onGitHub } from "./host.js";
 
 /** A longer description opens with its first lines, so it doesn't push the review off the page. */
 const LINES = 10;
@@ -130,7 +131,11 @@ export function Details({ pull, now }: { pull: InboxPull; now: number }) {
   return (
     <Part name="Details">
       <Facts facts={facts} />
-      {"error" in about && <p className="kd-pulls-error">Couldn't read the work items: {about.error}</p>}
+      {"error" in about && (
+        <p className="kd-pulls-error">
+          Couldn't read the {onGitHub(pull) ? "issues" : "work items"}: {about.error}
+        </p>
+      )}
       {"titlesError" in about && about.titlesError && (
         <p className="kd-pulls-error">
           Couldn't read the work items' titles: {about.titlesError}. A token needs Work Items (Read) for them.

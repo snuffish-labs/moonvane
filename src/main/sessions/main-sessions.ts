@@ -518,6 +518,15 @@ export function serveSessions<
     }
   };
 
+  /** What a past review says of a pull request that isn't in the list. */
+  const goneWords = ({ key, ended, synced }: NonNullable<ReturnType<typeof reviewedIn>>): string => {
+    const onGitHub = hostOfKey(key) === "github";
+    if (ended && onGitHub) return `Pull request ${ended === "completed" ? "merged" : "closed"}`;
+    if (ended) return `Pull request ${ended}`;
+    if (synced) return GONE;
+    return onGitHub ? "MoonVane hasn't read GitHub yet" : "Azure DevOps hasn't synced yet";
+  };
+
   /**
    * A review session is named after its pull request. Out of the inbox, its first message still starts with that name,
    * which two spaces end once Claude Code has put the message on one line.
@@ -525,15 +534,14 @@ export function serveSessions<
   const reviewed = (s: StoredSession): Pick<PastSession, "title" | "review"> => {
     const found = reviewedIn(s.cwd);
     if (!found) return { title: s.title };
-    const { key, pull, ended, synced } = found;
+    const { key, pull } = found;
     if (pull)
       return { title: `${numberOf(pull)} ${pull.title}`, review: { where: `${pull.repository} @ ${pull.source}` } };
     const number = numberOfKey(key);
-    const unread = hostOfKey(key) ? "MoonVane hasn't read GitHub yet" : "Azure DevOps hasn't synced yet";
     const [named = ""] = (s.firstPrompt ?? "").split(/\n| {2}/);
     return {
       title: named.startsWith(`${number} `) ? named : number,
-      review: { where: ended ? `Pull request ${ended}` : synced ? GONE : unread },
+      review: { where: goneWords(found) },
     };
   };
 

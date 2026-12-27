@@ -905,12 +905,16 @@ describe("going from one view to another", () => {
     await screen.findByRole("region", { name: "Review !7" });
   });
 
-  it("opens a pull request on GitHub there, whatever the list shows", async () => {
+  it("opens a teammate's pull request on GitHub from the palette in its session, and your own on GitHub", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    const read = gitHubRead(Date.now());
-    await open({ sessions: two, gitHub: read });
+    const review = vi.fn(async (): Promise<string | null> => "b");
+    await open({ sessions: two, gitHub: gitHubRead(Date.now()) }, { pulls: { review } });
     await run("Tiles: keep the last zoom");
-    expect(opened).toHaveBeenCalledWith("https://github.com/example-labs/atlas/pull/214", "_blank", "noopener");
+    await waitFor(() => expect(front()).toBe("Session b"));
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: "501", id: 214 }));
+    expect(opened).not.toHaveBeenCalled();
+    await run("Search: find a place");
+    expect(opened).toHaveBeenCalledWith("https://github.com/example-labs/atlas/pull/217", "_blank", "noopener");
     opened.mockRestore();
   });
 
