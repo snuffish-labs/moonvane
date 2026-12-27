@@ -105,12 +105,18 @@ const wordOf = (names: readonly string[]) =>
 /** An added line that uses a name, by its new line number, with its text. */
 export type Use = { path: string; line: number; text: string };
 
-/** Languages that use each other's names, as main's search for a definition groups them. */
-const TOGETHER = [SCRIPTS, new Set(["csharp", "razor"])];
+/** Languages that use each other's names, by their grammar, or by their extension where there is none. */
+const TOGETHER = [
+  new Set([...SCRIPTS, "vue", "svelte"]),
+  new Set(["csharp", "razor", "xaml"]),
+  new Set(["java", "kotlin"]),
+];
 /** The language a file's names belong to: its group's or its own, or its extension where no grammar knows it. */
 function namesOf(path: string): unknown {
-  const lang = languageOf(path);
-  return lang ? (TOGETHER.find((g) => g.has(lang)) ?? lang) : path.slice(path.lastIndexOf(".") + 1);
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  // Every file without an extension is alike, since its name doesn't say its language.
+  const lang = languageOf(path) ?? (name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "");
+  return TOGETHER.find((g) => g.has(lang)) ?? lang;
 }
 
 /** Each added line that uses a name read in `path`, in any file of that language, the files in order. */
@@ -130,17 +136,21 @@ export function usesOf(name: string, path: string, files: readonly FileDiff[]): 
     );
 }
 
-/** Each added line of another file that uses a name `file` declares, by its new line number, the files in order. */
-export function usedIn(file: FileDiff, files: FileDiff[]): { name: string; path: string; line: number }[] {
-  const names = declaredIn(file);
-  if (names.length === 0) return [];
-  const word = wordOf(names);
+/** An added line of another file, by its new line number, and the names of the file in view it uses, each once. */
+type UseOfFile = { names: string[]; path: string; line: number };
+
+/** Each added line of another file of its language that uses names `file` declares, the files in order. */
+export function usedIn(file: FileDiff, files: FileDiff[]): UseOfFile[] {
+  const declared = declaredIn(file);
+  if (declared.length === 0) return [];
+  const word = new RegExp(wordOf(declared), "gu");
+  const language = namesOf(file.path);
   return files
-    .filter((f) => f.path !== file.path)
+    .filter((f) => f.path !== file.path && namesOf(f.path) === language)
     .flatMap((f) =>
       added(f).flatMap((l) => {
-        const name = l.text.match(word)?.[1];
-        return name === undefined || l.new === undefined ? [] : [{ name, path: f.path, line: l.new }];
+        const names = [...new Set(l.text.match(word))];
+        return names.length === 0 || l.new === undefined ? [] : [{ names, path: f.path, line: l.new }];
       }),
     );
 }

@@ -45,14 +45,44 @@ describe("usedIn", () => {
     ]);
     const scheduler = file("Jobs/Scheduler.cs", [add("  retryOnce();", 118)]);
     expect(usedIn(declaring, [declaring, program, scheduler])).toEqual([
-      { name: "SensitiveAuditBackfill", path: "Program.cs", line: 41 },
-      { name: "retryOnce", path: "Jobs/Scheduler.cs", line: 118 },
+      { names: ["SensitiveAuditBackfill"], path: "Program.cs", line: 41 },
+      { names: ["retryOnce"], path: "Jobs/Scheduler.cs", line: 118 },
+    ]);
+  });
+
+  it("names every declared name a line uses, each once", () => {
+    const declaring = file("Orders/Order.cs", [add("record Order(Status Status);", 3), add("enum Status { New }", 5)]);
+    const worker = file("Worker.cs", [add("Order next = new Order(Status.New);", 12)]);
+    expect(usedIn(declaring, [declaring, worker])).toEqual([
+      { names: ["Order", "Status"], path: "Worker.cs", line: 12 },
+    ]);
+  });
+
+  it("looks only in files whose language shares names with this one", () => {
+    const declaring = file("Orders/Status.cs", [add("public enum Status { New }", 3)]);
+    const others = ["status.tsx", "README.md", "status.py"].map((path) => file(path, [add("Status", 1)]));
+    const razor = file("Pages/Order.razor", [add("<p>@Status.New</p>", 8)]);
+    expect(usedIn(declaring, [declaring, ...others, razor])).toEqual([
+      { names: ["Status"], path: "Pages/Order.razor", line: 8 },
+    ]);
+  });
+
+  it.each([
+    ["src/cart.ts", "src/Cart.vue"],
+    ["src/OrderService.java", "src/Checkout.kt"],
+    ["src/Order.cs", "src/Order.xaml"],
+    ["src/A.VB", "src/b.vb"],
+    ["bin/lib", "bin/release"],
+  ])("finds what %s declares in %s", (from, to) => {
+    const declaring = file(from, [add("class Order", 1)]);
+    expect(usedIn(declaring, [declaring, file(to, [add("Order next", 4)])])).toEqual([
+      { names: ["Order"], path: to, line: 4 },
     ]);
   });
 
   it("finds nothing for a file that declares nothing", () => {
     const docs = file("docs/payments.md", [add("Retries wait a minute.", 1)]);
-    expect(usedIn(docs, [docs, file("a.ts", [add("Retries", 1)])])).toEqual([]);
+    expect(usedIn(docs, [docs, file("a.md", [add("Retries", 1)])])).toEqual([]);
   });
 });
 

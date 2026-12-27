@@ -98,7 +98,7 @@ export function ContextRail({ file, files, firstRead, threads, now, chapter, onG
                 <button
                   type="button"
                   className="kd-pull-rail-use"
-                  title={`${u.name} in ${u.path}, line ${u.line}`}
+                  title={`${u.names.join(", ")} in ${u.path}, line ${u.line}`}
                   onClick={() => onGo(u.path, u.line)}
                 >
                   <span className="kd-pull-rail-use-name">{nameOf(u.path)}</span>
