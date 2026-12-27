@@ -81,12 +81,13 @@ function hintsFor(
 
 type Loaded =
   | { state: "loading" }
-  | { state: "error"; message: string; scope: ReviewScope; round: number }
-  | { state: "ready"; files: SessionDiff[]; scope: ReviewScope; round: number; at: number };
+  | { state: "error"; message: string; of: string; round: number }
+  /** `of`: the scope, and for Since they parted the line it is about. */
+  | { state: "ready"; files: SessionDiff[]; of: string; round: number; at: number };
 
 /** What the read that the view asks for now came to: not an earlier one, which can still show. */
-function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
-  if (loaded.state === "loading" || loaded.scope !== scope || loaded.round !== round) return null;
+function cameTo(loaded: Loaded, of: string, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
+  if (loaded.state === "loading" || loaded.of !== of || loaded.round !== round) return null;
   return loaded.state === "error" ? "failed" : files;
 }
 
@@ -96,6 +97,9 @@ function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDi
  * line's id on its row), or the lines a question was about.
  */
 export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; clash?: string } | AskedAt;
+
+const isOtherLine = (what: ReviewAsk, key: string) =>
+  typeof what === "object" && "clash" in what && key !== `parted ${what.clash}`;
 
 /** Where the review is in zen mode, such as "change 2 of 6", null out of it, and the scope it shows. */
 export type ZenAt = { where: string | null; scope: string };
@@ -540,11 +544,12 @@ export function ReviewView(props: ReviewProps) {
   latest.current = { drafts, lines, setDrafts, asking };
 
   // The branch's changes show instead, or the session's where there are none.
-  useLeaveParted(parted.isGone, writing !== null || asking.at !== null, () => {
+  const isOpen = files.some((f) => f.path === writing?.path || f.path === asking.at?.path);
+  useLeaveParted(parted.isGone, isOpen, () => {
     orSession.current = true;
     setScope("branch");
   });
-  const { asked: askedScope } = parted;
+  const { asked: askedScope, key: of } = parted;
 
   useEffect(() => {
     let current = true;
@@ -554,7 +559,7 @@ export function ReviewView(props: ReviewProps) {
     if (elseSession) orSession.current = false;
     const asked = askedScope();
     if (!asked) return;
-    setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
+    setLoaded((was) => (keep && was.state === "ready" && was.of === of ? was : { state: "loading" }));
     const at = Date.now();
     diff(sessionId, asked).then(
       async (files) => {
@@ -562,18 +567,18 @@ export function ReviewView(props: ReviewProps) {
         if (!current) return;
         if (elseSession && files.length === 0) return setScope("session");
         move();
-        setLoaded({ state: "ready", files, scope, round, at });
+        setLoaded({ state: "ready", files, of, round, at });
       },
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), scope, round }),
+      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), of, round }),
     );
     return () => {
       current = false;
     };
-  }, [diff, sessionId, scope, askedScope, round]);
+  }, [diff, sessionId, scope, of, askedScope, round]);
   const inLines = useCursor(() => pane.current?.contains(cursorRow()) === true);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   const asked = useFindAsked({
-    files: cameTo(loaded, scope, round, files),
+    files: cameTo(loaded, parted.key, round, files),
     scope,
     onScope: setScope,
     read: (blob) => lines(sessionId, blob),
@@ -584,6 +589,8 @@ export function ReviewView(props: ReviewProps) {
   // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
   // have stayed behind the session while Claude changed it.
   const show = (what: ReviewAsk) => {
+    // Another line's commit is another diff, without the comment being written here: you go back to that instead.
+    if (isOtherLine(what, parted.key) && backToWriting(pane.current)) return;
     asked.clear();
     if (what === "turn") return setScope("turn");
     setRound((n) => n + 1);
@@ -594,8 +601,7 @@ export function ReviewView(props: ReviewProps) {
     } else if ("asked" in what) asked.find(what);
     else {
       setScope(what.clash === undefined ? "session" : "parted");
-      // Another line's commit is another diff: the one on screen isn't kept meanwhile.
-      keepDiffs.current = what.clash === undefined || !parted.pick(what.clash);
+      if (what.clash !== undefined) parted.pick(what.clash);
       setGoTo(what.path);
       orSession.current = false;
     }
@@ -610,7 +616,7 @@ export function ReviewView(props: ReviewProps) {
 
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
-    if (loaded.state === "ready" && loaded.scope !== scope) return;
+    if (loaded.state === "ready" && loaded.of !== of) return;
     const arrive = () => {
       // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
       if (go({ path: goTo, line: null }) || loaded.state === "error" || loaded.round === round) setGoTo(null);
@@ -618,7 +624,7 @@ export function ReviewView(props: ReviewProps) {
     // Zen mode draws the change it goes to at once, which React can't do during an effect.
     if (inZen) queueMicrotask(arrive);
     else arrive();
-  }, [goTo, loaded, scope, round, go, inZen]);
+  }, [goTo, loaded, of, round, go, inZen]);
 
   const write = (spot: Spot | null) => {
     if (spot === null || !backToWriting(pane.current)) setWriting(spot);

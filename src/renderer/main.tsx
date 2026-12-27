@@ -2824,7 +2824,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
-              clashes={entries.find((e) => e.id === kept.info.id)?.clashes}
+              clashes={entries.find((e) => [e, ...(e.earlierPhases ?? [])].some((p) => p.id === kept.info.id))?.clashes}
               onZen={setReviewZen}
               onChat={() => answerInChat(kept.info.id)}
             />

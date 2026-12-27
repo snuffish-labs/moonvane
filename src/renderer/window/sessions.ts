@@ -29,8 +29,12 @@ export function withClashes(
     rows.find((r) => r.id === session || r.earlierPhases?.some((e) => e.id === session));
   /** Who the line names: the other session's row, or the branch with the pull request that moved it. */
   const named = (with_: WouldConflict): Pick<Clash, "id" | "name"> | undefined => {
-    // No row: archived since git compared them, and main takes it off at its next look.
-    if ("session" in with_) return rowOf(with_.session);
+    if ("session" in with_) {
+      const row = rowOf(with_.session);
+      // No row: archived since git compared them, and main takes it off at its next look. A plan's line goes by its
+      // first phase, so it is the same line when the next one starts.
+      return row && { id: row.earlierPhases?.at(-1)?.id ?? row.id, name: row.name };
+    }
     const since = with_.pull === undefined ? "" : ` since PR ${with_.pull}`;
     return { id: `branch ${with_.branch}`, name: `${with_.branch}${since}` };
   };

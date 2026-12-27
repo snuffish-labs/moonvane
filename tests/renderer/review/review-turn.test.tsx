@@ -3,7 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { codeLine, commentOnLine } from "../../helpers/code-lines.js";
+import { codeLine, commentOnLine, cursorLine, selectLines } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { AskedScope } from "../../../src/main/sessions/review.js";
 import { type ReviewAsk, ReviewView } from "../../../src/renderer/review/ReviewView.js";
@@ -330,6 +330,36 @@ describe("Since they parted, for a row whose work would conflict", () => {
     expect(pressed()).toBe("Whole session");
   });
 
+  it("goes to the file again when you pick the row's other line, in the changes since that one's commit", async () => {
+    const OTHER = { ...ADDED, path: "b.ts" };
+    diff.mockResolvedValue([ADDED, OTHER]);
+    const { rerender } = render(review([other, main], { ask: { path: "b.ts", clash: "2" } }));
+    await waitFor(() => expect(cursorLine()).toBe("b.ts 1"));
+    let come = (_: FileDiff[]) => {};
+    diff.mockReturnValue(new Promise((done) => (come = done)));
+    rerender(review([other, main], { ask: { path: "a.ts", clash: "branch main" } }));
+    await read({ parted: "b2" });
+    // The other line's changes aren't shown as this one's.
+    expect(screen.queryByRole("article", { name: "a.ts" })).toBeNull();
+    await act(async () => come([ADDED, OTHER]));
+    await waitFor(() => expect(cursorLine()).toBe("a.ts 1"));
+  });
+
+  it("goes back to a comment you are writing when you pick another line, rather than drop it", async () => {
+    diff.mockResolvedValue([ADDED]);
+    const { rerender } = render(review([other, main], { ask: { path: "a.ts", clash: "2" } }));
+    await waitFor(() => expect(codeLine(1)).toBeTruthy());
+    commentOnLine(1);
+    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
+    fireEvent.change(comment, { target: { value: "Why?" } });
+    comment.blur();
+    rerender(review([other, main], { ask: { path: "a.ts", clash: "branch main" } }));
+    await act(async () => {});
+    expect(diff).toHaveBeenLastCalledWith("1", { parted: "a1" });
+    expect(document.activeElement).toBe(comment);
+    expect(comment.value).toBe("Why?");
+  });
+
   it("stays while a comment is being written, and goes once that is done", async () => {
     diff.mockResolvedValue([ADDED]);
     const ask = { path: "a.ts", clash: "2" };
@@ -345,5 +375,31 @@ describe("Since they parted, for a row whose work would conflict", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     await read("branch");
     expect(scopes()).not.toContain("Since they parted");
+  });
+
+  it("reads again from the same commit while a question is open under a line, and goes once that closes", async () => {
+    diff.mockResolvedValue([ADDED]);
+    const more = {
+      ...{ ask: { path: "a.ts", clash: "2" }, mac: true },
+      askBox: ({ onClose }: { onClose: () => void }) => (
+        <button type="button" onClick={onClose}>
+          Close the box
+        </button>
+      ),
+    };
+    const { rerender } = render(review([other], more));
+    await waitFor(() => expect(codeLine(1)).toBeTruthy());
+    selectLines(1);
+    fireEvent.keyDown(window, { key: "l", metaKey: true });
+    const close = await screen.findByRole("button", { name: "Close the box" });
+    rerender(review(undefined, more));
+    rerender(review(undefined, { ...more, shown: false }));
+    const reads = diff.mock.calls.length;
+    rerender(review(undefined, { ...more, shown: true }));
+    await waitFor(() => expect(diff.mock.calls.length).toBeGreaterThan(reads));
+    expect(diff).toHaveBeenLastCalledWith("1", { parted: "a1" });
+    await act(async () => {});
+    fireEvent.click(close.isConnected ? close : screen.getByRole("button", { name: "Close the box" }));
+    await read("branch");
   });
 });

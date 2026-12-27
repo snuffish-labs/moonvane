@@ -10,34 +10,30 @@ const NONE: readonly Clash[] = [];
 export function useParted(clashes: readonly Clash[] = NONE, scope: ReviewScope) {
   // By its id, since each line has a commit of its own where the two parted.
   const [line, setLine] = useState<string | null>(null);
-  const isThere = clashes.some((c) => c.id === line);
-  const latest = useRef(clashes);
-  latest.current = clashes;
+  const now = clashes.find((c) => c.id === line);
+  // Kept once the line has gone, for a read while a box under the code holds Review here.
+  const last = useRef<Clash | undefined>(undefined);
+  if (now || last.current?.id !== line) last.current = now;
   /**
    * The scope as main is asked for it, from where the forecast says they parted by now, which moves when either side
-   * takes the other's work in. Null when its line went, so another scope is about to be read.
+   * takes the other's work in. Null when the line had gone before it was picked, so another scope is about to be read.
    */
   const asked = useCallback((): AskedScope | null => {
     if (scope !== "parted") return scope;
-    const parted = latest.current.find((c) => c.id === line)?.parted;
-    return parted === undefined ? null : { parted };
+    return last.current?.id === line ? { parted: last.current.parted } : null;
   }, [scope, line]);
   return {
     asked,
     /** Whether it is one of the scopes: while the row has a line, and while it still shows. */
     isOffered: clashes.length > 0 || scope === "parted",
     /** It shows for a line that went: the work merged, or the other session was archived. */
-    isGone: scope === "parted" && !isThere,
+    isGone: scope === "parted" && !now,
     /** What the diff goes by: another line is another diff. */
     key: scope === "parted" ? `parted ${line}` : scope,
-    /** Goes to a line's; says whether it is another one than before. */
-    pick: (id: string) => {
-      setLine(id);
-      return id !== line;
-    },
+    pick: setLine,
     /** The scope's button: the line picked last, else the row's first. */
     press: () => {
-      if (!isThere) setLine(clashes[0]?.id ?? null);
+      if (!now) setLine(clashes[0]?.id ?? null);
     },
   };
 }

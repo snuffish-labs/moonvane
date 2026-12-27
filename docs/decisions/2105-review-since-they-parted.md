@@ -22,7 +22,8 @@ What was left to decide is which two "they" are when a row has several lines, an
 - **One line at a time.** A row can have a line for another session and one for `main`, each with its own commit. The
   scope is about the line you picked. Its button goes back to that line, or to the row's first when you picked none. One
   commit for all of them, the oldest, would be simpler, but a file can differ from the newer commit and not from the
-  oldest, and then the named file would be missing again.
+  oldest, and then the named file would be missing again. Picking the other line while you write a comment goes back to
+  the comment rather than drop it.
 - **When the line goes, so does the scope.** The work merged, the other session was archived, or the line is about
   another branch now: Review then goes to Branch vs main, or to Whole session where that is empty, as after a finished
   plan. It does so also when the row still has another line, since that one is about other work. While a comment or a
@@ -35,6 +36,8 @@ This replaces what 0068 says of the scope the line opens. The rest of 0068 stand
 
 ## Consequences
 
+- When git fails, the forecast takes every line of the repository's rows away (0068), and this scope with them. The line
+  is back after the next forecast that works, and picking it opens Review there again.
 - The forecast is as old as the last turn that ended. A file the session changed back since then isn't in the diff, and
   Review shows the rest, as for any file that was asked for and is gone.
 - Git names a conflict in a file the other side renamed by its new name. This session's side has it under the old one, so

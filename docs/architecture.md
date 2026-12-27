@@ -1179,7 +1179,7 @@ core's `workSince` merges main's new commits into the snapshot in git's object s
 commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
 
 What Review shows stands still: every 5 s while it is on screen, `Reviews.newer` counts the files that have changed since
-the last read, and only R reads again. Where other sessions work in the same checkout, `FolderEditors`
+the last read (of the whole repository in the two scopes that show it whole), and only R reads again. Where other sessions work in the same checkout, `FolderEditors`
 (`src/main/sessions/editors.ts`) says who edited each file, from the edit calls that succeeded in the sessions'
 transcripts and their subagents' since the scope began; nobody's name is on what a command changed. The row's count leaves
 out the files only others edited.

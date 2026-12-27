@@ -2306,7 +2306,7 @@ describe("a session row's status", () => {
   });
 
   it("says a row's conflicts with the other row's name and the first file's own name, once for a plan's phases", () => {
-    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("1", "phase one"), entry("2", "phase two")] };
+    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("2", "phase two"), entry("1", "phase one")] };
     const rows = [entry("a", "kladler"), plan, entry("b", "dotfiles")];
     const files = ["src/renderer/needs-you/needs-you.ts", "README.md", "src/a.ts"];
     const found = new Map([
@@ -2315,7 +2315,7 @@ describe("a session row's status", () => {
       ["3", [{ session: "a", files: ["README.md"], parted: "2b" }]],
     ]);
     expect(withClashes(rows, found).map((r) => r.clashes)).toEqual([
-      [{ id: "3", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2, parted: "1a" }],
+      [{ id: "1", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2, parted: "1a" }],
       [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0, parted: "2b" }],
       undefined,
     ]);

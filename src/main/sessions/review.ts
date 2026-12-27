@@ -36,6 +36,9 @@ export type AskedScope = Exclude<ReviewScope, "parted"> | { parted: string };
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
 export type ChangedFile = { file: string; path: string };
 
+/** Whether a scope is of the whole repository, also from a folder inside it. */
+const isWhole = (scope: AskedScope) => scope === "uncommitted" || typeof scope === "object";
+
 type Kept = Point | { error: Error };
 
 /** Whether the work in the folder changed from `was` to `now`, whatever came in from main meanwhile. */
@@ -99,6 +102,8 @@ export class Reviews {
       changedTurn?: Point;
       /** The folder as Review last read it: what the user sees, though Claude may have gone on since. */
       read?: Point;
+      /** The same for the whole repository, where the scope Review showed is that and the folder is below its top. */
+      readWhole?: { root: string; point: Point } | undefined;
       review?: Point;
       looked?: Promise<Kept> | Point;
       /** Where the last count that found changes began, or the review sent after it: what Since I looked shows from. */
@@ -212,9 +217,12 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     // Before the diff, so an edit that lands in between shows again rather than counting as reviewed.
     const read = await pointNow(session.cwd);
+    const root = isWhole(scope) ? await repoRoot(realpathSync(session.cwd)) : null;
+    const readWhole = root && root !== realpathSync(session.cwd) ? { root, point: await pointNow(root) } : undefined;
     const files = await this.changes(id, scope, read);
     const edited = await this.withEditors(id, files, await this.fromOf(id, scope, read));
     session.read = read;
+    session.readWhole = readWhole;
     return edited;
   }
 
@@ -233,6 +241,7 @@ export class Reviews {
   async newer(id: string): Promise<number> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
+    if (session.readWhole) return (await workSince(session.readWhole.root, session.readWhole.point)).length;
     return session.read ? (await workSince(session.cwd, session.read)).length : 0;
   }
 
@@ -242,12 +251,12 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     if (scope === "branch")
       return withGenerated(session.cwd, await diffSince(session.cwd, await branchBase(session.cwd)));
-    if (scope === "uncommitted" || typeof scope === "object") {
+    if (isWhole(scope)) {
       // The whole repository, as git status and the merge forecast count, also from a folder inside it.
       const root = await repoRoot(realpathSync(session.cwd));
       return withGenerated(
         root,
-        await diffSince(root, scope === "uncommitted" ? await lastCommit(root) : scope.parted),
+        await diffSince(root, typeof scope === "object" ? scope.parted : await lastCommit(root)),
       );
     }
     const point = await this.pointOf(id, scope, now);
