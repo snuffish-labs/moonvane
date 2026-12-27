@@ -28,7 +28,7 @@ import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { useSessionPull } from "./review/use-session-pull.js";
-import type { SettingMsg } from "./session/types.js";
+import type { McpAsk, SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
 import { SignedIn } from "./written.js";
@@ -224,6 +224,7 @@ const QuitView = lazyView(async () => (await import("./window/QuitView.js")).Qui
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
+const McpMenu = lazyView(async () => (await import("./mcp/McpMenu.js")).McpMenu);
 const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).NotesPage);
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
@@ -2413,8 +2414,8 @@ function App({ views }: { views: SessionViews }) {
     if (session !== null && !covered && (what === "pane" || !shown?.starting))
       maximizeIn(session, what, pane, planSide, setNotice);
   };
-  // The session menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
-  const configure = (id: string, msg: SettingMsg) => {
+  // The session menu's and the MCP menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
+  const configure = (id: string, msg: SettingMsg | McpAsk) => {
     try {
       views.configure(id, msg);
     } catch (err) {
@@ -2651,28 +2652,33 @@ function App({ views }: { views: SessionViews }) {
       }
       sessionMenu={
         shown?.settings && (
-          <SessionMenu
-            mac={mac}
-            settings={shown.settings}
-            review={pullShown}
-            current={shown.usage.model}
-            context={shown.usage.context}
-            live={isLive(shown)}
-            change={(msg) => configure(shown.info.id, msg)}
-            onReset={() => {
-              const { id, cwd } = shown.info;
-              void reset(id, cwd, shown.settings?.readOnly ?? false);
-            }}
-            onCompact={contextActions(views, shown, setNotice).onCompact}
-            onRename={onRename}
-            done={shown.info.done === true}
-            onMarkDone={onMarkDone}
-            onArchive={onArchive}
-            onBackToCli={() => rowActions.backToCli(shown.info.id)}
-            onHandOff={onHandOff}
-            starting={shown.starting}
-            onRunPlan={() => setPhaseFor(shown.info.id)}
-          />
+          <>
+            <Suspense fallback={null}>
+              <McpMenu key={shown.info.id} mac={mac} session={shown} ask={(msg) => configure(shown.info.id, msg)} />
+            </Suspense>
+            <SessionMenu
+              mac={mac}
+              settings={shown.settings}
+              review={pullShown}
+              current={shown.usage.model}
+              context={shown.usage.context}
+              live={isLive(shown)}
+              change={(msg) => configure(shown.info.id, msg)}
+              onReset={() => {
+                const { id, cwd } = shown.info;
+                void reset(id, cwd, shown.settings?.readOnly ?? false);
+              }}
+              onCompact={contextActions(views, shown, setNotice).onCompact}
+              onRename={onRename}
+              done={shown.info.done === true}
+              onMarkDone={onMarkDone}
+              onArchive={onArchive}
+              onBackToCli={() => rowActions.backToCli(shown.info.id)}
+              onHandOff={onHandOff}
+              starting={shown.starting}
+              onRunPlan={() => setPhaseFor(shown.info.id)}
+            />
+          </>
         )
       }
       setup={setup}

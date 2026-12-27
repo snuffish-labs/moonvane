@@ -38,6 +38,8 @@ const SHOTS = {
   "subagents-latte.png": "compare/build/SG-agents-latte.png",
   "subagent.png": "compare/build/SG-open-mocha.png",
   "subagent-latte.png": "compare/build/SG-open-latte.png",
+  "mcp-servers.png": "compare/build/MC-list-mocha.png",
+  "mcp-servers-latte.png": "compare/build/MC-list-latte.png",
   "review.png": "compare/build/V-Review-mocha.png",
   "review-latte.png": "compare/build/V-Review-latte.png",
   "ask-in-review.png": "compare/build/AQ-answer-mocha.png",

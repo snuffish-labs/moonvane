@@ -145,6 +145,7 @@ more than one press.
 | ⌘R | Rename the session | `session.rename` |
 | ⌘D | Mark the session done, or not done | `session.done` |
 | ⇧⌘A | Show the subagents | `session.subagents` |
+| ⇧⌘M | Show the MCP servers | `session.mcp` |
 | ⇧⌘H | Hand off to a new session | `session.handoff` |
 | ⇧⌘E | Go on with the session in a terminal | `session.terminal` |
 | ⌘S | Save the handoff, in the handoff sheet | `handoff.save` |
@@ -157,6 +158,8 @@ more than one press.
 | ⌫ | Go back to every subagent, in the subagents pane | |
 | ↵ | Go to what a subagent waits for, in the subagents pane | |
 | Esc | Close the subagents pane | |
+| / | Find a tool, in an MCP server's menu | `mcp.find` |
+| ⌫ | Go back to every MCP server, in an MCP server's menu | |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
 | E | Archive once the turn ends, when Archive asks | `session.archiveLater` |

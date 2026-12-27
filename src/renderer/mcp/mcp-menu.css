@@ -1,0 +1,185 @@
+/* The MCP servers in the status bar and their menu (docs/design/README.md, "MCP servers"). Role tokens only. */
+
+.kd-mcp-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.kd-mcp-trigger b {
+  color: var(--fg);
+  font-weight: 400;
+}
+.kd-mcp-trigger[aria-expanded="true"] {
+  background: var(--surface-high);
+  color: var(--fg);
+}
+.kd-mcp {
+  box-sizing: border-box;
+  width: var(--mcp-menu);
+  max-width: var(--available-width);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+/* What doesn't fit over the bar scrolls: the servers or the tools, not what stands over them. */
+.kd-mcp-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: calc(var(--available-height) - 2 * var(--space-4));
+  outline: 0;
+}
+.kd-mcp-page > * {
+  flex: none;
+}
+.kd-mcp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-mcp-gap {
+  flex: 1;
+}
+.kd-mcp-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-mcp-note {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-mcp code {
+  padding: 0;
+  background: none;
+}
+.kd-mcp-note code {
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-mcp-from {
+  display: block;
+}
+.kd-mcp-from::first-letter {
+  text-transform: uppercase;
+}
+.kd-mcp-rows,
+.kd-mcp-tools {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.kd-mcp-rows > li,
+.kd-mcp-tools > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.kd-mcp-rows > li + li,
+.kd-mcp-tools > li + li {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-mcp-rows .kd-ring,
+.kd-mcp-rows .kd-spark {
+  flex: none;
+}
+.kd-mcp-rows .kd-button {
+  flex: none;
+}
+.kd-mcp-server {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-mcp-server:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-mcp-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.kd-mcp-server:hover .kd-mcp-name {
+  text-decoration: underline;
+}
+.kd-mcp-line {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+/* A long reason is cut in the list and stands in full on the server's own page. */
+.kd-mcp-server .kd-mcp-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.kd-mcp-line[data-tone="error"] {
+  color: var(--error);
+}
+.kd-mcp-line[data-tone="waiting"] {
+  color: var(--waiting);
+  font-weight: 600;
+}
+.kd-mcp-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+.kd-mcp-find:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-mcp-find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+}
+.kd-mcp-find input::placeholder {
+  color: var(--fg-3);
+}
+/* About nine of them show; the rest scroll. */
+.kd-mcp-tools {
+  max-height: var(--menu-h);
+}
+.kd-mcp-tools > li {
+  justify-content: space-between;
+  padding: var(--space-1) 0;
+}
+.kd-mcp-tools code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+}
+.kd-mcp-tools .kd-mcp-note {
+  flex: none;
+}
