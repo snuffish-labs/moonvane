@@ -60,7 +60,7 @@ describe("the shortcuts sheet", () => {
     expect(screen.getByRole("heading", { level: 3, name: "PR only" })).toBeTruthy();
     expect(rowsOf("Review")).toEqual(
       expect.arrayContaining([
-        "Next or previous change, across the files, in Review and Cloud review J / K",
+        "Next or previous change, across the files, in Review and Cloud review; in zen mode the one that shows J / K",
         "Go to Claude's next suggestion N",
         "Go to the open chapter in the file tree, in Files ⇧C",
         "Ask for re-review, on your own pull request ⇧⌘R",

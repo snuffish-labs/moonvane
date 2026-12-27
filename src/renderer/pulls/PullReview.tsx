@@ -93,7 +93,7 @@ import { arrowTab } from "./tab-keys.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { ZenBelow } from "./ZenEndPage.js";
+import { ZenBelow } from "./ZenBelow.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;

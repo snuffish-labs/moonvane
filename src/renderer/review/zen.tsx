@@ -1,4 +1,4 @@
-// Zen mode in a teammate's pull request's review (plan ZM, decision 0040; boards ZM-first and ZM-change): one change at a
+// Zen mode in a review (plans ZM and ZS, decision 2030; boards ZM-first, ZM-change and ZS-change): one change at a
 // time, with everything around it hidden.
 
 import type { Chapter, FirstRead } from "@moonvane/azure-devops/protocol";
@@ -28,7 +28,7 @@ import { isViewed, type Viewed } from "./viewed.js";
 import "./zen.css";
 import { TOGGLE_ZEN } from "./toggle-zen.js";
 import { ZenChapter } from "./ZenStage.js";
-import { chapterRuns, firstLine, hunkAt, minutesFrom, type Stop, stopKey, stopsOf } from "./zen-stops.js";
+import { firstLine, hunkAt, minutesFrom, runsOf, type Stop, stopKey, stopsOf } from "./zen-stops.js";
 
 // Kept per pull request while the app runs, as viewed marks are, but not across launches.
 const zenPulls = new Set<string>();
@@ -63,16 +63,25 @@ function startAt(reading: Element | null): string | null {
 
 /**
  * Where zen mode is in its changes, by what `at` says: past the last of them on the end page, whose key is this list's
- * own, so that another chapter starts at its first change. Reading starts at the first file that isn't viewed, and at the
+ * own, so that another chapter starts at its first change. A change that is gone, as once it is taken back, leaves its
+ * place (`was`) to the next one. Reading starts at the first file that isn't viewed, and at the
  * first change where some are read `alone`.
  */
-function placeIn(stops: Stop[], files: readonly FileDiff[], viewed: Viewed, at: string | null, alone: boolean) {
+function placeIn(
+  stops: Stop[],
+  files: readonly FileDiff[],
+  viewed: Viewed,
+  at: string | null,
+  alone: boolean,
+  was: number | null,
+) {
   const last = stops.at(-1);
   const endAt = last && `end ${stopKey(last)}`;
   const place = () => {
     if (at !== null && at === endAt) return stops.length;
     const found = stops.findIndex((s) => stopKey(s) === at);
     if (found >= 0) return found;
+    if (was !== null) return Math.min(was, stops.length);
     if (alone) return 0;
     return Math.max(
       0,
@@ -80,6 +89,25 @@ function placeIn(stops: Stop[], files: readonly FileDiff[], viewed: Viewed, at: 
     );
   };
   return { index: place(), last, endAt };
+}
+
+/**
+ * `placeIn`, which remembers where the change was while it is there. `keeps`: chapters list other changes as you go
+ * between them, so with those its place says nothing.
+ */
+function usePlace(
+  stops: Stop[],
+  files: readonly FileDiff[],
+  viewed: Viewed,
+  at: string | null,
+  alone: boolean,
+  keeps: boolean,
+) {
+  const was = useRef<{ at: string; index: number } | null>(null);
+  const place = placeIn(stops, files, viewed, at, alone, keeps && was.current?.at === at ? was.current.index : null);
+  const stop = stops[place.index];
+  if (stop && stopKey(stop) === at) was.current = { at, index: place.index };
+  return place;
 }
 
 /** Where that is, for the title bar: "change 2 of 6 · ~15 min left". */
@@ -98,7 +126,7 @@ function whereIn(
 /** The first change of the chapter after or before the one `stop` is in, or with none, the end. */
 function chapterFrom(stops: Stop[], stop: Stop | undefined, by: 1 | -1): Stop | undefined {
   const here = stop ? stops.indexOf(stop) : stops.length;
-  const runs = chapterRuns(stops);
+  const runs = runsOf(stops, "chapter");
   const run = runs[runs.findLastIndex((r) => r.from <= here) + by];
   return run && stops[run.from];
 }
@@ -224,7 +252,7 @@ export function useZen(props: {
   const [at, setAt] = useAt(props.range, among);
   const onThere = on && !narrow && stops.length > 0;
   const zen = onThere && onFiles;
-  const { index, last, endAt } = placeIn(stops, files, viewed, at, alone);
+  const { index, last, endAt } = usePlace(stops, files, viewed, at, alone, chapters === null);
   const stop = zen ? stops[index] : undefined;
   const file = files.find((f) => f.path === stop?.path);
   const shown = stop ? stopKey(stop) : zen ? endAt : undefined;
@@ -367,7 +395,7 @@ export function useZen(props: {
     const f = files.find((x) => x.path === s.path);
     return f !== undefined && (isViewed(viewed, f) || seen.has(seenKey(f, s.hunk)));
   };
-  const run = chapterRuns(stops).find((r) => r.from === index);
+  const run = runsOf(stops, "chapter").find((r) => r.from === index);
   return {
     on: zen,
     /** Whether Files is in zen mode when it shows, from another tab too. */
@@ -418,7 +446,7 @@ export function useZen(props: {
       !alone &&
       chapters &&
       run &&
-      run.chapter !== null && <ZenChapter chapters={chapters} at={run.chapter} />,
+      run.first.chapter !== null && <ZenChapter chapters={chapters} at={run.first.chapter} />,
     onNext: () => step(1),
     /** ]] and [[: the first change of the next or previous chapter, and says which; null out of zen or without any. */
     chapter: (by: 1 | -1): string | null => {

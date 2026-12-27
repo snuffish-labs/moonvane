@@ -268,3 +268,7 @@ over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One
 tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over the list, `GH-one-repository` the same
 after one press on a repository, `GH-work` My work, `GH-needs-you` Needs you, and `GH-track` the repositories you track in
 Settings › Accounts. They win over the rows of `PL-*`, `F-Author` and the DevOps mockups once GH3 and GH8 build them.
+
+`ZS-change`, `ZS-comment` and `ZS-end` show zen mode in a session's Review: a change with Revert, one with your comment
+under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction
+A that Snuffish picked for [#2062](https://github.com/snuffish-labs/moonvane/issues/2062).

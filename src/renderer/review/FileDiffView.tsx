@@ -173,7 +173,8 @@ type Whole =
   { state: "unread" } | { state: "reading" } | { state: "read"; lines: string[] } | { state: "error"; message: string };
 
 /** The hunk asked about (Revert, then Revert this change?), being reverted, or that failed to. */
-type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
+export type Reverting =
+  { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; state: "error"; message: string } | null;
 
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
@@ -991,16 +992,19 @@ function FileState({ file }: { file: FileDiff }) {
 }
 
 /** A hunk's Revert: asks once, then takes the hunk out of the file, or undoes the whole file it is. */
-function RevertHunk({
+export function RevertHunk({
   hunk,
   reverting,
   onChange,
   revert,
+  alone = false,
 }: {
   hunk: Hunk;
   reverting: Reverting;
   onChange: (r: Reverting) => void;
   revert: (hunk: Hunk) => Promise<void>;
+  /** The hunk is the only one that shows, so the button needn't say what it takes back. */
+  alone?: boolean;
 }) {
   const words = undoWords(hunk);
   const mine = reverting?.hunk === hunk ? reverting.state : null;
@@ -1023,7 +1027,7 @@ function RevertHunk({
   return (
     <span className="kd-review-hunk-actions">
       <Button variant="quiet" onClick={() => onChange({ hunk, state: "asking" })}>
-        {words.offers}
+        {alone && !hunk.whole ? words.does : words.offers}
       </Button>
     </span>
   );
