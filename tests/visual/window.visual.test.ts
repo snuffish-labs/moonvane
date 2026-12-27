@@ -2293,7 +2293,7 @@ describe("home's message box", () => {
       };
       const row = [
         await at(home.getByRole("button", { name: /^the-shop/ })),
-        await at(home.getByRole("combobox", { name: "Mode", exact: true })),
+        await at(home.getByRole("button", { name: /^Mode:/ })),
         await at(home.getByRole("button", { name: /^Model/ })),
         await at(where),
         await at(home.getByRole("button", { name: /^Send/ })),

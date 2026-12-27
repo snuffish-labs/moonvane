@@ -722,6 +722,11 @@ const newSession: BridgeData = (() => {
   };
 })();
 
+/** Opens home's menu of the mode. */
+const modeMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /^Mode:/ }).click();
+  await p.locator('[role="menu"]:focus-within').getByRole("menuitem", { name: /^Plan/ }).waitFor();
+};
 /** Opens home's menu of the model. */
 const modelMenu = async (p: Page) => {
   await p.getByRole("button", { name: /^Model/ }).click();
@@ -1005,6 +1010,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: beforeCoordinator,
   },
   {
+    board: "New-session-mode",
+    keys: ["Meta+n"],
+    open: modeMenu,
+    data: beforeCoordinator,
+  },
+  {
     board: "New-session-model",
     keys: ["Meta+n"],
     open: modelMenu,
@@ -1015,7 +1026,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+n"],
     open: async (p) => {
       await coordinateOnHome(p);
-      await p.getByRole("combobox", { name: "Mode", exact: true }).selectOption("acceptEdits");
+      await modeMenu(p);
+      await p.keyboard.press("3");
       await modelMenu(p);
       await p.keyboard.press("1");
       await p.getByText(/^The coordinator of shop-web takes this/).waitFor();
