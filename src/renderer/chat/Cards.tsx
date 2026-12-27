@@ -156,6 +156,7 @@ export function FolderTrust({
   keys = false,
   band,
   mac = isMac(),
+  inPlan = false,
 }: {
   card: TrustCard;
   onAnswer: (answer: TrustAnswer) => void;
@@ -163,6 +164,8 @@ export function FolderTrust({
   keys?: boolean;
   band?: Band | undefined;
   mac?: boolean;
+  /** True when the session runs a plan's phase, so trusting carries across all phases (PL7). */
+  inPlan?: boolean;
 }) {
   const { files, hooks, mcpServers, unreadable } = card.settings;
   const box = useRef<HTMLDivElement>(null);
@@ -226,7 +229,10 @@ export function FolderTrust({
             Couldn't read {u}. Claude Code may still load it.
           </p>
         ))}
-        <p className="kd-card-note">Your user settings load either way.</p>
+        <p className="kd-card-note">
+          {inPlan ? "Trusting here carries across all phases of this plan. " : ""}
+          Your user settings load either way.
+        </p>
         {!band && remembers}
         <footer className="kd-card-actions">
           {band && remembers}
@@ -307,6 +313,8 @@ export function CardView(props: {
   onHandOff: () => void;
   /** The chat's: the card stands in the band over the message box. */
   band?: Band;
+  /** True when the session runs a plan's phase (PL7). */
+  inPlan?: boolean;
   mac?: boolean;
 }) {
   const { card, answer, band, mac } = props;
@@ -338,6 +346,7 @@ export function CardView(props: {
         keys={props.keys ?? false}
         onAnswer={(a) => answer(card.id, a)}
         band={band}
+        inPlan={props.inPlan ?? false}
         {...(mac !== undefined ? { mac } : {})}
       />
     );

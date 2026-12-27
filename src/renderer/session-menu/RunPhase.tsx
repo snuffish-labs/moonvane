@@ -10,6 +10,7 @@ import { errorText } from "../error-text.js";
 import { KEYED_PLANS } from "../home/choices.js";
 import { PlanWords } from "../home/WhereItems.js";
 import { isMac, modKey, windowKey } from "../keys.js";
+import { CommitChoice } from "./CommitChoice.js";
 import { RunIn, type RunPlace } from "./RunIn.js";
 
 /** Mounted while open. A failure stays in the dialog, so another plan can be picked. */
@@ -22,7 +23,7 @@ export function RunPhase(props: {
   whyNot: string | null;
   read: () => Promise<OpenPlan[]>;
   /** Runs the next phase of a plan, or of one the user picks when `file` is null; false when they pick none. */
-  run: (file: string | null, where: RunPlace) => Promise<boolean>;
+  run: (file: string | null, where: RunPlace, commitEachPhase?: boolean) => Promise<boolean>;
   /** Opens the New plan sheet, with the place picked so far. */
   onNew: (where: RunPlace) => void;
   onClose: () => void;
@@ -31,6 +32,7 @@ export function RunPhase(props: {
   const [plans, setPlans] = useState<OpenPlan[] | null>(null);
   const [file, setFile] = useState<string | null>(null);
   const [picked, setPicked] = useState<RunPlace>("this");
+  const [commitEachPhase, setCommitEachPhase] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -43,6 +45,7 @@ export function RunPhase(props: {
       (found) => {
         setPlans(found);
         setFile(found[0]?.file ?? null);
+        setCommitEachPhase(found[0]?.commitEachPhase ?? true);
       },
       (err: unknown) => {
         setPlans([]);
@@ -55,11 +58,17 @@ export function RunPhase(props: {
     if (busy) main.current?.focus();
   }, [busy]);
 
+  const selectFile = (nextFile: string) => {
+    setFile(nextFile);
+    const nextPlan = plans?.find((p) => p.file === nextFile);
+    setCommitEachPhase(nextPlan?.commitEachPhase ?? true);
+  };
+
   const start = (from: string | null) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    run(from, where).then(
+    run(from, where, commitEachPhase).then(
       (ran) => (ran ? onClose() : setBusy(false)),
       (err: unknown) => {
         setBusy(false);
@@ -81,7 +90,7 @@ export function RunPhase(props: {
       ["n", () => onNew(where)],
       ["o", () => start(null)],
     ]);
-    const act = keyed ? () => setFile(keyed.file) : others.get(e.key.toLowerCase());
+    const act = keyed ? () => selectFile(keyed.file) : others.get(e.key.toLowerCase());
     if (!act) return;
     e.preventDefault();
     act();
@@ -120,7 +129,7 @@ export function RunPhase(props: {
                   aria-labelledby="kd-run-phase-plan"
                   value={file ?? ""}
                   disabled={busy}
-                  onValueChange={(v) => setFile(String(v))}
+                  onValueChange={(v) => selectFile(String(v))}
                 >
                   {plans.map((p, i) => (
                     // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
@@ -141,6 +150,7 @@ export function RunPhase(props: {
               </div>
             </section>
             <RunIn session={{ context, whyNot }} folder={folder} where={where} disabled={busy} set={setPicked} />
+            <CommitChoice value={commitEachPhase} disabled={busy} set={setCommitEachPhase} />
             {plan?.missingHandoff && (
               <p className="kd-run-phase-warn" role="note">
                 Phase {plan.missingHandoff.phase}

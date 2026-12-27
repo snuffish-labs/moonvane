@@ -7,14 +7,16 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CardView } from "../chat/Cards.js";
 import type { QueueAnswer } from "../needs-you/outbox.js";
 
-export type PanelSession = { name: string; cwd: string };
+export type PanelSession = { name: string; cwd: string; inPlan?: boolean };
 
 function PanelBody({
   current,
+  inPlan,
   once,
   onOpen,
 }: {
   current: Waiting;
+  inPlan: boolean;
   once: (item: Waiting, a: QueueAnswer) => void;
   onOpen: (id: string | null) => void;
 }) {
@@ -53,6 +55,7 @@ function PanelBody({
     <CardView
       key={current.card.id}
       card={current.card}
+      inPlan={inPlan}
       answer={(_, a: CardAnswer) => once(current, a)}
       onHandOff={() => onOpen(current.card.id)}
     />
@@ -107,14 +110,21 @@ export function Panel(props: {
       {current && session && (
         <header className="kd-panel-session">
           <StatusRing state="waiting" size={12} />
-          <span className="kd-panel-session-name">{session.name}</span>
+          <span className="kd-panel-session-name">{current.planTitle ?? session.name}</span>
           <span className="kd-panel-session-cwd" title={session.cwd}>
             {session.cwd}
           </span>
         </header>
       )}
       {waiting.length === 0 && <p className="kd-panel-note">Nothing needs you.</p>}
-      {current && <PanelBody current={current} once={once} onOpen={onOpen} />}
+      {current && (
+        <PanelBody
+          current={current}
+          inPlan={current.planTitle !== undefined || Boolean(session?.inPlan)}
+          once={once}
+          onOpen={onOpen}
+        />
+      )}
       {waiting.map(
         (e) =>
           !("sessionId" in e) && (

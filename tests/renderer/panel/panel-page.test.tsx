@@ -130,4 +130,24 @@ describe("the menu-bar answer panel's page", () => {
     fireEvent.click(screen.getByRole("button", { name: /In which language\?/ }));
     expect(opened).toHaveBeenCalledExactlyOnceWith("mention:shop/1/1");
   });
+
+  it("works with only the minimal panel bridge and names plan sessions from the card's planTitle", async () => {
+    const trust: Waiting = {
+      sessionId: "1",
+      since: 0,
+      planTitle: "Payment refactor",
+      card: {
+        id: "t",
+        kind: "trust",
+        cwd: "/work/billing",
+        settings: { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] },
+      },
+    };
+    await open([trust], (bridge) => {
+      // preload-panel.cts never exposes `plan` to the menu-bar answer panel.
+      Reflect.deleteProperty(bridge, "plan");
+    });
+    expect(screen.getByText("Payment refactor")).toBeTruthy();
+    expect(screen.getByText(/all phases of this plan/i)).toBeTruthy();
+  });
 });

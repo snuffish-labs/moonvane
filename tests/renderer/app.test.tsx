@@ -682,7 +682,7 @@ describe("starting a session", () => {
       await act(async () => void fireEvent.keyDown(line("Phase 1"), { key: "Enter", ctrlKey: true }));
       const item = { organization, id, project, title: name };
       const file = "/work/shop/docs/plans/checkout.md";
-      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file));
+      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file, true));
     });
   });
 
@@ -702,7 +702,7 @@ describe("starting a session", () => {
     const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { run } });
     await runPhase("Session b", "A new session");
-    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null);
+    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null, true);
     await w.list([...two, info("c", { state: "stopped" })]);
     await waitFor(() => expect(status()).toMatch(/^The first message wasn't sent: /));
   });
@@ -1670,7 +1670,7 @@ describe("a row's menu", () => {
     const runIn = vi.fn(async (id: string) => ({ id, message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { runIn } });
     await runPhase("Session b", "This session");
-    expect(runIn).toHaveBeenCalledWith("b", null);
+    expect(runIn).toHaveBeenCalledWith("b", null, true);
     await waitFor(() => expect(front()).toBe("Session b"));
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do phase 1" }]));
     expect(screen.queryByRole("dialog", { name: "Run a phase" })).toBeNull();
@@ -1703,8 +1703,8 @@ describe("a row's menu", () => {
       fireEvent.change(box("Phase 1"), { target: { value: "Map the cart" } });
       await click(/^Start phase 1/, sheet);
       expect(save).toHaveBeenCalledWith("/work/b", expect.objectContaining({ goal: null }), null);
-      expect(runIn.mock.calls).toEqual(news ? [] : [["b", file]]);
-      expect(run.mock.calls).toEqual(news ? [["/work/b", undefined, undefined, undefined, file]] : []);
+      expect(runIn.mock.calls).toEqual(news ? [] : [["b", file, true]]);
+      expect(run.mock.calls).toEqual(news ? [["/work/b", undefined, undefined, undefined, file, true]] : []);
       await w.list(news ? [...two, info("c")] : two);
       await waitFor(() => expect(w.heard).toContainEqual([id, { type: "send", text: "Do phase 1" }]));
       expect(front()).toBe(`Session ${id}`);

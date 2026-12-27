@@ -228,3 +228,15 @@ the sidebar, drawn on 2026-12-26 after direction *A · The key is the button* of
 as it opens, `KB-keys` another tab with a changed key, `KB-listening` a box that waits, `KB-taken` a key that another
 shortcut has, `KB-find` a search in every tab and `KB-vim` the three keys in Settings › Vim. They replace the key rows
 and *Your key map* of page J's *4 · Settings › Vim*.
+
+`PL7-plan-trust` shows the folder trust approval card inside a plan session, with the note explaining that trusting
+carries across all phases of the plan, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1911](https://github.com/snuffish-labs/moonvane/issues/1911).
+
+`PL8-needs-you-plans` shows plan stops, Ask handoffs and finished plans with failed final tests in Needs you under the
+Plans chip, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1912](https://github.com/snuffish-labs/moonvane/issues/1912).
+
+`PL9-phase-commits` shows the **After each phase** choice (Commit each phase's work vs Leave uncommitted) when starting
+a plan, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1913](https://github.com/snuffish-labs/moonvane/issues/1913).
