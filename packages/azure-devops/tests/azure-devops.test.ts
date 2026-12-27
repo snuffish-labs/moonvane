@@ -1194,20 +1194,24 @@ describe("operations on one pull request", () => {
     /** Azure DevOps with !2 as `status`, and each write to it. */
     function leftOne(status: () => string, pushes: string[] = ["c1"]) {
       const writes: string[] = [];
+      const answers = () => ({
+        "/_apis/git/repositories/r1/pullRequests/2?api": {
+          status: status(),
+          repository: { project: { id: "p1" } },
+        },
+        "/iterations?": { value: pushes.map((c, i) => ({ id: i + 1, sourceRefCommit: { commitId: c } })) },
+        "/changes": { changeEntries: [] },
+        "/commits?": { value: [] },
+        "/threads?": { value: [{ id: 1, comments: [{ id: 1, commentType: "text", content: "Hm" }] }] },
+      });
       const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
         const at = String(url);
         if (init?.method && init.method !== "GET") {
           writes.push(`${init.method} ${at.slice(at.indexOf("/_apis"))}`);
           return Response.json({});
         }
-        if (at.endsWith("/_apis/git/repositories/r1/pullRequests/2?api-version=7.1"))
-          return Response.json({ status: status(), repository: { project: { id: "p1" } } });
-        if (at.includes("/iterations?"))
-          return Response.json({ value: pushes.map((c, i) => ({ id: i + 1, sourceRefCommit: { commitId: c } })) });
-        if (at.includes("/changes")) return Response.json({ changeEntries: [] });
-        if (at.includes("/commits?")) return Response.json({ value: [] });
-        if (at.includes("/threads?"))
-          return Response.json({ value: [{ id: 1, comments: [{ id: 1, commentType: "text", content: "Hm" }] }] });
+        const answer = Object.entries(answers()).find(([part]) => at.includes(part))?.[1];
+        if (answer) return Response.json(answer);
         return devOpsFetch(url, init);
       }) as typeof fetch;
       return { writes, fetcher };
