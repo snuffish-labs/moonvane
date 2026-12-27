@@ -1990,6 +1990,23 @@ const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
   (discussions.state === "failed" && discussions.offline) ||
   (work.state === "synced" && work.offline && discussions.state !== "synced");
 
+/** Whether the focused, uncovered window is currently showing `id` or another session of the same plan (PL14). */
+function isViewingPlanSession(
+  session: string | null,
+  id: string,
+  plans: ReadonlyMap<string, PlanView>,
+  blocked: boolean,
+): boolean {
+  if (session === null || blocked || layerOpen() || !document.hasFocus()) return false;
+  if (session === id) return true;
+  const shownPath = plans.get(session)?.path;
+  return shownPath !== undefined && shownPath === plans.get(id)?.path;
+}
+
+/** The waiting compact card id for `id`, or null when the session isn't paused in PreCompact (PL12). */
+const compactCardOf = (cards: readonly Waiting[], id: string | undefined): string | null =>
+  id === undefined ? null : (cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null);
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2283,9 +2300,7 @@ function App({ views }: { views: SessionViews }) {
       .sendWhenRunning(id, message)
       .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
   };
-  const compactCardOf = (id: string) =>
-    cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null;
-  const handOff = useHandOff(views, compactCardOf, setNotice);
+  const handOff = useHandOff(views, (id) => compactCardOf(cards, id), setNotice);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && rowActions.archive(shown.info.id);
@@ -2302,12 +2317,7 @@ function App({ views }: { views: SessionViews }) {
       sendBackground: sendFirst,
       notice: setNotice,
       cwdOf: (id) => sessions.find((s) => s.info.id === id)?.info.cwd,
-      viewing: (id) => {
-        if (session === null || covered || overlay !== null || layerOpen() || !document.hasFocus()) return false;
-        if (session === id) return true;
-        const shownPath = plans.get(session)?.path;
-        return shownPath !== undefined && shownPath === plans.get(id)?.path;
-      },
+      viewing: (id) => isViewingPlanSession(session, id, plans, covered || overlay !== null),
     });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
   const plan = usePlan(shown?.info.id);
@@ -2865,7 +2875,7 @@ function App({ views }: { views: SessionViews }) {
           pane={planSide.open}
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
-          pausedCompact={Boolean(shown && compactCardOf(shown.info.id) !== null)}
+          pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
           tab={pages.tab}
           onTab={pages.show}
         />
