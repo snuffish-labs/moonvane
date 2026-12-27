@@ -1246,7 +1246,7 @@ function useHandOff(views: SessionViews, compactCardOf: (id: string) => string |
   const read = (file: string, readOnly: boolean, cwd?: string) =>
     setSheet({
       id: file,
-      pending: bridge().handoff.read(file, !readOnly),
+      pending: readOnly ? bridge().handoff.read(file) : bridge().handoff.read(file, true),
       readOnly,
       cwd,
       again: () => read(file, readOnly, cwd),
