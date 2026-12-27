@@ -918,18 +918,19 @@ describe("sessions whose work would conflict", () => {
       const base = { state: "running", startedAt: now } as const;
       const folder = (name: string) => `/Users/me/worktrees/${name}`;
       const files = ["src/renderer/needs-you/needs-you.ts"];
+      const parted = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
       await page.addInitScript(installBridge, {
         past: [],
         sessions: [
           {
             ...{ ...base, id: "1", cwd: folder("sidebar-counts"), title: "Sidebar counts" },
-            wouldConflict: [{ session: "2", files }],
+            wouldConflict: [{ session: "2", files, parted }],
           },
           {
             ...{ ...base, id: "2", cwd: folder("needs-you-groups"), title: "Needs you groups" },
             wouldConflict: [
-              { session: "1", files },
-              { branch: "main", pull: 214, files: ["README.md"] },
+              { session: "1", files, parted },
+              { branch: "main", pull: 214, files: ["README.md"], parted },
             ],
           },
           { ...base, id: "3", cwd: folder("payment-retries"), title: "Payment retries" },
