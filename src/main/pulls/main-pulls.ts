@@ -25,7 +25,7 @@ import type { ReviewPull } from "../sessions/sessions.js";
 import type { spendFile } from "../sessions/spend.js";
 import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
 import type { MainSettings } from "../settings/main-settings.js";
-import { openSessionPull, sessionPullTarget } from "./session-pull.js";
+import { openSessionPull, sessionPull } from "./session-pull.js";
 
 /** Non-modal runtime error banners (src/shared/ipc.ts's ErrorsBridge; written in src/preload/preload.cts too). */
 const ERRORS_GET = "errors:get";
@@ -175,6 +175,7 @@ export interface ServePullsDeps {
   devOps: Pick<
     AzureDevOps,
     | "state"
+    | "pullFrom"
     | "diff"
     | "lines"
     | "image"
@@ -311,10 +312,10 @@ export function servePulls(deps: ServePullsDeps): void {
   });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());
-  handle("pulls:session-target", async (sessionId) => {
+  handle("pulls:session-pull", async (sessionId) => {
     if (typeof sessionId !== "string" || !sessionFolder) return null;
     const found = sessionFolder(sessionId);
-    return found ? sessionPullTarget(found.cwd, devOps.state(), found.title) : null;
+    return found ? sessionPull(devOps, found.cwd, found.title) : null;
   });
   handle("pulls:session-open", async (sessionId, text) => {
     if (typeof sessionId !== "string" || !sessionFolder) throw new Error("No session to open a pull request from");

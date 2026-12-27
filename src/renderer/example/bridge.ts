@@ -41,7 +41,7 @@ import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../main/plans/plans.js";
 import type { ItemFollow } from "../../main/pulls/follows.js";
-import type { SessionPullTarget } from "../../main/pulls/session-pull.js";
+import type { SessionPull } from "../../main/pulls/session-pull.js";
 import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
@@ -75,7 +75,7 @@ export type BridgeData = {
   waiting: Entry[];
   inbox: Inbox;
   /** The pushed branch that every session here could open a pull request from; none when left out. */
-  pullTarget?: SessionPullTarget;
+  sessionPull?: SessionPull;
   /** Your open work items; signed out when left out. */
   work?: Work;
   /** The failed builds on your branches; signed out without them. */
@@ -785,7 +785,7 @@ export function installBridge(data: BridgeData): void {
         fn({});
         return () => undefined;
       },
-      sessionTarget: async () => data.pullTarget ?? null,
+      sessionPull: async () => data.sessionPull ?? null,
       openSessionPull: refused,
     },
     feedback: {

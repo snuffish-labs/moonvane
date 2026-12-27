@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AzureDevOps } from "@moonvane/azure-devops";
 import type { Inbox } from "@moonvane/azure-devops/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openSessionPull, sessionPullTarget } from "../../../src/main/pulls/session-pull.js";
+import { openSessionPull, sessionPull } from "../../../src/main/pulls/session-pull.js";
 
 const dirs: string[] = [];
 
@@ -48,27 +49,30 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-describe("sessionPullTarget and openSessionPull", () => {
-  it("returns null on default branch, unpushed branch, signed-out inbox, or when a PR is already open", async () => {
+/** What the strip says while the inbox is `inbox` and Azure DevOps last had `last` from the branch. */
+const said = (cwd: string, inbox: Inbox, last: Awaited<ReturnType<AzureDevOps["pullFrom"]>> = null) =>
+  sessionPull({ state: () => inbox, pullFrom: async () => last }, cwd);
+
+describe("sessionPull and openSessionPull", () => {
+  it("says what the branch has: nothing, your open pull request, or that it is pushed without one", async () => {
     const { local } = makeRepo();
     git(local, "remote", "set-url", "origin", "https://dev.azure.com/shop/Payments/_git/billing");
     // On main itself: ineligible.
-    expect(await sessionPullTarget(local, SYNCED)).toBeNull();
+    expect(await said(local, SYNCED)).toBeNull();
 
     // Unpushed feature branch: ineligible.
     git(local, "checkout", "-b", "fix/rounding");
     writeFileSync(join(local, "fix.ts"), "export const x = 1;\n");
     git(local, "add", "fix.ts");
     git(local, "commit", "-m", "Fix rounding on refunds");
-    expect(await sessionPullTarget(local, SYNCED)).toBeNull();
+    expect(await said(local, SYNCED)).toBeNull();
 
     // Simulate pushed remote-tracking ref on origin.
     git(local, "update-ref", "refs/remotes/origin/fix/rounding", "HEAD");
     // Signed out: ineligible.
-    expect(await sessionPullTarget(local, { state: "signed-out" })).toBeNull();
+    expect(await said(local, { state: "signed-out" })).toBeNull();
 
-    // Already has an active PR in the inbox: ineligible.
-    const withPr: Inbox = {
+    const withPr = {
       ...SYNCED,
       pulls: [
         {
@@ -86,11 +90,11 @@ describe("sessionPullTarget and openSessionPull", () => {
           draft: true,
           created: "2026-12-26T09:00:00Z",
           url: "https://dev.azure.com/shop/Payments/_git/billing/pullrequest/42",
-          group: "yours",
+          group: "yours" as const,
           firstRead: null,
           toWorkThrough: null,
           reviewers: [],
-          checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
+          checks: { build: "none" as const, policies: { passed: 0, required: 0 }, list: [] },
           stats: { files: 1, added: 1, removed: 0 },
           comments: { open: 0, yours: { answered: 0, all: 0 } },
           tags: [],
@@ -101,23 +105,50 @@ describe("sessionPullTarget and openSessionPull", () => {
         },
       ],
     };
-    expect(await sessionPullTarget(local, withPr)).toBeNull();
+    expect(await said(local, withPr)).toEqual({ open: { organization: "shop", repositoryId: "r1", id: 42 } });
+    // A teammate's from the same branch isn't yours to follow, and leaves none to open.
+    const theirs = { ...withPr, pulls: withPr.pulls.map((p) => ({ ...p, group: "waiting" as const })) };
+    expect(await said(local, theirs)).toBeNull();
 
     // Pushed non-default Azure DevOps branch with no PR: eligible with pre-filled commit subject.
-    expect(await sessionPullTarget(local, SYNCED)).toEqual({
-      organization: "shop",
-      project: "payments",
-      repository: "billing",
-      source: "fix/rounding",
-      target: "main",
-      commits: 1,
-      title: "Fix rounding on refunds",
-      description: "",
+    expect(await said(local, SYNCED)).toEqual({
+      target: {
+        organization: "shop",
+        project: "payments",
+        repository: "billing",
+        source: "fix/rounding",
+        target: "main",
+        commits: 1,
+        title: "Fix rounding on refunds",
+        description: "",
+      },
     });
 
     // Its commits are all in main: nothing to open one for.
     git(local, "update-ref", "refs/remotes/origin/main", "HEAD");
-    expect(await sessionPullTarget(local, SYNCED)).toBeNull();
+    expect(await said(local, SYNCED)).toBeNull();
+  });
+
+  it("doesn't offer Open PR again for commits whose pull request was merged or closed, until you push more", async () => {
+    const { local } = makeRepo();
+    git(local, "remote", "set-url", "origin", "https://dev.azure.com/shop/Payments/_git/billing");
+    git(local, "checkout", "-b", "fix/rounding");
+    git(local, "commit", "--allow-empty", "-m", "Fix rounding");
+    git(local, "update-ref", "refs/remotes/origin/fix/rounding", "HEAD");
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: local, encoding: "utf8" }).trim();
+    // Squash-merged, so main lacks the branch's own commit.
+    const merged = { id: 42, draft: false, head, ended: { how: "merged" as const, at: 1, into: "main" } };
+    expect(await said(local, SYNCED, merged)).toBeNull();
+    expect(await said(local, SYNCED, { ...merged, ended: { ...merged.ended, how: "closed" } })).toBeNull();
+    // Opened since the last sync.
+    expect(await said(local, SYNCED, { id: 43, draft: true, head: "older" })).toBeNull();
+
+    // A commit made on the server went in too, which this folder never fetched.
+    expect(await said(local, SYNCED, { ...merged, head: "a".repeat(40) })).toBeNull();
+
+    git(local, "commit", "--allow-empty", "-m", "Round the tax too");
+    git(local, "update-ref", "refs/remotes/origin/fix/rounding", "HEAD");
+    expect(await said(local, SYNCED, merged)).toMatchObject({ target: { source: "fix/rounding" } });
   });
 
   it("opens a draft PR through devOps.openDraft and refuses without double-sending when one already exists", async () => {

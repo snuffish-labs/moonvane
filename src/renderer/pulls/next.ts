@@ -33,6 +33,7 @@ export type Why =
   /* Its author's to answer. */
   | "asked"
   /* Nothing for you to do but merge or wait. */
+  | "building"
   | "rest";
 
 /** Why a pull request stands where it does. */
@@ -181,10 +182,16 @@ function theirs(p: InboxPull, now: number): Place {
   return toReview(p, now);
 }
 
+type Stop = { rank: number; reason: Reason };
+
 /** What stops your own pull request until you do something, the hardest stop first. */
-function stopped(p: InboxPull): { rank: number; reason: Reason } | null {
+function stopped(p: InboxPull): Stop | null {
   if (p.conflicts) return { rank: 0, reason: bad(`Conflicts with ${p.target}`, "conflict") };
   if (buildFailed(p)) return { rank: 1, reason: bad("Build failed", "build") };
+  return stoppedInReview(p);
+}
+
+function stoppedInReview(p: InboxPull): Stop | null {
   if (p.toWorkThrough) return { rank: 2, reason: plain(`${count(p.toWorkThrough, "comment")} to answer`, "comments") };
   const no = voters(p).find((r) => r.vote < 0);
   if (no)
@@ -207,7 +214,7 @@ function missingVotes(left: Reviewer[]): string {
 
 /** Your own pull request with nothing for you to fix: ready, or what it still waits for. */
 function onItsWay(p: InboxPull): Place {
-  const others = (text: string): Place => ({ group: "others", rank: 0, reason: plain(text) });
+  const others = (text: string, why?: Why): Place => ({ group: "others", rank: 0, reason: plain(text, why) });
   const left = voters(p).filter((r) => r.vote === 0);
   const required = left.filter((r) => r.required);
   const onVotes = mustPass(p).filter((c) => c.about === "votes");
@@ -223,7 +230,9 @@ function onItsWay(p: InboxPull): Place {
   if ("error" in p.checks) return others("Approved, but the checks couldn't be read");
   const waits = mustPass(p).find((c) => c.state !== "passed");
   if (waits)
-    return others(waits.about === "build" ? "Approved, the build is running" : `Approved, waits for ${waits.name}`);
+    return waits.about === "build"
+      ? others("Approved, the build is running", "building")
+      : others(`Approved, waits for ${waits.name}`);
   if (p.toWorkThrough === null) return others("Approved, comments not read yet");
   if (p.conflicts === null) return others("Approved, not checked for conflicts yet");
   return {
@@ -241,6 +250,26 @@ function yours(p: InboxPull, base: InboxPull | undefined): Place {
   const place = onItsWay(p);
   // Merged now, it would go into the other one's branch.
   return base && place.group !== "stuck" ? { group: "others", rank: 0, reason: plain(`Builds on !${base.id}`) } : place;
+}
+
+/** Your own pull request in one line: its build, and what it needs or waits for, `state` as the status colours are. */
+export type Standing = {
+  build: "passed" | "failed" | "running" | null;
+  last: { text: string; state: "waiting" | "done" | "error" | null } | null;
+};
+
+/** How your own pull request is doing, by the same rules as its row's reason; the build is said once. */
+export function standingOf(p: InboxPull, pulls: InboxPull[]): Standing {
+  const { group, reason } = yours(p, baseOf(p, pulls));
+  const build = "error" in p.checks || p.checks.build === "none" ? null : p.checks.build;
+  if (group === "ready") return { build, last: { text: "Approved, ready to merge", state: "done" } };
+  if (reason?.why === "building") return { build: "running", last: { text: "Approved", state: null } };
+  const next = stoppedInReview(p);
+  // The build says it failed, so what else there is to do follows. Nobody asked is no news on a draft.
+  const said = reason?.why !== "build" ? reason : p.draft && next?.reason.why === "reviewers" ? null : next?.reason;
+  if (!said) return { build, last: null };
+  const yoursToDo = group === "stuck" || group === "drafts";
+  return { build, last: { text: said.text, state: said.tone === "error" ? "error" : yoursToDo ? "waiting" : null } };
 }
 
 type Placed = { pull: InboxPull } & Place;
