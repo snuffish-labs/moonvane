@@ -38,6 +38,7 @@ function run() {
     post,
     show,
     vote,
+    moves: () => hook.result.current.moves(),
     sync: (pulls: InboxPull[]) => {
       inbox = { ...inbox, pulls } as Inbox;
       show(1);
@@ -58,6 +59,15 @@ it("opens the next one after each vote, and the list after the last", async () =
   await vote(3);
   expect(opened).toEqual(["contoso/web/1", "contoso/web/2", "contoso/web/3", "list"]);
   expect(says).toHaveBeenLastCalledWith({ news: "All 3 dependency updates have your vote." });
+});
+
+it("goes on when a review moves to its session", async () => {
+  const { opened, moves, show, vote } = run();
+  moves();
+  show(null);
+  show(1);
+  await vote(1);
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/2"]);
 });
 
 it("stops when you leave, also when you come back and vote", async () => {

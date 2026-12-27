@@ -1126,6 +1126,8 @@ export function PullReview({
       aria-label={`Review !${pull.id}`}
       {...viewFocusOf(tab)}
       data-narrow={narrow.narrow || undefined}
+      // A tab without the reply's box keeps its words, which when-synced.ts asks about.
+      data-replying={replyText.trim() !== "" || undefined}
       tabIndex={-1}
       onKeyDown={motions.keys(
         peek.keys(
