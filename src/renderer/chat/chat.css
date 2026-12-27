@@ -904,7 +904,7 @@
 .kd-plan-pane {
   position: relative;
   box-sizing: border-box;
-  display: flex;
+  display: var(--plan-shown, flex);
   flex: none;
   flex-direction: column;
   width: var(--plan-width);
@@ -915,6 +915,7 @@
 }
 /* One that couldn't be drawn (ErrorBoundary) keeps the pane's place. */
 .kd-window-body > .kd-failed {
+  display: var(--plan-shown, flex);
   flex: none;
   width: min(var(--plan-pane), 40%);
   border-left: var(--rule) solid var(--line);
