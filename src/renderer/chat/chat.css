@@ -493,7 +493,7 @@
 }
 
 /* The conversation (DESIGN.md "Chat log"). */
-/* The chat column fills vc's rail: the log takes the room the header, subagents and message box leave. */
+/* The chat column fills the session's rail: the log takes the room the header, subagents and message box leave. */
 .kd-column {
   display: flex;
   flex: 1;

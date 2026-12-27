@@ -1,6 +1,6 @@
 // MoonVane's renderer (plan 0d4b). It draws the window's chrome (step 2b: title bar, sidebar, status bar), Needs you
-// (4b), and every session main runs (2a), each shown with vc's session view and MoonVane's own chat column in vc's
-// chat slot (0d4c2c2).
+// (4b), and every session main runs (2a), each shown with the session view and the chat
+// column in its chat slot (0d4c2c2).
 
 import type { ImageInput, RecentFolder } from "@moonvane/core/protocol";
 import {
@@ -833,6 +833,7 @@ function ShownCloud(props: {
   front: boolean;
   onNotNow: () => void;
   onShowSession: (id: string) => void;
+  onReviewing: (reviewing: boolean) => void;
   onError: (message: string) => void;
 }) {
   const session = props.cloud.find((c) => c.id === props.row);
@@ -852,6 +853,7 @@ function ShownCloud(props: {
           keys={props.front}
           onNotNow={props.onNotNow}
           onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
+          onReviewing={props.onReviewing}
           onError={props.onError}
         />
       </Suspense>
@@ -2204,6 +2206,7 @@ function App({ views }: { views: SessionViews }) {
     sendFirst(id, firstMessage, images);
   };
   const [cloudAsked, setCloudAsked] = useState<CloudAsked | null>(null);
+  const [cloudReviewed, setCloudReviewed] = useState(false);
   // One you went away from doesn't wait for you there, with ↵ as its key.
   useEffect(() => {
     if (cloudAsked && rowOf(behind) !== cloudAsked.id) setCloudAsked(null);
@@ -2366,7 +2369,7 @@ function App({ views }: { views: SessionViews }) {
     if (session !== null && !covered && (what === "pane" || !shown?.starting))
       maximizeIn(session, what, pane, planSide, setNotice);
   };
-  // The session menu's changes; one the session can't take goes to the status bar, and vc's own refusals to its toast.
+  // The session menu's changes; one the session can't take goes to the status bar, and its own refusals to its toast.
   const configure = (id: string, msg: SettingMsg) => {
     try {
       views.configure(id, msg);
@@ -2673,6 +2676,7 @@ function App({ views }: { views: SessionViews }) {
           front={rowOf(route) === rowOf(behind)}
           onNotNow={() => setCloudAsked(null)}
           onShowSession={goToSession}
+          onReviewing={setCloudReviewed}
           onError={setNotice}
         />
         {behind.view === "devops" && (
@@ -2861,6 +2865,7 @@ function App({ views }: { views: SessionViews }) {
           openReview !== null,
           shown?.info.coordinator !== undefined,
           session !== null && stageShows(session),
+          cloudReviewed,
         )}
         onClose={() => setOverlay(null)}
         onError={setNotice}

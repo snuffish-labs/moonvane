@@ -71,6 +71,8 @@ export type AgentConfig = {
   /** Effort to start with; null or absent keeps the default. */
   effort?: EffortLevel | null;
   canUseTool: CanUseTool;
+  /** The subagents the conversation ran before, as its transcripts have them. */
+  subagents?: readonly SubagentInfo[];
   /** AG-UI thread id of the app session. */
   threadId: string;
   /** Tool specs to explicitly disallow in this session (e.g. opt-in blocking of user's own MCP servers). */
@@ -292,6 +294,7 @@ export class Agent {
       (s) => this.events.onSubagent?.(s),
       undefined,
       (call, task) => this.events.onSubagentCall?.(call, task),
+      this.cfg.subagents,
     );
     this.tasks = new BackgroundTaskTracker((tasks) => this.events.onBackgroundTasks?.(tasks));
   }

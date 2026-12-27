@@ -54,6 +54,28 @@ describe("server/agent/subagents.ts SubagentTracker", () => {
     expect(last()).toMatchObject({ id: "t2", parentId: "t1", name: "api" });
   });
 
+  it("goes on with the steps and the call of an agent from before a restart, when Claude resumes it", () => {
+    const { tr, last } = tracker();
+    tr.handle(started());
+    tr.handle(sub("assistant", [toolUse("r1", "Read", { file_path: "a.ts" })]));
+    tr.handle(msg({ type: "system", subtype: "task_notification", task_id: "t1", status: "completed" }));
+    const before = { ...last(), startedAt: 1000, endedAt: 5000 };
+    const after = new SubagentTracker(
+      () => undefined,
+      () => 900_000,
+      undefined,
+      [before],
+    );
+    after.handle(sub("assistant", [toolUse("r0", "Read", { file_path: "0.ts" })]));
+    after.handle(started({ tool_use_id: "toolu_b" }));
+    after.handle(sub("assistant", [toolUse("r2", "Read", { file_path: "b.ts" })], "toolu_b"));
+    expect(after.list()).toMatchObject([
+      { id: "t1", toolUseId: "toolu_a", status: "running", steps: [{ id: "r1" }, { id: "r0" }, { id: "r2" }] },
+    ]);
+    // It worked for four seconds; the time since doesn't count.
+    expect(after.list()[0]?.startedAt).toBe(896_000);
+  });
+
   it("keeps the call that started an agent when another call resumes it", () => {
     const { tr, last } = tracker();
     tr.handle(started());

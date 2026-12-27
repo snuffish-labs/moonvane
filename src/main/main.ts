@@ -343,7 +343,7 @@ let quitting = false;
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) app.quit();
 
-/** `--dir <path>` or MOONVANE_DIR. Everything after `--` goes to vc. */
+/** `--dir <path>` or MOONVANE_DIR. Everything after `--` goes to the session host. */
 function projectDir(argv: string[]): string | null {
   return dirFromArgv(argv, process.env.MOONVANE_DIR);
 }
@@ -548,7 +548,7 @@ async function answerPullChecks(all: Sessions, id: string, ask: number): Promise
 }
 
 /**
- * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
+ * Each session runs its session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
 /** What the Dock icon and closing the window need to know of a session: whether it works. */
@@ -1056,7 +1056,7 @@ const needsYou = new NeedsYou(
   },
 );
 
-/** Only the window's top frame on the page's origin may use the bridge; vc's screens are frames on other ports. */
+/** Only the window's top frame on the page's origin may use the bridge; an HTML screen is a frame on another port. */
 function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean {
   const frame = e.senderFrame;
   return (

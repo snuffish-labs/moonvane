@@ -8,7 +8,7 @@ import "./feedback.css";
 
 export type Tool = Mark["kind"];
 
-/** Smaller drags are taken as clicks, not boxes or arrows, as in vc's Draw. */
+/** Smaller drags are taken as clicks, not boxes or arrows. */
 const MIN_BOX = 8;
 const MIN_ARROW = 12;
 /** A pen stroke keeps a point only this far from the last one, in the image's pixels. */

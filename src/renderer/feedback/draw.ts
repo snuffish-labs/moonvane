@@ -1,6 +1,6 @@
 import type { Mark, Point } from "../../shared/marks.js";
 
-/** Length of each of the arrowhead's two lines, in CSS pixels, as in vc's Draw. */
+/** Length of each of the arrowhead's two lines, in CSS pixels. */
 const ARROW_HEAD = 10;
 
 /** The ends of the two short lines of an arrowhead at `to`, pointing away from `from`; `k` scales CSS pixels. */
