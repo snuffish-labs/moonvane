@@ -57,8 +57,14 @@ describe("what Claude found, on a row", () => {
 describe("how long reviews take", () => {
   it("adds up what Claude has read, in hours from an hour and a half", () => {
     const pull = (firstRead: InboxPull["firstRead"]) => ({ firstRead }) as InboxPull;
-    expect(toRead([pull(read(0, [])), pull(read(0, [])), pull({ state: "queued" })])).toBe("about 40 min to read");
-    expect(toRead([pull(null), pull({ state: "reading" })])).toBeNull();
+    expect(toRead([pull(read(0, [])), pull(read(0, []))])).toBe("about 40 min to read");
+    expect(toRead([pull(null)])).toBeNull();
+    // More minutes are on their way.
+    expect(toRead([pull(read(0, [])), pull({ state: "queued" })])).toBeNull();
+    expect(toRead([pull(read(0, [])), pull({ state: "reading" })])).toBeNull();
+    // None come for one that failed, or that Claude may not read.
+    const failed = pull({ state: "failed", error: "It took too long" });
+    expect(toRead([pull(read(0, [])), failed, pull(null)])).toBe("about 20 min to read");
     expect([inTime(89), inTime(120), inTime(125)]).toEqual(["89 min", "2 h", "2 h 5 min"]);
   });
 });
