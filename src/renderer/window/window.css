@@ -328,7 +328,8 @@ body,
 
 .kd-sidebar {
   grid-area: side;
-  display: flex;
+  /* Settings and the Tour take its place, and say so to the window (settings.css). */
+  display: var(--sidebar-shown, flex);
   flex-direction: column;
   gap: var(--space-1);
   min-height: 0;
@@ -338,6 +339,7 @@ body,
 /* Over the sidebar's edge, half of it on each side. */
 .kd-sidebar-divider {
   grid-area: side;
+  display: var(--sidebar-shown, flex);
   justify-self: end;
   margin-right: calc(-1 * var(--space-1));
 }
@@ -834,11 +836,11 @@ body,
   cursor: grab;
 }
 /* Drops pass through a slide-out that stays out over the panes while one of its members is dragged, as "Drop here for its own row" shows. */
-.kd-window:has(.kd-sidebar-own) .kd-workspace-fly {
+.kd-window[data-dragging="true"] .kd-workspace-fly {
   pointer-events: none;
 }
 /* The browser holds the hover where a drag began, so the dragged member would stay lit. */
-.kd-window:has(.kd-sidebar-own) .kd-workspace-member:not([aria-current="true"]):hover {
+.kd-window[data-dragging="true"] .kd-workspace-member:not([aria-current="true"]):hover {
   background: transparent;
 }
 
@@ -1195,8 +1197,8 @@ body,
 }
 
 /* A maximized stage (TL14) fills the session, so the Plan pane beside it steps aside until Restore. */
-.kd-window-body:has(.kd-window-stage > :not([hidden], [data-quiet]) [data-maximized]) > :is(.kd-plan-pane, .kd-failed) {
-  display: none;
+.kd-window-body:has(.kd-window-stage > :not([hidden], [data-quiet]) [data-maximized]) {
+  --plan-shown: none;
 }
 
 /*
