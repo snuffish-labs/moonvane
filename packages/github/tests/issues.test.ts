@@ -47,11 +47,11 @@ it("reads your open issues in the repositories you track, every page, the ones c
   expect(asked[0]?.search).toContain("is:issue is:open archived:false assignee:@me");
   expect(issues.map((i) => i.id)).toEqual([3, 1]);
   expect(issues[0]).toEqual({
-    ...{ host: "github", organization: "harbor", repository: "web", repositoryId: "501", id: 3 },
-    ...{ type: "Bug", title: "Issue 3", state: "Open", category: "proposed", milestone: "v2.4" },
+    ...{ organization: "harbor/web", project: "web", repositoryId: "501", id: 3 },
+    ...{ type: "Bug", title: "Issue 3", state: "Open", category: "proposed", sprint: "web\\v2.4" },
     ...{ changed: "2026-12-13T09:00:00Z", url: "https://github.com/harbor/web/issues/3" },
   });
-  expect(issues[1]).toMatchObject({ type: "Issue", milestone: null });
+  expect(issues[1]).toMatchObject({ type: "Issue", sprint: "web" });
   expect(missing).toEqual([]);
 });
 

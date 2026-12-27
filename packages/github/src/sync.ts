@@ -28,7 +28,7 @@ async function read({ token, tracked }: SyncRequest): Promise<SyncReply> {
     const account = await whoAmI(token, fetch);
     const pulls = await readPulls(tracked, account.login, token, fetch);
     const { issues, missing } = await readIssues(pulls.tracked, token, fetch);
-    return { type: "read", account, ...pulls, issues, missing: [...new Set([...pulls.missing, ...missing])] };
+    return { type: "read", account, ...pulls, issues, missingIssues: missing };
   } catch (err) {
     const until = err instanceof RateLimited ? err.until : null;
     return { type: "failed", error: err instanceof Error ? err.message : String(err), until };

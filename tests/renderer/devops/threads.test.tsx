@@ -141,7 +141,7 @@ function View(props: {
       work={none}
       now={NOW}
       onAt={setAt}
-      search={{ find: never, more: never }}
+      search={{ find: never, issues: async () => null, more: never }}
       outbox={NOTHING_WAITS}
       sprint={{
         onTeam: () => () => {},

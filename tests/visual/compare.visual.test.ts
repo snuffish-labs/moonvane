@@ -83,8 +83,10 @@ import {
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
+import { myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { historyPast } from "../../src/renderer/example/history-data.js";
+import { issuePage } from "../../src/renderer/example/issue-page.js";
 import {
   emailPlan,
   handoff,
@@ -132,6 +134,7 @@ import {
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
+import { discussions, THREADS } from "../../src/renderer/example/thread-data.js";
 import {
   commandsWait,
   deletedFile,
@@ -838,6 +841,17 @@ const bothData: BridgeData = {
     error: null,
   },
   gitHub: gitHubRead(now),
+};
+
+/** Your work in both places: the board leaves out some of the DevOps boards' items. */
+const mine = myWork(now);
+const waits = discussions(THREADS.slice(0, 1));
+const bothWork: BridgeData = {
+  ...bothData,
+  work: { ...mine, items: mine.items.filter((i) => [9012, 9106, 9108, 9170].includes(i.id)) },
+  discussions: waits,
+  sprint: sprint51(now),
+  items: { 187: issuePage(now) },
 };
 
 /** The list as each state of the sync leaves it (the canvas' page "Waiting, empty and broken"). */
@@ -2027,6 +2041,15 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: /^Tiles: keep/ }).click();
     },
     data: bothData,
+  },
+  {
+    board: "GH-work",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Paste coordinates into search" }).click();
+      await p.getByText("in any common format").waitFor();
+    },
+    data: bothWork,
   },
   {
     board: "PL-reading",

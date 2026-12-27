@@ -49,6 +49,7 @@ const read = (...repositories: string[]) => ({
   pulls: repositories.map((repositoryId) => ({ repositoryId })),
   issues: repositories.map((repositoryId) => ({ repositoryId })),
   missing: [],
+  missingIssues: [],
 });
 
 function made(
@@ -316,7 +317,15 @@ describe("a pull request in the list", () => {
       comments: { open: 1, yours: { answered: 0, all: 0 } },
     });
     const sync = (pulls: unknown[] = [pull()], missing: string[] = []) =>
-      child().emit("message", { type: "read", account, tracked: ["501"], pulls, missing });
+      child().emit("message", {
+        type: "read",
+        account,
+        tracked: ["501"],
+        pulls,
+        issues: [],
+        missing,
+        missingIssues: [],
+      });
     sync();
     const listed = () => {
       const state = gitHub.state();

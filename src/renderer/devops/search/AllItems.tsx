@@ -1,9 +1,9 @@
 // Work's All items (plan DO9, boards all-items, all-items-found, all-items-no-match): every open item of the project of
-// the team you follow, newest first, and a field that finds any of them, done ones too.
+// the team you follow and issue of the GitHub repositories you track, newest first, and a field that finds any of them, done ones too.
 
-import type { FoundItem, FoundWork, WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { FoundItem, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { Search as Loupe } from "lucide-react";
-import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
@@ -16,15 +16,17 @@ import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGro
 import { Avatar } from "../../parts/Avatar.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { useNear } from "../../review/near.js";
-import { sprintOf, type TabWords } from "../groups.js";
+import { keyOf, type TabWords } from "../groups.js";
 import { ItemPanel, useBeside } from "../ItemPanel.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import type { AllAt } from "../place.js";
 import { Reading } from "../Reading.js";
+import { Standing } from "../Standing.js";
 import type { ReadAt } from "../sprint/SprintTab.js";
 import { saidBy } from "../WorkBand.js";
 import { ageSince, agoSince } from "../when.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
+import { bothFound, type Found } from "./both.js";
 import type { Search } from "./useSearch.js";
 import { ORDERS, ViewMenu } from "./ViewMenu.js";
 import "./search.css";
@@ -35,11 +37,9 @@ const WEEK = 7 * 24 * 60 * 60_000;
 // Who is a picture alone until the list is wide enough for names, so nothing is written over it.
 const PART: Column = { name: "Part of", width: "minmax(0, 160px)", ultra: "240px" };
 const WHO: Column = { name: "Who", width: "var(--control-sm)", ultra: "minmax(0, 128px)", quiet: true };
-const STATE: Column = { name: "State", width: "minmax(0, 72px)", ultra: "minmax(0, 100px)" };
-const SPRINT: Column = { name: "Sprint", width: "minmax(0, 72px)", ultra: "minmax(0, 128px)", numeric: true };
 const MOVED: Column = { name: "Moved", width: "48px", numeric: true };
-/** Beside the panel, a narrow list leaves out what an item is part of and its sprint, which the panel says. */
-const COLUMNS = { all: [PART, WHO, STATE, SPRINT, MOVED], few: [WHO, STATE, MOVED] } as const;
+/** Beside the panel, a narrow list leaves out what an item is part of, which the panel says. */
+const COLUMNS = { all: [PART, WHO, MOVED], few: [WHO, MOVED] } as const;
 
 /** Azure DevOps gives no more numbers than this for one search, so there may be more. */
 const MOST = 19_999;
@@ -47,7 +47,7 @@ const items = (n: number, kind = "") =>
   `${n.toLocaleString("en-US")}${n < MOST ? "" : " or more"} ${kind}${n === 1 ? "item" : "items"}`;
 
 /** The view's sentence: how much there is and how old, or how much was found. */
-export function searchLead({ total, old }: FoundWork, { words, done }: WorkSearch): string {
+export function searchLead({ total, old }: Pick<Found, "total" | "old">, { words, done }: WorkSearch): string {
   if (words) return `${total === 0 ? "No items" : items(total)} with “${words}”`;
   if (total === 0) return done ? "No items yet" : "Nothing is open";
   const all = items(total, done ? "" : "open ");
@@ -55,7 +55,7 @@ export function searchLead({ total, old }: FoundWork, { words, done }: WorkSearc
 }
 
 /** What came in lately, and the newest of it that nobody has. */
-export function newOnes({ items, rest }: FoundWork, now: number): string {
+export function newOnes({ items, rest }: Pick<Found, "items" | "rest">, now: number): string {
   const fresh = items.filter((i) => now - Date.parse(i.created) < WEEK);
   if (fresh.length === 0) return "None came in over the last week.";
   // Newest first: when all that was read is new, more of the rest may be.
@@ -65,7 +65,7 @@ export function newOnes({ items, rest }: FoundWork, now: number): string {
 }
 
 /** The line under it: what a search looks in, else what is newest in the list's own order. */
-function noteOf(work: FoundWork, { words, order }: WorkSearch, now: number): string {
+function noteOf(work: Found, { words, order }: WorkSearch, now: number): string {
   if (words) return "In title and number, open and done.";
   if (order === "created") return newOnes(work, now);
   const [last] = work.items;
@@ -138,13 +138,13 @@ function More({ more, onMore }: { more: Extract<Search, { state: "found" }>["mor
   );
 }
 
-function Found(props: {
+function List(props: {
   asked: WorkSearch;
-  work: FoundWork;
+  work: Found;
   more: Extract<Search, { state: "found" }>["more"];
   now: number;
-  picked: number | null;
-  onPick: (id: number) => void;
+  picked: string | null;
+  onPick: (key: string) => void;
   onMore: () => void;
   onOpen: (...items: OpenItem[]) => void;
   /** When the items were read, so the picked one is as new as its row. */
@@ -157,7 +157,7 @@ function Found(props: {
   // Only with the panel beside it, which says what the list then leaves out.
   const few = useFew(list) && room;
   const columns = few ? COLUMNS.few : COLUMNS.all;
-  const shown = work.items.find((i) => i.id === picked) ?? work.items[0];
+  const shown = work.items.find((i) => keyOf(i) === picked) ?? work.items[0];
   return (
     <>
       <div ref={list} className="kd-search-list">
@@ -165,7 +165,7 @@ function Found(props: {
           <ListGroup title={asked.words ? "Found" : ORDERS[asked.order]} count={work.total}>
             {work.items.map((i) => (
               <ListRow
-                key={i.id}
+                key={keyOf(i)}
                 icon={
                   <ItemMark item={i}>
                     <TypeIcon type={i.type} />
@@ -174,20 +174,19 @@ function Found(props: {
                 title={i.title}
                 marked={asked.words && <Marked title={i.title} words={asked.words} />}
                 number={`#${i.id}`}
+                under={{ place: i.project, note: <Standing item={i}>{i.state}</Standing> }}
                 onOpen={() => {
-                  onPick(i.id);
-                  onOpen({ organization: work.team.organization, id: i.id, title: i.title });
+                  onPick(keyOf(i));
+                  onOpen({ organization: i.organization, id: i.id, title: i.title });
                 }}
-                onPick={room ? () => onPick(i.id) : undefined}
+                onPick={room ? () => onPick(keyOf(i)) : undefined}
                 picked={i === shown}
-                onFocus={() => onPick(i.id)}
+                onFocus={() => onPick(keyOf(i))}
                 onKeyDown={startKey(i)}
                 columns={columns}
                 cells={[
                   ...(few ? [] : [i.parent?.title ?? "No parent"]),
                   <Who key="who" assigned={i.assigned} />,
-                  i.state,
-                  ...(few ? [] : [sprintOf(i)]),
                   ageSince(i.changed, now),
                 ]}
               />
@@ -198,9 +197,10 @@ function Found(props: {
       {work.rest.length > 0 && <More key={work.rest.length} more={more} onMore={onMore} />}
       {room && shown && (
         <ItemPanel
-          key={shown.id}
-          item={{ organization: work.team.organization, id: shown.id, title: shown.title }}
+          key={keyOf(shown)}
+          item={{ organization: shown.organization, id: shown.id, title: shown.title }}
           mark={<TypeIcon type={shown.type} />}
+          place={shown.project}
           readAt={readAt}
           onOpen={onOpen}
         />
@@ -221,8 +221,9 @@ export function allWords(search: Search): TabWords {
   const crumb = "All items";
   if (search.state !== "found")
     return { crumb, status: search.state === "reading" ? "Reading all items…" : "Not read" };
-  if (!search.work) return { crumb, status: "No team followed" };
-  return { crumb, status: searchLead({ ...search.work, old: null }, search.asked) };
+  const found = bothFound(search, search.asked.order);
+  if (!found) return { crumb, status: "No team followed" };
+  return { crumb, status: searchLead({ ...found, old: null }, search.asked) };
 }
 
 /** A key for this tab: from Work, or from the window's area around it while nothing in it has the focus. */
@@ -232,6 +233,44 @@ function pressedHere(e: globalThis.KeyboardEvent, page: HTMLElement | null): boo
   if (layerOpen(page)) return false;
   const view = page?.closest("section");
   return !!view && (view.contains(e.target) || e.target.contains(view));
+}
+
+/** An empty list: what was looked for isn't there, or nothing is. */
+function NothingFound(props: { search: Extract<Search, { state: "found" }>; onClear: () => void; onDone: () => void }) {
+  const { asked, work, issues } = props.search;
+  if (asked.words)
+    return (
+      <EmptyState
+        scene="calm"
+        line={`Nothing matches.${work ? " Azure DevOps can also look in descriptions and comments." : ""}`}
+      >
+        <div className="kd-search-fixes">
+          {work && (
+            <a
+              className="kd-button"
+              data-variant="secondary"
+              href={`https://dev.azure.com/${encodeURIComponent(work.team.organization)}/${encodeURIComponent(work.team.project)}/_search?type=workitem&text=${encodeURIComponent(asked.words)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Search there ↗
+            </a>
+          )}
+          <Button variant="secondary" kbd="Esc" onClick={props.onClear}>
+            Clear
+          </Button>
+        </div>
+      </EmptyState>
+    );
+  if (asked.done)
+    return <EmptyState scene="calm" line={issues ? "No items yet." : "This project has no work items yet."} />;
+  return (
+    <EmptyState scene="calm" line={`Nothing is open${issues ? "" : " in this project"} right now.`}>
+      <Button variant="secondary" onClick={props.onDone}>
+        Show done items
+      </Button>
+    </EmptyState>
+  );
 }
 
 export function AllItems(props: {
@@ -285,7 +324,8 @@ export function AllItems(props: {
     }
   };
 
-  if (search.state === "found" && !search.work)
+  const found = useMemo(() => (search.state === "found" ? bothFound(search, search.asked.order) : null), [search]);
+  if (search.state === "found" && !found)
     return (
       <EmptyState scene="sessions" line="Pick the team you follow, and its project's items show here.">
         <Button variant="secondary" kbd={chips("window.settings")} onClick={onSettings}>
@@ -325,16 +365,16 @@ export function AllItems(props: {
           )}
         </EmptyState>
       )}
-      {search.state === "found" && search.work && (
+      {search.state === "found" && found && (
         <>
           <div className="kd-work-sum" role="status">
-            <h2>{searchLead(search.work, search.asked)}.</h2>
-            <p>{noteOf(search.work, search.asked, now)}</p>
+            <h2>{searchLead(found, search.asked)}.</h2>
+            <p>{noteOf(found, search.asked, now)}</p>
           </div>
-          {search.work.items.length > 0 ? (
-            <Found
+          {found.items.length > 0 ? (
+            <List
               asked={search.asked}
-              work={search.work}
+              work={found}
               more={search.more}
               now={now}
               picked={at.picked}
@@ -343,36 +383,8 @@ export function AllItems(props: {
               onOpen={onOpen}
               readAt={search.at}
             />
-          ) : search.asked.words ? (
-            <EmptyState scene="calm" line="Nothing matches. Azure DevOps can also look in descriptions and comments.">
-              <div className="kd-search-fixes">
-                <a
-                  className="kd-button"
-                  data-variant="secondary"
-                  href={`https://dev.azure.com/${encodeURIComponent(search.work.team.organization)}/${encodeURIComponent(search.work.team.project)}/_search?type=workitem&text=${encodeURIComponent(search.asked.words)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Search there ↗
-                </a>
-                <Button variant="secondary" kbd="Esc" onClick={clear}>
-                  Clear
-                </Button>
-              </div>
-            </EmptyState>
           ) : (
-            <EmptyState
-              scene="calm"
-              line={
-                search.asked.done ? "This project has no work items yet." : "Nothing is open in this project right now."
-              }
-            >
-              {!search.asked.done && (
-                <Button variant="secondary" onClick={() => look({ done: true })}>
-                  Show done items
-                </Button>
-              )}
-            </EmptyState>
+            <NothingFound search={search} onClear={clear} onDone={() => look({ done: true })} />
           )}
         </>
       )}

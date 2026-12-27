@@ -79,7 +79,7 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
-import type { GitHubState, Repositories, Repository } from "@moonvane/github/protocol";
+import type { FoundIssues, GitHubState, Repositories, Repository } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -952,6 +952,8 @@ export type SearchBridge = {
    * team, and why when Azure DevOps refuses the sign-in. The next call ends the one before, which rejects.
    */
   find(search: WorkSearch): Promise<SearchRead>;
+  /** A page of the issues found in the GitHub repositories you track, after where the one before ended; null without GitHub. */
+  issues(search: WorkSearch, after: string | null): Promise<FoundIssues | null>;
   /** The items with these numbers of a search's `rest`, at most 200. */
   more(project: Pick<Team, "organization" | "projectId">, ids: readonly number[]): Promise<FoundItem[]>;
 };

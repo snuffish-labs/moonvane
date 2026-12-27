@@ -655,13 +655,16 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   the number. With one repository there are none, and its rows say its name.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
+- **A work item's row** (board *GH-work*, in *My work* and *All items*). Two lines, as a pull request's: the type's icon,
+  the title and its age; under the title the repository, or the team for an item in Azure DevOps, the number, then the
+  state and the sprint or milestone in `--text-sm`. The same repositories stand over *My work*.
 - **In DevOps** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*). A state that asks something of you is weight 600 in its colour: a failed build in
   `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
   tone falls under AA on `--surface-high` in Latte. *All items* (boards *all-items* and *all-items-found*,
   `src/renderer/devops/search/AllItems.tsx`) is one group, named by its View button, so its rows start at the list's
   edge with no name beside them, and a title is one line with or without the panel. Who has an item is their avatar
   alone, with the name beside it from a list 1500px wide. Beside the panel, a list under 740px leaves out what an
-  item is part of and its sprint rather than squeeze the title. The words Find found stand on `--pick-surface` with `--radius-1`.
+  item is part of rather than squeeze the title. The words Find found stand on `--pick-surface` with `--radius-1`.
 - **In History** (boards *V-History* and *I-History*, `src/renderer/history/HistoryList.tsx`). A `--icon-sm` mark says
   what a row is: a session, a review, a screen, a decision, or a plan and its handoffs. After the title its folder, then
   what it left or where the search matched in 176px, and its age in mono at the right end. The groups are days, or plans

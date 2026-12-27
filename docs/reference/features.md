@@ -234,7 +234,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Connect Azure DevOps | Sign in with a token or the Azure CLI, and pick the team you follow. | Settings › Accounts, or Work in the sidebar before you have signed in. | | An Azure DevOps account. |
-| My work | Your open items by what their state means, with what needs you on top. | Work in the sidebar. | ⇧⌘D · Space D | An Azure DevOps sign-in. |
+| My work | Your open items by what their state means, with what needs you on top. | Work in the sidebar. | ⇧⌘D · Space D | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | The picked item beside its list | Read an item, its tasks and the comment that waits for you without leaving the list. | Click a row, in a window with room for it. | | An Azure DevOps sign-in. |
 | A work item's page | Its description, criteria, tasks, discussion and details. A long description folds by its headings. | Open, or double-click a row. | ↵ · → ← unfold and fold · D details | An Azure DevOps sign-in. |
 | An item's history | Who changed what and when, with the lines that differ. | The button at the end of the details on its page. | H | An Azure DevOps sign-in. |
@@ -251,7 +251,7 @@ claims.
 | Threads | The discussions that wait for your answer, those where you wait for others, and the quiet ones. | The Threads tab in Work. | N next · X not now · PgUp PgDn | An Azure DevOps sign-in. |
 | Draft a reply with Claude | Claude writes an answer from the item and its code. Only you see it until you send it. | Draft with Claude, in Threads or on an item's page. | D · E edits | An Azure DevOps sign-in. |
 | A long discussion summed up | Claude puts the earlier comments in a few sentences. You can still read them all. | On top of a discussion with more than ten comments, in Threads. | P shows them all | An Azure DevOps sign-in. |
-| All items | Every open item of your team's project, with a search that finds done ones too. | The All items tab in Work. | / · V | An Azure DevOps sign-in. |
+| All items | Every open item of your team's project, with a search that finds done ones too. | The All items tab in Work. | / · V | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Stand-up | Claude writes what you did, what you do today and what is in the way, for you to change and copy. | Stand-up, on My work. | U · E edits · C copies | An Azure DevOps sign-in. |
 | A failed build on My work | Stands on top with why it failed. Open the log, or fix it in a session. | Under the Needs you group on My work. | L opens it · O the log · S fixes it | An Azure DevOps sign-in. |
 | Untouched for over a month | Asks whether an old item is still yours: keep it, move it to the backlog or close it. | The last group on My work; open a row. | L, then Y · B · X | An Azure DevOps sign-in. |

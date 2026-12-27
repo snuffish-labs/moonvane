@@ -81,7 +81,7 @@ const devOps = {
     ...{ onTeam: () => () => {}, onLooks: () => () => {} },
     ...{ read: never, known: never, sizes: never, teams: never, follow: never, look: never },
   },
-  search: { find: never, more: never },
+  search: { find: never, issues: async () => null, more: never },
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
   keeping: { onKept, keep: never },
   ...{

@@ -16,6 +16,7 @@ type Read = {
   pulls: GroupedPull[];
   issues: IssueRow[];
   missing: string[];
+  missingIssues: string[];
 };
 export type SyncReply =
   | { type: "ready" }
@@ -45,7 +46,8 @@ function replyOf(data: unknown): SyncReply {
       Array.isArray(data.tracked) &&
       Array.isArray(data.pulls) &&
       Array.isArray(data.issues) &&
-      Array.isArray(data.missing)
+      Array.isArray(data.missing) &&
+      Array.isArray(data.missingIssues)
     )
       return data as SyncReply;
     if (data.type === "failed" && typeof data.error === "string") return data as SyncReply;

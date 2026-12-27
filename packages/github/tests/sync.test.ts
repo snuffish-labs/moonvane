@@ -23,7 +23,15 @@ it("answers with who the sign-in is and what it read", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ id: 7, login: "sam-l" }));
   ask({ token: "made-up", tracked: {} });
   const account = { id: 7, login: "sam-l", name: "sam-l" };
-  expect(await answered()).toEqual({ type: "read", account, tracked: [], pulls: [], issues: [], missing: [] });
+  expect(await answered()).toEqual({
+    type: "read",
+    account,
+    tracked: [],
+    pulls: [],
+    issues: [],
+    missing: [],
+    missingIssues: [],
+  });
 });
 
 it("answers with why it couldn't read, and when GitHub may be asked again", async () => {

@@ -754,6 +754,7 @@ export function installBridge(data: BridgeData): void {
         const items = found.items.filter((i) => i.title.toLowerCase().includes(words.toLowerCase()));
         return { ...found, items, total: items.length, old: null, rest: [] };
       },
+      issues: async () => null,
       more: refused,
     },
     pulls: {

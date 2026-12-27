@@ -1,0 +1,96 @@
+// Where a work item lives (decisions 2057 and 2110): it changes the words GitHub has of its own and what GitHub has none
+// of, such as sprints, and nothing else in Work.
+
+import type { SyncFailure, Work, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import { type GitHubState, isIssue } from "@moonvane/github/protocol";
+
+type Key = Pick<WorkItemKey, "organization">;
+
+export const onGitHub = isIssue;
+
+export const hostOf = (item: Key) => (onGitHub(item) ? "GitHub" : "Azure DevOps");
+
+/** The repository of an issue, or the project of a work item, as the places over the list tell them apart. */
+export const placeKey = ({ organization, project }: Key & Pick<WorkItemRow, "project">) =>
+  onGitHub({ organization }) ? organization : `${organization}/${project}`;
+
+/** Your work in both places. */
+export type BothWork = Work & {
+  /** Whether GitHub is read beside Azure DevOps or alone; absent when it isn't. */
+  gitHub?: "too" | "alone";
+  /** The place whose first read is still on its way, while the list is the other's. */
+  reading?: string;
+  /** When GitHub was read, beside Azure DevOps' `at`. */
+  gitHubAt?: string;
+  /** What Azure DevOps alone has, when GitHub is read: its sprints, its sign-in and what is sent go by that. */
+  azure?: Work;
+};
+
+/** What went wrong with GitHub, and what it left out. */
+function failuresOf({ read, error }: Extract<GitHubState, { state: "on" }>): SyncFailure[] {
+  const missing = read?.missingIssues ?? [];
+  return [
+    ...(error === null ? [] : [{ organization: "GitHub", error, partial: false }]),
+    ...(missing.length === 0 ? [] : [{ organization: "GitHub", error: missing.join(" "), partial: true }]),
+  ];
+}
+
+/** The places your items are in, the one with the most of them first. */
+export function placesOf(items: readonly WorkItemRow[]): { id: string; name: string; count: number }[] {
+  const places = new Map<string, { id: string; name: string; count: number }>();
+  for (const i of items) {
+    const id = placeKey(i);
+    const place = places.get(id) ?? { id, name: i.project, count: 0 };
+    places.set(id, { ...place, count: place.count + 1 });
+  }
+  return [...places.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** Those of `some` in the place that shows alone. */
+export const inPlace = <T extends Parameters<typeof placeKey>[0]>(some: readonly T[], only: string | null) =>
+  only === null ? some : some.filter((s) => placeKey(s) === only);
+
+const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
+
+/** Your issues, while Azure DevOps has no sign-in. */
+function gitHubAlone(azure: Work, gitHub: Extract<GitHubState, { state: "on" }>): BothWork {
+  const read = gitHub.read ?? gitHub.kept;
+  if (read) {
+    const [items, failures] = [read.issues, failuresOf(gitHub)];
+    return { state: "synced", at: read.at, items, failures, ...NO_TROUBLE, gitHub: "alone", azure };
+  }
+  if (gitHub.error === null) return { state: "syncing", gitHub: "alone", azure };
+  return { state: "failed", ...NO_TROUBLE, error: gitHub.error, gitHub: "alone", azure };
+}
+
+/**
+ * Both places' items as one list. When only one of the two has a list, it shows, with what the other said over it, or
+ * that it is still being read.
+ */
+export function bothWork(azure: Work, gitHub: GitHubState): BothWork {
+  if (gitHub.state === "off") return azure;
+  const { error } = gitHub;
+  // Before the first read, what the last launch kept.
+  const read = gitHub.read ?? gitHub.kept ?? null;
+  const failures = failuresOf(gitHub);
+  if (azure.state === "synced") {
+    const items = [...azure.items, ...(read?.issues ?? [])].sort((a, b) => b.changed.localeCompare(a.changed));
+    const reading = read === null && error === null ? { reading: "GitHub" } : {};
+    return {
+      ...azure,
+      azure,
+      gitHub: "too",
+      items,
+      failures: [...azure.failures, ...failures],
+      ...reading,
+      ...(read && { gitHubAt: read.at }),
+    };
+  }
+  if (azure.state === "signed-out") return gitHubAlone(azure, gitHub);
+  if (!read) return { ...azure, azure, gitHub: "too" };
+  if (azure.state === "failed") failures.unshift({ organization: "Azure DevOps", error: azure.error, partial: false });
+  return {
+    ...{ state: "synced", at: read.at, items: read.issues, failures, ...NO_TROUBLE, gitHub: "too", azure },
+    ...(azure.state === "syncing" && { reading: "Azure DevOps" }),
+  };
+}

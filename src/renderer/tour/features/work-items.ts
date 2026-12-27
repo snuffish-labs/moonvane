@@ -1,6 +1,7 @@
 import type { FeatureGroup } from "./feature.js";
 
 const DEVOPS = "An Azure DevOps sign-in.";
+const EITHER = "An Azure DevOps sign-in, or repositories you track on GitHub.";
 
 export const WORK_ITEMS: FeatureGroup = {
   name: "Work items",
@@ -51,7 +52,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Your open items by what their state means, with what needs you on top.",
       wayIn: "Work in the sidebar.",
       keys: "{window.devops} · {leader} {space.devops}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Everywhere: Show your work", "Space: Work"],
       commands: ["devops"],
       line: ["devops"],
@@ -618,7 +619,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Every open item of your team's project, with a search that finds done ones too.",
       wayIn: "The All items tab in Work.",
       keys: "{devops.find} · {devops.itemsView}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Go to the find field, in All items or from a sprint without items",
         "Work: Pick the order and whether done items show, in All items",

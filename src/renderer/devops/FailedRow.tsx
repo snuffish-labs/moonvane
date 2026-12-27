@@ -72,7 +72,8 @@ export function FailedRow(
   props: Failed & {
     now: number;
     columns: readonly Column[];
-    /** The cells after the first, which says that the build failed. */
+    /** What its second line says after that the build failed. */
+    note: string | null;
     cells: readonly (string | null)[];
     picked: boolean;
     /** Whether the picked row's item shows beside the list, so one click only picks. */
@@ -87,7 +88,8 @@ export function FailedRow(
     onStart: (e: KeyboardEvent) => void;
   },
 ) {
-  const { item, builds, now, columns, cells, picked, beside, open, onPick, onToggle, onOpen, onFix, onStart } = props;
+  const { item, builds, now, columns, note, cells, picked, beside, open, onPick, onToggle, onOpen, onFix, onStart } =
+    props;
   const [first] = builds;
   const title = item?.title ?? first.branch;
   const onKey = (e: KeyboardEvent) => {
@@ -116,19 +118,25 @@ export function FailedRow(
         </span>
       }
       title={title}
-      number={item ? `#${item.id}` : first.repository}
+      number={item ? `#${item.id}` : ""}
+      under={{
+        place: item?.project ?? first.repository,
+        note: (
+          <span className="kd-work-standing">
+            <span className="kd-work-bad">
+              ✗ {builds.length === 1 ? "Build failed" : `${builds.length} builds failed`}
+            </span>
+            {note && <span>{note}</span>}
+          </span>
+        ),
+      }}
       picked={picked}
       onFocus={onPick}
       onOpen={item ? onOpen : () => onToggle(!open)}
       onPick={beside && item ? onPick : undefined}
       onKeyDown={onKey}
       columns={columns}
-      cells={[
-        <span key="why" className="kd-work-bad">
-          ✗ {builds.length === 1 ? "Build failed" : `${builds.length} builds failed`}
-        </span>,
-        ...cells,
-      ]}
+      cells={cells}
       body={
         open ? (
           <div className="kd-work-builds">

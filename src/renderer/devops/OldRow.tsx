@@ -2,7 +2,7 @@
 // whether it is still yours to do, and to let go of it.
 
 import { UNREACHABLE, type WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { isKey, useKeys } from "../bound-keys.js";
@@ -77,8 +77,10 @@ export function OldRow(props: {
   item: WorkItemRow;
   now: number;
   columns: readonly Column[];
-  /** The cells before the last, which says when the item last changed. */
-  cells: readonly (string | null)[];
+  /** What its second line says after its number. */
+  note: ReactNode;
+  /** Whether it can be let go of from here. */
+  letsGo: boolean;
   picked: boolean;
   /** Whether the picked row's item shows beside the list, so one click only picks. */
   beside: boolean;
@@ -96,8 +98,23 @@ export function OldRow(props: {
   /** The key that starts a session. */
   onStart: (e: KeyboardEvent) => void;
 }) {
-  const { item, now, columns, cells, picked, beside, open, onPick, onToggle, onOpen, onKeep, onLetGo, asked, onStart } =
-    props;
+  const {
+    item,
+    now,
+    columns,
+    note,
+    letsGo,
+    picked,
+    beside,
+    open,
+    onPick,
+    onToggle,
+    onOpen,
+    onKeep,
+    onLetGo,
+    asked,
+    onStart,
+  } = props;
   const chips = useKeys();
   const onKey = (e: KeyboardEvent) => {
     const toggle = asksFor(e);
@@ -106,7 +123,7 @@ export function OldRow(props: {
       e.preventDefault();
       if (toggle === "close") e.currentTarget.querySelector<HTMLElement>(".kd-list-title")?.focus();
       onToggle(toggle === "open");
-    } else if (open && (way || isKey(e.nativeEvent, "devops.keep")) && !e.repeat) {
+    } else if (open && ((way && letsGo) || isKey(e.nativeEvent, "devops.keep")) && !e.repeat) {
       e.preventDefault();
       if (way) onLetGo(way);
       else onKeep();
@@ -122,24 +139,29 @@ export function OldRow(props: {
       }
       title={item.title}
       number={`#${item.id}`}
+      under={{ place: item.project, note }}
       picked={picked}
       onFocus={onPick}
       onOpen={onOpen}
       onPick={beside ? onPick : undefined}
       onKeyDown={onKey}
       columns={columns}
-      cells={[...cells, ageSince(item.changed, now)]}
+      cells={[ageSince(item.changed, now)]}
       body={
         open ? (
           <div className="kd-work-old">
             <p>Is this still yours to do? Nothing has happened since {dayOf(item.changed, now)}.</p>
             <div className="kd-work-ways">
-              <Button variant="secondary" kbd="B" onClick={() => onLetGo("backlog")}>
-                Move to the backlog…
-              </Button>
-              <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
-                Close it…
-              </Button>
+              {letsGo && (
+                <>
+                  <Button variant="secondary" kbd="B" onClick={() => onLetGo("backlog")}>
+                    Move to the backlog…
+                  </Button>
+                  <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
+                    Close it…
+                  </Button>
+                </>
+              )}
               <Button variant="quiet" kbd={chips("devops.keep")} onClick={onKeep}>
                 Keep it
               </Button>

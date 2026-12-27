@@ -25,8 +25,8 @@ const REPOSITORIES: Repositories = {
   hidden: false,
 };
 const issue = (id: number, repositoryId: string): IssueRow => ({
-  ...{ host: "github", organization: "harbor", repository: "web", repositoryId, id, type: "Bug", title: "Cards fail" },
-  ...{ state: "Todo", category: "proposed", milestone: null, changed: "2026-12-20T09:00:00Z" },
+  ...{ organization: "harbor/web", project: "web", repositoryId, id, type: "Bug", title: "Cards fail" },
+  ...{ state: "Todo", category: "proposed", sprint: "web", changed: "2026-12-20T09:00:00Z" },
   url: `https://github.com/harbor/web/issues/${id}`,
 });
 const reading = (extra: object = {}): GitHubState => ({
@@ -38,6 +38,7 @@ const reading = (extra: object = {}): GitHubState => ({
     open: [],
     issues: [issue(1, "502"), issue(2, "502"), issue(3, "504")],
     missing: [],
+    missingIssues: [],
   },
   error: null,
   ...extra,

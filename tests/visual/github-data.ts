@@ -3,6 +3,7 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
+import { gitHubIssues } from "../../src/renderer/example/github-issues.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 
 const HOUR = 3_600_000;
@@ -108,7 +109,9 @@ export const gitHubRead = (now: number): GitHubState => ({
     at: new Date(now - 60_000).toISOString(),
     pulls: { "501": 3, "504": 1 },
     open: pulls(now),
+    issues: gitHubIssues(now),
     missing: [],
+    missingIssues: [],
   },
   error: null,
 });

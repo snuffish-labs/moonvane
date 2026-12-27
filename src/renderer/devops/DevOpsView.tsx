@@ -40,6 +40,7 @@ import { Findable } from "../find/Findable.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { PlaceChips } from "../list/PlaceChips.js";
 import { useRoom } from "../list/room.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { fixable } from "../parts/FailedBuild.js";
@@ -58,6 +59,7 @@ import {
   type TabWords,
   type WorkGroup,
 } from "./groups.js";
+import { type BothWork, inPlace, onGitHub, placesOf } from "./host.js";
 import { type Beside, BesideContext, ItemPanel, useBeside } from "./ItemPanel.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
@@ -67,6 +69,7 @@ import { OutboxBand, useOutbox } from "./Outbox.js";
 import { type DevOpsAt, type DevOpsTab, TAB_NAMES, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { useRowMenu } from "./row-menu.js";
+import { Standing } from "./Standing.js";
 import { StandUpSheet } from "./StandUpSheet.js";
 import { AllItems, allWords, readOf } from "./search/AllItems.js";
 import { useSearch } from "./search/useSearch.js";
@@ -94,38 +97,32 @@ import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-// The state gives way first where the list is at its narrowest beside the panel.
-const STATE: Column = { name: "State", width: "minmax(0, 200px)", narrow: "minmax(0, 176px)" };
-const SPRINT: Column = { name: "Sprint", width: "minmax(0, 200px)", narrow: "72px" };
-const MOVED: Column = { name: "Moved", width: "64px", narrow: "40px", numeric: true };
-/** My work's columns. A narrow list whose titles wrap gives the sprint's room to them. */
-const COLUMNS = {
-  cut: [STATE, SPRINT, MOVED],
-  wrapped: [STATE, { ...SPRINT, wideOnly: true }, MOVED],
-} as const;
+/** My work's one column says what it is by itself: how long ago the item moved. */
+const COLUMNS: readonly Column[] = [{ name: "Moved", width: "64px", narrow: "40px", numeric: true, quiet: true }];
 
 const failedKey = ({ item, builds }: Failed) => (item ? keyOf(item) : buildId(builds[0]));
 const keysOf = (g: WorkGroup) => [...g.failed.map(failedKey), ...g.items.map(keyOf)];
 
 /** What a tab shows, as it was last read. */
-type Read = Work | Discussions;
+type Read = BothWork | Discussions;
 
 function readWhen(read: Read, now: number): string | null {
   if (read.state === "signed-out") return null;
   if (read.state === "syncing") return "reading…";
   if (read.state === "failed") return "not read";
+  if ("reading" in read) return `reading ${read.reading}…`;
   return `${read.error ? "read" : "synced"} ${agoSince(read.at, now)}`;
 }
 
-/** Where your own items are in Azure DevOps: in the project of the one that moved last. */
-function yoursIn(work: Work): string | null {
-  const last = work.state === "synced" ? work.items[0] : undefined;
+/** Where your own items are in Azure DevOps: in the project of the one that moved last. With GitHub's beside them, nowhere. */
+function yoursIn(work: BothWork): string | null {
+  const last = work.state === "synced" && !work.gitHub ? work.items[0] : undefined;
   if (!last) return null;
   return `https://dev.azure.com/${encodeURIComponent(last.organization)}/${encodeURIComponent(last.project)}/_workitems/assignedtome`;
 }
 
 /** When what shows was read and where it is in Azure DevOps: a team's sprint and items are in its own project. */
-function headOf(read: ReadAt | null, team: Team | null, page: string, synced: Read, work: Work, now: number) {
+function headOf(read: ReadAt | null, team: Team | null, page: string, synced: Read, work: BothWork, now: number) {
   if (!read) return { when: readWhen(synced, now), href: yoursIn(work) };
   return team ? { when: sprintReadWhen(read, now), href: teamPage(team, page) } : { when: null, href: null };
 }
@@ -134,6 +131,8 @@ function headOf(read: ReadAt | null, team: Team | null, page: string, synced: Re
 function Head(props: {
   /** The team you follow, whose menu follows another; null shows the area's name. */
   team: Team | null;
+  /** Whether what shows is of more than that team. */
+  everything: boolean;
   /** Whose teams the menu has asked for: another account's are asked for anew. */
   signed: boolean;
   menu: Omit<ComponentProps<typeof TeamMenu>, "team">;
@@ -144,14 +143,14 @@ function Head(props: {
   onStandUp: (() => void) | null;
   children: ReactNode;
 }) {
-  const { team, signed, menu, when, href, onStandUp, children } = props;
+  const { team, everything, signed, menu, when, href, onStandUp, children } = props;
   const chips = useKeys(mac);
   return (
     <header className="kd-work-head">
       {team ? (
         <>
-          <h1 className="kd-sr-only">{team.name}</h1>
-          <TeamMenu key={String(signed)} team={team} {...menu} />
+          <h1 className="kd-sr-only">{everything ? "Everything" : team.name}</h1>
+          <TeamMenu key={String(signed)} team={team} {...(everything && { name: "Everything" })} {...menu} />
         </>
       ) : (
         <h1 className="kd-work-title">Work</h1>
@@ -250,18 +249,40 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 /** My work's share of the view beside an item, in percent: five parts of eleven at first. */
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
+/** The place that shows alone. One whose last item is gone has nothing to press, so then they all show. */
+const onlyIn = (items: readonly WorkItemRow[], only: string | null) =>
+  placesOf(items).some((p) => p.id === only) ? only : null;
+
 export function MyWork(
   props: Rows & {
     mine: readonly WorkItemRow[];
     waiting: readonly Discussion[] | null;
+    /** The place whose items alone show, null for all of them. */
+    only: string | null;
+    onOnly: (place: string | null) => void;
     readAt: string;
+    /** When the issues on GitHub were read, beside the other items. */
+    gitHubAt?: string | undefined;
     now: number;
     onSetAside?: (thread: Discussion, aside: boolean) => void;
     /** Reopened offline: discussions and failed builds aren't kept on disk, so Needs you isn't known. */
     offlineNeeds?: boolean;
   },
 ) {
-  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, linked } = props;
+  const {
+    readAt,
+    gitHubAt = readAt,
+    items,
+    now,
+    picked,
+    onPick,
+    onOpen,
+    kept,
+    onKeep,
+    unfolded,
+    onUnfold,
+    linked,
+  } = props;
   const { onFix, onLate, onMove } = props;
   const { sessions, onSession } = useClaude();
   const startKey = useStartKey();
@@ -269,6 +290,10 @@ export function MyWork(
   const wide = useWide();
   const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
+  const places = placesOf(props.mine);
+  const only = onlyIn(props.mine, props.only);
+  const mine = inPlace(props.mine, only);
+  const builds = inPlace(props.builds, only);
   const waiting = props.waiting ?? [];
   const groups = groupWork(mine, now, sessions, builds, kept, waiting);
   const rows = groups.flatMap(keysOf);
@@ -292,7 +317,6 @@ export function MyWork(
   const { lead, rest } = headline(groups);
   // Keep the split open and single-line rows steady in ultrawide even when an orphan failed build is picked.
   const cut = wide || room;
-  const columns = cut ? COLUMNS.cut : COLUMNS.wrapped;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
     picked: key === shownKey,
@@ -312,8 +336,9 @@ export function MyWork(
       item={item}
       builds={builds}
       now={now}
-      columns={columns}
-      cells={[item && sprintOf(item), ageSince(builds[0].finished, now)]}
+      columns={COLUMNS}
+      note={item && sprintOf(item)}
+      cells={[ageSince(builds[0].finished, now)]}
       {...unfolds(key)}
       onOpen={() => {
         onPick(key);
@@ -335,8 +360,9 @@ export function MyWork(
       key={keyOf(i)}
       item={i}
       now={now}
-      columns={columns}
-      cells={[i.state, sprintOf(i)]}
+      columns={COLUMNS}
+      note={<Standing item={i}>{i.state}</Standing>}
+      letsGo={!onGitHub(i)}
       {...unfolds(keyOf(i))}
       onOpen={() => openItem(i)}
       onKeep={() => {
@@ -361,7 +387,8 @@ export function MyWork(
           </p>
         )}
       </div>
-      <GroupedList columns={columns} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
+      <PlaceChips places={places} shown={only} onShow={props.onOnly} />
+      <GroupedList columns={COLUMNS} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
           <ListGroup
             key={g.title}
@@ -393,6 +420,20 @@ export function MyWork(
                   }
                   title={i.title}
                   number={`#${i.id}`}
+                  under={{
+                    place: i.project,
+                    note: (
+                      <Standing item={i}>
+                        {waits ? (
+                          <span className="kd-work-asks">{standing(waits)}</span>
+                        ) : session ? (
+                          <OpenSession session={session} />
+                        ) : (
+                          i.state
+                        )}
+                      </Standing>
+                    ),
+                  }}
                   onOpen={() => (session ? onSession(session.id) : openItem(i))}
                   onPick={cut ? () => onPick(keyOf(i)) : undefined}
                   picked={keyOf(i) === shownKey}
@@ -405,28 +446,18 @@ export function MyWork(
                     }
                     startKey(i)(e);
                   }}
-                  columns={columns}
-                  cells={[
-                    waits ? (
-                      <span key="asks" className="kd-work-asks">
-                        {standing(waits)}
-                      </span>
-                    ) : session ? (
-                      <OpenSession key="session" session={session} />
-                    ) : (
-                      i.state
-                    ),
-                    sprintOf(i),
-                    ageSince(i.changed, now),
-                  ]}
+                  columns={COLUMNS}
+                  cells={[ageSince(i.changed, now)]}
                   menu={rowMenu({
                     item: i,
                     onOpen: () => openItem(i),
-                    onMove: () => {
-                      const anchor = document.querySelector(".kd-list-row[data-open]");
-                      onPick(keyOf(i));
-                      onMove(key, anchor);
-                    },
+                    onMove: onGitHub(i)
+                      ? null
+                      : () => {
+                          const anchor = document.querySelector(".kd-list-row[data-open]");
+                          onPick(keyOf(i));
+                          onMove(key, anchor);
+                        },
                   })}
                 />
               );
@@ -440,7 +471,8 @@ export function MyWork(
           key={keyOf(shown)}
           item={openOf(shown)}
           mark={<TypeIcon type={shown.type} />}
-          readAt={readAt}
+          place={shown.project}
+          readAt={onGitHub(shown) ? gitHubAt : readAt}
           onOpen={onOpen}
         />
       )}
@@ -471,7 +503,7 @@ export function MyWork(
             item={openOf(shown)}
             items={items}
             now={now}
-            listRead={readAt}
+            listRead={onGitHub(shown) ? gitHubAt : readAt}
             linked={linked}
             onRest={toPicked}
             onFull={() => onOpen(openOf(shown))}
@@ -542,15 +574,15 @@ function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens
 
 /** Whether My work has a row that opens in place. */
 function opensIn(
-  props: Pick<ComponentProps<typeof DevOpsView>, "work" | "discussions" | "now" | "claude" | "builds">,
+  work: BothWork,
+  props: Pick<ComponentProps<typeof DevOpsView>, "discussions" | "now" | "claude" | "builds" | "at">,
   kept: Rows["kept"] | null,
 ) {
-  const { work, discussions, now, claude, builds } = props;
-  return (
-    work.state === "synced" &&
-    kept !== null &&
-    unfoldable(groupWork(work.items, now, claude.sessions, builds, kept, waitingIn(discussions) ?? []))
-  );
+  const { discussions, now, claude, at } = props;
+  if (work.state !== "synced" || kept === null) return false;
+  const only = onlyIn(work.items, at.only);
+  const [items, builds] = [inPlace(work.items, only), inPlace(props.builds, only)];
+  return unfoldable(groupWork(items, now, claude.sessions, builds, kept, waitingIn(discussions) ?? []));
 }
 
 /** The keys that act where you are, at the view's foot. */
@@ -577,6 +609,12 @@ function useStandUp(shown: DevOpsTab, work: Work, write: (since?: string) => Pro
 }
 
 const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all"];
+/** GitHub has no sprints. */
+const TABS_ALONE: readonly DevOpsTab[] = ["work", "all"];
+const azureOf = (work: BothWork): Work => work.azure ?? work;
+/** Whether a tab shows more than the team you follow. */
+const isEverything = ({ gitHub }: BothWork, tab: DevOpsTab) => gitHub === "too" && tab !== "sprint";
+const tabsOf = ({ gitHub }: BothWork) => (gitHub === "alone" ? TABS_ALONE : TABS);
 
 /** The refresh key reads what shows again, and ⇥ steps the tabs. */
 function useViewKeys(
@@ -584,6 +622,7 @@ function useViewKeys(
   props: {
     readable: boolean;
     item: OpenItem | undefined;
+    tabs: readonly DevOpsTab[];
     tab: DevOpsTab;
     onTab: (tab: DevOpsTab) => void;
     readNow: () => void;
@@ -591,7 +630,7 @@ function useViewKeys(
     ownKey: (e: KeyboardEvent) => boolean;
   },
 ) {
-  const { readable, item, tab, onTab, readNow, ownKey } = props;
+  const { readable, item, tabs, tab, onTab, readNow, ownKey } = props;
   // On the window: with no row to focus, the focus is outside this view. An open item has the key for itself.
   useEffect(() => {
     if (!readable || item) return;
@@ -611,11 +650,11 @@ function useViewKeys(
       if (e.defaultPrevented || typing(e.target) || !(e.target instanceof Node) || !current) return;
       if (!current.contains(e.target) && !e.target.contains(current)) return;
       if (ownKey(e)) return;
-      stepTabs(e, TABS, tab, onTab);
+      stepTabs(e, tabs, tab, onTab);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, readable, tab, onTab, ownKey]);
+  }, [view, readable, tabs, tab, onTab, ownKey]);
 }
 
 /** Keeps the focus on the row last moved to when another tab shows, or an item's page closes. */
@@ -660,7 +699,7 @@ function useWords(words: TabWords | null, onWords: (words: TabWords | null) => v
 }
 
 function Tabs(props: {
-  work: Work;
+  work: BothWork;
   discussions: Discussions;
   shown: DevOpsTab;
   onTab: (tab: DevOpsTab) => void;
@@ -668,6 +707,7 @@ function Tabs(props: {
 }) {
   const { work, discussions, shown, onTab, onArrowTab } = props;
   const listRef = useRef<HTMLDivElement>(null);
+  const tabs = tabsOf(work);
   const waits = waitingCount(discussions);
   const names: Record<DevOpsTab, string> = {
     work: work.state === "synced" ? `My work · ${work.items.length}` : "My work",
@@ -677,15 +717,15 @@ function Tabs(props: {
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    const at = TABS.indexOf(shown);
+    const at = tabs.indexOf(shown);
     let next: number;
-    if (e.key === "ArrowRight") next = (at + 1) % TABS.length;
-    else if (e.key === "ArrowLeft") next = (at - 1 + TABS.length) % TABS.length;
+    if (e.key === "ArrowRight") next = (at + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") next = (at - 1 + tabs.length) % tabs.length;
     else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = TABS.length - 1;
+    else if (e.key === "End") next = tabs.length - 1;
     else return;
     e.preventDefault();
-    const target = TABS[next];
+    const target = tabs[next];
     if (!target) return;
     if (target !== shown) onArrowTab();
     onTab(target);
@@ -694,7 +734,7 @@ function Tabs(props: {
   return (
     <div className="kd-work-tabs">
       <div ref={listRef} className="kd-tab-strip" role="tablist" aria-label="Work" onKeyDown={onKeyDown}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             type="button"
@@ -713,13 +753,33 @@ function Tabs(props: {
   );
 }
 
+/** My work with nothing in it. */
+function NothingYours(props: { gitHub: BothWork["gitHub"]; nobodyWaits: boolean; onSprint: () => void }) {
+  const { gitHub, nobodyWaits, onSprint } = props;
+  const where = gitHub === "alone" ? "on GitHub" : gitHub ? "in Azure DevOps or on GitHub" : "in Azure DevOps";
+  return (
+    <EmptyState
+      scene="calm"
+      line={`Nothing ${where} is yours right now${nobodyWaits ? ", and nobody waits for you" : ""}.`}
+    >
+      {gitHub !== "alone" && (
+        <Button variant="secondary" onClick={onSprint}>
+          See the sprint
+        </Button>
+      )}
+    </EmptyState>
+  );
+}
+
 /** The page of a tab that shows what the sync read: your work, or the discussions. */
 function ReadPage(
   props: Actions &
     Omit<Rows, "kept"> & {
       kept: Rows["kept"] | null;
       shown: DevOpsTab;
-      work: Work;
+      work: BothWork;
+      only: string | null;
+      onOnly: (place: string | null) => void;
       discussions: Discussions;
       now: number;
       thread: string | null;
@@ -775,14 +835,7 @@ function ReadPage(
       what="your work items"
       empty={
         rows.builds.length === 0 ? (
-          <EmptyState
-            scene="calm"
-            line={`Nothing in Azure DevOps is yours right now${nobodyWaits ? ", and nobody waits for you" : ""}.`}
-          >
-            <Button variant="secondary" onClick={() => onTab("sprint")}>
-              See the sprint
-            </Button>
-          </EmptyState>
+          <NothingYours gitHub={work.gitHub} nobodyWaits={nobodyWaits} onSprint={() => onTab("sprint")} />
         ) : null
       }
       {...actions}
@@ -793,6 +846,7 @@ function ReadPage(
           mine={work.items}
           waiting={waitingIn(discussions)}
           readAt={work.at}
+          gitHubAt={work.gitHubAt}
           kept={kept}
           onSetAside={onSetAside}
           offlineNeeds={
@@ -809,6 +863,10 @@ function ReadPage(
 function useReads(
   props: Actions & {
     work: Work;
+    /** The tabs there are; only My work while neither place has a sign-in. */
+    tabs: readonly DevOpsTab[];
+    /** Whether MoonVane reads GitHub. */
+    gitHub: boolean;
     discussions: Discussions;
     sprint: SprintBridge;
     search: SearchBridge;
@@ -817,13 +875,15 @@ function useReads(
   },
 ) {
   const { work, at, onReadNow, onError } = props;
-  const shown: DevOpsTab = work.state === "signed-out" ? "work" : at.tab;
+  const shown = work.state === "signed-out" && !props.tabs.includes(at.tab) ? "work" : at.tab;
   const sprint = useSprint({ bridge: props.sprint, shown: shown === "sprint", work, onError });
   const { signed, team } = sprint;
   const all = useSearch({
     bridge: props.search,
-    shown: shown === "all" && signed,
-    from: `${signed} ${team?.organization}/${team?.id}`,
+    shown: shown === "all" && (signed || props.gitHub),
+    azure: signed,
+    gitHub: props.gitHub,
+    from: `${signed} ${team?.organization}/${team?.id} ${props.gitHub}`,
     work,
     asked: at.all,
   });
@@ -849,9 +909,10 @@ const threadIn = (discussions: Discussions, item: WorkItemKey) =>
 /** What is yours of an item, on its page: its failed builds, how a session fixes one, and its discussion. */
 function forYou(
   item: WorkItemKey,
-  props: Pick<ComponentProps<typeof DevOpsView>, "work" | "discussions" | "builds" | "onFix">,
+  work: Work,
+  props: Pick<ComponentProps<typeof DevOpsView>, "discussions" | "builds" | "onFix">,
 ) {
-  const { work, discussions, builds, onFix } = props;
+  const { discussions, builds, onFix } = props;
   const own = work.state === "synced" ? work.items.find((i) => keyOf(i) === keyOf(item)) : undefined;
   const thread = discussions.state === "synced" && discussions.items.find((d) => keyOf(d) === keyOf(item));
   return {
@@ -929,7 +990,7 @@ function useWayBack({ open, from }: DevOpsAt, onAt: (change: (was: DevOpsAt) => 
 
 export function DevOpsView(
   props: Actions & {
-    work: Work;
+    work: BothWork;
     discussions: Discussions;
     /** Not now to a discussion that waits, or that taken back. */
     onSetAside: (thread: Discussion, aside: boolean) => void;
@@ -969,6 +1030,7 @@ export function DevOpsView(
     builds,
   } = props;
   const { tab, thread, open, picked, unfolded } = at;
+  const azure = azureOf(work);
   const { onOpen, onBack, backTo } = useWayBack(at, onAt);
   const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to, linked: null })), [onAt]);
   const onPick = useCallback(
@@ -980,12 +1042,18 @@ export function DevOpsView(
     (key: string) => onAt((was) => (was.thread === key ? was : { ...was, thread: key, linked: null })),
     [onAt],
   );
+  const onOnly = (only: string | null) => onAt((was) => ({ ...was, only }));
   const onUnfold = (key: string | null) => onAt((was) => ({ ...was, unfolded: key }));
   const actions = { onReadNow, onSignIn };
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
-  const reads = useReads(props);
-  const signInRefused = troubleOf(work).refused || troubleOf(discussions).refused;
+  const reads = useReads({
+    ...props,
+    work: azure,
+    gitHub: work.gitHub !== undefined,
+    tabs: readable ? tabsOf(work) : [],
+  });
+  const signInRefused = troubleOf(azure).refused || troubleOf(discussions).refused;
   const outbox = useOutbox({
     ...{ bridge: props.outbox, items, at, signInRefused, onAt, onError },
     onOpen: (next) => onOpen([next]),
@@ -1007,7 +1075,7 @@ export function DevOpsView(
     },
     [setTab],
   );
-  const standUp = useStandUp(shown, work, onStandUp);
+  const standUp = useStandUp(shown, azure, onStandUp);
   const { onKey: standUpKey } = standUp;
   const ownKey = useCallback(
     (e: KeyboardEvent) => {
@@ -1028,7 +1096,7 @@ export function DevOpsView(
     },
     [shown, state, goTo, standUpKey, waits, list, onAllItems],
   );
-  useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
+  useViewKeys(view, { readable, item, tabs: tabsOf(work), tab: shown, onTab: setTab, readNow, ownKey });
   useRowFocus(view, tab, item, finding, fromTablist);
   const keep = useKept(props.keeping, onError);
   const knowsKept = keep.kept !== null;
@@ -1080,8 +1148,8 @@ export function DevOpsView(
           }}
           onSettings={() => onSignIn()}
           outbox={outbox}
-          {...troubleOf(work)}
-          {...forYou(item, props)}
+          {...troubleOf(azure)}
+          {...forYou(item, work, props)}
           onSetAside={(thread) => onSetAside(thread, true)}
         />
       </Claude>
@@ -1126,6 +1194,8 @@ export function DevOpsView(
             ...keep,
             unfolded,
             onUnfold,
+            only: at.only,
+            onOnly,
             linked: at.linked,
             onFix: props.onFix,
             onLate: onError,
@@ -1142,7 +1212,8 @@ export function DevOpsView(
   return (
     <section ref={view} className="kd-work" aria-label="Work" tabIndex={-1} data-focus-back>
       <Head
-        team={readable ? team : null}
+        team={signed ? team : null}
+        everything={isEverything(work, shown)}
         signed={signed}
         menu={{ teams: sprint.teams, open: picking, onOpen: onPicking, onFollow: follow, onSettings: () => onSignIn() }}
         {...headOf(read, team, page, synced, work, now)}
@@ -1175,7 +1246,7 @@ export function DevOpsView(
       {moves.sheet}
       {standUp.sheet}
       {outbox.sheet}
-      {readable && <Foot on={footOf(shown, state, look, opensIn(props, keep.kept))} />}
+      {readable && <Foot on={footOf(shown, state, look, opensIn(work, props, keep.kept))} />}
     </section>
   );
 }

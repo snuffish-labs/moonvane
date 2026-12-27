@@ -105,7 +105,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `issues.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them. [GitHub](#github)
 
 - **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
@@ -1747,6 +1747,14 @@ After them the read lists the open issues assigned to you (`issues.ts`). An issu
 GitHub. Statuses are a public preview that not every repository has. Without one it goes by the open pull requests that
 close it, as GitHub moves a status by itself: none means next, a draft means in progress, and one that is ready means it
 waits for others.
+
+An issue has a work item's shape, with `owner/repository` for its organization
+([decision 2110](decisions/2110-an-issue-goes-through-works-own-code.md)), so it goes through the channels and views of
+Work. `bothItems` in `src/main/github/issues.ts` asks GitHub about an issue (`issue.ts`) and Azure DevOps about any other
+item. The window joins both lists (`bothWork` in `src/renderer/devops/host.ts`). *All items* asks each place for itself:
+`search:issues` pages through the repositories you track (`search.ts`), and `src/renderer/devops/search/both.ts` puts
+the two in one order, no further than both have been read. The last list and the issues you opened are kept in the
+profile's `github/issues.json` (`kept-issues.ts`) and shown until GitHub answers.
 
 A pull request's files, pushes and threads are read when the window asks (`pulls:diff`, `pulls:iterations`,
 `pulls:threads`). `servePulls` asks the class of the place that the key says (`hostOfKey`): GitHub numbers its repositories, and Azure

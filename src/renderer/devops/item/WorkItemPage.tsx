@@ -11,6 +11,7 @@ import type {
   WorkItemKey,
   WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import { ChevronDown, CircleX, GitBranch, GitPullRequest, Paperclip } from "lucide-react";
 import {
   type CSSProperties,
@@ -42,7 +43,8 @@ import { Avatar } from "../../parts/Avatar.js";
 import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { WrittenOn } from "../../written.js";
-import { sessionFor, sessionsOf } from "../groups.js";
+import { keyOf, sessionFor, sessionsOf } from "../groups.js";
+import { hostOf, onGitHub } from "../host.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
@@ -212,7 +214,7 @@ export function Near({ items, onOpen }: { items: NearItem[]; onOpen: (item: Open
       {items
         .toSorted((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))
         .map((item) => (
-          <li key={item.id}>
+          <li key={keyOf(item)}>
             <button
               type="button"
               data-yours={item.assigned?.you && item.category !== "finished"}
@@ -238,14 +240,24 @@ function metOf({ criteria, old }: NonNullable<Checked["found"]>): string {
   return `${met} of ${criteria.length} criteria ${met === 1 ? one : more} met.`;
 }
 
+/** What the items under it are called where it lives. */
+export const childrenOf = (item: WorkItemKey) => (onGitHub(item) ? "sub-issues" : "tasks");
+
 /** Where the item stands, as far as its own fields say; null when they say nothing the page doesn't. */
 function standingOf(item: WorkItemDetails): { title: string; note?: string } | null {
   const { related, description, criteria, steps, assigned } = item;
   if ("error" in related) return null;
   const { children, parent } = related;
   if (children.length > 0)
-    return { title: `${done(children)} of ${children.length} tasks ${done(children) === 1 ? "is" : "are"} done.` };
+    return {
+      title: `${done(children)} of ${children.length} ${childrenOf(item)} ${done(children) === 1 ? "is" : "are"} done.`,
+    };
   if (description || criteria || steps || parent) return null;
+  if (onGitHub(item))
+    return {
+      title: "This issue is only a title so far.",
+      note: `No description${assigned ? " and no sub-issues" : ", no sub-issues and nobody on it"}.`,
+    };
   return {
     title: "This item is only a title so far.",
     note: `No description, no acceptance criteria${assigned ? " and no tasks" : ", no tasks and nobody on it"}.`,
@@ -356,13 +368,18 @@ function PullLine({ pull, organization, focused }: { pull: ItemPull; organizatio
         Couldn't read !{pull.id}: {pull.error}
       </p>
     );
+  const hub = onGitHub({ organization });
   const says = pull.status === "active" ? `${pull.approvals} of ${pull.reviewers} approvals` : pull.status;
   return (
     <p className="kd-item-line">
       <GitPullRequest aria-hidden="true" />
       <span>
-        <PullLink pull={{ organization, repositoryId: pull.repositoryId, id: pull.id }} url={pull.url} focus={link}>
-          !{pull.id} {pull.title}
+        <PullLink
+          pull={{ organization: hub ? pull.project : organization, repositoryId: pull.repositoryId, id: pull.id }}
+          url={pull.url}
+          focus={link}
+        >
+          {numberOfKey(pull)} {pull.title}
         </PullLink>
         <span className="kd-item-note">{says}</span>
       </span>
@@ -395,6 +412,19 @@ function Sessions({ item }: { item: WorkItemKey }) {
 /** Whether the item's history shows, and the button that shows or hides it. */
 type Shown = { history: boolean; onHistory: () => void };
 
+/** Its facts by name; one that is null isn't said. */
+function factsOf(item: WorkItemDetails): [string, string | null][] {
+  const [, ...sprint] = item.sprint.split("\\");
+  return [
+    ["State", item.state],
+    ["Assigned", item.assigned ? nameOf(item.assigned) : "Nobody"],
+    ["Severity", item.severity],
+    ["Found in", item.foundIn],
+    [onGitHub(item) ? "Milestone" : "Sprint", sprint.at(-1) ?? "Not in one"],
+    ["Left", item.remaining === null ? null : `${item.remaining} h`],
+  ];
+}
+
 function Details(
   props: {
     item: WorkItemDetails;
@@ -408,20 +438,11 @@ function Details(
   const { item, failed, onOpen } = props;
   const chips = useKeys(mac);
   const { related, branches, pulls, morePulls, attachments } = item;
-  const [, ...sprint] = item.sprint.split("\\");
-  const facts: [string, string | null][] = [
-    ["State", item.state],
-    ["Assigned", item.assigned ? nameOf(item.assigned) : "Nobody"],
-    ["Severity", item.severity],
-    ["Found in", item.foundIn],
-    ["Sprint", sprint.at(-1) ?? "Not in one"],
-    ["Left", item.remaining === null ? null : `${item.remaining} h`],
-  ];
   return (
     <>
       <Section title="Details">
         <dl className="kd-item-facts">
-          {facts.map(
+          {factsOf(item).map(
             ([name, value]) =>
               value && (
                 <div key={name}>
@@ -462,7 +483,7 @@ function Details(
           )}
           {morePulls > 0 && (
             <p className="kd-item-note">
-              {morePulls} older pull {morePulls === 1 ? "request" : "requests"} in Azure DevOps
+              {morePulls} older pull {morePulls === 1 ? "request" : "requests"} {there(item)}
             </p>
           )}
         </Section>
@@ -480,16 +501,18 @@ function Details(
           ))}
         </Section>
       )}
-      <Section title="History">
-        <Button
-          variant="secondary"
-          {...(props.keyed && { kbd: chips("devops.history") })}
-          aria-expanded={props.history}
-          onClick={props.onHistory}
-        >
-          {props.history ? "Hide what changed" : "Show what changed"}
-        </Button>
-      </Section>
+      {!onGitHub(item) && (
+        <Section title="History">
+          <Button
+            variant="secondary"
+            {...(props.keyed && { kbd: chips("devops.history") })}
+            aria-expanded={props.history}
+            onClick={props.onHistory}
+          >
+            {props.history ? "Hide what changed" : "Show what changed"}
+          </Button>
+        </Section>
+      )}
     </>
   );
 }
@@ -596,7 +619,7 @@ function Body(props: {
       </div>
       <div className="kd-item-column">
         {children.length > 0 && (
-          <Section title={`Tasks, ${done(children)} of ${children.length} done`}>
+          <Section title={`${onGitHub(item) ? "Sub-issues" : "Tasks"}, ${done(children)} of ${children.length} done`}>
             <Near items={children} onOpen={onOpen} />
           </Section>
         )}
@@ -634,7 +657,7 @@ export function ReadFailed(props: {
   now: number;
   keyed: boolean;
   offline?: boolean | undefined;
-  id?: number;
+  of?: WorkItemKey;
 }) {
   const { item, at, error, again } = props.shown;
   const chips = useKeys(mac);
@@ -643,15 +666,15 @@ export function ReadFailed(props: {
       Try again
     </Button>
   );
-  const unopenedOffline = error !== null && !item && props.offline === true && props.id !== undefined;
+  const unopenedOffline = error !== null && !item && props.offline === true && props.of !== undefined;
   return (
     <>
       {error !== null && (
         <div className="kd-item-failed" role="alert">
           <p>
             {unopenedOffline
-              ? `You haven't opened #${props.id} before, so its description and discussion aren't on disk. Replies and moves need a connection once to read it first.`
-              : `${at ? `This is the item as it was read ${when(at, props.now)}. ` : ""}Couldn't read it from Azure DevOps: ${error}`}
+              ? `You haven't opened #${props.of?.id} before, so its description and discussion aren't on disk. Replies and moves need a connection once to read it first.`
+              : `${at ? `This is the item as it was read ${when(at, props.now)}. ` : ""}Couldn't read it from ${props.of ? hostOf(props.of) : "Azure DevOps"}: ${error}`}
           </p>
           {tryAgain}
         </div>
@@ -728,7 +751,7 @@ function ItemBody(
         now={props.now}
         keyed={main !== undefined}
         offline={props.offline}
-        id={id}
+        of={props.id}
       />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
@@ -811,9 +834,11 @@ function ItemBody(
   );
 }
 
+const there = (item: WorkItemKey) => (onGitHub(item) ? "on GitHub" : "in Azure DevOps");
+
 const InDevOps = ({ item }: { item: WorkItemDetails }) => (
   <a className="kd-button" data-variant="secondary" href={item.url} target="_blank" rel="noreferrer noopener">
-    Open in Azure DevOps ↗
+    Open {there(item)} ↗
   </a>
 );
 
@@ -850,6 +875,7 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
 /** The page's keys, at its foot. */
 function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails | null; edits: Edits | undefined }) {
   const hasSession = sessionFor(open, useClaude().sessions) !== undefined;
+  const hub = onGitHub(open);
   const description = item?.description ?? null;
   const folds = useMemo(() => description !== null && foldOf(description) !== null, [description]);
   const chips = useKeys(mac);
@@ -861,10 +887,10 @@ function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails 
           [["⇧→"], "unfold all"],
         ] as KeyHint[])
       : []),
-    ...(!item?.readOnly ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
-    ...(item?.readOnly !== "any" ? [[[chips("devops.move")], "move"] as KeyHint] : []),
+    ...(!hub && !item?.readOnly ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
+    ...(!hub && item?.readOnly !== "any" ? [[[chips("devops.move")], "move"] as KeyHint] : []),
     ...(edits ? [[[chips("devops.edit")], "edit the text"] as KeyHint] : []),
-    [[chips("devops.history")], "history"],
+    ...(!hub ? [[[chips("devops.history")], "history"] as KeyHint] : []),
     [["Esc"], "back"],
   ];
   return <KeysFooter className="kd-work-foot" hints={hints} />;
@@ -952,6 +978,8 @@ export function WorkItemPage(
   const [details, setDetails] = useState(typeof props.linked === "number");
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
+  // What is sent to GitHub, and what changed there, isn't here yet.
+  const hub = onGitHub(props.item);
   const start = useStart();
   const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
   const mine = itemWaiting.length;
@@ -972,7 +1000,7 @@ export function WorkItemPage(
   const { editing, onEditing } = props;
   const editable = useEdits({ editing, onEditing, item, items, onChanged: again, onLate });
   // One you began stays when it turns out that you may only read.
-  const edits = item?.readOnly !== "any" || editing ? editable : undefined;
+  const edits = !hub && (item?.readOnly !== "any" || editing) ? editable : undefined;
   const writing = (edits ? edits.editing : editing) !== undefined;
   // The field you wrote in goes with the edit, and takes the focus with it.
   useEffect(() => {
@@ -988,7 +1016,7 @@ export function WorkItemPage(
     const acts: Partial<Record<ShortcutId, () => void>> = {
       "devops.criteria": () => checked?.ask?.(),
       "devops.details": () => setDetails((shown) => !shown),
-      "devops.history": onHistory,
+      ...(!hub && { "devops.history": onHistory }),
       "devops.start": () => start(props.item),
       ...hereActs,
       "devops.move": () => move.current?.click(),
@@ -1018,7 +1046,7 @@ export function WorkItemPage(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const reply = item && (
+  const reply = item && !hub && (
     <Reply
       {...props.drafting}
       {...{ item, root, items }}
@@ -1037,7 +1065,7 @@ export function WorkItemPage(
           {props.from}
         </Button>
         <Numbered item={item} open={props.item} />
-        {item && (
+        {item && !hub && (
           <MoveMenu
             items={items}
             button={move}

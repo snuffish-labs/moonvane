@@ -42,9 +42,22 @@ import {
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
 import { askEnd } from "./ends.js";
-import type { GitHubAccount, GitHubState, IssueRow, Repositories } from "./protocol.js";
+import { readIssue } from "./issue.js";
+import { KeptIssues } from "./kept-issues.js";
+import type {
+  FoundIssues,
+  GitHubAccount,
+  GitHubState,
+  IssueDetails,
+  IssueKey,
+  IssueRow,
+  IssueSearch,
+  KnownIssue,
+  Repositories,
+} from "./protocol.js";
 import { gitOf, PullPushes } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
+import { searchIssues } from "./search.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 
@@ -61,6 +74,7 @@ export class GitHub {
     pulls: GroupedPull[];
     issues: IssueRow[];
     missing: string[];
+    missingIssues: string[];
   } | null = null;
   private error: string | null = null;
   /** MoonVane's clones of the repositories, apart from Azure DevOps', whose sync removes the worktrees it doesn't know. */
@@ -70,6 +84,7 @@ export class GitHub {
   private readonly ends: KeptEnds;
   private readonly reads: CodeReads;
   private readonly firstReads: FirstReads;
+  private readonly keptIssues: KeptIssues;
   /** Claude's reads of pushes, by the push: each costs a read of code. */
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
@@ -81,7 +96,7 @@ export class GitHub {
 
   constructor(
     private readonly deps: {
-      /** The profile folder, whose `github` folder has the clones, first-reads.json, pull-ends.json and pull-viewed.json. */
+      /** The profile folder, whose `github` folder has the clones, first-reads.json, issues.json, pull-ends.json and pull-viewed.json. */
       profile: string;
       /** Whether MoonVane uses the CLI's sign-in, and the repositories you track, by id, as they are now. */
       settings: () => { gitHub: boolean; tracked: Record<string, string> };
@@ -114,12 +129,16 @@ export class GitHub {
         }),
       () => this.tell(),
     );
+    this.keptIssues = new KeptIssues(join(folder, "issues.json"), (err) =>
+      deps.log.error("keeping your issues on GitHub for offline", err),
+    );
     this.sync = new GitHubSync(
       deps.forkSync,
       async () => ({ token: await deps.token(), tracked: deps.settings().tracked }),
       {
         read: (read) => {
           this.read = { ...read, at: new Date().toISOString() };
+          this.keptIssues.read(read.account.login, this.read.at, read.issues);
           this.error = null;
           this.wantReads();
           this.tell();
@@ -149,6 +168,7 @@ export class GitHub {
     await Promise.all([
       this.viewed.load().catch((err: unknown) => log.error("reading github/pull-viewed.json", err)),
       this.ends.load().catch((err: unknown) => log.error("reading github/pull-ends.json", err)),
+      this.keptIssues.load().catch((err: unknown) => log.error("reading github/issues.json", err)),
       this.firstReads.load().catch((err: unknown) => log.error("reading github/first-reads.json", err)),
       repairCheckouts(this.clones).catch((err: unknown) => log.error("repairing worktrees of GitHub's", err)),
     ]);
@@ -166,6 +186,7 @@ export class GitHub {
       this.sync.stop();
       this.read = null;
       this.error = null;
+      this.keptIssues.forget();
       this.firstReads.want([], []);
       this.firstReads.stop();
     }
@@ -200,6 +221,28 @@ export class GitHub {
     if (this.on) void this.sync.sync();
   }
 
+  /** An issue with all its page shows, read now (plan GH8). */
+  async issue(key: IssueKey): Promise<IssueDetails> {
+    if (!this.on) throw new Error("MoonVane doesn't use GitHub. Turn it on in Settings › Accounts.");
+    const issue = await this.sync.unlessHeld(async () => readIssue(key, await this.deps.token(), this.deps.fetch));
+    if (this.on) this.keptIssues.opened(issue);
+    return issue;
+  }
+
+  /** An issue as it was read last; null for one you haven't opened. */
+  knownIssue(key: IssueKey): KnownIssue | null {
+    return this.keptIssues.known(key);
+  }
+
+  /** What there is to find in the repositories you track; null when MoonVane doesn't use GitHub. */
+  async findIssues(search: IssueSearch, after: string | null): Promise<FoundIssues | null> {
+    if (!this.on) return null;
+    const names = Object.values(this.deps.settings().tracked);
+    return this.sync.unlessHeld(async () =>
+      searchIssues(names, search, after, await this.deps.token(), this.deps.fetch),
+    );
+  }
+
   /** Stops the sync process for good, as at quit. */
   stop(): void {
     this.sync.stop();
@@ -217,15 +260,20 @@ export class GitHub {
 
   state(): GitHubState {
     if (!this.on) return { state: "off" };
-    if (!this.read) return { state: "on", read: null, error: this.error };
-    const { account, at, missing } = this.read;
+    if (!this.read) {
+      const last = this.keptIssues.issues();
+      const { tracked } = this.deps.settings();
+      const kept = last && { ...last, issues: last.issues.filter((i) => i.repositoryId in tracked) };
+      return { state: "on", read: null, ...(kept && { kept }), error: this.error };
+    }
+    const { account, at, missing, missingIssues } = this.read;
     // What you stopped tracking is gone at once, not at the next read.
     const { tracked } = this.deps.settings();
     const pulls = Object.fromEntries(this.read.tracked.filter((id) => id in tracked).map((id) => [id, 0]));
     const open = this.read.pulls.filter((p) => p.repositoryId in tracked).map((p) => this.inInbox(p));
     for (const { repositoryId: id } of open) pulls[id] = (pulls[id] ?? 0) + 1;
     const issues = this.read.issues.filter((i) => i.repositoryId in tracked);
-    return { state: "on", read: { account, at, pulls, open, issues, missing }, error: this.error };
+    return { state: "on", read: { account, at, pulls, open, issues, missing, missingIssues }, error: this.error };
   }
 
   private tell(): void {

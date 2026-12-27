@@ -13,7 +13,8 @@ export function useRowMenu(onError: (message: string) => void) {
   return (opts: {
     item: WorkItemKey & { state: string; url: string };
     onOpen: () => void;
-    onMove: () => void;
+    /** Null where it can't be moved. */
+    onMove: (() => void) | null;
   }): { top: MenuTop; groups: readonly (readonly MenuAction[])[] } => {
     const { item, onOpen, onMove } = opts;
     const openSession = sessionFor(item, sessions);
@@ -27,7 +28,7 @@ export function useRowMenu(onError: (message: string) => void) {
             keys: chips("devops.start"),
             onSelect: () => start(item),
           },
-          { label: "Move", keys: chips("devops.move"), onSelect: onMove },
+          ...(onMove ? [{ label: "Move", keys: chips("devops.move"), onSelect: onMove }] : []),
         ],
         [
           {

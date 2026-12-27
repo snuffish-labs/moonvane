@@ -5,14 +5,19 @@ import type { IssueRow } from "@moonvane/github/protocol";
 const DAY = 24 * 60 * 60_000;
 const REPOSITORIES = { atlas: "501", "tidy-cli": "504" };
 
-type Its = Pick<IssueRow, "id" | "type" | "title" | "state" | "category" | "milestone">;
-const on = (repository: keyof typeof REPOSITORIES, now: number, days: number, its: Its): IssueRow => ({
-  host: "github",
-  organization: "example-labs",
-  repository,
+type Its = Pick<IssueRow, "id" | "type" | "title" | "state" | "category"> & { milestone: string | null };
+const on = (
+  repository: keyof typeof REPOSITORIES,
+  now: number,
+  days: number,
+  { milestone, ...its }: Its,
+): IssueRow => ({
+  organization: `example-labs/${repository}`,
+  project: repository,
   repositoryId: REPOSITORIES[repository],
   changed: new Date(now - days * DAY - 1000).toISOString(),
   url: `https://github.com/example-labs/${repository}/issues/${its.id}`,
+  sprint: milestone ? `${repository}\\${milestone}` : repository,
   ...its,
 });
 

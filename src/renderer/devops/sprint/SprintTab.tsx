@@ -183,6 +183,7 @@ export function SprintPage(props: {
           })
         }
         organization={team.organization}
+        project={team.project}
         readAt={state.at}
         sending={{ ...sending, onSent: onReadNow }}
         elsewhere={

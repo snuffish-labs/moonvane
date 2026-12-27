@@ -3,7 +3,7 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { ask, type Json } from "./ask.js";
-import type { IssueRow } from "./protocol.js";
+import type { IssuePerson, IssueRow, NearIssue } from "./protocol.js";
 
 /** What a read brought. `missing`: what was left out, and why. */
 export type IssuesRead = { issues: IssueRow[]; missing: string[] };
@@ -28,16 +28,24 @@ const MINE = `query ($search: String!, $after: String) {
   }
 }`;
 
-const inside = (v: unknown): Json => (isObject(v) ? v : {});
-const text = (v: unknown, what: string): string => {
+/** What an issue beside another, or in a list of any, is asked for. */
+export const NEAR = `number title state
+  repository { name owner { login } }
+  issueType { name }
+  status { name category { key } }
+  closedByPullRequestsReferences(first: 10) { nodes { state isDraft } }
+  assignees(first: 20) { nodes { login name } }`;
+
+export const inside = (v: unknown): Json => (isObject(v) ? v : {});
+export const text = (v: unknown, what: string): string => {
   if (typeof v !== "string") throw new Error(`GitHub sent an issue without ${what}`);
   return v;
 };
-const count = (v: unknown, what: string): number => {
+export const count = (v: unknown, what: string): number => {
   if (typeof v !== "number") throw new Error(`GitHub sent an issue without ${what}`);
   return v;
 };
-const listIn = (v: unknown): Json[] => {
+export const listIn = (v: unknown): Json[] => {
   const { nodes } = inside(v);
   return Array.isArray(nodes) ? nodes.filter(isObject) : [];
 };
@@ -49,7 +57,7 @@ const IN_REVIEW = "In review";
  * What its status asks of you. Without one it goes by the open pull requests that close it, which is how GitHub moves
  * a status by itself: a draft means under way, and one that is ready means in review.
  */
-function stateOf(issue: Json): Pick<IssueRow, "state" | "category"> {
+export function stateOf(issue: Json): Pick<IssueRow, "state" | "category"> {
   if (isObject(issue.status)) {
     const state = text(issue.status.name, "its status");
     if (inside(issue.status.category).key !== "started") return { state, category: "proposed" };
@@ -60,25 +68,61 @@ function stateOf(issue: Json): Pick<IssueRow, "state" | "category"> {
   return { state: "Open", category };
 }
 
-/** One issue, checked here where it enters. */
-function rowOf(issue: Json): IssueRow {
-  const repository = inside(issue.repository);
-  const { title: milestone } = inside(issue.milestone);
-  const { name: type } = inside(issue.issueType);
+/** Its repository, by its full name and its own. */
+export function repositoryOf(issue: Json): { organization: string; project: string } {
+  const { name, owner } = inside(issue.repository);
+  const project = text(name, "its repository");
+  return { organization: `${text(inside(owner).login, "its owner")}/${project}`, project };
+}
+
+export function sprintOf(issue: Json): string {
+  const { project } = repositoryOf(issue);
+  const { title } = inside(issue.milestone);
+  return typeof title === "string" ? `${project}\\${title}` : project;
+}
+
+/** Few repositories outside an organization have types. */
+export function typeOf(issue: Json): string {
+  const { name } = inside(issue.issueType);
+  return typeof name === "string" ? name : "Issue";
+}
+
+/** Someone deleted their account: GitHub sends nobody and shows @ghost. */
+export function personOf(person: unknown, me: string): IssuePerson {
+  const { login, name } = inside(person);
+  const id = typeof login === "string" ? login : "ghost";
+  return { id, name: typeof name === "string" && name ? name : id, ...(id === me && { you: true }) };
+}
+
+export function nearOf(issue: Json, me: string): NearIssue {
+  const { organization } = repositoryOf(issue);
+  const { state, category } = stateOf(issue);
+  const closed = issue.state === "CLOSED";
+  const have = listIn(issue.assignees).map((one) => personOf(one, me));
   return {
-    host: "github",
-    organization: text(inside(repository.owner).login, "its owner"),
-    repository: text(repository.name, "its repository"),
-    repositoryId: String(count(repository.databaseId, "its repository")),
+    organization,
     id: count(issue.number, "its number"),
-    type: typeof type === "string" ? type : "Issue",
+    type: typeOf(issue),
     title: text(issue.title, "a title"),
-    ...stateOf(issue),
-    milestone: typeof milestone === "string" ? milestone : null,
-    changed: text(issue.updatedAt, "a date"),
-    url: text(issue.url, "an address"),
+    // Without a status it says no more than that it is closed.
+    state: closed && issue.status === null ? "Closed" : state,
+    category: closed ? "finished" : category,
+    assigned: have.find((one) => one.you) ?? have[0] ?? null,
   };
 }
+
+/** One issue, checked here where it enters. */
+const rowOf = (issue: Json): IssueRow => ({
+  ...repositoryOf(issue),
+  repositoryId: String(count(inside(issue.repository).databaseId, "its repository")),
+  id: count(issue.number, "its number"),
+  type: typeOf(issue),
+  title: text(issue.title, "a title"),
+  ...stateOf(issue),
+  sprint: sprintOf(issue),
+  changed: text(issue.updatedAt, "a date"),
+  url: text(issue.url, "an address"),
+});
 
 /** Your open issues in the repositories with the ids `tracked`, the ones changed last first. */
 export async function readIssues(tracked: readonly string[], token: string, get: typeof fetch): Promise<IssuesRead> {

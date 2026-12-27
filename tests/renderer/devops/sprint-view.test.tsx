@@ -204,7 +204,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       onFix={vi.fn()}
       items={items}
       claude={claude}
-      search={{ find: vi.fn(), more: vi.fn() }}
+      search={{ find: vi.fn(), issues: vi.fn(), more: vi.fn() }}
       sprint={calls}
       onReadNow={vi.fn()}
       {...words}

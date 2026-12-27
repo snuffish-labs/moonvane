@@ -160,7 +160,7 @@ describe("daily Work workflow picks", () => {
         now={NOW}
         at={DEVOPS_START}
         onAt={vi.fn()}
-        search={{ find: never, more: never }}
+        search={{ find: never, issues: async () => null, more: never }}
         sprint={{
           onTeam: () => () => {},
           read: never,
