@@ -33,7 +33,8 @@ function fileDiffParamOf(change: Pick<IterationChange, "path" | "originalPath" |
 /**
  * Lines added and removed in Azure DevOps's line diff of some files: an added block counts its new lines, a deleted
  * one its old lines, an edited one both. In a new or a deleted file (`oneSided`, by path) it also counts the empty line
- * after the last line break, which isn't a line; elsewhere both sides have it.
+ * after the last line break, which isn't a line; elsewhere both sides have it. It doesn't say whether a file ends in a
+ * line break, so one that doesn't counts a line too few, except a file of one line, which counts 1 only without it.
  */
 export function linesOf(fileDiffs: unknown[], oneSided: ReadonlySet<unknown>): { added: number; removed: number } {
   const count = (v: unknown) => (typeof v === "number" ? v : 0);
@@ -44,9 +45,10 @@ export function linesOf(fileDiffs: unknown[], oneSided: ReadonlySet<unknown>): {
     const sum = (kind: string, lines: string) =>
       blocks.filter((b) => b.changeType === kind || b.changeType === "edit").reduce((n, b) => n + count(b[lines]), 0);
     // A deleted file has only its old path.
-    const extra = oneSided.has(f.path || f.originalPath) ? 1 : 0;
-    added += Math.max(0, sum("add", "modifiedLinesCount") - extra);
-    removed += Math.max(0, sum("delete", "originalLinesCount") - extra);
+    const whole = oneSided.has(f.path || f.originalPath);
+    const real = (lines: number) => (whole && lines > 1 ? lines - 1 : lines);
+    added += real(sum("add", "modifiedLinesCount"));
+    removed += real(sum("delete", "originalLinesCount"));
   }
   return { added, removed };
 }
