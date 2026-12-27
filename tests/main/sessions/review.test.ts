@@ -106,6 +106,24 @@ describe("Reviews", () => {
     expect(since[2]).toBe(time);
   });
 
+  it("counts those outside the session's folder too, where the scope is the whole repository", async () => {
+    const root = repo();
+    const cwd = join(root, "app");
+    mkdirSync(cwd);
+    const parted = git(root, "rev-parse", "HEAD").trim();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(root, "top.txt"), "1\n");
+    for (const scope of [{ parted }, "uncommitted"] as const) {
+      expect(paths(await reviews.diff("1", scope))).toContain("top.txt");
+      expect(await reviews.newer("1")).toBe(0);
+      writeFileSync(join(root, "top.txt"), JSON.stringify(scope));
+      expect(await reviews.newer("1")).toBe(1);
+    }
+    await reviews.diff("1", "session");
+    expect(await reviews.newer("1")).toBe(0);
+  });
+
   it("counts the files that changed after Review read them, committed or not", async () => {
     const cwd = repo();
     const reviews = new Reviews();

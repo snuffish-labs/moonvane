@@ -106,6 +106,8 @@ export type BridgeData = {
   unsent?: readonly Unsent[];
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
+  /** Every branch a session's work can land on, by its id; refused without it. */
+  targets?: Record<string, string[]>;
   /** Where a work item can go; refused without it. */
   states?: StateChoice[];
   sprints?: SprintChoice[];
@@ -319,6 +321,8 @@ export function installBridge(data: BridgeData): void {
       return null;
     },
     markDone: refused,
+    landOn: refused,
+    targetsOf: async (id) => data.targets?.[id] ?? refused(),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     tour: {
       marks: (fn) => {

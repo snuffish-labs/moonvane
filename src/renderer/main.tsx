@@ -221,6 +221,7 @@ const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).Pu
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
 const QuitView = lazyView(async () => (await import("./window/QuitView.js")).QuitView);
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
+const BranchPicker = lazyView(async () => (await import("./session-menu/BranchPicker.js")).BranchPicker);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
 const McpMenu = lazyView(async () => (await import("./mcp/McpMenu.js")).McpMenu);
@@ -1040,6 +1041,7 @@ function useRows(
         coordinator: s.info.coordinator !== undefined,
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
+        ...(s.info.landsOn && { landsOn: s.info.landsOn }),
         ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
         ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
@@ -1425,6 +1427,25 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
         name={session.title ?? ""}
         unnamed={session.task ?? folderName(session.cwd)}
         rename={(title) => bridge().rename(session.id, title)}
+        onClose={onClose}
+      />
+    </Suspense>
+  );
+}
+
+/** Every branch the picked session's work can land on (Another branch…); nothing while none is asked for. */
+function Landing(props: {
+  at: { id: string; branch: string } | null;
+  landOn: RowActions["landOn"];
+  onClose: () => void;
+}) {
+  const { at, landOn, onClose } = props;
+  if (!at) return null;
+  return (
+    <Suspense fallback={null}>
+      <BranchPicker
+        read={() => bridge().targetsOf(at.id)}
+        onPick={(to) => landOn(at.id, at.branch, to)}
         onClose={onClose}
       />
     </Suspense>
@@ -2372,6 +2393,12 @@ function App({ views }: { views: SessionViews }) {
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
   const rename = (id: string) => setRenaming(infoOf(id) ?? null);
+  /** The session and its branch, which gets another target from every branch there is. */
+  const [landing, setLanding] = useState<{ id: string; branch: string } | null>(null);
+  const landOn = (id: string, branch: string, to: string | null) =>
+    void bridge()
+      .landOn(id, branch, to)
+      .catch((err: unknown) => setNotice(`Couldn't change where the branch lands: ${errorText(err)}`));
   const [phaseFor, setPhaseFor] = useState<string | null>(null);
   const joined = (id: string, message: string) => {
     views.goesOn(id);
@@ -2436,7 +2463,7 @@ function App({ views }: { views: SessionViews }) {
     },
     rename,
     diffSince: (id) => go(reviewOf(id, "looked")),
-    reviewFile: (id, path) => go(reviewOf(id, { path, branch: true })),
+    reviewClash: (id, clash) => go(reviewOf(id, { path: clash.path, clash: clash.id })),
     markDone: (id) => {
       const info = infoOf(id);
       if (info) markDone(info, setNotice);
@@ -2459,6 +2486,8 @@ function App({ views }: { views: SessionViews }) {
     },
     openCloud: openCloudWith(setNotice),
     bringHome: (id) => void bringHome(id, null),
+    landOn,
+    pickTarget: (id, branch) => setLanding({ id, branch }),
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -2872,6 +2901,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              clashes={entries.find((e) => [e, ...(e.earlierPhases ?? [])].some((p) => p.id === kept.info.id))?.clashes}
               onZen={setReviewZen}
               onChat={() => answerInChat(kept.info.id)}
             />
@@ -2904,6 +2934,7 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setNewPlan(null)}
       />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
+      <Landing at={landing} landOn={landOn} onClose={() => setLanding(null)} />
       <RunningPhase
         id={phaseFor}
         sessions={sessions}

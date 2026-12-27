@@ -103,7 +103,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Review | What Claude changed in the folder, read like a pull request. | Review in the title bar of a session, or Review this turn on an approval. | ⇧⌘R · Space R | A git repository. |
-| What to compare | This turn, Since I looked, Since my review, Whole session, Branch vs main or Not committed. | The scope picker on top of Review. | | |
+| What to compare | This turn, Since I looked, Since my review, Whole session, Branch vs main or Not committed, and Since they parted while the work would conflict. | The scope picker on top of Review. | | |
 | Diff since I looked | Opens Review on only what changed since you last had the session in front of you. | Diff since I looked, under the shown session's row. | D on a row that counts changes | |
 | File tree with a filter | Find a file by a part of its name, fold folders, and hide the files you have viewed. | Left of the diffs in Review. | ⌘P filter · ↑ ↓ ← → | |
 | Mark a file viewed | A file or a whole folder folds once you have read it, and gets a dot when Claude changes it after that. | Viewed on a file's head, or the ring before its name. | V | |
@@ -138,6 +138,7 @@ claims.
 | Files and commits left | Counts the files not committed and the commits not pushed in each session's folder. | The path line of each row. | | A git repository. |
 | What changed since you looked | The lines and turns since you last had the session in front of you, and how many sessions moved. | Under a row's status, and at the WORKSPACES heading. | | |
 | Merge forecast | Two sessions whose work would collide say so on their rows, with the file, before you merge. | “Would conflict with …” on a row; press it to see the file. | | Two sessions in one repository, each in a checkout of its own. |
+| Lands on | Says which branch a session's work goes into, for the forecast to compare with, or that it isn't merged anywhere. | Lands on, in a session row's right-click menu. | | A session on a branch of its own. |
 | Right-click menus | Rows, tabs, files, diff lines, code blocks, cards and your own messages each have one. | Right-click, or focus it and press the key. | ⇧F10 · Menu | |
 
 ## Plans, phases and handoffs
