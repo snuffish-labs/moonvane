@@ -385,6 +385,7 @@ export function YourPull(props: {
   });
   // The pushes compared in Files, from Open in Files; null: every change.
   const [range, setRange] = useState<PushRange | null>(null);
+  const files = useFilesRead(props.diff, pull, range, shown === "files");
   const pushes = usePushes(props.iterations, pull, shown === "iterations");
   const next = () => threadList.move(1);
   const list: CardList | null = {
@@ -490,7 +491,7 @@ export function YourPull(props: {
         {shown === "files" && (
           <YourFiles
             pull={pull}
-            diff={props.diff}
+            loaded={files}
             range={range}
             onAll={() => setRange(null)}
             lines={props.lines}
@@ -583,13 +584,40 @@ export function YourPull(props: {
 const NO_COMMENTS: ReadonlyMap<string, number> = new Map();
 type FilesLoading = { state: "loading" } | { state: "ready"; files: FileDiff[] } | { state: "error"; message: string };
 
+/** The files, read when their tab first opens and again after a push or for other pushes; kept while another tab shows. */
+function useFilesRead(
+  diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>,
+  pull: InboxPull,
+  range: PushRange | null,
+  open: boolean,
+): FilesLoading {
+  const { organization, repositoryId, id, head, target } = pull;
+  const [loaded, setLoaded] = useState<FilesLoading>({ state: "loading" });
+  const asked = useRef<string | null>(null);
+  const what = JSON.stringify([organization, repositoryId, id, head, target, range]);
+  useEffect(() => {
+    if (!open || asked.current === what) return;
+    asked.current = what;
+    setLoaded({ state: "loading" });
+    diff({ organization, repositoryId, id }, ...(range ? [range] : [])).then(
+      (files) => asked.current === what && setLoaded({ state: "ready", files }),
+      (err: unknown) => {
+        if (asked.current !== what) return;
+        // Opening the tab again tries again.
+        asked.current = null;
+        setLoaded({ state: "error", message: errorText(err) });
+      },
+    );
+  }, [diff, organization, repositoryId, id, range, open, what]);
+  return loaded;
+}
+
 /**
- * Your pull request's files, read-only, in the shell every review has: read when the tab first opens and again after a
- * push. The marks are the ones its review keeps. You change code in a fix session, not here.
+ * Your pull request's files, read-only, in the shell every review has. The marks are the ones its review keeps. You change code in a fix session, not here.
  */
 function YourFiles(props: {
   pull: InboxPull;
-  diff: (pull: Ref, range?: PushRange) => Promise<FileDiff[]>;
+  loaded: FilesLoading;
   /** The pushes compared; null for every change. */
   range: PushRange | null;
   onAll: () => void;
@@ -599,23 +627,9 @@ function YourFiles(props: {
   /** Told whether there are files to go through, for the keys at the foot. */
   onFiles: (any: boolean) => void;
 }) {
-  const { pull, diff, range, onAll, lines, openFile, split, onFiles } = props;
-  const { organization, repositoryId, id, head } = pull;
-  const [loaded, setLoaded] = useState<FilesLoading>({ state: "loading" });
+  const { pull, loaded, range, onAll, lines, openFile, split, onFiles } = props;
   const [viewedError, setViewedError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setViewedError);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `head` is why it reads again.
-  useEffect(() => {
-    let current = true;
-    setLoaded({ state: "loading" });
-    diff({ organization, repositoryId, id }, ...(range ? [range] : [])).then(
-      (list) => current && setLoaded({ state: "ready", files: list }),
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [diff, organization, repositoryId, id, head, range]);
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   useEffect(() => onFiles(files.length > 0), [files, onFiles]);
   const diffs = useDiffs(files, viewed);

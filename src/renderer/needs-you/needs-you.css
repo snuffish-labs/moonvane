@@ -71,7 +71,16 @@
   gap: var(--space-2);
   margin: 0;
 }
+/* A session's name can be longer than the card is wide: it gives way before how long the card has waited. */
+.kd-needs-card-head > .kd-needs-kind {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .kd-needs-said {
+  /* Its least height would let a long page squeeze a second line of it under the filters. */
+  flex: none;
   min-height: calc(var(--text-sm) * var(--leading-sm));
   margin: 0;
   color: var(--fg-2);
@@ -207,6 +216,7 @@ button.kd-needs-row:not(.kd-needs-past):hover > .kd-needs-kind {
 }
 /* The menu area is the card's width; a right-click outlines the card its menu is open on, in --pick. */
 .kd-needs-menu > .kd-needs-row {
+  box-sizing: border-box;
   width: 100%;
 }
 .kd-needs-menu[data-open] > .kd-needs-row,

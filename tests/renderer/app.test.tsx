@@ -904,6 +904,24 @@ describe("going from one view to another", () => {
     await screen.findByRole("region", { name: "Review !7" });
   });
 
+  it("comes back to the review of your own pull request, from a chat named for its repository", async () => {
+    const own = pullOf("yours");
+    const onChange = (fn: (inbox: Inbox) => void) => {
+      fn({ ...inbox("yours"), pulls: [{ ...own, toWorkThrough: 0 }] } as Inbox);
+      return () => undefined;
+    };
+    const its = info("c", { own, cwd: "/profile/pull-clones/contoso/2c3e59ac-fix-7" });
+    await open({ sessions: [...two, its] }, { pulls: { own: async () => "c", onChange } });
+    await run("Retry the payment");
+    await screen.findByRole("region", { name: "Review !7" });
+    await show(/^Needs you/);
+    await act(async () => void fireEvent.click(row("Session c")));
+    await screen.findByRole("heading", { name: `What’s next in ${own.repository}?` });
+    await click("Pull request");
+    await screen.findByRole("region", { name: "Review !7" });
+    expect(screen.queryByRole("region", { name: "Your PR !7" })).toBeNull();
+  });
+
   describe("before the first sync, from the list of the last run", () => {
     const NOT_YET = "Azure DevOps hasn't synced your pull requests yet. Try again in a moment.";
     const draft = { path: "a.ts", line: 1, removed: false, text: "Cap it", head: "abc" };

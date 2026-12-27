@@ -300,6 +300,30 @@ describe("Your PR (plan M6, YP1)", () => {
     }
   });
 
+  it("reads its files once while you go between its tabs, and again after a push or when that failed", async () => {
+    const diff = vi.fn(() => Promise.resolve([CHANGED]));
+    diff.mockRejectedValueOnce(new Error("offline"));
+    const threads = () => Promise.resolve(THREADS);
+    const { rerender } = render(view(synced([pull()]), threads, {}, diff));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Work through comments/ })[0] as HTMLElement);
+    const tab = async (name: string) => fireEvent.click(await screen.findByRole("tab", { name }));
+    const file = () => screen.findByRole("article", { name: "src/AdminTable.tsx" });
+    await tab("Files · 6");
+    await screen.findByText(/offline/);
+    await tab("Comments · 3");
+    await tab("Files · 6");
+    await file();
+    expect(diff).toHaveBeenCalledTimes(2);
+    await tab("Comments · 3");
+    await tab("Files · 6");
+    // There at once, with nothing read again.
+    expect(screen.getByRole("article", { name: "src/AdminTable.tsx" })).toBeTruthy();
+    expect(diff).toHaveBeenCalledTimes(2);
+    rerender(view(synced([pull({ head: "pushed" })]), threads, {}, diff));
+    await file();
+    expect(diff).toHaveBeenCalledTimes(3);
+  });
+
   it("leaves the card keys off its foot with no card to act on, and links to Azure DevOps by name", async () => {
     open(
       synced([pull()]),

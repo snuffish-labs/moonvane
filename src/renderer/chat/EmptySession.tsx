@@ -18,6 +18,8 @@ import "./empty.css";
 export interface EmptyActions {
   /** The session's folder. */
   cwd: string;
+  /** What the folder is called when its own name says nothing: the repository of a pull request's clone. */
+  named?: string | undefined;
   read: () => Promise<SessionFolder>;
   /** Opens Review where the uncommitted files show. */
   onReview: () => void;
@@ -151,6 +153,7 @@ function Sky({ earlier, draft, loaded }: { earlier: number; draft: string; loade
  */
 export function EmptySky(props: {
   cwd: string | null;
+  named?: string | undefined;
   folder: SessionFolder | null;
   draft: string;
   loaded: boolean;
@@ -181,7 +184,7 @@ export function EmptySky(props: {
           )
         ) : (
           <>
-            {start ?? "What’s next"} in <span>{folderName(cwd)}?</span>
+            {start ?? "What’s next"} in <span>{props.named ?? folderName(cwd)}?</span>
           </>
         )}
       </h2>

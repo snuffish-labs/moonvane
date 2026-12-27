@@ -51,7 +51,11 @@ type Cover = "settings" | "tour";
 type Back = { back: View };
 /** `returned`: the pull request, by key, that Esc came back to over a link, until you go elsewhere. */
 type Returned = { returned?: string | undefined };
-export type Route = { view: View } & Places & Returned;
+/**
+ * `asReviewer`: the sessions whose own pull request you last read as its reviewer. It is kept when you go elsewhere, so
+ * the breadcrumb's Pull request opens what you had open and not the author view.
+ */
+export type Route = { view: View; asReviewer?: ReadonlySet<string> } & Places & Returned;
 type OtherView = Exclude<View, "session">;
 /** A session always by its id: until you have gone to one, the window shows the first, which may be another by then. */
 type ToSession = { view: "session"; id: string; own?: OpenAt } & Partial<Pick<SessionAt, "over" | "page" | "land">>;
@@ -100,9 +104,20 @@ const left = ({ id, over }: SessionAt): SessionAt => ({
 
 function inSession(from: Route, { view: _, own, ...open }: ToSession): SessionAt {
   const was = sessionOf(from) === open.id ? from.session : left(from.session);
-  const at = { ...was, land: null, ...open, ...(own && { own: { ...own, times: (was.own?.times ?? 0) + 1 } }) };
+  const again = open.over === "pull" && !was.own && from.asReviewer?.has(open.id);
+  const opens = own ?? (again ? { asReviewer: true, thread: null } : null);
+  const at = { ...was, land: null, ...open, ...(opens && { own: { ...opens, times: (was.own?.times ?? 0) + 1 } }) };
   // Behind the chat only a review is kept, as you left it.
   return at.over === "pull" || at.own?.asReviewer ? at : { ...at, own: null };
+}
+
+/** `was` with how the pull request that `session` shows is open; the same while it shows none. */
+function readAs(was: ReadonlySet<string> = new Set(), { id, over, own }: SessionAt): ReadonlySet<string> {
+  if (id === null || over !== "pull" || was.has(id) === (own?.asReviewer ?? false)) return was;
+  const now = new Set(was);
+  if (own?.asReviewer) now.add(id);
+  else now.delete(id);
+  return now;
 }
 
 export const isCover = (view: View): view is Cover => view === "settings" || view === "tour";
@@ -117,7 +132,10 @@ export function moved(from: Route, { returned, ...to }: To): Route {
 }
 
 function placed(from: Route, to: Place): Route {
-  if (to.view === "session") return { ...from, view: to.view, session: inSession(from, to) };
+  if (to.view === "session") {
+    const session = inSession(from, to);
+    return { ...from, view: to.view, session, asReviewer: readAs(from.asReviewer, session) };
+  }
   if (to.view === "settings" || to.view === "tour") {
     const { view, ...open } = to;
     // Opened again, also from the one over it, it keeps the way back it had. Not `left`: you come back to the session as

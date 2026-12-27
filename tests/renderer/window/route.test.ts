@@ -156,6 +156,18 @@ describe("going into a session", () => {
     expect(behind(author)).toBeNull();
   });
 
+  it("opens your own pull request as you last had it, also after you went elsewhere", () => {
+    const pull = { ...a, over: "pull" } as const;
+    const read = { ...pull, own: reading };
+    for (const away of [b, { view: "needs-you" }] as const) {
+      expect(been(read, away, a, pull).own).toMatchObject(reading);
+      expect(been({ ...pull, own: author }, away, a, pull).own).toBeNull();
+    }
+    // The last way counts, and each session has its own.
+    expect(been(read, { ...pull, own: author }, b, pull).own).toBeNull();
+    expect(been(read, { ...b, over: "pull" }).own).toBeNull();
+  });
+
   it("counts each time your own pull request is opened, so the author view starts over", () => {
     const at = { ...a, over: "pull", own: author } as const;
     expect([been(at).own?.times, been(at, at).own?.times]).toEqual([1, 2]);
