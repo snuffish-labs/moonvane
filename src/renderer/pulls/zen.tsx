@@ -276,8 +276,9 @@ export function useZen(props: {
     if (!stop || !file || root.current?.querySelector(".kd-review-file:not([hidden]) .kd-review-rows-later")) return;
     seen.add(seenKey(file, stop.hunk));
     // On from a file with each of its changes shown: it is viewed, unless you took that mark off it yourself.
-    const to = next === endAt ? stops.length : stops.findIndex((s) => stopKey(s) === next);
-    if (to <= index || stops[to]?.path === file.path || isViewed(viewed, file) || seen.has(keptKey(file))) return;
+    const to = next === endAt ? every.length : every.findIndex((s) => stopKey(s) === next);
+    if (to <= every.indexOf(stop) || every[to]?.path === file.path || isViewed(viewed, file) || seen.has(keptKey(file)))
+      return;
     if (every.every((s) => s.path !== file.path || seen.has(seenKey(file, s.hunk)))) props.onRead(file);
   };
   const set = (next: boolean) => {

@@ -525,12 +525,15 @@ describe("zen mode", () => {
     await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · ~6 min left"]));
   });
 
-  it("goes to the next chapter from the open threads, though none is there", async () => {
-    const { review, where } = await open({ said: [{ ...(threads[0] as PullThread), path: "src/pay.ts", line: 41 }] });
+  it("goes to the next chapter from the open threads, though none is there, and marks the file it read viewed", async () => {
+    const at = (id: number, line: number) => ({ ...(threads[0] as PullThread), id, path: "src/pay.ts", line });
+    const { review, where } = await open({ said: [at(5, 4), at(6, 41)] });
     fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
     pressKey("Shift+Z", review);
-    await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · open threads"]));
-    press("]", "]");
+    await waitFor(() => expect([shown(), where()]).toEqual([[PAY], "change 1 of 2 · open threads"]));
+    press("j", "]", "]");
     expect([shown(), where()]).toEqual([[CARD], "change 3 of 3 · ~3 min left"]);
+    press("Escape");
+    expect(isViewed("src/pay.ts")).toBe(true);
   });
 });
