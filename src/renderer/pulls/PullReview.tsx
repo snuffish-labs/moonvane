@@ -982,9 +982,10 @@ export function PullReview({
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
-  // focus, so the review takes it and Tab keeps stepping.
+  // focus, so the review itself takes it and Tab keeps stepping.
   const onTabKey = (e: KeyboardEvent) => {
-    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) focusReview();
+    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab))
+      root.current?.focus({ preventScroll: true });
     else onKeyDown(e);
   };
 

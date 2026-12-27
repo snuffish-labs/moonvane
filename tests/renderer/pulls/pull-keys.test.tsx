@@ -458,3 +458,14 @@ describe("the keys in Threads once a reply's box or its Discard has gone", () =>
     expect(document.activeElement).toBe(box());
   });
 });
+
+it("keeps stepping the tabs with ⇧⇥ from the Threads tab, which goes away with the focus in it", async () => {
+  await open("Threads");
+  screen.getByRole("region", { name: "Threads tab" }).focus();
+  const step = () => fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+  const shown = (name: RegExp) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
+  step();
+  expect(shown(/^Files/)).toBe("true");
+  step();
+  expect(shown(/^Overview/)).toBe("true");
+});
