@@ -338,7 +338,7 @@ export function SessionView({
           {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
           <div ref={containerRef} className="kd-session-split" inert={showStarting}>
             <Finding.Provider value={finding}>
-              <div className="kd-session-chat" hidden={maximized}>
+              <div className="kd-session-chat" hidden={maximized} data-under-agents={agents.open || undefined}>
                 {hasStageContent && stageHidden && (
                   <div className="kd-stage-hidden">
                     <Button

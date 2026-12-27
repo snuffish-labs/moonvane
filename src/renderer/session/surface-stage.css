@@ -399,8 +399,9 @@
     min-width: 0;
     border-top: var(--rule) solid var(--line);
   }
-  /* The subagents take the chat's place until they close. */
-  .kd-session-split:has(> .kd-session-agents) > .kd-session-chat {
+  /* The subagents take the chat's place until they close. With :has() for the attribute, a click on a
+     drawing with code never lands (break-out.smoke.test.ts). */
+  .kd-session-chat[data-under-agents] {
     display: none;
   }
   .kd-session-agents {
