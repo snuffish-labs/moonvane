@@ -2,7 +2,8 @@
 
 /**
  * A thread's state, in Azure DevOps's words; GitHub's are open (`active`) or resolved (`fixed`),
- * and `comment` is what someone said on the whole pull request there, which nobody can resolve.
+ * and `comment` is what someone said on the whole pull request that nobody can resolve: any there, and one without a
+ * state on Azure DevOps.
  */
 export type ThreadStatus = "active" | "pending" | "fixed" | "wontFix" | "closed" | "byDesign" | "comment" | "unknown";
 

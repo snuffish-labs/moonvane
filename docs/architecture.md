@@ -1753,7 +1753,7 @@ before and after each force push, those people reviewed, and the last. Each gets
 what is new since your review still shows after a force push, without what a rebase brought from the target. When
 neither GitHub nor the clone has the commit you reviewed, no push says *you reviewed* and the review shows every change.
 What people said on the whole pull request is a thread with the state `comment` (`threads.ts`), since nobody can resolve
-it.
+it. On Azure DevOps, one there without a state gets the same: a program can post it so.
 
 When GitHub asks MoonVane to wait, nothing is read until then. A read that fails keeps the last one that worked, and
 Settings says why and what to do. A pull request that can't be read is left out alone. What GitHub left out, such as

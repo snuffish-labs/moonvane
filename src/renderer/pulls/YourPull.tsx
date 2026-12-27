@@ -376,7 +376,7 @@ export function YourPull(props: {
     };
   }, [organization, repositoryId, id, head, replied]);
 
-  // What was said on the whole pull request on GitHub is no thread: nothing there says that it is done.
+  // What nobody can resolve on the whole pull request isn't asked of you: nothing says that it is done.
   const all = loaded.state === "ready" ? loaded.threads : [];
   const talk = all.filter(isTalk).reverse();
   const isYours = (t: PullThread) => !asksYou(pull, t);
@@ -628,7 +628,7 @@ export function YourPull(props: {
   );
 }
 
-/** What was said on the whole pull request on GitHub, yours too, newest first (board GH-yours). */
+/** What was said on the whole pull request and nobody can resolve, yours too, newest first (board GH-yours). */
 function Talk({ children }: { children: ReactNode[] }) {
   if (children.length === 0) return null;
   return (

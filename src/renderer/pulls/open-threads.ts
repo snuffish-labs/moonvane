@@ -6,7 +6,7 @@ export const isOpen = (t: PullThread) => t.status === "active" || t.status === "
 /** What a reviewer asked of you on your own: a thread you started yourself is a note to them. */
 export const asksYou = ({ author }: Pick<InboxPull, "author">, t: PullThread) => t.comments[0]?.authorId !== author.id;
 
-/** A comment on the whole pull request on GitHub, which never waits, nor gets settled. */
+/** A comment on the whole pull request that nobody can resolve, so it never waits, nor gets settled. */
 export const isTalk = (t: PullThread) => t.status === "comment";
 
 /** Those that were waited on and are over. */

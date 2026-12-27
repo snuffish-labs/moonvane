@@ -79,6 +79,10 @@ Each open thread from a reviewer is a card: who wrote it, the file and line, and
 many comments there are to work through and how many are resolved. Press N, J or ↓ for the next card, K or ↑ to go
 back, and gg/G (or Home/End) for the ends. The footer lists the active shortcuts and ends with `?` for all keys.
 
+A comment that a program posted on the whole pull request can come without a state, so nobody can resolve it. Those
+stand under the threads, as **Comments on the whole pull request**, and don't count as comments to work through. **Reply**
+(R) answers one.
+
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr.png#gh-dark-mode-only)
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr-latte.png#gh-light-mode-only)
 

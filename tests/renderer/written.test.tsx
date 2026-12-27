@@ -729,6 +729,17 @@ describe("a link to one place in a pull request", () => {
     expect(card?.getAttribute("aria-current")).toBe("true");
   });
 
+  it("goes on to the card of a comment on your own that nobody can resolve", async () => {
+    const said = { ...onLine, status: "comment" as const, path: null, line: null };
+    vi.mocked(calls.threads).mockResolvedValue([...threads, said]);
+    const panel = await led("discussionId=50", own.id);
+    await panel.findByText("Mira's comment");
+    fireEvent.click(panel.getByRole("button", { name: /^Go on to the comment/ }));
+    const view = await screen.findByRole("region", { name: `Your PR !${own.id}` });
+    const card = (await within(view).findByText("Does this run twice?")).closest("li");
+    expect(card?.getAttribute("aria-current")).toBe("true");
+  });
+
   it("goes on to a resolved comment on your own in its review, as the cards leave it out", async () => {
     vi.mocked(calls.threads).mockResolvedValue([...threads, { ...onLine, status: "fixed" }]);
     const panel = await led("discussionId=50", own.id);
