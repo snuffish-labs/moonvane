@@ -70,8 +70,8 @@ function find(shown: Shown): Element | undefined {
     );
   }
   const field = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
-  // A button drawn as an icon alone has its words in its label.
-  const icons = [...document.querySelectorAll("button[aria-label]")];
+  // A button drawn as an icon alone, or with its key, has its words in its label or its tooltip.
+  const icons = [...document.querySelectorAll("button:is([aria-label], [title])")];
   return (
     withText(shown) ??
     field.find((f) => plain(f.value || f.placeholder).includes(shown) && isShown(f)) ??

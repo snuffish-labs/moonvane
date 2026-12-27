@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { useKeys } from "../bound-keys.js";
 import { Findable } from "../find/Findable.js";
 import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 import { MaximizeIcon } from "../window/MaximizeIcon.js";
@@ -59,6 +60,7 @@ export function PlanPane(props: {
   starting: boolean;
 }) {
   const { plan, tokens, maximized, onMaximize } = props;
+  const chips = useKeys();
   const pane = useRef<HTMLElement>(null);
   useCoversChat(maximized, pane, onMaximize);
   const beside = useRef<HTMLElement>(null);
@@ -89,7 +91,7 @@ export function PlanPane(props: {
           <Button variant="quiet" onClick={props.onHide}>
             Hide plan
           </Button>
-          <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
+          <Button variant="quiet" kbd={chips("session.maximize")} onClick={onMaximize}>
             <MaximizeIcon maximized={maximized} />
             {maximized ? "Restore" : "Maximize"}
           </Button>

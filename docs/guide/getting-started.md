@@ -75,7 +75,7 @@ in order** opens every step. When you send the next message, the turn before it 
 it again.
 
 Claude shows what can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the
-chat, which keeps the takeaway. **Maximize** gives it the whole session until **Restore** or Esc. **Hide stage** closes it, and **Show stage** over the chat opens it again. These buttons stay in view while
+chat, which keeps the takeaway. **Maximize** (⇧⌘S) gives it the whole session until **Restore** (⇧⌘S) or Esc, and also opens a hidden stage straight into fullscreen. **Hide stage** closes it, and **Show stage** over the chat opens it again. These buttons stay in view while
 you scroll the surface.
 
 When you ask how something works or looks, Claude can also draw it: a picture in the app's own colours, which can move

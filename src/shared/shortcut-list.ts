@@ -220,6 +220,11 @@ const pulls: Row[] = [
 
 const session: Row[] = [
   change("session.review", "Show the Review tab, or the session", SESSION),
+  change("session.maximize", "Maximize the stage or the plan beside the chat, or restore it", [
+    "session",
+    "sidebar",
+    ...COORDINATOR,
+  ]),
   change("session.rename", "Rename the session", OVER_SESSION),
   change("session.done", "Mark the session done, or not done", [...OVER_SESSION, ...PULL]),
   change("session.subagents", "Show the subagents", SESSION),

@@ -86,3 +86,7 @@ export const stageShows = (id: string, over = false) =>
   document.querySelector(
     `[data-session="${CSS.escape(id)}"] .kd-session-stage-pane${over ? "[data-maximized]" : ""}`,
   ) !== null;
+
+/** Whether session `id` has a stage (shown or hidden) that Maximize can open over the chat. */
+export const stageAvailable = (id: string) =>
+  document.querySelector(`[data-session="${CSS.escape(id)}"] .kd-session-view[data-has-stage]`) !== null;

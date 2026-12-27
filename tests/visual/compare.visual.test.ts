@@ -2989,14 +2989,14 @@ describe("what is maximized", () => {
   /** The board whose data shows it, how many chats it shows, its Maximize button, what then fills, and the box it fills. */
   const CASES = [
     {
-      ...{ board: "Workspace", chats: 3, button: "Maximize the webhooks pane" },
+      ...{ board: "Workspace", chats: 3, button: /^Maximize the webhooks pane$/ },
       ...{ part: ".kd-workspace-pane", all: ".kd-window-body" },
     },
     {
-      ...{ board: "CT-open", chats: 1, button: "Maximize" },
+      ...{ board: "CT-open", chats: 1, button: /^Maximize ?⇧⌘S$/ },
       ...{ part: ".kd-session-stage-pane", all: ".kd-session-view" },
     },
-    { board: "I-Phase", chats: 1, button: "Maximize", part: ".kd-plan-pane", all: ".kd-window-body" },
+    { board: "I-Phase", chats: 1, button: /^Maximize ?⇧⌘S$/, part: ".kd-plan-pane", all: ".kd-window-body" },
   ];
   it.each(CASES.flatMap((c) => (["mocha", "latte"] as const).map((mode) => ({ ...c, mode }))))(
     "fills with $part in $mode, and gives the rest its place back on Esc",
@@ -3026,7 +3026,7 @@ describe("what is maximized", () => {
       // Each session draws its chat on its own, some after the window is ready.
       await expect.poll(() => page.locator(".kd-session-chat:visible").count(), { timeout: 10_000 }).toBe(chats);
       const before = await boxes();
-      await page.getByRole("button", { name: button, exact: true }).click();
+      await page.getByRole("button", { name: button }).click();
       await page.screenshot({ path: resolve(out, "build", `maximized-${board}-${mode}.png`) });
       const width = async (at: string) => (await page.locator(`${at}:visible`).first().boundingBox())?.width ?? 0;
       // A pane keeps its gap to the stage's edge.
