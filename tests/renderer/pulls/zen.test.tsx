@@ -4,8 +4,9 @@ import type { InboxPull, PullIteration, PullThread, SuggestedComment } from "@mo
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Reviewing, TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
+import type { Reviewing } from "../../../src/renderer/pulls/count.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
+import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
 import { BOX, cursorLine } from "../../helpers/code-lines.js";
 import { findWord } from "../../helpers/find.js";
 import { openFiles } from "../../helpers/open-files.js";

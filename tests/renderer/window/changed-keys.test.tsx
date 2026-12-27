@@ -3,7 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
-import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
+import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
 import { useSessionDrag } from "../../../src/renderer/window/drag.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { oneRowEach } from "../../../src/renderer/window/sessions.js";

@@ -36,8 +36,8 @@ import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
+import { arrowTab, endKey } from "./tab-keys.js";
 import { useViewed } from "./viewed.js";
-import { arrowTab, endKey } from "./zen.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
