@@ -4,10 +4,10 @@ export const CONTROLS = "button, a[href], label, input, textarea, select, summar
 
 export const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 
-/** An element's text without its key chips, or a menu's keys. */
+/** An element's text without its key chips, or a menu's keys and the mark of a submenu. */
 export function wordsOf(el: Element): string {
   const copy = el.cloneNode(true) as Element;
-  for (const chip of copy.querySelectorAll("kbd, .kd-ctx-keys")) chip.remove();
+  for (const chip of copy.querySelectorAll("kbd, .kd-ctx-keys, .kd-ctx-chevron")) chip.remove();
   return plain(copy.textContent);
 }
 

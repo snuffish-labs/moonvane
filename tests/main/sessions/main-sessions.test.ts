@@ -225,6 +225,7 @@ function createHarness(
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
   const looked = { look: vi.fn() };
+  const forecasts = { landOn: vi.fn(async () => undefined), targetsOf: vi.fn(async () => ["main"]) };
   const quitAsk = { quitting: { phase: "asks" as const, sessions: [{ id: "1" }] }, answer: vi.fn() };
   const waitingMessages = { of: vi.fn(() => [{ text: "Then the tests", images: [] }]), keep: vi.fn() };
   const plans = {
@@ -349,6 +350,7 @@ function createHarness(
     reopenReview,
     reviews: overrides.reviews ?? reviews,
     looked,
+    forecasts,
     waitingMessages,
     quitAsk,
     plans,
@@ -418,6 +420,7 @@ function createHarness(
     knownFolders,
     reviews,
     looked,
+    forecasts,
     waitingMessages,
     quitAsk,
     plans,
@@ -465,6 +468,12 @@ describe("main-sessions pure validation helpers", () => {
 
     expect(parseReviewScope("session")).toBe("session");
     expect(() => parseReviewScope("everything")).toThrow(/review request/);
+    expect(parseReviewScope({ parted: "a".repeat(40) })).toEqual({ parted: "a".repeat(40) });
+    for (const parted of ["main", "--output=x", "a".repeat(39), 1]) {
+      expect(() => parseReviewScope({ parted })).toThrow(/review request/);
+    }
+    // The commit says where they parted.
+    expect(() => parseReviewScope("parted")).toThrow(/review request/);
 
     expect(parseReviewOpenArg("1", "src/a.ts", 12)).toEqual({ sessionId: "1", path: "src/a.ts", line: 12 });
     expect(parseReviewOpenArg("1", "src/a.ts", null)).toEqual({ sessionId: "1", path: "src/a.ts", line: null });
@@ -1212,6 +1221,14 @@ describe("what the page asks of main", () => {
     ["session:look", ["1"], (h) => h.looked.look, ["1"]],
     ["session:look", ["1"], (h) => h.sessions.seePush, ["1"]],
     ["session:look", [null], (h) => h.looked.look, [null]],
+    [
+      "session:lands-on",
+      [{ id: "1", branch: "fix", to: "release/2.4" }],
+      (h) => h.forecasts.landOn,
+      ["1", "fix", "release/2.4"],
+    ],
+    ["session:lands-on", [{ id: "1", branch: "fix", to: null }], (h) => h.forecasts.landOn, ["1", "fix", null]],
+    ["session:targets", ["1"], (h) => h.forecasts.targetsOf, ["1"]],
     ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
     ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true, expect.any(Function)]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],

@@ -14,12 +14,12 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { ReviewScope } from "../../main/sessions/review.js";
+import type { AskedScope, ReviewScope } from "../../main/sessions/review.js";
 import type { SessionDiff } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
-import type { WorkLeft } from "../../ui/components/SessionRow.js";
+import type { Clash, WorkLeft } from "../../ui/components/SessionRow.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
 import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { cursorRow, isSelecting, letGo, useCursor } from "../code/code-field.js";
@@ -33,6 +33,7 @@ import { FileList } from "./FileList.js";
 import { type AskedAt, useFindAsked } from "./find-asked.js";
 import { isGenerated } from "./generated.js";
 import { Newer, useNewer } from "./Newer.js";
+import { useLeaveParted, useParted } from "./parted.js";
 import { backToWriting, commentOnSelection, linesToAsk, selectedLines } from "./range.js";
 import { SessionZenBelow, sessionZenHints } from "./SessionZen.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
@@ -50,6 +51,7 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "review", label: "Since my review" },
   { scope: "session", label: "Whole session" },
   { scope: "branch", label: "Branch vs main" },
+  { scope: "parted", label: "Since they parted" },
   { scope: "uncommitted", label: "Not committed" },
 ];
 
@@ -79,20 +81,25 @@ function hintsFor(
 
 type Loaded =
   | { state: "loading" }
-  | { state: "error"; message: string; scope: ReviewScope; round: number }
-  | { state: "ready"; files: SessionDiff[]; scope: ReviewScope; round: number; at: number };
+  | { state: "error"; message: string; of: string; round: number }
+  /** `of`: the scope, and for Since they parted the line it is about. */
+  | { state: "ready"; files: SessionDiff[]; of: string; round: number; at: number };
 
 /** What the read that the view asks for now came to: not an earlier one, which can still show. */
-function cameTo(loaded: Loaded, scope: ReviewScope, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
-  if (loaded.state === "loading" || loaded.scope !== scope || loaded.round !== round) return null;
+function cameTo(loaded: Loaded, of: string, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
+  if (loaded.state === "loading" || loaded.of !== of || loaded.round !== round) return null;
   return loaded.state === "error" ? "failed" : files;
 }
 
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
- * the session changed, or among all its `branch` changed since it left main, or the lines a question was about.
+ * the session changed, or among all its side changed since it parted from what it would conflict with (`clash`, that
+ * line's id on its row), or the lines a question was about.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true } | AskedAt;
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; clash?: string } | AskedAt;
+
+const isOtherLine = (what: ReviewAsk, key: string) =>
+  typeof what === "object" && "clash" in what && key !== `parted ${what.clash}`;
 
 /** Where the review is in zen mode, such as "change 2 of 6", null out of it, and the scope it shows. */
 export type ZenAt = { where: string | null; scope: string };
@@ -105,7 +112,7 @@ type ReviewProps = {
   /** The session's link, which its drafts and the files you viewed are kept under: `sessionId` is another at each launch. */
   link: string;
   /** The bridge's `moonvane.review.diff`. */
-  diff: (sessionId: string, scope: ReviewScope) => Promise<SessionDiff[]>;
+  diff: (sessionId: string, scope: AskedScope) => Promise<SessionDiff[]>;
   /** The bridge's `moonvane.review.newer`. */
   newer: (sessionId: string) => Promise<number>;
   /** Told once a review is sent: the window closes Review, and main starts Since my review again from now. */
@@ -127,6 +134,8 @@ type ReviewProps = {
   shown?: boolean;
   /** What the session's folder has left to commit and push: with nothing left, the review says so. */
   workLeft?: WorkLeft | undefined;
+  /** The Would conflict lines on the session's row: while it has one, there is Since they parted. */
+  clashes?: readonly Clash[] | undefined;
   /** Told where zen mode is, for the title bar, and null as the review goes. */
   onZen?: (at: ZenAt | null) => void;
   /** ⌘L outside the code: back to the session's chat, with the caret in its message box. */
@@ -221,6 +230,8 @@ function useAskKey(props: {
 /** The review's bar: what it shows, how, and your answer to it. */
 function Head(props: {
   scope: ReviewScope;
+  /** Whether Since they parted is one of the scopes. */
+  parted: boolean;
   onScope: (scope: ReviewScope) => void;
   split: boolean;
   onSplit: (split: boolean) => void;
@@ -229,13 +240,13 @@ function Head(props: {
   onFinish: (verdict: Verdict) => void;
   mac: boolean;
 }) {
-  const { scope, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
+  const { scope, parted, onScope, split, onSplit, drafts, nothingToSend, onFinish, mac } = props;
   return (
     <header className="kd-review-bar">
       <h2 className="kd-review-title">Review</h2>
       <fieldset className="kd-review-scopes">
         <legend className="kd-sr-only">Scope</legend>
-        {SCOPES.map((s) => (
+        {SCOPES.filter((s) => s.scope !== "parted" || parted).map((s) => (
           <button
             key={s.scope}
             type="button"
@@ -335,6 +346,7 @@ export function ReviewView(props: ReviewProps) {
     approvalWaiting,
     shown = true,
     workLeft,
+    clashes,
     onZen,
     onChat,
     askBox,
@@ -342,6 +354,7 @@ export function ReviewView(props: ReviewProps) {
   } = props;
   const chips = useKeys(mac);
   const [scope, setScope] = useState<ReviewScope>("review");
+  const parted = useParted(clashes, scope);
   const [split, setSplit] = useSplit();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [viewed, setViewedNow] = useState(NONE);
@@ -360,7 +373,7 @@ export function ReviewView(props: ReviewProps) {
   // being written.
   const keepDiffs = useRef(false);
   // The next read of the branch was asked for: work committed on main itself isn't in it, so then the session shows.
-  const orSession = useRef(false);
+  const orSession = useRef<"empty" | "unread" | null>(null);
 
   // Claude may have changed the files while the view was behind the chat. A comment being written keeps the diff it is on.
   const wasShown = useRef(shown);
@@ -480,8 +493,8 @@ export function ReviewView(props: ReviewProps) {
     onFiles: true,
     toFiles: () => undefined,
     only: () => null,
-    diff: scope,
-    range: scope,
+    diff: parted.key,
+    range: parted.key,
     changing: true,
     files,
     chapters: null,
@@ -530,32 +543,47 @@ export function ReviewView(props: ReviewProps) {
   const latest = useRef({ drafts, lines, setDrafts, asking });
   latest.current = { drafts, lines, setDrafts, asking };
 
+  // The branch's changes show instead, or the session's where there are none.
+  const isOpen = files.some((f) => f.path === writing?.path || f.path === asking.at?.path);
+  useLeaveParted(parted.isGone, isOpen, () => {
+    // Nobody asked for the branch, so one that can't be read, as without a main branch, isn't shown as an error.
+    orSession.current = "unread";
+    setScope("branch");
+  });
+  const { asked: askedScope, key: of } = parted;
+
   useEffect(() => {
     let current = true;
     const keep = keepDiffs.current;
     keepDiffs.current = false;
-    const elseSession = orSession.current && scope === "branch";
-    if (elseSession) orSession.current = false;
-    setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
+    const elseSession = scope === "branch" ? orSession.current : null;
+    if (elseSession) orSession.current = null;
+    const asked = askedScope();
+    if (!asked) return;
+    setLoaded((was) => (keep && was.state === "ready" && was.of === of ? was : { state: "loading" }));
     const at = Date.now();
-    diff(sessionId, scope).then(
+    diff(sessionId, asked).then(
       async (files) => {
         const move = await followLines(latest, files, sessionId);
         if (!current) return;
         if (elseSession && files.length === 0) return setScope("session");
         move();
-        setLoaded({ state: "ready", files, scope, round, at });
+        setLoaded({ state: "ready", files, of, round, at });
       },
-      (err: unknown) => current && setLoaded({ state: "error", message: errorText(err), scope, round }),
+      (err: unknown) => {
+        if (!current) return;
+        if (elseSession === "unread") setScope("session");
+        else setLoaded({ state: "error", message: errorText(err), of, round });
+      },
     );
     return () => {
       current = false;
     };
-  }, [diff, sessionId, scope, round]);
+  }, [diff, sessionId, scope, of, askedScope, round]);
   const inLines = useCursor(() => pane.current?.contains(cursorRow()) === true);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   const asked = useFindAsked({
-    files: cameTo(loaded, scope, round, files),
+    files: cameTo(loaded, parted.key, round, files),
     scope,
     onScope: setScope,
     read: (blob) => lines(sessionId, blob),
@@ -563,22 +591,24 @@ export function ReviewView(props: ReviewProps) {
     openAgain: asking.openAgain,
   });
 
+  const showFile = ({ path, clash }: { path: string; clash?: string }) => {
+    setScope(clash === undefined ? "session" : "parted");
+    if (clash !== undefined) parted.pick(clash);
+    setGoTo(path);
+  };
   // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
   // have stayed behind the session while Claude changed it.
   const show = (what: ReviewAsk) => {
+    // Another line's commit is another diff, without the comment being written here: you go back to that instead.
+    if (isOtherLine(what, parted.key) && backToWriting(pane.current)) return;
     asked.clear();
     if (what === "turn") return setScope("turn");
     setRound((n) => n + 1);
     keepDiffs.current = true;
-    if (typeof what === "string") {
-      setScope(what);
-      orSession.current = what === "branch";
-    } else if ("asked" in what) asked.find(what);
-    else {
-      setScope(what.branch ? "branch" : "session");
-      setGoTo(what.path);
-      orSession.current = false;
-    }
+    orSession.current = what === "branch" ? "empty" : null;
+    if (typeof what === "string") setScope(what);
+    else if ("asked" in what) asked.find(what);
+    else showFile(what);
   };
   const latestShow = useRef(show);
   latestShow.current = show;
@@ -590,7 +620,7 @@ export function ReviewView(props: ReviewProps) {
 
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
-    if (loaded.state === "ready" && loaded.scope !== scope) return;
+    if (loaded.state === "ready" && loaded.of !== of) return;
     const arrive = () => {
       // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
       if (go({ path: goTo, line: null }) || loaded.state === "error" || loaded.round === round) setGoTo(null);
@@ -598,7 +628,7 @@ export function ReviewView(props: ReviewProps) {
     // Zen mode draws the change it goes to at once, which React can't do during an effect.
     if (inZen) queueMicrotask(arrive);
     else arrive();
-  }, [goTo, loaded, scope, round, go, inZen]);
+  }, [goTo, loaded, of, round, go, inZen]);
 
   const write = (spot: Spot | null) => {
     if (spot === null || !backToWriting(pane.current)) setWriting(spot);
@@ -646,8 +676,10 @@ export function ReviewView(props: ReviewProps) {
       {zen.outside(
         <Head
           {...{ scope, split, nothingToSend, mac }}
+          parted={parted.isOffered}
           onScope={(to) => {
             asked.clear();
+            if (to === "parted") parted.press();
             setScope(to);
           }}
           onSplit={setSplit}

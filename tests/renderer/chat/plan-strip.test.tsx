@@ -7,6 +7,7 @@ import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
 
 afterEach(cleanup);
 
+const NO_PULL = { pull: null, onOpenPull: () => undefined };
 const PARTS: ContextParts = {
   loaded: [
     { id: "system_prompt", name: "System prompt", tokens: 3200, about: null },
@@ -33,6 +34,7 @@ describe("PlanStrip", () => {
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
     render(
       <PlanStrip
+        {...NO_PULL}
         starting={false}
         {...SESSION}
         warnAt={null}
@@ -51,6 +53,7 @@ describe("PlanStrip", () => {
     const strip = (percent: number) =>
       render(
         <PlanStrip
+          {...NO_PULL}
           starting={false}
           {...SESSION}
           warnAt={60}
@@ -71,6 +74,7 @@ describe("PlanStrip", () => {
   it("has no tick when Claude Code won't compact on its own", () => {
     render(
       <PlanStrip
+        {...NO_PULL}
         starting={false}
         {...SESSION}
         warnAt={null}
@@ -86,7 +90,18 @@ describe("PlanStrip", () => {
   });
 
   it("shows no meter before the session has read its context", () => {
-    render(<PlanStrip starting={false} {...SESSION} warnAt={null} plan={null} context={null} pane onPane={vi.fn()} />);
+    render(
+      <PlanStrip
+        {...NO_PULL}
+        starting={false}
+        {...SESSION}
+        warnAt={null}
+        plan={null}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
     expect(screen.getByRole("region", { name: "Plan" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Context / })).toBeNull();
   });
@@ -106,7 +121,16 @@ describe("PlanStrip", () => {
       error: null,
     };
     const { container } = render(
-      <PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
+      <PlanStrip
+        {...NO_PULL}
+        starting={false}
+        {...SESSION}
+        warnAt={null}
+        plan={plan}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
     );
     const button = screen.getByRole("button", { name: "Checkout rewrite Phase 2/3 · Payment service" });
     expect(button.getAttribute("aria-pressed")).toBe("true");
@@ -119,7 +143,16 @@ describe("PlanStrip", () => {
     const phases = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, name: `Part ${i + 1}`, done: i < 11 }));
     const plan = { file: "plan.md", path: "/plan.md", title: "Long", phases, current: 12, handoffs: [], error: null };
     const { container } = render(
-      <PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />,
+      <PlanStrip
+        {...NO_PULL}
+        starting={false}
+        {...SESSION}
+        warnAt={null}
+        plan={plan}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
     );
     expect(screen.getByRole("button", { name: "Long Phase 12/13 · Part 12" })).toBeTruthy();
     expect(container.querySelector(".kd-ring")).toBeNull();
@@ -135,7 +168,18 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: "The plan has no phases: no heading has checkboxes under it",
     };
-    render(<PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane onPane={vi.fn()} />);
+    render(
+      <PlanStrip
+        {...NO_PULL}
+        starting={false}
+        {...SESSION}
+        warnAt={null}
+        plan={plan}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
     expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "plan.md Phase 1/1 · Map the cart" })).toBeTruthy();
   });
@@ -152,7 +196,16 @@ describe("PlanStrip", () => {
       error: null,
     };
     render(
-      <PlanStrip starting={false} {...SESSION} warnAt={null} plan={plan} context={null} pane={false} onPane={onPane} />,
+      <PlanStrip
+        {...NO_PULL}
+        starting={false}
+        {...SESSION}
+        warnAt={null}
+        plan={plan}
+        context={null}
+        pane={false}
+        onPane={onPane}
+      />,
     );
     const button = screen.getByRole("button", { name: "docs/plan.md Phase 1" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
@@ -176,6 +229,7 @@ describe("PlanStrip", () => {
     };
     render(
       <PlanStrip
+        {...NO_PULL}
         starting={false}
         {...SESSION}
         warnAt={null}
@@ -203,6 +257,7 @@ describe("PlanStrip", () => {
     };
     render(
       <PlanStrip
+        {...NO_PULL}
         starting={false}
         {...SESSION}
         warnAt={null}
@@ -215,6 +270,37 @@ describe("PlanStrip", () => {
     );
     expect(screen.getByRole("status").textContent).toBe("Paused before compact");
   });
+
+  const pull = {
+    ...{ organization: "shop", project: "payments", repository: "billing", title: "Fix rounding", description: "" },
+    ...{ source: "fix/rounding", target: "main", commits: 2 },
+  };
+
+  it("names a pushed branch without a pull request beside Open PR, and only the branch in a plan", () => {
+    const onOpenPull = vi.fn();
+    const plan = {
+      ...{ file: "docs/plan.md", path: "/shop-web/docs/plan.md", title: "Checkout rewrite", current: 1 },
+      phases: [{ number: 1, name: "Payment API", done: false }],
+      ...{ handoffs: [], error: null },
+    };
+    const strip = (commits: number, inPlan: boolean) => (
+      <PlanStrip
+        {...{ starting: false, warnAt: null, context: null, pane: false, onPane: vi.fn(), onOpenPull }}
+        {...SESSION}
+        plan={inPlan ? plan : null}
+        pull={{ ...pull, commits }}
+      />
+    );
+    const { rerender } = render(strip(2, false));
+    const words = () => screen.getByText("fix/rounding").parentElement;
+    expect(words()?.textContent).toBe("fix/rounding into main · 2 commits pushed");
+    fireEvent.click(screen.getByRole("button", { name: "Open PR" }));
+    expect(onOpenPull).toHaveBeenCalledOnce();
+    rerender(strip(1, true));
+    expect(words()?.textContent).toBe("fix/rounding");
+    expect(words()?.title).toBe("fix/rounding into main · 1 commit pushed");
+    expect(screen.getByRole("button", { name: "Open PR" })).toBeTruthy();
+  });
 });
 
 describe("What fills the context", () => {
@@ -224,6 +310,7 @@ describe("What fills the context", () => {
   ) =>
     render(
       <PlanStrip
+        {...NO_PULL}
         {...{ starting: false, warnAt: null, plan: null, pane: false, onPane: vi.fn(), ...SESSION }}
         context={{ tokens: 67_000, max: 1_000_000, percent: 6.7, autoCompact: 967_000, parts }}
         {...over}

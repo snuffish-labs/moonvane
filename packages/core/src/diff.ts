@@ -229,19 +229,23 @@ async function headOf(cwd: string): Promise<string | undefined> {
 /**
  * The files that would conflict if a folder of a repository, kept as a tree by `snapshot`, were merged with another
  * folder of it or with a commit: each tree stands on its folder's `HEAD`, and the merge starts where the two sides
- * parted. None when they would merge, and none for two branches with no history in common, which nobody merges. Git
- * works it out in the object store (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or working file
- * changes.
+ * parted, the commit `parted` names. Null when they would merge, and for two branches with no history in common, which
+ * nobody merges. Git works it out in the object store (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or
+ * working file changes.
  */
-export async function mergeConflicts(a: Folder, b: Folder | { commit: string }): Promise<string[]> {
+export async function mergeConflicts(
+  a: Folder,
+  b: Folder | { commit: string },
+): Promise<{ files: string[]; parted: string } | null> {
   const ours = await headOf(a.cwd);
   const theirs = "commit" in b ? b.commit : await headOf(b.cwd);
-  if (!ours || !theirs) return [];
+  if (!ours || !theirs) return null;
   const parted = await answer(a.cwd, ["merge-base", ours, theirs]);
-  if (!parted.ok) return [];
+  if (!parted.ok) return null;
   const base = parted.out.trim();
   const other = "commit" in b ? b.commit : await onBase(a.cwd, b.tree, base);
-  return (await mergeTree(a.cwd, await onBase(a.cwd, a.tree, base), other)).conflicts;
+  const files = (await mergeTree(a.cwd, await onBase(a.cwd, a.tree, base), other)).conflicts;
+  return files.length === 0 ? null : { files, parted: base };
 }
 
 /** A commit of `tree` on `parents`, which no ref names: merge-tree takes commits. */
@@ -449,10 +453,19 @@ export async function landingBranch(cwd: string): Promise<{ branch: string; comm
   return { branch: name.replace(/^origin\//, ""), commit };
 }
 
-/** The same, or null when `HEAD` already holds its commit or names none itself, which leaves nothing to merge. */
-export async function landsOn(cwd: string): Promise<{ branch: string; commit: string } | null> {
+/** The branch `name` as last fetched: origin's, else a local one. Null when there is neither. */
+async function branchNamed(cwd: string, name: string): Promise<{ branch: string; commit: string } | null> {
+  const ref = await firstRef(cwd, [`refs/remotes/origin/${name}`, `refs/heads/${name}`]);
+  return ref ? { branch: name, commit: (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim() } : null;
+}
+
+/**
+ * The branch `HEAD`'s work lands on: `chosen` where you said which, else `landingBranch`. Null when `HEAD` already holds
+ * its commit or names none itself, which leaves nothing to merge, and when `chosen` is gone.
+ */
+export async function landsOn(cwd: string, chosen?: string): Promise<{ branch: string; commit: string } | null> {
   if (!(await headOf(cwd))) return null;
-  const target = await landingBranch(cwd);
+  const target = await (chosen === undefined ? landingBranch(cwd) : branchNamed(cwd, chosen));
   if (!target || (await answer(cwd, ["merge-base", "--is-ancestor", target.commit, "HEAD"])).ok) return null;
   return target;
 }

@@ -244,6 +244,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
   "merge-forecast": [...click("Would conflict with…")],
+  "lands-on": [...click("Lands on")],
   "right-click-menus": [{ rightClick: true }],
   "run-as-phases": [...click("Run as phases"), inside(".kd-run-phase"), ...press("P", { in: ".kd-home-way" })],
   "new-plan": [...press("⌘↵ · ⌥↵ · {plan.save} · ⌥↑ · ⌥↓", { in: '[aria-label="New plan"]' }), ...click("New plan")],
@@ -352,7 +353,7 @@ export const USES: Record<string, readonly Use[]> = {
     inside('[aria-label="Threads tab"]'),
   ],
   "compare-pushes": [
-    ...press("F · T · ↵ · {pull.everyChange}", { in: `${PULL} [aria-label="Iterations tab"]` }),
+    ...press("F · T · ↵ · {pull.everyChange}", { in: '[aria-label="Iterations tab"]' }),
     inside('[aria-label="Iterations tab"]'),
   ],
   "review-whats-new": [...press("{pulls.whole}", { in: PULLS }), ...click("Review what's new · Whole pull request")],

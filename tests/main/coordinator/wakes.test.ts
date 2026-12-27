@@ -847,8 +847,8 @@ describe("waking a coordinator", () => {
       s.wakes.compared();
     };
     const pair = (a: string, b: string, ...files: string[]) => ({
-      [a]: [{ session: b, files }],
-      [b]: [{ session: a, files }],
+      [a]: [{ session: b, files, parted: "" }],
+      [b]: [{ session: a, files, parted: "" }],
     });
     const link = (s: Awaited<ReturnType<typeof setup>>, id: string) =>
       `[${s.sessions.list().find((o) => o.id === id)?.title}](session:${s.sessions.linkOf(id)})`;
@@ -898,7 +898,7 @@ describe("waking a coordinator", () => {
       await s.wait(WAKE_MS);
       s.say(s.coordinator, { type: "work" }, { type: "said" }, { type: "turn" });
       // While its turn on that wake runs one conflict goes and another comes.
-      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"] }] });
+      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"], parted: "" }] });
       await s.sessions.stop(s.coordinator);
       await s.sessions.restart(s.coordinator);
       await s.wait(2 * WAKE_MS);
@@ -926,18 +926,18 @@ describe("waking a coordinator", () => {
       const mine = async (name: string) => s.sessions.start(join(root, "mine"), null, null, name);
       const [one, two] = [await mine("Login redirect"), await mine("Slow search")];
       const files = ["login.ts"];
-      forecast(s, { [s.filter]: [one, two].map((session) => ({ session, files })) });
+      forecast(s, { [s.filter]: [one, two].map((session) => ({ session, files, parted: "" })) });
       await s.wait(WAKE_MS);
       expect(s.woken()[0]?.text.split("\n")).toHaveLength(1);
       s.wakeTurn();
       const three = await mine("Typos");
-      forecast(s, { [s.filter]: [one, two, three].map((session) => ({ session, files })) });
+      forecast(s, { [s.filter]: [one, two, three].map((session) => ({ session, files, parted: "" })) });
       await s.wait(2 * WAKE_MS);
       expect(s.woken()).toHaveLength(1);
       // One that closed meanwhile isn't named.
       const now = ["login.ts", "list.ts"];
-      forecast(s, { [s.filter]: [{ session: three, files: now }] });
-      forecast(s, { [s.filter]: [{ session: one, files: now }] });
+      forecast(s, { [s.filter]: [{ session: three, files: now, parted: "" }] });
+      forecast(s, { [s.filter]: [{ session: one, files: now, parted: "" }] });
       await s.wait(WAKE_MS);
       expect((await s.wokenTimes(2))[1]?.text).toContain(link(s, one));
     });
@@ -960,7 +960,7 @@ describe("waking a coordinator", () => {
 
     it("tells of one with the branch a session lands on", async () => {
       const s = await setup();
-      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"] }] });
+      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"], parted: "" }] });
       await s.wait(WAKE_MS);
       expect(s.woken()[0]?.text).toBe(
         `08:58 ${link(s, s.filter)} would conflict with “main”, the branch it lands on, in “filter.ts”`,

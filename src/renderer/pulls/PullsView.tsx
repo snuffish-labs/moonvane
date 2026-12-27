@@ -625,6 +625,7 @@ export function PullsView({
           threads={threads}
           actions={yours}
           diff={diff}
+          iterations={iterations}
           lines={lines}
           start={open.thread}
           place={open.place}

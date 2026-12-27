@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { codeLine, commentOnLine, cursorLine, gutterOf, selectLines } from "../../helpers/code-lines.js";
 import { markedCode, withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
+import type { AskedScope } from "../../../src/main/sessions/review.js";
 import { cursorRow, putCursor } from "../../../src/renderer/code/code-field.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
@@ -997,7 +998,7 @@ describe("ReviewView", () => {
   });
 
   it("asks for the scope picked, starting with Since my review", async () => {
-    const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
+    const diff = vi.fn((_id: string, _scope: AskedScope) => Promise.resolve([changed]));
     render(
       <ReviewView
         newer={() => Promise.resolve(0)}
@@ -1054,7 +1055,7 @@ describe("ReviewView", () => {
   });
 
   it("offers Whole session when a narrower scope has no changes", async () => {
-    const diff = vi.fn((_id: string, scope: string) => Promise.resolve(scope === "session" ? [changed] : []));
+    const diff = vi.fn((_id: string, scope: AskedScope) => Promise.resolve(scope === "session" ? [changed] : []));
     render(
       <ReviewView
         newer={() => Promise.resolve(0)}
@@ -1078,7 +1079,7 @@ describe("ReviewView", () => {
   it("drafts line comments and sends them as one message with Request changes, then reviews from there", async () => {
     const send = vi.fn((_text: string) => {});
     const reviewed = vi.fn((_id: string) => Promise.resolve());
-    const diff = vi.fn((_id: string, _scope: string) => Promise.resolve([changed]));
+    const diff = vi.fn((_id: string, _scope: AskedScope) => Promise.resolve([changed]));
     render(
       <ReviewView
         newer={() => Promise.resolve(0)}

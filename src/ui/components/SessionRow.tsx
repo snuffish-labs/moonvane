@@ -115,9 +115,9 @@ export function PushedLine({ pushed }: { pushed: Ahead | undefined }) {
 
 /**
  * Another session whose work would conflict with this one's: its name, the first file by its own name and by its path
- * in the repository, and how many more files.
+ * in the repository, how many more files, and the commit where the two parted.
  */
-export type Clash = { id: string; name: string; file: string; path: string; more: number };
+export type Clash = { id: string; name: string; file: string; path: string; more: number; parted: string };
 
 const WARNING = "M7 1.5l5.5 10h-11zM7 6v2.6M7 10.2v.3";
 
