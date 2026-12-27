@@ -30,6 +30,7 @@ import { useSessionPull } from "./review/use-session-pull.js";
 import type { SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
+import { SignedIn } from "./written.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -401,6 +402,30 @@ function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: 
   );
   useSyncOnline(inbox, syncNow);
   return { inbox, syncNow };
+}
+
+/** The organizations the sign-in reaches, asked for once its inbox is read; none while signed out. */
+function useOrganizations(inbox: Inbox, onError: (message: string) => void): readonly string[] {
+  const [organizations, setOrganizations] = useState<readonly string[]>([]);
+  const reached = inbox.state === "synced" && !inbox.kept && !inbox.offline && !inbox.signInRefused;
+  const signedOut = inbox.state === "signed-out";
+  useEffect(() => {
+    if (signedOut) setOrganizations([]);
+    if (!reached) return;
+    let current = true;
+    bridge()
+      .items.organizations()
+      .then(
+        (names) => current && setOrganizations(names),
+        (err: unknown) =>
+          current &&
+          onError(`Links in descriptions open in Azure DevOps: couldn't read your organizations: ${errorText(err)}`),
+      );
+    return () => {
+      current = false;
+    };
+  }, [reached, signedOut, onError]);
+  return organizations;
 }
 
 /** Your open work items in Azure DevOps, which main pushes again after each read. */
@@ -2046,6 +2071,7 @@ function App({ views }: { views: SessionViews }) {
     [goToSession],
   );
   const { inbox, syncNow: syncPulls } = useInbox(setNotice);
+  const organizations = useOrganizations(inbox, setNotice);
   const work = useWork(setNotice);
   useCloses(work, inbox, change);
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
@@ -2957,7 +2983,9 @@ function App({ views }: { views: SessionViews }) {
   return (
     <CodeLooks value={codeLook}>
       <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
-        <Linked value={links}>{content}</Linked>
+        <SignedIn value={organizations}>
+          <Linked value={links}>{content}</Linked>
+        </SignedIn>
       </FolderDrop>
     </CodeLooks>
   );

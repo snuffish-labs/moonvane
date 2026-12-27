@@ -63,7 +63,7 @@ import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUn
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
-import { KeepsReview, useLeft } from "./left.js";
+import { useLeft, useStays } from "./left.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -505,7 +505,7 @@ export function PullReview({
   const [draftError, setDraftError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setDraftError);
   const [writing, setWriteSpot] = useState<Spot | null>(null);
-  const left = useLeft(key);
+  const left = useLeft();
   const [replyTo, setReplyTo] = useState(left.replyTo);
   // The reply's words, kept here so they last while its thread moves between its line and the sheet.
   const [replyText, setReplyText] = useState(left.replyText);
@@ -517,7 +517,8 @@ export function PullReview({
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PullDraft | PostSettle | null>(null);
   // The review's tab: Overview first, unless what was asked for is in Files.
-  const { tab, setTab, ask: askClaude } = useTabs(root, tabFor(asked));
+  const { tab, setTab, ask: askClaude } = useTabs(root, (!asked && left.tab) || tabFor(asked));
+  useStays({ replyTo, replyText, pushBack: false, tab });
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
   const question = useQuestion();
@@ -1044,34 +1045,32 @@ export function PullReview({
           />
         )}
         {tab === "overview" && (
-          <KeepsReview of={key} is={{ replyTo, replyText }} backFrom={left.item}>
-            <OverviewTab
-              pull={pull}
-              active={active}
-              files={files}
-              viewed={viewed}
-              drafts={sendable}
-              older={drafts.length - sendable.length}
-              now={now}
-              step={step}
-              onStep={setStep}
-              lines={lines}
-              commentsOn={(path) =>
-                commentsOn(
-                  path,
-                  drafts.filter((d) => isOn(d, path, head)),
-                )
-              }
-              mac={mac}
-              onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-              onJump={jumpToDraft}
-              readAgain={readAgain}
-              pushed={pushed}
-              onNew={openPushes}
-              onFinish={() => setPosting({ vote: null })}
-              wrap={wrap}
-            />
-          </KeepsReview>
+          <OverviewTab
+            pull={pull}
+            active={active}
+            files={files}
+            viewed={viewed}
+            drafts={sendable}
+            older={drafts.length - sendable.length}
+            now={now}
+            step={step}
+            onStep={setStep}
+            lines={lines}
+            commentsOn={(path) =>
+              commentsOn(
+                path,
+                drafts.filter((d) => isOn(d, path, head)),
+              )
+            }
+            mac={mac}
+            onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+            onJump={jumpToDraft}
+            readAgain={readAgain}
+            pushed={pushed}
+            onNew={openPushes}
+            onFinish={() => setPosting({ vote: null })}
+            wrap={wrap}
+          />
         )}
         {tab === "threads" && (
           <ThreadsTab

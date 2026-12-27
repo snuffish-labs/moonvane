@@ -11,19 +11,22 @@ export type PullKey = Pick<InboxPull, "organization" | "id">;
 export type CameFrom = { name: string; to: To };
 
 /**
- * The way back to `at`. `on`: the pull request the link stood on. `to`: the one it goes to. Each way back holds the one
- * before it, so Esc retraces every link.
+ * The way back to `at`. `on`: the pull request the link stood on. `to`: the one it goes to. `written`: the address of a
+ * link in a text. Each way back holds the one before it, so Esc retraces every link.
  */
 function cameFrom(
   at: Route,
-  { on, to }: { on?: PullKey | undefined; to?: PullKey },
+  { on, to, written }: { on?: PullKey | undefined; to?: PullKey; written?: string | undefined },
   sessionName: (id: string) => string,
 ): CameFrom {
   const { view, session, pulls, devops } = at;
   if (view === "devops") {
     const { tab, open, from } = devops;
     const item = open.at(-1);
-    return { name: item ? `#${item.id}` : TAB_NAMES[tab], to: { view, tab, open, from, linked: to?.id ?? null } };
+    return {
+      name: item ? `#${item.id}` : TAB_NAMES[tab],
+      to: { view, tab, open, from, linked: written ?? to?.id ?? null },
+    };
   }
   // The first row counts as picked before any was.
   if (view === "pulls" && on) {
@@ -40,10 +43,10 @@ function cameFrom(
 /** What the links that stand in `at` do. */
 export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
   onItem: (item, on) => go({ view: "devops", open: [item], from: cameFrom(at, { on }, sessionName) }),
-  toPull: (to) => {
+  toPull: (to, on, written) => {
     const row = keyOf(to);
     if (inbox.state !== "synced" || !inbox.pulls.some((p) => keyOf(p) === row)) return null;
-    return () => go({ view: "pulls", row, open: null, from: cameFrom(at, { to }, sessionName) });
+    return () => go({ view: "pulls", row, open: null, from: cameFrom(at, { on, to, written }, sessionName) });
   },
   onBack: go,
 });

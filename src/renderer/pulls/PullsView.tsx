@@ -32,6 +32,7 @@ import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { foldOf, leadOf } from "./lead.js";
+import { KeepsReview } from "./left.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import type { NextStep } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
@@ -612,38 +613,41 @@ export function PullsView({
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
-      <YourPull
-        pull={reviewed}
-        threads={threads}
-        actions={yours}
-        diff={diff}
-        lines={lines}
-        start={open.thread}
-        onBack={onBack}
-        wrap={wrap}
-      />
+      <KeepsReview key={`yours ${keyOf(reviewed)}`} pull={reviewed}>
+        <YourPull
+          pull={reviewed}
+          threads={threads}
+          actions={yours}
+          diff={diff}
+          lines={lines}
+          start={open.thread}
+          onBack={onBack}
+          wrap={wrap}
+        />
+      </KeepsReview>
     );
   if (reviewed)
     return (
-      <PullReview
-        key={keyOf(reviewed)}
-        pull={reviewed}
-        now={now}
-        syncedAt={inbox.state === "synced" ? inbox.at : ""}
-        diff={diff}
-        iterations={iterations}
-        pushRead={pushRead}
-        lines={lines}
-        definitions={definitions}
-        readAgain={readAgain}
-        threads={threads}
-        post={post}
-        onReviewing={onReviewing}
-        asked={asked}
-        readYours={readerOf(reviewed, yours)}
-        onBack={onBack}
-        wrap={wrap}
-      />
+      <KeepsReview key={keyOf(reviewed)} pull={reviewed}>
+        <PullReview
+          pull={reviewed}
+          now={now}
+          syncedAt={inbox.state === "synced" ? inbox.at : ""}
+          diff={diff}
+          iterations={iterations}
+          pushRead={pushRead}
+          lines={lines}
+          definitions={definitions}
+          readAgain={readAgain}
+          threads={threads}
+          post={post}
+          onReviewing={onReviewing}
+          asked={asked}
+          readYours={readerOf(reviewed, yours)}
+          onBack={onBack}
+          wrap={wrap}
+        />
+      </KeepsReview>
     );
   return (
     <InboxList

@@ -92,7 +92,8 @@ export const PULLS: FeatureGroup = {
       id: "pull-request-to-its-work-item",
       name: "To its work item and back",
       does: "Opens the work item a pull request is for, and from a work item its pull request in the list.",
-      wayIn: "Click the work item beside the list, or a pull request on a work item's page.",
+      wayIn:
+        "Click the work item beside the list, a pull request on a work item's page, or a link to either in a description or a comment.",
       keys: "Esc comes back",
       needs: DEVOPS,
       shortcuts: ["PRs: Go back to the work item or session whose link led here"],

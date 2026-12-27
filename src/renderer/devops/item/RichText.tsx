@@ -4,6 +4,7 @@ import { createContext, createElement, Fragment, memo, type ReactNode, useContex
 import { CommentMarkdown } from "../../chat/Markdown.js";
 import { COMMENT } from "../../chat/markdown-profiles.js";
 import { errorText } from "../../error-text.js";
+import { WrittenLink } from "../../written.js";
 
 /** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
 export const ReadPicture = createContext<(src: string) => Promise<string>>(() =>
@@ -80,9 +81,9 @@ function nodeOf(node: Node, key: number): ReactNode {
     // A mention of a person is a link to nowhere.
     if (!href) return <Fragment key={key}>{children}</Fragment>;
     return (
-      <a key={key} href={href} target="_blank" rel="noreferrer noopener">
+      <WrittenLink key={key} href={href}>
         {children}
-      </a>
+      </WrittenLink>
     );
   }
   if (!MARKS.has(tag)) return <Fragment key={key}>{children}</Fragment>;

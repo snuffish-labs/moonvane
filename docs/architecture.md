@@ -835,6 +835,12 @@ A link between a pull request and a work item (`src/renderer/linked.tsx`) goes t
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
 way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it.
 
+A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
+(`targetOf`), and takes only `https://dev.azure.com`, an organization the sign-in reaches, spelled the same, and a
+work item's or a pull request's own path. Any other address goes to the browser, as every link did. `App` asks main for
+the organizations once the inbox is read (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
+text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
+
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
 them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
 `behindOf` is the view under both. The Tour (`src/renderer/tour/`) loads when it opens: `features/` is the list, as plain

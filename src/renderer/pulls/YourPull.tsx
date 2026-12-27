@@ -30,6 +30,7 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
+import { useLeft, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
@@ -254,12 +255,15 @@ export function YourPull(props: {
   const { onOpenSession } = actions;
   const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const [picked, setPicked] = useState<number | null>(start);
+  const left = useLeft();
+  const [picked, setPicked] = useState<number | null>(left.replyTo ?? start);
   const [seenError, setSeenError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const [, setFixes] = useState(0);
-  // The thread whose reply box is open, and whether it pushes back; one at a time.
-  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean } | null>(null);
+  // The thread whose reply box is open, and whether it pushes back; one at a time. `text`: what you had written.
+  const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
+    left.replyTo === null ? null : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
+  );
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
   const [asking, setAsking] = useState(false);
@@ -707,7 +711,7 @@ function Card(props: {
   onOpenFile?: OpenFileHandler | undefined;
   ringOf: (session: string) => RingState | null;
   /** The reply box, when open on this card. */
-  writing: { pushBack: boolean } | null;
+  writing: { pushBack: boolean; text?: string } | null;
   onCancel: () => void;
   onReply: (text: string, resolve: boolean) => Promise<void>;
 }) {
@@ -776,7 +780,7 @@ function Card(props: {
           <ReplyBox
             thread={thread.id}
             pushBack={writing.pushBack}
-            draft={suggestion?.reply ?? ""}
+            draft={writing.text ?? suggestion?.reply ?? ""}
             onCancel={onCancel}
             onReply={onReply}
           />
@@ -840,6 +844,7 @@ function ReplyBox(props: {
 }) {
   const { thread, pushBack, draft, onCancel, onReply } = props;
   const [text, setText] = useState(draft);
+  useStays({ replyTo: thread, replyText: text, pushBack, tab: null });
   const [state, setState] = useState<{ state: "writing" } | { state: "posting" } | { state: "failed"; error: string }>({
     state: "writing",
   });
