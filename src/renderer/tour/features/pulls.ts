@@ -743,7 +743,7 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: [
         "Review: Step through the filters, in Threads",
-        "Review: Reply to the thread, in Threads; have Claude read again, in Overview after its read failed",
+        "Review: Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed",
         "Review: Show the thread in Files, in Threads; open the pushes in Files, in Iterations",
       ],
       place: "pulls",

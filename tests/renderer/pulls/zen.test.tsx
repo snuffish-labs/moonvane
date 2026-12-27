@@ -297,4 +297,46 @@ describe("zen mode", () => {
     press("j");
     expect(pane.scrollTop).toBe(0);
   });
+
+  it("has what is said of a change under it, with its line, and none of it between the lines", async () => {
+    await open({ comments: [{ path: "src/card.ts", line: 9, text: "Name the code." }] });
+    press("Shift+Z", "j", "j");
+    const under = document.querySelector(".kd-review-file:not([hidden]) .kd-zen-notes") as HTMLElement;
+    const [thread, suggestion] = under.querySelectorAll<HTMLElement>(".kd-zen-said");
+    expect(thread?.textContent).toMatch(/Line 9, Anna Lind.*Why here\?.*Reply/);
+    expect(suggestion?.textContent).toMatch(/Line 9.*Name the code\..*Add to my review.*Edit.*Discard/);
+    expect(screen.getAllByText("Why here?")).toHaveLength(1);
+    // ]t and N still land on the line it is on.
+    press("]", "t");
+    expect(cursorLine()).toBe("src/card.ts 9");
+    // Alone under the change it is read as it stands, so A takes it at once, and it stays there as your draft.
+    press("a");
+    expect(under.textContent).toMatch(/You · line 9Name the code\.Draft, only you see it/);
+    expect(screen.queryByText("Add to my review")).toBeNull();
+    // Out of zen each is back under its line.
+    press("Escape");
+    expect(document.querySelector(".kd-zen-said")).toBeNull();
+    expect(screen.getByRole("region", { name: "Thread 5" })).toBeTruthy();
+  });
+
+  it("goes to the first suggestion of a change with several before a key acts on one", async () => {
+    const on = (text: string) => ({ path: "src/pay.ts", line: 4, text });
+    await open({ comments: [on("First."), on("Second.")] });
+    press("Shift+Z", "x");
+    expect(document.querySelector('[data-current="true"]')?.textContent).toContain("First.");
+    press("x");
+    expect([screen.queryByText("First."), screen.queryByText("Second.") !== null]).toEqual([null, true]);
+  });
+
+  it("replies with R to the thread under the change, and leaves the key alone without one", async () => {
+    await open();
+    press("Shift+Z", "r");
+    expect(screen.queryByRole("textbox", { name: /^Reply/ })).toBeNull();
+    press("j", "j", "r");
+    const box = screen.getByRole("textbox", { name: "Reply in thread 5" });
+    fireEvent.change(box, { target: { value: "For fraud." } });
+    pressKey("Mod+Enter", box);
+    const thread = screen.getByRole("region", { name: "Thread 5" });
+    expect(thread.textContent).toContain("YouFor fraud.Draft reply, only you see it");
+  });
 });

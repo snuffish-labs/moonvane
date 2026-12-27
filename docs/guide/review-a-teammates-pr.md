@@ -199,8 +199,9 @@ The header shows how far through you are: how many files you have viewed and, wh
 chapters, about how many minutes are left in the chapters you haven't finished.
 
 To read one change at a time, press ⇧Z for zen mode (or Space then Z). Everything around the change hides, and J goes to
-the next one and K back, in the order of the file list. Where a chapter starts you read its story first. Press ⇧Z or Esc
-to go back to all the files, at the line you were on. The review's Files stay in zen mode while MoonVane runs, until you
+the next one and K back, in the order of the file list. Where a chapter starts you read its story first.
+Threads, Claude's suggestions and your drafts stand under the change, each with its line, and R replies to a thread there.
+Press ⇧Z or Esc to go back to all the files, at the line you were on. The review's Files stay in zen mode while MoonVane runs, until you
 leave it, and start without it after a restart. In a window narrower than 960px the review is one column already, so ⇧Z does
 nothing.
 

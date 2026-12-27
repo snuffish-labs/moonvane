@@ -367,10 +367,11 @@ const pull: Row[] = [
   ),
   change("pull.onlyNew", "Show only what was pushed since you looked, in Overview", ["overview"]),
   change("pull.start", "Start with the riskiest file, or go on where you left off, in Overview", ["overview"]),
-  change("pull.reply", "Reply to the thread, in Threads; have Claude read again, in Overview after its read failed", [
-    "threads",
-    "overview",
-  ]),
+  change(
+    "pull.reply",
+    "Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed",
+    ["files", "threads", "overview"],
+  ),
   fixed("go", "↵", "Show the thread in Files, in Threads; open the pushes in Files, in Iterations", [
     "threads",
     "iterations",

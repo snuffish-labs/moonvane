@@ -51,6 +51,7 @@ import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
+import { lineWords, Said } from "../review/Said.js";
 import { LayoutPick, ListSlot, NarrowBar } from "../review/shell.js";
 import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
@@ -268,6 +269,7 @@ function Thread({
   before = null,
   replies,
   replyKey = false,
+  said = false,
   onOpenFile,
 }: {
   thread: PullThread;
@@ -277,9 +279,12 @@ function Thread({
   before?: string[] | null;
   replies: Replies;
   replyKey?: boolean;
+  /** Under the change in zen mode (board ZM-change). */
+  said?: boolean;
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   const chips = useKeys();
+  if (said) return <SaidThread {...{ thread, before, replies, onOpenFile }} />;
   return (
     // Focusable, so ]t and [t land on it.
     <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
@@ -326,6 +331,81 @@ function Thread({
       )}
     </section>
   );
+}
+
+/**
+ * A thread under the change in zen mode (board ZM-change): its line at its first comment and who answered at the others.
+ * What it is in Azure DevOps shows only once it isn't active, and R replies to it.
+ */
+function SaidThread(props: {
+  thread: PullThread;
+  before: string[] | null;
+  replies: Replies;
+  onOpenFile: OpenFileHandler | undefined;
+}) {
+  const { thread, before, replies, onOpenFile } = props;
+  const chips = useKeys();
+  const { line, from } = thread;
+  const at = line && (from && from !== line ? { line: from, end: line } : { line });
+  return (
+    <section className="kd-pull-thread kd-zen-said" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
+      {thread.comments.map((c, i) => (
+        <Said
+          key={c.id}
+          who={<Avatar name={c.author} avatar={c.avatar} />}
+          at={
+            i === 0 && at ? (
+              <>
+                {lineWords(at)}
+                <span className="kd-sr-only">, {c.author}</span>
+              </>
+            ) : (
+              c.author
+            )
+          }
+        >
+          <SaidText text={c.text} before={before} onOpenFile={onOpenFile} />
+          {i === 0 && thread.status !== "active" && (
+            <span className="kd-pulls-tag" data-status={thread.status}>
+              {THREAD_STATUS[thread.status]}
+            </span>
+          )}
+        </Said>
+      ))}
+      {replies.drafts.map((d) => (
+        <Said key={d.text} at="You">
+          <p className="kd-review-comment">{d.text}</p>
+          <p className="kd-draft-note">
+            Draft reply, only you see it{" "}
+            <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+              Discard
+            </Button>
+          </p>
+        </Said>
+      ))}
+      <Said at={null}>
+        {replies.writing ? (
+          <ReplyBox thread={thread.id} replies={replies} />
+        ) : (
+          <Button data-reply variant="secondary" kbd={chips("pull.reply")} onClick={() => replies.onWrite(true)}>
+            Reply
+          </Button>
+        )}
+      </Said>
+    </section>
+  );
+}
+
+/** R in zen mode replies to the thread the focus is in, else to the first one under the change; whether there is one. */
+function replyInZen(e: KeyboardEvent, root: HTMLElement | null): boolean {
+  if (!isKey(e.nativeEvent, "pull.reply") || typing(e.target)) return false;
+  const shown = ".kd-review-file:not([hidden]) .kd-review-hunk:not([hidden]) .kd-pull-thread";
+  const thread = (e.target as Element).closest(".kd-pull-thread") ?? root?.querySelector(shown);
+  const reply = thread?.querySelector<HTMLElement>("[data-reply]");
+  if (!reply) return false;
+  e.preventDefault();
+  reply.click();
+  return true;
 }
 
 /** A teammate's comment, with a suggested change in it as a mini diff, as your own drafts show one (RX17). */
@@ -787,7 +867,7 @@ export function PullReview({
     suggestedNote: SUGGESTED_NOTE,
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
-  const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
+  const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null, said: boolean) => (
     <>
       {narrow
         .inline(all)
@@ -798,12 +878,12 @@ export function PullReview({
             thread={t}
             now={now}
             before={t.line && !t.removed ? linesAt(t.from ?? t.line, t.line) : null}
+            said={said}
             replies={repliesOf(t)}
             onOpenFile={openMarkdownFile}
           />
         ))}
-      {suggestions.inline(spot)}
-      {askLines.under(spot, linesAt)}
+      {suggestions.inline(spot, said)}
     </>
   );
   /** Whether `notesAt` has something for a line of the file. */
@@ -933,7 +1013,10 @@ export function PullReview({
       )}
     </div>
   );
-  const onZenKey = zen.keys((e) => commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e));
+  const onZenKey = zen.keys(
+    (e) =>
+      (zen.on && replyInZen(e, root.current)) || commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e),
+  );
   // Esc lets a selection go before it leaves zen.
   const onSuggestionKey = suggestions.keys((e) => letGo(e) || onZenKey(e));
   const chapterBlock = (
@@ -1184,7 +1267,7 @@ export function PullReview({
                   keepDrawn: noted || goTo.at === f.path || inline.length > 0,
                   split,
                   // They are other ones at each draw, so only a file that has notes takes them.
-                  ...(noted && { notesAt, markAt: suggestions.mark }),
+                  ...(noted && { notesAt, boxAt: askLines.under, markAt: suggestions.mark }),
                   ...zen.draws(f),
                 };
               }}

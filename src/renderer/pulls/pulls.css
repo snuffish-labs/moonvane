@@ -634,11 +634,65 @@
   color: var(--fg);
   font-weight: 600;
 }
+/* What is said of the change, under all of it (board ZM-change): whose and which line at the left, the words beside. */
+.kd-zen-notes {
+  margin-top: var(--space-6);
+}
+.kd-zen-notes:not(:has(.kd-zen-said)) {
+  display: none;
+}
+.kd-zen-notes .kd-zen-said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: var(--rule) solid var(--line);
+  border-radius: 0;
+  background: none;
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-zen-said:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-zen-said-row {
+  display: grid;
+  grid-template-columns: calc(var(--space-16) * 2) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.kd-zen-said-at {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+}
+.kd-zen-said[data-current="true"] .kd-zen-said-at {
+  color: var(--accent);
+}
+.kd-zen-said-what {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.kd-zen-said-what > :is(textarea, .kd-review-box, .kd-suggested) {
+  align-self: stretch;
+}
+.kd-zen-said-what :is(.kd-review-comment, .kd-comment-md) {
+  color: var(--fg);
+  font-size: inherit;
+}
 .kd-zen-next {
   display: flex;
   align-items: center;
   gap: var(--space-4);
   margin: 0;
+  padding-top: var(--space-2);
   color: var(--fg-2);
 }
 .kd-pull-author {

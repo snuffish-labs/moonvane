@@ -1,11 +1,13 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
-import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
+import { DraftActs, DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { actOf } from "../bound-keys.js";
 import { lineOver, putCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
+import { lineWords, Said } from "../review/Said.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
 const KEYS = {
@@ -14,6 +16,15 @@ const KEYS = {
   "pull.editSuggestion": "edit",
   "pull.discard": "discard",
 } as const;
+
+/** Whether a suggestion stands under the change zen mode shows. */
+const isUp = (card: Element | undefined) => card?.matches(".kd-zen-said") === true && !card.closest("[hidden]");
+
+/** Whether all of a card is in the diffs' view, so it could be read. */
+function isInView(card: Element | undefined): boolean {
+  const [at, pane] = [card, card?.closest(".kd-review-diffs")].map((el) => el?.getBoundingClientRect());
+  return at !== undefined && pane !== undefined && at.top >= pane.top && at.bottom <= pane.bottom;
+}
 
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {
@@ -117,16 +128,30 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     setEditing({ key: suggestionKey(c), text: c.text });
   };
 
-  const card = (c: Offered, where: boolean) => {
+  const card = (c: Offered, where: boolean, said = false) => {
     const key = suggestionKey(c);
     const text = editing?.key === key ? editing.text : null;
     // One being edited stays open, so what you typed doesn't go out of sight.
-    const folded = !where && current !== key && text === null;
+    const folded = !where && !said && current !== key && text === null;
+    const acts = { onAdd: () => add(c), onEdit: () => edit(c), onDiscard: () => handle(c) };
+    const words =
+      text === null ? (
+        <p className="kd-review-comment">{c.text}</p>
+      ) : (
+        <textarea
+          className="kd-review-input"
+          aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
+          // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
+          autoFocus
+          value={text}
+          onChange={(e) => setEditing({ key, text: e.target.value })}
+        />
+      );
     return (
       <section
         key={key}
         aria-label={`Claude's suggestion on line ${c.line}`}
-        className="kd-review-suggestion"
+        className={said ? "kd-zen-said" : "kd-review-suggestion"}
         data-suggestion={key}
         data-current={current === key}
         tabIndex={-1}
@@ -157,26 +182,22 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
               }
             }}
           >
-            <DraftComment onAdd={() => add(c)} onEdit={() => edit(c)} onDiscard={() => handle(c)}>
-              {where && (
-                <p className="kd-review-thread-where">
-                  {c.path}, line {c.line}
-                  {isOld(c) && " · suggested before the latest push"}
-                </p>
-              )}
-              {text === null ? (
-                <p className="kd-review-comment">{c.text}</p>
-              ) : (
-                <textarea
-                  className="kd-review-input"
-                  aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
-                  // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
-                  autoFocus
-                  value={text}
-                  onChange={(e) => setEditing({ key, text: e.target.value })}
-                />
-              )}
-            </DraftComment>
+            {said ? (
+              <Said who={<Spark size={12} />} at={lineWords(c)}>
+                {words}
+                <DraftActs add="secondary" {...acts} />
+              </Said>
+            ) : (
+              <DraftComment {...acts}>
+                {where && (
+                  <p className="kd-review-thread-where">
+                    {c.path}, line {c.line}
+                    {isOld(c) && " · suggested before the latest push"}
+                  </p>
+                )}
+                {words}
+              </DraftComment>
+            )}
           </div>
         )}
       </section>
@@ -184,7 +205,8 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   };
 
   const on = (spot: Spot) => (spot.removed ? [] : placed.filter((c) => c.path === spot.path && c.line === spot.line));
-  const inline = (spot: Spot): ReactNode => on(spot).map((c) => card(c, false));
+  /** `said`: under the whole change, as zen mode has them. */
+  const inline = (spot: Spot, said: boolean): ReactNode => on(spot).map((c) => card(c, false, said));
   // Decorative: the suggestion under the line says it in words.
   const mark = (spot: Spot): boolean => on(spot).length > 0;
   const rest = ready ? offered.filter((c) => isOld(c) || !isShown(c.path, c.line)) : [];
@@ -199,32 +221,44 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const inFocus = target.closest("[data-suggestion]")?.getAttribute("data-suggestion") ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
-  const cardOf = (key: string | null, target: Element) => {
+  const cardOf = (key: string, target: Element) => {
     const cards = target.closest(".kd-review")?.querySelectorAll<HTMLElement>("[data-suggestion]") ?? [];
     return [...cards].find((card) => card.dataset.suggestion === key);
   };
+  const goTo = (c: Offered, target: Element) => {
+    setCurrent(suggestionKey(c));
+    const el = cardOf(suggestionKey(c), target);
+    if (el) landOn(el, "suggestion");
+  };
+  const upNow = (target: Element) => offered.filter((c) => isUp(cardOf(suggestionKey(c), target)));
   /** The next suggestion becomes current, with the cursor on its line. */
   const next = (target: Element) => {
     const place = indexOf(target);
-    const c = offered[(place === -1 ? resume : place + 1) % offered.length];
-    const key = c ? suggestionKey(c) : null;
-    setCurrent(key);
-    const el = cardOf(key, target);
-    if (el) landOn(el, "suggestion");
+    const up = place === -1 ? upNow(target)[0] : undefined;
+    const c = up ?? offered[(place === -1 ? resume : place + 1) % offered.length];
+    if (c) goTo(c, target);
   };
   const ACTIONS = { add, edit, discard: handle };
+
+  /**
+   * In zen mode, the suggestion a key means when the focus and the current one are elsewhere: the first under the change,
+   * at once (`now`) when it stands alone in view, else the one that hides, which shows first.
+   */
+  const upFor = (target: Element, isNone: boolean, c: Offered | undefined) => {
+    const isHidden = c !== undefined && cardOf(suggestionKey(c), target)?.closest("[hidden]") != null;
+    if (!isNone && !isHidden) return null;
+    const up = upNow(target);
+    const first = up[0] ?? (isHidden ? c : undefined);
+    return first ? { first, now: up.length === 1 && isInView(cardOf(suggestionKey(first), target)) } : null;
+  };
 
   /** On the suggestion the focus is in, else the current one, else the next. */
   const act = (what: keyof typeof ACTIONS, target: Element) => {
     const place = indexOf(target);
     const c = offered[place === -1 ? resume % offered.length : place];
-    // Zen mode went on from the one it is about, so it shows first.
-    const el = c && cardOf(suggestionKey(c), target);
-    if (c && el?.closest("[hidden]")) {
-      setCurrent(suggestionKey(c));
-      landOn(el, "suggestion");
-      return;
-    }
+    const up = upFor(target, place === -1, c);
+    if (up?.now) return ACTIONS[what](up.first);
+    if (up) return goTo(up.first, target);
     // With none current, adding and discarding go to the next one first, so nothing is added or discarded for good before you could
     // read it.
     if (place === -1 && what !== "edit") next(target);
