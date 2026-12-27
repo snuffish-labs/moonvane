@@ -657,9 +657,11 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       // From here on another rewind may come, and ends the Claude Code this one starts.
       if (next) await launch(next);
     });
-    hub.attachAgent(running.agent);
     try {
-      await running.agent.start();
+      const started = running.agent.start();
+      // Not before: the hub asks it for its models, which an agent that isn't started refuses.
+      hub.attachAgent(running.agent);
+      await started;
       if (!running.agent.isClosed) l.onStarted();
     } catch (err) {
       hub.setAuth("failed", err instanceof Error ? err.message : String(err));

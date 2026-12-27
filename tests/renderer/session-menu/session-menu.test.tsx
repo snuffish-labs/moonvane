@@ -69,6 +69,24 @@ describe("the session menu", () => {
     expect(within(modes).getByText("Plan")).toBeTruthy();
   });
 
+  it("names the model that runs under Default, not Claude Code's Default row", () => {
+    const row = (value: string, displayName: string, resolvedModel: string) => ({
+      value,
+      displayName,
+      resolvedModel,
+      description: "",
+      efforts: [],
+    });
+    const models = [
+      row("default", "Default (recommended)", "claude-opus-5-6"),
+      row("opus", "Opus", "claude-opus-5-6"),
+      row("sonnet", "Sonnet", "claude-sonnet-5-6"),
+    ];
+    expect(menuLabel({ ...settings, models }, "claude-opus-5-6", null)).toBe("Opus");
+    // The user's Claude Code settings can name another model than the account's default.
+    expect(menuLabel({ ...settings, models }, "claude-sonnet-5-6", null)).toBe("Sonnet");
+  });
+
   it("says when the mode is the user's own default, which the session doesn't report", () => {
     expect(menuLabel({ ...settings, mode: null }, null, null)).toBe("Opus 5.5 · Default mode");
     menu(true, { mode: null });

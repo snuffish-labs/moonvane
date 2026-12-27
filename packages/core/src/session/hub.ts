@@ -349,6 +349,7 @@ export class SessionHub {
 
   attachAgent(agent: SessionAgent): void {
     this.agent = agent;
+    // It fails only with Claude Code's start, which the session says itself.
     void this.settings.loadModels(agent).catch(() => undefined);
     for (const run of this.held.splice(0)) run();
     this.sayNext();
