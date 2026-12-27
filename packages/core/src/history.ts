@@ -203,7 +203,7 @@ function assistantPart(b: Block): MessagePart | null {
 export const SYNTHETIC = "<synthetic>";
 
 /** The one line Claude Code writes as Claude that isn't about something going wrong. */
-const NO_RESPONSE = "No response requested.";
+export const NO_RESPONSE = "No response requested.";
 
 /** What the SDK hands over with a stored entry but leaves out of its types. */
 type StoredFacts = { timestamp?: unknown; isCompactSummary?: unknown; isQueuedCommand?: unknown };

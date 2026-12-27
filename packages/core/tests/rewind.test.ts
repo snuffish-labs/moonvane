@@ -549,79 +549,99 @@ describe("a resumed session", () => {
     const folder = join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"));
     const inside = join(folder, id, "subagents");
     mkdirSync(inside, { recursive: true });
-    let second = 0;
-    type Entry = { type: string; message: object; toolUseResult?: object };
-    const write = (file: string, entries: Entry[], extra: object) => {
+    type Entry = { type: string; at?: number; message?: object; attachment?: object; toolUseResult?: object };
+    /** Each entry comes a second after the one before, or `at` a second of its own. */
+    const linesOf = (start: number, entries: Entry[], extra: object) => {
       const uuids = entries.map(() => randomUUID());
-      const lines = entries.map((e, i) => ({
-        ...{ ...e, ...extra, uuid: uuids[i], parentUuid: uuids[i - 1] ?? null, sessionId: id, cwd: project },
-        timestamp: new Date(Date.UTC(2026, 11, 27, 12, 0, second++)).toISOString(),
-      }));
-      writeFileSync(file, `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`);
+      let second = start - 1;
+      return entries.map(({ at, ...e }, i) => {
+        second = at ?? second + 1;
+        const timestamp = new Date(START + second * 1000).toISOString();
+        const links = { uuid: uuids[i], parentUuid: uuids[i - 1] ?? null, sessionId: id, cwd: project };
+        return JSON.stringify({ ...e, ...extra, ...links, timestamp });
+      });
     };
     const you = (content: unknown): Entry => ({ type: "user", message: { role: "user", content } });
     const claude = (content: object[], model = "opus"): Entry => ({
       type: "assistant",
       message: { id: randomUUID(), role: "assistant", model, content },
     });
-    const says = (text: string) => ({ type: "text", text });
+    const says = (text: string) => claude([{ type: "text", text }]);
     const calls = (call: string, name: string, input: object) => ({ type: "tool_use", id: call, name, input });
     const result = (call: string, content = "ok") => you([{ type: "tool_result", tool_use_id: call, content }]);
+    const answers = (call: string, content: string, toolUseResult: object) => ({
+      ...{ ...result(call, content), toolUseResult },
+    });
     const asks = (call: string, description: string, more = {}) =>
       calls(call, "Agent", { description, subagent_type: "Explore", prompt: "Look", ...more });
-    const answers = (call: string, content: string, toolUseResult: object) => ({
-      ...result(call, content),
-      toolUseResult,
-    });
-    const compacted = you("This session is being continued from a previous conversation.");
-    write(
-      join(folder, `${id}.jsonl`),
+    const told = (agent: string, status: string) =>
+      `<task-notification>\n<task-id>${agent}</task-id>\n<status>${status}</status>\n<usage><subagent_tokens>900</subagent_tokens></usage>\n</task-notification>`;
+    const compacted = { ...you("This session is being continued."), isCompactSummary: true };
+
+    const main = linesOf(
+      0,
       [
         you("Look around"),
         claude([asks("c1", "Find the totals", { name: "totals" }), asks("c2", "Run the tests"), asks("c3", "Read it")]),
-        claude([asks("c5", "Watch the build"), asks("c6", "Look twice")]),
-        answers("c1", "The totals: 6", { status: "completed", totalTokens: 1200 }),
+        claude([asks("c5", "Watch the build"), asks("c6", "Look twice"), asks("c7", "Ask"), asks("c8", "Check it")]),
         answers("c5", "Launched", { status: "async_launched" }),
         answers("c6", "Launched", { status: "async_launched" }),
-        you("<task-notification>\n<task-id>a5</task-id>\n<status>completed</status>\n</task-notification>"),
+        answers("c8", "Launched", { status: "async_launched" }),
+        { ...answers("c1", "The totals: 6", { status: "completed", totalTokens: 1200 }), at: 100 },
+        { ...answers("c7", "First answer", { status: "completed" }), at: 101 },
+        { type: "attachment", attachment: { type: "queued_command", prompt: told("a8", "failed") } },
+        you(told("a5", "completed")),
         compacted,
-        claude([says("Done")]),
+        says("Done"),
       ],
       { isSidechain: false },
     );
-    const agent = (agentId: string, meta: object | null, entries: Entry[]) => {
-      write(join(inside, `agent-${agentId}.jsonl`), [you("Look"), ...entries], { isSidechain: true, agentId });
+    // A quit cut a line off, and Claude Code went on after it.
+    main.splice(-1, 0, '{"type":"user","mess');
+    writeFileSync(join(folder, `${id}.jsonl`), `${main.join("\n")}\n`);
+    const agent = (agentId: string, start: number, meta: object | null, entries: Entry[]) => {
+      const lines = linesOf(start, [you("Look"), ...entries], { isSidechain: true, agentId });
+      writeFileSync(join(inside, `agent-${agentId}.jsonl`), `${lines.join("\n")}\n`);
       if (meta) writeFileSync(join(inside, `agent-${agentId}.meta.json`), JSON.stringify(meta));
     };
-    agent("a1", { toolUseId: "c1" }, [
+    agent("a1", 10, { toolUseId: "c1" }, [
       claude([calls("t1", "Grep", { pattern: "total" })]),
       result("t1"),
       compacted,
       claude([asks("c4", "Read the receipts")]),
       result("c4"),
-      claude([says("Found **6**.")]),
+      says("Found **6**."),
+      claude([{ type: "text", text: "No response requested." }], "<synthetic>"),
     ]);
-    agent("a2", { toolUseId: "c2" }, [claude([says("API Error: overloaded")], "<synthetic>")]);
-    agent("a3", { toolUseId: "c3" }, [claude([calls("t2", "Read", { file_path: "a.ts" })])]);
-    agent("a4", { toolUseId: "c4", parentAgentId: "a1" }, [claude([says("They add up.")])]);
-    agent("a5", { toolUseId: "c5" }, [claude([says("It's green.")])]);
-    agent("a6", { toolUseId: "c6" }, [claude([says("Let me check the tests first.")])]);
+    agent("a2", 11, { toolUseId: "c2" }, [claude([{ type: "text", text: "API Error: overloaded" }], "<synthetic>")]);
+    agent("a3", 12, { toolUseId: "c3" }, [claude([calls("t2", "Read", { file_path: "a.ts" })])]);
+    agent("a4", 13, { toolUseId: "c4", parentAgentId: "a1" }, [
+      { ...says("They add up."), message: { role: "assistant", content: "They add up.", stop_reason: "end_turn" } },
+    ]);
+    agent("a5", 14, { toolUseId: "c5" }, [says("It's green.")]);
+    agent("a6", 15, { toolUseId: "c6" }, [says("Let me check the tests first.")]);
+    agent("a7", 16, { toolUseId: "c7" }, [
+      says("First answer"),
+      { ...you("And the rest?"), at: 90_000 },
+      says("Let me check that too."),
+    ]);
+    agent("a8", 17, { toolUseId: "c8" }, [claude([calls("t3", "Bash", { command: "npm test" })])]);
     // What Claude Code runs for itself has no call.
-    agent("acompact-1", null, [claude([says("A summary")])]);
+    agent("acompact-1", 18, null, [says("A summary")]);
     return id;
   }
+
+  const START = Date.UTC(2026, 11, 27);
 
   it("has the subagents it ran before, with what each did, how it ended and who started it", async () => {
     const s = session(["--resume", withSubagents()]);
     await s.started(1);
     const agents = s.agents();
-    expect([...agents.keys()]).toEqual(["a1", "a2", "a3", "a4", "a5", "a6"]);
+    expect([...agents.keys()]).toEqual(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]);
     expect(agents.get("a1")).toMatchObject({
       ...{ toolUseId: "c1", parentId: null, name: "totals", description: "Find the totals", agentType: "Explore" },
-      ...{ prompt: "Look", status: "completed", summary: "Found **6**.", toolUses: 2, tokens: 1200 },
-      ...{ background: false, result: "The totals: 6" },
-      startedAt: Date.UTC(2026, 11, 27, 12, 0, 9),
-      endedAt: Date.UTC(2026, 11, 27, 12, 0, 15),
+      ...{ prompt: "Look", status: "completed", summary: "Found **6**.", result: "The totals: 6", toolUses: 2 },
+      ...{ background: false, tokens: 1200, startedAt: START + 10_000, endedAt: START + 16_000 },
     });
     expect(agents.get("a1")?.steps[0]).toEqual({
       ...{ kind: "tool", id: "t1", name: "Grep", detail: "total", status: "done" },
@@ -629,9 +649,20 @@ describe("a resumed session", () => {
     expect(agents.get("a2")).toMatchObject({ status: "failed", summary: "API Error: overloaded" });
     expect(agents.get("a3")).toMatchObject({ status: "stopped", summary: null, steps: [{ status: "error" }] });
     expect(agents.get("a4")).toMatchObject({ parentId: "a1", description: "Read the receipts", status: "completed" });
-    expect(agents.get("a5")).toMatchObject({ status: "completed", background: true, summary: "It's green." });
-    // Nothing says that these words were its answer.
-    expect(agents.get("a6")).toMatchObject({ status: "stopped", summary: null });
+    expect(agents.get("a5")).toMatchObject({ ...{ status: "completed", background: true }, summary: "It's green." });
+    // Told while Claude worked.
+    expect(agents.get("a8")).toMatchObject({ status: "failed", tokens: 900 });
+    await s.stop();
+  }, 30_000);
+
+  it("shows a subagent whose last words nothing calls its answer as stopped, and counts only the time it worked", async () => {
+    const s = session(["--resume", withSubagents()]);
+    await s.started(1);
+    expect(s.agents().get("a6")).toMatchObject({ status: "stopped", summary: null });
+    // It answered, and a day later Claude asked it for more, which a quit cut off.
+    const twice = s.agents().get("a7");
+    expect(twice).toMatchObject({ status: "stopped", result: null, summary: null });
+    expect(Number(twice?.endedAt) - Number(twice?.startedAt)).toBe(2000);
     await s.stop();
   }, 30_000);
 });

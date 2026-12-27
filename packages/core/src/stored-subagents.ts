@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { findTranscript } from "./cwd.js";
-import { SYNTHETIC } from "./history.js";
+import { NO_RESPONSE, SYNTHETIC } from "./history.js";
 import type { SubagentInfo } from "./protocol.js";
 import { SubagentTracker } from "./subagents.js";
 
@@ -11,12 +11,22 @@ import { SubagentTracker } from "./subagents.js";
 const TASK_CAP = 80;
 
 type AgentInput = { description?: unknown; subagent_type?: unknown; prompt?: unknown };
-type Block = { type?: string; id?: string; tool_use_id?: string; text?: string; input?: AgentInput };
+type Block = {
+  type?: string;
+  id?: string;
+  tool_use_id?: string;
+  text?: string;
+  is_error?: boolean;
+  input?: AgentInput;
+};
 
 /** A line of a transcript, as far as an agent's story needs it. */
 type Entry = {
   type?: string;
   timestamp?: string;
+  isCompactSummary?: boolean;
+  /** What came while Claude worked. */
+  attachment?: { prompt?: unknown };
   message?: { model?: unknown; stop_reason?: unknown; content?: unknown };
   /** What the Agent tool gave back, beside the text Claude reads. */
   toolUseResult?: { status?: unknown; totalTokens?: unknown };
@@ -39,22 +49,24 @@ const textOf = (e: Entry | undefined) =>
 
 const timeOf = (e: Entry | undefined) => Date.parse(e?.timestamp ?? "") || 0;
 
-/** The messages in a transcript, those from before a compact too, which the SDK's own reader leaves out. */
+/** The lines of a transcript, those from before a compact too, which the SDK's own reader leaves out. */
 async function entriesOf(file: string): Promise<Entry[]> {
-  const lines = (await readFile(file, "utf8")).split("\n").filter((l) => l.trim());
-  return lines.flatMap((line, i) => {
+  return (await readFile(file, "utf8")).split("\n").flatMap((line) => {
     try {
-      const e = JSON.parse(line) as Entry;
-      return e.type === "user" || e.type === "assistant" ? [e] : [];
-    } catch (err) {
-      // A quit can cut off the line that was being written; anywhere else the file is broken.
-      if (i === lines.length - 1) return [];
-      throw err;
+      return [JSON.parse(line) as Entry];
+    } catch {
+      // Empty, or cut off by a quit while it was written, and Claude Code may have gone on after it.
+      return [];
     }
   });
 }
 
-type Agent = { id: string; call: string; parent: string | undefined; entries: Entry[] };
+/** What was said in a conversation, without the line Claude Code adds when it has nothing to ask. */
+const messagesOf = (entries: Entry[]) =>
+  entries.filter((e) => (e.type === "user" || e.type === "assistant") && textOf(e) !== NO_RESPONSE);
+
+type Agent = { id: string; call: string; parent: string | undefined; messages: Entry[] };
+type Note = { at: number; text: string };
 
 /** An agent's transcript with the call that started it; nothing for one that Claude Code ran for itself. */
 async function storedAgent(file: string): Promise<Agent[]> {
@@ -62,12 +74,12 @@ async function storedAgent(file: string): Promise<Agent[]> {
   const meta = existsSync(beside) ? (JSON.parse(await readFile(beside, "utf8")) as Meta) : {};
   if (!meta.toolUseId) return [];
   const id = basename(file, ".jsonl").replace(/^agent-/, "");
-  return [{ id, call: meta.toolUseId, parent: meta.parentAgentId, entries: await entriesOf(file) }];
+  return [{ id, call: meta.toolUseId, parent: meta.parentAgentId, messages: messagesOf(await entriesOf(file)) }];
 }
 
-/** The last thing Claude Code told Claude about the end of a background agent. */
-function toldOf(id: string, texts: string[]): { status: string | undefined; tokens: number | undefined } {
-  const told = texts.findLast((t) => t.includes(`<task-id>${id}</task-id>`)) ?? "";
+/** The last thing Claude Code told Claude about the end of a background agent, since `since`. */
+function toldOf(id: string, notes: Note[], since: number) {
+  const told = notes.findLast((n) => n.at >= since && n.text.includes(`<task-id>${id}</task-id>`))?.text ?? "";
   const tokens = /<subagent_tokens>(\d+)</.exec(told)?.[1];
   return { status: /<status>(\w+)</.exec(told)?.[1], tokens: tokens ? Number(tokens) : undefined };
 }
@@ -85,43 +97,66 @@ function endOf(last: Entry | undefined, answered: boolean, told: string | undefi
 function recordOf(entries: Entry[]) {
   const all = entries.flatMap((e) => blocksOf(e).map((b) => ({ e, b })));
   const asked = new Map(all.flatMap(({ b }) => (b.type === "tool_use" && b.id ? [[b.id, b.input ?? {}]] : [])));
-  const results = new Map(
-    all.flatMap(({ e, b }) => (b.type === "tool_result" && b.tool_use_id ? [[b.tool_use_id, e]] : [])),
+  // An error isn't an answer: Claude Code also writes one for a call that a quit left open.
+  const answers = new Map(
+    all.flatMap(({ e, b }) => (b.type === "tool_result" && b.tool_use_id && !b.is_error ? [[b.tool_use_id, e]] : [])),
   );
-  const notes = all.flatMap(({ e, b }) => (e.type === "user" && b.text?.includes("<task-id>") ? [b.text] : []));
-  return { asked, results, notes };
+  const notes = entries.flatMap((e): Note[] => {
+    // One that came while Claude worked is kept as a queued command, not as a message.
+    const text = e.type === "user" ? textOf(e) : e.attachment?.prompt;
+    return typeof text === "string" && text.includes("<task-id>") ? [{ at: timeOf(e), text }] : [];
+  });
+  return { asked, answers, notes };
+}
+
+/** An agent's messages by run: Claude can send an agent that ended another message, which starts it again. */
+function runsOf(messages: Entry[]): Entry[][] {
+  const runs: Entry[][] = [];
+  for (const [i, e] of messages.entries()) {
+    const before = messages[i - 1];
+    const ended = before?.type === "assistant" && !blocksOf(before).some((b) => b.type === "tool_use");
+    const sent = e.type === "user" && !e.isCompactSummary && !blocksOf(e).some((b) => b.type === "tool_result");
+    if (!before || (ended && sent)) runs.push([e]);
+    else runs.at(-1)?.push(e);
+  }
+  return runs;
 }
 
 /** What a live tracker would have heard about an agent, each message with when it came. */
-function* heardOf(
-  { id, call, parent, entries }: Agent,
-  record: ReturnType<typeof recordOf>,
-): Generator<[number, object]> {
-  const { description, subagent_type, prompt = textOf(entries[0]) } = record.asked.get(call) ?? {};
-  const result = record.results.get(call);
-  const background = result?.toolUseResult?.status === "async_launched";
-  const start = timeOf(entries[0]);
-  const end = timeOf(entries.at(-1));
+function* heardOf(agent: Agent, record: ReturnType<typeof recordOf>): Generator<[number, object]> {
+  const { id, call, parent, messages } = agent;
+  const { description, subagent_type, prompt = textOf(messages[0]) } = record.asked.get(call) ?? {};
+  const answer = record.answers.get(call);
+  const background = answer?.toolUseResult?.status === "async_launched";
+  const system = { type: "system", task_id: id };
+  const runs = runsOf(messages);
+  for (const run of runs) {
+    const start = timeOf(run[0]);
+    const end = timeOf(run.at(-1));
+    yield [
+      start,
+      {
+        ...{ ...system, subtype: "task_started", tool_use_id: call, task_type: "local_agent" },
+        ...{ subagent_type, prompt, parent_task_id: parent, is_backgrounded: background },
+        description: description ?? String(prompt).split("\n")[0]?.slice(0, TASK_CAP),
+      },
+    ];
+    for (const e of run) yield [start, { ...e, parent_tool_use_id: call }];
+    // The answer as the main thread got it, to the run that was the call's own.
+    if (answer && !parent && run === runs[0]) yield [end, answer];
+    const last = run === runs.at(-1);
+    const told = toldOf(id, record.notes, start);
+    const answered = !last || (Boolean(answer) && !background && timeOf(answer) >= start);
+    yield [
+      end,
+      { ...system, subtype: "task_notification", ...endOf(run.at(-1), answered, last ? told.status : undefined) },
+    ];
+  }
+  const tokens = toldOf(id, record.notes, 0).tokens ?? answer?.toolUseResult?.totalTokens;
+  const calls = messages.flatMap(blocksOf).filter((b) => b.type === "tool_use").length;
   yield [
-    start,
-    {
-      ...{ type: "system", subtype: "task_started", task_id: id, tool_use_id: call, task_type: "local_agent" },
-      ...{ subagent_type, prompt, parent_task_id: parent, is_backgrounded: background },
-      description: description ?? String(prompt).split("\n")[0]?.slice(0, TASK_CAP),
-    },
-  ];
-  for (const e of entries) yield [start, { ...e, parent_tool_use_id: call }];
-  // The answer as the main thread got it.
-  if (result && !parent) yield [end, result];
-  const told = toldOf(id, record.notes);
-  const calls = entries.flatMap(blocksOf).filter((b) => b.type === "tool_use").length;
-  yield [
-    end,
-    {
-      ...{ type: "system", subtype: "task_notification", task_id: id },
-      ...endOf(entries.at(-1), Boolean(result) && !background, told.status),
-      usage: { total_tokens: told.tokens ?? result?.toolUseResult?.totalTokens, tool_uses: calls },
-    },
+    timeOf(messages.at(-1)),
+    { ...system, subtype: "task_progress", usage: { total_tokens: tokens, tool_uses: calls } },
   ];
 }
 
@@ -132,8 +167,8 @@ export async function storedSubagents(session: string): Promise<SubagentInfo[]> 
   if (!existsSync(folder)) return [];
   const files = (await readdir(folder, { recursive: true })).filter((f) => /(^|[\\/])agent-[^\\/]*\.jsonl$/.test(f));
   const [main, ...found] = await Promise.all([entriesOf(own), ...files.map((f) => storedAgent(join(folder, f)))]);
-  const agents = found.flat().sort((a, b) => timeOf(a.entries[0]) - timeOf(b.entries[0]));
-  const record = recordOf([main, ...agents.map((a) => a.entries)].flat());
+  const agents = found.flat().sort((a, b) => timeOf(a.messages[0]) - timeOf(b.messages[0]));
+  const record = recordOf([main, ...agents.map((a) => a.messages)].flat());
 
   let now = 0;
   const tracker = new SubagentTracker(
