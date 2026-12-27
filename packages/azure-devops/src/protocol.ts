@@ -2,7 +2,7 @@
 // window gets them. Browser-safe (no Node imports), so the sync process, main and the window can each import it without
 // pulling main-only or Node code.
 
-import type { InboxPull, Pull, SyncFailure } from "@moonvane/pulls/protocol";
+import type { InboxPull, SyncedPull, SyncFailure } from "@moonvane/pulls/protocol";
 import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
 import type { ItemComment, NearItem, WorkItemPerson } from "./item.js";
 
@@ -64,7 +64,7 @@ export type SyncReply =
   | ({ type: "progress" } & SyncStep)
   | {
       type: "synced";
-      pulls: Pull[];
+      pulls: SyncedPull[];
       /** Whether any organization could be read; if not, `failures` say why. */
       answered: boolean;
       /** Organizations that failed, with why; the others' pulls still come. */

@@ -1549,8 +1549,10 @@ them, and signing in as someone else is refused until then. The copy keeps where
 be moved to another state without network.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
-Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
-head while your vote stands is "updated". The window orders them by what to do next and says why
+Azure DevOps' list says how you voted, not on which push, so the class remembers your vote and the source head in
+`pull-reviews.json`: a later head is "updated", also when that push reset your vote. For a vote it hasn't seen, cast in the
+browser, the sync takes the time from Azure DevOps' own note in the pull request's threads and finds the push it was on
+(`voted-on.ts`). A vote you took back is forgotten. The window orders them by what to do next and says why
 (`src/renderer/pulls/next.ts`). A failed sync after a good one keeps the last pull requests and adds the
 error, and a sync that ends after a sign-out is dropped.
 
