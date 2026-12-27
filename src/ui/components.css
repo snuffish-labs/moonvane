@@ -388,9 +388,12 @@
   font-family: var(--font-ui);
   white-space: normal;
 }
-/* Under a row of its own the line is picked, and opens Review on the file. */
+/*
+ * Under a row of its own the line is picked, and opens Review on the file. One row of text is under 24px high, so the
+ * room over and under it takes the click too: 24px at every density, since Compact shrinks --space-6.
+ */
 button.kd-session-clash {
-  padding: 0;
+  padding: max(var(--space-1), (var(--space-6) / var(--density) - 1lh) / 2) 0;
   border: 0;
   background: transparent;
   text-align: left;

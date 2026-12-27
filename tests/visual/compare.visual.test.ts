@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import type { Card } from "@moonvane/core/protocol";
+import { type Card, EMPTY_USAGE } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
@@ -47,6 +47,7 @@ import {
   csvPushed,
   linterDone,
 } from "../../src/renderer/example/cloud-data.js";
+import { contextOf } from "../../src/renderer/example/context-data.js";
 import {
   allFourDone,
   allFourLanded,
@@ -314,6 +315,13 @@ const newerWaits = async (p: Page) => {
 };
 const changes = (p: Page) => p.locator(".kd-needs-page .kd-change").waitFor();
 
+/** The context before the first message: what Claude Code loads, and a little it adds. */
+function emptyContext() {
+  const { parts, ...context } = contextOf(31_000, 967_000);
+  const conversation = { tokens: 2400, claude: 0, yours: 0, results: 0, tools: [] };
+  return { ...context, parts: { ...parts, conversation } };
+}
+
 /** The CT boards' sessions: the one whose chat they draw first. */
 const cartSessions: SessionInfo[] = [
   { title: "Cart total rounding", cwd: "/Users/me/work/shop-web" },
@@ -360,7 +368,7 @@ const menuHello = {
       { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
     ],
   },
-  usage: { ...phaseHello.usage, context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 } },
+  usage: { ...phaseHello.usage, context: contextOf(410_000) },
 };
 
 /** Opens the review of !1482 on Files, which the review boards show; another one is first in the list. */
@@ -2375,6 +2383,33 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: {
       ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
       ...{ said: { "1": [said] }, folder: cartFolder(now) },
+    },
+  })),
+  ...(
+    [
+      ["CX-open", contextOf(67_000, 967_000), "Compact context"],
+      ["CX-new", emptyContext(), "Shares are estimates"],
+      ["CX-failed", { ...contextOf(67_000, 967_000), parts: { error: "Claude Code didn't answer." } }, "Try again"],
+    ] as const
+  ).map(([board, context, shows]) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p.getByRole("button", { name: /^Context / }).click();
+      await p.getByText(shows).waitFor();
+    },
+    data: {
+      ...{ past, sessions: cartSessions.slice(0, 1), waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      said: {
+        "1": [
+          {
+            ...cartHello(now, board !== "CX-new"),
+            ...(board === "CX-new" && { messages: [], subagents: [] }),
+            usage: { ...EMPTY_USAGE, model: "claude-opus-5-5", context },
+          },
+        ],
+      },
+      folder: cartFolder(now),
     },
   })),
   {
