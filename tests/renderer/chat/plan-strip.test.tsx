@@ -247,6 +247,23 @@ describe("What fills the context", () => {
     ]);
   });
 
+  it("names the server where two servers' tools are called the same", async () => {
+    const tools = ["mcp__github__search", "mcp__linear__search", "Read"].map((name, i) => ({
+      name,
+      tokens: 3000 - i * 1000,
+    }));
+    strip({}, { ...PARTS, conversation: { ...PARTS.conversation, tools } });
+    fireEvent.click(meterOf());
+    await screen.findByText("Shares are estimates");
+    expect(rows().slice(1, 4)).toEqual(["search · github3.0k", "search · linear2.0k", "Read1.0k"]);
+  });
+
+  it("says only what is left when Claude Code doesn't say where it compacts", async () => {
+    strip({ context: { tokens: 67_000, max: 1_000_000, percent: 6.7, autoCompact: null, parts: PARTS } });
+    fireEvent.click(meterOf());
+    expect(await screen.findByText("About 933k left.")).toBeTruthy();
+  });
+
   it("compacts from there and closes, and can't while the session isn't running", async () => {
     const onCompact = vi.fn();
     strip({ onCompact });
@@ -267,6 +284,17 @@ describe("What fills the context", () => {
     expect(await screen.findByText("Shares are estimates")).toBeTruthy();
     expect(rows()[0]).toBe("Everything else2.4k");
     expect(screen.queryByRole("button", { name: "Compact context" })).toBeNull();
+  });
+
+  it("keeps a list that can't be drawn to its popover", async () => {
+    vi.stubGlobal("moonvane", { viewFailed: async () => "a1b2c3" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    strip({}, null as unknown as ContextParts);
+    fireEvent.click(meterOf());
+    expect((await screen.findByRole("alert")).textContent).toContain("The list couldn't be shown");
+    expect(meterOf()).toBeTruthy();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("says why it can't be read, and asks again", async () => {

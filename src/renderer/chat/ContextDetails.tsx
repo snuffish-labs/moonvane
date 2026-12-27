@@ -15,7 +15,7 @@ const NAMES: Record<string, string> = {
 /** The tools named under what tools gave back; the rest are counted. */
 const MOST_TOOLS = 3;
 
-type Part = { name: string; tokens: number; about?: string | null };
+type Part = { tool?: string; name: string; tokens: number; about?: string | null };
 const largestFirst = (a: Part, b: Part) => b.tokens - a.tokens;
 
 /** "14.2k", "381k", "1.2M", and "240" under a thousand. */
@@ -26,8 +26,17 @@ function size(tokens: number): string {
   return `${(tokens / 1_000_000).toFixed(1)}M`;
 }
 
+/** The largest tools by their short names, with the server's where two servers' tools share one. */
 function toolsOf(tools: Part[]): Part[] {
-  const sorted = tools.filter((t) => t.tokens > 0).sort(largestFirst);
+  const short = tools.map((t) => shortName(t.name));
+  const sorted = tools
+    .map((t) => {
+      const name = shortName(t.name);
+      const shared = short.indexOf(name) !== short.lastIndexOf(name);
+      return { ...t, tool: t.name, name, about: (shared && t.name.match(/^mcp__(.+?)__/)?.[1]) || null };
+    })
+    .filter((t) => t.tokens > 0)
+    .sort(largestFirst);
   // One more in its own name takes no more room than counting it.
   if (sorted.length <= MOST_TOOLS + 1) return sorted;
   const others = sorted.slice(MOST_TOOLS);
@@ -69,8 +78,8 @@ function Parts({ parts }: { parts: ContextParts }) {
       </h3>
       <ul className="kd-context-parts">
         {results > 0 && <Row part={{ name: "What tools gave back", tokens: results }} most={most} />}
-        {toolsOf(tools.map((t) => ({ ...t, name: shortName(t.name) }))).map((t) => (
-          <Row key={t.name} part={t} most={most} under />
+        {toolsOf(tools).map((t) => (
+          <Row key={t.tool ?? t.name} part={t} most={most} under />
         ))}
         {said.map((p) => (
           <Row key={p.name} part={p} most={most} />
@@ -90,7 +99,7 @@ function Parts({ parts }: { parts: ContextParts }) {
 
 function room({ tokens, max, autoCompact }: NonNullable<UsageInfo["context"]>): string {
   const about = (left: number) => `About ${Math.round(left / 1000)}k left`;
-  if (autoCompact === null) return `${about(Math.max(0, max - tokens))}. Claude Code won't compact by itself.`;
+  if (autoCompact === null) return `${about(Math.max(0, max - tokens))}.`;
   if (tokens >= autoCompact) return "Past the mark where Claude Code compacts by itself.";
   return `${about(autoCompact - tokens)} before Claude Code compacts.`;
 }

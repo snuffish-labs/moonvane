@@ -803,8 +803,13 @@
   margin: 0;
   color: var(--fg-2);
 }
+.kd-context-pop > .kd-failed {
+  height: auto;
+  padding: 0;
+  background: none;
+}
 .kd-context-error {
-  margin: 0;
+  margin: var(--space-1) 0 0;
   color: var(--error);
   overflow-wrap: anywhere;
 }

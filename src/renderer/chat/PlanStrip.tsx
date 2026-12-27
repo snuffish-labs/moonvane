@@ -8,6 +8,7 @@ import { type CSSProperties, Suspense, useState } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { ErrorBoundary } from "../ErrorBoundary.js";
 import { lazyView } from "../lazy-view.js";
 
 const ContextDetails = lazyView(async () => (await import("./ContextDetails.js")).ContextDetails);
@@ -154,15 +155,17 @@ function ContextMeter({
       </PopoverTrigger>
       <PopoverContent className="kd-context-pop" side="bottom" align="end" sideOffset={4}>
         <PopoverTitle className="kd-context-title">What fills the context</PopoverTitle>
-        <Suspense fallback={null}>
-          <ContextDetails
-            {...{ context, live, onReadAgain }}
-            onCompact={() => {
-              setOpen(false);
-              onCompact();
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary view="The list">
+          <Suspense fallback={null}>
+            <ContextDetails
+              {...{ context, live, onReadAgain }}
+              onCompact={() => {
+                setOpen(false);
+                onCompact();
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       </PopoverContent>
     </Popover>
   );

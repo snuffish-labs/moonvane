@@ -172,9 +172,11 @@ function contextParts(c: SDKControlGetContextUsageResponse): ContextParts {
   };
   const used = c.categories.filter((p) => p.kind === "used" && p.tokens > 0);
   const said = c.messageBreakdown;
+  // An older CLI sends no ids, only the English names.
+  const isConversation = (p: (typeof used)[number]) => (p.id ?? p.name) === (p.id ? "messages" : "Messages");
   return {
     loaded: used
-      .filter((p) => p.id !== "messages")
+      .filter((p) => !isConversation(p))
       .map(({ id, name, tokens }) => ({
         id: id ?? null,
         name,
@@ -182,7 +184,7 @@ function contextParts(c: SDKControlGetContextUsageResponse): ContextParts {
         about: String((id && about[id]) || "") || null,
       })),
     conversation: {
-      tokens: used.find((p) => p.id === "messages")?.tokens ?? 0,
+      tokens: used.find(isConversation)?.tokens ?? 0,
       claude: (said?.assistantMessageTokens ?? 0) + (said?.toolCallTokens ?? 0),
       yours: said?.userMessageTokens ?? 0,
       results: said?.toolResultTokens ?? 0,
@@ -308,6 +310,8 @@ export class Agent {
   private queue: SDKUserMessage[] = [];
   private wake: (() => void) | undefined;
   private closed = false;
+  /** Claude Code's stream ended, by itself or not. */
+  private ended = false;
   private q: Query | null = null;
   private busy = false;
   /** Sent turns whose result has not arrived yet; the SDK answers them in order. */
@@ -392,24 +396,29 @@ export class Agent {
       return;
     }
     this.contextRefreshing = true;
+    do {
+      this.contextAgain = false;
+      await this.readContext(this.q);
+    } while (this.contextAgain && !this.closed && !this.ended);
+    this.contextRefreshing = false;
+  }
+
+  private async readContext(q: Query): Promise<void> {
     try {
-      do {
-        this.contextAgain = false;
-        const c = await this.q.getContextUsage({ detail: "summary" });
-        if (this.closed) return;
-        this.lastContext = contextReading(c);
-        this.events.onUsage({ fields: { model: c.model || null, context: this.lastContext } });
-      } while (this.contextAgain && !this.closed);
+      const c = await q.getContextUsage({ detail: "summary" });
+      if (this.closed) return;
+      this.lastContext = contextReading(c);
+      this.events.onUsage?.({ fields: { model: c.model || null, context: this.lastContext } });
     } catch (e) {
+      // Claude Code stopping fails this call too, and its stream may end just after: that leaves the last reading alone.
+      await new Promise((resolve) => setImmediate(resolve));
       this.contextFailed(e);
-    } finally {
-      this.contextRefreshing = false;
     }
   }
 
-  /** The meter keeps its last reading, and its details say that this one failed. A closing session has no one to tell. */
+  /** The meter keeps its last reading, and its details say that this one failed. A session that stopped keeps both. */
   private contextFailed(e: unknown): void {
-    if (this.closed || !this.lastContext) return;
+    if (this.closed || this.ended || !this.lastContext) return;
     this.lastContext = { ...this.lastContext, parts: { error: e instanceof Error ? e.message : String(e) } };
     this.events.onUsage?.({ fields: { context: this.lastContext } });
   }
@@ -463,11 +472,13 @@ export class Agent {
       for await (const msg of q) {
         if (!this.onMessage(msg)) return;
       }
+      this.ended = true;
       this.abortTurns(new Error("Claude Code stopped."));
       this.subagents.stopAll();
       this.tasks.stopAll();
       this.events.onExit();
     } catch (e) {
+      this.ended = true;
       this.abortTurns(e as Error);
       this.subagents.stopAll();
       this.tasks.stopAll();

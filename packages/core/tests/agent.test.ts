@@ -390,6 +390,56 @@ describe("agent.ts context reading", () => {
     expect(last()?.parts).toHaveProperty("conversation");
   });
 
+  it("tells the conversation from what is loaded when an older Claude Code sends no ids", async () => {
+    const categories = FULL.categories.map(({ name, tokens, kind }) => ({ name, tokens, kind }));
+    const parts = (await contextAfterStart({ ...FULL, categories }))?.parts;
+    expect(parts).toMatchObject({ conversation: { tokens: 53_800 } });
+    expect(parts && "loaded" in parts && parts.loaded.map((p) => p.name)).not.toContain("Messages");
+  });
+
+  /** An agent past its first reading; `answers` are what the next ones give, each when the test settles it. */
+  async function laterReadings() {
+    const answers: { resolve: (answer: typeof FULL) => void; reject: (why: Error) => void }[] = [];
+    const usage: UsageUpdate[] = [];
+    let first = true;
+    const query: QueryFn = (params) =>
+      Object.assign(fakeQuery({}).fn(params), {
+        getContextUsage: () => {
+          if (first) {
+            first = false;
+            return Promise.resolve(FULL);
+          }
+          return new Promise<typeof FULL>((resolve, reject) => answers.push({ resolve, reject }));
+        },
+      });
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, query);
+    await agent.start();
+    const last = () => usage.findLast((u) => u.fields?.context)?.fields?.context;
+    await vi.waitFor(() => expect(last()?.tokens).toBe(67_000));
+    return { agent, answers, last };
+  }
+
+  it("still makes the reading asked for while one that fails was on its way", async () => {
+    const { agent, answers, last } = await laterReadings();
+    const reads = agent.refreshContext();
+    void agent.refreshContext();
+    answers[0]?.reject(new Error("Claude Code didn't answer"));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.resolve({ ...FULL, totalTokens: 70_000 });
+    await reads;
+    expect(last()).toMatchObject({ tokens: 70_000, parts: { conversation: {} } });
+  });
+
+  it("keeps what fills the context when Claude Code stops during a reading", async () => {
+    // The fake's stream ends after the first message, as Claude Code's does when it stops.
+    const { agent, answers, last } = await laterReadings();
+    const reads = agent.refreshContext();
+    answers[0]?.reject(new Error("Query closed before response received"));
+    agent.send("hello");
+    await reads;
+    expect(last()?.parts).toHaveProperty("conversation");
+  });
+
   it("has no tick when auto-compact is off", async () => {
     const context = await contextAfterStart({ ...reading, isAutoCompactEnabled: false, autoCompactThreshold: 800_000 });
     expect(context?.autoCompact).toBeNull();
