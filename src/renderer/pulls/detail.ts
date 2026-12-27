@@ -1,10 +1,11 @@
 // What is said of the picked pull request (boards PL-list and PL-own), beside the list or under its row: in a sentence
 // what it does, what stands in the way or is new, and how its checks and votes stand.
 
-import type { InboxPull, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, Policy, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
 import { firstSentence, plainText } from "../../shared/plain-text.js";
 import { inTime, minutesOf, riskOf } from "./found.js";
-import { count, type NextPull, shortName, unansweredOf, voters, type Why } from "./next.js";
+import { hostOf, onGitHub } from "./host.js";
+import { count, type NextPull, shortName, unansweredOf, votedWord, voters, voteWord, type Why } from "./next.js";
 
 const LIST_MARK = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
 const HEADING = /^\s*#/;
@@ -81,24 +82,37 @@ export function toReadOf(pull: InboxPull): ToRead | null {
   };
 }
 
+const failedOn = (list: readonly Policy[]) => list.filter((c) => c.state === "failed" && !c.blocking);
+
+/** Which builds failed, and what that stops. */
+function buildsFailed(pull: InboxPull): string {
+  const list = "error" in pull.checks ? [] : pull.checks.list;
+  if (onGitHub(pull)) {
+    const names = failedOn(list).map((c) => c.name);
+    const what = names.length > 2 ? `${names.length} checks` : names.join(" and ") || "A check";
+    return `${what} failed on your last push. GitHub decides whether it can be merged anyway.`;
+  }
+  const builds = list.filter((c) => c.state === "failed" && c.blocking && c.about === "build").map((c) => c.name);
+  return `${builds.join(" and ") || "A build"} failed on your last push. It can't be merged until a build passes.`;
+}
+
 /** What each reason of your own means, and what gets it out of the way. */
 function inTheWay(why: Why, pull: InboxPull): string {
   switch (why) {
     case "conflict":
-      return `What changed in ${pull.target} clashes with yours, and Azure DevOps can't merge the two by itself.`;
-    case "build": {
-      const failed = "error" in pull.checks ? [] : pull.checks.list.filter((c) => c.state === "failed" && c.blocking);
-      const builds = failed.filter((c) => c.about === "build").map((c) => c.name);
-      return `${builds.join(" and ") || "A build"} failed on your last push. It can't be merged until a build passes.`;
-    }
+      return `What changed in ${pull.target} clashes with yours, and ${hostOf(pull)} can't merge the two by itself.`;
+    case "build":
+      return buildsFailed(pull);
     case "comments":
       return "Work through them one at a time, and answer or fix each.";
     case "against":
-      return "Their vote stands until they change it.";
+      return onGitHub(pull)
+        ? "It stands until they approve, or someone dismisses their review."
+        : "Their vote stands until they change it.";
     case "policy":
-      return "Azure DevOps doesn't merge it until this passes.";
+      return `${hostOf(pull)} doesn't merge it until this passes.`;
     default:
-      return "Ask someone in Azure DevOps to review it.";
+      return `Ask someone ${onGitHub(pull) ? "on GitHub" : "in Azure DevOps"} to review it.`;
   }
 }
 
@@ -166,7 +180,13 @@ export function newsOf({ pull, group, reason }: NextPull): News {
     case "ready":
       return { heading: "Ready to merge", what, more: `It merges cleanly with ${pull.target}.` };
     case "drafts":
-      return { heading: "Still a draft", what, more: "Publish it in Azure DevOps when it is ready for review." };
+      return {
+        heading: "Still a draft",
+        what,
+        more: onGitHub(pull)
+          ? "Mark it as ready for review on GitHub when it is."
+          : "Publish it in Azure DevOps when it is ready for review.",
+      };
     case "others":
       return {
         heading: "What it waits for",
@@ -214,8 +234,8 @@ export function votesOf(pull: InboxPull): { text: string; all: string } | null {
     part((r) => r.vote === 5, "approved with suggestions", "approved with suggestions"),
     part((r) => r.vote === -5, `waits for ${whom}`, `wait for ${whom}`),
     part((r) => r.vote === -10, "rejected it", "rejected it"),
-    part((r) => r.vote === 0 && r.required, "must still vote", "must still vote"),
-    part((r) => r.vote === 0 && !r.required, "hasn't voted", "haven't voted"),
+    part((r) => r.vote === 0 && r.required, `must still ${voteWord(pull)}`, `must still ${voteWord(pull)}`),
+    part((r) => r.vote === 0 && !r.required, `hasn't ${votedWord(pull)}`, `haven't ${votedWord(pull)}`),
   ].filter((p) => p !== null);
   const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : (parts[0] ?? "");
   return {
@@ -300,6 +320,31 @@ export function policyLines(checks: InboxPull["checks"], said: Why | null): Stan
   ];
 }
 
+/** How GitHub's checks went. Which of them must pass isn't read, so none is said to be optional. */
+function gitHubLines(checks: InboxPull["checks"], said: Why | null): Standing[] {
+  if ("error" in checks || checks.list.length === 0) return policyLines(checks, said);
+  if (checks.list.every((c) => c.state === "passed"))
+    return [{ id: "checks", mark: "passed", text: "Every check passed" }];
+  const all = (list: readonly Policy[], mark: "failed" | "open", one: string, many: string): Standing[] => {
+    const [first] = list;
+    if (!first) return [];
+    if (list.length === 1) return [{ id: mark, mark, text: `${first.name} ${one}` }];
+    return [{ id: mark, mark, text: `${list.length} checks ${many}`, more: list.map((c) => c.name).join("\n") }];
+  };
+  return [
+    ...checks.list
+      .filter((c) => c.blocking && c.state !== "passed")
+      .map((c): Standing => ({ id: c.id, mark: "open", text: `${c.name} isn't done` })),
+    ...(said === "build" ? [] : all(failedOn(checks.list), "failed", "failed", "failed")),
+    ...all(
+      checks.list.filter((c) => c.state === "running" && !c.blocking),
+      "open",
+      "is running",
+      "are running",
+    ),
+  ];
+}
+
 /** Whether what is new says why it is yours to do, apart from how it stands. */
 export const isToReview = ({ group }: NextPull) => group === "review" || group === "deps";
 
@@ -341,7 +386,7 @@ export function standingOf(entry: NextPull): Standing[] {
       : null,
     comments,
     // Only of your own does the reason's line name them.
-    ...policyLines(pull.checks, (pull.group === "yours" && reason?.why) || null),
+    ...(onGitHub(pull) ? gitHubLines : policyLines)(pull.checks, (pull.group === "yours" && reason?.why) || null),
     ...gapsIn(pull),
   ].filter((line) => line !== null);
 }
@@ -352,7 +397,9 @@ export const standingHeading = (entry: NextPull) =>
     ? newsOf(entry).heading
     : entry.pull.firstRead?.state === "failed"
       ? "What we know"
-      : "Checks and votes";
+      : onGitHub(entry.pull)
+        ? "Checks and reviews"
+        : "Checks and votes";
 
 const HOUR = 3_600_000;
 
