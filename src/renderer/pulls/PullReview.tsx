@@ -43,7 +43,7 @@ import {
   type Spot,
   suggestionOf,
 } from "../review/comments.js";
-import { Diffs, rowAt, useDiffs } from "../review/Diffs.js";
+import { Diffs, type Place, rowAt, useDiffs } from "../review/Diffs.js";
 import { type FileComments, Quote, SuggestedChange } from "../review/Drafts.js";
 import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
@@ -88,7 +88,8 @@ import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useS
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { arrowTab, useZen, ZenHead } from "./zen.js";
+import { ZenMap, ZenNext } from "./ZenStage.js";
+import { arrowTab, useZen } from "./zen.js";
 
 type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -133,6 +134,9 @@ const NO_CHAPTERS: Chapter[] = [];
 /** What Files goes by in Claude's order; null without a read. One kept from before reads had chapters still orders them. */
 const suggestedOf = ({ firstRead }: InboxPull) =>
   firstRead?.state === "read" ? (firstRead.read.chapters ?? NO_CHAPTERS) : null;
+
+const chaptersOf = (pull: InboxPull) => readOf(pull)?.chapters ?? null;
+const readOf = ({ firstRead }: InboxPull) => (firstRead?.state === "read" ? firstRead.read : null);
 
 /** The head each review first opened at in this window: what was pushed after it is new to you. */
 const openedAt = new Map<string, string | null>();
@@ -518,7 +522,6 @@ export function PullReview({
   // beside them.
   const question = useQuestion();
   const narrow = useNarrowReview(root, askClaude, { asking: question.text !== "", replying: replyTo });
-  const zen = useZen(key, narrow.small, active, () => refocus());
   // Show in Files, which throws why Files can't: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
     onGo(path, null);
@@ -607,13 +610,28 @@ export function PullReview({
     () => (loaded.state === "ready" ? generatedLast(inReadOrder(loaded.value, pull.firstRead)) : []),
     [loaded, pull.firstRead],
   );
-  const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
+  const chapters = chaptersOf(pull);
   const reading = useChapters(chapters, files, (f) => isViewed(viewed, f), {
     onNarrow: () => order.keepPlace(),
     refocus: () => focusReview(),
   });
   const order = useFileOrder(root, reading.listed, suggestedOf(pull), reading.reading);
   const listed = order.files;
+  const suggested = order.chapters && chapters;
+  const zen = useZen({
+    key,
+    root,
+    narrow: narrow.small,
+    active,
+    onFiles: tab === "files",
+    toFiles: () => setTab("files"),
+    files: listed,
+    chapters: suggested,
+    oneChapter: reading.reading !== null,
+    read: readOf(pull),
+    viewed,
+    onLeave: (to) => goTo.to(to),
+  });
   const filter = useFileFilter(listed);
   const peek = usePeek({
     root,
@@ -628,7 +646,7 @@ export function PullReview({
     diff: diffKey,
     onFiles: tab === "files",
     wrap,
-    onChapter: (by) => reading.step(by, order.chapters === null, listKeys.toChapter),
+    onChapter: (by) => zen.chapter(by) ?? reading.step(by, order.chapters === null, listKeys.toChapter),
     onDefinition: peek.lookUp,
     onLanded: setLanded,
   });
@@ -660,6 +678,7 @@ export function PullReview({
   });
   const [step, setStep] = useStep(pull, pushed);
   const jumpToDraft = (to: PullDraft | PostSettle) => {
+    zen.show(draftPlace(to, all, (t) => underOf(t) !== undefined, inlineDraft));
     setTab("files");
     setJumping(to);
   };
@@ -667,14 +686,17 @@ export function PullReview({
   const goTo = useGoTo({
     active,
     tab,
-    show: ({ path, line }) => {
+    show: (place) => {
+      const { path, line } = place;
+      zen.show(place, files);
       reading.show(path);
       if (line !== null) motions.unfold(path);
       setTab("files");
     },
     go: diffs.go,
   });
-  const isFolded = (f: FileDiff) => goTo.folded(f.path, isViewed(viewed, f)) && !diffs.held(f.path, writing);
+  const isFolded = (f: FileDiff) =>
+    !zen.onThere && goTo.folded(f.path, isViewed(viewed, f)) && !diffs.held(f.path, writing);
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
   const shown = shownSpots(listed, isFolded);
   const underOf = (t: PullThread) => {
@@ -850,7 +872,7 @@ export function PullReview({
     }
     if (typing(e.target) || !isKey(e.nativeEvent, "review.viewed", mac)) return;
     e.preventDefault();
-    const file = diffs.fileForV(e.target as Element);
+    const file = zen.file ?? diffs.fileForV(e.target as Element);
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
@@ -872,12 +894,12 @@ export function PullReview({
     viewed: totalSeen,
     all: toView(loaded, range),
     landed: at,
-    zen: zen.on,
+    zen: zen.where,
   });
   // What has no line in the diff (your other drafts, Claude's other suggestions, threads on the whole pull request):
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
-    <>
+    <div className="kd-pull-above" hidden={zen.index > 0}>
       {draftsAbove.length > 0 && (
         <section className="kd-review-conversation" aria-label="Your other drafts">
           {draftsAbove.map((d) => (
@@ -909,7 +931,7 @@ export function PullReview({
           ))}
         </section>
       )}
-    </>
+    </div>
   );
   const onZenKey = zen.keys((e) => commentOnSelection(e, root.current, setWriting, mac) || onTabKey(e));
   // Esc lets a selection go before it leaves zen.
@@ -983,16 +1005,6 @@ export function PullReview({
       onKeyDownCapture={peek.onKeyDownCapture}
       {...peek.pointer}
     >
-      <ZenHead
-        zen={zen.on}
-        id={id}
-        title={pull.title}
-        files={readyOr(loaded, null)}
-        viewed={viewed}
-        chapters={chapters}
-        at={reading.at}
-        onLeave={zen.toggle}
-      />
       {zen.outside(
         <header className="kd-review-bar kd-pull-head">
           <Button variant="quiet" kbd="Esc" onClick={onBack}>
@@ -1097,7 +1109,8 @@ export function PullReview({
       {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
       {askAlone(askBox, tab, files.length, loaded.state)}
       {tab === "files" && files.length > 0 && (
-        <div className="kd-pull-tabpanel" role="tabpanel" aria-label="Files">
+        <div className="kd-pull-tabpanel" role="tabpanel" aria-label="Files" data-zen={zen.panel}>
+          <ZenMap {...zen} chapters={suggested} />
           <ReviewBody
             files={
               <ListSlot
@@ -1152,7 +1165,12 @@ export function PullReview({
               hasNotes={anyNotes(rulerNotes, all, drafts, suggestions.paths)}
               above={aboveFiles}
               narrowed={listed.length < files.length}
-              onReveal={motions.unfold}
+              over={zen.over}
+              below={<ZenNext {...zen} files={listed} />}
+              onReveal={(place) => {
+                motions.unfold(place.path);
+                zen.show(place);
+              }}
               file={(f) => {
                 const noted = hasNotes(f.path);
                 const inline = drafts.filter((d) => d.path === f.path && inlineDraft(d));
@@ -1167,6 +1185,7 @@ export function PullReview({
                   split,
                   // They are other ones at each draw, so only a file that has notes takes them.
                   ...(noted && { notesAt, markAt: suggestions.mark }),
+                  ...zen.draws(f),
                 };
               }}
             />
@@ -1190,7 +1209,7 @@ export function PullReview({
           >
             {askBox}
           </AskSheet>
-          <Tally left={suggestions.left} drafts={finishDrafts} />
+          {zen.outside(<Tally left={suggestions.left} drafts={finishDrafts} />)}
         </div>
       )}
       {peek.view}
@@ -1370,8 +1389,14 @@ function keysOf(
   zen: boolean,
 ): [string, string][] {
   const keys = keysIn(tab, has, focus, chips, mac);
-  // In zen mode Esc leaves zen before it leaves the review.
-  return zen ? keys.map(([k, what]) => [k, k === "Esc" ? "leave zen" : what]) : keys;
+  // Board ZM-change; a suggestion or a selection has its own.
+  if (!zen || !["diffs", "line"].includes(focus)) return keys;
+  return [
+    ["J", "next"],
+    ["K", "back"],
+    [chips("review.comment"), "comment"],
+    ...(has.ask ? ([[chips("pull.ask"), "ask Claude"]] satisfies [string, string][]) : []),
+  ];
 }
 
 function keysIn(
@@ -1589,6 +1614,18 @@ function goToDraft(
   const file = articleOf(pane.current, to.path);
   file?.focus({ preventScroll: true });
   return file !== undefined;
+}
+
+/** The line a draft or its thread stands under in Files; null where it waits over them. */
+function draftPlace(
+  to: PullDraft | PostSettle,
+  threads: PullThread[],
+  isUnder: (t: PullThread) => boolean,
+  isInline: (d: PullDraft) => boolean,
+): Place | null {
+  const t = threads.find((x) => x.id === to.thread);
+  if (t?.path && isUnder(t)) return { path: t.path, line: t.line, removed: t.removed };
+  return "path" in to && isInline(to) ? { path: to.path, line: lastLine(to), removed: to.removed } : null;
 }
 
 /** Where the focus is on Files, which picks the keys the foot lists (board V-PR, RX6). */

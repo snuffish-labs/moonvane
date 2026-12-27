@@ -2503,17 +2503,19 @@ describe("the pull request inbox", () => {
       fireEvent.keyDown(review, { key: "\\", ctrlKey: true });
       expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
       // From a divider that goes away, the review keeps the focus, so its keys still work.
-      const from = (what: RegExp, key: Partial<KeyboardEvent>) => {
+      const from = (what: RegExp, key: Partial<KeyboardEvent>, to: () => Element | null = () => review) => {
         const divider = screen.getByRole("separator", { name: what });
         divider.focus();
         fireEvent.keyDown(divider, key);
         expect(divider.isConnected).toBe(false);
-        expect(document.activeElement).toBe(review);
+        expect(document.activeElement).toBe(to());
       };
       from(/^Resize context/, { key: "\\", ctrlKey: true });
-      from(/^Resize file list/, { key: "Z", shiftKey: true });
+      // Zen mode's change takes it, and keeps it once you are out.
+      const lines = () => screen.getByRole("textbox", { name: /^Lines of/ });
+      from(/^Resize file list/, { key: "Z", shiftKey: true }, lines);
       fireEvent.keyDown(review, { key: "Escape" });
-      from(/^Resize file list/, { key: "b", ctrlKey: true });
+      from(/^Resize file list/, { key: "b", ctrlKey: true }, lines);
     } finally {
       window.matchMedia = wide;
     }
@@ -2569,47 +2571,41 @@ describe("the pull request inbox", () => {
         screen.queryByRole("tablist", { name: "Review" }),
       ].map((p) => p !== null);
     const zen = () => onReviewing.mock.lastCall?.[0]?.zen;
-    expect([panels(), zen()]).toEqual([[true, true, true], false]);
-    // From a row of the walkthrough, which hides, the focus goes to the review, so its keys still work.
+    const [out, on] = [
+      [[true, true, true], null],
+      [[false, false, false], "change 1 of 2 · ~3 min left"],
+    ];
+    expect([panels(), zen()]).toEqual(out);
+    // From a row of the walkthrough, which hides, the focus goes to the change, so the review's keys still work.
     const row = within(screen.getByRole("navigation", { name: "Changed files" })).getByRole("button", {
       name: /card\.ts/,
     });
     row.focus();
     fireEvent.keyDown(row, { key: "Z", shiftKey: true });
-    expect(document.activeElement).toBe(review);
-    // One line: the id, the title, where you are, and the way out.
-    const head = within(review).getByRole("heading", { name: "Change 759" }).closest("header") as HTMLElement;
-    expect([panels(), zen()]).toEqual([[false, false, false], true]);
-    expect(head.textContent).toBe("!759Change 759zen · 0 of 2 viewed · chapter 1/1Leave zen⇧Z");
-    expect(screen.getByRole("contentinfo").textContent).toContain("Escleave zen");
+    expect(focusedFile()).toBe("src/pay.ts");
+    expect([panels(), zen()]).toEqual(on);
+    expect(screen.getByRole("contentinfo").textContent).toBe("JnextKbackCcomment?all keys");
     // A z alone still starts zc and zo, and doesn't leave zen.
     fireEvent.keyDown(review, { key: "z" });
     fireEvent.keyDown(review, { key: "c" });
-    expect(zen()).toBe(true);
+    expect([panels(), zen()]).toEqual(on);
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
-    expect([panels(), zen()]).toEqual([[true, true, true], false]);
-    // Kept when you switch tabs, and Esc leaves zen before it leaves the review.
+    expect([panels(), zen()]).toEqual(out);
+    // Esc leaves zen before it leaves the review.
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
-    fireEvent.keyDown(review, { key: "Tab" });
-    expect(screen.getByRole("contentinfo").textContent).toContain("leave zen");
-    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
-    await screen.findByRole("article", { name: "src/card.ts" });
-    expect([panels(), zen()]).toEqual([[false, false, false], true]);
     fireEvent.keyDown(review, { key: "Escape" });
-    expect([panels(), zen()]).toEqual([[true, true, true], false]);
+    expect([panels(), zen()]).toEqual(out);
     expect(screen.getByRole("region", { name: "Review !759" })).toBe(review);
-    // Kept per review while the app runs: the same review opens in zen again.
+    // Kept per review while the app runs: the same review's Files opens in zen again, and Overview as it always does.
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
     unmount();
     render(view());
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     review = await screen.findByRole("region", { name: "Review !759" });
-    // On Overview; zen hides the tabs, but ⇥ still steps to Files.
+    expect(zen()).toBeNull();
     fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
-    await screen.findByRole("article", { name: "src/card.ts" });
-    expect([panels(), zen()]).toEqual([[false, false, false], true]);
-    fireEvent.click(screen.getByRole("button", { name: /^Leave zen/ }));
-    expect([panels(), zen()]).toEqual([[true, true, true], false]);
+    await screen.findByRole("article", { name: "src/pay.ts" });
+    expect([panels(), zen()]).toEqual(on);
   });
 
   it("does nothing more in zen mode below 960px, where the review is one column already", async () => {
@@ -2645,7 +2641,7 @@ describe("the pull request inbox", () => {
     await screen.findByRole("article", { name: "src/pay.ts" });
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
     expect(screen.getByRole("tablist", { name: "Review" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Leave zen/ })).toBeNull();
+    expect(document.querySelector(".kd-zen-map")).toBeNull();
     // Esc goes back to the pull requests, as it does out of zen.
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Review !760" })).toBeNull();
@@ -3469,7 +3465,7 @@ describe("the pull request inbox", () => {
         drafts: 0,
         files: { viewed: 0, all: 1 },
         landed: null,
-        zen: false,
+        zen: null,
       }),
     );
     fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
@@ -3479,7 +3475,7 @@ describe("the pull request inbox", () => {
       drafts: 1,
       files: { viewed: 0, all: 1 },
       landed: null,
-      zen: false,
+      zen: null,
     });
     fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
     expect(onReviewing).toHaveBeenLastCalledWith(null);
@@ -3489,15 +3485,18 @@ describe("the pull request inbox", () => {
       zen: null,
     });
     expect(
-      pullsWords({ id: 1482, title: "Checkout retry", drafts: 3, files: null, landed: null, zen: true }, synced([])),
+      pullsWords(
+        { id: 1482, title: "Checkout retry", drafts: 3, files: null, landed: null, zen: "change 2 of 6" },
+        synced([]),
+      ),
     ).toEqual({
       status: "Reviewing !1482 · 3 comments drafted",
       crumb: "!1482 Checkout retry",
-      zen: true,
+      zen: "change 2 of 6",
     });
     expect(
       pullsWords(
-        { id: 1482, title: "Checkout retry", drafts: 1, files: null, landed: "change 3 of 9", zen: false },
+        { id: 1482, title: "Checkout retry", drafts: 1, files: null, landed: "change 3 of 9", zen: null },
         synced([]),
       ).status,
     ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");
@@ -6061,7 +6060,7 @@ describe("the review's keys, menus and counts (#1741)", () => {
   it("leaves zen mode on Esc, but not from a text box", async () => {
     const review = await open();
     fireEvent.keyDown(review, { key: "Z", shiftKey: true });
-    const zen = () => screen.queryByRole("button", { name: /^Leave zen/ }) !== null;
+    const zen = () => document.querySelector(".kd-zen-map") !== null;
     const box = document.createElement("textarea");
     review.append(box);
     fireEvent.keyDown(box, { key: "Escape" });

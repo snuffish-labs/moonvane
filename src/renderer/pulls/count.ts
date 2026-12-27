@@ -27,8 +27,8 @@ export type Reviewing = {
   files: { viewed: number; all: number } | null;
   /** Where the last motion landed, such as "change 3 of 9" (plan RX13), or "lines 21–23 picked"; null before any. */
   landed: string | null;
-  /** Zen mode (plan RX19): the window's sidebar hides too. */
-  zen: boolean;
+  /** Where you are in zen mode, such as "change 2 of 6 · ~15 min left", which the title bar says; null out of it. */
+  zen: string | null;
 };
 
 /** Space z's event: the open review goes into zen mode or out of it. */
@@ -36,19 +36,19 @@ export const TOGGLE_ZEN = "kd-toggle-zen";
 
 /**
  * The window's words on Pull requests: the status bar's and the breadcrumb's. With a review open (board V-PR),
- * "Reviewing !1482 · 3 comments drafted" and "!1482 Title"; else the inbox's, and the view's own name. `zen` is the
- * open review's zen mode, null with none open.
+ * "Reviewing !1482 · 3 comments drafted" and "!1482 Title"; else the inbox's, and the view's own name. `zen` is where
+ * the open review is in zen mode, false out of it, null with none open.
  */
 export function pullsWords(
   open: Reviewing | null,
   inbox: Inbox,
-): { status: string | null; crumb: string | null; zen: boolean | null } {
+): { status: string | null; crumb: string | null; zen: string | false | null } {
   if (open === null) return { status: pullsStatus(inbox), crumb: null, zen: null };
   const drafted = open.drafts === 1 ? "1 comment drafted" : `${open.drafts} comments drafted`;
   const landed = open.landed === null ? "" : ` · ${open.landed}`;
   return {
     status: `Reviewing !${open.id} · ${drafted}${landed}`,
     crumb: `!${open.id} ${open.title}`,
-    zen: open.zen,
+    zen: open.zen ?? false,
   };
 }

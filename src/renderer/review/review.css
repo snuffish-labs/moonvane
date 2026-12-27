@@ -288,6 +288,11 @@
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
 }
+/* Zen mode shows one hunk of one file. */
+.kd-review-file[hidden],
+.kd-review-hunk[hidden] {
+  display: none;
+}
 /* The header stays at the top of the diffs while any of its file shows, and the next file's header pushes it out. It
    sticks at the pane's edge, not inside the diffs' padding (--space-4, above), or lines would show above it. */
 .kd-review-file-head {

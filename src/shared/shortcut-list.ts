@@ -356,14 +356,15 @@ const pull: Row[] = [
   fixed("two", "gd", "Peek at the definition of a name in the diff; again, of the next name on the line", MOTIONS),
   fixed("go", "↵ / ⇧↵", "In a peek, go to the definition, or list the name's uses in the pull request", ["files"]),
   fixed("two", "zc / zo", "Fold or open the change the focus is in", MOTIONS),
-  change("pull.zen", "Zen mode: hide the sidebar, the file tree and the context rail, or show them again", PULL),
+  change("pull.zen", "Zen mode: read one change at a time, with nothing around it, or go back to all of them", PULL),
   fixed("together", "[ / ]", "Step through the filters, in Threads", ["threads"]),
   fixed("go", "↵", "Open the step or the file in Files, in Overview", ["overview"]),
-  fixed("together", "J / K", "Move through the threads, the pushes in Iterations, or the steps or files in Overview", [
-    "threads",
-    "iterations",
-    "overview",
-  ]),
+  fixed(
+    "together",
+    "J / K",
+    "Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
+    ["files", "threads", "iterations", "overview"],
+  ),
   change("pull.onlyNew", "Show only what was pushed since you looked, in Overview", ["overview"]),
   change("pull.start", "Start with the riskiest file, or go on where you left off, in Overview", ["overview"]),
   change("pull.reply", "Reply to the thread, in Threads; have Claude read again, in Overview after its read failed", [

@@ -338,7 +338,7 @@ export const PULLS: FeatureGroup = {
       needs: DEVOPS,
       shortcuts: [
         "Review: Open the step or the file in Files, in Overview",
-        "Review: Move through the threads, the pushes in Iterations, or the steps or files in Overview",
+        "Review: Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
         "Review: Show only what was pushed since you looked, in Overview",
         "Review: Start with the riskiest file, or go on where you left off, in Overview",
       ],
@@ -704,12 +704,12 @@ export const PULLS: FeatureGroup = {
     {
       id: "zen-mode",
       name: "Zen mode",
-      does: "Everything but the code and one line on top hides, until you want it back.",
+      does: "Read one change at a time, in Claude's order, with nothing around it.",
       wayIn: "The key, in a review.",
-      keys: "{pull.zen} · {leader} {space.zen}",
+      keys: "{pull.zen} · {leader} {space.zen} · J K",
       needs: DEVOPS,
       shortcuts: [
-        "Review: Zen mode: hide the sidebar, the file tree and the context rail, or show them again",
+        "Review: Zen mode: read one change at a time, with nothing around it, or go back to all of them",
         "Space: Zen mode",
       ],
       place: "pulls",
@@ -722,9 +722,14 @@ export const PULLS: FeatureGroup = {
             shows: "0 of 7 viewed",
           },
           {
-            says: "{pull.zen} hides all of it but the code and one line on top.",
+            says: "{pull.zen} leaves one change of them, with its chapter's story over it.",
             does: [{ press: "{pull.zen}" }],
             shows: "Leave zen",
+          },
+          {
+            says: "J goes to the next change and K back. {pull.zen} again shows all of them, at the line you were on.",
+            does: [{ press: "J" }],
+            shows: "change 2 of",
           },
         ],
       },

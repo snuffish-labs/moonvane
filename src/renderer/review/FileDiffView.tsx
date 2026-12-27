@@ -2,6 +2,7 @@
 
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import {
+  type ComponentProps,
   type CSSProperties,
   Fragment,
   type KeyboardEvent,
@@ -74,6 +75,10 @@ type FileDiffProps = {
    * what shows under them (threads, drafts, suggestions) stays, under the head.
    */
   shut?: ReadonlySet<number> | undefined;
+  /** Zen mode: the one hunk that shows, by its place in the file, and null for a file that isn't up; none out of zen. */
+  only?: number | null | undefined;
+  /** What the review says of the file under its path in zen mode: why it matters. */
+  why?: string | undefined;
   /** Whether the file is marked viewed, and its header's Viewed box; none where a diff isn't reviewed. */
   viewed?: { on: boolean; changed: boolean; onToggle: () => void };
   /** Asks Claude about lines; none without a session to ask. */
@@ -104,7 +109,7 @@ export function useFileActs(acts: FileActs): RefObject<FileActs> {
 
 type ReviewedFileProps = Pick<
   FileDiffProps,
-  "file" | "folded" | "split" | "shut" | "mac" | "notesAt" | "markAt" | "keepDrawn"
+  "file" | "folded" | "split" | "shut" | "only" | "why" | "mac" | "notesAt" | "markAt" | "keepDrawn"
 > &
   Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote"> & {
     viewed: boolean;
@@ -169,15 +174,16 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
- * stays quick to open and scroll; a very large diff or a generated file waits for Show.
+ * stays quick to open and scroll; a very large diff or a generated file waits for Show. The one that is `up` in zen mode
+ * draws at once, for the cursor to go in.
  */
-function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
+function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean, up: boolean) {
   const near = useNear(article, ".kd-review-diffs");
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
   const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
   const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
-  return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+  return { foldedAs, large, drawn: (near || keepDrawn || up) && !large, setShowLarge };
 }
 
 /** How far a line's wrapped rows sit in: 4ch past its own indentation. */
@@ -442,6 +448,8 @@ export function FileDiffView(props: FileDiffProps) {
     revert,
     split,
     shut,
+    only,
+    why,
     viewed,
     ask,
     onOpen,
@@ -455,7 +463,7 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
+  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn, typeof only === "number");
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -513,6 +521,8 @@ export function FileDiffView(props: FileDiffProps) {
   }, [opened]);
 
   useRangeGaps(article, file, range.settled, { open, whole: whole.state, openGap });
+
+  const declared = useDeclaredAt(file, only, colours.enclosingOf, readWhole);
 
   const goTo = useGoToLine(article, file, whole.state, openGap);
   useImperativeHandle(ref, () => ({ goTo }));
@@ -626,7 +636,7 @@ export function FileDiffView(props: FileDiffProps) {
         ));
   };
 
-  const gaps = new Map(gapsOf(file).map((g) => [g.before, g]));
+  const gaps = gapsShown(file, only);
   const gapView = (before: number) => {
     const gap = gaps.get(before);
     if (!gap) return null;
@@ -657,6 +667,7 @@ export function FileDiffView(props: FileDiffProps) {
       aria-label={file.path}
       tabIndex={-1}
       data-wrap={wrap.data}
+      hidden={only === null}
       style={numbersTo(lastShown(file, open, whole))}
       onKeyDown={wrap.onKeyDown}
       onMouseDown={(e) => {
@@ -665,7 +676,8 @@ export function FileDiffView(props: FileDiffProps) {
       }}
       onCopy={copyCode}
     >
-      <FileHeader
+      <Head
+        zen={zenHead(only, declared, why)}
         file={file}
         onTop={() => article.current && goToTop(article.current)}
         {...(openAt ? { onOpen: openFile } : {})}
@@ -709,7 +721,12 @@ export function FileDiffView(props: FileDiffProps) {
           }}
         >
           {file.hunks.map((h, i) => (
-            <div key={`${h.oldStart},${h.newStart}`} className="kd-review-hunk" data-split={split || undefined}>
+            <div
+              key={`${h.oldStart},${h.newStart}`}
+              className="kd-review-hunk"
+              data-split={split || undefined}
+              hidden={isOut(only, i)}
+            >
               {gapView(i)}
               <div
                 className="kd-review-hunk-head"
@@ -879,6 +896,62 @@ const STATES: Record<FileDiff["status"], [string, "done" | "error" | undefined]>
   modified: ["modified", undefined],
   renamed: ["renamed", undefined],
 };
+
+/** Whether zen mode hides a hunk, `only` being the one it shows. */
+const isOut = (only: number | null | undefined, hunk: number) => only !== undefined && only !== hunk;
+
+/** A file's gaps by the hunk they stand before; zen mode has none. */
+const gapsShown = (file: FileDiff, only: number | null | undefined) =>
+  new Map(only === undefined ? gapsOf(file).map((g) => [g.before, g]) : []);
+
+type ZenHead = { hunk: number; declared: string | null; why: string | undefined };
+const zenHead = (only: number | null | undefined, declared: string | null, why: string | undefined): ZenHead | null =>
+  only === undefined ? null : { hunk: only ?? 0, declared, why };
+
+/** A file's header, or zen mode's. */
+const Head = ({ zen, ...head }: ComponentProps<typeof FileHeader> & { zen: ZenHead | null }) =>
+  zen ? <ZenFileHead file={head.file} {...zen} /> : <FileHeader {...head} />;
+
+/** Where a hunk is in the file as it is now, or as it was in a deleted one: "line 4", or "lines 34–45". */
+function linesWords(h: Hunk): string {
+  const [from, count] = h.newLines > 0 ? [h.newStart, h.newLines] : [h.oldStart, h.oldLines];
+  return count > 1 ? `lines ${from}–${from + count - 1}` : `line ${from}`;
+}
+
+/** The declaration a hunk's first changed line is in, for zen mode, which hides the lines above it; it reads the file. */
+function useDeclaredAt(
+  file: FileDiff,
+  hunk: number | null | undefined,
+  enclosingOf: (line: number) => EnclosingLine[],
+  readWhole: () => void,
+): string | null {
+  const lines = file.hunks[hunk ?? -1]?.lines;
+  const reads = lines !== undefined && file.status !== "deleted" && languageOf(file.path) !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per change shown, not on every render.
+  useEffect(() => {
+    if (reads) readWhole();
+  }, [reads, lines]);
+  const at = lines?.find((l) => l.kind === "add" && l.new !== undefined)?.new;
+  return at === undefined ? null : (enclosingOf(at).at(-1)?.name ?? null);
+}
+
+/** A file's header in zen mode: its path, and where in it the change shown is. */
+function ZenFileHead({ file, hunk, declared, why }: ZenHead & { file: FileDiff }) {
+  const cut = file.path.lastIndexOf("/") + 1;
+  const at = file.hunks[hunk];
+  const where = file.status === "modified" ? null : STATES[file.status][0];
+  return (
+    <header className="kd-zen-file">
+      <h3>
+        {file.oldPath && `${file.oldPath} → `}
+        {file.path.slice(0, cut)}
+        <b>{file.path.slice(cut)}</b>
+        {[where, declared ?? (at && where === null ? linesWords(at) : null)].map((w) => w && ` · ${w}`)}
+      </h3>
+      {why && <p>{why}</p>}
+    </header>
+  );
+}
 
 /** What happened to a file and how many lines it adds and takes away. */
 function FileState({ file }: { file: FileDiff }) {

@@ -1569,8 +1569,17 @@ describe("the Space leader", () => {
     press("z");
     expect(zen).toHaveBeenCalledOnce();
     cleanup();
-    leaderWin(null, { route: PULLS, zen: true });
+    leaderWin(null, { route: PULLS, zen: "change 1 of 2", pullsStatus: "Reviewing !1482" });
     expect(document.querySelector(".kd-window")?.getAttribute("data-zen")).toBe("true");
+    // Where you are and the way out stand in the title bar, and the review's keys at the foot in the words' place.
+    expect(screen.getByText("change 1 of 2")).toBeTruthy();
+    expect(screen.queryByText("Reviewing !1482")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Leave zen/ }));
+    expect(zen).toHaveBeenCalledTimes(2);
+    cleanup();
+    // What went wrong is still said.
+    leaderWin(null, { route: PULLS, zen: "change 1 of 2", notice: "Couldn't save" });
+    expect(screen.getByText("Couldn't save")).toBeTruthy();
   });
 });
 
@@ -3504,7 +3513,7 @@ describe("a review session's row", () => {
     repository: "web",
     source: "x",
   };
-  const said = { id: 1482, title: "Retry", drafts: 3, files: { viewed: 12, all: 40 }, landed: null, zen: false };
+  const said = { id: 1482, title: "Retry", drafts: 3, files: { viewed: 12, all: 40 }, landed: null, zen: null };
 
   it("is named after the pull request, and says how many files are viewed and how many drafts wait", () => {
     expect(nameOf({ cwd: "/clones/r1-pr-1482", task: "Reads the pull request", pull })).toBe("!1482 Retry");

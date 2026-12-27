@@ -199,14 +199,17 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const inFocus = target.closest("[data-suggestion]")?.getAttribute("data-suggestion") ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
+  const cardOf = (key: string | null, target: Element) => {
+    const cards = target.closest(".kd-review")?.querySelectorAll<HTMLElement>("[data-suggestion]") ?? [];
+    return [...cards].find((card) => card.dataset.suggestion === key);
+  };
   /** The next suggestion becomes current, with the cursor on its line. */
   const next = (target: Element) => {
     const place = indexOf(target);
     const c = offered[(place === -1 ? resume : place + 1) % offered.length];
     const key = c ? suggestionKey(c) : null;
     setCurrent(key);
-    const cards = target.closest(".kd-review")?.querySelectorAll<HTMLElement>("[data-suggestion]") ?? [];
-    const el = [...cards].find((card) => card.dataset.suggestion === key);
+    const el = cardOf(key, target);
     if (el) landOn(el, "suggestion");
   };
   const ACTIONS = { add, edit, discard: handle };
@@ -215,6 +218,13 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   const act = (what: keyof typeof ACTIONS, target: Element) => {
     const place = indexOf(target);
     const c = offered[place === -1 ? resume % offered.length : place];
+    // Zen mode went on from the one it is about, so it shows first.
+    const el = c && cardOf(suggestionKey(c), target);
+    if (c && el?.closest("[hidden]")) {
+      setCurrent(suggestionKey(c));
+      landOn(el, "suggestion");
+      return;
+    }
     // With none current, adding and discarding go to the next one first, so nothing is added or discarded for good before you could
     // read it.
     if (place === -1 && what !== "edit") next(target);
