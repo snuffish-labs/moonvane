@@ -1,6 +1,6 @@
 import type { InboxPull, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { byNext, together } from "../../../src/renderer/pulls/next.js";
+import { byNext, standingOf, together } from "../../../src/renderer/pulls/next.js";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
 const DAY = 86_400_000;
@@ -418,4 +418,37 @@ it("orders none, and sixty the same way whatever order they came in", () => {
   const ids = (pulls: InboxPull[]) => byNext(pulls, NOW).map((e) => e.pull.id);
   expect(ids(sixty)).toHaveLength(60);
   expect(ids(sixty.toReversed())).toEqual(ids(sixty));
+});
+
+describe("how your own pull request is doing", () => {
+  const doing = (over: Partial<InboxPull>, ...others: InboxPull[]) => {
+    const p = pull(1, "yours", over);
+    const { build, last } = standingOf(p, [p, ...others]);
+    return `${build} | ${last && `${last.text} (${last.state})`}`;
+  };
+  const approved = { reviewers: [vote("Jonas B", 10)] };
+
+  it("says the build once, and what is left to do after it", () => {
+    expect(doing({ draft: true, reviewers: [], checks: checks("running") })).toBe("running | null");
+    expect(doing({ draft: true, reviewers: [], checks: checks("failed") })).toBe("failed | null");
+    expect(doing({ reviewers: [], checks: checks("failed") })).toBe("failed | No reviewers yet (waiting)");
+    expect(doing({ checks: checks("failed"), toWorkThrough: 2 })).toBe("failed | 2 comments to answer (waiting)");
+    expect(doing({ ...approved, checks: checks("running") })).toBe("running | Approved (null)");
+  });
+
+  it("says when it is yours to act on, ready, or waits for others", () => {
+    expect(doing({ toWorkThrough: 1 })).toBe("passed | 1 comment to answer (waiting)");
+    expect(doing({ draft: true, toWorkThrough: 1 })).toBe("passed | 1 comment to answer (waiting)");
+    expect(doing({ conflicts: true })).toBe("passed | Conflicts with main (error)");
+    expect(doing({})).toBe("passed | Jonas hasn't voted (null)");
+    expect(doing(approved)).toBe("passed | Approved, ready to merge (done)");
+    expect(doing({ ...approved, checks: checks("none") })).toBe("null | Approved, ready to merge (done)");
+    expect(doing({ ...approved, target: "feature/2" }, pull(2, "yours"))).toBe("passed | Builds on !2 (null)");
+  });
+
+  it("claims nothing of checks it couldn't read", () => {
+    expect(doing({ ...approved, checks: { error: "503" } })).toBe(
+      "null | Approved, but the checks couldn't be read (null)",
+    );
+  });
 });
