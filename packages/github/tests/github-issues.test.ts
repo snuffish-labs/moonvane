@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { HostProcess } from "@moonvane/core/host-ask";
 import { afterEach, expect, it, vi } from "vitest";
 import { GitHub } from "../src/github.js";
 import type { IssueRow } from "../src/protocol.js";
@@ -38,7 +39,7 @@ afterEach(() => {
   for (const one of running.splice(0)) one.stop();
 });
 
-function started(profile = folder(), gitHub = true, get?: typeof fetch) {
+function started(profile = folder(), gitHub = true, get?: typeof fetch, suggested?: unknown) {
   const children: (EventEmitter & { sent: unknown[] })[] = [];
   const searches: string[] = [];
   const errors: string[] = [];
@@ -56,7 +57,13 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch) {
       return child as unknown as SyncChild;
     },
     forkHost: () => {
-      throw new Error("Claude isn't asked here");
+      if (!suggested) throw new Error("Claude isn't asked here");
+      const host = Object.assign(new EventEmitter(), {
+        kill: () => true,
+        postMessage: () =>
+          void host.emit("message", { type: "done", result: "", structuredOutput: { issues: suggested } }),
+      });
+      return host as unknown as HostProcess;
     },
     ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
     fetch:
@@ -155,4 +162,20 @@ it("writes to an issue with the sign-in you have, and to none while you don't us
   const off = started(folder(), false, site.get).hub;
   await expect(off.comment(KEY, "Again", null)).rejects.toThrow("Turn it on in Settings › Accounts");
   expect(site.sent).toHaveLength(2);
+});
+
+it("suggests sub-issues, and makes them only under an issue you have open, then reads again", async () => {
+  const site = issueOnGitHub();
+  const { hub, children } = started(folder(), true, site.get, [{ title: "Take a comma", text: "As in 59,33." }]);
+  children[0]?.emit("message", { type: "ready" });
+  await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
+  children[0]?.emit("message", READ);
+  const wanted = [{ title: "Take a comma", text: "As in 59,33.", who: "sam-l" }];
+  await expect(hub.createSubIssues(KEY, [], wanted)).rejects.toThrow("#187 isn't open");
+  await hub.issue(KEY);
+  expect(await hub.suggestSubIssues(KEY, true)).toEqual([{ title: "Take a comma", text: "As in 59,33." }]);
+  expect(site.sent).toEqual([]);
+  expect((await hub.people(KEY)).map((p) => p.id)).toEqual(["mira", "sam-l"]);
+  expect(await hub.createSubIssues(KEY, [], wanted)).toEqual({ state: "sent", made: [188] });
+  await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(2));
 });
