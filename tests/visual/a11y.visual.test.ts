@@ -5,6 +5,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { contextOf } from "../../src/renderer/example/context-data.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { windowReady } from "./window-ready.js";
 
@@ -74,7 +75,7 @@ const planHello = {
   },
   usage: {
     model: "claude-opus-5-5",
-    context: { tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 },
+    context: contextOf(612_000),
     costUsd: 0,
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     turns: 1,
@@ -231,6 +232,13 @@ describe.each([
     await page.getByText("Checkout rewrite").first().waitFor();
     await page.getByText("Payment service").first().waitFor();
     issues.push(...(await runAxe(page, "PlanPane")));
+
+    // What fills the context
+    await page.getByRole("button", { name: /^Context / }).click();
+    await page.getByText("Shares are estimates").waitFor();
+    issues.push(...(await runAxe(page, "ContextDetails")));
+    await page.keyboard.press("Escape");
+    await page.getByText("Shares are estimates").waitFor({ state: "detached" });
 
     // 2. HandoffSheet
     await page.keyboard.press("Meta+Shift+h");

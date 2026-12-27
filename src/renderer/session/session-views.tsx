@@ -309,6 +309,11 @@ export class SessionViews {
   }
 
   /** Changes session `id`'s model, effort or mode; the session reports what it took, so a refusal snaps back. */
+  /** Has Claude Code say again how full session `id`'s context is and what fills it. */
+  readContext(id: string): void {
+    this.running(id).session.send({ type: "read-context" });
+  }
+
   configure(id: string, msg: SettingMsg): void {
     const view = this.views.get(id);
     if (!view) throw new Error(`No session ${id}`);
