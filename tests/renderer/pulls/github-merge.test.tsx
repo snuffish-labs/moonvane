@@ -72,6 +72,14 @@ describe("merging on GitHub", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
+  it("isn't sent by a ⌘↵ held down since before, only by one pressed here", async () => {
+    const { merge, dialog } = open(pull());
+    fireEvent.keyDown(dialog, { key: "Enter", metaKey: true, repeat: true });
+    expect(merge).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.keyDown(dialog, { key: "Enter", metaKey: true }));
+    expect(merge).toHaveBeenCalledOnce();
+  });
+
   it("says the branch stays when GitHub is still at it", async () => {
     const { dialog } = open(pull(), "merging");
     await press(/^Squash and merge/);

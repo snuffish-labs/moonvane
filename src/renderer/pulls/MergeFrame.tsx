@@ -99,7 +99,8 @@ export function MergeFrame<T extends string>(
     e.stopPropagation();
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      send();
+      // Held down on a way in the menu, it picks that way and closes the menu, and its repeats come here.
+      if (!e.repeat) send();
     }
   };
 

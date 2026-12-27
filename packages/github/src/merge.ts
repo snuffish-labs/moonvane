@@ -3,7 +3,7 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { MERGE_WAYS, type MergeWay } from "@moonvane/pulls/protocol";
-import type { Json } from "./ask.js";
+import { type Json, RateLimited } from "./ask.js";
 import { inside } from "./parts.js";
 import { isNo, send, urlOf } from "./post.js";
 import type { ReadPull } from "./pushes.js";
@@ -73,7 +73,7 @@ export async function mergeOnGitHub(
   } catch (err) {
     if (err instanceof Stopped) throw err;
     // With no answer, also to how it went, it may have been merged all the same. It isn't sent again.
-    state = await afterNoAnswer(url, pull.id, whyOf(err), until, token, get, clock);
+    state = await afterNoAnswer(url, pull.id, ask.way === null, err, until, token, get, clock);
   }
   if (state === "merged" && ask.deleteBranch) await deleteBranch(pull, ask.head, token, get);
   return state;
@@ -126,25 +126,39 @@ async function outcome(
   }
 }
 
-/** Whether a merge is done that GitHub gave no answer to, `lost` is why. */
+/**
+ * Whether a merge is done that GitHub gave no answer to, `lost` is why. A pull request in the merge queue is open too, so
+ * one that was `queued` can only be told once it is merged. No more is asked once GitHub says there were too many.
+ */
 async function afterNoAnswer(
   url: string,
   id: number,
-  lost: string,
+  queued: boolean,
+  lost: unknown,
   until: number,
   token: string,
   get: typeof fetch,
   clock: Clock,
 ): Promise<"merged"> {
+  let why = lost;
   for (;;) {
-    const now = await send(url, null, token, get).then(inside, () => null);
+    let now: Json | null = null;
+    if (!(why instanceof RateLimited))
+      now = await send(url, null, token, get).then(inside, (err: unknown) => {
+        if (err instanceof RateLimited) why = err;
+        return null;
+      });
     if (now?.merged === true) return "merged";
-    if (clock.now() >= until) {
-      const found = now ? `#${id} is still open. Check it` : `It may have been merged. Check #${id}`;
-      throw new Error(`${lost}: ${found} before merging again.`);
-    }
+    if (why instanceof RateLimited || clock.now() >= until)
+      throw new Error(`${whyOf(why)}: ${unsure(id, queued, now !== null)}`, { cause: why });
     await clock.wait(BETWEEN_LOOKS_MS);
   }
+}
+
+/** What to do about a merge nobody can say how went; `open` when the pull request was seen to be. */
+function unsure(id: number, queued: boolean, open: boolean): string {
+  if (queued) return `#${id} may be in the merge queue. Check it before putting it there again.`;
+  return `${open ? `#${id} is still open. Check it` : `It may have been merged. Check #${id}`} before merging again.`;
 }
 
 /** Deletes the branch of a merged pull request, unless it has commits that weren't merged. */
