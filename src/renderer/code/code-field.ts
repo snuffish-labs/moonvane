@@ -170,6 +170,13 @@ function markLanding(row: HTMLElement): void {
 
 /** The line in a field that a card stands under: a thread, a suggestion, a comment. None above the files. */
 export function lineOver(card: Element): HTMLElement | null {
+  // In zen mode it stands under the whole change and names its line.
+  const said = card.closest<HTMLElement>("[data-said-at]");
+  if (said) {
+    const { saidAt, saidSide } = said.dataset;
+    const line = `${ROW}[data-at="${saidAt}"][data-side="${saidSide}"]`;
+    return said.closest(".kd-review-hunk")?.querySelector<HTMLElement>(line) ?? null;
+  }
   const under = card.closest<HTMLElement>(".kd-review-span");
   const old = under?.dataset.under === "old";
   let row = under?.previousElementSibling;

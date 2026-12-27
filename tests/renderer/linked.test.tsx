@@ -8,7 +8,7 @@ import type {
   Work,
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
@@ -127,6 +127,8 @@ const show = (to: To) => {
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 const onItem = () => screen.findByRole("link", { name: /^!1431/ });
+/** The link's own effect moves the focus from the page to it, which React may run a task after it draws the link. */
+const focusOnLink = () => waitFor(() => expect(document.activeElement).toBe(button(/^!1482 Checkout/)));
 const row = (id: number) => screen.getByRole("complementary", { name: pulls.find((p) => p.id === id)?.title ?? "" });
 
 beforeEach(() => {
@@ -177,7 +179,7 @@ describe("a work item's pull request", () => {
     expect(screen.getByText("back to #9012")).toBeTruthy();
     esc();
     await onItem();
-    expect(document.activeElement).toBe(button(/^!1482 Checkout/));
+    await focusOnLink();
     esc();
     expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
     expect(screen.getByRole("tab", { name: /^My work/ })).toBeTruthy();
@@ -252,7 +254,7 @@ describe("coming back", () => {
     esc();
     await onItem();
     expect(screen.getByRole("region", { name: `#${second?.id}` })).toBeTruthy();
-    expect(document.activeElement).toBe(button(/^!1482 Checkout/));
+    await focusOnLink();
   });
 
   it("opens the details again where they fold", async () => {

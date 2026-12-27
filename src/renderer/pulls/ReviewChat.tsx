@@ -56,15 +56,17 @@ export function useAskPlaces(props: {
   narrow: ReturnType<typeof useNarrowReview>;
   /** Lines are picked in the diffs as it opens: it is asked about them in a box under them. */
   onLines: (lines: Spot) => void;
+  /** The lines of the one change zen mode shows, asked about when none are picked; null out of it. */
+  change: () => Spot | null;
   /** Shows the files with what stands beside them, out of zen mode and Chapters. */
   showFiles: () => void;
 }) {
-  const { root, claude, rail, narrow, onLines, showFiles } = props;
+  const { root, claude, rail, narrow, onLines, change, showFiles } = props;
   const chips = useKeys();
   // Without a file in view the rail shows nothing, so the conversation needs its sheet there too.
   const railShown = rail.file !== undefined;
   const open = () => {
-    const lines = selectedLines(root.current);
+    const lines = selectedLines(root.current) ?? change();
     if (lines) return onLines(lines);
     showFiles();
     narrow.ask(railShown);

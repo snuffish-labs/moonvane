@@ -45,6 +45,8 @@ export function landOn(el: HTMLElement, kind: Kind): void {
   if (kind === "file") goToTop(el);
   else el.focus({ preventScroll: line !== null });
   if (line) land(line);
+  // In zen mode it stands under the whole change, which can be taller than the view.
+  if (el.closest("[data-said-at]")) el.scrollIntoView?.({ block: "nearest" });
 }
 
 /** Where a motion can stop: what takes the cursor or the focus there, and the element it goes to. */

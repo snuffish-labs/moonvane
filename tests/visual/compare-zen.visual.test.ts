@@ -11,7 +11,7 @@ import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 import { zenFiles } from "./zen-files.js";
 
-/** Zen mode's part of `npm run compare`: a chapter's first change and the next one, beside ZM-first and ZM-change. */
+/** Zen mode's part of `npm run compare`: a chapter's first change and the next one, beside ZM-first and ZM-change, and the end beside ZM-end. */
 const root = resolve(import.meta.dirname, "..", "..");
 const boards = resolve(root, "docs", "design", "boards");
 const out = resolve(root, "dist", "screenshots", "compare");
@@ -74,6 +74,15 @@ async function openZen(mode: "mocha" | "latte", files: FileDiff[]): Promise<Page
   return page;
 }
 
+/** Shoots the window beside its board. */
+async function beside(page: Page, board: string, mode: string) {
+  const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
+  const sheet = await browser.newPage();
+  const drawn = readFileSync(resolve(boards, `${board}-${mode}.png`));
+  await sideBySide(sheet, `${board} · ${mode}`, drawn, build, resolve(out, `${board}-${mode}.png`));
+  await sheet.close();
+}
+
 it.each(["mocha", "latte"] as const)("shows one change at a time, in %s", async (mode) => {
   const page = await openZen(mode, files);
   for (const [board, where] of [
@@ -86,13 +95,27 @@ it.each(["mocha", "latte"] as const)("shows one change at a time, in %s", async 
     const pane = page.locator(".kd-review-diffs");
     expect(await pane.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
     expect((await page.locator(".kd-review-file:visible").boundingBox())?.width).toBe(872);
-    const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
-    const beside = await browser.newPage();
-    const drawn = readFileSync(resolve(boards, `${board}-${mode}.png`));
-    await sideBySide(beside, `${board} · ${mode}`, drawn, build, resolve(out, `${board}-${mode}.png`));
-    await beside.close();
+    await beside(page, board, mode);
     await page.keyboard.press("j");
   }
+  await page.close();
+});
+
+it.each(["mocha", "latte"] as const)("ends with every change and what waits, in %s", async (mode) => {
+  const page = await openZen(mode, files);
+  // As the board has it: one suggestion discarded, one added, a comment of yours, and one suggestion left.
+  await page.keyboard.press("x");
+  await page.keyboard.press("j");
+  await page.keyboard.press("a");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.getByText("change 4 of 6").waitFor();
+  await page.keyboard.press("c");
+  await page.keyboard.type("Could this wait for the queue?");
+  await page.keyboard.press("Meta+Enter");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("j");
+  await page.getByRole("heading", { name: "You have read all 6 changes" }).waitFor();
+  await beside(page, "ZM-end", mode);
   await page.close();
 });
 
@@ -108,8 +131,8 @@ it("keeps the bars of very many changes in the window, and Comment beside what i
     .locator(".kd-review-file:visible .kd-diff-code")
     .nth(3)
     .dblclick({ position: { x: 20, y: 8 } });
-  const beside = page.locator(".kd-review-selection");
-  await expect.poll(async () => (await beside.boundingBox())?.width ?? 0).toBeGreaterThan(20);
-  expect((await beside.boundingBox())?.width).toBeLessThan(400);
+  const buttons = page.locator(".kd-review-selection");
+  await expect.poll(async () => (await buttons.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+  expect((await buttons.boundingBox())?.width).toBeLessThan(400);
   await page.close();
 });
