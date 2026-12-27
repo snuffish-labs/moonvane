@@ -679,6 +679,19 @@ describe("what MoonVane says to a session", () => {
     expect(calls.interrupts).toBe(1);
   });
 
+  it("reads the context again when a tab asks, and says so when Claude Code has stopped", () => {
+    const { hub, tab } = setup();
+    const refreshContext = vi.fn(async () => {});
+    hub.attachAgent(fakeAgent({ refreshContext }).agent);
+    hub.handle(tab, { type: "read-context" });
+    expect(refreshContext).toHaveBeenCalledTimes(1);
+    hub.attachAgent(fakeAgent({ refreshContext, isClosed: true }).agent);
+    const sent: unknown[] = [];
+    hub.handle({ ...tab, send: (m) => void sent.push(m) }, { type: "read-context" });
+    expect(refreshContext).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual([{ type: "error", message: expect.stringContaining("Claude Code has stopped") }]);
+  });
+
   it("stops the turn also beside a command of the user's own", async () => {
     const { hub, tab, host } = saying({ context: { cwd: process.cwd(), sessionId: null, forkOf: null } });
     const { agent, calls } = fakeAgent();

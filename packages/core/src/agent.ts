@@ -4,6 +4,7 @@ import {
   type ModelUsage,
   type Options,
   type Query,
+  type SDKControlGetContextUsageResponse,
   type SDKMessage,
   type SDKRateLimitInfo,
   type SDKUserMessage,
@@ -17,6 +18,7 @@ import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.j
 import { assertAccount, assertSubscription } from "./env.js";
 import { type Feature, featureOptions } from "./feature.js";
 import {
+  type ContextParts,
   EFFORT_LEVELS,
   type EffortLevel,
   type ImageInput,
@@ -148,6 +150,49 @@ export function sumModelUsage(modelUsage: Record<string, ModelUsage> | undefined
   return t;
 }
 
+/** getContextUsage's answer as a meter reading. */
+function contextReading(c: SDKControlGetContextUsageResponse): NonNullable<UsageInfo["context"]> {
+  return {
+    tokens: c.totalTokens,
+    max: c.rawMaxTokens,
+    percent: c.percentage,
+    autoCompact: c.isAutoCompactEnabled ? (c.autoCompactThreshold ?? null) : null,
+    parts: contextParts(c),
+  };
+}
+
+/** What fills the context window. Free room, the compaction reserve and tools not loaded yet take none of it. */
+function contextParts(c: SDKControlGetContextUsageResponse): ContextParts {
+  const servers = [...new Set(c.mcpTools.filter((t) => t.isLoaded !== false).map((t) => t.serverName))];
+  const about: Record<string, string | number | undefined> = {
+    skills: c.skills?.includedSkills,
+    memory_files: c.memoryFiles.length,
+    custom_agents: c.agents.length,
+    mcp_tools: servers.join(", "),
+  };
+  const used = c.categories.filter((p) => p.kind === "used" && p.tokens > 0);
+  const said = c.messageBreakdown;
+  // An older CLI sends no ids, only the English names.
+  const isConversation = (p: (typeof used)[number]) => (p.id ?? p.name) === (p.id ? "messages" : "Messages");
+  return {
+    loaded: used
+      .filter((p) => !isConversation(p))
+      .map(({ id, name, tokens }) => ({
+        id: id ?? null,
+        name,
+        tokens,
+        about: String((id && about[id]) || "") || null,
+      })),
+    conversation: {
+      tokens: used.find(isConversation)?.tokens ?? 0,
+      claude: (said?.assistantMessageTokens ?? 0) + (said?.toolCallTokens ?? 0),
+      yours: said?.userMessageTokens ?? 0,
+      results: said?.toolResultTokens ?? 0,
+      tools: (said?.toolCallsByType ?? []).map((t) => ({ name: t.name, tokens: t.resultTokens })),
+    },
+  };
+}
+
 /**
  * A rate_limit_event as a meter reading. The SDK does not document the scale of `utilization`
  * on this event (the /usage API uses 0-100), so a value of 1 or less is read as a fraction.
@@ -265,6 +310,8 @@ export class Agent {
   private queue: SDKUserMessage[] = [];
   private wake: (() => void) | undefined;
   private closed = false;
+  /** Claude Code's stream ended, by itself or not. */
+  private ended = false;
   private q: Query | null = null;
   private busy = false;
   /** Sent turns whose result has not arrived yet; the SDK answers them in order. */
@@ -339,36 +386,41 @@ export class Agent {
   private contextAgain = false;
   private lastAssistantId: string | null = null;
 
+  private lastContext: UsageInfo["context"] = null;
+
   /** Asks the CLI how full the context window is; the cheap summary, no token-count calls. Coalesces overlapping calls. */
-  private async refreshContext(): Promise<void> {
+  async refreshContext(): Promise<void> {
     if (!this.q || this.closed || !this.events.onUsage) return;
     if (this.contextRefreshing) {
       this.contextAgain = true;
       return;
     }
     this.contextRefreshing = true;
+    do {
+      this.contextAgain = false;
+      await this.readContext(this.q);
+    } while (this.contextAgain && !this.closed && !this.ended);
+    this.contextRefreshing = false;
+  }
+
+  private async readContext(q: Query): Promise<void> {
     try {
-      do {
-        this.contextAgain = false;
-        const c = await this.q.getContextUsage({ detail: "summary" });
-        if (this.closed) return;
-        this.events.onUsage({
-          fields: {
-            model: c.model || null,
-            context: {
-              tokens: c.totalTokens,
-              max: c.rawMaxTokens,
-              percent: c.percentage,
-              autoCompact: c.isAutoCompactEnabled ? (c.autoCompactThreshold ?? null) : null,
-            },
-          },
-        });
-      } while (this.contextAgain && !this.closed);
-    } catch {
-      // An older CLI or a closing session: the meter keeps its last reading.
-    } finally {
-      this.contextRefreshing = false;
+      const c = await q.getContextUsage({ detail: "summary" });
+      if (this.closed) return;
+      this.lastContext = contextReading(c);
+      this.events.onUsage?.({ fields: { model: c.model || null, context: this.lastContext } });
+    } catch (e) {
+      // Claude Code stopping fails this call too, and its stream may end just after: that leaves the last reading alone.
+      await new Promise((resolve) => setImmediate(resolve));
+      this.contextFailed(e);
     }
+  }
+
+  /** The meter keeps its last reading, and its details say that this one failed. A session that stopped keeps both. */
+  private contextFailed(e: unknown): void {
+    if (this.closed || this.ended || !this.lastContext) return;
+    this.lastContext = { ...this.lastContext, parts: { error: e instanceof Error ? e.message : String(e) } };
+    this.events.onUsage?.({ fields: { context: this.lastContext } });
   }
 
   private turnsDone = 0;
@@ -420,11 +472,13 @@ export class Agent {
       for await (const msg of q) {
         if (!this.onMessage(msg)) return;
       }
+      this.ended = true;
       this.abortTurns(new Error("Claude Code stopped."));
       this.subagents.stopAll();
       this.tasks.stopAll();
       this.events.onExit();
     } catch (e) {
+      this.ended = true;
       this.abortTurns(e as Error);
       this.subagents.stopAll();
       this.tasks.stopAll();

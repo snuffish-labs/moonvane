@@ -620,6 +620,10 @@ export class SessionHub {
             .catch((e) => this.notice(`Couldn't rewind: ${e instanceof Error ? e.message : String(e)}`));
         }
         return true;
+      case "read-context":
+        if (!this.agent || this.agent.isClosed) client.send({ type: "error", message: AGENT_STOPPED });
+        else void this.agent.refreshContext?.();
+        return true;
       case "stop-subagent":
         if (typeof msg.id === "string") {
           void this.subagents.handle(client, { type: "stop-subagent", id: msg.id });

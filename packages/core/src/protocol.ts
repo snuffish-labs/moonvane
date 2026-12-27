@@ -1043,14 +1043,38 @@ export type RateLimit = {
   status: "allowed" | "allowed_warning" | "rejected";
 };
 
+/**
+ * What fills the context window, by Claude Code's own count. `loaded` is there before you write: `id` is Claude Code's
+ * name for the part, absent from an older one, `name` its English words, and `about` how many or which they are. The
+ * shares of the conversation are estimates that needn't add up to its `tokens`.
+ */
+export type ContextParts = {
+  loaded: { id: string | null; name: string; tokens: number; about: string | null }[];
+  conversation: {
+    tokens: number;
+    claude: number;
+    yours: number;
+    results: number;
+    /** What each tool gave back. */
+    tools: { name: string; tokens: number }[];
+  };
+};
+
 /** Session usage for the top-bar meter. Costs are the SDK's API-price estimates, not a bill. */
 export type UsageInfo = {
   model: string | null;
   /**
    * How full the context window is, from getContextUsage. `autoCompact`: the tokens at which Claude Code compacts on its
-   * own, or null when auto-compact is off or the CLI doesn't say.
+   * own, or null when auto-compact is off or the CLI doesn't say. `parts` says why when the latest reading failed; the
+   * rest is then the one before it.
    */
-  context: { tokens: number; max: number; percent: number; autoCompact: number | null } | null;
+  context: {
+    tokens: number;
+    max: number;
+    percent: number;
+    autoCompact: number | null;
+    parts: ContextParts | { error: string };
+  } | null;
   costUsd: number;
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
   turns: number;
