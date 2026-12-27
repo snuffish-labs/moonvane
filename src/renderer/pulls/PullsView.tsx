@@ -183,6 +183,9 @@ function NoRows({ tab, setTab, find, viewing }: PullLines) {
   );
 }
 
+/** The value for every repository, which no repository's id is: those have a slash. */
+const ALL = "all";
+
 /** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
 function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFrom | null; onBack: () => void }) {
   const { inbox, now, lines, from, onBack } = props;
@@ -229,6 +232,33 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFr
         </>
       )}
     </header>
+  );
+}
+
+/** The repositories over the list: all of them, or a press on one shows only it (board GH-one-repository). */
+function Repositories({ viewing, onPress }: Pick<PullLines, "viewing"> & { onPress: () => void }) {
+  const { view, repositories } = viewing;
+  if (repositories.length < 2) return null;
+  const chips = [{ id: ALL, name: "All", count: repositories.reduce((n, r) => n + r.count, 0) }, ...repositories];
+  return (
+    <RadioGroup
+      className="kd-pull-repositories"
+      aria-label="Repository"
+      value={view.repository?.id ?? ALL}
+      onValueChange={(id) => {
+        const one = repositories.find((r) => r.id === id);
+        viewing.set({ ...view, repository: one ? { id: one.id, name: one.name } : null });
+        onPress();
+      }}
+    >
+      {chips.map((r) => (
+        // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+        <label key={r.id} className="kd-pull-repository">
+          <Radio value={r.id} className="kd-sr-only" />
+          {r.name} <span>{r.count}</span>
+        </label>
+      ))}
+    </RadioGroup>
   );
 }
 
@@ -381,7 +411,18 @@ function InboxList(props: {
   const finding = find.words.length > 0;
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
   const chips = useKeys();
-  const leftOut = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
+  // A press can empty the list or fill it, which draws the repositories anew, and the pressed one keeps the focus.
+  const [pressed, setPressed] = useState(0);
+  useEffect(() => {
+    if (pressed === 0) return;
+    lines.region.current?.querySelector<HTMLElement>('.kd-pull-repositories [aria-checked="true"]')?.focus();
+  }, [pressed, lines.region]);
+  const leftOut = (
+    <>
+      <Repositories viewing={viewing} onPress={() => setPressed((n) => n + 1)} />
+      <LeftOut view={viewing.view} onView={viewing.bringBack} />
+    </>
+  );
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   const [merging, setMerging] = useState<MergePull | null>(null);

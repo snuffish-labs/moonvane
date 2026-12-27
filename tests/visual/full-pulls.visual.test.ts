@@ -13,7 +13,7 @@ import { windowReady } from "./window-ready.js";
 
 /**
  * Pull requests with a list as full as a real one: twice the boards' rows, with long titles and a long repository name.
- * Every row stays one line and nothing is cut off or pushed out. Screenshots go to dist/screenshots.
+ * Every row stays two lines, the title and what is under it, and nothing is cut off or pushed out. Screenshots go to dist/screenshots.
  */
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots");
@@ -55,13 +55,13 @@ const data: BridgeData = {
 };
 
 it.concurrent.each([
-  // `whole`: how many lines of the list show before you scroll.
-  { width: 1000, height: 900, whole: 11 },
-  { width: 1280, height: 900, whole: 16 },
-  { width: 1440, height: 900, whole: 19 },
-  { width: 1800, height: 1100, whole: 26 },
-  { width: 2560, height: 1300, whole: 31 },
-])("shows a full list at $width px with every row on one line, in both themes", async ({ width, height, whole }) => {
+  // `whole`: how many rows of the list show before you scroll.
+  { width: 1000, height: 900, whole: 5 },
+  { width: 1280, height: 900, whole: 10 },
+  { width: 1440, height: 900, whole: 12 },
+  { width: 1800, height: 1100, whole: 16 },
+  { width: 2560, height: 1300, whole: 19 },
+])("shows a full list at $width px with every row on two lines, in both themes", async ({ width, height, whole }) => {
   for (const colorScheme of ["dark", "light"] as const) {
     const page = await browser.newPage({
       viewport: { width, height },
@@ -91,10 +91,17 @@ it.concurrent.each([
       const list = all[0]?.closest(".kd-pulls-main")?.getBoundingClientRect();
       return all.map((r) => {
         const box = r.getBoundingClientRect();
-        return { height: box.height, cut: r.scrollWidth > r.clientWidth, whole: list && box.bottom <= list.bottom };
+        return {
+          fold: r.matches(".kd-list-fold"),
+          height: box.height,
+          cut: r.scrollWidth > r.clientWidth,
+          whole: list && box.bottom <= list.bottom,
+        };
       });
     });
-    expect(new Set(seen.map((r) => r.height))).toEqual(new Set([32]));
+    // Two lines and their air, give or take what an icon in the second one adds. A folded group stays one line.
+    expect(seen.filter((r) => !r.fold && (r.height < 50 || r.height > 53))).toEqual([]);
+    expect(seen.filter((r) => r.fold && r.height > 36)).toEqual([]);
     expect(seen.filter((r) => r.cut)).toEqual([]);
     expect(seen.filter((r) => r.whole).length).toBeGreaterThanOrEqual(whole);
     // The titles keep the most room of what a row says.

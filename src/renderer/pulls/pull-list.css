@@ -19,13 +19,36 @@
 .kd-pull-top > .kd-empty-picture {
   width: var(--empty-picture-sm);
 }
-.kd-pulls-main {
-  --pull-why: calc(var(--thumb-w) + var(--ruler));
+/* The repositories over the list, each a press away from being the only one (board GH-one-repository). */
+.kd-pull-repositories {
+  display: flex;
+  flex-flow: row wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
-@media (min-width: 1800px) {
-  .kd-pulls-main {
-    --pull-why: var(--field-min);
-  }
+.kd-pull-repository {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-half) var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+  cursor: pointer;
+}
+.kd-pull-repository:has([aria-checked="true"]) {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+.kd-pull-repository:has(:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+/* A folded group's line has the air of the rows over it. */
+.kd-pulls-main .kd-list-fold {
+  padding-block: var(--space-2);
 }
 /* Yours stands out among the others', as in DevOps. */
 .kd-pull-author:not([data-you]) > .kd-pulls-avatar {
@@ -249,13 +272,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-.kd-pull-panel > header > .kd-list-number {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* As high as the head, past its padding, so the picked tab's underline sits on its bottom edge. */
 .kd-pulls-tabs {

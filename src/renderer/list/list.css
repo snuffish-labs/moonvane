@@ -177,6 +177,35 @@
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+/* A row of two lines: the title, then where it belongs in bold, its number and a note. */
+.kd-list-row:has(> .kd-list-name > .kd-list-under) {
+  padding-block: var(--space-2);
+}
+.kd-list-name:has(> .kd-list-under) {
+  display: block;
+}
+.kd-list-name:has(> .kd-list-under) > .kd-list-title {
+  display: block;
+  max-width: 100%;
+}
+.kd-list-under {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.kd-list-place {
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  color: var(--fg);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The number stays whole and the note gives way last, so a long repository is what is cut. */
+.kd-list-under > .kd-list-number {
+  max-width: none;
+}
 /* It can be a name, such as the repository of a build: it leaves the title half of their room. */
 .kd-list-row .kd-list-number {
   max-width: 50%;

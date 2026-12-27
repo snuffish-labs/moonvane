@@ -366,9 +366,10 @@ export function PullPanel(
           <Avatar name={pull.author.name} avatar={pull.author.avatar} />
         </span>
         <strong>{pull.group === "yours" ? "You" : shortName(pull.author.name)}</strong>
-        <span className="kd-list-number" title={pull.repository}>
-          !{pull.id} · {pull.repository}
+        <span className="kd-list-place" title={pull.repository}>
+          {pull.repository}
         </span>
+        <span className="kd-list-number">!{pull.id}</span>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
           Azure DevOps ↗
         </a>
