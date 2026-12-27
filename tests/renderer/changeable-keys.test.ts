@@ -15,6 +15,7 @@ const FIXED: Record<string, readonly string[]> = {
   "src/renderer/history/HistoryView.tsx": ["/"],
   "src/renderer/pulls/PostSheet.tsx": ["S"],
   "src/renderer/pulls/YourPull.tsx": ["N"],
+  "src/renderer/pulls/YourPushes.tsx": ["F", "T"],
   "src/renderer/devops/OldRow.tsx": ["B", "X"],
   "src/renderer/devops/Outbox.tsx": ["O", "E"],
   "src/renderer/devops/StandUpSheet.tsx": ["C"],

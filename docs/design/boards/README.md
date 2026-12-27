@@ -38,17 +38,20 @@ the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
 [#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
 the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards holds.
 
-`F-Author` was taken from the build on 2026-12-25, after the picks of
-[#1730](https://github.com/snuffish-labs/moonvane/issues/1730): the page on `--surface` with the cards and the reviewers
-raised on it, the tabs with their key, and the keys at the foot. The first drawing also had tabs for *Checks* and
-*Iterations*, which aren't built. The tabs' counts and the foot follow the same picks in the build of the `PRD-*` and `V-PR`
-boards, which are older. *Checks* is built since; `F-Author-checks` below wins on the tabs.
+`F-Author` is the page on `--surface` with the cards and the reviewers raised on it, the tabs with their key, and the keys at
+the foot, after the picks of [#1730](https://github.com/snuffish-labs/moonvane/issues/1730). It was taken from the build again on
+2026-12-27, with the *Checks* and *Iterations* tabs of the pick below. The tabs' counts and the foot follow the same picks in
+the build of the `PRD-*` and `V-PR` boards, which are older.
 
 `F-Author-checks` is its Checks tab, drawn over the build on 2026-12-27 after direction *A · Two new tabs* that Snuffish picked
 from three for [#2077](https://github.com/snuffish-labs/moonvane/issues/2077). Its Needs you count leaves out the failed build,
 which the app counts.
 
-`F-Author-files` is its Files tab, taken from the build on 2026-12-26: the shell every review has, after D3 of the same picks.
+`F-Author-iterations` is its Iterations tab, drawn over the build on 2026-12-27 after the same pick: a review's Iterations tab
+without Claude's note, beside the reviewers.
+
+`F-Author-files` is its Files tab: the shell every review has, after D3 of the picks of #1730. It was taken from the build again on
+2026-12-27, with all four tabs.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
@@ -57,6 +60,10 @@ The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://clau
 `I-Plan` is the plan strip and the Plan pane as they are now, drawn by hand on 2026-12-23 over the window around them, at
 1440×900 in both themes ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)); Hand off
 was taken off its strip on 2026-12-26, as Snuffish asked. It wins over the strip and the pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, which are older; the rest of those boards holds.
+
+`OP-strip` is the strip over the chat with a pushed branch that has no pull request yet, and `OP-strip-plan` the same in a
+session that runs a plan. Both are drawn over the build on 2026-12-27, in Mocha only, after direction *A · On the strip over
+the chat* that Snuffish picked for [#2104](https://github.com/snuffish-labs/moonvane/issues/2104).
 
 `CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
 ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).

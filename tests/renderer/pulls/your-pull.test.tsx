@@ -12,6 +12,7 @@ import type {
   InboxPull,
   Policy,
   PostReply,
+  PullIteration,
   PullThread,
   Reviewer,
   ThreadSuggestion,
@@ -287,8 +288,9 @@ describe("Your PR (plan M6, YP1)", () => {
     for (const [key, name] of [
       ["ArrowRight", "Files · 6"],
       ["ArrowRight", "Checks · 0"],
+      ["ArrowRight", "Iterations"],
       ["ArrowRight", "Comments · 3"],
-      ["End", "Checks · 0"],
+      ["End", "Iterations"],
       ["Home", "Comments · 3"],
     ] as const) {
       fireEvent.keyDown(document.activeElement as Element, { key });
@@ -1150,5 +1152,157 @@ describe("Checks of your own pull request (#2077)", () => {
     expect(words).toContain("Fix the cause Claude found");
     expect(words).toContain("Don't push");
     expect(buildFixWords(pull(), { ...FAILED, cause: { state: "reading" } })).toContain("Fix the cause on this branch");
+  });
+});
+
+describe("Iterations of your own pull request (#2077)", () => {
+  const push = (id: number, over: Partial<PullIteration> = {}): PullIteration => ({
+    id,
+    author: "Sam K",
+    authorId: "me",
+    created: "2026-12-17T11:00:00Z",
+    head: `${id}`.repeat(40),
+    commits: [{ id: `c${id}`, message: `Commit ${id}` }],
+    files: 1,
+    paths: [],
+    reviewed: false,
+    ...over,
+  });
+  const REF = { organization: "contoso", repositoryId: "r-web-shop", id: 1507 };
+  const all = () => Promise.resolve([push(1), push(2), push(3)]);
+  const show = async (iterations: () => Promise<PullIteration[]>, diff = vi.fn(() => Promise.resolve([CHANGED]))) => {
+    const threads = () => Promise.resolve(THREADS);
+    const page = (inbox: Inbox) => view(inbox, threads, {}, diff, { iterations });
+    const { rerender } = render(page(synced([pull()])));
+    fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
+    await screen.findByRole("tab", { name: "Comments · 3" });
+    return { diff, sync: (next: InboxPull) => rerender(page(synced([next]))) };
+  };
+  const tab = (name: RegExp) => screen.getByRole("tab", { name });
+  /** The list is on the page before its effects have run, which read the change and take the focus. */
+  const list = async () => {
+    const found = await screen.findByRole("navigation", { name: "Pushes" });
+    await act(async () => undefined);
+    return found;
+  };
+  const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
+  const comparing = () => screen.getByText(/^Comparing/).textContent;
+
+  it("reads the pushes when the tab opens, and again only once there is another", async () => {
+    const iterations = vi.fn(all);
+    const { sync } = await show(iterations);
+    expect(iterations).not.toHaveBeenCalled();
+    expect(tab(/^Iterations/).textContent).toBe("Iterations");
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    expect(iterations).toHaveBeenCalledWith(REF);
+    expect(tab(/^Iterations/).textContent).toBe("Iterations · 3");
+    expect(screen.getByRole("tabpanel", { name: "Iterations" })).toBeTruthy();
+    sync(pull());
+    fireEvent.click(tab(/^Files/));
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    expect(iterations).toHaveBeenCalledTimes(1);
+    sync(pull({ head: "def" }));
+    await waitFor(() => expect(iterations).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps the list and what you picked in it while another push is read", async () => {
+    let arrive = (_: PullIteration[]): void => undefined;
+    const later = new Promise<PullIteration[]>((resolve) => {
+      arrive = resolve;
+    });
+    const iterations = vi.fn(() => later).mockImplementationOnce(all);
+    const { sync } = await show(iterations);
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    for (const key of ["j", "j", "f"]) press(key);
+    sync(pull({ head: "def" }));
+    expect(comparing()).toBe("Comparing 1 → 3");
+    await act(async () => arrive([push(1), push(2), push(3), push(4)]));
+    expect(tab(/^Iterations/).textContent).toBe("Iterations · 4");
+    expect(comparing()).toBe("Comparing 1 → 3");
+  });
+
+  it("compares the last push with the one before, and says which are yours by account", async () => {
+    // Someone else with your display name.
+    const { diff } = await show(() => Promise.resolve([push(1), push(2, { authorId: "other" }), push(3)]));
+    fireEvent.click(tab(/^Iterations/));
+    const pushes = within(await list());
+    expect(comparing()).toBe("Comparing 2 → 3");
+    expect(diff).toHaveBeenCalledWith(REF, { from: 2, to: 3 });
+    expect(pushes.getByRole("button", { name: /Iteration 3/ }).textContent).toContain("You pushed 1 commit");
+    expect(pushes.getByRole("button", { name: /Iteration 2/ }).textContent).toContain("Sam K pushed 1 commit");
+    expect(pushes.getByRole("button", { name: /Iteration 1/ }).textContent).toContain("You opened the PR");
+    // Claude reads a teammate's pushes, not yours.
+    expect(screen.queryByText(/Claude/)).toBeNull();
+  });
+
+  it("compares the only push with the target branch", async () => {
+    await show(() => Promise.resolve([push(1)]));
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    expect(comparing()).toBe("Comparing main → 1");
+  });
+
+  it("says why the pushes couldn't be read, and reads them again when the tab opens again", async () => {
+    const iterations = vi.fn(all).mockRejectedValueOnce(new Error("Azure DevOps answered 503"));
+    await show(iterations);
+    fireEvent.click(tab(/^Iterations/));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the pushes: Azure DevOps answered 503");
+    expect(document.querySelector(".kd-keys-bar-hints")?.textContent).not.toContain("from");
+    fireEvent.click(tab(/^Files/));
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("picks the pushes with its keys, shows them in Files, and goes back to every change", async () => {
+    const { diff } = await show(all);
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Iterations tab" }));
+    expect(document.querySelector(".kd-keys-bar-hints")?.textContent).toContain("JKmoveFfromTto↵FilesAall changes");
+    press("j");
+    press("j");
+    press("f");
+    expect(comparing()).toBe("Comparing 1 → 3");
+    diff.mockClear();
+    press("Enter");
+    expect(tab(/^Files/).getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByText(/^Iteration 1 → 3/)).toBeTruthy();
+    expect(diff.mock.calls).toEqual([[REF, { from: 1, to: 3 }]]);
+    diff.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "All changes" }));
+    await waitFor(() => expect(diff.mock.calls).toEqual([[REF]]));
+    expect(screen.queryByText(/^Iteration 1 → 3/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("tabpanel", { name: "Files" }));
+  });
+
+  it("offers every change where nothing changed between the pushes", async () => {
+    await show(
+      all,
+      vi.fn(() => Promise.resolve([])),
+    );
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    press("Enter");
+    expect(await screen.findByText("Nothing changed between these pushes.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "All changes" })).toBeTruthy();
+  });
+
+  it("keeps the focus in the view on ⇥, and on the tab while the arrows step", async () => {
+    await show(all);
+    fireEvent.click(tab(/^Iterations/));
+    await list();
+    press("Tab");
+    expect(tab(/^Comments/).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Your PR !1507" }));
+    cleanup();
+    await show(all);
+    act(() => tab(/^Comments/).focus());
+    press("ArrowLeft");
+    await list();
+    expect(document.activeElement).toBe(tab(/^Iterations/));
   });
 });

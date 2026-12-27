@@ -1,13 +1,13 @@
 import type { PullIteration, PullThread, PushRange, PushRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
-import { LIST, useSidePanel } from "../review/panels.js";
+import { LIST, type Panel, useSidePanel } from "../review/panels.js";
 import { ChangedSince, changedSince } from "./Threads.js";
 import { endKey } from "./tab-keys.js";
 
@@ -16,11 +16,14 @@ export type PushReading =
   { state: "idle" } | { state: "reading" } | { state: "read"; read: PushRead } | { state: "error"; message: string };
 
 /** Asks for Claude's read of `range` (main asks Claude once per range), again only when the range changes. */
-export function usePushRead(read: (range: PushRange) => Promise<PushRead>, range: PushRange | null): PushReading {
+export function usePushRead(
+  read: ((range: PushRange) => Promise<PushRead>) | null,
+  range: PushRange | null,
+): PushReading {
   const [reading, setReading] = useState<PushReading>({ state: "idle" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: ask again only for another range, not a new `read`.
   useEffect(() => {
-    if (!range) {
+    if (!read || !range) {
       setReading({ state: "idle" });
       return;
     }
@@ -40,6 +43,12 @@ export function usePushRead(read: (range: PushRange) => Promise<PushRead>, range
 /** A range Claude can read: MoonVane's copy of the branch is at the latest push, so only one that ends there. */
 const upToLatest = (range: PushRange | null, pushes: PullIteration[]) =>
   range && range.to === pushes.at(-1)?.id ? range : null;
+
+/** The last push against the one before it, or against the target branch when it is the only one. */
+export function lastRange(pushes: PullIteration[]): PushRange | null {
+  const last = pushes.at(-1)?.id;
+  return last === undefined ? null : { from: pushes.at(-2)?.id ?? 0, to: last };
+}
 
 /** Claude's note on what a push changed (board PRD-Iterations), as it comes. */
 function PushNote({ reading }: { reading: PushReading }) {
@@ -77,6 +86,51 @@ const whatOf = (p: PullIteration) =>
     ? `${p.author} opened the PR`
     : `${p.author} pushed ${p.commits.length === 1 ? "1 commit" : `${p.commits.length} commits`}`;
 
+type FilesReading = { state: "reading" } | { state: "read"; files: FileDiff[] } | { state: "error"; message: string };
+
+/** The files that changed over the range, with their line counts. */
+function FilesChanged({ files, since }: { files: FilesReading; since: string }) {
+  return (
+    <section className="kd-pull-part-files" aria-label="Files changed">
+      <h3 className="kd-pulls-caps">Files changed since {since}</h3>
+      {files.state === "reading" && <p className="kd-pulls-note">Reading what changed…</p>}
+      {files.state === "error" && (
+        <p className="kd-pulls-error" role="alert">
+          Couldn't read what changed: {files.message}
+        </p>
+      )}
+      {files.state === "read" && (
+        <ul>
+          {files.files.map((f) => (
+            <li key={f.path}>
+              <span className="kd-pull-part-path">
+                {f.path}
+                <span className="kd-pull-counts">
+                  {f.added > 0 && <span data-kind="add">+{f.added}</span>}
+                  {f.removed > 0 && <span data-kind="del">−{f.removed}</span>}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Gives the tab the focus as it opens, unless you have left the view while the pushes were read. On your own pull
+ * request a click on a tab leaves the focus with the view, so a tab that has it is being stepped with the arrows.
+ */
+function useTakesFocus(root: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const at = document.activeElement;
+    const view = root.current?.closest(".kd-review");
+    const stepping = view?.matches(".kd-yours") && at?.matches('[role="tab"]');
+    if (at === document.body || (view?.contains(at) && !stepping)) root.current?.focus();
+  }, [root]);
+}
+
 /**
  * The Iterations tab of a pull request's review (board PRD-Iterations, plan M3 IT2): its pushes newest first with the
  * two compared, FROM and TO, beside the picked push: its commits, and for TO the files changed since FROM and the
@@ -91,28 +145,32 @@ export function IterationsTab(props: {
   changes: (range: PushRange) => Promise<FileDiff[]>;
   /** Files, showing what changed in `range`, or every change for null. */
   onOpen: (range: PushRange | null) => void;
-  /** Claude's read of a push against another (PC3). */
-  pushRead: (range: PushRange) => Promise<PushRead>;
+  /** Claude's read of a push against another (PC3); null for your own, which it doesn't read. */
+  pushRead: ((range: PushRange) => Promise<PushRead>) | null;
+  /** The range it opens on. */
+  start?: PushRange | null;
+  /** The panel that sizes the list. */
+  panel?: Panel;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
 }) {
-  const { pushes, target, now, threads, changes, onOpen, pushRead, wrap = false } = props;
+  const { pushes, target, now, threads, changes, onOpen, pushRead, panel = LIST, wrap = false } = props;
   const chips = useKeys();
-  const [range, setRange] = useState(() => startRange(pushes));
-  const reading = usePushRead(pushRead, upToLatest(range, pushes));
+  const [range, setRange] = useState(() => props.start ?? startRange(pushes));
+  const reading = usePushRead(pushRead, pushRead && upToLatest(range, pushes));
   const [picked, setPicked] = useState(range?.to ?? 0);
   const root = useRef<HTMLElement>(null);
   const pendingG = useRef(false);
-  const list = useSidePanel(root, LIST);
-  useEffect(() => root.current?.focus(), []);
+  const list = useSidePanel(root, panel);
+  useTakesFocus(root);
   const reviewed = pushes.find((p) => p.reviewed)?.id;
   const last = pushes.at(-1)?.id;
   const newest = [...pushes].reverse();
   const open = pushes.find((p) => p.id === picked);
+  // The range, on the push it ends at.
+  const compared = range?.to === picked ? range : null;
 
-  const [files, setFiles] = useState<
-    { state: "reading" } | { state: "read"; files: FileDiff[] } | { state: "error"; message: string }
-  >({ state: "reading" });
+  const [files, setFiles] = useState<FilesReading>({ state: "reading" });
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another range, not a new `changes`.
   useEffect(() => {
     if (!range) return;
@@ -266,7 +324,7 @@ export function IterationsTab(props: {
               {open.head.slice(0, 7)}
             </span>
           </header>
-          {range && open.id === range.to && <PushNote reading={reading} />}
+          {pushRead && compared && <PushNote reading={reading} />}
           <section className="kd-pull-part-files" aria-label="Commits">
             <h3 className="kd-pulls-caps">Commits · {open.commits.length}</h3>
             <ul>
@@ -277,35 +335,10 @@ export function IterationsTab(props: {
               ))}
             </ul>
           </section>
-          {range && open.id === range.to && (
-            <section className="kd-pull-part-files" aria-label="Files changed">
-              <h3 className="kd-pulls-caps">
-                Files changed since {range.from === 0 ? target : `iteration ${range.from}`}
-              </h3>
-              {files.state === "reading" && <p className="kd-pulls-note">Reading what changed…</p>}
-              {files.state === "error" && (
-                <p className="kd-pulls-error" role="alert">
-                  Couldn't read what changed: {files.message}
-                </p>
-              )}
-              {files.state === "read" && (
-                <ul>
-                  {files.files.map((f) => (
-                    <li key={f.path}>
-                      <span className="kd-pull-part-path">
-                        {f.path}
-                        <span className="kd-pull-counts">
-                          {f.added > 0 && <span data-kind="add">+{f.added}</span>}
-                          {f.removed > 0 && <span data-kind="del">−{f.removed}</span>}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+          {compared && (
+            <FilesChanged files={files} since={compared.from === 0 ? target : `iteration ${compared.from}`} />
           )}
-          {range && open.id === range.to && onFiles.length > 0 && (
+          {compared && onFiles.length > 0 && (
             <section className="kd-pull-part-files" aria-label="Threads on these files">
               <h3 className="kd-pulls-caps">Threads on these files</h3>
               <ul>

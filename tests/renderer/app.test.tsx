@@ -3291,3 +3291,27 @@ it("opens a link to an organization you gain while the app runs, after the next 
   await act(async () => void fireEvent.click(await link()));
   expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
 });
+
+it("has Open PR on the strip over the chat for the shown session's own branch, which opens the sheet", async () => {
+  const inbox: Inbox = { state: "synced", at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
+  const target = {
+    ...{ organization: "shop", project: "payments", repository: "billing", title: "Fix rounding", description: "" },
+    ...{ source: "fix/rounding", target: "main", commits: 2 },
+  };
+  let answerB: (found: null) => void = () => undefined;
+  const sessionTarget = (id: string) =>
+    id === "a" ? Promise.resolve(target) : new Promise<null>((done) => (answerB = done));
+  await open({ sessions: two, inbox }, { pulls: { sessionTarget } });
+  await act(async () => void fireEvent.click(row("Session a")));
+  const strip = screen.getByRole("region", { name: "Plan" });
+  await within(strip).findByRole("button", { name: "Open PR" });
+  expect(screen.getAllByRole("button", { name: "Open PR" })).toHaveLength(1);
+  // The next session never shows this one's branch, not even while its own is being read.
+  await act(async () => void fireEvent.click(row("Session b")));
+  expect(screen.queryByRole("button", { name: "Open PR" })).toBeNull();
+  await act(async () => answerB(null));
+  expect(screen.queryByRole("button", { name: "Open PR" })).toBeNull();
+  await act(async () => void fireEvent.click(row("Session a")));
+  await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Open PR" })));
+  expect(((await screen.findByLabelText("Title")) as HTMLInputElement).value).toBe("Fix rounding");
+});

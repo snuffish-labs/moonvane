@@ -102,6 +102,13 @@ describe("noticing what you use", () => {
     expect(await press("z")).toEqual(["maximize-a-pane"]);
   });
 
+  it("notices the pushes compared on your own pull request, as in a review", async () => {
+    takes = ["f"];
+    const html =
+      '<div class="kd-review kd-yours"><section aria-label="Iterations tab"><a href="#x"></a></section></div>';
+    expect(await press("f", draw(html, "a"))).toContain("compare-pushes");
+  });
+
   it("notices a click on a feature's control, by the name it has", () => {
     draw('<div class="kd-needs"><button>Undo <kbd>U</kbd></button></div>', "button").click();
     draw("<button>Undo</button>", "button").click();
