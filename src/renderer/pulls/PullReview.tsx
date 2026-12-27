@@ -1276,13 +1276,14 @@ export function PullReview({
               <ContextRail
                 file={rail.file}
                 ask={asks.inRail(askBox)}
-                // The files shown, so every use it lists has a file to go to while Files reads one chapter.
-                files={listed}
+                // Every file, so that "no test" is true while Files reads one chapter; a link brings the others back.
+                files={files}
+                narrowed={range !== null}
                 firstRead={pull.firstRead}
                 threads={all}
                 now={now}
                 chapter={chapterBlock}
-                onGo={(path, line) => diffs.go({ path, line })}
+                onGo={(path, line) => goTo.to({ path, line })}
                 onThread={(id) => goToThread(root.current, id)}
               />,
             )}

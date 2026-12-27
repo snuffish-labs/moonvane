@@ -2437,7 +2437,7 @@ describe("the pull request inbox", () => {
       "--fresh can't run with the Worker up.",
     ]);
     expect(within(rail).getByRole("region", { name: "Used in this PR" }).textContent).toBe(
-      "Used in this PRProgram.cs:41",
+      "Used in this PRSensitiveAuditBackfill1 lineProgram · no test",
     );
     expect(within(rail).queryByRole("region", { name: "Threads on this file" })).toBeNull();
     fireEvent.click(checks[1] as HTMLElement);
@@ -2451,7 +2451,7 @@ describe("the pull request inbox", () => {
       Element.prototype.scrollIntoView = jsdomScroll;
     });
     const other = screen.getByRole("article", { name: "src/Program.cs" });
-    fireEvent.click(within(rail).getByTitle("SensitiveAuditBackfill in src/Program.cs, line 41"));
+    fireEvent.click(within(rail).getByRole("button", { name: "Program" }));
     expect(focusedFile()).toBe("src/Program.cs");
     expect(shown.at(-1)).toBe(codeLine(41, { within: other }));
     // Focus in the next file moves the rail to it: no why, and its thread.
