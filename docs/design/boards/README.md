@@ -52,8 +52,8 @@ The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://clau
 `PN-running-here` that session once it runs the phase.
 
 `I-Plan` is the plan strip and the Plan pane as they are now, drawn by hand on 2026-12-23 over the window around them, at
-1440×900 in both themes ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)). It wins over the strip and the
-pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, which are older; the rest of those boards holds.
+1440×900 in both themes ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)); Hand off
+was taken off its strip on 2026-12-26, as Snuffish asked. It wins over the strip and the pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, which are older; the rest of those boards holds.
 
 `CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
 ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).

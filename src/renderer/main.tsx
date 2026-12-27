@@ -1084,9 +1084,8 @@ function PlanSide(props: {
 }
 
 /**
- * The strip over the stage: a coordinator's says where it works. A review session (`bare`) has no plan and no Hand off,
- * so none; in a workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under
- * the pointer.
+ * The strip over the stage: a coordinator's says where it works. A review session (`bare`) has no plan, so none;
+ * in a workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under the pointer.
  */
 function StageStrip({
   shown,
@@ -2755,11 +2754,9 @@ function App({ views }: { views: SessionViews }) {
           sessions={sessions}
           bare={bare}
           split={stage !== null}
-          mac={mac}
           plan={plan}
           context={shown?.usage.context}
           warnAt={handoffAt}
-          onHandOff={onHandOff}
           pane={planSide.open}
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}

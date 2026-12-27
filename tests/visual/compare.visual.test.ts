@@ -2469,7 +2469,7 @@ describe.each([
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
       // The strip over a coordinator is loaded with the first one, and is empty until then.
-      if (board.startsWith("CO-")) await page.locator(".kd-plan-strip:empty").waitFor({ state: "detached" });
+      if (board.startsWith("CO-")) await page.locator("div.kd-plan-strip:empty").waitFor({ state: "detached" });
       // Each pane scrolls on its own: the page itself never scrolls past the window's bottom edge.
       const scrolled = await page.evaluate(() => {
         const root = document.documentElement;
