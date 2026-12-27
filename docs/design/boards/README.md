@@ -58,6 +58,10 @@ The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://clau
 1440×900 in both themes ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)); Hand off
 was taken off its strip on 2026-12-26, as Snuffish asked. It wins over the strip and the pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, which are older; the rest of those boards holds.
 
+`OP-strip` is the strip over the chat with a pushed branch that has no pull request yet, and `OP-strip-plan` the same in a
+session that runs a plan. Both are drawn over the build on 2026-12-27, in Mocha only, after direction *A · On the strip over
+the chat* that Snuffish picked for [#2104](https://github.com/snuffish-labs/moonvane/issues/2104).
+
 `CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
 ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
 

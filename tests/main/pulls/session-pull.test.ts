@@ -110,9 +110,14 @@ describe("sessionPullTarget and openSessionPull", () => {
       repository: "billing",
       source: "fix/rounding",
       target: "main",
+      commits: 1,
       title: "Fix rounding on refunds",
       description: "",
     });
+
+    // Its commits are all in main: nothing to open one for.
+    git(local, "update-ref", "refs/remotes/origin/main", "HEAD");
+    expect(await sessionPullTarget(local, SYNCED)).toBeNull();
   });
 
   it("opens a draft PR through devOps.openDraft and refuses without double-sending when one already exists", async () => {

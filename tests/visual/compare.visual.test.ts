@@ -3126,6 +3126,24 @@ describe("the sidebar's Settings entry beside its board", () => {
   });
 });
 
+/** A session that pushed its fix to Azure DevOps, with no pull request yet (boards OP-*). */
+const orderEmail: BridgeData = {
+  past,
+  sessions: ["Order email shows the wrong total", "Checkout: retry failed card payments"].map((title, i) => ({
+    ...{ id: String(i + 1), title, cwd: "/Users/me/work/shop-web" },
+    ...{ state: "running", startedAt: now - HOUR },
+  })),
+  waiting: [],
+  inbox: inboxOf([]),
+  diffs: [],
+  said: { "1": [emailHello(now, false)] },
+  pullTarget: {
+    ...{ organization: "contoso", project: "Shop", repository: "shop-web" },
+    ...{ source: "fix/order-email-total", target: "main", commits: 2 },
+    ...{ title: "Add VAT once in the order email", description: "" },
+  },
+};
+
 const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
     board: "New-session-folders",
@@ -3138,6 +3156,24 @@ const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promi
     keys: [],
     open: (p) => p.getByRole("heading", { name: "What should Claude work on?" }).waitFor(),
     data: { past: [], sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
+    board: "OP-strip",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("button", { name: "Open PR" }).waitFor(),
+    data: orderEmail,
+  },
+  {
+    board: "OP-strip-plan",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Open PR" }).waitFor();
+      await p.locator(".kd-plan-where").waitFor();
+    },
+    data: {
+      ...orderEmail,
+      plans: { "1": emailPlan },
+    },
   },
   {
     // The close-up of your side: only its left column is the chat's.

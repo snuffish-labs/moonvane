@@ -1,10 +1,13 @@
 // The plan strip over the session view (board I · 1 A phase ends, plan HO1b): how full the session's context is, with a
 // tick where Claude Code compacts on its own; for a session that runs a plan's phase, where it is in the plan (HO2b,
-// board I-Plan).
+// board I-Plan); and Open PR while its pushed branch has no pull request (board OP-strip).
 
 import type { UsageInfo } from "@moonvane/core/protocol";
 import type { CSSProperties } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
+import type { SessionPullTarget } from "../../main/pulls/session-pull.js";
+import { BranchIcon } from "../../ui/components/BranchIcon.js";
+import { Button } from "../../ui/components/Button.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 
@@ -27,12 +30,16 @@ export function PlanStrip(props: {
   starting: boolean;
   /** True while Claude is paused in PreCompact waiting for Hand off or Compact (PL12). */
   pausedCompact?: boolean;
+  /** The session's pushed branch, while it has no pull request yet. */
+  pull: SessionPullTarget | null;
+  onOpenPull: () => void;
 }) {
   return (
     <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
       {props.plan && (
         <Where plan={props.plan} pane={props.pane} onPane={props.onPane} pausedCompact={props.pausedCompact === true} />
       )}
+      {props.pull && <NoPullYet pull={props.pull} inPlan={props.plan !== null} onOpen={props.onOpenPull} />}
       {props.context && <ContextMeter context={props.context} warnAt={props.warnAt} />}
     </section>
   );
@@ -99,6 +106,29 @@ function Where({
       )}
       <span className="kd-plan-gap" />
     </>
+  );
+}
+
+/** The pushed branch and Open PR. In a plan it is only the branch's name, so where the session is keeps its room. */
+function NoPullYet({ pull, inPlan, onOpen }: { pull: SessionPullTarget; inPlan: boolean; onOpen: () => void }) {
+  const { source, target, commits } = pull;
+  const pushed = `${commits} ${commits === 1 ? "commit" : "commits"} pushed`;
+  return (
+    <div className="kd-strip-pull">
+      <BranchIcon />
+      <span className="kd-strip-pull-words" title={`${source} into ${target} · ${pushed}`}>
+        <b>{source}</b>
+        {!inPlan && (
+          <span className="kd-strip-pull-more">
+            {" "}
+            into <b>{target}</b> · {pushed}
+          </span>
+        )}
+      </span>
+      <Button variant="primary" onClick={onOpen}>
+        Open PR
+      </Button>
+    </div>
   );
 }
 

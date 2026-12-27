@@ -395,6 +395,10 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   session's ring stands in a `--rule` `--pick` circle on `--pick-surface`. A strip
   under 800px and a plan of more than 12 phases have no rings, and what doesn't fit of the two texts is cut. A plan file that can't be read says why in `--error` `--text-xs` after
   the button, and the rest stays as last read.
+- A pushed branch on Azure DevOps with no pull request yet stands left of the meter, `--space-6` besides the gap (board `OP-strip`):
+  a 14px branch icon, the branch in mono `--text-sm` weight 600 `--fg`, "into main · 2 commits pushed" in `--text-sm`
+  `--fg-2`, and a primary **Open PR**. In a plan session (`OP-strip-plan`), and on a strip under 800px, it is only the
+  branch and the button. A long branch name is cut, never the button.
 - The **Plan pane** lists the phases: `--plan-pane` wide, beside the chat, a `--rule` `--line` hairline on its left. Its
   header is `--space-8` tall with inline padding `--space-4`: "Plan" `--text-sm` weight 600, `2 of 5 done` in mono
   `--text-xs` `--fg-2`, and at the right the stage's own actions, quiet: Hide plan, then Maximize with a 14px icon and a
