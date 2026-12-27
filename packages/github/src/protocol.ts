@@ -8,3 +8,23 @@ export type Repository = { id: string; name: string; pushed: string };
 
 /** `hidden`: some organizations ask for their own sign-in first, so theirs aren't in the list. */
 export type Repositories = { repositories: Repository[]; hidden: boolean };
+
+/** What MoonVane knows of GitHub now. */
+export type GitHubState =
+  /** You haven't said that MoonVane may use the CLI's sign-in. */
+  | { state: "off" }
+  | {
+      state: "on";
+      /** The last read that worked, or null before the first. */
+      read: {
+        account: GitHubAccount;
+        /** ISO. */
+        at: string;
+        /** How many open pull requests are yours in each tracked repository, by its id. One you ticked since isn't there. */
+        pulls: Record<string, number>;
+        /** What GitHub left out, and why. */
+        missing: string[];
+      } | null;
+      /** Why the read after that failed, or null. */
+      error: string | null;
+    };

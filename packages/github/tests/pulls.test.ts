@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RateLimited } from "../src/ask.js";
 import { readPulls } from "../src/pulls.js";
 
+const WEB = { "501": "harbor/web" };
 const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
 const by = (login: string, name: string | null = null) => ({ login, name });
@@ -45,6 +46,7 @@ function github(pulls: Made[], where: Record<string, [number, number?][]> = {}) 
   const get = (async (url: string, init: RequestInit) => {
     if (url.includes("/user/teams")) return Response.json([{ slug: "pay", organization: { login: "harbor" } }]);
     const ask = JSON.parse(String(init.body));
+    if (ask.query.includes("repository(owner")) return Response.json({ data: { at0: { databaseId: 501 } } });
     asked.push(ask);
     if (ask.variables.ids) {
       const nodes = ask.variables.ids.map((id: string) => pulls.find((p) => `P${p.number}` === id) ?? null);
@@ -61,7 +63,7 @@ function github(pulls: Made[], where: Record<string, [number, number?][]> = {}) 
   return { asked, get };
 }
 const read = async (pulls: Made[], where?: Record<string, [number, number?][]>) =>
-  (await readPulls(["501"], "sam-l", "made-up", github(pulls, where).get)).pulls;
+  (await readPulls(WEB, "sam-l", "made-up", github(pulls, where).get)).pulls;
 const one = async (extra: object) => (await read([pull(1, extra)]))[0];
 
 describe("your pull requests on GitHub", () => {
@@ -71,7 +73,7 @@ describe("your pull requests on GitHub", () => {
       "review-requested:@me": [[2], [1]],
       "reviewed-by:@me": [[4]],
     });
-    const { pulls, missing } = await readPulls(["501"], "sam-l", "made-up", get);
+    const { pulls, missing } = await readPulls(WEB, "sam-l", "made-up", get);
     expect(pulls.map((p) => p.id)).toEqual([4, 2, 1]);
     expect(missing).toEqual([]);
     // What is in a repository you don't track isn't read further.
@@ -80,7 +82,7 @@ describe("your pull requests on GitHub", () => {
 
   it("asks GitHub nothing while you track no repository", async () => {
     const { asked, get } = github([pull(1)]);
-    expect(await readPulls([], "sam-l", "made-up", get)).toEqual({ pulls: [], missing: [] });
+    expect(await readPulls({}, "sam-l", "made-up", get)).toEqual({ tracked: [], pulls: [], missing: [] });
     expect(asked).toEqual([]);
   });
 
@@ -109,6 +111,11 @@ describe("your pull requests on GitHub", () => {
     });
   });
 
+  it("doesn't count its author, who answered in a thread, as a reviewer", async () => {
+    const answered = { state: "COMMENTED", commit: { oid: HEAD }, author: by("jonas") };
+    expect((await one({ latestReviews: list(answered) }))?.reviewers).toEqual([]);
+  });
+
   it("knows an author whose account is gone as ghost", async () => {
     expect((await one({ author: null }))?.author).toEqual({ id: "ghost", name: "ghost" });
   });
@@ -120,8 +127,12 @@ describe("your pull requests on GitHub", () => {
       "an owner that would leave the clones folder",
       { repository: { databaseId: 1, name: "web", owner: { login: ".." } } },
     ],
-  ])("refuses %s", async (_what, extra) => {
-    await expect(one(extra)).rejects.toThrow("GitHub sent");
+  ])("leaves out one with %s, says so, and lists the others", async (_what, extra) => {
+    const { pulls, missing } = await readPulls(WEB, "sam-l", "made-up", github([pull(1, extra), pull(2)]).get);
+    expect(pulls.map((p) => p.id)).toEqual([2]);
+    expect(missing).toEqual([
+      expect.stringMatching(/^https:\/\/github.com\/harbor\/web\/pull\/1 can't be read\. GitHub sent/),
+    ]);
   });
 });
 
@@ -197,8 +208,18 @@ describe("a pull request's checks and comments on GitHub", () => {
 
   it("are said to be cut when there are more than one read takes", async () => {
     const reviewThreads = { nodes: [], pageInfo: { hasNextPage: true } };
-    const { missing } = await readPulls(["501"], "sam-l", "made-up", github([pull(1, { reviewThreads })]).get);
+    const { missing } = await readPulls(WEB, "sam-l", "made-up", github([pull(1, { reviewThreads })]).get);
     expect(missing).toEqual(["harbor/web #1 has over 100 checks or threads. MoonVane read 100."]);
+  });
+
+  it("leave out what you wrote in a review you haven't sent", async () => {
+    const mine = { state: "PENDING", author: by("sam-l"), body: "Draft" };
+    const sent = { state: "SUBMITTED", author: by("jonas"), body: "Why not?" };
+    const reviewThreads = list(
+      { isResolved: false, first: list(mine), last: list(mine) },
+      { isResolved: false, first: list({ ...sent, author: by("sam-l") }), last: list(sent, mine) },
+    );
+    expect((await one({ reviewThreads }))?.comments).toEqual({ open: 1, yours: { answered: 1, all: 1 } });
   });
 
   it("count the open threads, and yours that wait for an answer", async () => {
@@ -222,15 +243,45 @@ describe("a pull request's checks and comments on GitHub", () => {
 
 describe("a read GitHub doesn't fully answer", () => {
   const answering = (body: unknown, init: ResponseInit = {}) =>
-    readPulls(["501"], "sam-l", "made-up", (async () => Response.json(body, init)) as typeof fetch);
+    readPulls(WEB, "sam-l", "made-up", (async () => Response.json(body, init)) as typeof fetch);
 
   it("says what is missing beside what came", async () => {
     const message = "Resource protected by organization SAML enforcement.";
     const data = { search: { pageInfo: { hasNextPage: false }, nodes: [null] } };
     expect(await answering({ data, errors: [{ type: "FORBIDDEN", message }] })).toEqual({
+      // The repository isn't among those it covers, so it isn't said that nothing there is yours.
+      tracked: [],
       pulls: [],
       missing: [message],
     });
+  });
+
+  it("covers only the repositories you still reach, and none that took the name of one", async () => {
+    const message = "Could not resolve to a Repository with the name 'harbor/gone'.";
+    const asked: unknown[] = [];
+    const get = (async (_url: string, init: RequestInit) => {
+      const { query, variables } = JSON.parse(String(init.body));
+      if (!query.includes("repository(owner"))
+        return Response.json({ data: { search: { pageInfo: { hasNextPage: false }, nodes: [] } } });
+      asked.push(variables);
+      const data = { at0: { databaseId: 501 }, at1: null, at2: { databaseId: 9 } };
+      return Response.json({ data, errors: [{ type: "NOT_FOUND", message }] });
+    }) as unknown as typeof fetch;
+    const tracked = { ...WEB, "502": "harbor/gone", "503": "harbor/new" };
+    const { tracked: covered, missing } = await readPulls(tracked, "sam-l", "made-up", get);
+    expect(asked).toEqual([{ o0: "harbor", r0: "web", o1: "harbor", r1: "gone", o2: "harbor", r2: "new" }]);
+    expect(covered).toEqual(["501"]);
+    expect(missing).toEqual([message, expect.stringContaining("harbor/new is another repository")]);
+  });
+
+  it("says when a search finds more than GitHub lists", async () => {
+    const data = {
+      at0: { databaseId: 501 },
+      search: { issueCount: 1204, pageInfo: { hasNextPage: false }, nodes: [] },
+    };
+    expect((await answering({ data })).missing[0]).toBe(
+      "GitHub found 1204 open pull requests with author:@me, and lists only 1000.",
+    );
   });
 
   it("says when GitHub may be asked again", async () => {
@@ -245,10 +296,13 @@ describe("a read GitHub doesn't fully answer", () => {
     const headers = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) };
     expect(await until({ errors: [{ type: "RATE_LIMITED" }] }, { headers })).toBe(reset * 1000);
     expect(await until({ message: "slow down" }, { status: 429 })).toBeGreaterThanOrEqual(now + 60_000);
+    const words = "You have exceeded a secondary rate limit.";
+    expect(await until({ message: words }, { status: 403 })).toBeGreaterThanOrEqual(now + 60_000);
   });
 
   it("says why when nothing came", async () => {
     await expect(answering({}, { status: 401 })).rejects.toThrow("refused the sign-in");
+    await expect(answering({ message: "No" }, { status: 403 })).rejects.toThrow("GitHub answered 403");
     await expect(answering({}, { status: 502 })).rejects.toThrow("GitHub answered 502");
     await expect(answering({ data: null, errors: [{ message: "Bad query" }] })).rejects.toThrow("Bad query");
   });

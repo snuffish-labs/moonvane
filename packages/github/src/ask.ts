@@ -25,10 +25,16 @@ function untilOf(headers: Headers, now: number): number {
 }
 
 /** Throws why GitHub refused, if it did. */
-export function refuse(res: Response): void {
+export async function refuse(res: Response): Promise<void> {
   if (res.status === 401) throw new Error("GitHub refused the sign-in. Run gh auth login, then try again.");
-  const limited = res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0";
-  if (res.status === 429 || (res.status === 403 && limited)) throw new RateLimited(untilOf(res.headers, Date.now()));
+  const limited =
+    res.status === 429 ||
+    (res.status === 403 &&
+      (res.headers.has("retry-after") ||
+        res.headers.get("x-ratelimit-remaining") === "0" ||
+        // Asked too much at once: at times only the words say so.
+        /rate limit/i.test(await res.text())));
+  if (limited) throw new RateLimited(untilOf(res.headers, Date.now()));
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
 }
 
@@ -42,7 +48,7 @@ export async function ask(query: string, variables: Json, token: string, get: ty
     body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(60_000),
   });
-  refuse(res);
+  await refuse(res);
   const body: unknown = await res.json();
   if (!isObject(body)) throw new Error("GitHub sent an answer that can't be read");
   const errors = Array.isArray(body.errors) ? body.errors.filter(isObject) : [];

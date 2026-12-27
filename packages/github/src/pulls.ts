@@ -6,17 +6,20 @@ import { isObject } from "@moonvane/core/json-file";
 import { type GroupedPull, isBranchName } from "@moonvane/pulls";
 import type { Checks, Policy, PullComments, Reviewer, Vote } from "@moonvane/pulls/protocol";
 import { ask, type Json } from "./ask.js";
-import { read } from "./rest.js";
+import { pagesOf } from "./rest.js";
 
-/** What a read brought. `missing`: what GitHub left out, and why. */
-export type PullsRead = { pulls: GroupedPull[]; missing: string[] };
+/** What a read brought. `tracked`: the ids of the repositories it covers. `missing`: what was left out, and why. */
+export type PullsRead = { tracked: string[]; pulls: GroupedPull[]; missing: string[] };
 
 /** Results per page of a search, and pull requests per read of their details: more at once and GitHub may give up. */
 const PAGE = 100;
 const DETAILS = 20;
+/** Past these a search finds nothing more. */
+const FOUND_MOST = 1000;
 
 const FIND = `query ($search: String!, $after: String) {
   search(type: ISSUE, query: $search, first: ${PAGE}, after: $after) {
+    issueCount
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest { id repository { databaseId } } }
   }
@@ -44,8 +47,8 @@ const PULLS = `query ($ids: [ID!]!) {
         pageInfo { hasNextPage }
         nodes {
           isResolved
-          first: comments(first: 1) { nodes { author { login } } }
-          last: comments(last: 1) { nodes { author { login } body } }
+          first: comments(first: 1) { nodes { state author { login } } }
+          last: comments(last: 10) { nodes { state author { login } body } }
         }
       }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes {
@@ -112,7 +115,9 @@ function reviewersOf(pull: Json): Reviewer[] {
   });
   // A comment after an approval leaves the approval standing, and only this list says so.
   const stands = new Map(nodes(pull.latestOpinionatedReviews).map((r) => [loginOf(r.author), r.state]));
+  // Answering in a thread makes a review too, also of whoever wrote it.
   const reviewed = nodes(pull.latestReviews)
+    .filter(({ author }) => loginOf(author) !== loginOf(pull.author))
     .map(({ author }): Reviewer => {
       const person = personOf(author);
       return { ...person, vote: VOTES[String(stands.get(person.id))] ?? 0, required: false };
@@ -151,8 +156,11 @@ function checksOf(pull: Json): Checks {
 }
 
 function commentsOf(pull: Json, me: string): PullComments {
-  const threads = nodes(pull.reviewThreads).map((t) => {
-    const last = nodes(t.last)[0];
+  // What you wrote in a review you haven't sent is yours alone, and nobody can have answered it.
+  const sent = (comments: unknown) => nodes(comments).filter((c) => c.state !== "PENDING");
+  const said = nodes(pull.reviewThreads).filter((t) => sent(t.first).length > 0);
+  const threads = said.map((t) => {
+    const last = sent(t.last).at(-1);
     return {
       resolved: t.isResolved === true,
       by: loginOf(nodes(t.first)[0]?.author),
@@ -249,16 +257,58 @@ function isCut(pull: Json): boolean {
   return lists.some((list) => inside(inside(list).pageInfo).hasNextPage === true);
 }
 
+/** One pull request, or none when it can't be read, and what there is to say of it. */
+function readOne(node: Json, you: You): { pull: GroupedPull | null; note: string | null } {
+  try {
+    const pull = pullOf(node, you);
+    const { organization, repository, id } = pull;
+    const cut = `${organization}/${repository} #${id} has over 100 checks or threads. MoonVane read 100.`;
+    return { pull, note: isCut(node) ? cut : null };
+  } catch (err) {
+    // Anyone may open one, with a branch by any name, and it mustn't hold up the others.
+    const why = err instanceof Error ? err.message : String(err);
+    return { pull: null, note: `${String(node.url)} can't be read. ${why}` };
+  }
+}
+
 /** The teams you are in, each as `owner/team`. */
 async function teamsOf(token: string, get: typeof fetch): Promise<Set<string>> {
   const teams = new Set<string>();
-  for (let page = 1; ; page++) {
-    const { body } = await read(`/user/teams?per_page=${PAGE}&page=${page}`, token, get);
-    if (!Array.isArray(body)) throw new Error("GitHub sent no list of teams");
-    for (const team of body.filter(isObject))
+  for await (const { items } of pagesOf("/user/teams", token, get))
+    for (const team of items)
       teams.add(`${text(inside(team.organization).login, "a team")}/${text(team.slug, "a team")}`);
-    if (body.length < PAGE) return teams;
+  return teams;
+}
+
+/** Which of the `tracked` repositories the sign-in reaches, asked by name, and what GitHub says of the others. */
+async function reachable(tracked: Record<string, string>, token: string, get: typeof fetch) {
+  const ids: string[] = [];
+  const missing: string[] = [];
+  const all = Object.entries(tracked);
+  for (let i = 0; i < all.length; i += PAGE) {
+    const some = all.slice(i, i + PAGE);
+    const variables = Object.fromEntries(
+      some.flatMap(([, name], n) => {
+        const [owner, repository] = name.split("/");
+        return [
+          [`o${n}`, owner],
+          [`r${n}`, repository],
+        ];
+      }),
+    );
+    const takes = some.map((_, n) => `$o${n}: String!, $r${n}: String!`).join(", ");
+    const asks = some.map((_, n) => `at${n}: repository(owner: $o${n}, name: $r${n}) { databaseId }`).join("\n");
+    const answer = await ask(`query (${takes}) {\n${asks}\n}`, variables, token, get);
+    // GitHub says in its own words which of them it can't find or keeps back.
+    missing.push(...answer.missing);
+    for (const [n, [id, name]] of some.entries()) {
+      const { databaseId } = inside(answer.data[`at${n}`]);
+      if (String(databaseId) === id) ids.push(id);
+      else if (databaseId !== undefined)
+        missing.push(`${name} is another repository than the one you ticked. Tick it again in Settings › Accounts.`);
+    }
   }
+  return { ids, missing };
 }
 
 /** The ids of the open pull requests a search finds in the repositories with the ids `tracked`, every page. */
@@ -269,34 +319,39 @@ async function found(search: string, tracked: ReadonlySet<string>, token: string
   for (;;) {
     const answer = await ask(FIND, { search: `is:pr is:open archived:false ${search}`, after }, token, get);
     missing.push(...answer.missing);
-    const { nodes: page, pageInfo } = inside(answer.data.search);
+    const { nodes: page, pageInfo, issueCount } = inside(answer.data.search);
     for (const node of nodes({ nodes: page })) {
       const { databaseId } = inside(node.repository);
       if (tracked.has(String(databaseId))) ids.push(text(node.id, "a pull request"));
     }
     const { hasNextPage, endCursor } = inside(pageInfo);
-    if (hasNextPage !== true) return { ids, missing };
+    if (hasNextPage !== true) {
+      if (typeof issueCount === "number" && issueCount > FOUND_MOST)
+        missing.push(`GitHub found ${issueCount} open pull requests with ${search}, and lists only ${FOUND_MOST}.`);
+      return { ids, missing };
+    }
     after = text(endCursor, "a page");
   }
 }
 
 /**
- * One read, newest first. `tracked` are the ids of the repositories you ticked, and `me` your login. It rejects
+ * One read, newest first. `tracked` are the repositories you ticked, their names by id, and `me` your login. It rejects
  * when GitHub can't be read at all.
  */
 export async function readPulls(
-  tracked: readonly string[],
+  tracked: Record<string, string>,
   me: string,
   token: string,
   get: typeof fetch,
 ): Promise<PullsRead> {
-  if (tracked.length === 0) return { pulls: [], missing: [] };
-  const ticked = new Set(tracked);
+  if (Object.keys(tracked).length === 0) return { tracked: [], pulls: [], missing: [] };
+  const reached = await reachable(tracked, token, get);
+  const ticked = new Set(reached.ids);
   const finds = [];
   // One at a time: GitHub limits those who ask many things at once.
   for (const search of SEARCHES) finds.push(await found(search, ticked, token, get));
   const ids = [...new Set(finds.flatMap((f) => f.ids))];
-  const missing = finds.flatMap((f) => f.missing);
+  const missing = [reached, ...finds].flatMap((f) => f.missing);
   const asked = new Set(finds[SEARCHES.indexOf(REQUESTED)]?.ids);
   const you = { me, asked, teams: asked.size > 0 ? await teamsOf(token, get) : new Set<string>() };
   const pulls: GroupedPull[] = [];
@@ -305,14 +360,11 @@ export async function readPulls(
     missing.push(...answer.missing);
     // The search lags: it still finds a pull request that was merged a moment ago.
     for (const node of nodes(answer.data).filter((p) => p.state === "OPEN")) {
-      const pull = pullOf(node, you);
-      pulls.push(pull);
-      if (isCut(node))
-        missing.push(
-          `${pull.organization}/${pull.repository} #${pull.id} has over 100 checks or threads. MoonVane read 100.`,
-        );
+      const { pull, note } = readOne(node, you);
+      if (pull) pulls.push(pull);
+      if (note !== null) missing.push(note);
     }
   }
   pulls.sort((a, b) => b.created.localeCompare(a.created));
-  return { pulls, missing: [...new Set(missing)] };
+  return { tracked: reached.ids, pulls, missing: [...new Set(missing)] };
 }

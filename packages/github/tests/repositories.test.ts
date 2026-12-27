@@ -11,16 +11,20 @@ const repo = (id: number, extra: object = {}) => ({
 });
 const pages =
   (all: unknown[][], headers: Record<string, string> = {}) =>
-  async (url: string) =>
-    Response.json(all[Number(new URL(url).searchParams.get("page")) - 1], { headers });
+  async (url: string) => {
+    const page = Number(new URL(url).searchParams.get("page"));
+    const link = page < all.length ? { link: `<https://api.github.com/user/repos?page=${page + 1}>; rel="next"` } : {};
+    return Response.json(all[page - 1], { headers: { ...headers, ...link } });
+  };
 const read = (all: unknown[][], headers?: Record<string, string>) =>
   readRepositories("t", pages(all, headers) as unknown as typeof fetch);
 
-it("lists the repositories of every page, without the archived ones", async () => {
-  const first = Array.from({ length: 100 }, (_, i) => repo(i + 1));
+it("lists the repositories of every page, also after a short one, without the archived ones", async () => {
+  // GitHub leaves out of a page what an organization keeps back.
+  const first = Array.from({ length: 93 }, (_, i) => repo(i + 1));
   const { repositories, hidden } = await read([first, [repo(101), repo(102, { archived: true })]]);
-  expect(repositories).toHaveLength(101);
-  expect(repositories[100]).toEqual({ id: "101", name: "harbor/r101", pushed: "2026-12-01T00:00:00Z" });
+  expect(repositories).toHaveLength(94);
+  expect(repositories[93]).toEqual({ id: "101", name: "harbor/r101", pushed: "2026-12-01T00:00:00Z" });
   expect(hidden).toBe(false);
 });
 

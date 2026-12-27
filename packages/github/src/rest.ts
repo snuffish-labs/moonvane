@@ -1,5 +1,6 @@
-// One question to GitHub's REST API with the CLI's token. No Electron import: callers pass `fetch` in.
+// Questions to GitHub's REST API with the CLI's token. No Electron import: callers pass `fetch` in.
 
+import { isObject } from "@moonvane/core/json-file";
 import { refuse } from "./ask.js";
 
 export async function read(
@@ -15,6 +16,20 @@ export async function read(
     },
     signal: AbortSignal.timeout(60_000),
   });
-  refuse(res);
+  await refuse(res);
   return { body: await res.json(), headers: res.headers };
+}
+
+/** Every page of a list. A page can be short though more follow, so GitHub's own word says which is the last. */
+export async function* pagesOf(path: string, token: string, get: typeof fetch) {
+  for (let page = 1; ; page++) {
+    const { body, headers } = await read(
+      `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+      token,
+      get,
+    );
+    if (!Array.isArray(body)) throw new Error(`GitHub sent no list for ${path}`);
+    yield { items: body.filter(isObject), headers };
+    if (!/rel="next"/.test(headers.get("link") ?? "")) return;
+  }
 }

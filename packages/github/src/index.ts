@@ -1,6 +1,5 @@
-// What main runs of GitHub: the CLI's sign-in, and reading your pull requests and repositories. The window gets only
+// What main runs of GitHub: the CLI's sign-in, the sync process's lifetime and what it read. The window gets only
 // `./protocol`'s types.
 
-export { cliToken, whoAmI } from "./account.js";
-export { type PullsRead, readPulls } from "./pulls.js";
-export { readRepositories } from "./repositories.js";
+export { cliToken } from "./account.js";
+export { GitHub } from "./github.js";

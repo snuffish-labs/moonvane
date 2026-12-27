@@ -1,10 +1,7 @@
 // The repositories you can choose to track (plan GH2): your own, those you were added to and your organizations'.
 
-import { isObject } from "@moonvane/core/json-file";
 import type { Repositories, Repository } from "./protocol.js";
-import { read } from "./rest.js";
-
-const PAGE = 100;
+import { pagesOf } from "./rest.js";
 
 function repositoryOf(repo: Record<string, unknown>): Repository {
   const { id, full_name: name, pushed_at: pushed, created_at: created } = repo;
@@ -18,16 +15,9 @@ function repositoryOf(repo: Record<string, unknown>): Repository {
 export async function readRepositories(token: string, get: typeof fetch): Promise<Repositories> {
   const repositories: Repository[] = [];
   let hidden = false;
-  for (let page = 1; ; page++) {
-    const { body, headers } = await read(`/user/repos?sort=pushed&per_page=${PAGE}&page=${page}`, token, get);
-    if (!Array.isArray(body)) throw new Error("GitHub sent no list of repositories");
+  for await (const { items, headers } of pagesOf("/user/repos?sort=pushed", token, get)) {
     hidden ||= headers.get("x-github-sso")?.startsWith("partial-results") === true;
-    repositories.push(
-      ...body
-        .filter(isObject)
-        .filter((repo) => repo.archived !== true)
-        .map(repositoryOf),
-    );
-    if (body.length < PAGE) return { repositories, hidden };
+    repositories.push(...items.filter((repo) => repo.archived !== true).map(repositoryOf));
   }
+  return { repositories, hidden };
 }

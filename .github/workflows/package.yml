@@ -110,6 +110,12 @@ jobs:
           out=$(node "$ISOLATED_RES/azure-devops/dist/sync.js" 2>&1 || true)
           echo "$out"
           grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
+      - name: Packaged GitHub sync loads
+        shell: bash
+        run: |
+          out=$(node "$ISOLATED_RES/github/dist/sync.js" 2>&1 || true)
+          echo "$out"
+          grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
       # Main imports the workspace packages from app.asar's node_modules; extract the asar outside the checkout and
       # import every entry with Node so nothing can resolve from the repo's node_modules.
       - name: Packaged main loads the workspace packages
