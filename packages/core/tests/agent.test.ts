@@ -295,8 +295,14 @@ describe("agent.ts Agent billing guard", () => {
   });
 });
 
+/** What getContextUsage also answers with, for a reading whose parts a test doesn't look at. */
+const NO_PARTS = { categories: [], memoryFiles: [], agents: [], mcpTools: [] };
+
 describe("agent.ts context reading", () => {
-  const reading = { model: "claude-opus-5-5", totalTokens: 612_000, rawMaxTokens: 1_000_000, percentage: 61.2 };
+  const reading = {
+    ...{ model: "claude-opus-5-5", totalTokens: 612_000, rawMaxTokens: 1_000_000, percentage: 61.2 },
+    ...NO_PARTS,
+  };
   async function contextAfterStart(context: Record<string, unknown>) {
     const usage: UsageUpdate[] = [];
     const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fakeQuery({ context }).fn);
@@ -307,7 +313,131 @@ describe("agent.ts context reading", () => {
 
   it("reports where Claude Code compacts on its own, for the meter's tick", async () => {
     const context = await contextAfterStart({ ...reading, isAutoCompactEnabled: true, autoCompactThreshold: 800_000 });
-    expect(context).toEqual({ tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 });
+    expect(context).toMatchObject({ tokens: 612_000, max: 1_000_000, percent: 61.2, autoCompact: 800_000 });
+  });
+
+  /** An answer of Claude Code's, with a conversation read from two tools. */
+  const FULL = {
+    ...{ model: "claude-opus-5-5", totalTokens: 67_000, rawMaxTokens: 1_000_000, percentage: 6.7 },
+    ...{ isAutoCompactEnabled: true, autoCompactThreshold: 967_000 },
+    categories: [
+      { id: "system_prompt", name: "System prompt", tokens: 3200, kind: "used" },
+      { id: "mcp_tools", name: "MCP tools", tokens: 4100, kind: "used" },
+      { id: "mcp_tools_deferred", name: "MCP tools (deferred)", tokens: 9000, kind: "deferred" },
+      { id: "memory_files", name: "Memory files", tokens: 0, kind: "used" },
+      { id: "skills", name: "Skills", tokens: 5200, kind: "used" },
+      { name: "Something new", tokens: 700, kind: "used" },
+      { id: "messages", name: "Messages", tokens: 53_800, kind: "used" },
+      { id: "autocompact_buffer", name: "Autocompact buffer", tokens: 33_000, kind: "buffer" },
+      { id: "free_space", name: "Free space", tokens: 900_000, kind: "free" },
+    ],
+    memoryFiles: [],
+    agents: [],
+    skills: { includedSkills: 42 },
+    mcpTools: [
+      { serverName: "github", isLoaded: true },
+      { serverName: "github", isLoaded: true },
+      { serverName: "figma" },
+      { serverName: "slack", isLoaded: false },
+    ],
+    messageBreakdown: {
+      ...{ toolCallTokens: 2000, toolResultTokens: 30_000, assistantMessageTokens: 8000, userMessageTokens: 1200 },
+      toolCallsByType: [
+        { name: "Read", callTokens: 1500, resultTokens: 21_000 },
+        { name: "Bash", callTokens: 500, resultTokens: 9000 },
+      ],
+    },
+  };
+
+  it("reports what fills the context, without free room, the reserve and tools that aren't loaded", async () => {
+    const context = await contextAfterStart(FULL);
+    expect(context?.parts).toEqual({
+      loaded: [
+        { id: "system_prompt", name: "System prompt", tokens: 3200, about: null },
+        { id: "mcp_tools", name: "MCP tools", tokens: 4100, about: "github, figma" },
+        { id: "skills", name: "Skills", tokens: 5200, about: "42" },
+        { id: null, name: "Something new", tokens: 700, about: null },
+      ],
+      conversation: {
+        ...{ tokens: 53_800, claude: 10_000, yours: 1200, results: 30_000 },
+        tools: [
+          { name: "Read", tokens: 21_000 },
+          { name: "Bash", tokens: 9000 },
+        ],
+      },
+    });
+  });
+
+  it("keeps the last reading and says why when a later one fails, until it can be read again", async () => {
+    let fails = false;
+    const fn: QueryFn = (params) =>
+      Object.assign(fakeQuery({ context: FULL }).fn(params), {
+        getContextUsage: async () => {
+          if (fails) throw new Error("Claude Code didn't answer");
+          return FULL;
+        },
+      });
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
+    await agent.start();
+    const last = () => usage.findLast((u) => u.fields?.context)?.fields?.context;
+    await vi.waitFor(() => expect(last()?.tokens).toBe(67_000));
+    fails = true;
+    await agent.refreshContext();
+    expect(last()).toMatchObject({ tokens: 67_000, parts: { error: "Claude Code didn't answer" } });
+    fails = false;
+    await agent.refreshContext();
+    expect(last()?.parts).toHaveProperty("conversation");
+  });
+
+  it("tells the conversation from what is loaded when an older Claude Code sends no ids", async () => {
+    const categories = FULL.categories.map(({ name, tokens, kind }) => ({ name, tokens, kind }));
+    const parts = (await contextAfterStart({ ...FULL, categories }))?.parts;
+    expect(parts).toMatchObject({ conversation: { tokens: 53_800 } });
+    expect(parts && "loaded" in parts && parts.loaded.map((p) => p.name)).not.toContain("Messages");
+  });
+
+  /** An agent past its first reading; `answers` are what the next ones give, each when the test settles it. */
+  async function laterReadings() {
+    const answers: { resolve: (answer: typeof FULL) => void; reject: (why: Error) => void }[] = [];
+    const usage: UsageUpdate[] = [];
+    let first = true;
+    const query: QueryFn = (params) =>
+      Object.assign(fakeQuery({}).fn(params), {
+        getContextUsage: () => {
+          if (first) {
+            first = false;
+            return Promise.resolve(FULL);
+          }
+          return new Promise<typeof FULL>((resolve, reject) => answers.push({ resolve, reject }));
+        },
+      });
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, query);
+    await agent.start();
+    const last = () => usage.findLast((u) => u.fields?.context)?.fields?.context;
+    await vi.waitFor(() => expect(last()?.tokens).toBe(67_000));
+    return { agent, answers, last };
+  }
+
+  it("still makes the reading asked for while one that fails was on its way", async () => {
+    const { agent, answers, last } = await laterReadings();
+    const reads = agent.refreshContext();
+    void agent.refreshContext();
+    answers[0]?.reject(new Error("Claude Code didn't answer"));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.resolve({ ...FULL, totalTokens: 70_000 });
+    await reads;
+    expect(last()).toMatchObject({ tokens: 70_000, parts: { conversation: {} } });
+  });
+
+  it("keeps what fills the context when Claude Code stops during a reading", async () => {
+    // The fake's stream ends after the first message, as Claude Code's does when it stops.
+    const { agent, answers, last } = await laterReadings();
+    const reads = agent.refreshContext();
+    answers[0]?.reject(new Error("Query closed before response received"));
+    agent.send("hello");
+    await reads;
+    expect(last()?.parts).toHaveProperty("conversation");
   });
 
   it("has no tick when auto-compact is off", async () => {
@@ -840,7 +970,13 @@ describe("agent.ts usage readings", () => {
     const q = scriptedQuery([[init("none"), { ...result, modelUsage: {} } as SDKMessage]]);
     const fn: QueryFn = (params) =>
       Object.assign(q.fn(params), {
-        getContextUsage: async () => ({ model: "m", totalTokens: ++asked, rawMaxTokens: 100, percentage: asked }),
+        getContextUsage: async () => ({
+          model: "m",
+          totalTokens: ++asked,
+          rawMaxTokens: 100,
+          percentage: asked,
+          ...NO_PARTS,
+        }),
       });
     const usage: UsageUpdate[] = [];
     const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
@@ -903,7 +1039,7 @@ describe("agent.ts usage readings", () => {
             await gate;
           }
           inFlight -= 1;
-          return { model: "m", totalTokens: n * 100_000, rawMaxTokens: 1_000_000, percentage: n * 10 };
+          return { model: "m", totalTokens: n * 100_000, rawMaxTokens: 1_000_000, percentage: n * 10, ...NO_PARTS };
         },
         interrupt: async () => {},
         close: () => finish(),

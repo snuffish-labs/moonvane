@@ -88,6 +88,7 @@ export type SessionOutboundMsg =
   | { type: "surface-action"; id: string; action: string; payload?: JsonValue; ui?: JsonObject }
   | { type: "surface-refresh"; id: string }
   | { type: "interrupt" }
+  | { type: "read-context" }
   | { type: "bash"; command: string }
   | { type: "rewind"; messageId: string }
   | { type: "stop-subagent"; id: string }

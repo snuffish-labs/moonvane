@@ -564,7 +564,6 @@ body,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-1);
   padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + var(--ring-md) + var(--space-2));
   border-bottom: var(--rule) solid var(--line);
 }
@@ -580,14 +579,18 @@ body,
 .kd-session-clash + .kd-button {
   margin-top: var(--space-1);
 }
+/* The line brings half of the room under it. */
+.kd-workspace-under:has(> .kd-session-clash:last-child) {
+  padding-bottom: var(--space-1);
+}
 /* Not on the rail, where nothing stands under a row: there the row keeps its rule, and its conflict lines as words. */
 .kd-window:not([data-rail="true"]) {
   .kd-workspace:has(> .kd-workspace-under) > .kd-session {
     border-bottom: 0;
   }
-  /* A conflict line reads as the row's last line (board 1A). */
+  /* A conflict line reads as the row's last line (board 1A), and brings the room over its words. */
   .kd-workspace:has(> .kd-workspace-under > .kd-session-clash) > .kd-session {
-    padding-bottom: var(--space-1);
+    padding-bottom: 0;
   }
   .kd-workspace > .kd-session .kd-session-clash {
     display: none;

@@ -2054,6 +2054,24 @@ function isViewingPlanSession(
 const compactCardOf = (cards: readonly Waiting[], id: string | undefined): string | null =>
   id === undefined ? null : (cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null);
 
+/** Whether session `shown` runs, so it takes a change. */
+const isLive = (shown: SessionSnapshot | undefined) => shown?.info.state === "running" && shown.connected;
+
+/** What the context meter and the session menu ask of session `shown`; `tell` says why it couldn't. */
+function contextActions(views: SessionViews, shown: SessionSnapshot | undefined, tell: (error: string) => void) {
+  const ask = (what: (id: string) => void, failed: string) => () => {
+    try {
+      if (shown) what(shown.info.id);
+    } catch (err) {
+      tell(`${failed}: ${errorText(err)}`);
+    }
+  };
+  return {
+    onCompact: ask((id) => views.send(id, "/compact"), "Couldn't compact the session"),
+    onReadAgain: ask((id) => views.readContext(id), "Couldn't read what fills the context"),
+  };
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2610,19 +2628,13 @@ function App({ views }: { views: SessionViews }) {
             review={pullShown}
             current={shown.usage.model}
             context={shown.usage.context}
-            live={shown.info.state === "running" && shown.connected}
+            live={isLive(shown)}
             change={(msg) => configure(shown.info.id, msg)}
             onReset={() => {
               const { id, cwd } = shown.info;
               void reset(id, cwd, shown.settings?.readOnly ?? false);
             }}
-            onCompact={() => {
-              try {
-                views.send(shown.info.id, "/compact");
-              } catch (err) {
-                setNotice(`Couldn't compact the session: ${errorText(err)}`);
-              }
-            }}
+            onCompact={contextActions(views, shown, setNotice).onCompact}
             onRename={onRename}
             done={shown.info.done === true}
             onMarkDone={onMarkDone}
@@ -2940,6 +2952,8 @@ function App({ views }: { views: SessionViews }) {
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
           pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
+          live={isLive(shown)}
+          {...contextActions(views, shown, setNotice)}
           tab={pages.tab}
           onTab={pages.show}
         />
