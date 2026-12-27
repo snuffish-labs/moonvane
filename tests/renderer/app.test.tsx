@@ -964,7 +964,10 @@ describe("the Tour", () => {
     await ask(() => menu());
     expect((await heading()).textContent).toBe("New session");
     await says("Esc goes back to Session b");
-    expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Tour/New session");
+    // The line gets the feature's name a moment after the heading does.
+    await waitFor(() =>
+      expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Tour/New session"),
+    );
     await press("Escape");
     expect(front()).toBe("Session b");
     expect(screen.queryByRole("navigation", { name: "Features" })).toBeNull();
