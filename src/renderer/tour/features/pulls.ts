@@ -885,6 +885,17 @@ export const PULLS: FeatureGroup = {
       },
     },
     {
+      id: "post-what-is-left",
+      name: "Post drafts it no longer asks for",
+      does: "When an open pull request stops asking you, your drafts can still go there as comments, without a vote.",
+      wayIn: "Post n comments, in a review that no longer asks you.",
+      keys: "⌘↵",
+      needs: DEVOPS,
+      shortcuts: ["Review: Post your drafts as comments, on a pull request that is open and no longer asks you"],
+      place: "pulls",
+      noDemonstration: "The example's pull requests never stop asking you while you hold drafts on them.",
+    },
+    {
       id: "work-through-comments",
       name: "Work through comments",
       does: "Each comment on your own pull request with a next step Claude suggests: fix it in a session, reply or push back.",

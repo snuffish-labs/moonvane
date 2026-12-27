@@ -253,6 +253,8 @@ const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
 const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain, merge } = bridge().pulls;
 const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post, readAgain };
+/** The same of a review whose pull request is open and no longer asks you. */
+const { postLeft, leftThreads } = bridge().pulls;
 
 /** What the Review tab, or a teammate's review, is asked to show as you come to it. */
 const askIn = ({ land }: SessionAt): ReviewAsk | null =>
@@ -1916,6 +1918,7 @@ function ReviewOf({
   | "onBack"
   | "onStart"
   | "onDiscard"
+  | "leftCalls"
   | "wrap"
 >) {
   return (
@@ -3085,6 +3088,7 @@ function App({ views }: { views: SessionViews }) {
                   onReviewing={onReviewing}
                   onBack={backToPulls}
                   onDiscard={discardReview}
+                  leftCalls={{ post: postLeft, threads: leftThreads, say: setNotice }}
                   onStart={(pull) => void startReview(pull, sessions, goToSession, setNotice)}
                   wrap={vim.listWrap}
                 />

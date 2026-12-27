@@ -64,7 +64,7 @@ import { type Asked, tabFor, useAsked } from "./asked.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
-import { draftsKey, type PullDraft, readDrafts, readUnsure, writeDrafts, writeUnsure } from "./drafts.js";
+import { draftsKey, type PullDraft, readDrafts, readUnsure, signed, writeDrafts, writeUnsure } from "./drafts.js";
 import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
@@ -626,7 +626,7 @@ export function PullReview({
     narrow.setSheet(thread ?? null);
   };
   // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
-  const settling = useSettles(key, setDraftError);
+  const settling = useSettles(key, pull.me, setDraftError);
   useEffect(() => {
     try {
       setDraftsNow(readDrafts(key));
@@ -655,7 +655,8 @@ export function PullReview({
     else diffs.refocus(root.current);
   };
   // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
-  const keepDrafts = (next: PullDraft[]) => {
+  const keepDrafts = (all: PullDraft[]) => {
+    const next = signed(drafts, all, pull.me);
     try {
       writeDrafts(key, next);
     } catch (err) {

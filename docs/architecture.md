@@ -1587,7 +1587,11 @@ DevOps named, and diffs the trees the same way a session's review is diffed. Tea
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. While a review is
 posted, `pull-posting.json` says after each answer what is in Azure DevOps, and the window drops those drafts at the next
-launch when it closed before it had the outcome. How Files
+launch when it closed before it had the outcome. `postLeft` is the one exception to the inbox: it posts your drafts on a
+review that a sync found open and no longer asking you (`Sessions.leftPull`), with no vote. It asks Azure DevOps first
+whether the pull request is open and whether the sign-in is who the review began as (`me` on the session's pull request),
+and `leftThreads` reads the threads your replies there need
+([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)). How Files
 lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or

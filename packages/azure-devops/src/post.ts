@@ -85,7 +85,7 @@ const replyOf = (c: PostComment) => ({ parentCommentId: 0, content: c.text.trim(
 
 /**
  * Posts `comments` in order (a reply into its thread, the rest as new threads), then each thread state in `settles`,
- * then `vote` as `reviewerId` (the signed-in user's Azure DevOps id). Throws `PostError` with how many comments and
+ * then `vote` as `reviewerId` (the signed-in user's Azure DevOps id); a null one votes nothing. Throws `PostError` with how many comments and
  * states surely went out if one fails, so the caller keeps only the rest as drafts; when Azure DevOps didn't answer, it
  * says so, since the next one may be there too. `onSent` hears how many are there after each, before the next goes.
  */
@@ -94,7 +94,7 @@ export async function postReview(
   reviewerId: string,
   comments: readonly PostComment[],
   settles: readonly PostSettle[],
-  vote: PostVote,
+  vote: PostVote | null,
   auth: string,
   fetcher: typeof fetch,
   onSent: (posted: number, settled: number) => Promise<void> = async () => undefined,
@@ -122,15 +122,16 @@ export async function postReview(
       settled++;
       await onSent(posted, settled);
     }
-    await send(`${base}/reviewers/${encodeURIComponent(reviewerId)}?api-version=7.1`, auth, fetcher, {
-      method: "PUT",
-      body: { vote: VOTES[vote] },
-    });
+    if (vote !== null)
+      await send(`${base}/reviewers/${encodeURIComponent(reviewerId)}?api-version=7.1`, auth, fetcher, {
+        method: "PUT",
+        body: { vote: VOTES[vote] },
+      });
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     const unsure = !(err instanceof DevOpsRefused);
     throw new PostError(
-      `${why}: ${stoppedAt(posted, comments.length, settled, settles.length, unsure)}.`,
+      `${why}: ${stoppedAt(posted, comments.length, settled, settles.length, vote !== null, unsure)}.`,
       posted,
       unsure,
       settled,
@@ -145,13 +146,26 @@ export function stepOf(posted: number, comments: number, settled: number, settle
 }
 
 /** What a post that stopped left undone, or may have done when Azure DevOps didn't answer. */
-function stoppedAt(posted: number, comments: number, settled: number, settles: number, unsure: boolean): string {
+function stoppedAt(
+  posted: number,
+  comments: number,
+  settled: number,
+  settles: number,
+  votes: boolean,
+  unsure: boolean,
+): string {
   if (unsure)
     return `Azure DevOps didn't answer, so ${stepOf(posted, comments, settled, settles)} may have been posted. Check the pull request before posting again`;
-  const states = settles > 0 ? ", the thread states" : "";
-  if (posted < comments) return `${comments - posted} of ${comments} comments${states} and the vote weren't posted`;
-  if (settled < settles) return `${settles - settled} of ${settles} thread states and the vote weren't posted`;
-  return "the vote wasn't posted";
+  if (posted === comments && settled === settles) return "the vote wasn't posted";
+  const undone = [
+    posted < comments
+      ? `${comments - posted} of ${comments} comments`
+      : `${settles - settled} of ${settles} thread states`,
+    ...(posted < comments && settles > 0 ? ["the thread states"] : []),
+    ...(votes ? ["the vote"] : []),
+  ];
+  const last = undone.pop();
+  return `${undone.length > 0 ? `${undone.join(", ")} and ` : ""}${last} weren't posted`;
 }
 
 /**
@@ -166,6 +180,9 @@ export type PostAt = { read?: string; seen?: string };
 /** Your review as the window sends it. */
 export type PostReview = PostAt & { comments: PostComment[]; settles: PostSettle[]; vote: PostVote };
 
+/** Your drafts on a pull request that no longer asks you: they go as comments, and nothing votes. */
+export type PostLeft = Pick<PostReview, "comments" | "settles" | "seen">;
+
 const isVote = (v: unknown): v is PostVote => typeof v === "string" && Object.hasOwn(VOTES, v);
 
 /**
@@ -173,18 +190,22 @@ const isVote = (v: unknown): v is PostVote => typeof v === "string" && Object.ha
  * anything else.
  */
 export function postOf(value: unknown): PostReview {
-  const { comments, settles, vote, read, seen } = (typeof value === "object" && value !== null ? value : {}) as Record<
+  const { vote, read } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (!isVote(vote)) throw new Error(`A vote is one of ${Object.keys(VOTES).join(", ")}`);
+  return { vote, ...postLeftOf(value), ...commitIn("read", read) };
+}
+
+/** The window's Post on a pull request that no longer asks you, checked where it enters main; a vote in it is dropped. */
+export function postLeftOf(value: unknown): PostLeft {
+  const { comments, settles, seen } = (typeof value === "object" && value !== null ? value : {}) as Record<
     string,
     unknown
   >;
-  if (!isVote(vote)) throw new Error(`A vote is one of ${Object.keys(VOTES).join(", ")}`);
   if (!Array.isArray(comments)) throw new Error("Post needs its comments as a list");
   if (!Array.isArray(settles)) throw new Error("Post needs its thread states as a list");
   return {
-    vote,
     comments: comments.map(commentOf),
     settles: settles.map(settleOf),
-    ...commitIn("read", read),
     ...commitIn("seen", seen),
   };
 }

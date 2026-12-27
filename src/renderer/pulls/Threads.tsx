@@ -26,7 +26,7 @@ import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
-import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
+import { type PullDraft, type PullSettle, readSettles, signed, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { useLeftList, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
@@ -612,8 +612,8 @@ export function useTabs(root: RefObject<HTMLElement | null>, first: ReviewTab) {
 }
 
 /** The thread states waiting for Post on one pull request, kept like your drafts; `onError` says when they can't be. */
-export function useSettles(key: string, onError: (message: string) => void) {
-  const [settles, setNow] = useState<PostSettle[]>([]);
+export function useSettles(key: string, me: string, onError: (message: string) => void) {
+  const [settles, setNow] = useState<PullSettle[]>([]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another pull request.
   useEffect(() => {
     try {
@@ -622,7 +622,8 @@ export function useSettles(key: string, onError: (message: string) => void) {
       onError(`Couldn't read your thread states: ${errorText(err)}`);
     }
   }, [key]);
-  const set = (next: PostSettle[]) => {
+  const set = (all: PullSettle[]) => {
+    const next = signed(settles, all, me);
     try {
       writeSettles(key, next);
     } catch (err) {

@@ -38,9 +38,9 @@ export class PostingReviews {
 
   /**
    * Keeps that this review is on its way, before its first request; `sent` keeps how far it has come after each, and
-   * `ended` that it stopped, with what is unsure.
+   * `ended` that it stopped, with what is unsure. `votes`: a vote goes after them.
    */
-  async start(pull: PullKey, comments: readonly PostComment[], settles: readonly PostSettle[]) {
+  async start(pull: PullKey, comments: readonly PostComment[], settles: readonly PostSettle[], votes: boolean) {
     this.active.add(pull);
     const keep = (posted: number, settled: number, unsure: string | null) =>
       this.change((all) => [
@@ -51,7 +51,9 @@ export class PostingReviews {
       keep(
         posted,
         settled,
-        `MoonVane closed while it posted this review, so ${stepOf(posted, comments.length, settled, settles.length)} may have been posted. Check the pull request before posting again.`,
+        !votes && posted === comments.length && settled === settles.length
+          ? null
+          : `MoonVane closed while it posted this review, so ${stepOf(posted, comments.length, settled, settles.length)} may have been posted. Check the pull request before posting again.`,
       );
     await sent(0, 0);
     return {
