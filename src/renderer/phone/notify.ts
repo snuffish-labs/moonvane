@@ -45,6 +45,8 @@ export function useNotify(paired: boolean): Notify {
   const [problem, setProblem] = useState<string | null>(null);
   const giving = useRef(false);
   const again = useRef(false);
+  /** MoonVane has the address since this phone was last paired. */
+  const given = useRef(false);
   const give = useCallback(async () => {
     // Turn on and the page being shown again can both ask at once, and two at a time could undo each other's address.
     again.current = giving.current;
@@ -56,6 +58,7 @@ export function useNotify(paired: boolean): Notify {
         if (!again.current) throw err;
         return subscribe();
       });
+      given.current = true;
       setProblem(null);
       setAsking("none");
     } catch (err) {
@@ -70,7 +73,9 @@ export function useNotify(paired: boolean): Notify {
       if (!paired || document.visibilityState !== "visible" || !can()) return;
       if (Notification.permission === "granted") void give();
     };
-    look();
+    if (!paired) given.current = false;
+    // React can run this after the page shows, so Turn on may have given the address already.
+    if (!given.current) look();
     // Back from the iPhone's Settings, where you may have allowed them.
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
