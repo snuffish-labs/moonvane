@@ -171,9 +171,7 @@ describe("PlanStrip", () => {
       <PlanStrip
         starting={false}
         warnAt={null}
-        mac
         plan={plan}
-        onHandOff={vi.fn()}
         context={null}
         pane={false}
         onPane={vi.fn()}
