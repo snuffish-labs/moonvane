@@ -2263,6 +2263,21 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - [ ] **GH12.** The guide, its pictures and the Tour for GitHub
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
 
+## MC · MCP servers and their tools
+
+Which MCP servers a session has, whether each works, and which tools it gives Claude. Snuffish asked for it on
+2026-12-27. The tracking issue, with what the Agent SDK can tell, is
+[#2093](https://github.com/snuffish-labs/moonvane/issues/2093). In order.
+
+- ✓ **MC1.** Read a session's MCP servers and tools
+  ([#2094](https://github.com/snuffish-labs/moonvane/issues/2094)).
+
+- ✓ **MC2.** Try a server again, turn it on or off, and sign in
+  ([#2095](https://github.com/snuffish-labs/moonvane/issues/2095)).
+
+- ✓ **MC3.** The item in the status bar and its menu, the direction Snuffish picked on 2026-12-27
+  ([#2096](https://github.com/snuffish-labs/moonvane/issues/2096)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2399,6 +2414,8 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **More for sessions in a worktree** ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)): start
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
+
+- **Add, edit and remove MCP servers in MoonVane**, after MC. Until then `claude mcp add` in a terminal does it.
 
 ## Open questions
 

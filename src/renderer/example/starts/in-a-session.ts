@@ -6,7 +6,7 @@ import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
-import { cartHello, endedHello, scrolledHello } from "../cart.js";
+import { cartHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -275,6 +275,10 @@ export const starts: Record<string, () => Start> = {
       },
     };
   },
+  "MCP servers": () => ({
+    data: withCart({ ...working(), mcpServers: mcpServers() }),
+    happens: { "You have signed in": () => say(CART, { type: "mcp-servers", servers: mcpServers(true) }) },
+  }),
   "an error ended the turn": () => {
     const says = cart(endedHello(now, "error"));
     const data = withCart(says);

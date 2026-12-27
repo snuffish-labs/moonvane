@@ -904,6 +904,141 @@ describe("going from one view to another", () => {
     await screen.findByRole("region", { name: "Review !7" });
   });
 
+  describe("before the first sync, from the list of the last run", () => {
+    const NOT_YET = "Azure DevOps hasn't synced your pull requests yet. Try again in a moment.";
+    const draft = { path: "a.ts", line: 1, removed: false, text: "Cap it", head: "abc" };
+    const inSession = info("c", { readOnly: true, pull: { ...pullOf("waiting") } });
+    const reviewShown = () => screen.findByRole("region", { name: "Review !7" });
+    /** Main as it is then: it starts no session until `sync`. */
+    const launch = async (
+      sessions: SessionInfo[],
+      group: InboxPull["group"] = "waiting",
+      calls: Changes["pulls"] = {},
+    ) => {
+      let push: (inbox: Inbox) => void = () => undefined;
+      let synced = false;
+      const start = vi.fn(async (): Promise<string | null> => {
+        if (!synced) throw new Error(NOT_YET);
+        return "c";
+      });
+      const onChange = (fn: (inbox: Inbox) => void) => {
+        push = fn;
+        fn({ ...inbox(group), kept: true } as Inbox);
+        return () => undefined;
+      };
+      const w = await open({ sessions }, { pulls: { review: start, own: start, onChange, ...calls } });
+      return {
+        ...{ w, start },
+        fail: (error: string) => act(async () => push({ ...inbox(group), kept: true, error } as Inbox)),
+        sync: () =>
+          act(async () => {
+            synced = true;
+            push(inbox(group));
+          }),
+      };
+    };
+
+    it("shows the session its review had, whose row counts no drafts after a post", async () => {
+      localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "contoso/r/7": [draft] }));
+      const post = vi.fn(async () => ({ posted: 1, settled: 0, error: null, unsure: false }));
+      const { start, sync } = await launch([...two, inSession], "waiting", { post });
+      await show(/^Pull requests/);
+      await clickLate(/^Start review/);
+      await reviewShown();
+      await waitFor(() => expect(front()).toMatch(/^!7/));
+      expect(start).not.toHaveBeenCalled();
+      expect(status()).not.toContain("Couldn't start");
+      await waitFor(() => expect(row("!7").textContent).toContain("1 draft"));
+      await sync();
+      fireEvent.click(await screen.findByRole("button", { name: "Finish with a vote" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Approve" }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Post / }));
+      await waitFor(() => expect(row("!7").textContent).not.toContain("draft"));
+      expect(post).toHaveBeenCalledOnce();
+      await press("P", { ctrlKey: true, shiftKey: true });
+      await screen.findByRole("button", { name: /^Start review/ });
+    }, 20_000);
+
+    it.each([
+      ["waiting", "Review !7"],
+      ["yours", "Your PR !7"],
+    ] as const)(
+      "opens one without a session at once, and moves it to its session after the sync: %s",
+      async (group, name) => {
+        const { w, start, sync } = await launch(two, group);
+        await run("Retry the payment");
+        await screen.findByRole("region", { name });
+        expect(start).not.toHaveBeenCalled();
+        expect(status()).not.toContain("Couldn't start");
+        await w.list([...two, group === "yours" ? info("c", { own: { ...pullOf(group) } }) : inSession]);
+        await sync();
+        expect(start).toHaveBeenCalledOnce();
+        await waitFor(() =>
+          expect(row(group === "yours" ? "Session c" : "!7").getAttribute("aria-current")).toBe("true"),
+        );
+        await screen.findByRole("region", { name });
+        await press("P", { ctrlKey: true, shiftKey: true });
+        await screen.findByRole("button", { name: group === "yours" ? /^Work through comments/ : /^Start review/ });
+      },
+    );
+
+    it("waits with moving it while you write a comment", async () => {
+      const { start, sync } = await launch(two, "yours", { threads: async () => [question] });
+      await run("Retry the payment");
+      const view = await screen.findByRole("region", { name: "Your PR !7" });
+      await within(view).findByText("Why retry?");
+      fireEvent.keyDown(view, { key: "r" });
+      const box = within(view).getByRole<HTMLTextAreaElement>("textbox");
+      fireEvent.change(box, { target: { value: "It times out" } });
+      await sync();
+      expect(start).not.toHaveBeenCalled();
+      expect(box.isConnected).toBe(true);
+      fireEvent.change(box, { target: { value: "" } });
+      await sync();
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+    it("waits too while the reply you write is in a tab you left", async () => {
+      const { start, sync } = await launch(two, "waiting", { threads: async () => [question] });
+      await run("Retry the payment");
+      const view = await reviewShown();
+      await act(async () => void fireEvent.click(await within(view).findByRole("tab", { name: /^Threads/ })));
+      const thread = await within(view).findByRole("region", { name: "Thread 1" });
+      thread.focus();
+      fireEvent.keyDown(thread, { key: "r" });
+      fireEvent.change(await within(view).findByRole("textbox", { name: /reply/i }), {
+        target: { value: "It times out" },
+      });
+      await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Iterations/ })));
+      expect(within(view).queryByRole("textbox", { name: /reply/i })).toBeNull();
+      await sync();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it("says why once a sync failed, and still starts it after a good one", async () => {
+      const { start, fail, sync } = await launch(two);
+      await run("Retry the payment");
+      await reviewShown();
+      await fail("no network");
+      await says("Couldn't start a session for the review of !7: no network");
+      expect(start).not.toHaveBeenCalled();
+      await sync();
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+    it("leaves a review you went away from where it is", async () => {
+      const { start, sync } = await launch(two);
+      await run("Retry the payment");
+      await reviewShown();
+      await act(async () => void fireEvent.click(row("Session b")));
+      await sync();
+      expect(start).not.toHaveBeenCalled();
+      expect(front()).toBe("Session b");
+      await show(/^Pull requests/);
+      await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    });
+  });
+
   it("opens your own pull request in Pull requests at the thread a card in Needs you is about", async () => {
     const thread = (id: number, text: string) => ({
       ...question,

@@ -24,6 +24,7 @@ type Place =
   | "pulls"
   | "session"
   | "subagents"
+  | "mcp"
   | "handoff"
   | "plan"
   | "archive"
@@ -228,6 +229,7 @@ const session: Row[] = [
   change("session.rename", "Rename the session", OVER_SESSION),
   change("session.done", "Mark the session done, or not done", [...OVER_SESSION, ...PULL]),
   change("session.subagents", "Show the subagents", SESSION),
+  change("session.mcp", "Show the MCP servers", ["session", "review", "sidebar"]),
   change("session.handoff", "Hand off to a new session", OVER_SESSION),
   change("session.terminal", "Go on with the session in a terminal", OVER_SESSION),
   change("handoff.save", "Save the handoff, in the handoff sheet", ["handoff"]),
@@ -240,6 +242,8 @@ const session: Row[] = [
   fixed("go", "⌫", "Go back to every subagent, in the subagents pane", ["subagents"]),
   fixed("go", "↵", "Go to what a subagent waits for, in the subagents pane", ["subagents"]),
   fixed("app", "Esc", "Close the subagents pane", ["subagents"]),
+  change("mcp.find", "Find a tool, in an MCP server's menu", ["mcp"]),
+  fixed("go", "⌫", "Go back to every MCP server, in an MCP server's menu", ["mcp"]),
   change("session.archive", "Archive the session", [...OVER_SESSION, ...PULL]),
   fixed("go", "↵", "Stop the turn and archive, when Archive asks", ["archive"]),
   change("session.archiveLater", "Archive once the turn ends, when Archive asks", ["archive"]),

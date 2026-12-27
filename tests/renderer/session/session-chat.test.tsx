@@ -34,7 +34,14 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       {
         info: { id: "1", cwd: "/work/shop-web", state: "running", startedAt: AT, ...next },
         ...{ connected: false, unreachable: false, ring: "idle", status: "Stopped", since: AT, usage: EMPTY_USAGE },
-        ...{ approval: null, card: null, proposes: null, settings: null, starting: false },
+        ...{
+          approval: null,
+          card: null,
+          proposes: null,
+          settings: null,
+          mcp: { servers: null, said: null },
+          starting: false,
+        },
       },
     ];
   };
