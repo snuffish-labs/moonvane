@@ -155,7 +155,7 @@ export const starts: Record<string, () => Start> = {
     return {
       data,
       answers: (bridge) => {
-        bridge.landOn = async (id, to) =>
+        bridge.landOn = async (id, _branch, to) =>
           list(
             data.sessions.map(({ wouldConflict: _, ...s }) =>
               s.id === id ? { ...s, landsOn: { ...landsOn, to } } : s,

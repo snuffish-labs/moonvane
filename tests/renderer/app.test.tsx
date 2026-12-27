@@ -1589,14 +1589,16 @@ describe("a view that can't be drawn", () => {
 
 describe("a row's menu", () => {
   it("lands a branch on any branch there is, from its row's menu, and says why when it can't", async () => {
-    const landOn = vi.fn((_id: string, _to: string | null) => Promise.reject(new Error("The folder is on x now.")));
+    const landOn = vi.fn((_id: string, _branch: string, _to: string | null) =>
+      Promise.reject(new Error("The folder is on x now.")),
+    );
     const landsOn = { branch: "fix", main: "main", to: "main", likely: [] };
     const targets = { b: ["main", "epic"] };
     await open({ sessions: [info("a"), { ...info("b"), landsOn }], targets }, { landOn });
     await pickFromRow("Session b", "Lands on");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Another branch…" }));
     fireEvent.click(await screen.findByRole("option", { name: "epic" }));
-    expect(landOn).toHaveBeenCalledExactlyOnceWith("b", "epic");
+    expect(landOn).toHaveBeenCalledExactlyOnceWith("b", "fix", "epic");
     await screen.findByText("Couldn't change where the branch lands: The folder is on x now.");
   });
 

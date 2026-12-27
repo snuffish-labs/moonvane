@@ -1029,13 +1029,13 @@ describe("a session row's right-click menu", () => {
       ["It isn’t merged anywhere", "false"],
     ]);
     fireEvent.click(screen.getByRole("menuitemradio", { name: "release/2.4" }));
-    expect(actions.landOn).toHaveBeenLastCalledWith("b", "release/2.4");
+    expect(actions.landOn).toHaveBeenLastCalledWith("b", "fix", "release/2.4");
     await lands();
     fireEvent.click(screen.getByRole("menuitemradio", { name: "It isn’t merged anywhere" }));
-    expect(actions.landOn).toHaveBeenLastCalledWith("b", null);
+    expect(actions.landOn).toHaveBeenLastCalledWith("b", "fix", null);
     await lands();
     choose("Another branch…");
-    expect(actions.pickTarget).toHaveBeenCalledExactlyOnceWith("b");
+    expect(actions.pickTarget).toHaveBeenCalledExactlyOnceWith("b", "fix");
     // Nothing to choose, so no item that does nothing.
     open("kladler");
     expect(screen.queryByRole("menuitem", { name: /^Lands on/ })).toBeNull();

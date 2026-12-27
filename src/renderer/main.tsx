@@ -2345,11 +2345,11 @@ function App({ views }: { views: SessionViews }) {
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
   const rename = (id: string) => setRenaming(infoOf(id) ?? null);
-  /** The session whose branch gets another target from every branch there is. */
-  const [landing, setLanding] = useState<string | null>(null);
-  const landOn = (id: string, to: string | null) =>
+  /** The session and its branch, which gets another target from every branch there is. */
+  const [landing, setLanding] = useState<{ id: string; branch: string } | null>(null);
+  const landOn = (id: string, branch: string, to: string | null) =>
     void bridge()
-      .landOn(id, to)
+      .landOn(id, branch, to)
       .catch((err: unknown) => setNotice(`Couldn't change where the branch lands: ${errorText(err)}`));
   const [phaseFor, setPhaseFor] = useState<string | null>(null);
   const joined = (id: string, message: string) => {
@@ -2439,7 +2439,7 @@ function App({ views }: { views: SessionViews }) {
     openCloud: openCloudWith(setNotice),
     bringHome: (id) => void bringHome(id, null),
     landOn,
-    pickTarget: setLanding,
+    pickTarget: (id, branch) => setLanding({ id, branch }),
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -2869,8 +2869,8 @@ function App({ views }: { views: SessionViews }) {
       {landing !== null && (
         <Suspense fallback={null}>
           <BranchPicker
-            read={() => bridge().targetsOf(landing)}
-            onPick={(branch) => landOn(landing, branch)}
+            read={() => bridge().targetsOf(landing.id)}
+            onPick={(to) => landOn(landing.id, landing.branch, to)}
             onClose={() => setLanding(null)}
           />
         </Suspense>
