@@ -15,6 +15,7 @@ import { Working } from "../handoff/Working.js";
 import { modKey } from "../keys.js";
 import { CommitChoice } from "../session-menu/CommitChoice.js";
 import { type FromSession, RunIn, type RunPlace } from "../session-menu/RunIn.js";
+import type { News } from "../window/messages.js";
 import { AskClaude } from "./AskClaude.js";
 import { type Changing, useChanging } from "./changing.js";
 import { type Drafting, useDrafting } from "./drafting.js";
@@ -271,7 +272,7 @@ export function NewPlanSheet(props: {
   /** Saves the plan as a new file, or over `file`, and resolves with where it is. */
   save: (draft: PlanDraft, file: string | null) => Promise<string>;
   /** Says where the plan went, once Save only has saved it. */
-  onSaved: (text: string) => void;
+  onSaved: (said: News) => void;
   /** Runs phase 1 of the saved plan, in the session the sheet was opened from or a new one on `next`. */
   start: (file: string, next: Next, where: RunPlace, commitEachPhase: boolean) => Promise<void>;
   onClose: () => void;

@@ -158,7 +158,7 @@ import { useCloses } from "./window/closes.js";
 import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { stageAvailable, stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
-import { useStatusMessages } from "./window/messages.js";
+import { type News, type Say, useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import {
@@ -597,7 +597,7 @@ async function runFromHome(
 function NewPlan(props: {
   from: NewPlanFrom | null;
   draft: HomeProps["draft"];
-  notice: (text: string) => void;
+  notice: Say;
   onStarted: (id: string, message: string, images?: ImageInput[]) => void;
   onClose: () => void;
 }) {
@@ -633,7 +633,7 @@ function PlanSheet(
     cwd: string;
     /** What Claude gets to read after the goal; the plan doesn't keep it. */
     beside: string;
-    notice: (text: string) => void;
+    notice: Say;
   },
 ) {
   const { cwd, beside, notice, ...sheet } = props;
@@ -761,11 +761,11 @@ const sessionItemOf = (item: WorkItemRow | null) =>
  */
 function useStartFrom(
   shown: string,
-  [said, onNotice]: readonly [string | null, (message: string | null) => void],
+  onNotice: (said: string | { over: string }) => void,
   open: (d: ItemDraft) => void,
 ) {
-  const latest = useRef({ shown, open, said, asked: 0 });
-  latest.current = { shown, open, said, asked: latest.current.asked };
+  const latest = useRef({ shown, open, asked: 0 });
+  latest.current = { shown, open, asked: latest.current.asked };
   return useCallback(
     (
       notice: string,
@@ -778,7 +778,7 @@ function useStartFrom(
       onNotice(notice);
       import("./devops/start/item-draft.js").then(read).then(
         (draft) => {
-          if (latest.current.said === notice) onNotice(null);
+          onNotice({ over: notice });
           if (stays()) latest.current.open(draft);
         },
         (err: unknown) => onNotice(`${failed}: ${errorText(err)}`),
@@ -960,7 +960,7 @@ function useLooked(shown: SessionInfo | undefined, away: boolean, onError: (mess
 }
 
 /** Archives each review whose pull request ended with nothing of yours left unsent, once; the others ask in their view. */
-function useEndedReviews(sessions: readonly SessionSnapshot[], notice: (text: string) => void) {
+function useEndedReviews(sessions: readonly SessionSnapshot[], notice: Say) {
   const gone = useRef(new Set<string>());
   useEffect(() => {
     const check = () => {
@@ -1325,7 +1325,7 @@ function useHandOff(views: SessionViews, compactCardOf: (id: string) => string |
 function HandOffSheet(props: {
   handOff: ReturnType<typeof useHandOff>;
   views: SessionViews;
-  notice: (text: string) => void;
+  notice: Say;
   onStarted: (id: string, message: string) => void;
 }) {
   const { sheet, confirming, retry, close, proceed, cancelConfirm } = props.handOff;
@@ -1392,7 +1392,7 @@ function OpenHandOff(props: {
   open: HandingOff;
   retry: () => void;
   close: () => void;
-  notice: (text: string) => void;
+  notice: Say;
   onStarted: (id: string, message: string) => void;
 }) {
   const defaultModel = useDefaultModel(props.notice, props.open.cwd);
@@ -1469,7 +1469,7 @@ function RunningPhase(
     /** The session the menu was opened on. */
     id: string | null;
     sessions: readonly SessionSnapshot[];
-    notice: (text: string) => void;
+    notice: Say;
     onClose: () => void;
   },
 ) {
@@ -1514,7 +1514,7 @@ function RunningPhase(
 }
 
 /** Help › Send feedback (⇧⌘F): the feedback view over the frozen window, while it is open. */
-function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => void }) {
+function Feedback({ view, onSaved }: { view: string; onSaved: Say }) {
   const [open, setOpen] = useState<{ shot: string; folder: string; repo: string } | null>(null);
   // ⇧⌘F toggles: pressed again while the view is open, it closes it rather than stacking a screenshot of itself.
   useEffect(
@@ -1537,7 +1537,7 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
           onSaved(
             "error" in issue
               ? `Feedback saved in ${folder}, but not filed as an issue: ${issue.error}`
-              : `Feedback saved in ${folder} and filed as issue #${issue.number}.`,
+              : { news: `Feedback saved in ${folder} and filed as issue #${issue.number}.` },
           );
         }}
         onClose={() => setOpen(null)}
@@ -1600,12 +1600,12 @@ function maximizeIn(
   what: Maximize,
   pane: ReturnType<typeof useMaximizedPane>,
   plan: ReturnType<typeof usePlanSide>,
-  notice: (text: string) => void,
+  notice: Say,
 ): void {
   if (what === "pane") pane.toggle(session);
   else if (plan.isBeside(session)) plan.maximize();
   else if (stageShows(session) || stageAvailable(session)) dispatchSurfaceCommand({ kind: "maximize-stage" }, session);
-  else notice("Nothing stands beside this chat to maximize");
+  else notice({ news: "Nothing stands beside this chat to maximize" });
 }
 
 /**
@@ -1669,7 +1669,7 @@ interface PaneActs {
   select: (id: string) => void;
   moveTo: (id: string, to: Target) => void;
   maximize: (what: Maximize) => void;
-  notice: (text: string | null) => void;
+  notice: (said: string | News | null) => void;
 }
 
 /**
@@ -1678,7 +1678,7 @@ interface PaneActs {
  */
 function runPanes(intent: PaneIntent, p: PaneActs): void {
   if ("say" in intent) {
-    p.notice(intent.say);
+    p.notice({ news: intent.say });
     return;
   }
   p.notice(null);
@@ -1987,7 +1987,7 @@ function SessionPullOver({
   onNotice,
 }: {
   sessionPull: ReturnType<typeof useSessionPull>;
-  onNotice: (text: string) => void;
+  onNotice: (said: News) => void;
 }) {
   if (!sessionPull.open || !sessionPull.target || !sessionPull.sessionId) return null;
   return (
@@ -1998,7 +1998,7 @@ function SessionPullOver({
           target={sessionPull.target}
           onOpened={(id) => {
             sessionPull.clear();
-            onNotice(`Draft pull request !${id} opened on Azure DevOps.`);
+            onNotice({ news: `Draft pull request !${id} opened on Azure DevOps.` });
           }}
           onClose={sessionPull.closeSheet}
         />
@@ -2247,9 +2247,9 @@ function App({ views }: { views: SessionViews }) {
   };
   // Another tab or item in DevOps is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
-  const latest = useRef({ place, notice });
-  latest.current = { place, notice };
-  const startFrom = useStartFrom(place, [notice, setNotice], (draft) => {
+  const latest = useRef(place);
+  latest.current = place;
+  const startFrom = useStartFrom(place, setNotice, (draft) => {
     // Home is emptied once the session it is starting runs, and what it is from would go with it.
     if (homeDraft.starting) {
       setNotice(`A session is starting. Start from ${draft.name} again once it runs.`);
@@ -2264,7 +2264,7 @@ function App({ views }: { views: SessionViews }) {
     const { folder, words } = draft;
     if (draft.verb !== "Fix" || folder === null) return inHome();
     // Starting can take a while, and whoever went elsewhere meanwhile stays there.
-    const stays = () => latest.current.place === place;
+    const stays = () => latest.current === place;
     const starting = `Starting a session for ${draft.name}…`;
     setNotice(starting);
     homeDraft.setStarting(true);
@@ -2276,7 +2276,7 @@ function App({ views }: { views: SessionViews }) {
     start()
       .then(
         (id) => {
-          if (latest.current.notice === starting) setNotice(null);
+          setNotice({ over: starting });
           (stays() ? started : sendFirst)(id, messageWith(words, draft.parts));
         },
         (err: unknown) => {

@@ -135,7 +135,7 @@ describe("NewPlanSheet", () => {
     expect(props.save).not.toHaveBeenCalled();
     type("Phase 1", "Map the cart");
     await act(async () => void fireEvent.keyDown(line("Phase 1"), { key: "s", metaKey: true }));
-    expect(props.onSaved).toHaveBeenCalledWith("Saved the plan to docs/plans/checkout-rewrite.md");
+    expect(props.onSaved).toHaveBeenCalledWith({ news: "Saved the plan to docs/plans/checkout-rewrite.md" });
     expect(props.start).not.toHaveBeenCalled();
     expect(props.onClose).toHaveBeenCalledOnce();
   });

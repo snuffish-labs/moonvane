@@ -13,6 +13,7 @@ import { errorText } from "../error-text.js";
 import type { ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
+import type { Say } from "./messages.js";
 import type { Route, View } from "./route.js";
 import { nameOf } from "./sessions.js";
 
@@ -50,7 +51,7 @@ export function warnsOfWaiting(
   session: SessionInfo,
   queued: readonly string[],
   told: Set<string>,
-  notice: (text: string) => void,
+  notice: Say,
 ): boolean {
   if (queued.every((id) => told.has(id))) return false;
   for (const id of queued) told.add(id);
@@ -67,14 +68,14 @@ function worktreeWords(end: WorktreeEnd | null): string {
 }
 
 /** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it and its worktree went. */
-export function archive(session: SessionInfo, notice: (text: string) => void): void {
+export function archive(session: SessionInfo, notice: Say): void {
   bridge()
     .archive(session.id)
     .then(
       (worktree) => {
-        notice(
-          `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${chipsNow()("window.history")}) can reopen it.`,
-        );
+        notice({
+          news: `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${chipsNow()("window.history")}) can reopen it.`,
+        });
       },
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );
@@ -87,7 +88,7 @@ export function archive(session: SessionInfo, notice: (text: string) => void): v
 export async function backToCli(
   session: SessionInfo,
   { conversation, queued }: { conversation: string | null; queued: readonly string[] },
-  notice: (text: string) => void,
+  notice: Say,
 ): Promise<void> {
   const name = nameOf(session);
   if (conversation === null) {
@@ -106,21 +107,23 @@ export async function backToCli(
   }
   try {
     await bridge().archive(session.id, true);
-    notice(`${copied.text} ${name} is archived here; History (${chipsNow()("window.history")}) can reopen it.`);
+    notice({
+      news: `${copied.text} ${name} is archived here; History (${chipsNow()("window.history")}) can reopen it.`,
+    });
   } catch (err) {
     notice(`Copied, but couldn't archive ${name}: ${errorText(err)}. Archive it before you go on in the terminal.`);
   }
 }
 
 /** Archives a review whose pull request ended, and says why it went. */
-export function archiveEnded(session: SessionInfo, end: PullEnd, notice: (text: string) => void): void {
+export function archiveEnded(session: SessionInfo, end: PullEnd, notice: Say): void {
   bridge()
     .archive(session.id)
     .then(
       () =>
-        notice(
-          `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${chipsNow()("window.history")}) keeps it.`,
-        ),
+        notice({
+          news: `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${chipsNow()("window.history")}) keeps it.`,
+        }),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );
 }
@@ -129,7 +132,7 @@ function afterFailed(
   next: Extract<PhaseNext, { step: "failed" }>,
   watching: boolean,
   handOff: HandOff,
-  notice: (text: string) => void,
+  notice: Say,
   cwd?: string,
 ): void {
   // A handoff already written opens to start from when looking at the phase, rather than popping over another view.
@@ -163,7 +166,7 @@ export function afterPhase(
     started: (id: string, message: string) => void;
     /** Sends the first message without switching views, when the user is looking elsewhere (PL14). */
     sendBackground: (id: string, message: string) => void;
-    notice: (text: string) => void;
+    notice: Say;
     /** Whether the user is currently looking at `sessionId`'s plan (defaults to true). */
     viewing?: (sessionId: string) => boolean;
     /** Folder of session `sessionId`, so an editable handoff sheet resolves its folder-specific default model (PL15). */
@@ -179,9 +182,9 @@ export function afterPhase(
     return;
   }
   if (next.step === "taken") {
-    to.notice(
-      `Phase ${next.phase} already runs in the session "${next.session}", so no new one started. The handoff is kept.`,
-    );
+    to.notice({
+      news: `Phase ${next.phase} already runs in the session "${next.session}", so no new one started. The handoff is kept.`,
+    });
     return;
   }
   if (next.step === "failed") {
@@ -193,7 +196,7 @@ export function afterPhase(
     to.started(next.id, next.message);
   } else {
     to.sendBackground(next.id, next.message);
-    to.notice(startedBackgroundNotice(next));
+    to.notice({ news: startedBackgroundNotice(next) });
   }
 }
 
@@ -217,7 +220,7 @@ export async function stopOwn(
   edit: boolean,
   sessions: readonly SessionSnapshot[],
   handOff: HandOff,
-  notice: (text: string) => void,
+  notice: Say,
 ): Promise<StoppedPhaseFiles | null> {
   const match = sessions.find((s) => s.info.id === id)?.info;
   const file = match?.handoff?.file;
@@ -233,7 +236,7 @@ export async function stopOwn(
       return { edit, phase: res.phase, fromPhase: res.fromPhase, files: res.files, file, cwd };
     }
     if (edit && file) handOff.edit(file, cwd);
-    else notice(`Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.`);
+    else notice({ news: `Stopped the next phase. Its handoff stays${file ? ` in ${file}` : ""}.` });
   } catch (err: unknown) {
     notice(`Couldn't stop the session: ${errorText(err)}`);
   }
@@ -246,7 +249,7 @@ export async function finishStopOwn(
   action: "keep" | "revert",
   pending: StoppedPhaseFiles,
   handOff: HandOff,
-  notice: (text: string) => void,
+  notice: Say,
 ): Promise<boolean> {
   if (pending.edit && handOff.open) {
     notice("Close the open handoff sheet first, then Edit.");
@@ -260,11 +263,12 @@ export async function finishStopOwn(
       const count = res?.files.length ?? pending.files.length;
       const filesText = `${count} ${count === 1 ? "file" : "files"}`;
       const where = pending.file ? ` in ${pending.file}` : "";
-      notice(
-        action === "revert"
-          ? `Stopped Phase ${pending.phase} and reverted ${filesText}. Its handoff stays${where}.`
-          : `Stopped Phase ${pending.phase} (${filesText} left in the folder). Its handoff stays${where}.`,
-      );
+      notice({
+        news:
+          action === "revert"
+            ? `Stopped Phase ${pending.phase} and reverted ${filesText}. Its handoff stays${where}.`
+            : `Stopped Phase ${pending.phase} (${filesText} left in the folder). Its handoff stays${where}.`,
+      });
     }
     return true;
   } catch (err: unknown) {
@@ -274,7 +278,7 @@ export async function finishStopOwn(
 }
 
 /** Mark done (⌘D) and Mark not done: the one the session isn't, so the same key undoes it. */
-export function markDone(session: SessionInfo, notice: (text: string) => void): void {
+export function markDone(session: SessionInfo, notice: Say): void {
   bridge()
     .markDone(session.id, !session.done)
     .catch((err: unknown) => notice(`Couldn't mark ${nameOf(session)}: ${errorText(err)}`));
