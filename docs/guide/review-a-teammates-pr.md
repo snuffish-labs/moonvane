@@ -203,6 +203,10 @@ the next one and K back, in the order of the file list. Where a chapter starts y
 Threads, Claude's suggestions and your drafts stand under the change, each with its line, and R replies to a thread there.
 A file counts as viewed when you go on from its last change, once you have seen all of them. After the last change you get a
 list of them all with what you did in each and what still waits, and Finish review.
+⌘L asks Claude about the change you are reading, in a box under it.
+From **Threads**, ⇧Z goes through only the changes with open threads. From **Iterations**, it goes through only what was
+pushed since you looked.
+
 Press ⇧Z or Esc to go back to all the files, at the line you were on. The review's Files stay in zen mode while MoonVane runs, until you
 leave it, and start without it after a restart. In a window narrower than 960px the review is one column already, so ⇧Z does
 nothing.

@@ -494,7 +494,7 @@ export const PULLS: FeatureGroup = {
       keys: "{pull.ask} · {pull.commentAnswer} makes it a comment",
       needs: DEVOPS,
       shortcuts: [
-        "Review: Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",
+        "Review: Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more",
         "Review: Turn Claude's answer to a question about lines into your comment on them",
       ],
       place: "pulls",

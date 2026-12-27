@@ -24,14 +24,16 @@ function ZenEndPage(props: {
   suggestions: number;
   drafts: number;
   viewed: string;
+  /** Only the changes with open threads were read. */
+  alone: boolean;
   onGo: (stop: Stop) => void;
   onSuggestion: (from: Element) => void;
   onFinish: () => void;
 }) {
-  const { rows, suggestions, drafts, viewed, onGo, onSuggestion, onFinish } = props;
+  const { rows, suggestions, drafts, viewed, alone, onGo, onSuggestion, onFinish } = props;
   const chips = useKeys();
   const left = rows.filter((r) => !r.isRead).length;
-  const all = `${rows.length} ${rows.length === 1 ? "change" : "changes"}`;
+  const all = `${rows.length} ${rows.length === 1 ? "change" : "changes"}${alone ? " with open threads" : ""}`;
   const says = [suggestions > 0 && suggestionWords(suggestions), drafts > 0 && draftWords(drafts)].filter(Boolean);
   return (
     // Focusable: it takes the focus as it shows, so the review's keys go on from it.
@@ -73,7 +75,7 @@ type Zen = ReturnType<typeof useZen>;
 
 /** What stands under the files in zen mode: the way on, or the end page with `others`, what has no line in the diff. */
 export function ZenBelow(props: {
-  zen: Pick<Zen, "atEnd" | "stops" | "index" | "isRead" | "onNext" | "onGo">;
+  zen: Pick<Zen, "atEnd" | "alone" | "stops" | "index" | "isRead" | "onNext" | "onGo">;
   files: readonly FileDiff[];
   /** Your drafts on lines the files show, and your replies. */
   drafts: readonly PullDraft[];
@@ -100,6 +102,7 @@ export function ZenBelow(props: {
         {...{ rows, viewed, onFinish }}
         suggestions={suggestions.left}
         drafts={ready}
+        alone={zen.alone}
         onGo={zen.onGo}
         onSuggestion={suggestions.next}
       />

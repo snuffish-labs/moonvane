@@ -706,6 +706,14 @@ export function PullReview({
     active,
     onFiles: tab === "files",
     toFiles: () => setTab("files"),
+    only: () => {
+      // Iterations has only what is new read, where something is.
+      if (tab === "iterations" && pushed) openPushes(pushed.range);
+      if (tab !== "threads") return null;
+      return all
+        .filter(isOpen)
+        .flatMap((t) => (t.path && t.line ? [{ path: t.path, line: t.line, removed: t.removed }] : []));
+    },
     files: listed,
     chapters: suggested,
     oneChapter: reading.reading !== null,
@@ -912,6 +920,7 @@ export function PullReview({
     rail,
     narrow,
     onLines: askLines.open,
+    change: zen.lines,
     showFiles: zen.leave,
   });
   const suggest = () => {

@@ -2166,7 +2166,7 @@ for it on 2026-12-27 and picked *One change at a time* from
 - ✓ **ZM3.** Files viewed by themselves, and the end page
   ([#2027](https://github.com/snuffish-labs/moonvane/issues/2027)).
 
-- **ZM4.** Threads, Iterations and asking Claude in zen mode
+- ✓ **ZM4.** Threads, Iterations and asking Claude in zen mode
   ([#2028](https://github.com/snuffish-labs/moonvane/issues/2028)).
 
 - **ZM5.** The guide, its pictures and the Tour

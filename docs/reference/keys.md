@@ -237,7 +237,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | E | Edit the suggestion before you add it | `pull.editSuggestion` |
 | X | Discard the suggestion; in Threads, resolve the thread | `pull.discard` |
 | ↵ | Comment on the selection or the cursor's line | |
-| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more | `pull.ask` |
+| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more | `pull.ask` |
 | ⌘\ | Hide or show the context rail | `pull.rail` |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) | |
 | Esc | Back to the pull requests; in zen mode, out of it first | |

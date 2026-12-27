@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { InboxPull, PullThread, SuggestedComment } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullIteration, PullThread, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +27,8 @@ const files = [
   file("src/card.ts", hunk(8, "decline()")),
   file("package-lock.json", hunk(1, "lock")),
 ];
+/** What src/pay.ts has between the first push and the second. */
+const WAITS = file("src/pay.ts", hunk(40, "wait()"));
 const chapter = (title: string, paths: string[], minutes: number) => ({
   ...{ title, story: `${title}, in short.`, note: "", paths, minutes },
 });
@@ -46,6 +48,7 @@ async function open({
   comments = [] as SuggestedComment[],
   said = threads,
   diff = files,
+  pushes = [] as PullIteration[],
 } = {}) {
   const pull: InboxPull = {
     ...{ organization: "contoso", project: "Shop", repository: "web-shop", projectId: "p", repositoryId: "r" },
@@ -73,8 +76,8 @@ async function open({
       pull={pull}
       now={Date.parse("2026-12-16T12:00:00Z")}
       syncedAt=""
-      diff={() => Promise.resolve(diff)}
-      iterations={() => Promise.resolve([])}
+      diff={(_, range) => Promise.resolve(range ? [WAITS] : diff)}
+      iterations={() => Promise.resolve(pushes)}
       pushRead={() => Promise.reject(new Error("No read"))}
       lines={() => Promise.resolve([])}
       threads={() => Promise.resolve(said)}
@@ -466,5 +469,38 @@ describe("zen mode", () => {
     );
     press("j", "j");
     expect(says()).toEqual(["Suggestion discarded", "Read", "Read"]);
+  });
+
+  it("goes through the open threads alone from Threads, until you go to another change", async () => {
+    const [on] = threads as [PullThread];
+    const settled: PullThread = { ...on, id: 6, status: "fixed", path: "src/pay.ts", line: 4 };
+    const { review, where } = await open({ said: [on, settled, { ...on, id: 7, path: "src/pay.ts", line: 41 }] });
+    pressKey("Tab", review);
+    pressKey("Shift+Z", review);
+    await waitFor(() => expect(shown()).toEqual([WAIT]));
+    expect(where()).toBe("change 1 of 2 · open threads");
+    press("j");
+    expect(shown()).toEqual([CARD]);
+    press("j");
+    expect(screen.getByRole("heading", { name: "You have read all 2 changes with open threads" })).toBeTruthy();
+    // A file isn't viewed for the changes that were left out.
+    press("k", "[", "c", "[", "c");
+    expect([shown(), where()]).toEqual([[PAY], "change 1 of 3 · ~9 min left"]);
+    press("Escape");
+    expect([isViewed("src/pay.ts"), isViewed("src/card.ts")]).toEqual([false, true]);
+  });
+
+  it("goes through only what was pushed since you looked from Iterations", async () => {
+    const push = (id: number, reviewed: boolean): PullIteration => ({
+      ...{ id, head: `h${id}`, created: "2026-12-16T10:00:00Z", author: "Anna Lind", reviewed },
+      ...{ commits: [{ id: `c${id}`, message: "Wait longer" }], files: 1, paths: ["src/pay.ts"] },
+    });
+    const { review, where } = await open({ pushes: [push(1, true), push(2, false)] });
+    fireEvent.click(screen.getByRole("tab", { name: /^Iterations/ }));
+    pressKey("Shift+Z", review);
+    await waitFor(() => expect([shown(), where()]).toEqual([[WAIT], "change 1 of 1 · ~6 min left"]));
+    // Only a part of the file showed, so it isn't viewed.
+    press("j", "Escape");
+    expect(isViewed("src/pay.ts")).toBe(false);
   });
 });

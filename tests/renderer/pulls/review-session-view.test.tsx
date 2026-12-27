@@ -507,6 +507,19 @@ describe("Ask Claude about picked lines", () => {
     return session;
   };
 
+  it("asks about the change zen mode shows, in a box under it, without picking its lines", async () => {
+    await open({ claude: running().claude });
+    const view = screen.getByRole("region", { name: "Review !1" });
+    pressKey("Shift+Z", view);
+    fireEvent.keyDown(view, { key: "l", ctrlKey: true });
+    const asked = screen.getByRole("region", { name: /^Ask Claude about line/ });
+    expect(asked.closest(".kd-review-hunk")?.closest("article")).toBe(file());
+    expect(document.activeElement).toBe(within(asked).getByRole("textbox"));
+    expect(document.querySelector("[data-zen] .kd-zen-map")).not.toBeNull();
+    // Zen mode is kept while the app runs, and the next test has the same pull request.
+    pressKey("Shift+Z", view);
+  });
+
   it("opens a box under the last line with ⌘L, and sends the file, the lines and what they read", async () => {
     const { agent } = await answered();
     expect(agent.send.mock.calls.map(([text]) => text)).toEqual([`${ABOUT}Why this name?`]);
