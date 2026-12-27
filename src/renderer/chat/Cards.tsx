@@ -298,11 +298,12 @@ function TrustList({ title, children }: { title: string; children: ReactNode }) 
 /** Any open card, by its kind: in the chat and in Needs you. */
 export function CardView(props: CardViewProps) {
   // A proposal says so itself, since its briefs stay open to read.
-  if (!props.held || props.card.kind === "proposal") return <OpenCard {...props} />;
+  if (props.held === undefined || props.card.kind === "proposal") return <OpenCard {...props} />;
   return (
-    <fieldset className="kd-card-held" disabled>
+    // There also while nothing is held, so an answer you take back finds the card as you left it.
+    <fieldset className="kd-card-held" disabled={props.held}>
       <OpenCard {...props} />
-      <p className="kd-card-note">You answered this in Needs you, where you can still undo it.</p>
+      {props.held && <p className="kd-card-note">You answered this in Needs you, where you can still undo it.</p>}
     </fieldset>
   );
 }
