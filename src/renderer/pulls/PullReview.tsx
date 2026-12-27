@@ -59,6 +59,7 @@ import { ZenMap } from "../review/ZenStage.js";
 import { useZen, type ZenKeys } from "../review/zen.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
+import { isApplied, maybeApplied, saidKey } from "./applied.js";
 import { type Asked, tabFor, useAsked } from "./asked.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
@@ -270,6 +271,7 @@ function Thread({
   now,
   where,
   before = null,
+  applied,
   replies,
   replyKey = false,
   said = false,
@@ -280,6 +282,8 @@ function Thread({
   where?: string | null;
   /** The lines the thread is on as the diff shows them, for a suggested change in it; null where they aren't known. */
   before?: string[] | null;
+  /** The comments whose suggested change the author has applied, by `saidKey`. */
+  applied: ReadonlySet<string>;
   replies: Replies;
   replyKey?: boolean;
   /** Under the change in zen mode (board ZM-change). */
@@ -287,7 +291,7 @@ function Thread({
   onOpenFile?: OpenFileHandler | undefined;
 }) {
   const chips = useKeys();
-  if (said) return <SaidThread {...{ thread, before, replies, onOpenFile }} />;
+  if (said) return <SaidThread {...{ thread, before, applied, replies, onOpenFile }} />;
   return (
     // Focusable, so ]t and [t land on it.
     <section className="kd-review-thread kd-pull-thread" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
@@ -306,7 +310,7 @@ function Thread({
               </span>
             )}
           </header>
-          <SaidText text={c.text} before={before} onOpenFile={onOpenFile} />
+          <SaidText text={c.text} before={before} applied={applied.has(saidKey(thread, c))} onOpenFile={onOpenFile} />
         </article>
       ))}
       {replies.drafts.map((d) => (
@@ -343,10 +347,11 @@ function Thread({
 function SaidThread(props: {
   thread: PullThread;
   before: string[] | null;
+  applied: ReadonlySet<string>;
   replies: Replies;
   onOpenFile: OpenFileHandler | undefined;
 }) {
-  const { thread, before, replies, onOpenFile } = props;
+  const { thread, before, applied, replies, onOpenFile } = props;
   const chips = useKeys();
   const { line, from, removed } = thread;
   const at = line && { removed, ...(from && from !== line ? { line: from, end: line } : { line }) };
@@ -367,7 +372,7 @@ function SaidThread(props: {
             )
           }
         >
-          <SaidText text={c.text} before={before} onOpenFile={onOpenFile} />
+          <SaidText text={c.text} before={before} applied={applied.has(saidKey(thread, c))} onOpenFile={onOpenFile} />
           {i === 0 && thread.status !== "active" && (
             <span className="kd-pulls-tag" data-status={thread.status}>
               {THREAD_STATUS[thread.status]}
@@ -412,13 +417,21 @@ function replyInZen(e: KeyboardEvent, root: HTMLElement | null): boolean {
 }
 
 /** A teammate's comment, with a suggested change in it as a mini diff, as your own drafts show one (RX17). */
-function SaidText(props: { text: string; before: string[] | null; onOpenFile?: OpenFileHandler | undefined }) {
+function SaidText(props: {
+  text: string;
+  before: string[] | null;
+  applied: boolean;
+  onOpenFile?: OpenFileHandler | undefined;
+}) {
+  const { before, applied } = props;
   const suggested = suggestionOf(props.text);
   if (!suggested) return <CommentMarkdown source={props.text} onOpenFile={props.onOpenFile} />;
+  // The lines the comment is on are read from the code as it is now, so they can already be what it asks for.
+  const isSame = applied || before?.join("\n") === suggested.after.join("\n");
   return (
     <>
       {suggested.prose && <CommentMarkdown source={suggested.prose} onOpenFile={props.onOpenFile} />}
-      <SuggestedChange before={props.before} after={suggested.after} />
+      <SuggestedChange before={isSame ? null : before} after={suggested.after} applied={applied} />
     </>
   );
 }
@@ -809,6 +822,12 @@ export function PullReview({
   // Until the diff is read, nobody knows which threads go under a line: none shows, rather than all above then moving.
   const all = talk.state === "ready" && loaded.state !== "loading" ? talk.value : [];
   const above = all.filter((t) => underOf(t) === undefined);
+  const applied = useApplied({
+    key: `${key}@${head}`,
+    threads: all,
+    pushes: readyOr(pushes, []),
+    diff: (r) => diff({ organization, repositoryId, id }, ...rangeArgs(r)),
+  });
   // A draft shows under its line only on the push it was written on, and while its file is open; else above the files.
   const inlineDraft = (d: PullDraft) =>
     d.thread === undefined &&
@@ -904,6 +923,7 @@ export function PullReview({
             now={now}
             before={t.line && !t.removed ? linesAt(t.from ?? t.line, t.line) : null}
             said={said}
+            applied={applied.keys}
             replies={repliesOf(t)}
             onOpenFile={openMarkdownFile}
           />
@@ -1036,6 +1056,7 @@ export function PullReview({
               thread={t}
               now={now}
               where={whereOf(t)}
+              applied={applied.keys}
               replies={repliesOf(t)}
               onOpenFile={openMarkdownFile}
             />
@@ -1198,7 +1219,12 @@ export function PullReview({
             now={now}
             me={pull.me}
             thread={(t) => (
-              <Thread thread={t} now={now} replies={repliesOf(t)} replyKey onOpenFile={openMarkdownFile} />
+              <Thread
+                {...{ thread: t, now, applied: applied.keys }}
+                replies={repliesOf(t)}
+                replyKey
+                onOpenFile={openMarkdownFile}
+              />
             )}
             onReply={(t) => repliesOf(t).onWrite(true)}
             settles={settling.settles}
@@ -1213,6 +1239,7 @@ export function PullReview({
         waitsFor={waitsFor}
         rangeError={rangeError}
         stepsError={since.error}
+        appliedError={applied.error}
         onOverview={tab === "overview"}
         talk={talk.state === "error" ? talk.message : null}
         draftError={draftError}
@@ -1315,7 +1342,13 @@ export function PullReview({
             <ThreadSheet
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
-              thread={(t) => <Thread thread={t} now={now} replies={repliesOf(t)} onOpenFile={openMarkdownFile} />}
+              thread={(t) => (
+                <Thread
+                  {...{ thread: t, now, applied: applied.keys }}
+                  replies={repliesOf(t)}
+                  onOpenFile={openMarkdownFile}
+                />
+              )}
               at={narrow.sheet}
               onAt={narrow.setSheet}
               open={narrow.sheetOpen}
@@ -1402,6 +1435,8 @@ function Notices(props: {
   rangeError: string | null;
   /** Why the steps that changed aren't known, which only Overview shows. */
   stepsError: string | null;
+  /** Why it isn't known which suggested changes the author has applied. */
+  appliedError: string | null;
   onOverview: boolean;
   talk: string | null;
   draftError: string | null;
@@ -1411,7 +1446,8 @@ function Notices(props: {
   onFiles: boolean;
   above: ReactNode;
 }) {
-  const { waitsFor, rangeError, stepsError, onOverview, talk, draftError, loaded, empty, onFiles, above } = props;
+  const { waitsFor, rangeError, stepsError, appliedError, onOverview, talk, draftError } = props;
+  const { loaded, empty, onFiles, above } = props;
   return (
     <>
       {waitsFor && (
@@ -1432,6 +1468,11 @@ function Notices(props: {
       {talk !== null && (
         <p className="kd-review-error" role="alert">
           Couldn't read the comments: {talk}
+        </p>
+      )}
+      {appliedError && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read whether the suggested changes were applied: {appliedError}
         </p>
       )}
       {draftError && (
@@ -1475,6 +1516,31 @@ function useChangedSteps(
   if (!pushed || !steps || since.key !== key || since.state === "loading") return { changed: null, error: null };
   if (since.state === "error") return { changed: stepsInFiles(steps, pushed), error: since.message };
   return { changed: since.value ? stepsInLines(steps, since.value) : stepsInFiles(steps, pushed), error: null };
+}
+
+/** The comments whose suggested change the author has applied; none until the pushes since are read, or `error` says why. */
+function useApplied(props: {
+  key: string;
+  threads: readonly PullThread[];
+  pushes: readonly PullIteration[];
+  /** The diff of `range`, or of the whole pull request without one. */
+  diff: (range: PushRange | null) => Promise<FileDiff[]>;
+}): { keys: ReadonlySet<string>; error: string | null } {
+  const { threads, pushes, diff } = props;
+  const maybe = maybeApplied(threads, pushes);
+  const to = pushes.at(-1)?.id ?? 0;
+  const froms = [...new Set(maybe.map((s) => s.from))];
+  const key = `${props.key} ${to} ${froms}`;
+  const since = useLoad(async () => {
+    if (froms.length === 0) return { whole: [], froms: new Map<number, FileDiff[]>() };
+    // Read here and not taken from Files, which can show only some of the pushes.
+    const read = Promise.all(froms.map(async (from) => [from, await diff({ from, to })] as const));
+    return { whole: await diff(null), froms: new Map(await read) };
+  }, key);
+  if (since.key !== key || since.state === "loading") return { keys: new Set(), error: null };
+  if (since.state === "error") return { keys: new Set(), error: since.message };
+  const applied = maybe.filter((s) => isApplied(s, since.value.froms.get(s.from) ?? [], since.value.whole));
+  return { keys: new Set(applied.map((s) => s.key)), error: null };
 }
 
 /**

@@ -57,12 +57,14 @@ it("opens the next one after each vote, and the list after the last", async () =
   show(3);
   await vote(3);
   expect(opened).toEqual(["contoso/web/1", "contoso/web/2", "contoso/web/3", "list"]);
-  expect(says).toHaveBeenLastCalledWith("All 3 dependency updates have your vote.");
+  expect(says).toHaveBeenLastCalledWith({ news: "All 3 dependency updates have your vote." });
 });
 
 it("stops when you leave, also when you come back and vote", async () => {
-  const { opened, show, vote } = run();
+  const { opened, says, show, vote } = run();
   show(null);
+  // The window no longer says how far you are.
+  expect(says).toHaveBeenLastCalledWith({ over: "Dependency updates, 1 of 3" });
   show(1);
   await vote(1);
   expect(opened).toEqual(["contoso/web/1"]);
@@ -92,5 +94,7 @@ it("doesn't say they all have your vote when a sync lost some", async () => {
   sync([]);
   await vote(1);
   expect(opened).toEqual(["contoso/web/1", "list"]);
-  expect(says).toHaveBeenLastCalledWith(expect.stringMatching(/^1 of 3 dependency updates have your vote\. The rest/));
+  expect(says).toHaveBeenLastCalledWith({
+    news: expect.stringMatching(/^1 of 3 dependency updates have your vote\. The rest/),
+  });
 });
