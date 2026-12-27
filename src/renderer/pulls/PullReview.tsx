@@ -627,6 +627,7 @@ export function PullReview({
     toFiles: () => setTab("files"),
     files: listed,
     chapters: suggested,
+    oneChapter: reading.reading !== null,
     read: readOf(pull),
     viewed,
     onLeave: (to) => goTo.to(to),
@@ -694,7 +695,8 @@ export function PullReview({
     },
     go: diffs.go,
   });
-  const isFolded = (f: FileDiff) => !zen.on && goTo.folded(f.path, isViewed(viewed, f)) && !diffs.held(f.path, writing);
+  const isFolded = (f: FileDiff) =>
+    !zen.onThere && goTo.folded(f.path, isViewed(viewed, f)) && !diffs.held(f.path, writing);
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
   const shown = shownSpots(listed, isFolded);
   const underOf = (t: PullThread) => {

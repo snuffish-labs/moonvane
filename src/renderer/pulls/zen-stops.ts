@@ -36,10 +36,12 @@ export function chapterRuns(stops: readonly Stop[]): { chapter: number | null; f
   return runs;
 }
 
-/** The first line a hunk changes, as the file is now, or as it was where it only takes lines away. */
-export function firstLine(hunk: Hunk | undefined): number | null {
-  const first = hunk?.lines.find((l) => l.kind !== "context");
-  return first?.new ?? first?.old ?? null;
+/** The first line a hunk adds, or the first it takes away (`removed`) where it adds none; no line without a hunk. */
+export function firstLine(hunk: Hunk | undefined): { line: number | null; removed: boolean } {
+  const added = hunk?.lines.find((l) => l.kind === "add")?.new;
+  if (added !== undefined) return { line: added, removed: false };
+  const line = hunk?.lines.find((l) => l.kind === "del")?.old ?? null;
+  return { line, removed: line !== null };
 }
 
 /**

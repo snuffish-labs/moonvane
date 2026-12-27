@@ -159,8 +159,8 @@ export function FindInDiffs(props: {
     const articles = pane.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
     const drawn = [...articles].flatMap((a) => drawnIn(a, byFile.get(a.dataset.path ?? "") ?? []));
     const gone = drawn.find((d) => d.match === now);
-    // Its file opens first, and the one before folds, which both move the lines.
-    if (gone && going.current && looked === query && of.revealed === gone.match.path) {
+    // Its file opens first, and the one before folds, which both move the lines. In zen mode its change shows first.
+    if (gone && !gone.row.closest("[hidden]") && going.current && looked === query && of.revealed === gone.match.path) {
       going.current = false;
       const box = field.current?.closest(".kd-find") ?? null;
       show(gone.range, gone.row, box);

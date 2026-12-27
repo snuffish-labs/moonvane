@@ -16,7 +16,7 @@ import {
 import { flushSync } from "react-dom";
 import { isKey } from "../bound-keys.js";
 import { cursorRow, focusedAt, putCursor, REVEAL, takesComment } from "../code/code-field.js";
-import { pathAt } from "../code/file-at.js";
+import { articleOf, pathAt } from "../code/file-at.js";
 import { typing } from "../keys.js";
 import type { Place } from "../review/Diffs.js";
 import { isGenerated } from "../review/generated.js";
@@ -79,6 +79,12 @@ function placeOfEl(el: Element): { path: string; hunk: number } | null {
   return path ? { path, hunk: head ? heads.indexOf(head) : 0 } : null;
 }
 
+/** The change zen mode starts at from what is being read; null starts it anew. */
+function startAt(reading: Element | null): string | null {
+  const place = reading && placeOfEl(reading);
+  return place && stopKey(place);
+}
+
 /** The line the cursor is on. */
 function cursorPlace(): Place | null {
   const row = takesComment(cursorRow());
@@ -119,6 +125,8 @@ export function useZen(props: {
   /** The files Files lists, in its order, and the chapters it lists them by. */
   files: readonly FileDiff[];
   chapters: Chapter[] | null;
+  /** Whether Files lists one chapter alone. */
+  oneChapter: boolean;
   /** Claude's read, which says why a file matters. */
   read: Pick<FirstRead, "order"> | null;
   viewed: Viewed;
@@ -128,7 +136,8 @@ export function useZen(props: {
   const stops = useMemo(() => stopsOf(files, chapters), [files, chapters]);
   const [on, setOn] = useState(() => zenPulls.has(key));
   const [at, setAt] = useState<string | null>(null);
-  const zen = on && !narrow && onFiles && stops.length > 0;
+  const onThere = on && !narrow && stops.length > 0;
+  const zen = onThere && onFiles;
   const found = stops.findIndex((s) => stopKey(s) === at);
   // Reading starts at the first file that isn't viewed. Set as it draws, so that marking it viewed doesn't move on.
   const first = Math.max(
@@ -151,12 +160,11 @@ export function useZen(props: {
     if (narrow) return;
     if (on && onFiles) {
       set(false);
-      if (stop) props.onLeave(cursorPlace() ?? { path: stop.path, line: firstLine(file?.hunks[stop.hunk]) });
+      if (stop) props.onLeave(cursorPlace() ?? { path: stop.path, ...firstLine(file?.hunks[stop.hunk]) });
       return;
     }
-    const reading = onFiles ? readingIn(diffs()) : null;
-    const place = reading && placeOfEl(reading);
-    if (place) setAt(stopKey(place));
+    // On already, it waits on Files where it was.
+    if (!on) setAt(startAt(onFiles ? readingIn(diffs()) : null));
     set(true);
     props.toFiles();
   };
@@ -196,11 +204,27 @@ export function useZen(props: {
     return () => review.removeEventListener(REVEAL, onReveal);
   }, [zen, root]);
 
+  // Out of zen every file is back: the change just read shows, unless what ended zen goes elsewhere.
+  const last = useRef<{ path: string; hunk: number } | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (stop) last.current = stop;
+    else if (last.current && onFiles) {
+      const { path, hunk } = last.current;
+      last.current = undefined;
+      const file = articleOf(root.current, path);
+      (file?.querySelectorAll(".kd-review-hunk")[hunk] ?? file)?.scrollIntoView?.({ block: "center" });
+    }
+  }, [stop, onFiles, root]);
+
   // Another change starts at its top with the cursor on the first line it changes, unless something else is being typed in.
+  const started = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const pane = root.current?.querySelector<HTMLElement>(".kd-review-diffs");
+    const again = started.current === shown;
+    started.current = shown;
     if (shown === undefined || !pane) return;
-    pane.scrollTop = 0;
+    // The pane beside another session became the active one: only the focus is new.
+    if (!again) pane.scrollTop = 0;
     const file = pane.querySelector<HTMLElement>(".kd-review-file:not([hidden])");
     const hunk = file?.querySelector(".kd-review-hunk:not([hidden])") ?? file ?? null;
     const focus = document.activeElement;
@@ -229,6 +253,8 @@ export function useZen(props: {
   const minutes = chapters && minutesFrom(stops, index, chapters);
   return {
     on: zen,
+    /** Whether Files is in zen mode when it shows, from another tab too. */
+    onThere,
     /** The mark on the review's panel, for its styles. */
     panel: zen || undefined,
     stops,
@@ -253,7 +279,7 @@ export function useZen(props: {
       if (!stop) return {};
       if (f !== file) return { only: null };
       const why = stop.hunk === 0 ? props.read?.order.find((o) => o.path === f.path)?.why : undefined;
-      return { only: stop.hunk, why, shut: undefined, keepDrawn: true };
+      return { only: stop.hunk, why, shut: undefined };
     },
     /** What stands over a file: the story of the chapter that starts at the change shown. */
     over: (f: FileDiff) =>
@@ -265,6 +291,8 @@ export function useZen(props: {
       const runs = chapterRuns(stops);
       const run = runs[runs.findLastIndex((r) => r.from <= index) + by];
       const to = run && stops[run.from];
+      // The chapter alone in Files is read: what is after it isn't here.
+      if (!to && props.oneChapter) return null;
       if (!to) return `No ${by === 1 ? "next" : "previous"} chapter`;
       setAt(stopKey(to));
       return `change ${run.from + 1} of ${stops.length}`;

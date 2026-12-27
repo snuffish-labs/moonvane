@@ -526,7 +526,7 @@
   gap: var(--space-6);
   padding: var(--space-6);
 }
-.kd-pull-tabpanel[data-zen] .kd-review-diffs > * {
+.kd-pull-tabpanel[data-zen] .kd-review-diffs > :not(.kd-review-selection) {
   flex: none;
   box-sizing: border-box;
   width: min(100%, calc(var(--chat-text) + var(--space-16) * 3));
@@ -579,6 +579,15 @@
   border-radius: var(--radius-full);
   background: var(--line-pop);
 }
+.kd-zen-map[data-many] .kd-zen-bars {
+  gap: 0;
+}
+.kd-zen-map[data-many] .kd-zen-bars > span {
+  border-radius: 0;
+}
+.kd-zen-map[data-many] .kd-zen-bars > [data-state="on"] {
+  min-width: var(--space-1);
+}
 .kd-zen-bars > [data-state="done"] {
   background: var(--done);
 }
@@ -588,6 +597,9 @@
 .kd-zen-chapter {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-zen-chapter > .kd-pull-rail-head {
   gap: var(--space-2);
 }
 .kd-zen-chapter > * {
@@ -607,7 +619,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding-bottom: var(--space-3);
+  padding-bottom: var(--space-6);
 }
 .kd-zen-file > p {
   color: var(--fg);

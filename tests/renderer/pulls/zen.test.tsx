@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
-import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullThread, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Reviewing, TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { BOX, cursorLine } from "../../helpers/code-lines.js";
+import { findWord } from "../../helpers/find.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
@@ -39,7 +40,7 @@ const threads: PullThread[] = [
 
 let nextId = 9100;
 /** A review on Files, of a pull request of its own: zen mode is kept per pull request while the app runs. */
-async function open({ read = true, onFiles = true } = {}) {
+async function open({ read = true, onFiles = true, comments = [] as SuggestedComment[], diff = files } = {}) {
   const pull: InboxPull = {
     ...{ organization: "contoso", project: "Shop", repository: "web-shop", projectId: "p", repositoryId: "r" },
     ...{ id: nextId++, title: "Retry payments", author: { id: "anna", name: "Anna Lind" }, draft: false },
@@ -53,19 +54,20 @@ async function open({ read = true, onFiles = true } = {}) {
       ? {
           state: "read",
           read: {
-            ...{ summary: "", comments: [], signals: null, chapters, walk: null },
+            ...{ summary: "", comments, signals: null, chapters, walk: null },
             order: [{ path: "src/pay.ts", why: "Start here." }],
           },
         }
       : null,
   };
   const onReviewing = vi.fn<(r: Reviewing | null) => void>();
-  render(
+  const view = (active: boolean) => (
     <PullReview
+      active={active}
       pull={pull}
       now={Date.parse("2026-12-16T12:00:00Z")}
       syncedAt=""
-      diff={() => Promise.resolve(files)}
+      diff={() => Promise.resolve(diff)}
       iterations={() => Promise.resolve([])}
       pushRead={() => Promise.reject(new Error("No read"))}
       lines={() => Promise.resolve([])}
@@ -74,14 +76,16 @@ async function open({ read = true, onFiles = true } = {}) {
       onReviewing={onReviewing}
       readYours={undefined}
       onBack={() => undefined}
-    />,
+    />
   );
+  const { rerender } = render(view(true));
   const review = await screen.findByRole("region", { name: /^Review !/ });
   if (onFiles) {
     openFiles();
     await screen.findByRole("article", { name: "src/card.ts" });
   }
-  return { review, where: () => onReviewing.mock.lastCall?.[0]?.zen };
+  const setActive = (active: boolean) => rerender(view(active));
+  return { review, setActive, where: () => onReviewing.mock.lastCall?.[0]?.zen };
 }
 
 /** The changes on screen: each file's path with the code its hunks change. */
@@ -205,5 +209,92 @@ describe("zen mode", () => {
     // Another tab is as it always is, and Files goes on in zen mode.
     pressKey("Tab", review);
     expect([screen.getByRole("tab", { name: /^Threads/, selected: true }) !== null, where()]).toEqual([true, null]);
+  });
+  it("starts anew from another tab, not at what was looked at before it", async () => {
+    await open();
+    press("Shift+Z", "j", "j", "Shift+Z");
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    press("Shift+Z");
+    await waitFor(() => expect(shown()).toEqual([PAY]));
+  });
+
+  it("shows the change just read when something else in the review ends it", async () => {
+    await open();
+    press("Shift+Z", "j");
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    // To the files' list.
+    press("/");
+    expect(shown()).toHaveLength(3);
+    expect((scrolled.mock.contexts[0] as Element | undefined)?.textContent).toContain("wait()");
+    scrolled.mockRestore();
+  });
+
+  it("shows the change that holds each match of find", async () => {
+    await open({ diff: [file("src/pay.ts", hunk(3, "retry()"), hunk(40, "retry(2)")), ...files.slice(1)] });
+    press("Shift+Z");
+    const { field } = await findWord("retry(");
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      seen.push(shown()[0]?.[1]);
+      pressKey("Enter", field);
+      await act(async () => undefined);
+    }
+    expect(new Set(seen)).toEqual(new Set(["retry()", "retry(2)"]));
+  });
+
+  it("goes on to the next chapter while one is read alone", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Read this chapter" })[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("article", { name: "src/card.ts" })).toBeNull());
+    press("Shift+Z", "]", "]");
+    expect(shown()).toEqual([CARD]);
+  });
+
+  it("shows a suggestion you went on from before a key acts on it", async () => {
+    const comment = { path: "src/pay.ts", line: 4, text: "Three tries?" };
+    const { review } = await open({ comments: [comment] });
+    press("Shift+Z", "n", "j");
+    expect(shown()).toEqual([WAIT]);
+    pressKey("x", review);
+    expect(shown()).toEqual([PAY]);
+    expect(screen.getAllByText("Three tries?").length).toBeGreaterThan(0);
+    press("x");
+    expect(screen.queryByText("Three tries?")).toBeNull();
+  });
+
+  it("jumps from Finish review to a thread in a file you have viewed", async () => {
+    const { review } = await open();
+    act(() => screen.getByRole("article", { name: "src/card.ts" }).focus());
+    press("v");
+    press("Shift+Z");
+    pressKey("Tab", review);
+    pressKey("x", screen.getByRole("region", { name: "Threads tab" }));
+    pressKey("Mod+Enter", review);
+    fireEvent.click(await screen.findByRole("button", { name: "Jump" }));
+    await waitFor(() => expect(shown()).toEqual([CARD]));
+  });
+
+  it("asks before it draws a very large change", async () => {
+    const big = hunk(1, "line");
+    big.lines = Array.from({ length: 1001 }, (_, i) => ({ kind: "add", new: i + 1, text: `line ${i}` }));
+    await open({ diff: [file("src/big.ts", big), ...files] });
+    press("Shift+Z");
+    press("]", "f");
+    const up = () => document.querySelector<HTMLElement>(".kd-review-file:not([hidden])");
+    while (up()?.dataset.path !== "src/big.ts") press("j");
+    expect(up()?.querySelectorAll(".kd-diff-code")).toHaveLength(0);
+    expect(up()?.textContent).toContain("Large diff · 1,001 lines");
+  });
+
+  it("stays where you scrolled a change to while another pane has the keys", async () => {
+    const { setActive } = await open();
+    press("Shift+Z");
+    const pane = document.querySelector(".kd-review-diffs") as HTMLElement;
+    pane.scrollTop = 90;
+    setActive(false);
+    setActive(true);
+    expect(pane.scrollTop).toBe(90);
+    press("j");
+    expect(pane.scrollTop).toBe(0);
   });
 });

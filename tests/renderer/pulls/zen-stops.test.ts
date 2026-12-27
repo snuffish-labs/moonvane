@@ -45,6 +45,18 @@ describe("the changes zen mode goes through", () => {
   it("are found by a line of either side, and not by one the diff leaves out", () => {
     const [a] = files as [FileDiff];
     expect([hunkAt(a, null), hunkAt(a, 21), hunkAt(a, 21, true), hunkAt(a, 12)]).toEqual([0, 1, 1, -1]);
-    expect([firstLine(a.hunks[1]), firstLine(undefined)]).toEqual([21, null]);
+  });
+
+  it("start at the first line they add, or the first they take away", () => {
+    const moved: FileDiff["hunks"][number] = {
+      ...{ oldStart: 200, oldLines: 1, newStart: 300, newLines: 1, section: "" },
+      lines: [
+        { kind: "del", old: 200, text: "was" },
+        { kind: "add", new: 300, text: "is" },
+      ],
+    };
+    expect(firstLine(moved)).toEqual({ line: 300, removed: false });
+    expect(firstLine({ ...moved, lines: moved.lines.slice(0, 1) })).toEqual({ line: 200, removed: true });
+    expect(firstLine(undefined)).toEqual({ line: null, removed: false });
   });
 });

@@ -7,12 +7,20 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { chapterRuns, firstLine, type Stop } from "./zen-stops.js";
 
+// Past this many the bars stand edge to edge, so that they all fit in the window.
+const MANY = 60;
+
 /** A bar for each change, in runs of one chapter with its name under them. */
 export function ZenMap({ stops, index: at, chapters }: { stops: Stop[]; index: number; chapters: Chapter[] | null }) {
   if (at === -1) return null;
   const runs = chapterRuns(stops);
   return (
-    <div className="kd-zen-map" role="img" aria-label={`Change ${at + 1} of ${stops.length}`}>
+    <div
+      className="kd-zen-map"
+      role="img"
+      aria-label={`Change ${at + 1} of ${stops.length}`}
+      data-many={stops.length > MANY || undefined}
+    >
       {runs.map(({ chapter, from, count }) => (
         <span key={from} className="kd-zen-part" data-on={(at >= from && at < from + count) || undefined}>
           <span className="kd-zen-bars">
@@ -56,7 +64,7 @@ export function ZenNext(props: { stops: Stop[]; index: number; files: readonly F
   const [from, to] = [stops[index], stops[index + 1]];
   if (!from || !to) return null;
   const file = files.find((f) => f.path === to.path);
-  const line = firstLine(file?.hunks[to.hunk]);
+  const { line } = firstLine(file?.hunks[to.hunk]);
   const name = from.path === to.path ? "Same file" : to.path.slice(to.path.lastIndexOf("/") + 1);
   return (
     <p className="kd-zen-next">

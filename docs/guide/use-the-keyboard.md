@@ -63,8 +63,8 @@ through the tabs. **Keyboard settings** opens Settings › Keyboard.
 In a teammate's pull request, the review's foot lists only the keys for what has the focus: a suggestion, the
 cursor's line, or the walkthrough. It ends with `?`, whose **Review** tab (**PR only**) lists them all, with
 the motions that move through the diffs: ]c to the next change, ]t to the next thread, ]f to the next file and the
-others in [Review a teammate's pull request](review-a-teammates-pr.md). ⇧Z, or Space then Z, is zen mode: everything
-but the code hides until you press it again or Esc.
+others in [Review a teammate's pull request](review-a-teammates-pr.md). ⇧Z, or Space then Z, is zen mode: one
+change at a time, which J and K step through, until you press it again or Esc.
 
 ## Change the keys
 

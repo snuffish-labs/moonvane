@@ -174,15 +174,16 @@ type Reverting = { hunk: Hunk; state: "asking" | "reverting" } | { hunk: Hunk; s
 
 /**
  * Whether a file's rows are drawn: rows, colours and word marks only for a file near the viewport, so a long review
- * stays quick to open and scroll; a very large diff or a generated file waits for Show.
+ * stays quick to open and scroll; a very large diff or a generated file waits for Show. The one that is `up` in zen mode
+ * draws at once, for the cursor to go in.
  */
-function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean) {
+function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDrawn: boolean, up: boolean) {
   const near = useNear(article, ".kd-review-diffs");
   const size = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [showLarge, setShowLarge] = useState(false);
   const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
   const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
-  return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
+  return { foldedAs, large, drawn: (near || keepDrawn || up) && !large, setShowLarge };
 }
 
 /** How far a line's wrapped rows sit in: 4ch past its own indentation. */
@@ -462,7 +463,7 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn);
+  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn, typeof only === "number");
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),

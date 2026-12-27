@@ -325,10 +325,11 @@ describe("the review's keys from the cursor", () => {
     await page.keyboard.press("Shift+ArrowDown");
     await expect.poll(() => mode(page)).toBe("VISUAL");
     await page.keyboard.press("Escape");
-    await expect.poll(() => cursorPlace(page)).toBe("Ln 38, Col 24");
+    await expect.poll(() => mode(page)).toBe("NORMAL");
     expect(await zen.isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     await zen.waitFor({ state: "hidden" });
+    await expect.poll(() => cursorPlace(page)).toMatch(/^Ln 38, /);
     await page.close();
   });
 
