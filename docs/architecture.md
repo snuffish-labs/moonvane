@@ -833,12 +833,15 @@ another view.
 
 A link between a pull request and a work item (`src/renderer/linked.tsx`) goes there with `go` too, and leaves the way
 back in the place it goes to (`from`, made by `came-from.ts`). It holds the place it was followed from with that one's own
-way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it.
+way back, so Esc retraces each link. Going to Pull requests or DevOps any other way clears it. Esc back to a pull
+request names it in the route (`returned`): only then its review starts where you left it (`pulls/left.tsx`). An item
+opened over another keeps the address of the link that opened it (`link`), which gets the focus on the way back.
 
 A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
-(`targetOf`), and takes only `https://dev.azure.com`, an organization the sign-in reaches, spelled the same, and a
-work item's or a pull request's own path. Any other address goes to the browser, as every link did. `App` asks main for
-the organizations once the inbox is read (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
+(`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
+organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path. Any other
+address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
+(`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
 
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind

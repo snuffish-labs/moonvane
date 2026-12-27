@@ -49,12 +49,15 @@ export type View = keyof Places;
 /** A view in the sidebar's place too, with the view it was opened from, which it goes back to. */
 type Cover = "settings" | "tour";
 type Back = { back: View };
-export type Route = { view: View } & Places;
+/** `returned`: the pull request, by key, that Esc came back to over a link, until you go elsewhere. */
+type Returned = { returned?: string | undefined };
+export type Route = { view: View } & Places & Returned;
 type OtherView = Exclude<View, "session">;
 /** A session always by its id: until you have gone to one, the window shows the first, which may be another by then. */
 type ToSession = { view: "session"; id: string; own?: OpenAt } & Partial<Pick<SessionAt, "over" | "page" | "land">>;
 /** A place to go to: a view, and what to open in it. What it leaves out is as you left it. */
-export type To = ToSession | { [V in OtherView]: { view: V } & Partial<Omit<Places[V], "back">> }[OtherView];
+type Place = ToSession | { [V in OtherView]: { view: V } & Partial<Omit<Places[V], "back">> }[OtherView];
+export type To = Place & Returned;
 
 /** What a row of the sidebar shows: its session, or its cloud session, which has a view of its own. */
 export const rowAt = (id: string): To => ({ view: isCloud(id) ? "cloud" : "session", id });
@@ -109,7 +112,11 @@ export const holds = ({ view, ...at }: Route, cover: Cover): boolean =>
   view === cover || (isCover(view) && at[view].back === cover);
 
 /** The route after going from `from` to `to`. */
-export function moved(from: Route, to: To): Route {
+export function moved(from: Route, { returned, ...to }: To): Route {
+  return { ...placed(from, to), returned };
+}
+
+function placed(from: Route, to: Place): Route {
   if (to.view === "session") return { ...from, view: to.view, session: inSession(from, to) };
   if (to.view === "settings" || to.view === "tour") {
     const { view, ...open } = to;

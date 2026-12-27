@@ -265,7 +265,7 @@ Comments read as Azure DevOps shows them: Markdown with its links, tables, quote
 folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.
 
 A link to a work item or to another pull request in your list opens in MoonVane, from a comment and from the description,
-and **Esc** brings you back with the reply you were writing. Hold ⌘ as you click to open it in the browser.
+and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
 Finish or cancel a comment, a question on a line or a suggestion you are editing first: until then, a link takes you back
 to it.
 

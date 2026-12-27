@@ -3098,3 +3098,26 @@ it("opens a link in a description here once main says you sign in to its organiz
   await act(async () => void fireEvent.click(await link("shop 9012")));
   expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
 });
+
+it("opens a link to an organization you gain while the app runs, after the next sync", async () => {
+  const to = "https://dev.azure.com/gained/Payments/_workitems/edit/9012";
+  const item = { ...TASK, description: { format: "html" as const, text: `<a href="${to}">the new one</a>` } };
+  const read = vi.fn(async ({ id }: { id: number }) => (id === TASK.id ? item : { ...TASK, id, title: "Retry cards" }));
+  const inbox = { state: "synced" as const, at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
+  let push: (inbox: Inbox) => void = () => undefined;
+  const onChange = (fn: (inbox: Inbox) => void) => {
+    push = fn;
+    fn(inbox);
+    return () => undefined;
+  };
+  const organizations = vi.fn(async () => ["shop"]);
+  await open({ sessions: two, work: withTask }, { items: { read, organizations }, pulls: { onChange } });
+  await press("d", { ctrlKey: true, shiftKey: true });
+  await act(async () => void fireEvent.click(await screen.findByText(TASK.title)));
+  const link = () => screen.findByRole("link", { name: "the new one" });
+  expect(fireEvent.click(await link())).toBe(true);
+  organizations.mockResolvedValue(["gained", "shop"]);
+  await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z" }));
+  await act(async () => void fireEvent.click(await link()));
+  expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
+});
