@@ -146,13 +146,16 @@ const DraftHead = ({ at }: { at: Spot }) => (
 
 /**
  * A suggested change as a mini diff (RX17): the lines commented on taken out, the block's lines put in, coloured as the
- * diff is. Without the lines it was written on (a teammate's, on lines the diff doesn't show), only what goes in.
+ * diff is. Without the lines it was written on (a teammate's, on lines the diff doesn't show), only what goes in. One the
+ * author has `applied` has nothing left to do, so its lines are plain.
  */
 export function SuggestedChange(props: {
   before: readonly string[] | null;
   after: readonly string[];
   note?: string | undefined;
+  applied?: boolean;
 }) {
+  const { applied = false } = props;
   // The lines lose the indentation they all share, as the board draws them, so a deep method's lines don't wrap.
   const all = [...(props.before ?? []), ...props.after].filter((l) => l.trim() !== "");
   const shared = Math.min(...all.map((l) => /^[ \t]*/.exec(l)?.[0].length ?? 0));
@@ -161,21 +164,21 @@ export function SuggestedChange(props: {
     const text = line.slice(cut);
     return (
       // Lines can repeat, so a line's place is its identity.
-      <div key={`${kind}${i}`} className="kd-suggested-line" data-kind={kind}>
+      <div key={`${kind}${i}`} className="kd-suggested-line" data-kind={applied ? undefined : kind}>
         <span className="kd-suggested-sign" aria-hidden="true">
-          {kind === "del" ? "−" : "+"}
+          {applied ? "" : kind === "del" ? "−" : "+"}
         </span>
         {/* The tint and the sign say it to the eye only. */}
-        <span className="kd-sr-only">{kind === "del" ? "Out: " : "In: "}</span>
+        {!applied && <span className="kd-sr-only">{kind === "del" ? "Out: " : "In: "}</span>}
         {text}
       </div>
     );
   };
   return (
-    <figure className="kd-suggested" aria-label="Suggested change">
+    <figure className="kd-suggested" aria-label={applied ? "Suggested change, applied" : "Suggested change"}>
       <figcaption className="kd-suggested-head">
         <span>Suggested change</span>
-        {props.note && <span>{props.note}</span>}
+        {applied ? <span>applied</span> : props.note && <span>{props.note}</span>}
       </figcaption>
       {props.before?.map((l, i) => row("del", l, i))}
       {props.after.map((l, i) => row("add", l, i))}

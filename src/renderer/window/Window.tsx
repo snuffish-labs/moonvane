@@ -39,7 +39,7 @@ import { HintLayer, useHints } from "./hints.js";
 import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
 import { uncoverChat } from "./maximize.js";
-import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
+import { MessagesList, type News, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import { useRailWords } from "./rail-words.js";
 import {
@@ -235,7 +235,7 @@ interface WindowProps {
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
   /** Says something of the window's own at the status bar, as `notice`. */
-  onNotice: (text: string) => void;
+  onNotice: (said: News) => void;
   /** What the status bar said before, newest first: a click on it, Space e or :messages lists them. */
   messages: readonly StatusMessage[];
   /** The usage meters, at the sidebar's foot. */
