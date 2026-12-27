@@ -199,7 +199,12 @@ const needsYou: Row[] = [
 ];
 
 const pulls: Row[] = [
-  fixed("go", "↵", "Start the review, or work through the comments on your own", ["pulls"]),
+  fixed(
+    "go",
+    "↵",
+    "Start the review, or work through the comments on your own; after a link to one comment or file, go on to it",
+    ["pulls"],
+  ),
   change("pulls.whole", "Review the whole pull request, where ↵ shows only what was pushed since your review", [
     "pulls",
   ]),
