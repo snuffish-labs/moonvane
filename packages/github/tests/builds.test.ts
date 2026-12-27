@@ -202,3 +202,21 @@ it("names a repository whose runs can't be read, and stops when GitHub asks it t
   expect(some.unread).toEqual([{ repositoryId: "501", run: { pipeline: "Lint", branch: "fix/183-refunds" } }]);
   await expect(reading({ rest: refused(429) })).rejects.toThrow(RateLimited);
 });
+
+it("shows the job that failed first, whole when no step of it failed or its lines have no times", async () => {
+  const [, test] = JOBS.jobs;
+  const lost = { ...test, name: "deploy", completed_at: "2026-12-19T09:02:00Z", id: 62, steps: undefined };
+  const jobs = (...some: unknown[]) => ({ [`${WEB}/runs/1/jobs`]: () => Response.json({ jobs: some }) });
+  const log = (id: number, text: string) => ({ [`${WEB}/jobs/${id}/logs`]: () => new Response(text) });
+  const first = await reading({ rest: { ...jobs(test, lost), ...log(62, "The runner was lost") } });
+  expect(first.builds[0]?.step).toEqual({ name: "deploy", log: "The runner was lost", cut: false, page: "/job/62" });
+  const plain = await reading({ rest: log(61, "No times here") });
+  expect(plain.builds[0]?.step).toMatchObject({ name: "Run npm test", log: "No times here" });
+});
+
+it("stops when GitHub asks it to wait while it reads a log, rather than keep that as the log's error", async () => {
+  const known: KnownSteps = new Map();
+  const rest = { [`${WEB}/jobs/61/logs`]: () => new Response(null, { status: 429 }) };
+  await expect(reading({ rest }, known)).rejects.toThrow(RateLimited);
+  expect(known.size).toBe(0);
+});
