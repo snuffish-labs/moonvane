@@ -11,6 +11,7 @@ import type { HomeAsk } from "../../src/main/cloud/cloud-home.js";
 import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../src/main/cloud/cloud-watch.js";
 import type { PhaseNext } from "../../src/main/plans/handoffs.js";
+import type { SessionPull } from "../../src/main/pulls/session-pull.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
@@ -3272,15 +3273,22 @@ it("opens a link to an organization you gain while the app runs, after the next 
 });
 
 it("has Open PR on the strip over the chat for the shown session's own branch, which opens the sheet", async () => {
-  const inbox: Inbox = { state: "synced", at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
+  const inbox = { state: "synced" as const, at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
   const target = {
     ...{ organization: "shop", project: "payments", repository: "billing", title: "Fix rounding", description: "" },
     ...{ source: "fix/rounding", target: "main", commits: 2 },
   };
   let answerB: (found: null) => void = () => undefined;
-  const sessionTarget = (id: string) =>
-    id === "a" ? Promise.resolve(target) : new Promise<null>((done) => (answerB = done));
-  await open({ sessions: two, inbox }, { pulls: { sessionTarget } });
+  const sessionPull = vi.fn((id: string) =>
+    id === "a" ? Promise.resolve({ target }) : new Promise<null>((done) => (answerB = done)),
+  );
+  let push: (inbox: Inbox) => void = () => undefined;
+  const onChange = (fn: (inbox: Inbox) => void) => {
+    push = fn;
+    fn(inbox);
+    return () => undefined;
+  };
+  await open({ sessions: two }, { pulls: { sessionPull, onChange } });
   await act(async () => void fireEvent.click(row("Session a")));
   const strip = screen.getByRole("region", { name: "Plan" });
   await within(strip).findByRole("button", { name: "Open PR" });
@@ -3292,5 +3300,38 @@ it("has Open PR on the strip over the chat for the shown session's own branch, w
   expect(screen.queryByRole("button", { name: "Open PR" })).toBeNull();
   await act(async () => void fireEvent.click(row("Session a")));
   await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Open PR" })));
-  expect(((await screen.findByLabelText("Title")) as HTMLInputElement).value).toBe("Fix rounding");
+  const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+  expect(title.value).toBe("Fix rounding");
+  // Azure DevOps doesn't answer after the next sync: what you were writing stays.
+  fireEvent.change(title, { target: { value: "Round refunds" } });
+  sessionPull.mockRejectedValue(new Error("HTTP 503"));
+  await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z" }));
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Round refunds");
+});
+
+it("says on the strip how your pull request is doing until it leaves the inbox, and Go to PR opens it", async () => {
+  const pull = pullOf("yours");
+  const inbox = { state: "synced" as const, at, pulls: [pull], failures: [], error: null };
+  let push: (inbox: Inbox) => void = () => undefined;
+  const onChange = (fn: (inbox: Inbox) => void) => {
+    push = fn;
+    fn(inbox);
+    return () => undefined;
+  };
+  const { organization, repositoryId, id } = pull;
+  const sessionPull = vi.fn(async () => ({ open: { organization, repositoryId, id } }) as SessionPull | null);
+  await open({ sessions: two }, { pulls: { sessionPull, onChange, threads: async () => [question] } });
+  await act(async () => void fireEvent.click(row("Session a")));
+  const strip = screen.getByRole("region", { name: "Plan" });
+  await within(strip).findByText("1 comment to answer");
+  // The next sync's words show without asking again which pull request it is.
+  sessionPull.mockReturnValue(new Promise(() => undefined));
+  await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z", pulls: [{ ...pull, conflicts: true }] }));
+  expect(within(strip).getByText("Conflicts with main")).toBeTruthy();
+  await act(async () => void fireEvent.click(within(strip).getByRole("button", { name: "Go to PR" })));
+  expect(await screen.findByText("Why retry?")).toBeTruthy();
+  await act(async () => void fireEvent.click(row("Session a")));
+  await act(async () => push({ ...inbox, at: "2026-01-20T09:22:00Z", pulls: [] }));
+  expect(screen.queryByRole("button", { name: "Go to PR" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open PR" })).toBeNull();
 });
