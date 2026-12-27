@@ -24,7 +24,7 @@ import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
 import { Linked } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
-import type { ReviewAsk } from "./review/ReviewView.js";
+import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { useSessionPull } from "./review/use-session-pull.js";
 import type { SettingMsg } from "./session/types.js";
@@ -1711,6 +1711,13 @@ function useReviews(): [ReadonlyMap<string, Reviewing>, (id: string, r: Reviewin
 const isBare = (info: SessionInfo | undefined) =>
   info?.pull !== undefined || info?.coordinator !== undefined || info?.state === "queued";
 
+/** What the window says of zen mode: a session's Review's while that shows, else the open pull request's. */
+function zenOf(over: SessionAt["over"], review: ZenAt | null, pull: string | false | null) {
+  if (over !== "review") return { zen: pull };
+  if (!review?.where) return { zen: review && (false as const) };
+  return { zen: review.where, zenCrumb: `Review · ${review.scope}` };
+}
+
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
   sessions: readonly SessionSnapshot[],
@@ -2085,6 +2092,8 @@ function App({ views }: { views: SessionViews }) {
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
+  // Where the shown session's Review is in zen mode, which stays there while its chat shows.
+  const [reviewZen, setReviewZen] = useState<ZenAt | null>(null);
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
   const shown = sessions.find((s) => s.info.id === session);
   const sessionPull = useSessionPull(shown?.info, inbox);
@@ -2528,7 +2537,7 @@ function App({ views }: { views: SessionViews }) {
       workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
-      zen={pullWords.zen}
+      {...zenOf(over, reviewZen, pullWords.zen)}
       {...{ route, behind, go }}
       onPick={pickRow}
       onNext={() => next()}
@@ -2803,6 +2812,7 @@ function App({ views }: { views: SessionViews }) {
               approvalWaiting={kept.approval ?? null}
               shown={over === "review"}
               workLeft={kept.info.workLeft}
+              onZen={setReviewZen}
               onChat={() => answerInChat(kept.info.id)}
             />
           </ReadImage>

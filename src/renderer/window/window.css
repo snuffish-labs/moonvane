@@ -26,7 +26,7 @@ body,
   font: var(--text-base) / var(--leading-base) var(--font-ui);
 }
 
-/* A pull request's review in zen mode (plan RX19) takes the sidebar's width too. */
+/* A review in zen mode (plan RX19) takes the sidebar's width too. */
 .kd-window[data-zen="true"] {
   grid-template-areas:
     "title title"
@@ -141,6 +141,16 @@ body,
 .kd-window[data-zen="true"] .kd-crumb-title {
   color: var(--fg-2);
   font-weight: 400;
+}
+.kd-crumb[data-zen] {
+  gap: var(--space-3);
+}
+.kd-crumb[data-zen] > .kd-crumb-title {
+  flex: 0 1 auto;
+  font-size: var(--text-base);
+}
+.kd-crumb[data-zen] > .kd-crumb-place {
+  flex: none;
 }
 .kd-titlebar-zen {
   flex: none;
@@ -989,16 +999,16 @@ body,
   background: none;
   pointer-events: none;
 }
-.kd-window[data-foot="one"] .kd-pull-review > .kd-keys-bar {
+.kd-window[data-foot="one"] .kd-review > .kd-keys-bar {
   box-sizing: border-box;
   height: var(--control-md);
   justify-content: flex-end;
 }
-.kd-window[data-foot="one"] .kd-pull-review > .kd-keys-bar > .kd-keys-bar-hints {
+.kd-window[data-foot="one"] .kd-review > .kd-keys-bar > .kd-keys-bar-hints {
   flex: 0 1 auto;
   margin-left: calc(var(--space-16) * 2);
 }
-.kd-window[data-foot="one"] .kd-pull-review .kd-keys-bar-all {
+.kd-window[data-foot="one"] .kd-review .kd-keys-bar-all {
   margin-left: 0;
 }
 /* The command line (decision 0016, board Command line): the status bar's words give way to the line, its completions

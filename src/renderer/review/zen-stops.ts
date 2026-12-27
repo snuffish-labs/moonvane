@@ -25,13 +25,13 @@ export function stopsOf(files: readonly FileDiff[], chapters: readonly Pick<Chap
     });
 }
 
-/** The stops in runs of one chapter, as the bars over the change group them. */
-export function chapterRuns(stops: readonly Stop[]): { chapter: number | null; from: number; count: number }[] {
-  const runs: { chapter: number | null; from: number; count: number }[] = [];
+/** The stops in runs of one chapter, or of one file, as the bars over the change group them. */
+export function runsOf(stops: readonly Stop[], by: "chapter" | "path"): { first: Stop; from: number; count: number }[] {
+  const runs: { first: Stop; from: number; count: number }[] = [];
   stops.forEach((s, i) => {
     const last = runs.at(-1);
-    if (last?.chapter === s.chapter) last.count++;
-    else runs.push({ chapter: s.chapter, from: i, count: 1 });
+    if (last?.first[by] === s[by]) last.count++;
+    else runs.push({ first: s, from: i, count: 1 });
   });
   return runs;
 }

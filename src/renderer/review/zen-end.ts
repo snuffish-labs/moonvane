@@ -1,8 +1,8 @@
-// What zen mode's end page says of each change (plan ZM3, board ZM-end): what you did there, or what still waits.
+// What zen mode's end page says of each change (plan ZM3, boards ZM-end and ZS-end): what you did there, or what still waits.
 
 import type { FileDiff, Hunk } from "@moonvane/core";
-import { linesOf } from "../review/comments.js";
-import { hunkAt, type Stop } from "../review/zen-stops.js";
+import { linesOf } from "./comments.js";
+import { hunkAt, type Stop } from "./zen-stops.js";
 
 /** Where a draft or a suggestion is. */
 type On = { path: string; line: number; removed: boolean };

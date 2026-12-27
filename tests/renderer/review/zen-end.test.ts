@@ -1,6 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { expect, it } from "vitest";
-import { endRows } from "../../../src/renderer/pulls/zen-end.js";
+import { endRows } from "../../../src/renderer/review/zen-end.js";
 import { stopsOf } from "../../../src/renderer/review/zen-stops.js";
 
 const file = (path: string, hunks: FileDiff["hunks"]): FileDiff => ({
