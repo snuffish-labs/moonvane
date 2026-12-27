@@ -12,10 +12,11 @@ const docs: McpServerStatus = { name: "docs", status: "connected", source: "proj
 
 /** The servers of a session whose Claude Code answers with `now`, which a test changes, and a window on its hub. */
 function session(now: McpServerStatus[], over: Record<string, unknown> = {}) {
-  const claude = { now, asked: 0, calls: [] as unknown[][] };
+  const claude = { now, asked: 0, fails: false, calls: [] as unknown[][] };
   const query = {
     mcpServerStatus: async () => {
       claude.asked++;
+      if (claude.fails) throw new Error("no answer");
       return claude.now;
     },
     reconnectMcpServer: async (name: string) => void claude.calls.push(["reconnect", name]),
@@ -193,4 +194,44 @@ it("names the server that refused, for its row", async () => {
   await say({ type: "mcp-sign-in", name: "docs" });
   const message = "This Claude Code can't sign in from here. Use /mcp in a terminal.";
   expect(got.at(-1)).toEqual({ type: "mcp-refused", name: "docs", message });
+});
+
+it("leaves out MoonVane's own servers when an older Claude Code doesn't say where one is from", async () => {
+  const own = {
+    name: "kladler_ui",
+    status: "connected",
+    config: { type: "sdk", name: "kladler_ui" },
+  } as McpServerStatus;
+  const { mcp, last } = session([own, docs]);
+  await mcp.refresh();
+  expect(last().map((s) => s.name)).toEqual(["docs"]);
+});
+
+it("goes on asking after an answer that didn't come, until the session closes", async () => {
+  const { claude, mcp, last } = session([{ name: "docs", status: "pending" }]);
+  await mcp.refresh();
+  claude.fails = true;
+  await vi.advanceTimersByTimeAsync(1000);
+  claude.fails = false;
+  claude.now = [docs];
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(last()).toMatchObject([{ status: "connected" }]);
+  claude.now = [{ name: "docs", status: "pending" }];
+  await mcp.refresh();
+  mcp.close();
+  const { asked } = claude;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(claude.asked).toBe(asked);
+});
+
+it("opens no page for a sign-in that needs none, and sees the server work", async () => {
+  const { claude, mcp, say, got, last } = session([{ name: "docs", status: "needs-auth" }], {
+    mcpAuthenticate: async () => ({ requiresUserAction: false }),
+  });
+  await mcp.refresh();
+  await say({ type: "mcp-sign-in", name: "docs" });
+  claude.now = [docs];
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(last()).toMatchObject([{ status: "connected" }]);
+  expect(got.filter((m) => m.type === "mcp-refused" || m.type === "mcp-sign-in-page")).toEqual([]);
 });

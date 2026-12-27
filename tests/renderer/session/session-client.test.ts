@@ -998,9 +998,12 @@ describe("a session's MCP servers", () => {
     expect(mcp().servers).toEqual(servers);
     sock.receive({ type: "mcp-sign-in-page", name: "sentry", url: "https://sentry.test/authorize" });
     expect(opened).toHaveBeenCalledExactlyOnceWith("https://sentry.test/authorize", "_blank", "noopener");
-    expect(mcp().said).toEqual({ name: "sentry" });
+    expect(mcp().said).toEqual({ name: "sentry", page: "https://sentry.test/authorize" });
     sock.receive({ type: "mcp-refused", name: "sentry", message: "No answer" });
     expect(mcp().said).toEqual({ name: "sentry", error: "No answer" });
+    // The menu asks this as it opens, to show what was said meanwhile.
+    client.send({ type: "mcp-refresh" });
+    expect(mcp().said).not.toBeNull();
     client.send({ type: "mcp-retry", name: "sentry" });
     expect(mcp()).toEqual({ servers, said: null });
     opened.mockRestore();

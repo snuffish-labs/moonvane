@@ -25,9 +25,16 @@ function infoOf(s: McpServerStatus): McpServerInfo {
   };
 }
 
-/** The page a sign-in opens: on the web, or on this computer for a server that runs here. */
-function signInPage(answer: unknown): string {
-  const { authUrl } = (answer ?? {}) as { authUrl?: unknown };
+/** MoonVane's own servers run in this process, and only the host can add one that does. An older Claude Code has no `source`. */
+const isOwn = (s: McpServerStatus) => s.source === "sdk" || s.config?.type === "sdk";
+
+/**
+ * The page a sign-in opens: on the web, or on this computer for a server that runs here. Null when what Claude Code has
+ * kept was enough to sign in with.
+ */
+function signInPage(answer: unknown): string | null {
+  const { authUrl, requiresUserAction } = (answer ?? {}) as { authUrl?: unknown; requiresUserAction?: unknown };
+  if (requiresUserAction === false) return null;
   const url = typeof authUrl === "string" ? URL.parse(authUrl) : null;
   const here = url?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (!url || !(url.protocol === "https:" || here)) throw new Error("The server gave no page to sign in on.");
@@ -38,6 +45,7 @@ function signInPage(answer: unknown): string {
 export class McpServers {
   private last = "";
   private asking: Promise<void> | null = null;
+  private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Being started again: Claude Code goes on saying that they failed. */
   private trying = new Set<string>();
@@ -59,8 +67,7 @@ export class McpServers {
 
   private async ask(): Promise<void> {
     clearTimeout(this.timer);
-    // MoonVane's own servers run in this process, and only the host can add one that does.
-    const all = (await this.query().mcpServerStatus()).filter((s) => s.source !== "sdk").map(infoOf);
+    const all = (await this.query().mcpServerStatus()).filter((s) => !isOwn(s)).map(infoOf);
     const servers = all.map((s): McpServerInfo => {
       if (!this.trying.has(s.name)) return s;
       const { error: _, ...rest } = s;
@@ -74,8 +81,14 @@ export class McpServers {
       if (!waits || Date.now() > until) this.signingIn.delete(name);
     }
     if (!this.signingIn.size && !servers.some((s) => s.status === "pending")) return;
-    // An answer that doesn't come means the session is closing.
-    this.timer = setTimeout(() => void this.refresh().catch(() => this.close()), AGAIN_MS);
+    this.askAgain();
+  }
+
+  private askAgain(): void {
+    if (this.closed) return;
+    clearTimeout(this.timer);
+    // One answer that doesn't come says nothing of the next.
+    this.timer = setTimeout(() => void this.refresh().catch(() => this.askAgain()), AGAIN_MS);
   }
 
   /** Starts a server again. One that fails again says why in its own `error`. */
@@ -99,13 +112,17 @@ export class McpServers {
     }
   }
 
-  /** The page to sign in on. Claude Code waits for the answer itself and then connects the server. */
-  async signIn(name: string): Promise<string> {
+  /**
+   * The page to sign in on, or null when none is needed. Claude Code waits for the answer itself and then connects the
+   * server.
+   */
+  async signIn(name: string): Promise<string | null> {
     const q: Query & SignsIn = this.query();
     if (!q.mcpAuthenticate) throw new Error("This Claude Code can't sign in from here. Use /mcp in a terminal.");
     const page = signInPage(await q.mcpAuthenticate(name));
     this.signingIn.set(name, Date.now() + SIGN_IN_MS);
-    await this.reread();
+    // Not waited for: the page opens only shortly after the click that asked for it.
+    this.askAgain();
     return page;
   }
 
@@ -116,6 +133,7 @@ export class McpServers {
   }
 
   close(): void {
+    this.closed = true;
     clearTimeout(this.timer);
     this.signingIn.clear();
   }

@@ -1,3 +1,4 @@
+import type { McpServers } from "../mcp.js";
 import type { McpServerInfo } from "../protocol.js";
 import { AGENT_STOPPED, type ErrorMsg, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 
@@ -22,6 +23,17 @@ export function mcpMsgOf(msg: Record<string, unknown>): McpMsg | null {
   return type === "mcp-turn" && typeof on === "boolean" ? { type, name, on } : null;
 }
 
+async function act(
+  client: SessionClient<McpReplyMsg>,
+  mcp: Pick<McpServers, "retry" | "turn" | "signIn">,
+  msg: Exclude<McpMsg, { type: "mcp-refresh" }>,
+): Promise<void> {
+  if (msg.type === "mcp-turn") return mcp.turn(msg.name, msg.on);
+  if (msg.type === "mcp-retry") return mcp.retry(msg.name);
+  const url = await mcp.signIn(msg.name);
+  if (url !== null) client.send({ type: "mcp-sign-in-page", name: msg.name, url });
+}
+
 /** Runs what the window asks about the session's MCP servers. */
 export async function handleMcp(
   client: SessionClient<McpReplyMsg>,
@@ -40,10 +52,7 @@ export async function handleMcp(
     return;
   }
   try {
-    if (msg.type === "mcp-turn") await mcp.turn(msg.name, msg.on);
-    else if (msg.type === "mcp-sign-in")
-      client.send({ type: "mcp-sign-in-page", name: msg.name, url: await mcp.signIn(msg.name) });
-    else await mcp.retry(msg.name);
+    await act(client, mcp, msg);
   } catch (e) {
     const now = hub.servers().find((s) => s.name === msg.name)?.status;
     // The server's own row says it.

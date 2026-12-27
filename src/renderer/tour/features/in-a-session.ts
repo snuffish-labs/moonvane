@@ -541,7 +541,11 @@ export const IN_A_SESSION: FeatureGroup = {
       does: "Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools.",
       wayIn: "MCP at the status bar, beside the model.",
       keys: "{session.mcp}",
-      shortcuts: ["Session: Show the MCP servers"],
+      shortcuts: [
+        "Session: Show the MCP servers",
+        "Session: Find a tool, in an MCP server's menu",
+        "Session: Go back to every MCP server, in an MCP server's menu",
+      ],
       place: "session",
       demonstration: {
         from: "MCP servers",

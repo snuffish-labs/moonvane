@@ -19,8 +19,8 @@ export type SlotAttachment = { id: string; mimeType: string; data: string };
 export interface McpState {
   /** Null until Claude Code says which there are. */
   servers: readonly McpServerInfo[] | null;
-  /** What one answered to what you last asked of it: why it refused or, without `error`, a page to sign in on. */
-  said: { name: string; error?: string } | null;
+  /** What one answered to what you last asked of it: why it refused, or a page to sign in on. */
+  said: { name: string; error: string } | { name: string; page: string } | null;
 }
 
 /** What the window asks of a session's MCP servers. */

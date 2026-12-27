@@ -54,7 +54,7 @@ type Said = McpState["said"];
 /** What a server's row says under its name, and in which tone. */
 function lineOf(s: McpServerInfo, said: Said, folder: string): { text: string; tone?: "error" | "waiting" } {
   const answer = said?.name === s.name ? said : null;
-  if (answer?.error !== undefined) return { text: answer.error, tone: "error" };
+  if (answer && "error" in answer) return { text: answer.error, tone: "error" };
   if (s.status === "failed") return { text: s.error ?? "It didn't start", tone: "error" };
   if (s.status === "needs-auth")
     return { text: answer ? "Finish signing in in your browser" : "Needs you to sign in", tone: "waiting" };
@@ -91,10 +91,16 @@ function Switch({ server, ask }: { server: McpServerInfo; ask: Shared["ask"] }) 
   );
 }
 
-/** What a server that needs you is asked to do. */
-function Mend({ server, ask }: { server: McpServerInfo; ask: Shared["ask"] }) {
+/** What a server that needs you is asked to do, or the page to sign in on once it has given one. */
+function Mend({ server, said, ask }: { server: McpServerInfo } & Pick<Shared, "said" | "ask">) {
   const { name, status } = server;
   const signsIn = status === "needs-auth";
+  if (signsIn && said?.name === name && "page" in said)
+    return (
+      <a className="kd-button" data-variant="secondary" href={said.page} target="_blank" rel="noopener">
+        Open the page
+      </a>
+    );
   return (
     <Button variant="secondary" onClick={() => ask({ type: signsIn ? "mcp-sign-in" : "mcp-retry", name })}>
       {signsIn ? "Sign in" : "Try again"}
@@ -127,7 +133,11 @@ function ServerList(props: Shared & { servers: readonly McpServerInfo[]; onOpen:
                 <button type="button" className="kd-mcp-server" onClick={() => onOpen(s.name)}>
                   <span className="kd-mcp-name">{s.name}</span> <Line server={s} {...shared} />
                 </button>
-                {needsYou(s) ? <Mend server={s} ask={shared.ask} /> : <Switch server={s} ask={shared.ask} />}
+                {needsYou(s) ? (
+                  <Mend server={s} said={shared.said} ask={shared.ask} />
+                ) : (
+                  <Switch server={s} ask={shared.ask} />
+                )}
               </li>
             ))}
           </ul>
@@ -161,7 +171,7 @@ function Tools({ server }: { server: McpServerInfo }) {
             setText("");
           }}
         />
-        <Kbd keys="/" />
+        <Kbd keys={useKeys()("mcp.find")} />
       </label>
       {tools.length === 0 && <p className="kd-mcp-note">No tool matches “{text.trim()}”.</p>}
       <ul className="kd-mcp-tools">
@@ -196,7 +206,7 @@ function Server(props: Shared & { server: McpServerInfo; onBack: () => void }) {
       </p>
       {needsYou(server) && (
         <div>
-          <Mend server={server} ask={shared.ask} />
+          <Mend server={server} said={shared.said} ask={shared.ask} />
         </div>
       )}
       {server.tools.length > 0 && <Tools server={server} />}
@@ -253,9 +263,9 @@ function Item(props: {
     return () => window.removeEventListener("keydown", press);
   }, []);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!server || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "Backspace") turn(null);
-    else if (e.key === "/") box.current?.querySelector<HTMLElement>("input")?.focus();
+    if (!server) return;
+    if (e.key === "Backspace" && !(typing(e.target) || e.metaKey || e.ctrlKey || e.altKey)) turn(null);
+    else if (isKey(e.nativeEvent, "mcp.find", mac)) box.current?.querySelector<HTMLElement>("input")?.focus();
     else return;
     e.preventDefault();
     e.stopPropagation();

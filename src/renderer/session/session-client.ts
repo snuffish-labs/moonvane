@@ -301,7 +301,8 @@ function reduceMcp(state: SessionClientState, msg: Record<string, unknown>): Ses
   if (msg.type === "mcp-servers" && Array.isArray(msg.servers))
     return { ...state, mcp: { ...state.mcp, servers: msg.servers as McpServerInfo[] } };
   if (typeof msg.name !== "string") return null;
-  if (msg.type === "mcp-sign-in-page") return { ...state, mcp: { ...state.mcp, said: { name: msg.name } } };
+  if (msg.type === "mcp-sign-in-page" && typeof msg.url === "string")
+    return { ...state, mcp: { ...state.mcp, said: { name: msg.name, page: msg.url } } };
   if (msg.type === "mcp-refused" && typeof msg.message === "string")
     return { ...state, mcp: { ...state.mcp, said: { name: msg.name, error: msg.message } } };
   return null;
@@ -464,6 +465,11 @@ export class SessionClient {
 
   /** Sends what the user just did, which also puts away the error the view shows. */
   send(msg: SessionOutboundMsg): void {
+    // The MCP menu asks this by itself as it opens, so what was said still stands.
+    if (msg.type === "mcp-refresh") {
+      this.post(msg);
+      return;
+    }
     this.clearError();
     // What a server answered is about what was asked before.
     if (msg.type.startsWith("mcp-") && this.snap.state.mcp.said)
@@ -613,7 +619,7 @@ export class SessionClient {
       this.running = false;
       this.surfaces.clearPendingActions();
     }
-    // The page a click on Sign in asked for; main opens no other than a web page, and only right after a click.
+    // The page a click on Sign in asked for. Main opens one only right after a click, so the menu has it as a link too.
     if (msg.type === "mcp-sign-in-page" && typeof msg.url === "string") window.open(msg.url, "_blank", "noopener");
     if (msg.type === "error") {
       this.surfaces.clearPendingActions();

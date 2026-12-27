@@ -24,6 +24,7 @@ type Place =
   | "pulls"
   | "session"
   | "subagents"
+  | "mcp"
   | "handoff"
   | "plan"
   | "archive"
@@ -241,6 +242,8 @@ const session: Row[] = [
   fixed("go", "⌫", "Go back to every subagent, in the subagents pane", ["subagents"]),
   fixed("go", "↵", "Go to what a subagent waits for, in the subagents pane", ["subagents"]),
   fixed("app", "Esc", "Close the subagents pane", ["subagents"]),
+  change("mcp.find", "Find a tool, in an MCP server's menu", ["mcp"]),
+  fixed("go", "⌫", "Go back to every MCP server, in an MCP server's menu", ["mcp"]),
   change("session.archive", "Archive the session", [...OVER_SESSION, ...PULL]),
   fixed("go", "↵", "Stop the turn and archive, when Archive asks", ["archive"]),
   change("session.archiveLater", "Archive once the turn ends, when Archive asks", ["archive"]),

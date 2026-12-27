@@ -158,6 +158,8 @@ more than one press.
 | ⌫ | Go back to every subagent, in the subagents pane | |
 | ↵ | Go to what a subagent waits for, in the subagents pane | |
 | Esc | Close the subagents pane | |
+| / | Find a tool, in an MCP server's menu | `mcp.find` |
+| ⌫ | Go back to every MCP server, in an MCP server's menu | |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
 | E | Archive once the turn ends, when Archive asks | `session.archiveLater` |

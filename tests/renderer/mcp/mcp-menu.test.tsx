@@ -92,9 +92,12 @@ it("lists those that need you first, each with what it needs, and asks how they 
 });
 
 it("says in a server's row what it answered: a page to sign in on, or why it refused", () => {
-  menu(FIVE, {}, { name: "sentry" });
+  menu(FIVE, {}, { name: "sentry", page: "https://sentry.test/authorize" });
   open();
   expect(rowOf("sentry").getByText("Finish signing in in your browser")).toBeTruthy();
+  // For when it didn't open by itself, or was closed.
+  const link = rowOf("sentry").getByRole("link", { name: "Open the page" });
+  expect(link.getAttribute("href")).toBe("https://sentry.test/authorize");
   cleanup();
   menu(FIVE, {}, { name: "playwright", error: "Couldn't write the file" });
   open();
@@ -144,4 +147,17 @@ it("opens and closes with its key, whichever that is, but not under a sheet", as
   sheet.remove();
   fireEvent.keyDown(window, { key: "F2" });
   expect(item()?.getAttribute("aria-expanded")).toBe("true");
+});
+
+it("goes to the find field with its key, whichever that is, and leaves ⌘⌫ to the session", () => {
+  bindKeys({ "mcp.find": "F3" });
+  menu(FIVE);
+  open();
+  fireEvent.click(rowOf("playwright").getByRole("button", { name: /playwright/ }));
+  const page = document.activeElement as HTMLElement;
+  fireEvent.keyDown(page, { key: "Backspace", metaKey: true });
+  fireEvent.keyDown(page, { key: "/" });
+  expect(document.activeElement).toBe(page);
+  fireEvent.keyDown(page, { key: "F3" });
+  expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find a tool" }));
 });
