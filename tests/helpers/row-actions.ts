@@ -14,6 +14,8 @@ export const rowActions = (over: Partial<RowActions> = {}): RowActions => ({
   archive: vi.fn(),
   openCloud: vi.fn(),
   bringHome: vi.fn(),
+  landOn: vi.fn(),
+  pickTarget: vi.fn(),
   pin: vi.fn(),
   ...over,
 });

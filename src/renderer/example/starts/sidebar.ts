@@ -1,5 +1,6 @@
 // What the demonstrations of the group Sidebar and workspaces start from.
 
+import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { Layout, Pane, Side, Target, Workspace } from "../../../shared/workspaces.js";
 import type { BridgeData } from "../bridge.js";
@@ -147,4 +148,20 @@ export const starts: Record<string, () => Start> = {
       ]),
       diffs: [total],
     }),
+  "a fix for a release": () => {
+    const landsOn = { branch: "refund-emails", main: "main", to: "main", likely: ["release/2.4"] };
+    const row: Partial<SessionInfo> = { branch: { name: "refund-emails", pushed: false } };
+    const data = three([{ ...row, landsOn, wouldConflict: [{ branch: "main", pull: 214, files: FILES }] }]);
+    return {
+      data,
+      answers: (bridge) => {
+        bridge.landOn = async (id, to) =>
+          list(
+            data.sessions.map(({ wouldConflict: _, ...s }) =>
+              s.id === id ? { ...s, landsOn: { ...landsOn, to } } : s,
+            ),
+          );
+      },
+    };
+  },
 };

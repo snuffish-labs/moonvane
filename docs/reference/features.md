@@ -137,6 +137,7 @@ claims.
 | Files and commits left | Counts the files not committed and the commits not pushed in each session's folder. | The path line of each row. | | A git repository. |
 | What changed since you looked | The lines and turns since you last had the session in front of you, and how many sessions moved. | Under a row's status, and at the WORKSPACES heading. | | |
 | Merge forecast | Two sessions whose work would collide say so on their rows, with the file, before you merge. | “Would conflict with …” on a row; press it to see the file. | | Two sessions in one repository, each in a checkout of its own. |
+| Lands on | Says which branch a session's work goes into, for the forecast to compare with, or that it isn't merged anywhere. | Lands on, in a session row's right-click menu. | | A session on a branch of its own. |
 | Right-click menus | Rows, tabs, files, diff lines, code blocks, cards and your own messages each have one. | Right-click, or focus it and press the key. | ⇧F10 · Menu | |
 
 ## Plans, phases and handoffs

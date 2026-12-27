@@ -345,6 +345,34 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "lands-on",
+      name: "Lands on",
+      does: "Says which branch a session's work goes into, for the forecast to compare with, or that it isn't merged anywhere.",
+      wayIn: "Lands on, in a session row's right-click menu.",
+      needs: "A session on a branch of its own.",
+      place: "session",
+      demonstration: {
+        from: "a fix for a release",
+        steps: [
+          {
+            says: "This fix goes into release/2.4, but its row compares it with main.",
+            does: [],
+            shows: "Would conflict with main since PR 214 · total.ts",
+          },
+          {
+            says: "Right-click its row, and pick Lands on for the branches it can go into.",
+            does: [{ menu: "Refund emails" }, { click: "Lands on" }],
+            shows: "Another branch…",
+          },
+          {
+            says: "Pick release/2.4, and the line about main goes. MoonVane keeps it for the branch.",
+            does: [{ click: "release/2.4" }],
+            shows: { gone: "Would conflict with main" },
+          },
+        ],
+      },
+    },
+    {
       id: "right-click-menus",
       name: "Right-click menus",
       does: "Rows, tabs, files, diff lines, code blocks, cards and your own messages each have one.",

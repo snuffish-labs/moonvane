@@ -1011,6 +1011,36 @@ describe("a session row's right-click menu", () => {
     expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toBe("Diff since I looked");
   });
 
+  it("says where a session's branch lands from its row, with a check at where it does now", async () => {
+    const landsOn = { branch: "fix", main: "main", to: "main", likely: ["release/2.4", "develop"] };
+    const on = { ...entry("b", "dotfiles"), landsOn };
+    const { actions } = menuWin({ rows: oneRowEach([entry("a", "kladler"), on]) });
+    const lands = async () => {
+      open("dotfiles");
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Lands on/ }));
+      await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(2));
+    };
+    await lands();
+    const choices = screen.getAllByRole("menuitemradio");
+    expect(choices.map((c) => [c.textContent, c.getAttribute("aria-checked")])).toEqual([
+      ["main✓", "true"],
+      ["release/2.4", "false"],
+      ["develop", "false"],
+      ["It isn’t merged anywhere", "false"],
+    ]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "release/2.4" }));
+    expect(actions.landOn).toHaveBeenLastCalledWith("b", "release/2.4");
+    await lands();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "It isn’t merged anywhere" }));
+    expect(actions.landOn).toHaveBeenLastCalledWith("b", null);
+    await lands();
+    choose("Another branch…");
+    expect(actions.pickTarget).toHaveBeenCalledExactlyOnceWith("b");
+    // Nothing to choose, so no item that does nothing.
+    open("kladler");
+    expect(screen.queryByRole("menuitem", { name: /^Lands on/ })).toBeNull();
+  });
+
   it("places the right-clicked session beside, below or as a tab of the shown one, as V, S and T do", async () => {
     const { onPanes } = menuWin();
     for (const [item, zone] of [

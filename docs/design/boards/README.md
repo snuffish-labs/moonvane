@@ -280,3 +280,6 @@ it names only one agent.
 `ZS-change`, `ZS-comment` and `ZS-end` show zen mode in a session's Review: a change with Revert, one with your comment
 under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction
 A that Snuffish picked for [#2062](https://github.com/snuffish-labs/moonvane/issues/2062).
+
+`LO-menu` shows *Lands on* open in a session row's right-click menu, 562×502, cut from the drawing in Mocha and Latte of
+direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/snuffish-labs/moonvane/issues/1320).

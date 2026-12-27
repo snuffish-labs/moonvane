@@ -1203,6 +1203,14 @@ button.kd-session-clash:focus-visible {
 .kd-ctx-chevron {
   color: var(--fg-2);
 }
+/* A submenu's row is a button, which doesn't take the menu's type by itself, and ui-sdk puts a chevron of its own after it. */
+.kd-ctx-item[aria-haspopup] {
+  color: inherit;
+  font: inherit;
+}
+.kd-ctx-item[aria-haspopup]::after {
+  content: none;
+}
 /* --fg-3 never sits on --surface-high. */
 .kd-ctx-item[data-highlighted] .kd-ctx-keys,
 .kd-ctx-item[data-highlighted][data-disabled] {

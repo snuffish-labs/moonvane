@@ -21,6 +21,10 @@ export interface RowActions {
   openCloud: (id: string) => void;
   /** Brings a cloud session home to a local session. */
   bringHome: (id: string) => void;
+  /** Says where the work on the session's branch lands: a branch, or null when it isn't merged anywhere. */
+  landOn: (id: string, to: string | null) => void;
+  /** Opens every branch that work can land on, to pick from. */
+  pickTarget: (id: string) => void;
   /** Pins the session's workspace, or takes its pin off. */
   pin: (id: string, on: boolean) => void;
 }
@@ -34,6 +38,29 @@ interface MenuContext {
   actions: RowActions;
   /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
   onPlace: (session: string, key: "v" | "s" | "t") => void;
+}
+
+/** Lands on (board `LO-menu`), for a session whose branch lands somewhere: the default branch, the likely ones, any other, or none. */
+function landsOnMenu({ id, landsOn }: SessionEntry, actions: RowActions): MenuSubmenu[] {
+  if (!landsOn) return [];
+  const { main, likely, to } = landsOn;
+  const choice = (label: string, branch: string | null): MenuAction => ({
+    label,
+    checked: branch === to,
+    onSelect: () => actions.landOn(id, branch),
+  });
+  return [
+    {
+      label: "Lands on",
+      groups: [
+        [
+          ...[main, ...likely].map((branch) => choice(branch, branch)),
+          { label: "Another branch…", onSelect: () => actions.pickTarget(id) },
+        ],
+        [choice("It isn’t merged anywhere", null)],
+      ],
+    },
+  ];
 }
 
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
@@ -72,9 +99,10 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       : [{ label: pinned ? "Unpin workspace" : "Pin workspace", onSelect: () => actions.pin(s.id, !pinned) }];
   const end: (MenuAction | MenuSubmenu)[][] = [
     [
+      ...landsOnMenu(s, actions),
       {
         label: "Place in this workspace",
-        items: [place("Beside", "v"), place("Below", "s"), place("As a tab", "t")],
+        groups: [[place("Beside", "v"), place("Below", "s"), place("As a tab", "t")]],
       },
       ...pin,
     ],

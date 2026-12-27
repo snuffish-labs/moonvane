@@ -220,6 +220,7 @@ const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).Pu
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
 const QuitView = lazyView(async () => (await import("./window/QuitView.js")).QuitView);
 const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
+const BranchPicker = lazyView(async () => (await import("./session-menu/BranchPicker.js")).BranchPicker);
 const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
 const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
 const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).NotesPage);
@@ -1038,6 +1039,7 @@ function useRows(
         coordinator: s.info.coordinator !== undefined,
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
+        ...(s.info.landsOn && { landsOn: s.info.landsOn }),
         ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
         ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
@@ -2334,6 +2336,12 @@ function App({ views }: { views: SessionViews }) {
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
   const rename = (id: string) => setRenaming(infoOf(id) ?? null);
+  /** The session whose branch gets another target from every branch there is. */
+  const [landing, setLanding] = useState<string | null>(null);
+  const landOn = (id: string, to: string | null) =>
+    void bridge()
+      .landOn(id, to)
+      .catch((err: unknown) => setNotice(`Couldn't change where the branch lands: ${errorText(err)}`));
   const [phaseFor, setPhaseFor] = useState<string | null>(null);
   const joined = (id: string, message: string) => {
     views.goesOn(id);
@@ -2421,6 +2429,8 @@ function App({ views }: { views: SessionViews }) {
     },
     openCloud: openCloudWith(setNotice),
     bringHome: (id) => void bringHome(id, null),
+    landOn,
+    pickTarget: setLanding,
     pin: (id, on) => {
       order.onPin(true);
       void bridge()
@@ -2847,6 +2857,15 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setNewPlan(null)}
       />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
+      {landing !== null && (
+        <Suspense fallback={null}>
+          <BranchPicker
+            read={() => bridge().targetsOf(landing)}
+            onPick={(branch) => landOn(landing, branch)}
+            onClose={() => setLanding(null)}
+          />
+        </Suspense>
+      )}
       <RunningPhase
         id={phaseFor}
         sessions={sessions}

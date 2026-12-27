@@ -699,6 +699,8 @@ const noActions: RowActions = {
   archive: () => undefined,
   openCloud: () => undefined,
   bringHome: () => undefined,
+  landOn: () => undefined,
+  pickTarget: () => undefined,
   pin: () => undefined,
 };
 
