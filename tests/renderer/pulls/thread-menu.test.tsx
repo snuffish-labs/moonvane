@@ -39,6 +39,7 @@ function tab(over: Partial<ComponentProps<typeof ThreadsTab>> = {}) {
       pushRead={() => Promise.reject(new Error("no read"))}
       now={NOW}
       me="me"
+      host="Azure DevOps"
       thread={(t) => <p>Thread {t.id} open</p>}
       settles={[]}
       {...calls}

@@ -1,9 +1,10 @@
-// What Azure DevOps refused of what you sent, said again once the review that said so has closed.
+// What the host refused of what you sent, said again once the review that said so has closed.
 
 import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef } from "react";
 import { errorText } from "../error-text.js";
 import { useGone } from "../use-gone.js";
+import { numberOf } from "./host.js";
 import { keyOf } from "./next.js";
 import type { YoursActions } from "./YourPull.js";
 
@@ -48,7 +49,7 @@ export function useRefused(inbox: Inbox, say: (why: string) => void) {
   }, [inbox]);
   const keep = (what: string, pull: Ref, error: string, refusal: unknown) => {
     const key = keyOf(pull);
-    const why = `${what} !${pull.id}: ${error}`;
+    const why = `${what} ${numberOf(pull)}: ${error}`;
     const at = readWith(now.current.inbox, key);
     if (at === null) return now.current.say(why);
     refused.current.set(key, { why, at });

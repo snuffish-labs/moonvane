@@ -20,6 +20,7 @@ import {
   checkoutPull,
   fixState,
   inPullWorktree,
+  keepHeads,
   type PullCheckout,
   pruneCheckouts,
   pullOfWorktree,
@@ -574,5 +575,25 @@ describe("pushing the fixes (plan M6, YP4)", () => {
     expect(existsSync(join(treeA, "a.txt"))).toBe(true);
     expect(existsSync(join(treeB, "a.txt"))).toBe(true);
     expect(existsSync(join(fixA, "a.txt"))).toBe(true);
+  });
+});
+
+describe("the commits a pull request was at", () => {
+  it("stay in the clone after a force push, and one the host threw away is left out", async () => {
+    const origin = teammate();
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const first = git(origin.dir, "rev-parse", "HEAD");
+    const main = git(origin.dir, "rev-parse", "main");
+    const keep = (heads: string[], target = main) => keepHeads(root, pull(null), heads, target, "", origin.dir);
+    expect((await keep([first])).kept).toEqual([first]);
+    git(origin.dir, "reset", "--quiet", "--hard", "main");
+    const second = origin.commit("three\n");
+    git(origin.dir, "reflog", "expire", "--expire=now", "--all");
+    git(origin.dir, "gc", "--quiet", "--prune=now");
+    const gone = "d".repeat(40);
+    const { repo, kept } = await keep([second, gone]);
+    expect(kept.toSorted()).toEqual([first, second].toSorted());
+    expect(git(repo, "show", `${first}:a.txt`)).toBe("two");
+    await expect(keep([], gone)).rejects.toThrow(`has no commit ${gone}`);
   });
 });

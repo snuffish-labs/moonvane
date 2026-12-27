@@ -3,7 +3,7 @@
 import type { PullKey } from "./inbox.js";
 import type { Pull } from "./protocol.js";
 
-export type Numbered = Pick<Pull, "host" | "id">;
+export type Numbered = Pick<Pull, "id"> & { host?: Pull["host"] | undefined };
 
 /** Its number as its host writes one: `!1482`, or `#87` on GitHub. */
 export const numberOf = ({ host, id }: Numbered) => `${host === "github" ? "#" : "!"}${id}`;

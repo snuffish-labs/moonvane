@@ -12,6 +12,7 @@ import { FileTree } from "../review/FileTree.js";
 import { fileMenu } from "../review/menus.js";
 import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 import type { Asked } from "../review/tree-focus.js";
+import { openThere } from "./host.js";
 
 type Props = {
   pull: InboxPull;
@@ -162,7 +163,7 @@ export function Walkthrough(props: Props) {
       />
       <div className="kd-pull-walk-foot">
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          Open in Azure DevOps ↗
+          {openThere(pull)} ↗
         </a>
         {ask}
       </div>

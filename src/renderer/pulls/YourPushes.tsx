@@ -5,6 +5,7 @@ import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import type { Chips } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { PUSHES } from "../review/panels.js";
+import { hostOf } from "./host.js";
 import { lastRange } from "./Iterations.js";
 import { keyOf } from "./next.js";
 import { type Loading, PushesTab } from "./PullReview.js";
@@ -76,6 +77,7 @@ export function YourPushes(props: {
       <PushesTab
         {...rest}
         pushes={pushes}
+        host={hostOf(pull)}
         target={pull.target}
         pushRead={null}
         start={pushes.state === "ready" ? lastRange(pushes.value) : null}

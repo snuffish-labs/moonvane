@@ -32,7 +32,7 @@ import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
-import { type BothInbox, onGitHub } from "./host.js";
+import { type BothInbox, opensOnGitHub } from "./host.js";
 import { foldOf, leadOf } from "./lead.js";
 import { KeepsReview } from "./left.js";
 import { type LinkedTo, useLinkedTo } from "./linked-place.js";
@@ -93,7 +93,8 @@ function rowMenu(
   chips: Chips,
   act: Pick<Acts, "onReview" | "onWhole" | "onSelfReview" | "step" | "linkedTo">,
 ) {
-  if (onGitHub(pull)) return [[{ label: "Open on GitHub", ...(picked ? { keys: "↵" } : {}), onSelect: act.onReview }]];
+  if (opensOnGitHub(pull))
+    return [[{ label: "Open on GitHub", ...(picked ? { keys: "↵" } : {}), onSelect: act.onReview }]];
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
     label: rowOpens(pull),
@@ -269,7 +270,7 @@ function footOf(inbox: Inbox, lines: PullLines, step: NextStep, chips: Chips): r
   if (at && !at.pull) return footOn(chips, at.together ? "review together" : "unfold group", false);
   return footOn(
     chips,
-    at?.pull && onGitHub(at.pull) ? "open on GitHub" : "review",
+    at?.pull && opensOnGitHub(at.pull) ? "open on GitHub" : "review",
     step !== null && typeof step !== "string" && step.shortcut === "pulls.start",
   );
 }
@@ -431,8 +432,7 @@ function InboxList(props: {
   // Azure DevOps has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
   const claudeStep = (e: NextPull): NextStep => {
-    // MoonVane has no clone of GitHub's yet for Claude to work in.
-    const step = onGitHub(e.pull) ? null : stepOf(e);
+    const step = opensOnGitHub(e.pull) ? null : stepOf(e);
     if (!step) return null;
     if (inbox.state !== "synced" || inbox.kept) return "When synced";
     if (inbox.offline) return "When you're online";
@@ -492,7 +492,7 @@ function InboxList(props: {
         if (all.length === 0) return;
         lines.onKeyDown(e, {
           review: linkedTo?.onGo ?? onReview,
-          whole: entry && hasNews(entry.pull) && !onGitHub(entry.pull) ? () => onWhole(entry.pull) : null,
+          whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
           together: onTogether,
           step: typeof step === "string" ? null : step,
         });
@@ -659,7 +659,7 @@ export function PullsView({
   const asked = useMemo(() => open && askedOf(open), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
   const review = (p: InboxPull) =>
-    onGitHub(p) ? void window.open(p.url, "_blank", "noopener") : onOpen(p, asEnter(p));
+    opensOnGitHub(p) ? void window.open(p.url, "_blank", "noopener") : onOpen(p, asEnter(p));
   const line = inList.at;
   const linkedTo = useLinkedTo(line?.key === at.row ? line?.pull : null, at.place, threads, onOpen);
   /** What Start with Claude waits for on your own page, in the words of its button; null when it can be pressed. */

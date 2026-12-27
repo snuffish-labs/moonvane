@@ -105,9 +105,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
@@ -1722,7 +1722,8 @@ waited for: a request goes away once you review, and a review names its commit. 
 comes from GitHub, with no file of MoonVane's own.
 
 A pull request's files, pushes and threads are read when the window asks (`pulls:diff`, `pulls:iterations`,
-`pulls:threads`). `servePulls` asks `GitHub` for those it `has`, and `AzureDevOps` for the others. The files come from
+`pulls:threads`). `servePulls` asks the class of the place that the key says (`hostOfKey`): GitHub numbers its repositories, and Azure
+DevOps gives each a GUID. `bothHosts` in `src/main/pulls/both-hosts.ts` does the same for the sessions and History. The files come from
 git, not from GitHub's API, which leaves out large ones: MoonVane fetches the commits into a clone in the profile's
 `github` folder and compares them there (`pushes.ts`). A fork needs nothing more, since GitHub keeps every pull request's
 commits in the repository it goes to. GitHub keeps no list of pushes, so they are told from its timeline: the commits
@@ -1736,8 +1737,14 @@ When GitHub asks MoonVane to wait, nothing is read until then. A read that fails
 Settings says why and what to do. A pull request that can't be read is left out alone. What GitHub left out, such as
 an organization that asks for its own sign-in, is said beside what came. The window puts both places' pull requests in
 one inbox (`bothInboxes` in `src/renderer/pulls/host.ts`), and says which of the two failed or is still being read.
-Try again in the list (`pulls:sync`) reads GitHub again too. A pull request's `host` says that it is on GitHub;
-Azure DevOps's have none. What needs the code, as a review does, takes only Azure DevOps's until GH4.
+Try again in the list (`pulls:sync`) reads GitHub again too. What the window calls things goes by the same key
+(`host.ts`).
+
+Claude's first read, its read of a push and the review session are Azure DevOps' own: `CodeReads` in `packages/pulls` asks
+Claude, and each class gives it the checkout and the changed files. Claude reads in a worktree of the clone in the
+`github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
+its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
+Nothing is sent to GitHub yet.
 
 ## Logs and feedback
 

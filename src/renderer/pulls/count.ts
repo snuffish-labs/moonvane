@@ -1,4 +1,5 @@
 import type { Inbox } from "@moonvane/azure-devops/protocol";
+import { numberOf } from "@moonvane/pulls/protocol";
 import { byNext, type NextGroup } from "./next.js";
 
 const inGroup = (inbox: Extract<Inbox, { state: "synced" }>, group: NextGroup) =>
@@ -21,6 +22,8 @@ export function pullsStatus(inbox: Inbox): string | null {
 /** The teammate's pull request open in the review, as the window's breadcrumb and status bar name it. */
 export type Reviewing = {
   id: number;
+  /** Set when it is on GitHub. */
+  host?: "github" | undefined;
   title: string;
   /** What Finish review sends, as its button counts it: your comments, replies and the threads you settled. */
   drafts: number;
@@ -42,13 +45,14 @@ export type Reviewing = {
 export function pullsWords(
   open: Reviewing | null,
   inbox: Inbox,
-): { status: string | null; crumb: string | null; zen: string | false | null } {
+): { status: string | null; crumb: string | null; host?: string; zen: string | false | null } {
   if (open === null) return { status: pullsStatus(inbox), crumb: null, zen: null };
   const drafted = open.comments === 1 ? "1 comment drafted" : `${open.comments} comments drafted`;
   const landed = open.landed === null ? "" : ` · ${open.landed}`;
   return {
-    status: `Reviewing !${open.id} · ${drafted}${landed}`,
-    crumb: `!${open.id} ${open.title}`,
+    status: `Reviewing ${numberOf(open)} · ${drafted}${landed}`,
+    crumb: `${numberOf(open)} ${open.title}`,
+    ...(open.host && { host: "GitHub" }),
     zen: open.zen ?? false,
   };
 }

@@ -2,14 +2,25 @@
 
 import type { Inbox, InboxPull, SyncFailure } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
+import { hostOfKey, numberOfKey } from "@moonvane/pulls/protocol";
 
-export { numberOf } from "@moonvane/azure-devops/protocol";
+type Key = Pick<InboxPull, "repositoryId">;
 
-type Hosted = Pick<InboxPull, "host">;
+/** Its number as its host writes one: `!1482`, or `#87` on GitHub. */
+export const numberOf = numberOfKey;
 
-export const onGitHub = ({ host }: Hosted) => host === "github";
+export const onGitHub = (pull: Key) => hostOfKey(pull) === "github";
 
-export const hostOf = (pull: Hosted) => (onGitHub(pull) ? "GitHub" : "Azure DevOps");
+/** Your own on GitHub opens there: MoonVane works on none of those yet. */
+export const opensOnGitHub = (pull: Key & Pick<InboxPull, "group">) => onGitHub(pull) && pull.group === "yours";
+
+export const hostOf = (pull: Key) => (onGitHub(pull) ? "GitHub" : "Azure DevOps");
+
+/** What you give as you finish a review. */
+export const verdictWord = (pull: Key) => (onGitHub(pull) ? "verdict" : "vote");
+
+/** What a link to its page there says. */
+export const openThere = (pull: Key) => (onGitHub(pull) ? "Open on GitHub" : "Open in Azure DevOps");
 
 /** One inbox for both places. */
 export type BothInbox = Inbox & {
@@ -17,6 +28,8 @@ export type BothInbox = Inbox & {
   gitHub?: "too" | "alone";
   /** The place whose first read is still on its way, while the list is the other's. */
   reading?: string;
+  /** When GitHub was read, beside Azure DevOps' `at`. */
+  gitHubAt?: string;
   /** Why GitHub has no list, when Azure DevOps, which failed too, says so in `error`. */
   gitHubError?: string;
 };
@@ -39,7 +52,14 @@ export function bothInboxes(azure: Inbox, gitHub: GitHubState): BothInbox {
   if (azure.state === "synced") {
     const pulls = [...azure.pulls, ...(read?.open ?? [])];
     const reading = read === null && error === null ? { reading: "GitHub" } : {};
-    return { ...azure, gitHub: "too", pulls, failures: [...azure.failures, ...failures], ...reading };
+    return {
+      ...azure,
+      gitHub: "too",
+      pulls,
+      failures: [...azure.failures, ...failures],
+      ...reading,
+      ...(read && { gitHubAt: read.at }),
+    };
   }
   if (!read) return withoutGitHub(azure, error);
   if (azure.state === "failed") failures.unshift({ organization: "Azure DevOps", error: azure.error, partial: false });

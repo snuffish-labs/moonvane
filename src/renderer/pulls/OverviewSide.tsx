@@ -7,6 +7,7 @@ import { Avatar } from "../parts/Avatar.js";
 import { isGenerated } from "../review/generated.js";
 import { isViewed, type Viewed } from "../review/viewed.js";
 import { Facts } from "./About.js";
+import { onGitHub, verdictWord } from "./host.js";
 import { biggestFirst } from "./OverviewStates.js";
 import { staying } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
@@ -20,6 +21,9 @@ const VOTES: Record<number, string> = {
   [-5]: "waiting for author",
   [-10]: "rejected",
 };
+/** A review in GitHub's. */
+const REVIEWS: Record<number, string> = { 10: "approved", 0: "no review", [-5]: "requested changes" };
+const votesOn = (pull: InboxPull) => (onGitHub(pull) ? REVIEWS : VOTES);
 
 const POLICY = {
   passed: { ring: "done", word: "" },
@@ -129,24 +133,27 @@ function Primary(props: {
 function factsOf(of: {
   progress: ReturnType<typeof progressOf>;
   drafts: number;
-  vote: ReturnType<typeof voteOf>;
+  pull: InboxPull;
   noTime: string | null;
 }): [string, string][] {
-  const { progress, drafts, vote, noTime } = of;
+  const { progress, drafts, pull, noTime } = of;
+  const vote = voteOf(pull);
   const { minutes } = progress;
   const facts: [string, string][] = [];
   if (progress.files > 0) facts.push(["Files", `${progress.seen} of ${progress.files} viewed`]);
   if (minutes && minutes.all > 0) facts.push(["Time", `~${minutes.left} min left`]);
   if (!minutes && noTime) facts.push(["Time", noTime]);
   if (drafts > 0) facts.push(["Comments", `${drafts} drafted`]);
+  if (onGitHub(pull)) return [...facts, ["Verdict", vote === 0 ? "None yet" : `You ${REVIEWS[vote]}`]];
   return [...facts, ["Vote", vote === 0 ? "No vote yet" : `You voted: ${VOTES[vote]}`]];
 }
 
 function Policies({ pull }: { pull: InboxPull }) {
   const ready = readyOf(pull);
+  const name = onGitHub(pull) ? "Checks" : "Policies";
   return (
-    <section aria-label="Policies">
-      <h3 className="kd-pulls-caps">Policies</h3>
+    <section aria-label={name}>
+      <h3 className="kd-pulls-caps">{name}</h3>
       {ready && (
         <p>
           <b>{ready}</b>
@@ -196,7 +203,7 @@ export function OverviewSide(props: {
   const start = startOf(pull, files, viewed);
   const generated = files.length - progress.files;
   const vote = voteOf(pull);
-  const facts = factsOf({ progress, drafts, vote, noTime: start ? noTimeOf(pull.firstRead) : null });
+  const facts = factsOf({ progress, drafts, pull, noTime: start ? noTimeOf(pull.firstRead) : null });
   return (
     <aside className="kd-overview-side" aria-label="Your review">
       <section aria-label="Progress">
@@ -204,7 +211,9 @@ export function OverviewSide(props: {
           <Primary
             start={start}
             startKey={startKey}
-            left={[drafts > 0 && countOf(drafts), vote === 0 && "your vote"].filter(Boolean).join(", then ")}
+            left={[drafts > 0 && countOf(drafts), vote === 0 && `your ${verdictWord(pull)}`]
+              .filter(Boolean)
+              .join(", then ")}
             mac={mac}
             pushed={pushed}
             onNew={onNew}
@@ -242,7 +251,7 @@ export function OverviewSide(props: {
                   {r.required && ", required"}
                 </span>
                 <span className="kd-pulls-vote" data-vote={r.vote}>
-                  {VOTES[r.vote]}
+                  {votesOn(pull)[r.vote]}
                 </span>
               </li>
             ))}

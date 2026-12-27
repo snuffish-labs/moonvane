@@ -8,6 +8,7 @@ import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { LIST, type Panel, useSidePanel } from "../review/panels.js";
+import { stateOf } from "./open-threads.js";
 import { ChangedSince, changedSince } from "./Threads.js";
 import { endKey } from "./tab-keys.js";
 
@@ -350,7 +351,7 @@ export function IterationsTab(props: {
                     </span>
                     {changedSince(t, pushes) && <ChangedSince />}
                     <span className="kd-pulls-tag" data-status={t.status}>
-                      {t.status === "active" || t.status === "pending" ? "active" : "resolved"}
+                      {stateOf(t)}
                     </span>
                   </li>
                 ))}

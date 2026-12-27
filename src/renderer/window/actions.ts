@@ -4,7 +4,7 @@
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
 import type { WorktreeEnd } from "../../main/coordinator/worktrees.js";
 import type { PhaseNext } from "../../main/plans/handoffs.js";
-import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
 import { chipsNow } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
@@ -116,13 +116,13 @@ export async function backToCli(
 }
 
 /** Archives a review whose pull request ended, and says why it went. */
-export function archiveEnded(session: SessionInfo, end: PullEnd, notice: Say): void {
+export function archiveEnded(session: SessionInfo, pull: ReviewPull, end: PullEnd, notice: Say): void {
   bridge()
     .archive(session.id)
     .then(
       () =>
         notice({
-          news: `${nameOf(session)} ${endWords(end)}. Its review is archived; History (${chipsNow()("window.history")}) keeps it.`,
+          news: `${nameOf(session)} ${endWords(pull, end)}. Its review is archived; History (${chipsNow()("window.history")}) keeps it.`,
         }),
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );

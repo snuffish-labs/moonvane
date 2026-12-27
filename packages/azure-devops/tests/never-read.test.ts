@@ -16,6 +16,11 @@ describe("the per-repo opt out", () => {
     ]);
   });
 
+  it("names one on GitHub as GitHub does, which has no project", () => {
+    const onGitHub = { ...pull(4, "501", "atlas"), host: "github" as const, organization: "harbor" };
+    expect(inboxRepos([onGitHub])).toEqual([{ key: "harbor/501", name: "harbor/atlas" }]);
+  });
+
   it("leaves an opted-out repo's pull requests unread", () => {
     expect(readable(pulls, { "shop/r2": "shop / Payments / web" }).map((p) => p.id)).toEqual([2]);
   });

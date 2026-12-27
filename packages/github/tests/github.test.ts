@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core/host-ask";
@@ -57,6 +57,7 @@ function made(
 ) {
   const children: FakeChild[] = [];
   const told: GitHubState[] = [];
+  const logged: string[] = [];
   const hosts: FakeHost[] = [];
   const reading: { readCode: boolean; neverRead: Record<string, string> } = { readCode: false, neverRead: {} };
   const asked = vi.fn(token);
@@ -81,14 +82,21 @@ function made(
     reviewFolders: () => [],
     fetch: fetched as unknown as typeof fetch,
     onChange: (state) => told.push(state),
-    log: { info: () => undefined, warn: () => undefined, error: (_, err) => String(err) },
+    log: {
+      info: () => undefined,
+      warn: () => undefined,
+      error: (context, err) => {
+        logged.push(context);
+        return String(err);
+      },
+    },
   });
   const child = () => children.at(-1) as FakeChild;
   const say = async (data: unknown) => {
     child().emit("message", data);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { gitHub, settings, children, child, say, told, asked, fetched, hosts, reading };
+  return { gitHub, settings, children, child, say, told, logged, asked, fetched, hosts, reading };
 }
 
 const web = { "501": "harbor/web" };
@@ -254,6 +262,16 @@ it("says who the CLI is signed in as and which repositories there are, each with
   expect(asked).toHaveBeenCalledTimes(2);
 });
 
+it("starts without what it kept when that can't be read, and says so in the log", async () => {
+  vi.useRealTimers();
+  const profile = mkdtempSync(join(tmpdir(), "gh-profile-"));
+  mkdirSync(join(profile, "github"));
+  for (const file of ["pull-viewed.json", "pull-ends.json"]) writeFileSync(join(profile, "github", file), "[]");
+  const { gitHub, logged } = made({ gitHub: true, tracked: web }, undefined, profile);
+  await gitHub.load();
+  expect(logged.toSorted()).toEqual(["reading github/pull-ends.json", "reading github/pull-viewed.json"]);
+});
+
 describe("a pull request in the list", () => {
   const key = { organization: "harbor", repositoryId: "501", id: 7 };
 
@@ -330,8 +348,28 @@ describe("a pull request in the list", () => {
     expect(gitHub.hasBlob(blob)).toBe(true);
     expect(gitHub.hasBlob("made-up")).toBe(false);
     expect(await gitHub.lines(blob)).toEqual(["two"]);
+    expect(await gitHub.image(blob)).toBe(Buffer.from("two\n").toString("base64"));
+    await expect(gitHub.lines("made-up")).rejects.toThrow("No diff has that version of a file");
     expect(await gitHub.iterations(key)).toMatchObject([{ id: 1, head }]);
     expect(await gitHub.threads(key)).toMatchObject([{ id: 41, path: "pay.ts", line: 1, iteration: 1 }]);
+  });
+
+  it("has the places a name in its code may be declared, once its code is here", async () => {
+    const { gitHub, reading, pushed } = await reviewing();
+    pushed("Add pay", { "pay.ts": "export function pay() {}\n" });
+    expect(await gitHub.definitions(key, { name: "pay", path: "pay.ts" })).toEqual({ state: "no-clone" });
+    reading.readCode = true;
+    await gitHub.review(key)?.checkout();
+    const found = await gitHub.definitions(key, { name: "pay", path: "pay.ts" });
+    expect(found).toMatchObject({ state: "found", files: [{ path: "pay.ts" }] });
+  });
+
+  it("counts the files you viewed again after a push, before you open it", async () => {
+    const { gitHub, listed, pushed } = await reviewing();
+    const [file] = await gitHub.diff(key, null);
+    await gitHub.markViewed(key, [{ path: "pay.ts", blob: file?.blob ?? null }], true);
+    pushed("Add a test", { "pay.test.ts": "one\n" });
+    await vi.waitFor(() => expect(listed()?.viewed).toEqual({ seen: 1, files: 2 }));
   });
 
   it("counts the files you viewed, also after the next launch", async () => {
@@ -364,6 +402,8 @@ describe("a pull request in the list", () => {
     const { gitHub, hosts, reading, listed } = await reviewing();
     expect(gitHub.review(key)).toBeNull();
     expect(() => gitHub.readAgain(key)).toThrow("Settings");
+    await expect(gitHub.readPush(key, { from: 0, to: 1 })).rejects.toThrow("Settings");
+    expect(() => gitHub.readYours(key)).toThrow("#7 isn't yours");
     Object.assign(reading, { readCode: true, neverRead: { "harbor/501": "harbor/web" } });
     gitHub.readSettingsChanged();
     expect(gitHub.mayRead(key)).toBe(false);
@@ -371,6 +411,16 @@ describe("a pull request in the list", () => {
     reading.neverRead = {};
     gitHub.readSettingsChanged();
     await vi.waitFor(() => expect(hosts).toHaveLength(1));
+  });
+
+  it("says why Claude couldn't read it, and is read again when you ask", async () => {
+    const { gitHub, hosts, listed, logged } = await reviewing({ readCode: true });
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    hosts[0]?.emit("message", { type: "failed", error: "Claude is over its limit" });
+    await vi.waitFor(() => expect(listed()?.firstRead).toMatchObject({ state: "failed" }));
+    expect(logged).toEqual(["Claude's first read of pull request #7"]);
+    gitHub.readAgain(key);
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
   });
 
   it("is reviewed in a session in a worktree at its head, which no writing session may use", async () => {
@@ -415,6 +465,18 @@ describe("a pull request in the list", () => {
       title: "Push 2 came",
       said: "Counts to three.\n\nThe open threads:\n\n- pay.ts:1, answered: Said.",
     });
+  });
+
+  it("tells a review that opens again that its code is at the latest push, and reads only that one", async () => {
+    const { gitHub, reading, head, pushed } = await reviewing();
+    reading.readCode = true;
+    await gitHub.iterations(key);
+    const next = pushed("Count twice", { "pay.ts": "three\n" });
+    const news = await gitHub.branchNews(key, null);
+    expect(news).toMatchObject({ head: next, push: null, text: expect.stringContaining("#7 is open again") });
+    expect(git(gitHub.review(key)?.cwd ?? "", "rev-parse", "HEAD")).toBe(next);
+    await expect(gitHub.readPush(key, { from: 0, to: 1 })).rejects.toThrow("Claude reads only the latest push");
+    expect(next).not.toBe(head);
   });
 
   it("has Claude read a push the list hasn't yet at that push's own code", async () => {

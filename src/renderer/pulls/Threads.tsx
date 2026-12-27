@@ -29,7 +29,7 @@ import { nextTab } from "../tabs.js";
 import { type PullDraft, type PullSettle, readSettles, signed, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
 import { useLeftList, useStays } from "./left.js";
-import { isOpen } from "./open-threads.js";
+import { isOpen, isSettled, stateOf } from "./open-threads.js";
 import { endKey } from "./tab-keys.js";
 
 /**
@@ -186,12 +186,13 @@ function ThreadNoteView(props: {
 /** A thread state waiting for Post, as its row's tag says it. */
 const SETTLE_WORDS: Record<PostSettle["status"], string> = { fixed: "resolving", wontFix: "won't fix" };
 
-/** Resolve and Won't fix on an open thread, or what Post will do with it and Undo. */
+/** Resolve and Won't fix, which GitHub doesn't have, on an open thread, or what Post will do with it and Undo. */
 function Settle(props: {
   status: PostSettle["status"] | undefined;
   onSettle: (s: PostSettle["status"] | null) => void;
+  host: string;
 }) {
-  const { status, onSettle } = props;
+  const { status, onSettle, host } = props;
   const chips = useKeys();
   if (status)
     return (
@@ -207,10 +208,12 @@ function Settle(props: {
       <Button variant="quiet" kbd={chips("pull.discard")} onClick={() => onSettle("fixed")}>
         Resolve
       </Button>
-      <Button variant="quiet" onClick={() => onSettle("wontFix")}>
-        Won't fix
-      </Button>
-      <span className="kd-threads-meta">syncs to DevOps when you post</span>
+      {host !== "GitHub" && (
+        <Button variant="quiet" onClick={() => onSettle("wontFix")}>
+          Won't fix
+        </Button>
+      )}
+      <span className="kd-threads-meta">syncs to {host === "GitHub" ? host : "DevOps"} when you post</span>
     </p>
   );
 }
@@ -268,6 +271,8 @@ export function ThreadsTab(props: {
   /** Adds a draft reply in a thread: Claude's suggested one, as Turn into a reply puts it. */
   onReplyWith: (t: PullThread, text: string) => void;
   now: number;
+  /** Where the pull request is: "GitHub" or "Azure DevOps". */
+  host: string;
   /** Your id, for Mine. */
   me: string;
   /** The thread as the review draws it: its comments, your draft replies and the reply box. */
@@ -295,6 +300,7 @@ export function ThreadsTab(props: {
     files,
     pushes,
     now,
+    host,
     me,
     thread,
     onReply,
@@ -338,11 +344,13 @@ export function ThreadsTab(props: {
   };
 
   const yours = (t: PullThread) => t.comments.some((c) => c.authorId === me);
-  const fits = (t: PullThread) => (filter === "all" || (filter === "open") === isOpen(t)) && (!mine || yours(t));
+  const isIn = (t: PullThread, f: Filter) => f === "all" || (f === "open" ? isOpen(t) : isSettled(t));
+  const fits = (t: PullThread) => isIn(t, filter) && (!mine || yours(t));
   const shown = threads.filter(fits);
   const open = shown.filter(isOpen);
-  const settled = shown.filter((t) => !isOpen(t));
-  const order = [...open, ...settled];
+  const settled = shown.filter(isSettled);
+  const comments = shown.filter((t) => t.status === "comment");
+  const order = [...open, ...settled, ...comments];
   const current = order.find((t) => t.id === picked) ?? order[0];
   useStays({ thread: current?.id, filter, mine });
   const newThreads = drafts.filter((d) => d.thread === undefined);
@@ -411,7 +419,7 @@ export function ThreadsTab(props: {
         ...(isOpen(t) && !pending(t)
           ? [
               { label: "Resolve", ...key(chips("pull.discard")), onSelect: () => onSettle(t, "fixed") },
-              { label: "Won't fix", onSelect: () => onSettle(t, "wontFix") },
+              ...(host === "GitHub" ? [] : [{ label: "Won't fix", onSelect: () => onSettle(t, "wontFix") }]),
             ]
           : []),
       ],
@@ -439,7 +447,7 @@ export function ThreadsTab(props: {
               <span className="kd-threads-place">{placeOf(t.path, t.line)}</span>
               {changedSince(t, pushes) && <ChangedSince />}
               <span className="kd-pulls-tag" data-status={t.status} data-draft={pending(t) ? "" : undefined}>
-                {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : isOpen(t) ? "active" : "resolved"}
+                {pending(t) ? SETTLE_WORDS[pending(t) ?? "fixed"] : stateOf(t)}
               </span>
             </span>
             {first && (
@@ -474,7 +482,7 @@ export function ThreadsTab(props: {
       {openError}
     </p>
   );
-  const count = (f: Filter) => threads.filter((t) => f === "all" || (f === "open") === isOpen(t)).length;
+  const count = (f: Filter) => threads.filter((t) => isIn(t, f)).length;
   const around = current ? linesAround(files, current, props.isLost) : [];
   // Coloured as Files colours them: from the hunks, as the whole file isn't read here.
   const colours = useColours(files.find((f) => f.path === current?.path) ?? null, null);
@@ -511,6 +519,7 @@ export function ThreadsTab(props: {
         </div>
         {group("Open", open)}
         {group("Resolved", settled)}
+        {group("Comments", comments)}
         {newThreads.length > 0 && (
           <section className="kd-threads-group" aria-label="Your drafts">
             <h3 className="kd-pulls-caps">
@@ -584,7 +593,7 @@ export function ThreadsTab(props: {
           )}
           {thread(current)}
           <ThreadNoteView reading={reading} thread={current} pushes={pushes} onReplyWith={props.onReplyWith} />
-          {isOpen(current) && <Settle status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
+          {isOpen(current) && <Settle host={host} status={pending(current)} onSettle={(s) => onSettle(current, s)} />}
         </section>
       )}
     </section>
