@@ -59,8 +59,8 @@ describe("SessionRow", () => {
 
   it("says which sessions its work would conflict with, a line each, with the first file and how many more", () => {
     const clashes: Clash[] = [
-      { id: "2", name: "Needs you groups", file: "needs-you.ts", path: "src/needs-you.ts", more: 0 },
-      { id: "3", name: "Sidebar counts", file: "sidebar.ts", path: "src/sidebar.ts", more: 2 },
+      { id: "2", name: "Needs you groups", file: "needs-you.ts", path: "src/needs-you.ts", more: 0, parted: "1a" },
+      { id: "3", name: "Sidebar counts", file: "sidebar.ts", path: "src/sidebar.ts", more: 2, parted: "1a" },
     ];
     const lines = () => [...document.querySelectorAll(".kd-session-clash")].map((l) => l.textContent);
     const view = render(<ClashLines clashes={clashes} />);

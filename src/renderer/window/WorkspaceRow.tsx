@@ -83,7 +83,7 @@ function Under({ session, mac, shown, vimKeys, actions }: UnderProps) {
   if (!session.clashes && !diff) return null;
   return (
     <div className="kd-workspace-under">
-      <ClashLines clashes={session.clashes} onPick={(clash) => actions.reviewFile(session.id, clash.path)} />
+      <ClashLines clashes={session.clashes} onPick={(clash) => actions.reviewClash(session.id, clash)} />
       {diff && (
         <Button
           variant="secondary"

@@ -28,6 +28,7 @@ import {
   yoursHello,
 } from "../../src/renderer/example/cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "../../src/renderer/example/coordinator-data.js";
+import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
@@ -822,6 +823,7 @@ describe("sessions whose work would conflict", () => {
     const base = { state: "running", startedAt: now } as const;
     const folder = (name: string) => `/Users/me/worktrees/${name}`;
     const files = ["src/renderer/needs-you/needs-you.ts"];
+    const parted = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
     await page.addInitScript(installBridge, {
       past: [],
       sessions: [
@@ -830,21 +832,21 @@ describe("sessions whose work would conflict", () => {
           id: "1",
           cwd: folder("sidebar-counts"),
           title: "Sidebar counts",
-          wouldConflict: [{ session: "2", files }],
+          wouldConflict: [{ session: "2", files, parted }],
         },
         {
           ...base,
           id: "2",
           cwd: folder("needs-you-groups"),
           title: "Needs you groups",
-          wouldConflict: [{ session: "1", files: [...files, "README.md", "src/a.ts"] }],
+          wouldConflict: [{ session: "1", files: [...files, "README.md", "src/a.ts"], parted }],
         },
         {
           ...base,
           id: "3",
           cwd: "/Users/me/moonvane",
           title: "Payment retries",
-          wouldConflict: [{ branch: "main", pull: 214, files: ["README.md"] }],
+          wouldConflict: [{ branch: "main", pull: 214, files: ["README.md"], parted }],
         },
         { ...base, id: "4", cwd: folder("earlier-filters"), title: "Earlier filters" },
       ],
@@ -894,11 +896,11 @@ describe("sessions whose work would conflict", () => {
     const box = (name: string) => row(name).evaluate((el) => [el.clientHeight, getComputedStyle(el).borderBottomWidth]);
     expect(await box("Needs you groups")).toEqual(await box("Earlier filters"));
     await page.setViewportSize({ width: 1440, height: 900 });
-    // Picking a line opens that session's Review on the branch's changes.
+    // Picking a line opens that session's Review on what its side changed since the two parted.
     await line("Needs you groups").click();
     expect(await row("Needs you groups").getAttribute("aria-current")).toBe("true");
     await expect
-      .poll(() => page.getByRole("button", { name: "Branch vs main", exact: true }).getAttribute("aria-pressed"))
+      .poll(() => page.getByRole("button", { name: "Since they parted", exact: true }).getAttribute("aria-pressed"))
       .toBe("true");
     await page.close();
   });
@@ -916,18 +918,19 @@ describe("sessions whose work would conflict", () => {
       const base = { state: "running", startedAt: now } as const;
       const folder = (name: string) => `/Users/me/worktrees/${name}`;
       const files = ["src/renderer/needs-you/needs-you.ts"];
+      const parted = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
       await page.addInitScript(installBridge, {
         past: [],
         sessions: [
           {
             ...{ ...base, id: "1", cwd: folder("sidebar-counts"), title: "Sidebar counts" },
-            wouldConflict: [{ session: "2", files }],
+            wouldConflict: [{ session: "2", files, parted }],
           },
           {
             ...{ ...base, id: "2", cwd: folder("needs-you-groups"), title: "Needs you groups" },
             wouldConflict: [
-              { session: "1", files },
-              { branch: "main", pull: 214, files: ["README.md"] },
+              { session: "1", files, parted },
+              { branch: "main", pull: 214, files: ["README.md"], parted },
             ],
           },
           { ...base, id: "3", cwd: folder("payment-retries"), title: "Payment retries" },
@@ -965,6 +968,105 @@ describe("sessions whose work would conflict", () => {
       await page.close();
     },
   );
+});
+
+describe("Review on what changed since two sessions parted", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)("opens at the file the line names, with every scope whole, in %s", async (mode, colorScheme) => {
+    const page = await browser.newPage({
+      ...{ viewport: { width: 1440, height: 700 }, colorScheme, deviceScaleFactor: 2 },
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const base = { state: "running", startedAt: now } as const;
+    const parted = "5d1e0c7a9b3f4e2d8c6a7b1f0e9d3c5b2a4f6e81";
+    const files = ["src/cart/total.ts"];
+    const at = (diff: FileDiff, start: number, section: string): FileDiff => {
+      const { lines = [] } = diff.hunks[0] ?? {};
+      const [oldLines, newLines] = (["old", "new"] as const).map((side) => lines.filter((l) => side in l).length);
+      const hunk = { oldStart: start, oldLines: oldLines ?? 0, newStart: start, newLines: newLines ?? 0 };
+      return { ...diff, hunks: [{ ...hunk, section, lines }] };
+    };
+    const diffs = [
+      at(
+        file("src/cart/checkout.ts", "modified", 1, 0, [
+          line("context", "export async function checkout(cart: Cart) {", 24, 24),
+          line("context", "  const amount = total(cart.lines);", 25, 25),
+          line("add", "  if (amount === 0) return free(cart);", undefined, 26),
+          line("context", "  const paid = await pay(cart, amount);", 26, 27),
+          line("context", "  return receipt(cart, paid);", 27, 28),
+          line("context", "}", 28, 29),
+        ]),
+        24,
+        "export async function checkout(cart: Cart) {",
+      ),
+      at(
+        file("src/cart/total.ts", "modified", 3, 2, [
+          line("context", "export function total(lines: Line[]): number {", 11, 11),
+          line("context", "  let sum = 0;", 12, 12),
+          line("context", "  for (const line of lines) {", 13, 13),
+          line("del", "    sum += line.price * line.count;", 14),
+          line("add", "    const price = line.price * (1 - line.discount);", undefined, 14),
+          line("add", "    sum += price * line.count;", undefined, 15),
+          line("context", "  }", 15, 16),
+          line("del", "  return sum;", 16),
+          line("add", "  return Math.max(sum, 0);", undefined, 17),
+          line("context", "}", 17, 18),
+        ]),
+        11,
+        "export function total(lines: Line[]): number {",
+      ),
+      at(
+        file("README.md", "modified", 1, 0, [
+          line("context", "## Discounts", 40, 40),
+          line("context", "", 41, 41),
+          line("add", "A line's discount is taken before the count.", undefined, 42),
+        ]),
+        40,
+        "",
+      ),
+    ];
+    await page.addInitScript(installBridge, {
+      past: [],
+      sessions: [
+        {
+          ...{ ...base, id: "1", link: "9f2c41d7", cwd: "/Users/me/shop-web", title: "Cart discounts" },
+          wouldConflict: [{ session: "2", files, parted }],
+        },
+        {
+          ...{ ...base, id: "2", link: "9f2c41d8", cwd: "/Users/me/worktrees/round-totals", title: "Round the totals" },
+          wouldConflict: [{ session: "1", files, parted }],
+        },
+      ],
+      said: {},
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs,
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    await page.getByRole("button", { name: "Would conflict with Round the totals · total.ts" }).click();
+    const review = page.getByRole("region", { name: "Review changes" });
+    const scopes = review.getByRole("group", { name: "Scope" });
+    await expect
+      .poll(() => scopes.getByRole("button", { name: "Since they parted" }).getAttribute("aria-pressed"))
+      .toBe("true");
+    const heading = () => review.getByRole("article", { name: "src/cart/total.ts" }).boundingBox();
+    await expect.poll(async () => ((await heading())?.y ?? 900) < 400).toBe(true);
+    await page.mouse.move(0, 0);
+    // The code takes its colours a moment after its lines.
+    const colours = () =>
+      review.locator(".kd-diff-code").evaluateAll((all) => all.filter((el) => el.querySelector("span")).length);
+    await expect.poll(colours).toBeGreaterThan(5);
+    await page.screenshot({ path: resolve(shots, `review-since-they-parted-${mode}.png`) });
+    // Seven scopes are wider than six: none is cut off in a small window either.
+    await page.setViewportSize({ width: 700, height: 545 });
+    const cut = () => scopes.evaluate((el) => el.scrollWidth > el.clientWidth);
+    await expect.poll(cut).toBe(false);
+    await page.screenshot({ path: resolve(shots, `review-since-they-parted-narrow-${mode}.png`) });
+    await page.close();
+  });
 });
 
 describe("a workspace laid out in panes", () => {

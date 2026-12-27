@@ -27,6 +27,8 @@ sending to the page, which listens with `on`.
 | `session:archive` | ask | `archive(id, goesOn?)` | Ends a session and takes it off the list (⌘⌫). Answers what became of the worktree MoonVane made for it: removed, with its branch's name, why it stays, or that something else had removed it; null for any other folder, and with `goesOn`, for Back to CLI, which leaves the folder alone. |
 | `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
 | `session:look` | ask | `look(id)` | Says which session the page shows while it has the focus, or null for none; main counts what changes in a session's folder from when you stop looking at it ([decision 0066](../decisions/0066-looked-at-a-session.md)), and a push that waited for a review session's opening leaves Needs you. |
+| `session:lands-on` | ask | `landOn(id, branch, to)` | Says where the work on `branch`, which session `id` is on, lands: a branch, or null when it isn't merged anywhere ([decision 2101](../decisions/2101-you-say-where-a-branch-lands.md)). Main keeps it for the branch and compares again. Rejects when the folder left `branch`, or there is no branch `to`. |
+| `session:targets` | ask | `targetsOf(id)` | Every branch that work can land on: origin's as last fetched and your own, the one with the newest commit first. |
 | `session:works-in` | ask | `worksIn(id)` | Where a coordinator works, for the strip over its view: for each of its folders the branch there, and what kind of place `origin` is (Azure DevOps, GitHub, else its host's name), or why git couldn't be read. |
 | `coordinator:add-folder` | ask | `addFolder(id)` | Opens the system's folder picker, and has coordinator `id` work in the repository of the folder you pick too ([decision 0093](../decisions/0093-a-coordinator-works-in-several-repositories.md)). Rejects with why it can't: outside git, a submodule, a repository it works in already or that has a coordinator of its own, or a teammate's pull request. The page names no folder. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:limits` | ask | `limits(fn, onError)` | What coordinators' sessions are held to, once, as `fn` subscribes: how many run at a time, the turns after which a coordinator can't write to one, the dollars of a day and which coordinators have spent them, the share of the 5-hour window past which none starts, whether you raised that for today, and how full the window is once that is reached ([decision 0087](../decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
@@ -178,7 +180,7 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. |
+| `review:diff` | ask | `review.diff(sessionId, scope)` | A session's changes in one scope. Since they parted is `{ parted }`, the commit from the row's Would conflict line. |
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
 | `review:newer` | ask | `review.newer(sessionId)` | How many files have changed since Review last read the session's folder. |

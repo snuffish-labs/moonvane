@@ -4,12 +4,14 @@ import {
   MenuContextTrigger,
   MenuGroup,
   MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
 } from "@ui-sdk/react/menu";
-import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import { type ComponentProps, Fragment, type MouseEvent, type ReactNode } from "react";
 import { type RingState, StatusRing } from "./StatusRing.js";
 
 /** An item that runs something. */
@@ -19,13 +21,15 @@ export interface MenuAction {
   keys?: string;
   destructive?: boolean;
   disabled?: boolean;
+  /** Set on the items of a submenu that are one choice: whether it is this one, which ends in a check. */
+  checked?: boolean;
   onSelect: () => void;
 }
 
-/** An item that opens a menu of its own beside it. */
+/** An item that opens a menu of its own beside it, whose groups are split by a rule too. */
 export interface MenuSubmenu {
   label: string;
-  items: readonly MenuAction[];
+  groups: readonly (readonly MenuAction[])[];
 }
 
 /** The header top: the status ring, name and folder of what the menu acts on, for a menu on something not shown. */
@@ -60,6 +64,13 @@ function osMenu(e: MouseEvent<HTMLElement>): boolean {
 type Area = Omit<ComponentProps<typeof MenuContextTrigger>, "children"> & { children: ReactNode };
 
 function Action({ item }: { item: MenuAction }) {
+  if (item.checked !== undefined)
+    return (
+      <MenuRadioItem className="kd-ctx-item" value={item.label} label={item.label} closeOnSelect>
+        <span className="kd-ctx-label">{item.label}</span>
+        {item.checked && <span aria-hidden="true">✓</span>}
+      </MenuRadioItem>
+    );
   return (
     <MenuItem
       className="kd-ctx-item"
@@ -71,6 +82,27 @@ function Action({ item }: { item: MenuAction }) {
       <span className="kd-ctx-label">{item.label}</span>
       {item.keys && <span className="kd-ctx-keys">{item.keys}</span>}
     </MenuItem>
+  );
+}
+
+/** A submenu's groups. Picking what is checked already does nothing. */
+function Groups({ groups }: Pick<MenuSubmenu, "groups">) {
+  const items = groups.flat();
+  return (
+    <MenuRadioGroup<string>
+      value={items.find((item) => item.checked)?.label ?? ""}
+      onValueChange={(label) => items.find((item) => item.label === label)?.onSelect()}
+    >
+      {groups.map((group, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a menu's groups are fixed in order.
+        <Fragment key={i}>
+          {i > 0 && <MenuSeparator className="kd-ctx-rule" />}
+          {group.map((item) => (
+            <Action key={item.label} item={item} />
+          ))}
+        </Fragment>
+      ))}
+    </MenuRadioGroup>
   );
 }
 
@@ -130,7 +162,7 @@ export function ContextMenu({
           <MenuGroup key={i}>
             {i > 0 && <MenuSeparator className="kd-ctx-rule" />}
             {group.map((entry) =>
-              "items" in entry ? (
+              "groups" in entry ? (
                 <MenuSub key={entry.label}>
                   <MenuSubTrigger className="kd-ctx-item">
                     <span className="kd-ctx-label">{entry.label}</span>
@@ -145,9 +177,7 @@ export function ContextMenu({
                       if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
                     }}
                   >
-                    {entry.items.map((item) => (
-                      <Action key={item.label} item={item} />
-                    ))}
+                    <Groups groups={entry.groups} />
                   </MenuSubContent>
                 </MenuSub>
               ) : (
