@@ -53,6 +53,8 @@ export function SettingsPage(props: {
         <Accounts
           claude={bridge().settings.claude}
           devOps={bridge().settings.devOps}
+          gitHub={bridge().settings.gitHub}
+          tracked={settings.trackedRepositories}
           team={settings.team}
           follow={bridge().settings.follow}
         />

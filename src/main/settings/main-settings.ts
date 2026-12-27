@@ -111,6 +111,8 @@ export interface MainSettingsDeps {
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
   onReadSettingsChanged: () => void;
+  /** Whether MoonVane uses the GitHub CLI's sign-in, or which repositories you track. */
+  onGitHubChanged: () => void;
   /** The model or effort new sessions start on changed, in Claude Code's settings. */
   onClaudeDefaultsChanged: () => void;
   /** Claude Code's model list, with what each alias resolves to now. */
@@ -404,6 +406,7 @@ export class MainSettings {
     this.tellMain(change);
     if (QUEUE_KEYS.some((k) => k in change)) this.deps.onQueueSettingsChanged();
     if ("readCode" in change || "neverRead" in change) this.deps.onReadSettingsChanged();
+    if ("gitHub" in change || "trackedRepositories" in change) this.deps.onGitHubChanged();
   }
 
   /** Pushes the individual settings the main window subscribes to. */

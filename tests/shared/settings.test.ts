@@ -49,7 +49,7 @@ describe("MoonVane's settings", () => {
     };
     await writeSettings(f, saved);
     expect(readFileSync(f, "utf8")).toBe(
-      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "diffLayout": "unified",\n  "codeSize": 13,\n  "tabWidth": 8,\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "newWorktreeIn": [],\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "countComments": true,\n  "countMentions": true,\n  "countBuilds": true,\n  "finishNotices": false,\n  "wrapLines": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "codeDrawings": false,\n  "followPulls": true,\n  "phone": false,\n  "phoneAwake": false,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "tourMarks": true,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorTurns": 40,\n  "coordinatorDollars": 30,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
+      '{\n  "theme": "latte",\n  "textSize": "large",\n  "dockIcon": "latte",\n  "workingSpinner": "orbit",\n  "reduceMotion": "on",\n  "density": "compact",\n  "codeFont": "system",\n  "accent": "teal",\n  "diffLayout": "unified",\n  "codeSize": 13,\n  "tabWidth": 8,\n  "openAt": "needs-you",\n  "dockBounce": "until-seen",\n  "trustedFolders": {\n    "/work/a": "ab12"\n  },\n  "neverRead": {},\n  "trackedRepositories": {},\n  "repoCheckouts": {},\n  "itemFolders": {},\n  "newWorktreeIn": [],\n  "team": null,\n  "sprintLooks": {},\n  "keptItems": {},\n  "systemJump": false,\n  "notifications": true,\n  "dockBadge": true,\n  "statusRing": true,\n  "countScreens": true,\n  "countComments": true,\n  "countMentions": true,\n  "countBuilds": true,\n  "finishNotices": false,\n  "wrapLines": true,\n  "readCode": true,\n  "readDiscussions": true,\n  "codeDrawings": false,\n  "followPulls": true,\n  "phone": false,\n  "phoneAwake": false,\n  "vimKeys": true,\n  "modeChip": true,\n  "listWrap": false,\n  "tourMarks": true,\n  "gitHub": false,\n  "queueOrder": "least-sure",\n  "sound": "off",\n  "quietHours": "off",\n  "usageWarning": null,\n  "undoWindow": 5,\n  "phaseEnd": "auto",\n  "handoffAt": 60,\n  "coordinatorSessions": 3,\n  "coordinatorTurns": 40,\n  "coordinatorDollars": 30,\n  "coordinatorShare": 80,\n  "archivedSessions": [\n    "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21"\n  ],\n  "hintLetters": "home-row",\n  "leaveField": "esc",\n  "leaderPause": 400,\n  "hlPanes": "after-space"\n}\n',
     );
     expect(await readSettings(f)).toEqual(saved);
   });
@@ -78,6 +78,7 @@ describe("MoonVane's settings", () => {
       ['{"openAt":"pulls"}', /Open at launch must be one of home, last, needs-you/],
       ['{"trustedFolders":{"/a":true}}', /"trustedFolders" is not a map of folder to fingerprint/],
       ['{"newWorktreeIn":"/work/web"}', /"newWorktreeIn" is not a list of folders/],
+      ['{"trackedRepositories":{"501":42}}', /"trackedRepositories" is not a map of repository to its name/],
       ['{"itemFolders":{"shop/Payments":42}}', /"itemFolders" is not a map of project to folder/],
       ['{"keptItems":{"shop/7":42}}', /"keptItems" is not a map of work item to when it last changed/],
       ['{"repoCheckouts":{"shop/r1":42}}', /"repoCheckouts" is not a map of repository to checkout folder/],
@@ -193,6 +194,13 @@ describe("MoonVane's settings", () => {
       neverRead: { "shop/r2": "web" },
     });
     expect(() => changeOf("readAgain", "shop/r9", now)).toThrow("shop/r9 is not opted out");
+    const trackedRepositories = { "501": "harbor/web" };
+    expect(changeOf("track", { id: "502", name: "harbor/api" }, { ...now, trackedRepositories })).toEqual({
+      trackedRepositories: { "501": "harbor/web", "502": "harbor/api" },
+    });
+    expect(() => changeOf("track", { id: "__proto__", name: "harbor/api" }, now)).toThrow("needs its id and its name");
+    expect(changeOf("stopTracking", "501", { ...now, trackedRepositories })).toEqual({ trackedRepositories: {} });
+    expect(() => changeOf("stopTracking", "502", now)).toThrow("502 is not a repository you track");
     expect(
       changeOf("clearRepoCheckout", "shop/r1", {
         ...now,

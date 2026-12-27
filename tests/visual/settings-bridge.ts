@@ -5,6 +5,8 @@ import {
   claudeAccount,
   devOpsAccount,
   effort,
+  gitHubRepositories,
+  gitHubState,
   projects,
   settings,
   teams,
@@ -43,6 +45,14 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean, keys: Part
         account: async () => (${JSON.stringify(devOpsAccount)}),
         teams: async () => ({ teams, failures: [] }),
         signOut: async () => 2,
+      },
+      gitHub: {
+        onChange(fn) { fn(${JSON.stringify(gitHubState())}); return () => {}; },
+        repositories: async () => (${JSON.stringify(gitHubRepositories())}),
+        use: async () => {},
+        stop: async () => {},
+        track: async () => {},
+        stopTracking: async () => {},
       },
       phone: {
         onChange(fn) { fn(phone); return () => {}; },
