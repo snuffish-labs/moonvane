@@ -55,9 +55,10 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
+import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
 import { checkoutOf, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
-import type { ReviewScope, Reviews } from "./review.js";
+import type { AskedScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
@@ -83,6 +84,8 @@ const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
 const SESSION_LOOK = "session:look";
+const SESSION_LANDS_ON = "session:lands-on";
+const SESSION_TARGETS = "session:targets";
 const SESSION_FOLDER = "session:folder";
 const SESSION_WORKS_IN = "session:works-in";
 /** The limits coordinators' sessions are held to (main.ts pushes the changes). */
@@ -191,7 +194,7 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES: readonly ReviewScope[] = ["turn", "looked", "review", "session", "branch", "uncommitted"];
+const SCOPES = ["turn", "looked", "review", "session", "branch", "uncommitted"] as const;
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
@@ -212,6 +215,13 @@ export function parseDoneArg(arg: unknown): { id: string; done: boolean } {
   const { id, done } = recordOf(arg);
   if (typeof done !== "boolean") throw new Error("Mark done takes whether the session is done");
   return { id: idOf(id), done };
+}
+
+export function parseLandsOnArg(arg: unknown): { id: string; branch: string; to: string | null } {
+  const { id, branch, to } = recordOf(arg);
+  if (typeof branch !== "string") throw new Error("Lands on takes the branch it is about");
+  if (to !== null && typeof to !== "string") throw new Error("Lands on takes a branch, or null for none");
+  return { id: idOf(id), branch, to };
 }
 
 export function parseResizeArg(arg: unknown): { split: string; ratio: number } {
@@ -270,7 +280,10 @@ export function parseHistoryArchiveArg(arg: unknown): { id: string; archived: bo
   return { id, archived };
 }
 
-export function parseReviewScope(scope: unknown): ReviewScope {
+export function parseReviewScope(scope: unknown): AskedScope {
+  const { parted } = recordOf(scope);
+  // A whole commit id, so nothing the page sends reaches git as a branch or an option.
+  if (typeof parted === "string" && /^[0-9a-f]{40,64}$/.test(parted)) return { parted };
   const known = SCOPES.find((s) => s === scope);
   if (!known) throw new Error("MoonVane got a review request it can't read.");
   return known;
@@ -363,6 +376,7 @@ export interface MainSessionsDeps<
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
   reviews: Pick<Reviews, "diff" | "changed" | "newer" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
   looked: Pick<Looked, "look">;
+  forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
   waitingMessages: Pick<WaitingMessages, "of" | "keep">;
   quitAsk: Pick<QuitAsk, "quitting" | "answer">;
   plans: Pick<
@@ -471,6 +485,7 @@ export function serveSessions<
     reopenReview,
     reviews,
     looked,
+    forecasts,
     waitingMessages,
     quitAsk,
     plans,
@@ -679,6 +694,11 @@ export function serveSessions<
     const { id, done } = parseDoneArg(arg);
     sessions.markDone(id, done);
   });
+  handle(SESSION_LANDS_ON, (arg) => {
+    const { id, branch, to } = parseLandsOnArg(arg);
+    return forecasts.landOn(id, branch, to);
+  });
+  handle(SESSION_TARGETS, (arg) => forecasts.targetsOf(idOf(arg)));
   handle(SESSION_LOOK, (arg) => {
     const id = arg === null ? null : idOf(arg);
     looked.look(id);

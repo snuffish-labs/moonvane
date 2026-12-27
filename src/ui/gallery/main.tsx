@@ -691,7 +691,7 @@ const noActions: RowActions = {
   newIn: () => undefined,
   rename: () => undefined,
   diffSince: () => undefined,
-  reviewFile: () => undefined,
+  reviewClash: () => undefined,
   markDone: () => undefined,
   handOff: () => undefined,
   runPlan: () => undefined,
@@ -699,6 +699,8 @@ const noActions: RowActions = {
   archive: () => undefined,
   openCloud: () => undefined,
   bringHome: () => undefined,
+  landOn: () => undefined,
+  pickTarget: () => undefined,
   pin: () => undefined,
 };
 

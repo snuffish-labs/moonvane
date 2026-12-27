@@ -21,7 +21,7 @@ function menu(run = vi.fn()) {
           [
             {
               label: "Place in this workspace",
-              items: [{ label: "Beside", keys: "V", onSelect: () => run("beside") }],
+              groups: [[{ label: "Beside", keys: "V", onSelect: () => run("beside") }]],
             },
           ],
         ]}

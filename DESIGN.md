@@ -716,6 +716,8 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 - The Mocka right-click menu ([decision 0029](docs/decisions/0029-right-click-menus.md)): `--surface-raised`, 1px `--line-pop`, `--radius-2`, inset `--space-1`, `--menu` wide; a submenu sizes to its content. Opens at the pointer and flips to stay inside the window; appears without motion.
 - Rows `--control-md` tall, inline padding `--space-3`, `--radius-1`, label `--text-sm` in `--fg`. Keys are plain mono text, not key chips: `--text-xs` `--fg-3` at the row's end, `--fg-2` on the highlighted row (never `--fg-3` on `--surface-high`). Destructive items are `--error`. A submenu row ends in a `›` chevron in `--fg-2` and opens beside it.
 - The highlighted row is marked as in every [list the keys move through](#dialog).
+- A submenu that is one choice, such as *Lands on* (board `LO-menu`), ends the row of the choice that holds in a check, without
+  a fill of its own.
 - In a menu that picks where you are, such as the sprint or the team in DevOps, the row you are at is `--surface-high` and
   ends in a check.
 - Groups are split by a `--line` hairline with `--space-1` above and below. A group may have a caps label: mono `--text-xs`, tracking +0.06em, `--fg-3`.

@@ -1,7 +1,7 @@
 /* The Tour (boards TR-*): its list in the sidebar's place, down to the window's foot, and the picked feature in the rest,
    laid out as Settings is. */
-.kd-window:has(> .kd-window-main > .kd-tour) > :is(.kd-sidebar, .kd-sidebar-divider) {
-  display: none;
+.kd-window:has(> .kd-window-main > .kd-tour) {
+  --sidebar-shown: none;
 }
 .kd-window-main:has(> .kd-tour) {
   display: grid;

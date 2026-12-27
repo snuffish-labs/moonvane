@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { LandsOn } from "../../main/sessions/sessions.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimSettings, Zoom } from "../../shared/settings.js";
@@ -84,6 +85,8 @@ export interface SessionEntry {
   since?: Since & { at: number };
   /** The sessions its work would conflict with if merged now; absent for none. */
   clashes?: readonly Clash[];
+  /** Where its branch lands, for its menu; absent when there is nothing to choose. */
+  landsOn?: LandsOn;
   /** What happens to its folder's branch, a line each. */
   branch?: readonly string[];
   /** How its work was checked, on a row that says Done. */
@@ -1229,6 +1232,7 @@ export function Window(props: WindowProps) {
       data-zen={Boolean(props.zen)}
       data-foot={oneFoot}
       data-rail={sidebar.rail}
+      data-dragging={drag.session !== null}
       style={{ "--sidebar-width": `${sidebar.width}px` } as CSSProperties}
     >
       <header className="kd-titlebar" data-inset={mac || undefined}>

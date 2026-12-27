@@ -39,7 +39,7 @@ export const REVIEWING: FeatureGroup = {
     {
       id: "scopes",
       name: "What to compare",
-      does: "This turn, Since I looked, Since my review, Whole session, Branch vs main or Not committed.",
+      does: "This turn, Since I looked, Since my review, Whole session, Branch vs main or Not committed, and Since they parted while the work would conflict.",
       wayIn: "The scope picker on top of Review.",
       place: "review",
       demonstration: {

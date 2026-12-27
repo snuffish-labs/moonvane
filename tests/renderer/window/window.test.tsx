@@ -988,7 +988,14 @@ describe("a session row's right-click menu", () => {
   });
 
   it("opens Review on the file from a row's conflict line, shown or not, and keeps a group's lines as words", () => {
-    const clash = (id: string, name: string) => ({ id, name, file: "needs-you.ts", path: "src/needs-you.ts", more: 0 });
+    const clash = (id: string, name: string) => ({
+      id,
+      name,
+      file: "needs-you.ts",
+      path: "src/needs-you.ts",
+      more: 0,
+      parted: "1a",
+    });
     const rows = oneRowEach([
       { ...entry("a", "kladler"), clashes: [clash("b", "dotfiles")] },
       { ...entry("b", "dotfiles"), clashes: [clash("a", "kladler")] },
@@ -1001,7 +1008,7 @@ describe("a session row's right-click menu", () => {
     expect(line.closest(".kd-workspace")).toBe(rowOf("dotfiles").closest(".kd-workspace"));
     expect(rowOf("dotfiles").querySelector(".kd-session-clash")?.textContent).toBe(line.textContent);
     fireEvent.click(line);
-    expect(actions.reviewFile).toHaveBeenCalledExactlyOnceWith("b", "src/needs-you.ts");
+    expect(actions.reviewClash).toHaveBeenCalledExactlyOnceWith("b", clash("a", "kladler"));
     expect(onPick).not.toHaveBeenCalled();
   });
 
@@ -1020,6 +1027,36 @@ describe("a session row's right-click menu", () => {
     fireEvent.keyDown(rowOf("kladler"), { key: "d" });
     expect(actions.diffSince).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toBe("Diff since I looked");
+  });
+
+  it("says where a session's branch lands from its row, with a check at where it does now", async () => {
+    const landsOn = { branch: "fix", main: "main", to: "main", likely: ["release/2.4", "develop"] };
+    const on = { ...entry("b", "dotfiles"), landsOn };
+    const { actions } = menuWin({ rows: oneRowEach([entry("a", "kladler"), on]) });
+    const lands = async () => {
+      open("dotfiles");
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Lands on/ }));
+      await waitFor(() => expect(screen.getAllByRole("menu")).toHaveLength(2));
+    };
+    await lands();
+    const choices = screen.getAllByRole("menuitemradio");
+    expect(choices.map((c) => [c.textContent, c.getAttribute("aria-checked")])).toEqual([
+      ["main✓", "true"],
+      ["release/2.4", "false"],
+      ["develop", "false"],
+      ["It isn’t merged anywhere", "false"],
+    ]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "release/2.4" }));
+    expect(actions.landOn).toHaveBeenLastCalledWith("b", "fix", "release/2.4");
+    await lands();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "It isn’t merged anywhere" }));
+    expect(actions.landOn).toHaveBeenLastCalledWith("b", "fix", null);
+    await lands();
+    choose("Another branch…");
+    expect(actions.pickTarget).toHaveBeenCalledExactlyOnceWith("b", "fix");
+    // Nothing to choose, so no item that does nothing.
+    open("kladler");
+    expect(screen.queryByRole("menuitem", { name: /^Lands on/ })).toBeNull();
   });
 
   it("places the right-clicked session beside, below or as a tab of the shown one, as V, S and T do", async () => {
@@ -2310,17 +2347,17 @@ describe("a session row's status", () => {
   });
 
   it("says a row's conflicts with the other row's name and the first file's own name, once for a plan's phases", () => {
-    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("1", "phase one"), entry("2", "phase two")] };
+    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("2", "phase two"), entry("1", "phase one")] };
     const rows = [entry("a", "kladler"), plan, entry("b", "dotfiles")];
     const files = ["src/renderer/needs-you/needs-you.ts", "README.md", "src/a.ts"];
     const found = new Map([
       // Every phase of the plan shares its folder, and one session was archived since git compared them.
-      ["a", ["1", "2", "3", "9"].map((session) => ({ session, files }))],
-      ["3", [{ session: "a", files: ["README.md"] }]],
+      ["a", ["1", "2", "3", "9"].map((session) => ({ session, files, parted: "1a" }))],
+      ["3", [{ session: "a", files: ["README.md"], parted: "2b" }]],
     ]);
     expect(withClashes(rows, found).map((r) => r.clashes)).toEqual([
-      [{ id: "3", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2 }],
-      [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0 }],
+      [{ id: "1", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2, parted: "1a" }],
+      [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0, parted: "2b" }],
       undefined,
     ]);
   });
@@ -2331,11 +2368,11 @@ describe("a session row's status", () => {
       [
         "a",
         [
-          { session: "b", files: ["src/a.ts"] },
-          { branch: "main", pull: 214, files: ["docs/README.md", "src/a.ts"] },
+          { session: "b", files: ["src/a.ts"], parted: "1a" },
+          { branch: "main", pull: 214, files: ["docs/README.md", "src/a.ts"], parted: "2b" },
         ],
       ],
-      ["b", [{ branch: "release/2", files: ["src/a.ts"] }]],
+      ["b", [{ branch: "release/2", files: ["src/a.ts"], parted: "1a" }]],
     ]);
     expect(withClashes(rows, found).map((r) => r.clashes?.map((c) => `${c.name} · ${c.file} +${c.more}`))).toEqual([
       ["dotfiles · a.ts +0", "main since PR 214 · README.md +1"],
@@ -3437,10 +3474,15 @@ describe("the sidebar's workspaces", () => {
         onMove,
       });
       const row = list().getByRole("button", { name: /^one/ }).closest(".kd-workspace") as HTMLElement;
+      // The window says so for as long as the drag lasts: the slide-outs let drops through by it.
+      const dragging = () => row.closest(".kd-window")?.getAttribute("data-dragging");
+      expect(dragging()).toBe("false");
       grab(row);
       expect(screen.getByText(/^Drop on a pane's edge/)).toBeTruthy();
+      expect(dragging()).toBe("true");
       fireEvent.dragEnd(row);
       expect(screen.queryByText(/^Drop on a pane's edge/)).toBeNull();
+      expect(dragging()).toBe("false");
       // Cancelled before the drop targets showed: they never do.
       fireEvent.dragStart(row, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
       fireEvent.dragEnd(row);
