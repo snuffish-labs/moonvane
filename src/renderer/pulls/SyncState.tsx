@@ -8,6 +8,7 @@ import { EmptyPicture, EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { useKeys } from "../bound-keys.js";
 import { isMac } from "../keys.js";
+import type { BothInbox } from "./host.js";
 import { count } from "./next.js";
 import { RunningRing } from "./PullList.js";
 import "./pulls.css";
@@ -94,34 +95,41 @@ function Stale({ inbox, error, now, ...fixes }: Fixes & { inbox: Synced; error: 
 }
 
 /** An organization the sync couldn't read, or not all of, so a short list isn't taken for a finished one. */
-function Missing({ inbox, failure, ...fixes }: Fixes & { inbox: Synced; failure: SyncFailure }) {
-  const { organization, error, partial } = failure;
+function Missing({ inbox, failure, now, ...fixes }: Fixes & { inbox: Synced; failure: SyncFailure; now: number }) {
+  const { organization, error, partial, host, from } = failure;
   const others = [...new Set(inbox.pulls.map((p) => p.organization))].filter((o) => o !== organization);
   const shown = partial
     ? "The rest still show. "
     : others.length > 0
       ? `Those from ${others.join(", ")} still show. `
       : "";
+  if (from !== undefined)
+    return (
+      <Banner title={`The latest read of ${organization} failed.`} action={<TryAgain {...fixes} />}>
+        Its list is from {agoInWords(now - Date.parse(from))}. {sentence(error)}
+      </Banner>
+    );
   return (
     <Banner
       title={partial ? `Some pull requests from ${organization} are missing.` : `Couldn't read ${organization}.`}
-      action={isSignInError(error) ? <SignInFix error={error} {...fixes} /> : <TryAgain {...fixes} />}
+      action={!host && isSignInError(error) ? <SignInFix error={error} {...fixes} /> : <TryAgain {...fixes} />}
     >
       {shown}
-      {said(error)}
+      {host ? sentence(error) : said(error)}
     </Banner>
   );
 }
 
-function Failed({ inbox, ...fixes }: Fixes & { inbox: Extract<Inbox, { state: "failed" }> }) {
+function Failed({ inbox, ...fixes }: Fixes & { inbox: Extract<BothInbox, { state: "failed" }> }) {
   const why = inbox.signInRefused
     ? `Your Azure DevOps sign-in has expired. ${howToSignIn(inbox.error)}`
     : inbox.offline
       ? "You're offline, and there is no list from before."
-      : `Couldn't read your pull requests. ${said(inbox.error)}`;
+      : `Couldn't read your pull requests. ${inbox.gitHub ? sentence(inbox.error) : said(inbox.error)}`;
+  const gitHub = inbox.gitHubError === undefined ? "" : ` From GitHub neither: ${sentence(inbox.gitHubError)}`;
   return (
     <div role="alert" className="kd-pulls-in-place">
-      <EmptyState scene="back" line={`${why} Your sessions still work.`}>
+      <EmptyState scene="back" line={`${why}${gitHub} Your sessions still work.`}>
         {inbox.signInRefused ? <SignInFix error={inbox.error} {...fixes} /> : <TryAgain {...fixes} />}
       </EmptyState>
     </div>
@@ -137,13 +145,13 @@ const Step = (props: { state: "done" | "running" | "idle"; of?: string; children
 );
 
 /** What the first sync has done, and what is left. */
-function FirstSync({ progress }: { progress: SyncProgress | undefined }) {
+function FirstSync({ progress, host }: { progress: SyncProgress | undefined; host: string }) {
   const found = progress?.found ?? null;
   const all = progress?.all ?? false;
   return (
     <div className="kd-pulls-in-place">
       <EmptyPicture scene="pulls" />
-      <h2 className="kd-pulls-first">Reading your pull requests from Azure DevOps</h2>
+      <h2 className="kd-pulls-first">Reading your pull requests from {host}</h2>
       <ul className="kd-pulls-steps">
         <Step state={progress ? "done" : "running"}>
           {progress ? `Signed in to ${progress.organizations.join(", ")}` : "Signing in"}
@@ -161,7 +169,7 @@ function FirstSync({ progress }: { progress: SyncProgress | undefined }) {
 }
 
 /** What stands over the list, or in its place: signed out, still reading, a sync that failed, no pull request. */
-export function SyncState({ inbox, now, ...fixes }: Fixes & { inbox: Inbox; now: number }) {
+export function SyncState({ inbox, now, ...fixes }: Fixes & { inbox: BothInbox; now: number }) {
   const chips = useKeys(mac);
   if (inbox.state === "signed-out")
     return (
@@ -171,18 +179,21 @@ export function SyncState({ inbox, now, ...fixes }: Fixes & { inbox: Inbox; now:
         </Button>
       </EmptyState>
     );
-  if (inbox.state === "syncing") return <FirstSync progress={inbox.progress} />;
+  if (inbox.state === "syncing")
+    return <FirstSync progress={inbox.progress} host={inbox.gitHub ? "GitHub" : "Azure DevOps"} />;
   if (inbox.state === "failed") return <Failed inbox={inbox} {...fixes} />;
+  const none = inbox.pulls.length === 0;
   return (
     <>
       {inbox.error && <Stale inbox={inbox} error={inbox.error} now={now} {...fixes} />}
       {inbox.failures.map((f) => (
-        <Missing key={`${f.organization}/${f.error}`} inbox={inbox} failure={f} {...fixes} />
+        <Missing key={`${f.organization}/${f.error}`} inbox={inbox} failure={f} now={now} {...fixes} />
       ))}
-      {inbox.pulls.length === 0 && (
+      {none && inbox.reading && <FirstSync progress={undefined} host={inbox.reading} />}
+      {none && !inbox.reading && (
         <EmptyState
           scene="pulls"
-          line="No pull request waits on you, and you have none open. New ones show here as Azure DevOps syncs."
+          line={`No pull request waits on you, and you have none open. New ones show here ${inbox.gitHub ? "after each sync, from GitHub only in the repositories you track in Settings › Accounts" : "as Azure DevOps syncs"}.`}
         />
       )}
     </>

@@ -2222,7 +2222,7 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH2.** Sign in with the GitHub CLI and sync your pull requests
   ([#2043](https://github.com/snuffish-labs/moonvane/issues/2043)).
 
-- [ ] **GH3.** Show GitHub's pull requests in the list and its panel
+- ✓ **GH3.** Show GitHub's pull requests in the list and its panel
   ([#2044](https://github.com/snuffish-labs/moonvane/issues/2044)).
 
 - [ ] **GH4.** Review a GitHub pull request, read only

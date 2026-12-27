@@ -1,5 +1,7 @@
 // What the window may import of GitHub (plan GH2): the account, the repositories you can track, and how reading goes.
 
+import type { InboxPull } from "@moonvane/pulls/protocol";
+
 /** Who the GitHub CLI is signed in as. `id` stays the same when they rename themselves. */
 export type GitHubAccount = { id: number; login: string; name: string };
 
@@ -22,6 +24,8 @@ export type GitHubState =
         at: string;
         /** How many open pull requests are yours in each tracked repository, by its id. One you ticked since isn't there. */
         pulls: Record<string, number>;
+        /** Those pull requests. */
+        open: InboxPull[];
         /** What GitHub left out, and why. */
         missing: string[];
       } | null;

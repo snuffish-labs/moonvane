@@ -3,6 +3,7 @@
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { ageOf } from "../clock.js";
 import { toRead } from "./found.js";
+import { numberOf } from "./host.js";
 import { count, type NextPull, shortName, together, type Why } from "./next.js";
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -25,7 +26,7 @@ export function topicOf(title: string): string | null {
 const listed = (words: string[]) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
-const nextUp = (p: InboxPull) => `Review ${shortName(p.author.name)}'s ${topicOf(p.title) ?? `!${p.id}`} next.`;
+const nextUp = (p: InboxPull) => `Review ${shortName(p.author.name)}'s ${topicOf(p.title) ?? numberOf(p)} next.`;
 
 /** How long what waits for your review takes, or how far Claude is with it; null when nobody asked it. */
 function readNote(review: NextPull[]): string | null {
@@ -151,5 +152,5 @@ export function foldOf(
   const title = `${n} waiting for others`;
   if (own.length === 0) return { title, note: "None of them is yours" };
   const p = oldest(own);
-  return { title, note: `Your oldest, !${p.id}, ${opened(p)}` };
+  return { title, note: `Your oldest, ${numberOf(p)}, ${opened(p)}` };
 }

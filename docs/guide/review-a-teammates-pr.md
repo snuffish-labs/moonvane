@@ -86,6 +86,12 @@ read is done, the panel says so, and you can start without it. If the read fails
 **Read again** (R) has Claude try once more. Settings › Accounts can turn this off, for every repository or
 for one.
 
+## Pull requests on GitHub
+
+Once you [track repositories on GitHub](change-settings.md#track-github-repositories), their pull requests stand in the
+same list, in the same order and with the same keys. The number says where one is: `#214` on GitHub, `!1482` on Azure
+DevOps. For now you review, answer and merge GitHub's there: ↵ or **Open on GitHub** opens it in your browser.
+
 ## Have Claude start on your own
 
 When something is in the way of one of your own that Claude can work on, pick it. The panel has a button for it. Press it, or S:

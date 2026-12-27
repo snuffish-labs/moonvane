@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -67,6 +68,7 @@ import type {
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
+import type { GitHubState } from "@moonvane/github/protocol";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
@@ -124,6 +126,7 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
+import { bothInboxes, onGitHub } from "./pulls/host.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, type OpenAt } from "./pulls/place.js";
@@ -402,6 +405,13 @@ function useInbox(onError: (message: string) => void): { inbox: Inbox; syncNow: 
   );
   useSyncOnline(inbox, syncNow);
   return { inbox, syncNow };
+}
+
+/** What MoonVane read of the GitHub repositories you track, which main pushes again after each read. */
+function useGitHub(): GitHubState {
+  const [gitHub, setGitHub] = useState<GitHubState>({ state: "off" });
+  useEffect(() => bridge().settings.gitHub.onChange(setGitHub), []);
+  return gitHub;
 }
 
 /** The organizations the sign-in reaches, asked for after each sync that worked, since they come and go. */
@@ -2092,8 +2102,10 @@ function App({ views }: { views: SessionViews }) {
     async (past: string) => goToSession(await bridge().history.reopen(past)),
     [goToSession],
   );
-  const { inbox, syncNow: syncPulls } = useInbox(setNotice);
-  const organizations = useOrganizations(inbox, setNotice);
+  const { inbox: azure, syncNow: syncPulls } = useInbox(setNotice);
+  const gitHub = useGitHub();
+  const inbox = useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]);
+  const organizations = useOrganizations(azure, setNotice);
   const work = useWork(setNotice);
   useCloses(work, inbox, change);
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
@@ -2106,7 +2118,7 @@ function App({ views }: { views: SessionViews }) {
   const [reviewZen, setReviewZen] = useState<ZenAt | null>(null);
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
   const shown = sessions.find((s) => s.info.id === session);
-  const sessionPull = useSessionPull(shown?.info, inbox);
+  const sessionPull = useSessionPull(shown?.info, azure);
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
   const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -2505,6 +2517,8 @@ function App({ views }: { views: SessionViews }) {
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
   const openPullOf = (key: string, thread: number | null) => {
     const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
+    // MoonVane reviews none of GitHub's yet, so it opens where ↵ on its row does.
+    if (pull && onGitHub(pull)) return void window.open(pull.url, "_blank", "noopener");
     const at = pull && thread === null ? asEnter(pull) : { asReviewer: false, thread };
     if (pull) openPull(pull, at);
     // It opens there once a sync brings it.
@@ -2542,6 +2556,7 @@ function App({ views }: { views: SessionViews }) {
       moved={movedSince(rows, now)}
       waiting={counted(queue.waiting).length}
       pulls={pullsCount(inbox)}
+      pullsFromBoth={inbox.gitHub !== undefined}
       work={workCount(work)}
       workStatus={workSays.status}
       homeStatus={homeDraft.status}

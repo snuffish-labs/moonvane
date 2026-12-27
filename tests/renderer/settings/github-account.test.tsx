@@ -30,6 +30,7 @@ const reading = (extra: object = {}): GitHubState => ({
     account: { id: 7, login: "sam-l", name: "Sam Lind" },
     at: new Date(Date.now() - 65_000).toISOString(),
     pulls: { "501": 0, "502": 3 },
+    open: [],
     missing: [],
   },
   error: null,
