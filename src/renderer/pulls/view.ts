@@ -80,6 +80,14 @@ function each(entries: NextPull[], of: (p: InboxPull) => Named): Only[] {
 }
 const byName = (a: Only, b: Only) => a.name.localeCompare(b.name);
 export const repositoriesIn = (entries: NextPull[]) => each(entries, repositoryOf).sort(byName);
+/** The repositories to choose between, each with how many of `shown` are in it. The chosen one stays with none open. */
+export function repositoryCounts(all: NextPull[], shown: NextPull[], chosen: Only | null) {
+  const open = repositoriesIn(all);
+  const gone = chosen && !open.some((r) => r.id === chosen.id) ? [chosen] : [];
+  return [...open, ...gone]
+    .sort(byName)
+    .map((r) => ({ ...r, count: shown.filter((e) => repositoryOf(e.pull).id === r.id).length }));
+}
 export const peopleIn = (entries: NextPull[]) => each(entries, personOf).sort(byName);
 
 /** Entries without what an entry builds on when that isn't among them, since it stands under it no more. */
@@ -102,10 +110,9 @@ export function inView(entries: NextPull[], view: View, ledTo: string | null = n
   );
 }
 
-/** What the view leaves out, each with the view that has it back. */
+/** What the view leaves out, each with the view that has it back. The repositories over the list say which one shows. */
 export function leftOut(view: View): { text: string; without: View }[] {
   return [
-    ...(view.repository ? [{ text: `Only ${view.repository.name}`, without: { ...view, repository: null } }] : []),
     ...(view.person
       ? [
           {

@@ -227,9 +227,12 @@ describe("the pull request inbox", () => {
       return ids.map((id) => document.getElementById(id)?.textContent);
     };
     const { author, stats } = pull(1, "waiting");
-    expect(said("Change 1")).toEqual(["!1", `by ${author.name} Only your vote is missing`, "2 likely bugs, 28 min"]);
-    expect(said("Change 2")).toEqual(["!2", `by ${author.name} Only your vote is missing`, "couldn't read"]);
-    expect(said("Change 3")).toEqual(["!3", "Conflicts with main", ""]);
+    expect(said("Change 1")).toEqual([
+      `web-shop !1 by ${author.name} Only your vote is missing`,
+      "2 likely bugs, 28 min",
+    ]);
+    expect(said("Change 2")).toEqual([`web-shop !2 by ${author.name} Only your vote is missing`, "couldn't read"]);
+    expect(said("Change 3")).toEqual(["web-shop !3 Conflicts with main", ""]);
     const changed = "error" in stats ? "" : `${stats.files} files, +${stats.added} −${stats.removed}`;
     expect(screen.getByTitle(`Claude found: 2 likely bugs. ${changed}`)).toBeTruthy();
     expect(screen.getByTitle(`Claude couldn't read this push: The clone took too long. ${changed}`)).toBeTruthy();
@@ -661,6 +664,45 @@ describe("the pull request inbox", () => {
     expect(headings()[0]).toBe("Review now, 3");
   });
 
+  it("keeps the focus on the repository pressed when that empties the list, and when it fills it again", async () => {
+    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
+    const chip = (name: string) => screen.getByRole("radio", { name });
+    const press = (name: string) => act(async () => void fireEvent.click(chip(name)));
+    view(synced([pull(1, "waiting"), pull(3, "yours", api)]));
+    await press("Yours · 1");
+    await press("web-shop 0");
+    expect(document.activeElement).toBe(chip("web-shop 0"));
+    await press("shop-api 1");
+    expect(document.activeElement).toBe(chip("shop-api 1"));
+  });
+
+  it("shows only one repository with a press over the list, and all of them with another", async () => {
+    const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole("radio", { name })));
+    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
+    const chips = () =>
+      within(screen.getByRole("radiogroup", { name: "Repository" }))
+        .getAllByRole("radio")
+        .map((r) => `${r.closest("label")?.textContent}${r.getAttribute("aria-checked") === "true" ? " on" : ""}`);
+    const row = (name: string) => screen.queryByRole("button", { name });
+    const pulls = [pull(1, "waiting"), pull(2, "waiting", api), pull(3, "yours", { ...api, conflicts: true })];
+    view(synced(pulls));
+    expect(chips()).toEqual(["All 3 on", "shop-api 2", "web-shop 1"]);
+    await click("shop-api 2");
+    expect([row("Change 1"), row("Change 2") !== null, row("Change 3") !== null]).toEqual([null, true, true]);
+    // The others keep their counts, which are the shown tab's.
+    expect(chips()).toEqual(["All 3", "shop-api 2 on", "web-shop 1"]);
+    await click("Yours · 1");
+    expect(chips()).toEqual(["All 1", "shop-api 1 on", "web-shop 0"]);
+    // A tab with none in the chosen repository still has the way back over it.
+    await click("web-shop 0");
+    expect(row("Change 3")).toBeNull();
+    await click("All 1");
+    expect(row("Change 3")).toBeTruthy();
+    cleanup();
+    view(synced(pulls.slice(1)));
+    expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
+  });
+
   it("leaves the menu its own keys, and goes back to where you were after a search that moved", async () => {
     view(synced(long()));
     const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a pull request" });
@@ -684,7 +726,7 @@ describe("the pull request inbox", () => {
       JSON.stringify({ repository: { id: "contoso/r-old", name: "old-shop" } }),
     );
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
-    expect(screen.getByRole("button", { name: "Only old-shop" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "old-shop 0" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("The view leaves out every pull request here, 2 in all.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show them" }));
     expect(screen.getByRole("button", { name: "Change 1" })).toBeTruthy();

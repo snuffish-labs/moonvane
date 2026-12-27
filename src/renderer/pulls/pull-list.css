@@ -19,13 +19,9 @@
 .kd-pull-top > .kd-empty-picture {
   width: var(--empty-picture-sm);
 }
-.kd-pulls-main {
-  --pull-why: calc(var(--thumb-w) + var(--ruler));
-}
-@media (min-width: 1800px) {
-  .kd-pulls-main {
-    --pull-why: var(--field-min);
-  }
+/* A folded group's line has the air of the rows over it. */
+.kd-pulls-main .kd-list-fold {
+  padding-block: var(--space-2);
 }
 /* Yours stands out among the others', as in DevOps. */
 .kd-pull-author:not([data-you]) > .kd-pulls-avatar {
@@ -249,13 +245,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-.kd-pull-panel > header > .kd-list-number {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* As high as the head, past its padding, so the picked tab's underline sits on its bottom edge. */
 .kd-pulls-tabs {

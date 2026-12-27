@@ -27,6 +27,7 @@ import { type Chips, isKey, useKeys } from "../bound-keys.js";
 import { useFindField } from "../find/find-key.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
+import { PlaceChips } from "../list/PlaceChips.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
@@ -183,6 +184,8 @@ function NoRows({ tab, setTab, find, viewing }: PullLines) {
   );
 }
 
+/** The value for every repository, which no repository's id is: those have a slash. */
+
 /** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
 function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFrom | null; onBack: () => void }) {
   const { inbox, now, lines, from, onBack } = props;
@@ -230,6 +233,17 @@ function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFr
       )}
     </header>
   );
+}
+
+/** The repositories over the list: all of them, or a press on one shows only it (board GH-one-repository). */
+function Repositories({ viewing, onPress }: Pick<PullLines, "viewing"> & { onPress: () => void }) {
+  const { view, repositories } = viewing;
+  const show = (id: string | null) => {
+    const one = repositories.find((r) => r.id === id);
+    viewing.set({ ...view, repository: one ? { id: one.id, name: one.name } : null });
+    onPress();
+  };
+  return <PlaceChips places={repositories} shown={view.repository?.id ?? null} onShow={show} />;
 }
 
 /** The keys that act now. */
@@ -381,7 +395,18 @@ function InboxList(props: {
   const finding = find.words.length > 0;
   useSyncKey(lines.region, inbox.state !== "signed-out", onSyncNow);
   const chips = useKeys();
-  const leftOut = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
+  // A press can empty the list or fill it, which draws the repositories anew, and the pressed one keeps the focus.
+  const [pressed, setPressed] = useState(0);
+  useEffect(() => {
+    if (pressed === 0) return;
+    lines.region.current?.querySelector<HTMLElement>('.kd-place-chips [aria-checked="true"]')?.focus();
+  }, [pressed, lines.region]);
+  const leftOut = (
+    <>
+      <Repositories viewing={viewing} onPress={() => setPressed((n) => n + 1)} />
+      <LeftOut view={viewing.view} onView={viewing.bringBack} />
+    </>
+  );
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   const [merging, setMerging] = useState<MergePull | null>(null);
