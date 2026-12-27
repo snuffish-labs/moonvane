@@ -8,7 +8,7 @@ const AGAIN_MS = 1000;
 /** How long a sign-in in the browser is waited for. */
 const SIGN_IN_MS = 5 * 60_000;
 
-/** The SDK has this method but doesn't type it (decision 2097). */
+/** The SDK has this method but doesn't type it (decision 2100). */
 type SignsIn = { mcpAuthenticate?: (name: string) => Promise<unknown> };
 
 /** What the window may know of a server. Its `config` stays here: headers and addresses can hold keys. */
