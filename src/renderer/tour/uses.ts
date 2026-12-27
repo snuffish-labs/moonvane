@@ -296,7 +296,7 @@ export const USES: Record<string, readonly Use[]> = {
   "pull-request-list": [...press("{window.pulls} · {leader} {space.pulls}"), ...click("Pull requests", SIDEBAR)],
   "claudes-first-read": [inside(".kd-list-row:has(.kd-pull-read)"), inside(".kd-pull-read")],
   "pull-request-beside-the-list": [...press("L · H", { in: PULLS }), inside(`${PULLS} [data-nav-list]`)],
-  "pull-request-to-its-work-item": [inside("button.kd-linked")],
+  "pull-request-to-its-work-item": [inside("button.kd-linked"), inside("a[data-here]")],
   "find-and-view-pull-requests": [
     ...press("{pulls.find} · {pulls.view}", { in: PULLS }),
     inside(".kd-pulls-find"),

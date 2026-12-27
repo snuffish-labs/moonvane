@@ -9,13 +9,13 @@ import type { To } from "./window/route.js";
 import "./linked.css";
 
 export type Links = {
-  /** `pull`: the pull request the link stands on, if it stands on one. */
-  onItem: (item: OpenItem, pull?: PullKey) => void;
+  /** `on`: the pull request the link stands on, if it stands on one. `written`: its address, where a text holds it. */
+  onItem: (item: OpenItem, on?: PullKey, written?: string) => void;
   /** Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. */
-  toPull: (pull: PullKey) => (() => void) | null;
+  toPull: (pull: PullKey, on?: PullKey, written?: string) => (() => void) | null;
   onBack: (to: To) => void;
-  /** The work item you came back from, whose link the window gives the focus. */
-  backFrom?: number | null;
+  /** The work item you came back from, or the address of the written link you followed: that link gets the focus. */
+  backFrom?: number | string | null;
 };
 
 /** Null outside the window, as in the gallery, where every link goes to Azure DevOps. */
