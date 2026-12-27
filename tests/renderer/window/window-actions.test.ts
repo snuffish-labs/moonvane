@@ -364,7 +364,7 @@ describe("scopeOf", () => {
     ["Pull requests", routeTo({ view: "pulls" }), false, false, false, "PRs"],
     [
       "your own pull request",
-      routeTo({ view: "pulls", open: { key: "contoso/1", asReviewer: false, thread: null } }),
+      routeTo({ view: "pulls", open: { key: "contoso/r1/1", asReviewer: false, thread: null } }),
       false,
       false,
       false,

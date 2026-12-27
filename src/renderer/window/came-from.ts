@@ -6,7 +6,7 @@ import type { Links } from "../linked.js";
 import { keyOf } from "../pulls/next.js";
 import type { Go, Route, To } from "./route.js";
 
-export type PullKey = Pick<InboxPull, "organization" | "id">;
+export type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 /** `name` is what Esc's button says. */
 export type CameFrom = { name: string; to: To };
 

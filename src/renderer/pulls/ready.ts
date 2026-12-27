@@ -2,10 +2,10 @@
 
 import type { Inbox } from "@moonvane/azure-devops/protocol";
 import type { MergePull } from "./MergeDialog.js";
-import type { NextPull } from "./next.js";
+import { keyOf, type NextPull } from "./next.js";
 
 /** A pull request at one commit: another push makes it another merge. */
-export const sentKey = (p: Pick<MergePull, "organization" | "id" | "head">) => `${p.organization}/${p.id}@${p.head}`;
+export const sentKey = (p: Pick<MergePull, "organization" | "repositoryId" | "id" | "head">) => `${keyOf(p)}@${p.head}`;
 
 /**
  * What the dialog asks about, or in words why there is nothing to ask: it is `sent` (by `sentKey`) and a sync hasn't

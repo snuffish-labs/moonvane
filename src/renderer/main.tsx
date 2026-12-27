@@ -2471,8 +2471,7 @@ function App({ views }: { views: SessionViews }) {
     if (own)
       yours.seen(own).catch((err: unknown) => setNotice(`Needs you may still list its comments: ${errorText(err)}`));
   };
-  const backToPulls = ({ organization, id }: ReviewPull) =>
-    go({ view: "pulls", row: `${organization}/${id}`, open: null });
+  const backToPulls = (pull: ReviewPull) => go({ view: "pulls", row: keyOf(pull), open: null });
   const dropFolder = (folder: File) => {
     const path = droppedPath(folder, setNotice);
     if (!path) return;
@@ -2704,7 +2703,7 @@ function App({ views }: { views: SessionViews }) {
                 devOpsOffline={isDevOpsOffline(work, discussions)}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
-                onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
+                onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}
                 onOpenCloud={openCloudWith(setNotice)}
                 earlier={earlier}
                 onReopen={reopen}

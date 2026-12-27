@@ -637,7 +637,7 @@ describe("the palette", () => {
       ["!1482", "Checkout: retry failed card payments", "web-shop · Anna Lind"],
     ]);
     pulls[1]?.run();
-    expect(openPull).toHaveBeenCalledWith("contoso/1482");
+    expect(openPull).toHaveBeenCalledWith("contoso/r-web-shop/1482");
   });
 
   it("lists pull requests in the order to take them", () => {
