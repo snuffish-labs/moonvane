@@ -742,8 +742,8 @@ the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the
 list for both rows, without the files Review calls generated
 ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
 its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
-its `HEAD` already holds that commit; the row then gets the branch and, when the newest commit to the first file
-there names one, the pull request. MoonVane doesn't fetch for this, and turns that end before a repository's forecast
+its `HEAD` already holds that commit; the row then gets the branch and, when the commit there from which the first file
+conflicts names one, the pull request (`conflictsSince`, [decision 2059](decisions/2059-the-pull-request-a-conflict-came-with.md)). MoonVane doesn't fetch for this, and turns that end before a repository's forecast
 has started share that one. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
 nothing of it is saved.
 

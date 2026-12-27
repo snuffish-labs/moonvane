@@ -3,7 +3,7 @@
 // git at each turn's end and once a branch has moved, on the folders as they are, committed or not. No Electron import, so tests run it on real
 // repositories.
 
-import { git, landsOn, lastSubject, mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
+import { conflictsSince, git, landsOn, mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { checkoutOf, repositoryOf } from "./repository.js";
 import { hasStart } from "./review.js";
@@ -48,10 +48,11 @@ function pullOf(subject: string | null): number | undefined {
 async function landing(cwd: string, folder: () => Promise<Folder>): Promise<WouldConflict | null> {
   const target = await landsOn(cwd);
   if (!target) return null;
-  const files = await clash(await folder(), target);
+  const here = await folder();
+  const files = await clash(here, target);
   const [first] = files;
   if (first === undefined) return null;
-  const pull = pullOf(await lastSubject(cwd, target.commit, first));
+  const pull = pullOf(await conflictsSince(here, target.commit, first));
   return { branch: target.branch, ...(pull === undefined ? {} : { pull }), files };
 }
 
