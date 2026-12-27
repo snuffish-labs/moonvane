@@ -26,9 +26,11 @@ import { checkoutOf, onDisk } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
- * what names it in Azure DevOps, and what its row says before the inbox has synced.
+ * what names it in Azure DevOps, and what its row says before the inbox has synced. `me` is who you were there then;
+ * none in one from before it was kept.
  */
-export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source">;
+export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source"> &
+  Partial<Pick<Pull, "me">>;
 
 /**
  * The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. `fixesBuild` when
@@ -1220,6 +1222,12 @@ export class Sessions {
         this.changed();
       });
     }
+  }
+
+  /** The pull request `key` as its review has it, once a sync said that it is open and no longer asks you. */
+  leftPull(key: PullId): ReviewPull | null {
+    const left = [...this.entries.values()].find((e) => e.info.ended === "left" && samePull(e.info.pull, key));
+    return left?.info.pull ?? null;
   }
 
   /**

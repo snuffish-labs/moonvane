@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Inbox, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PostOutcome, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -9,7 +9,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished,
 import { firstReadContext } from "../../../packages/pulls/src/first-read.js";
 import { pushContext } from "../../../packages/pulls/src/pull-ask.js";
 import { Linked } from "../../../src/renderer/linked.js";
-import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../../../src/renderer/pulls/drafts.js";
+import {
+  draftsKey,
+  onDrafts,
+  readDrafts,
+  writeDrafts,
+  writeSettles,
+  writeUnsure,
+} from "../../../src/renderer/pulls/drafts.js";
 import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
@@ -104,6 +111,11 @@ const base = (id: number): Props => ({
   stopped: null,
   ended: undefined,
   onDiscard: vi.fn(),
+  leftCalls: {
+    post: () => Promise.reject(new Error("No post")),
+    threads: async () => [],
+    say: vi.fn(),
+  },
   onStart: vi.fn(),
   onReviewing: vi.fn(),
   onBack: vi.fn(),
@@ -370,6 +382,145 @@ describe("a review session's view", () => {
     expect(onDiscard).toHaveBeenCalledExactlyOnceWith("1");
     forget(pull(1));
     expect(unsentOf(pull(1))).toEqual([]);
+  });
+
+  describe("on a pull request that is open and no longer asks you (issue 1868)", () => {
+    const key = draftsKey(pull(1));
+    const draft = (text: string, more: object = {}) => ({
+      ...{ path: "a.ts", line: 4, removed: false, text, before: [], head: "c1" },
+      ...more,
+    });
+    const thread = (id: number): PullThread => ({
+      ...{ id, status: "active", path: "a.ts", line: 9, removed: false, iteration: 1 },
+      comments: [{ id: 1, author: "Anna Lind", text: "Hm?", published: "2026-12-16T10:00:00Z" }],
+    });
+    const went = (posted: number, settled = 0): PostOutcome => ({ posted, settled, error: null, unsure: false });
+    /** The review once its pull request stopped asking you, over what `post` answers. */
+    const left = (post: () => Promise<PostOutcome>, threads: PullThread[] = []) => {
+      const calls = { post: vi.fn(post), threads: vi.fn(async () => threads), say: vi.fn() };
+      const onDiscard = vi.fn(() => forget(pull(1)));
+      const props = { ...base(1), inbox: synced([]), ended: "left" as const, leftCalls: calls, onDiscard };
+      const view = render(<ReviewSession {...props} />);
+      return { ...calls, onDiscard, view };
+    };
+    const send = () =>
+      fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "Enter", metaKey: true });
+
+    it("posts the drafts as comments with ⌘↵, then lets the review go", async () => {
+      writeDrafts(key, [draft("Why?"), draft("Log it", { line: 7, end: 9 })]);
+      const { post, threads, onDiscard } = left(async () => went(2));
+      const names = screen.getAllByRole("button").map((b) => b.textContent);
+      expect(names).toEqual([
+        expect.stringMatching(/^Post 2 comments/),
+        "Discard 2 drafts and archive",
+        "Pull requestsEsc",
+      ]);
+      expect(threads).not.toHaveBeenCalled();
+      send();
+      // Once, however often it is pressed.
+      send();
+      await waitFor(() => expect(onDiscard).toHaveBeenCalledExactlyOnceWith("1"));
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: 1 }),
+        [
+          { path: "a.ts", line: 4, removed: false, text: "Why?", head: "c1" },
+          { path: "a.ts", line: 7, end: 9, removed: false, text: "Log it", head: "c1" },
+        ],
+        [],
+        undefined,
+      );
+    });
+
+    it("isn't offered once the pull request was completed or abandoned", () => {
+      writeDrafts(key, [draft("Why?")]);
+      const view = left(async () => went(1)).view;
+      for (const ended of ["completed", "abandoned"] as const) {
+        view.rerender(<ReviewSession {...base(1)} inbox={synced([])} ended={ended} />);
+        expect(screen.queryByRole("button", { name: /^Post/ })).toBeNull();
+        expect(screen.getByRole("button", { name: "Discard 1 draft and archive" })).toBeTruthy();
+      }
+    });
+
+    it("counts only what can go, says what can't, and keeps that", async () => {
+      writeDrafts(key, [draft("Old", { head: null }), draft("Yes", { thread: 3 }), draft("No", { thread: 5 })]);
+      writeSettles(key, [{ thread: 3, status: "fixed" }]);
+      const { post, onDiscard } = left(async () => went(1, 1), [thread(3)]);
+      // Nothing goes before it is known which threads are there.
+      send();
+      fireEvent.click(await screen.findByRole("button", { name: /^Post 1 comment, 1 thread/ }));
+      expect(screen.getByText(/^1 draft can't be posted: it doesn't say which push/)).toBeTruthy();
+      expect(screen.getByText("1 draft can't be posted: the thread it answers is gone.")).toBeTruthy();
+      await screen.findByText("It no longer asks you for a review. 2 drafts on it were never sent.");
+      expect(post.mock.calls).toEqual([
+        [
+          expect.anything(),
+          [{ path: "a.ts", line: 4, removed: false, text: "Yes", thread: 3 }],
+          [{ thread: 3, status: "fixed" }],
+          undefined,
+        ],
+      ]);
+      expect(readDrafts(key).map((d) => d.text)).toEqual(["Old", "No"]);
+      expect(onDiscard).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: /^Post/ })).toBeNull();
+    });
+
+    it("shows where each comment goes after a newer push before it posts", async () => {
+      writeDrafts(key, [draft("Moved"), draft("Changed", { line: 7 })]);
+      const landings = [{ path: "a.ts", line: 6 }, null];
+      const newer = { head: "c2", by: "Anna Lind", commits: ["Retry"], range: { from: 1, to: 2 }, landings };
+      const { post, onDiscard } = left(async () => went(2));
+      post.mockResolvedValueOnce({ ...went(0), newer });
+      send();
+      const told = await screen.findByText("Nothing was posted yet.");
+      expect(told.parentElement?.textContent).not.toMatch(/vote/i);
+      const listed = within(screen.getByRole("list", { name: "Your drafts" })).getAllByRole("listitem");
+      expect(listed.map((l) => l.textContent)).toEqual(["a.ts:4 → 6Moved", "a.ts:7 · line changedChanged"]);
+      expect(screen.getByText(/^The comment on the changed line goes on the version you read/)).toBeTruthy();
+      expect(readDrafts(key)).toHaveLength(2);
+      send();
+      await waitFor(() => expect(onDiscard).toHaveBeenCalled());
+      expect(post.mock.lastCall?.at(3)).toBe("c2");
+    });
+
+    it("keeps the drafts and says why when it fails, also when you have left it", async () => {
+      writeUnsure(key, "MoonVane closed while it posted this review.");
+      writeDrafts(key, [draft("Why?"), draft("Log it")]);
+      const { post, say, view, onDiscard } = left(() => Promise.reject(new Error("!1 was completed")));
+      // What a quit in the middle left unknown, before you post again.
+      expect(screen.getByRole("alert").textContent).toBe("MoonVane closed while it posted this review.");
+      send();
+      await screen.findByText("Nothing was posted: !1 was completed");
+      expect(readDrafts(key)).toHaveLength(2);
+      // It stopped halfway: only what isn't there stays.
+      post.mockResolvedValueOnce({
+        posted: 1,
+        settled: 0,
+        error: "Refused: 1 of 2 comments weren't posted.",
+        unsure: false,
+      });
+      send();
+      await screen.findByText("Refused: 1 of 2 comments weren't posted.");
+      expect(readDrafts(key).map((d) => d.text)).toEqual(["Log it"]);
+      expect(say).not.toHaveBeenCalled();
+      send();
+      view.unmount();
+      await waitFor(() => expect(say).toHaveBeenCalledWith("Your drafts on !1: Nothing was posted: !1 was completed"));
+      expect(onDiscard).not.toHaveBeenCalled();
+    });
+
+    it("says when the threads can't be read, and posts the rest", async () => {
+      writeDrafts(key, [draft("Why?"), draft("Yes", { thread: 3 })]);
+      const calls = {
+        post: vi.fn(async () => went(1)),
+        threads: () => Promise.reject(new Error("timed out")),
+        say: vi.fn(),
+      };
+      render(<ReviewSession {...base(1)} inbox={synced([])} ended="left" leftCalls={calls} />);
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /^Couldn't read the threads you answered.*timed out$/,
+      );
+      expect(screen.getByRole("button", { name: /^Post 1 comment/ })).toBeTruthy();
+    });
   });
 
   it("lets a review go by itself only with nothing unsent and no answer on its way", () => {

@@ -1043,6 +1043,19 @@ export type PullsBridge = {
     at: PostAt,
   ): Promise<PostOutcome>;
   /**
+   * Posts your drafts on a review whose pull request is open and no longer asks you (issue 1868), as comments and never
+   * with a vote. Resolves as `post` does; `seen` names the newer push the window showed. Rejects when nothing was tried:
+   * the pull request was completed or abandoned meanwhile, or the sign-in isn't who the review began as.
+   */
+  postLeft(
+    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
+    comments: PostComment[],
+    settles: PostSettle[],
+    seen: string | undefined,
+  ): Promise<PostOutcome>;
+  /** The threads on such a pull request, which your replies and thread states there need. */
+  leftThreads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
+  /**
    * What of the reviews you posted is in Azure DevOps while the window may still have it as drafts: a quit or a crash
    * came before it had the answer. Asked before the window first shows.
    */

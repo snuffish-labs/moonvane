@@ -356,6 +356,7 @@ const pull: Row[] = [
   ),
   change("pull.rail", "Hide or show the context rail", PULL),
   fixed("go", "⇧⌘↵", "Finish review: your drafts, your vote and Post (⌘↵ too)", PULL),
+  fixed("go", "⌘↵", "Post your drafts as comments, on a pull request that is open and no longer asks you", PULL),
   fixed("app", "Esc", "Back to the pull requests; in zen mode, out of it first", PULL),
   change("pull.chapter", "Go to the open chapter in the file tree, in Files", ["files"]),
   fixed("two", "]] / [[", "Open the next or previous chapter in the file tree", MOTIONS),

@@ -1927,8 +1927,8 @@ app.whenReady().then(async () => {
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
-      const { organization, repositoryId, id, title, repository, source } = pull;
-      return { organization, repositoryId, id, title, repository, source };
+      const { organization, repositoryId, id, title, repository, source, me } = pull;
+      return { organization, repositoryId, id, title, repository, source, me };
     };
     const showStart = ({ id, ready }: { id: string; ready: Promise<void> }, what: string) => {
       const failed = showFailure(`Claude couldn't start ${what}`, `starting session ${id}`);
@@ -2130,6 +2130,7 @@ app.whenReady().then(async () => {
       startOwn: (found) =>
         showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),
       reviewSent: (pull) => all.reviewSent(pull),
+      leftPull: (pull) => all.leftPull(pull),
       keepPageStorage: () => session.defaultSession.flushStorageData(),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,

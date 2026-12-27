@@ -44,6 +44,8 @@ const ITS_QUESTION = `.kd-window-session:has(${COORDINATOR}) .kd-band:not(:has(.
 const CLOUD = '.kd-window-session:has([aria-label="Runs on"])';
 const PULLS = ".kd-pulls";
 const PULL = ".kd-pull-review";
+/** A review whose pull request is no longer in the inbox. */
+const LEFT = ".kd-pull-missing";
 const YOURS = ".kd-yours";
 const WORK = ".kd-work, .kd-item";
 const SPRINT = ".kd-sprint";
@@ -354,6 +356,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "review-whats-new": [...press("{pulls.whole}", { in: PULLS }), ...click("Review what's new · Whole pull request")],
   "finish-review": [...press("⇧⌘↵", { in: PULL }), ...click("Finish review")],
+  "post-what-is-left": [...press("⌘↵", { in: LEFT }), ...click("Post…", LEFT)],
   "work-through-comments": [
     ...click("Work through comments"),
     ...press("J · K · {ownPull.reply} · N · ↵", { in: YOURS }),
