@@ -1,6 +1,6 @@
 // The plan strip over the session view (board I · 1 A phase ends, plan HO1b): how full the session's context is, with a
-// tick where Claude Code compacts on its own, and what fills it on a click (board CX-open); for a session that runs a plan's phase, where it is in the plan (HO2b,
-// board I-Plan).
+// tick where Claude Code compacts on its own, and what fills it on a click (board CX-open); for a session that runs a
+// plan's phase, where it is in the plan (HO2b, board I-Plan).
 
 import type { UsageInfo } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
