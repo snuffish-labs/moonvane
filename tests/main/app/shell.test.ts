@@ -9,6 +9,7 @@ import {
   devOpsSyncPath,
   droppedFolder,
   EXAMPLE_CSP,
+  gitHubSyncPath,
   hasUserDataDirSwitch,
   isExample,
   KnownFolders,
@@ -49,6 +50,11 @@ describe("shell.ts", () => {
   it("finds the Azure DevOps sync in a packaged app's resources, else in this repository's build", () => {
     expect(devOpsSyncPath("/p/kladler", null)).toBe("/p/kladler/packages/azure-devops/dist/sync.js");
     expect(devOpsSyncPath("/p/kladler", "/R")).toBe("/R/azure-devops/dist/sync.js");
+  });
+
+  it("finds the GitHub sync where the Azure DevOps one would be, in its own folder", () => {
+    expect(gitHubSyncPath("/p/kladler", null)).toBe("/p/kladler/packages/github/dist/sync.js");
+    expect(gitHubSyncPath("/p/kladler", "/R")).toBe("/R/github/dist/sync.js");
   });
 
   it("finds Claude's read-only host in the staged core package when packaged, else in this repository's build", () => {

@@ -207,7 +207,7 @@ const KEY_MAP_WORDS = "your key map remap rebind change keys shortcuts keys.json
 
 /** What a search finds Accounts by, since its rows aren't Settings rows. */
 const ACCOUNT_WORDS =
-  "accounts claude oauth setup-token subscription token keychain azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity your team sprint follow";
+  "accounts claude oauth setup-token subscription token keychain azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity your team sprint follow github cli repositories you track tracking";
 
 /** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
 const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));

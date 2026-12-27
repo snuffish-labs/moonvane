@@ -173,6 +173,8 @@ export type Settings = {
    * id", each with its name as the inbox showed it when added.
    */
   neverRead: Record<string, string>;
+  /** The GitHub repositories you track (decision 2057), by GitHub's id for each, with its `owner/name` when you ticked it. */
+  trackedRepositories: Record<string, string>;
   /**
    * Settings › Accounts' Local checkouts (issue 543, decision 0025): local checkout folder for each Azure DevOps
    * repository, by "organization/repository id", so pull request file paths open in Antigravity.
@@ -247,6 +249,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dockBounce: "once",
   trustedFolders: {},
   neverRead: {},
+  trackedRepositories: {},
   repoCheckouts: {},
   itemFolders: {},
   newWorktreeIn: [],
@@ -273,6 +276,7 @@ export const DEFAULT_SETTINGS: Settings = {
   modeChip: true,
   listWrap: false,
   tourMarks: true,
+  gitHub: false,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",
@@ -316,6 +320,7 @@ export async function readSettings(file: string): Promise<Settings> {
     quietHours = DEFAULT_SETTINGS.quietHours,
     trustedFolders = {},
     neverRead = {},
+    trackedRepositories = {},
     repoCheckouts = {},
     itemFolders = {},
     newWorktreeIn = [],
@@ -362,6 +367,7 @@ export async function readSettings(file: string): Promise<Settings> {
     quietHours: quietHoursOf(quietHours),
     trustedFolders: trustedFoldersOf(trustedFolders, file),
     neverRead: neverReadOf(neverRead, file),
+    trackedRepositories: trackedRepositoriesOf(trackedRepositories, file),
     repoCheckouts: repoCheckoutsOf(repoCheckouts, file),
     itemFolders: itemFoldersOf(itemFolders, file),
     newWorktreeIn: newWorktreeInOf(newWorktreeIn, file),
@@ -414,6 +420,8 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   if (devOps) return devOps;
   if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
   if (key === "zoom") return { textSize: zoomed(value, now.textSize) };
+  const tracked = trackingOf(key, value, now);
+  if (tracked) return tracked;
   const removed = removalOf(key, value, now);
   if (removed) return removed;
   throw new Error(`There is no setting "${String(key)}"`);
@@ -432,6 +440,23 @@ function devOpsOf(key: unknown, value: unknown, now: Settings): Partial<Settings
     if (typeof organization !== "string" || !Number.isSafeInteger(id) || typeof changed !== "string")
       throw new Error("Keeping a work item needs its organization, its number and when it last changed");
     return { keptItems: { ...now.keptItems, [`${organization}/${id}`]: changed } };
+  }
+  return null;
+}
+
+/** Starting to track a GitHub repository, by GitHub's number for it, or stopping; null for any other key. */
+function trackingOf(key: unknown, value: unknown, now: Settings): Partial<Settings> | null {
+  if (key === "track") {
+    const { id, name } = isObject(value) ? value : {};
+    if (typeof id !== "string" || !/^\d+$/.test(id) || typeof name !== "string")
+      throw new Error("Tracking a repository needs its id and its name");
+    return { trackedRepositories: { ...now.trackedRepositories, [id]: name } };
+  }
+  if (key === "stopTracking") {
+    if (typeof value !== "string" || !Object.hasOwn(now.trackedRepositories, value))
+      throw new Error(`${String(value)} is not a repository you track`);
+    const { [value]: _stopped, ...rest } = now.trackedRepositories;
+    return { trackedRepositories: rest };
   }
   return null;
 }
@@ -538,6 +563,12 @@ function neverReadOf(value: unknown, file: string): Record<string, string> {
     !Array.isArray(value) &&
     Object.values(value).every((v) => typeof v === "string");
   if (!ok) throw new Error(`${file}: "neverRead" is not a map of repository to its name`);
+  return value as Record<string, string>;
+}
+
+function trackedRepositoriesOf(value: unknown, file: string): Record<string, string> {
+  if (!isObject(value) || !Object.values(value).every((v) => typeof v === "string"))
+    throw new Error(`${file}: "trackedRepositories" is not a map of repository to its name`);
   return value as Record<string, string>;
 }
 

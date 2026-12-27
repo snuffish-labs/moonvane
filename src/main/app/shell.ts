@@ -31,6 +31,12 @@ export function devOpsSyncPath(kladlerRoot: string, packagedResources: string | 
   return join(home, "dist", "sync.js");
 }
 
+/** The built GitHub sync, staged and built as the Azure DevOps one is. */
+export function gitHubSyncPath(kladlerRoot: string, packagedResources: string | null): string {
+  const home = packagedResources ? join(packagedResources, "github") : resolve(kladlerRoot, "packages", "github");
+  return join(home, "dist", "sync.js");
+}
+
 /**
  * Claude's read-only host process: in a packaged app, inside the staged `@moonvane/core` package; else this
  * repository's build of core (`npm run core:build`).

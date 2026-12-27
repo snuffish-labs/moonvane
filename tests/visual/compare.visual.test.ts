@@ -2469,6 +2469,8 @@ const SETTINGS_BOARDS = [
   { board: "K-settings", section: "Vim", mode: "latte" },
   // The canvas draws Sessions in Latte only.
   { board: "F-Set-Sessions", section: "Sessions", mode: "latte" },
+  { board: "GH-track", section: "Accounts", mode: "mocha" },
+  { board: "GH-track", section: "Accounts", mode: "latte" },
 ] as const;
 
 beforeAll(async () => {
@@ -3095,6 +3097,10 @@ describe("the Settings boards beside the build", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await showSettings(page, url, section);
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
+      if (section === "Accounts") {
+        await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");
+        await page.locator(".kd-settings-row", { hasText: "example-labs/tidy-cli" }).scrollIntoViewIfNeeded();
+      }
       expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));

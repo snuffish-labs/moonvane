@@ -575,3 +575,66 @@
     align-items: flex-start;
   }
 }
+
+/* Accounts' Repositories you track (board GH-track): the find field, and what it found with a tick each. */
+.kd-track {
+  padding-block: var(--space-3);
+}
+.kd-track-find {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--space-4));
+  margin-inline: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-sunken);
+  color: var(--fg);
+  font: inherit;
+}
+.kd-track-find::placeholder {
+  color: var(--fg-3);
+}
+.kd-track-find::-webkit-search-cancel-button {
+  display: none;
+}
+.kd-track-find:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-track-count {
+  margin: 0;
+  padding: var(--space-6) var(--space-4) var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-track-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+.kd-track-row:hover,
+.kd-track-row[data-at] {
+  background: var(--surface-high);
+}
+.kd-track-row > input {
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
+  margin: 0;
+  accent-color: var(--primary);
+  pointer-events: none;
+}
+.kd-track-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.kd-track-name > mark {
+  border-radius: var(--radius-1);
+  background: var(--pick-surface);
+  color: inherit;
+}

@@ -609,6 +609,13 @@ export function installBridge(data: BridgeData): void {
         remove: refused,
         openTailscale: refused,
       },
+      gitHub: {
+        onChange: (fn) => {
+          fn({ state: "off" });
+          return () => undefined;
+        },
+        ...{ use: refused, stop: refused, repositories: refused, track: refused, stopTracking: refused },
+      },
       devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
     },
     sprint: {

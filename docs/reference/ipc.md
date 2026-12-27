@@ -295,7 +295,7 @@ sending to the page, which listens with `on`.
 | `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where MoonVane draws the traffic lights. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
-| `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |
+| `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap`, and `stop`, `track` and `stopTracking` of `settings.gitHub` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |
 | `settings:listen-for-key` | ask | `settings.listenForKey(on)` | A row of Settings › Keyboard or Vim waits for a key, so every press goes to the page: the application menu's keys do nothing, and main lets go of the key that works from any app. It ends with `false`, or when the page loads again. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the leader, hints and command line keys first when there is no file. |
 | `settings:effort` | ask | `settings.effort()` | The effort Claude Code keeps for the default model, that model's name and the efforts it takes, for Sessions. |
@@ -313,7 +313,11 @@ sending to the page, which listens with `on`.
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut(drops)` | Signs out. While changes you approved still wait to go out it only says how many, unless `drops` is that many. |
 | `devops:teams` | ask | `settings.devOps.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. |
-| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `claude:` account and `devops:` account channels. |
+| `github:get` | ask | `settings.gitHub.onChange(fn)` | Whether MoonVane uses the GitHub CLI's sign-in, and how the last read went: who you are, how many pull requests are yours in each repository you track, and what failed or was left out. Once. |
+| `github:changed` | push | `settings.gitHub.onChange(fn)` | The same again after each change. |
+| `github:use` | ask | `settings.gitHub.use()` | Uses the GitHub CLI's sign-in from now on, or reads again with it. Refused, with what to do, when GitHub doesn't take it. |
+| `github:repositories` | ask | `settings.gitHub.repositories()` | The repositories you can track, the last pushed to first. |
+| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
 | `phone:changed` | push | `settings.phone.onChange(fn)` | The same again after each change. |
 | `phone:look` | ask | `settings.phone.look()` | Looks at Tailscale and the address again. |
 | `phone:offer` | ask | `settings.phone.offer()` | Shows a new code that pairs one phone within two minutes; rejects while the address doesn't work. |
