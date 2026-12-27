@@ -982,3 +982,30 @@ describe("dialSessionPort", () => {
     client.close();
   });
 });
+
+describe("a session's MCP servers", () => {
+  it("follows them, opens the page to sign in on, and forgets an answer at the next ask", () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const sock = makeSocket();
+    const client = new SessionClient(() => sock);
+    const mcp = () => client.getSnapshot().state.mcp;
+    client.open();
+    sock.openNow();
+    sock.receive(hello("t1", { mcpServers: null }));
+    expect(mcp().servers).toBeNull();
+    const servers = [{ name: "sentry", status: "needs-auth", from: "user", tools: [] }];
+    sock.receive({ type: "mcp-servers", servers });
+    expect(mcp().servers).toEqual(servers);
+    sock.receive({ type: "mcp-sign-in-page", name: "sentry", url: "https://sentry.test/authorize" });
+    expect(opened).toHaveBeenCalledExactlyOnceWith("https://sentry.test/authorize", "_blank", "noopener");
+    expect(mcp().said).toEqual({ name: "sentry", page: "https://sentry.test/authorize" });
+    sock.receive({ type: "mcp-refused", name: "sentry", message: "No answer" });
+    expect(mcp().said).toEqual({ name: "sentry", error: "No answer" });
+    // The menu asks this as it opens, to show what was said meanwhile.
+    client.send({ type: "mcp-refresh" });
+    expect(mcp().said).not.toBeNull();
+    client.send({ type: "mcp-retry", name: "sentry" });
+    expect(mcp()).toEqual({ servers, said: null });
+    opened.mockRestore();
+  });
+});
