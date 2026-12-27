@@ -183,7 +183,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
             }}
           >
             {said ? (
-              <Said who={<Spark size={12} />} at={lineWords(c)}>
+              <Said who={<Spark size={12} />} at={lineWords({ line: c.line, removed: false })}>
                 {words}
                 <DraftActs add="secondary" {...acts} />
               </Said>
@@ -230,7 +230,12 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const el = cardOf(suggestionKey(c), target);
     if (el) landOn(el, "suggestion");
   };
-  const upNow = (target: Element) => offered.filter((c) => isUp(cardOf(suggestionKey(c), target)));
+  /** The suggestions under the change zen mode shows, from the one after the last handled. */
+  const upNow = (target: Element) => {
+    const up = offered.filter((c) => isUp(cardOf(suggestionKey(c), target)));
+    const from = up.findIndex((c) => offered.indexOf(c) >= resume);
+    return from > 0 ? [...up.slice(from), ...up.slice(0, from)] : up;
+  };
   /** The next suggestion becomes current, with the cursor on its line. */
   const next = (target: Element) => {
     const place = indexOf(target);

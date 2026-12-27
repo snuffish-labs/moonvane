@@ -680,7 +680,7 @@
   align-items: flex-start;
   gap: var(--space-2);
 }
-.kd-zen-said-what > :is(textarea, .kd-review-box, .kd-suggested) {
+.kd-zen-said-what > :is(textarea, .kd-review-box, .kd-suggested, .kd-comment-md) {
   align-self: stretch;
 }
 .kd-zen-said-what :is(.kd-review-comment, .kd-comment-md) {

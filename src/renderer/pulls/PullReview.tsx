@@ -26,7 +26,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { boundKeys, type Chips, isBound, isKey, useKeys } from "../bound-keys.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { ageOf } from "../clock.js";
-import { inCode, isSelecting, letGo, useCursor } from "../code/code-field.js";
+import { inCode, isSelecting, letGo, reveal, useCursor } from "../code/code-field.js";
 import { articleOf } from "../code/file-at.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
@@ -345,8 +345,8 @@ function SaidThread(props: {
 }) {
   const { thread, before, replies, onOpenFile } = props;
   const chips = useKeys();
-  const { line, from } = thread;
-  const at = line && (from && from !== line ? { line: from, end: line } : { line });
+  const { line, from, removed } = thread;
+  const at = line && { removed, ...(from && from !== line ? { line: from, end: line } : { line }) };
   return (
     <section className="kd-pull-thread kd-zen-said" aria-label={`Thread ${thread.id}`} tabIndex={-1}>
       {thread.comments.map((c, i) => (
@@ -810,6 +810,8 @@ export function PullReview({
     // Not when it is drawn again elsewhere with its words, or in a pane you aren't in.
     takesFocus: active && replyText === "",
     onWrite: (open) => {
+      // One is written at a time: another thread's, with words in it, takes the focus rather than lose them.
+      if (open && replyTo !== t.id && replyText.trim() && backToReply(root.current, replyTo)) return;
       setReplyTo(open ? t.id : null);
       setReplyText("");
       if (!open) refocus();
@@ -1670,6 +1672,15 @@ function goToThread(root: HTMLElement | null, id: number) {
   thread?.querySelector("button")?.focus({ preventScroll: true });
 }
 
+/** Gives the reply being written in a thread the focus, wherever zen mode hides it; false where its box isn't drawn. */
+function backToReply(root: HTMLElement | null, thread: number | null): boolean {
+  const box = root?.querySelector<HTMLElement>(`[aria-label="Reply in thread ${thread}"]`);
+  if (!box) return false;
+  reveal(box);
+  box.focus();
+  return true;
+}
+
 const threadCard = (root: HTMLElement | null, id: number) =>
   root?.querySelector<HTMLElement>(`.kd-pull-thread[aria-label="Thread ${id}"]`);
 
@@ -1692,7 +1703,13 @@ function goToDraft(
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
-  if (!other || rowAt(pane.current, at)) return go(at);
+  if (!other || rowAt(pane.current, at)) {
+    const went = go(at);
+    // In zen mode it stands under the whole change, which can be taller than the view.
+    const under = `[data-said-at="${at.line}"][data-said-side="${at.removed ? "old" : "new"}"]`;
+    articleOf(pane.current, to.path)?.querySelector(under)?.scrollIntoView?.({ block: "nearest" });
+    return went;
+  }
   other.scrollIntoView?.({ block: "start" });
   const file = articleOf(pane.current, to.path);
   file?.focus({ preventScroll: true });

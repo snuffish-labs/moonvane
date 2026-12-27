@@ -40,7 +40,13 @@ const threads: PullThread[] = [
 
 let nextId = 9100;
 /** A review on Files, of a pull request of its own: zen mode is kept per pull request while the app runs. */
-async function open({ read = true, onFiles = true, comments = [] as SuggestedComment[], diff = files } = {}) {
+async function open({
+  read = true,
+  onFiles = true,
+  comments = [] as SuggestedComment[],
+  said = threads,
+  diff = files,
+} = {}) {
   const pull: InboxPull = {
     ...{ organization: "contoso", project: "Shop", repository: "web-shop", projectId: "p", repositoryId: "r" },
     ...{ id: nextId++, title: "Retry payments", author: { id: "anna", name: "Anna Lind" }, draft: false },
@@ -71,7 +77,7 @@ async function open({ read = true, onFiles = true, comments = [] as SuggestedCom
       iterations={() => Promise.resolve([])}
       pushRead={() => Promise.reject(new Error("No read"))}
       lines={() => Promise.resolve([])}
-      threads={() => Promise.resolve(threads)}
+      threads={() => Promise.resolve(said)}
       post={() => Promise.reject(new Error("Nothing is posted here"))}
       onReviewing={onReviewing}
       readYours={undefined}
@@ -338,5 +344,49 @@ describe("zen mode", () => {
     pressKey("Mod+Enter", box);
     const thread = screen.getByRole("region", { name: "Thread 5" });
     expect(thread.textContent).toContain("YouFor fraud.Draft reply, only you see it");
+  });
+
+  it("goes on after the suggestion you handled, past the ones you skipped", async () => {
+    const on = (text: string) => ({ path: "src/pay.ts", line: 4, text });
+    await open({ comments: [on("First."), on("Second."), on("Third.")] });
+    press("Shift+Z", "n", "n", "x", "n");
+    expect(document.querySelector('[data-current="true"]')?.textContent).toContain("Third.");
+  });
+
+  it("brings what is said into view, also under a change taller than it", async () => {
+    await open({ comments: [{ path: "src/card.ts", line: 9, text: "Name the code." }] });
+    press("Shift+Z");
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    const last = () => scrolled.mock.contexts.at(-1) as Element | undefined;
+    press("]", "t");
+    expect(last()?.getAttribute("aria-label")).toBe("Thread 5");
+    press("n");
+    expect(last()?.textContent).toContain("Name the code.");
+    // It is the current one already, and comes back into view all the same.
+    press("k");
+    scrolled.mockClear();
+    press("x");
+    expect(last()?.textContent).toContain("Name the code.");
+    scrolled.mockRestore();
+  });
+
+  it("goes back to the reply being written rather than lose it for another", async () => {
+    const [on] = threads as [PullThread];
+    await open({ said: [on, { ...on, id: 6, path: "src/pay.ts", line: 4 }] });
+    press("Shift+Z", "r");
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply in thread 6" }), { target: { value: "Half" } });
+    const review = screen.getByRole("region", { name: /^Review !/ });
+    for (const key of ["j", "j", "r"]) pressKey(key, review);
+    expect(shown()).toEqual([PAY]);
+    expect((document.activeElement as HTMLTextAreaElement).value).toBe("Half");
+  });
+
+  it("says when a thread is on a line that was removed", async () => {
+    const [on] = threads as [PullThread];
+    const gone = hunk(8, "decline()");
+    gone.lines.splice(1, 0, { kind: "del", old: 9, text: "fail()" });
+    await open({ said: [{ ...on, removed: true }], diff: [file("src/card.ts", gone)] });
+    press("Shift+Z");
+    expect(screen.getByRole("region", { name: "Thread 5" }).textContent).toContain("Removed line 9, Anna Lind");
   });
 });

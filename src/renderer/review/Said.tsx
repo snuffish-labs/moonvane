@@ -3,9 +3,11 @@
 import type { ReactNode } from "react";
 import { linesOf, type Spot } from "./comments.js";
 
-/** Which lines a note is on: "Line 41", or "Lines 41–44". */
-export const lineWords = (at: Pick<Spot, "line" | "end">) =>
-  `${at.end === undefined ? "Line" : "Lines"} ${linesOf(at)}`;
+/** Which lines a note is on: "Line 41", "Lines 41–44", or "Removed line 9". */
+export function lineWords(at: Pick<Spot, "line" | "end" | "removed">): string {
+  const word = at.end === undefined ? "line" : "lines";
+  return `${at.removed ? `Removed ${word}` : word.replace("l", "L")} ${linesOf(at)}`;
+}
 
 export function Said({ who, at, children }: { who?: ReactNode; at: ReactNode; children: ReactNode }) {
   return (
