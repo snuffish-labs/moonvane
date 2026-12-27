@@ -19,7 +19,15 @@ function show(first: Partial<SessionInfo>, limits: Limits | null = null) {
       {
         info: { id: "a", cwd: "/work/shop-web", state: "queued", startedAt: 0, startedBy: "co", ...more },
         ...{ connected: false, unreachable: false, ring: "idle", status: "Queued", since: 0, usage: EMPTY_USAGE },
-        ...{ approval: null, card: null, proposes: null, settings: null, starting: true, reviewIn: null },
+        ...{
+          approval: null,
+          card: null,
+          proposes: null,
+          settings: null,
+          mcp: { servers: null, said: null },
+          starting: true,
+          reviewIn: null,
+        },
       },
     ];
   };

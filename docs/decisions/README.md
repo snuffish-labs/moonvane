@@ -140,6 +140,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2101. You say where a branch lands, and the forecast goes by it](2101-you-say-where-a-branch-lands.md) | Accepted | 2026-12-27 |
 | [2105. A Would conflict line opens Review on what changed since the two parted](2105-review-since-they-parted.md) | Accepted | 2026-12-27 |
+| [2100. The user signs in to an MCP server through a method the SDK doesn't type](2100-mcp-sign-in-is-untyped.md) | Accepted | 2026-12-27 |
 | [2103. Design directions are drawn only in Mocha](2103-directions-are-drawn-in-mocha.md) | Accepted | 2026-12-27 |
 
 ## Adding a record

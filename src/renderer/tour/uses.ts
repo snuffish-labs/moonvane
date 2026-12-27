@@ -114,6 +114,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("{leader} {space.subagents}", { in: SESSION }),
     inside(".kd-asked, .kd-agents"),
   ],
+  "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
   "a-turn-that-broke": [...press("{session.restart}", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
   "code-blocks": [...press("{code.wrap} · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
   surfaces: [inside(".kd-stage-strip, .kd-inline-surfaces")],

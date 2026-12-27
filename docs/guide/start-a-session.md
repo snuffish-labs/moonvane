@@ -102,6 +102,22 @@ Click a row to open that subagent:
 When a session has no subagents, **Ask Claude to use some** (↵) puts the request in the message box. Finish the sentence
 there and send it.
 
+## See its MCP servers
+
+MCP servers give Claude tools, such as a browser or your issue tracker. **MCP** at the status bar says how those of the
+session do. When one failed or needs you to sign in, it has a mark and says how many need you. Press ⇧⌘M to see them:
+
+![The menu over the status bar: one MCP server failed, with why and Try again, one needs a sign-in, two work and one is off](images/mcp-servers.png#gh-dark-mode-only)
+![The menu over the status bar: one MCP server failed, with why and Try again, one needs a sign-in, two work and one is off](images/mcp-servers-latte.png#gh-light-mode-only)
+
+- **Try again** starts a server that failed once more. Its row says why when it fails again.
+- **Sign in** opens the server's own page in your browser. The server starts to work once you have signed in there.
+- The switch turns a server off or on. That holds for the folder, also when you use Claude Code in a terminal.
+
+Click a server to see its tools, and which of them only read or can change things. Press / to find one, and ⌫ to go back.
+
+To add a server, run `claude mcp add` in a terminal, then start a new session.
+
 ## Modes
 
 The mode decides which tools ask you first. You can change it later from the session menu.
