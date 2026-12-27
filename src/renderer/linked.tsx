@@ -21,6 +21,8 @@ export type Links = {
     written?: string,
   ) => (() => void) | null;
   onBack: (to: To) => void;
+  /** The pull request, by key, that Esc over a link has just come back to: only then its review is as it was left. */
+  returned?: string | undefined;
   /** The work item you came back from, or the address of the written link you followed: that link gets the focus. */
   backFrom?: number | string | null;
 };

@@ -64,7 +64,8 @@ import "./item.css";
 
 const nameOf = (person: WorkItemPerson) => (person.you ? "You" : person.name);
 /** An item the page shows, with its title until it is read. */
-export type OpenItem = WorkItemKey & { title: string };
+/** `link`: the address of the link in a text that opened it, which gets the focus on the way back. */
+export type OpenItem = WorkItemKey & { title: string; link?: string };
 const openOf = ({ organization, id, title }: NearItem): OpenItem => ({ organization, id, title });
 
 /** You stand out by the accent; everyone else is neutral. */
