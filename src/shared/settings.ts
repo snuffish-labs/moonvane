@@ -122,9 +122,9 @@ export type SprintLook = {
 };
 
 export type Settings = {
-  /** System follows the OS; Mocha and Latte pin the whole app, vc's panes and screens included. */
+  /** System follows the OS; Mocha and Latte pin the whole app, its panes and surfaces included. */
   theme: Theme;
-  /** Scales every window, its chat, panes and vc's screens with it (Settings › Appearance). */
+  /** Scales every window, its chat, panes and surfaces with it (Settings › Appearance). */
   textSize: TextSize;
   /** The Dock icon's look: Auto matches the theme showing, Mocha and Latte pin it. */
   dockIcon: DockIcon;

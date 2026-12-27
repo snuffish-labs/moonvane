@@ -126,7 +126,7 @@ export type BridgeData = {
   diffs: SessionDiff[];
   /** History's preview of every past session; a question about Safari without it. */
   preview?: SessionPreview;
-  /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
+  /** What a session's host says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
   /** Where a coordinator works; without, outside git. */
   worksIn?: Pick<WorksIn, "branch" | "remote">[];
@@ -244,7 +244,7 @@ export function installBridge(data: BridgeData): void {
   // What the window said to each session, by its id.
   (window as unknown as { heard: unknown[] }).heard = [];
   (window as unknown as { archived: string[] }).archived = [];
-  // What the connected sessions' vc says next, for a check that moves one (`id`) or all on (`say({ type: "auth", ... })`).
+  // What the connected sessions' host says next, for a check that moves one (`id`) or all on (`say({ type: "auth", ... })`).
   (window as unknown as { say: (msg: unknown, id?: string) => void }).say = (msg, id) => {
     for (const [of, port] of held) if (id === undefined || of === id) port.postMessage(JSON.stringify(msg));
   };

@@ -318,7 +318,7 @@ export class SessionViews {
 
   /**
    * Makes several changes one after another, each once the session has reported the one before it in effect, and
-   * stops at the first the session didn't take: vc runs changes side by side, so a refused model could otherwise
+   * stops at the first the session didn't take: a session runs changes side by side, so a refused model could otherwise
    * leave the effort and mode changed without it.
    */
   async configureInTurn(id: string, msgs: readonly SettingMsg[], timeoutMs = 10_000): Promise<void> {
@@ -383,7 +383,7 @@ export class SessionViews {
       unsubscribe: () => undefined,
     };
     this.views.set(info.id, view);
-    // vc's state changes with every streamed chunk; the sidebar redraws only when what it shows changes.
+    // The session's state changes with every streamed chunk; the sidebar redraws only when what it shows changes.
     view.unsubscribe = session.subscribe(() => {
       const snap = this.snapOf(view, view.snap.info);
       if (same(snap, view.snap)) return;

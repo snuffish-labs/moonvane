@@ -742,8 +742,8 @@ the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the
 list for both rows, without the files Review calls generated
 ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
 its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
-its `HEAD` already holds that commit; the row then gets the branch and, when the newest commit to the first file
-there names one, the pull request. MoonVane doesn't fetch for this, and turns that end before a repository's forecast
+its `HEAD` already holds that commit; the row then gets the branch and, when the commit there from which the first file
+conflicts names one, the pull request (`conflictsSince`, [decision 2059](decisions/2059-the-pull-request-a-conflict-came-with.md)). MoonVane doesn't fetch for this, and turns that end before a repository's forecast
 has started share that one. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
 nothing of it is saved.
 
@@ -766,6 +766,12 @@ that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a re
 same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
+
+**Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
+transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
+same `SubagentTracker` a live agent goes through, so steps, names and who started whom read the same. All of them have
+ended: with an answer, with an error, or stopped when the session closed while they worked. It reads
+the files itself, since the SDK's reader leaves out what came before a compact. The new Claude Code's tracker starts with them, so an agent Claude resumes keeps its earlier steps.
 
 **Rewind.** Rewind to here cuts the chat to just before that message. The host finds the cut in Claude Code's transcript
 (`rewindPoint` in core's `history.ts`), ends the running Claude Code and starts another in its place, on a copy of the

@@ -1,5 +1,5 @@
 /* Send feedback (board *Send feedback*): it covers the whole window it shows, so it has no margin like a dialog. */
-/* ui-sdk's dialog rules (from vc's view) would size, pad and round it like a sheet. */
+/* ui-sdk's dialog rules (from its web.css) would size, pad and round it like a sheet. */
 .kd-feedback {
   position: fixed;
   inset: 0;
