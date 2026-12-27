@@ -22,6 +22,7 @@ import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
+import { WithCode } from "../parts/WithCode.js";
 import { useSplit } from "../review/code-look.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
@@ -784,7 +785,7 @@ function Card(props: {
               <span className="kd-yours-step" data-step={suggestion.step}>
                 suggest: {suggestion.step}
               </span>{" "}
-              {suggestion.reply ? `Draft: "${suggestion.reply}"` : suggestion.why}
+              <WithCode text={suggestion.reply ? `Draft: "${suggestion.reply}"` : suggestion.why} />
             </span>
           </p>
         )}

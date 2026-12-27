@@ -87,6 +87,8 @@ export function MergeDialog(props: {
   );
   const [sent, setSent] = useState<"no" | "waiting" | "merging">("no");
   const [error, setError] = useState<string | null>(null);
+  // What Azure DevOps said before it stopped a merge may be why it did: a conflict can come while this is open.
+  const [clean, setClean] = useState(pull.conflicts === false);
   const busy = sent === "waiting";
   // Merge takes the focus with it when it is disabled or goes; the keys must keep acting in the dialog.
   const body = useRef<HTMLDivElement>(null);
@@ -113,6 +115,7 @@ export function MergeDialog(props: {
       (err: unknown) => {
         if (gone.current) return onLate(errorText(err));
         setSent("no");
+        setClean(false);
         setError(errorText(err));
       },
     );
@@ -161,7 +164,7 @@ export function MergeDialog(props: {
                     Build passed
                   </li>
                 )}
-                {pull.conflicts === false && (
+                {clean && (
                   <li>
                     <Check size={14} aria-hidden="true" />
                     Merges cleanly with {pull.target} in {pull.repository}

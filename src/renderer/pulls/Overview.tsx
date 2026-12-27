@@ -6,6 +6,7 @@ import { Button } from "../../ui/components/Button.js";
 import { actOf, useKeys } from "../bound-keys.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { Avatar } from "../parts/Avatar.js";
+import { WithCode } from "../parts/WithCode.js";
 import type { FileComments } from "../review/Drafts.js";
 import { OVERVIEW, useSidePanel } from "../review/panels.js";
 import { backToWriting } from "../review/range.js";
@@ -32,7 +33,7 @@ function Summary({ read }: { read: FirstRead }) {
     <Part name="Claude's summary">
       {read.walk ? (
         <p className="kd-overview-summary" data-lead="">
-          {read.walk.lead}
+          <WithCode text={read.walk.lead} />
         </p>
       ) : (
         <p className="kd-overview-summary">{read.summary}</p>

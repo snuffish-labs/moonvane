@@ -11,6 +11,7 @@ import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { useRestFocus } from "../list/rest-focus.js";
 import { Avatar } from "../parts/Avatar.js";
+import { WithCode } from "../parts/WithCode.js";
 import { WorkItemLink } from "./About.js";
 import {
   branchLine,
@@ -85,7 +86,9 @@ function Does({ pull }: { pull: InboxPull }) {
       {by === "author" && pull.group !== "yours" && (
         <h3 className="kd-pulls-caps">{shortName(pull.author.name)} writes</h3>
       )}
-      <p className="kd-pull-does">{text}</p>
+      <p className="kd-pull-does">
+        <WithCode text={text} />
+      </p>
     </div>
   );
 }
@@ -153,7 +156,7 @@ const Line = ({ mark, lead, children }: { mark: ReactNode; lead?: string | undef
 const Look = ({ kind, label, text }: { kind?: Remark["kind"]; label: string; text: string }) => (
   <li>
     <Line mark={<Bars {...(kind && { kind })} />} lead={label}>
-      {text}
+      <WithCode text={text} />
     </Line>
   </li>
 );
@@ -287,12 +290,14 @@ function Reading({ pull, wide, diff, lines }: { pull: InboxPull; wide: boolean }
             <li key={i}>
               <span className="kd-tour-no">{i + 1}</span>
               <span>
-                {title}
-                <code title={path}>{nameOf(path)}</code>
+                <WithCode text={title} />
+                <code className="kd-pull-order-path" title={path}>
+                  {nameOf(path)}
+                </code>
                 {remark && (
                   <span className="kd-pull-remark" data-kind={remark.kind}>
                     <Line mark={<Bars kind={remark.kind} />} lead={LABELS[remark.kind]}>
-                      {remark.text}
+                      <WithCode text={remark.text} />
                     </Line>
                   </span>
                 )}

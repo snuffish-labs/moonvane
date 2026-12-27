@@ -422,7 +422,37 @@ describe("a pull request's size", () => {
       { changeType: "edit", modifiedLinesCount: 3, originalLinesCount: 1 },
       { changeType: "none", modifiedLinesCount: 9, originalLinesCount: 9 },
     ];
-    expect(linesOf([{ lineDiffBlocks: blocks }, { lineDiffBlocks: [] }])).toEqual({ added: 7, removed: 3 });
+    expect(linesOf([{ lineDiffBlocks: blocks }, { lineDiffBlocks: [] }], new Set())).toEqual({ added: 7, removed: 3 });
+  });
+
+  it("leaves out the empty line after the last one, which the line diff counts in a new or a deleted file", async () => {
+    const lines = (changeType: string, added: number, removed: number) => ({
+      lineDiffBlocks: [{ changeType, modifiedLinesCount: added, originalLinesCount: removed }],
+    });
+    const get = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/FileDiffs"))
+        return json([
+          { path: "/one.ts", ...lines("add", 2, 0) },
+          { path: "/two.ts", ...lines("add", 2, 0) },
+          { path: "/empty.ts", lineDiffBlocks: [] },
+          // Without a line break at its end.
+          { path: "/.nvmrc", ...lines("add", 1, 0) },
+          { path: null, originalPath: "/gone.ts", ...lines("delete", 0, 4) },
+          // Its old name is a new file's now.
+          { path: "/moved.ts", originalPath: "/one.ts", ...lines("edit", 5, 1) },
+        ]);
+      if (url.includes("/changes"))
+        return json({
+          changeEntries: [
+            ...["/one.ts", "/two.ts", "/empty.ts", "/.nvmrc"].map((path) => ({ changeType: "add", item: { path } })),
+            { changeType: "delete", item: { path: null }, originalPath: "/gone.ts" },
+            { changeType: "edit, rename", item: { path: "/moved.ts" }, originalPath: "/one.ts" },
+          ],
+        });
+      return json({ value: [{ id: 1, commonRefCommit: { commitId: "b" }, sourceRefCommit: { commitId: "h" } }] });
+    }) as typeof fetch;
+    expect(await pullStats(ref, "Bearer t", get)).toEqual({ files: 6, added: 1 + 1 + 1 + 5, removed: 3 + 1 });
   });
 
   it("counts the latest iteration's files over every page, and their lines from the line diff", async () => {
