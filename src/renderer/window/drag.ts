@@ -23,6 +23,8 @@ export function zoneAt(x: number, y: number): Zone {
 export interface SessionDrag {
   session: string | null;
   row: string | null;
+  /** Whether anything is dragged. */
+  on: boolean;
   over: string | null;
   /** What a drag source spreads on itself: the session a pane would take, and the workspace whose row this is. */
   source(
@@ -72,6 +74,7 @@ export function useSessionDrag(move: (session: string, to: Target) => void): Ses
     return {
       session,
       row: drag?.row ?? null,
+      on: drag !== null,
       over: drag?.over ?? null,
       source: (id, row) => ({
         draggable: true,

@@ -72,10 +72,18 @@ function asShown(rows: readonly WorkspaceEntry[], ids: readonly string[]): reado
 const headGroup = (head: WorkspaceEntry[]) => Math.min(...head.map(groupOf));
 
 /**
- * Where the row `dragged` lands at height `y` of `list`: the ids of its group in their new order, and of all rows. Null
- * for a row that doesn't move: a cloud session's, which main has no place for, and the one under it.
+ * Where the row `dragged` lands at height `y` of `list`: the ids of all rows as they then show, and of its group as
+ * `kept`, the rows in your order, then has it. The two differ while the list holds still a row that needed you a moment
+ * ago, which goes back to its place later. Null for a row that doesn't move: a cloud session's, which main has no place
+ * for, and the one under it.
  */
-function landingAt(rows: readonly WorkspaceEntry[], dragged: string, list: Element, y: number) {
+function landingAt(
+  rows: readonly WorkspaceEntry[],
+  kept: readonly WorkspaceEntry[],
+  dragged: string,
+  list: Element,
+  y: number,
+) {
   const all = heads(rows);
   const head = all.find(([row]) => row?.id === dragged);
   if (!head || head[0]?.focus.cloud) return null;
@@ -86,10 +94,16 @@ function landingAt(rows: readonly WorkspaceEntry[], dragged: string, list: Eleme
     const box = boxes.get(row?.id ?? null);
     return box !== undefined && box.top + box.height / 2 < y;
   });
-  const moved = [...above, head, ...others.filter((h) => !above.includes(h))];
-  const next = moved.values();
-  const ids = (hs: WorkspaceEntry[][]) => hs.flat().map((r) => r.id);
-  return { group: ids(moved), all: ids(all.map((h) => (group.includes(h) ? (next.next().value ?? h) : h))) };
+  const below = others.filter((h) => !above.includes(h));
+  const next = [...above, head, ...below].values();
+  const inGroup = kept.filter((r) => others.some(([row]) => row?.id === r.id)).map((r) => r.id);
+  const before = below[0]?.[0]?.id;
+  const after = above.at(-1)?.[0]?.id;
+  inGroup.splice(before === undefined ? inGroup.indexOf(after ?? "") + 1 : inGroup.indexOf(before), 0, dragged);
+  return {
+    group: inGroup,
+    all: all.flatMap((h) => (group.includes(h) ? (next.next().value ?? h) : h)).map((r) => r.id),
+  };
 }
 
 const rowIds = (rows: readonly WorkspaceEntry[]) => rows.map((r) => r.id).join();
@@ -130,7 +144,7 @@ function useAtWork() {
  */
 export function useRowOrder(
   all: readonly WorkspaceEntry[],
-  drag: Pick<SessionDrag, "session" | "row">,
+  drag: Pick<SessionDrag, "on" | "row">,
   place: (ids: string[]) => Promise<boolean>,
 ) {
   const sort = useSyncExternalStore<Sort>(subscribe, () =>
@@ -154,7 +168,7 @@ export function useRowOrder(
     shown.current.sort !== sort ||
     (pinning.current && shown.current.rows.some((was) => all.some((r) => r.id === was.id && r.pinned !== was.pinned)));
   if (picked) pinning.current = false;
-  const still = (atWork || hinted || drag.session !== null || drag.row !== null) && !picked;
+  const still = (atWork || hinted || drag.on) && !picked;
   const base = still
     ? asShown(
         wanted,
@@ -179,7 +193,7 @@ export function useRowOrder(
     onDragOver: (e: DragEvent) => {
       if (drag.row === null) return;
       // "Its own row" stands in the list, and takes the session itself.
-      const at = e.defaultPrevented ? null : landingAt(rows, drag.row, e.currentTarget, e.clientY);
+      const at = e.defaultPrevented ? null : landingAt(rows, wanted, drag.row, e.currentTarget, e.clientY);
       if (at) {
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";

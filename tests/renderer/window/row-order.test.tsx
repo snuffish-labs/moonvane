@@ -21,13 +21,13 @@ const entry = (id: string, activeAt: number): SessionEntry => ({
 
 interface ListProps {
   rows: readonly WorkspaceEntry[];
-  /** The session dragged, as a slide-out's member is, or the workspace, by its row. */
-  dragged?: string | null;
+  /** Whether a session is dragged, as a slide-out's member is, or which workspace, by its row. */
+  dragged?: boolean;
   row?: string | null;
   place?: (ids: string[]) => Promise<boolean>;
 }
-function List({ rows, dragged = null, row = null, place = async () => true }: ListProps) {
-  const order = useRowOrder(rows, { session: dragged, row }, place);
+function List({ rows, dragged = false, row = null, place = async () => true }: ListProps) {
+  const order = useRowOrder(rows, { on: dragged || row !== null, row }, place);
   return (
     <>
       <SortMenu sort={order.sort} onSort={order.onSort} />
@@ -210,8 +210,8 @@ describe("the workspaces' order", () => {
     rerender(<List rows={oneRowEach([entry("a", 1), entry("c", 2)])} />);
     expect(shown()).toBe("c a");
     rerender(<List rows={after} />);
-    rerender(<List rows={after} dragged="a" />);
-    rerender(<List rows={before} dragged="a" />);
+    rerender(<List rows={after} dragged />);
+    rerender(<List rows={before} dragged />);
     expect(shown()).toBe("a b c");
     rerender(<List rows={before} />);
     expect(shown()).toBe("b c a");
@@ -315,8 +315,21 @@ describe("dragging a workspace up or down", () => {
     expect(place).toHaveBeenCalledExactlyOnceWith(["wc", "wa"]);
   });
 
+  it("leaves a row that needed you a moment ago its own place, though the list still holds it on top", async () => {
+    const rest = ["a", "b", "c"].map((id) => entry(id, 1));
+    const place = vi.fn(async () => true);
+    const { rerender } = render(<List rows={oneRowEach([...rest, waits(entry("d", 1))])} place={place} />);
+    fireEvent.pointerMove(list());
+    rerender(<List rows={oneRowEach([...rest, entry("d", 1)])} row="wc" place={place} />);
+    expect(shown()).toBe("d a b c");
+    at("dragOver", 85);
+    expect(shown()).toBe("d a c b");
+    await act(async () => void at("drop", 85));
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wa", "wc", "wb", "wd"]);
+  });
+
   it("lets anything else that is dragged pass", () => {
-    render(<List rows={before} dragged="b" />);
+    render(<List rows={before} dragged />);
     expect(at("dragOver", 115)).toBe(false);
     expect(shown()).toBe("a b c");
   });

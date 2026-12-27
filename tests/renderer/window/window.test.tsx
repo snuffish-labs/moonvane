@@ -340,7 +340,7 @@ describe("the window", () => {
 
   it("holds the rows still while hints label them", () => {
     const onHints = vi.fn();
-    const { result } = renderHook(() => useRowOrder([], { session: null, row: null }, async () => true));
+    const { result } = renderHook(() => useRowOrder([], { on: false, row: null }, async () => true));
     const held = { ...result.current, onHints };
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     rect.mockReturnValue(new DOMRect(10, 10, 40, 20));

@@ -3034,7 +3034,7 @@ function App({ views }: { views: SessionViews }) {
   );
   return (
     <CodeLooks value={codeLook}>
-      <FolderDrop disabled={drag.session !== null || drag.row !== null} onDropFolder={dropFolder}>
+      <FolderDrop disabled={drag.on} onDropFolder={dropFolder}>
         <SignedIn value={organizations}>
           <Linked value={links}>{content}</Linked>
         </SignedIn>

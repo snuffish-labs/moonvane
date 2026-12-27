@@ -31,7 +31,7 @@ function Shown() {
     useSessionDrag(vi.fn()),
     useRowOrder(
       rows,
-      { session: null, row: null },
+      { on: false, row: null },
       vi.fn(async () => true),
     ),
   ];

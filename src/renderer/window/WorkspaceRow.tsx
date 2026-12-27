@@ -131,6 +131,11 @@ interface Place {
   "data-dragged": "gap" | "away" | undefined;
 }
 
+function placeOf(row: WorkspaceEntry, drag: SessionDrag, lands: boolean): Place {
+  const dragged = lands ? "gap" : "away";
+  return { "data-row": row.id, "data-dragged": drag.row === row.id ? dragged : undefined };
+}
+
 interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands"> {
   session: SessionEntry;
   kbd: string | undefined;
@@ -187,6 +192,24 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: 
       />
       <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
     </RowMenu>
+  );
+}
+
+/** A coordinator's row with those of its sessions under it. A drag of the coordinator's moves them all. */
+function LedRows({ row, kbd, place, ...plain }: Omit<PlainRowProps, "session"> & { row: WorkspaceEntry }) {
+  return (
+    <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
+      {row.sessions.map((s, i) => (
+        <PlainRow
+          key={s.id}
+          session={s}
+          {...plain}
+          kbd={i === 0 ? kbd : undefined}
+          listed={i > 0}
+          {...(i === 0 && { moves: row.id })}
+        />
+      ))}
+    </section>
   );
 }
 
@@ -292,30 +315,12 @@ export function WorkspaceRow({
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
   const pinned = row.pinned !== undefined;
   const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
-  const place: Place = {
-    "data-row": row.id,
-    "data-dragged": drag.row !== row.id ? undefined : lands ? "gap" : "away",
-  };
+  const place = placeOf(row, drag, lands);
   const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} place={place} />;
-  if (isLed(row)) {
-    return (
-      <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
-        {row.sessions.map((s, i) => (
-          <PlainRow
-            key={s.id}
-            session={s}
-            {...plain}
-            kbd={i === 0 ? kbd : undefined}
-            listed={i > 0}
-            {...(i === 0 && { moves: row.id })}
-          />
-        ))}
-      </section>
-    );
-  }
+  if (isLed(row)) return <LedRows row={row} {...plain} kbd={kbd} place={place} />;
   const split = row.panes.length > 1;
   // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
   const into = (e: KeyboardEvent) => {
