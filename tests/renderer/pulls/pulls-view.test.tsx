@@ -262,9 +262,25 @@ describe("the pull request inbox", () => {
 
   it("opens on the row picked last, whose review Start review asks for", () => {
     const onOpen = vi.fn();
-    render(<PullsView {...props()} onOpen={onOpen} at={{ row: "contoso/2" }} />);
+    render(<PullsView {...props()} onOpen={onOpen} at={{ row: "contoso/r-web-shop/2" }} />);
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }), { asReviewer: true, thread: null });
+  });
+
+  it("picks only one of two pull requests that have the same number in two repositories", () => {
+    const twin = pull(1, "waiting", { title: "Twin", repository: "docs", repositoryId: "r-docs" });
+    const onOpen = vi.fn();
+    render(
+      <PullsView
+        {...props()}
+        inbox={synced([pull(1, "waiting"), twin])}
+        onOpen={onOpen}
+        at={{ row: "contoso/r-docs/1" }}
+      />,
+    );
+    expect(document.querySelectorAll("[data-picked]")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Twin" }), expect.anything());
   });
 
   it("offers what was pushed since your review, or the whole pull request", async () => {
@@ -738,7 +754,7 @@ describe("the pull request inbox", () => {
   });
 
   it("unfolds the group of the pull request that a review came back from", () => {
-    render(<PullsView {...props()} inbox={synced(long())} at={{ row: "contoso/3" }} />);
+    render(<PullsView {...props()} inbox={synced(long())} at={{ row: "contoso/r-web-shop/3" }} />);
     expect(screen.getByRole("button", { name: "Change 3" }).getAttribute("aria-current")).toBe("true");
   });
 
@@ -832,7 +848,7 @@ describe("the pull request inbox", () => {
   });
 
   it("opens the first one also when a pull request was asked for, or a folded group picked, before any showed", () => {
-    const asked = { row: "contoso/9" };
+    const asked = { row: "contoso/r-web-shop/9" };
     const at = (inbox: Inbox) => <PullsView {...props()} inbox={inbox} at={asked} />;
     const shown = render(at({ state: "syncing" }));
     shown.rerender(at(synced([pull(1, "waiting")])));
@@ -881,7 +897,7 @@ describe("the pull request inbox", () => {
     });
 
     it("isn't asked twice while its session is on its way", () => {
-      const { startStep } = show(synced([pull(1, "waiting"), conflict]), ["contoso/4"]);
+      const { startStep } = show(synced([pull(1, "waiting"), conflict]), ["contoso/r-web-shop/4"]);
       expect(rowOf("Change 4").getByText("Starting Claude…")).toBeTruthy();
       act(() => title("Change 4").focus());
       fireEvent.keyDown(title("Change 4"), { key: "s" });
@@ -2063,7 +2079,7 @@ describe("the pull request inbox", () => {
       expect(await screen.findByText("Couldn't keep which files you viewed: disk full")).toBeTruthy();
       expect(walk.getByText("1 of 2 viewed")).toBeTruthy();
       // Another pull request with the same files, opened from the palette over this one.
-      rerender(view({ open: { key: "contoso/44", asReviewer: true, thread: null } }));
+      rerender(view({ open: { key: "contoso/r-web-shop/44", asReviewer: true, thread: null } }));
       const other = await screen.findByRole("region", { name: "Review !44" });
       openFiles(other);
       expect(await within(other).findAllByText("0 of 2 viewed")).toHaveLength(2);

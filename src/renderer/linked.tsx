@@ -11,8 +11,15 @@ import "./linked.css";
 export type Links = {
   /** `on`: the pull request the link stands on, if it stands on one. `written`: its address, where a text holds it. */
   onItem: (item: OpenItem, on?: PullKey, written?: string) => void;
-  /** Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. */
-  toPull: (pull: PullKey, on?: PullKey, written?: string) => (() => void) | null;
+  /**
+   * Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. An address in a text doesn't
+   * have the repository's id, and needs none: Azure DevOps numbers pull requests across the organization.
+   */
+  toPull: (
+    pull: Omit<PullKey, "repositoryId"> & Partial<PullKey>,
+    on?: PullKey,
+    written?: string,
+  ) => (() => void) | null;
   onBack: (to: To) => void;
   /** The work item you came back from, or the address of the written link you followed: that link gets the focus. */
   backFrom?: number | string | null;

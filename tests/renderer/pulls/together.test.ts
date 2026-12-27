@@ -56,7 +56,7 @@ it("opens the next one after each vote, and the list after the last", async () =
   expect(says).toHaveBeenLastCalledWith("Dependency updates, 3 of 3");
   show(3);
   await vote(3);
-  expect(opened).toEqual(["contoso/1", "contoso/2", "contoso/3", "list"]);
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/2", "contoso/web/3", "list"]);
   expect(says).toHaveBeenLastCalledWith("All 3 dependency updates have your vote.");
 });
 
@@ -65,7 +65,7 @@ it("stops when you leave, also when you come back and vote", async () => {
   show(null);
   show(1);
   await vote(1);
-  expect(opened).toEqual(["contoso/1"]);
+  expect(opened).toEqual(["contoso/web/1"]);
 });
 
 it("stays when the vote didn't go through, or was on another one", async () => {
@@ -77,20 +77,20 @@ it("stays when the vote didn't go through, or was on another one", async () => {
   const newer = { head: "b", by: "Anna", commits: [], range: { from: 1, to: 2 }, landings: [] };
   post.mockResolvedValueOnce({ ...POSTED, newer });
   await vote(1);
-  expect(opened).toEqual(["contoso/1"]);
+  expect(opened).toEqual(["contoso/web/1"]);
 });
 
 it("passes over one that was merged or voted on meanwhile", async () => {
   const { opened, sync, vote } = run();
   sync([pull(1), { ...pull(2), group: "reviewed" }, pull(3)]);
   await vote(1);
-  expect(opened).toEqual(["contoso/1", "contoso/3"]);
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/3"]);
 });
 
 it("doesn't say they all have your vote when a sync lost some", async () => {
   const { opened, says, sync, vote } = run();
   sync([]);
   await vote(1);
-  expect(opened).toEqual(["contoso/1", "list"]);
+  expect(opened).toEqual(["contoso/web/1", "list"]);
   expect(says).toHaveBeenLastCalledWith(expect.stringMatching(/^1 of 3 dependency updates have your vote\. The rest/));
 });

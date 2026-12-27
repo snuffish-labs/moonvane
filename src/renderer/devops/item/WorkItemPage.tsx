@@ -360,7 +360,7 @@ function PullLine({ pull, organization, focused }: { pull: ItemPull; organizatio
     <p className="kd-item-line">
       <GitPullRequest aria-hidden="true" />
       <span>
-        <PullLink pull={{ organization, id: pull.id }} url={pull.url} focus={link}>
+        <PullLink pull={{ organization, repositoryId: pull.repositoryId, id: pull.id }} url={pull.url} focus={link}>
           !{pull.id} {pull.title}
         </PullLink>
         <span className="kd-item-note">{says}</span>

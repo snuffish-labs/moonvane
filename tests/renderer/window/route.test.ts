@@ -19,13 +19,13 @@ import {
 } from "../../../src/renderer/window/route.js";
 
 const item = { organization: "shop", id: 9012, title: "Retry card payments" };
-const review = { key: "contoso/7", asReviewer: true, thread: null };
+const review = { key: "contoso/r1/7", asReviewer: true, thread: null };
 /** Each view, with something open in it where something can be. */
 const PLACES: To[] = [
   { view: "session", id: "2" },
   { view: "home" },
   { view: "needs-you" },
-  { view: "pulls", row: "contoso/7", open: review },
+  { view: "pulls", row: "contoso/r1/7", open: review },
   { view: "devops", tab: "sprint", open: [item] },
   { view: "history", scope: "plans", query: "cart", picked: "a" },
   { view: "cloud", id: "cloud-csv" },

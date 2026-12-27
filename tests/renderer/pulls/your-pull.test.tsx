@@ -900,7 +900,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         onMergeFailed={() => undefined}
         startStep={() => undefined}
         starting={[]}
-        at={{ open: { key: "contoso/2102", asReviewer: false, thread: 2 } }}
+        at={{ open: { key: "contoso/r-web-shop/2102", asReviewer: false, thread: 2 } }}
         yours={{
           fix: () => Promise.reject(new Error("no")),
           reply: () => Promise.reject(new Error("no")),
