@@ -1211,7 +1211,7 @@ body,
   width: calc(var(--pane-w) * 100% - 2 * (var(--space-1) + var(--rule)));
   height: calc(var(--pane-h) * 100% - 2 * (var(--space-1) + var(--rule)) - var(--tab-h));
 }
-/* A quiet pane's overlays (vc's Connecting) stay in its pane; the shown one's dialogs still fill the window. */
+/* A quiet pane's overlays (a session's Connecting) stay in its pane; the shown one's dialogs still fill the window. */
 .kd-window-stage[data-split] > [data-quiet] {
   contain: layout;
 }

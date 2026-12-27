@@ -227,7 +227,7 @@
 .kd-settings-label {
   font-weight: 600;
 }
-/* Marks a row kept elsewhere: a feature package's own option (Visual Companion's "vc"), or Claude Code's file
+/* Marks a row kept elsewhere: a feature package's own option, or Claude Code's file
    ("~/.claude"), as the boards draw it. */
 .kd-settings-feature {
   margin-left: var(--space-2);

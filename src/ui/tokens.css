@@ -96,7 +96,7 @@
   --info: light-dark(#006f76, #94e2d5);
   --info-surface: light-dark(#d5e6ea, #313d49);
 
-  /* vc's names for the same states */
+  /* The other names for the same states */
   --success: var(--done);
   --success-surface: var(--done-surface);
   --warning: var(--waiting);
