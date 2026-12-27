@@ -2425,9 +2425,11 @@ describe("panes side by side", () => {
     );
     await act(async () => void fireEvent.click(row("Session b")));
     await waitFor(() => expect(planPane()).not.toBeNull());
-    const box = await waitFor(
-      () => document.querySelector<HTMLTextAreaElement>('[data-session="b"] .kd-composer-box') as HTMLTextAreaElement,
-    );
+    const box = await waitFor(() => {
+      const found = document.querySelector<HTMLTextAreaElement>('[data-session="b"] .kd-composer-box');
+      if (!found) throw new Error("The message box hasn't loaded");
+      return found;
+    });
     act(() => box.focus());
     await act(async () => void fireEvent.keyDown(box, { key: "S", ctrlKey: true, shiftKey: true }));
     expect(covered()).toBe(true);
