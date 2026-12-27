@@ -11,10 +11,13 @@ import type { OpenAt } from "./place.js";
 /** Whether the list shown is the last run's, so no session can start yet. */
 export const isKept = (inbox: Inbox) => inbox.state === "synced" && inbox.kept === true;
 
-/** Whether a comment is being written, which moving the review would lose. */
+/** Whether the review shown holds words not saved yet, in a tab of it that is hidden too: moving it would lose them. */
 const writing = () =>
-  [...document.querySelectorAll<HTMLTextAreaElement>(".kd-review textarea")].some(
-    (box) => box.value.trim() !== "" && !isAside(box),
+  [...document.querySelectorAll(".kd-review")].some(
+    (review) =>
+      !isAside(review) &&
+      (review.hasAttribute("data-replying") ||
+        [...review.querySelectorAll("textarea")].some((box) => box.value.trim() !== "")),
   );
 
 /**

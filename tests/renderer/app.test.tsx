@@ -998,6 +998,23 @@ describe("going from one view to another", () => {
       expect(start).toHaveBeenCalledOnce();
     });
 
+    it("waits too while the reply you write is in a tab you left", async () => {
+      const { start, sync } = await launch(two, "waiting", { threads: async () => [question] });
+      await run("Retry the payment");
+      const view = await reviewShown();
+      await act(async () => void fireEvent.click(await within(view).findByRole("tab", { name: /^Threads/ })));
+      const thread = await within(view).findByRole("region", { name: "Thread 1" });
+      thread.focus();
+      fireEvent.keyDown(thread, { key: "r" });
+      fireEvent.change(await within(view).findByRole("textbox", { name: /reply/i }), {
+        target: { value: "It times out" },
+      });
+      await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Iterations/ })));
+      expect(within(view).queryByRole("textbox", { name: /reply/i })).toBeNull();
+      await sync();
+      expect(start).not.toHaveBeenCalled();
+    });
+
     it("says why once a sync failed, and still starts it after a good one", async () => {
       const { start, fail, sync } = await launch(two);
       await run("Retry the payment");
