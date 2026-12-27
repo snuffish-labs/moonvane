@@ -188,7 +188,7 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    one side, old lines or new. To suggest the code itself, press **Suggestion** (⌘G) on new lines and edit the lines
    it puts in the box; the change shows as a small diff, and posts as Azure DevOps' own suggestion, which the author
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
-   changes drawn the same way.
+   changes drawn the same way. One that the author has applied says **applied** and shows its lines plain.
 7. Press ⌘L to ask Claude about the pull request. The conversation stands beside the diffs, or in a sheet under them
    while the rail is hidden, and is still there when you come back to the review. To ask about some lines,
    select them and press ⌘L: a box opens under the last one. Its answer can
