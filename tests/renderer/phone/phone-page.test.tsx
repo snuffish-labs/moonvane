@@ -498,11 +498,21 @@ it("gives its address again each time it opens, also after it was tied to anothe
 
 it("gives its address again when this phone is paired anew without the page closing", async () => {
   canNotify("granted", "granted");
+  const answers = fetch;
+  let arrive: () => void = () => undefined;
+  const late = new Promise<void>((ok) => (arrive = ok));
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const reply = await answers(path, init);
+    // MoonVane's answer to the first comes only once the phone was removed.
+    if (path === "/api/push" && init && posted.length === 1) await late;
+    return reply;
+  });
   render(<PhonePage />);
   await waitFor(() => expect(posted).toEqual([GIVEN]));
   paired = false;
   act(() => streams.at(-1)?.onerror?.());
   fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "7QK4-M2XD" } });
+  await act(async () => arrive());
   await press("Pair");
   await waitFor(() => expect(posted).toEqual([GIVEN, GIVEN]));
 });
