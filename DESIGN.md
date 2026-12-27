@@ -642,10 +642,16 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   DevOps) they stand without the gap, `--space-2` at their sides. History's search is `--list-search` at the widest and
   gives way first. With under 1000px inside the head's sides, five filters or more have a row of their own at its foot,
   and under 720px any number has.
-- **A pull request's row** (boards *PL-list* and *PL-folds*). The author's picture at `--control-sm`, left out in a group
-  that holds only yours; the title and its number; why it stands there in 172px, or 200px from an 1800px window; and at
+- **A pull request's row** (boards *GH-pulls* and *PL-folds*). Two lines, with `--space-2` over and under them. The
+  author's picture at `--control-sm`, left out in a group that holds only yours; the title; under it the repository in
+  mono `--text-xs` weight 600 `--fg`, the number, and why it stands there in `--text-sm`, `--space-2` apart; and at
   the right end in 88px how long it takes in mono `--text-xs`, after three bars when Claude found something to look
-  closer at: `--error` for a likely bug, `--warning` for a question. No column has a name over it.
+  closer at: `--error` for a likely bug, `--warning` for a question. No column has a name over it, and a folded group's
+  line has the same air. In code the second line is `under`.
+- **Repositories over the list** (boards *GH-pulls* and *GH-one-repository*). Under the lead, a pill for *All* and one
+  for each repository, with how many of the shown tab it holds: mono `--text-xs` `--fg-2`, a `--rule` `--line-control`
+  edge, `--radius-full`, `--space-half` over and `--space-2` beside the words, `--space-2` apart. The one that shows is
+  in `--fg` on `--pick-surface` with a `--pick` edge. With one repository there are none.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
 - **In DevOps** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*). A state that asks something of you is weight 600 in its colour: a failed build in

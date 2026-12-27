@@ -101,8 +101,8 @@ it("leaves out updates, drafts, and all but one repository or person, and says e
   expect(peopleIn(all).map((p) => p.name)).toEqual(["Anna", "Renovate", "You"]);
   expect(left({ person: you })).toEqual([4]);
   const view = { ...PLAIN, updates: false, person: you, repository: first ?? null };
-  expect(leftOut(view).map((o) => o.text)).toEqual(["Only shop-api", "Only yours", "No dependency updates"]);
-  expect(leftOut(view)[1]?.without).toEqual({ ...view, person: null });
+  expect(leftOut(view).map((o) => o.text)).toEqual(["Only yours", "No dependency updates"]);
+  expect(leftOut(view)[0]?.without).toEqual({ ...view, person: null });
 });
 
 it("keeps the view, and takes what it doesn't know as never chosen", () => {

@@ -229,6 +229,8 @@ export function ListRow(props: {
   marked?: ReactNode;
   /** Its number as Azure DevOps writes one, such as `!1482`. */
   number: string;
+  /** Gives the row a second line, under the title: where it belongs, in bold, then its number and `note`. */
+  under?: { place: string; note: ReactNode };
   /** The row that Tab lands on, and that has focus as the view opens. */
   picked: boolean;
   onFocus: () => void;
@@ -245,11 +247,12 @@ export function ListRow(props: {
   /** Its right-click menu. */
   menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, marked, number, picked, onFocus, onOpen, onPick, onKeyDown, columns, cells, body, menu } = props;
+  const { icon, title, marked, number, under, picked, onFocus, onOpen, onPick, onKeyDown } = props;
+  const { columns, cells, body, menu } = props;
   const id = useId();
   const focus = {
-    // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
-    "aria-describedby": [`${id}n`, ...cells.map((_, i) => `${id}${i}`)].join(" "),
+    // Its name is the title; the rest of the row follows it, for who hears the row instead of seeing it.
+    "aria-describedby": [under ? `${id}u` : `${id}n`, ...cells.map((_, i) => `${id}${i}`)].join(" "),
     "aria-current": picked || undefined,
     "aria-expanded": body === undefined ? undefined : body !== null,
     tabIndex: picked ? 0 : -1,
@@ -270,6 +273,11 @@ export function ListRow(props: {
     onDoubleClick: (e: MouseEvent) => onTooltip(e) && pressed.onDoubleClick?.(),
   };
   const spans = cells[0] === undefined;
+  const numbered = (
+    <span id={`${id}n`} className="kd-list-number">
+      {number}
+    </span>
+  );
   const row = (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, as for a cell. */}
@@ -280,9 +288,16 @@ export function ListRow(props: {
         <button ref={name} type="button" className="kd-list-title" title={title} {...pressed} {...focus}>
           {marked || title}
         </button>
-        <span id={`${id}n`} className="kd-list-number">
-          {number}
-        </span>
+        {!under && numbered}
+        {under && (
+          <span id={`${id}u`} className="kd-list-under">
+            <span className="kd-list-place">{under.place}</span> {numbered}{" "}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, as for a cell. */}
+            <span className="kd-list-cell" {...handedOn}>
+              {under.note}
+            </span>
+          </span>
+        )}
       </span>
       {columns.map(
         (c, i) =>
