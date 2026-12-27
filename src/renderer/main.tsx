@@ -1431,6 +1431,25 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   );
 }
 
+/** Every branch the picked session's work can land on (Another branch…); nothing while none is asked for. */
+function Landing(props: {
+  at: { id: string; branch: string } | null;
+  landOn: RowActions["landOn"];
+  onClose: () => void;
+}) {
+  const { at, landOn, onClose } = props;
+  if (!at) return null;
+  return (
+    <Suspense fallback={null}>
+      <BranchPicker
+        read={() => bridge().targetsOf(at.id)}
+        onPick={(to) => landOn(at.id, at.branch, to)}
+        onClose={onClose}
+      />
+    </Suspense>
+  );
+}
+
 /** What Run in says of a session; one that left the list can't be picked. */
 function fromSession(session: SessionSnapshot | undefined): FromSession {
   if (!session) return { context: null, whyNot: "It was archived." };
@@ -2866,15 +2885,7 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setNewPlan(null)}
       />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
-      {landing !== null && (
-        <Suspense fallback={null}>
-          <BranchPicker
-            read={() => bridge().targetsOf(landing.id)}
-            onPick={(to) => landOn(landing.id, landing.branch, to)}
-            onClose={() => setLanding(null)}
-          />
-        </Suspense>
-      )}
+      <Landing at={landing} landOn={landOn} onClose={() => setLanding(null)} />
       <RunningPhase
         id={phaseFor}
         sessions={sessions}
