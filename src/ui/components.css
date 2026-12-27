@@ -825,7 +825,7 @@ button.kd-session-clash:focus-visible {
 }
 
 /* DESIGN.md's segmented control: radios in a row, as in Settings' rows. */
-/* Row and gap are set here because ui-sdk's radio-group rule, loaded by vc's view, stacks the segments. */
+/* Row and gap are set here because ui-sdk's radio-group rule stacks the segments. */
 .kd-segmented {
   display: flex;
   flex-flow: row wrap;
@@ -925,7 +925,7 @@ button.kd-session-clash:focus-visible {
   flex-direction: column;
   width: min(var(--dialog), calc(100vw - 2 * var(--space-8)));
   height: fit-content;
-  /* ui-sdk's dialog padding and gap, which its web.css (loaded by vc's view) would add around the bar. */
+  /* ui-sdk's dialog padding and gap, which its web.css would add around the bar. */
   gap: 0;
   padding: 0;
   max-height: calc(100dvh - 2 * var(--space-8));

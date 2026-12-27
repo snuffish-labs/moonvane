@@ -1,5 +1,5 @@
 import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
-// MoonVane's sessions (plan step 2a, decision 0031): each one is a vc session hosted through `SessionPool`, started,
+// MoonVane's sessions (plan step 2a, decision 0031): each one is a session hosted through `SessionPool`, started,
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
 

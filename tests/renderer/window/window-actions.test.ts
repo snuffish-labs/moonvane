@@ -380,6 +380,13 @@ describe("scopeOf", () => {
   ])("puts the keys of %s first", (_, route, pull, coordinator, surface, scope) => {
     expect(scopeOf(route, pull, coordinator, surface)).toBe(scope);
   });
+
+  it("puts Review's keys first over a cloud session's Review, not over its own view or what covers it", () => {
+    const cloud = routeTo({ view: "cloud", id: "cloud-csv" });
+    expect(scopeOf(cloud, false, false, false, true)).toBe("Review");
+    expect(scopeOf(cloud, false)).toBe("Everywhere");
+    expect(scopeOf({ ...cloud, view: "settings" }, false, false, false, true)).toBe("Everywhere");
+  });
 });
 
 describe("viewName", () => {

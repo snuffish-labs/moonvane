@@ -1,4 +1,4 @@
-// Runs multiple vc sessions inside one shared Electron utilityProcess (decisions 0030, 0031). Each session keeps its
+// Runs multiple sessions inside one shared Electron utilityProcess (decisions 0030, 0031). Each session keeps its
 // own MessageChannelMain data port and stdout/stderr streams; stopping a hung session only SIGKILLs the pool when no
 // sibling session runs inside it.
 
@@ -254,7 +254,7 @@ async function killProcessTree(
   pid: number,
   cancelled: () => boolean,
 ): Promise<{ killed: boolean; also: number[] | Error }> {
-  // Listed before the host dies, while they are still its children: SIGKILL skips vc's shutdown, which is what
+  // Listed before the host dies, while they are still its children: SIGKILL skips its shutdown, which is what
   // ends Claude Code and the commands it runs, and once orphaned they no longer point back at the host.
   const tree = await descendants(pid).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
   if (cancelled()) return { killed: false, also: [] };

@@ -2898,13 +2898,14 @@ describe("the pull request inbox", () => {
     const post = vi.fn((..._: unknown[]) =>
       Promise.resolve<PostOutcome>({ posted: 0, settled: 1, error: null, unsure: false }),
     );
+    const onReviewing = vi.fn();
     render(
       <PullsView
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
         starting={[]}
-        onReviewing={() => undefined}
+        onReviewing={onReviewing}
         inbox={synced([pull(1, "waiting")])}
         now={NOW}
         onSignIn={vi.fn()}
@@ -2926,9 +2927,15 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(tab, { key: "x" });
     expect(tab.textContent).toContain("Resolved when you post.");
     expect(within(screen.getByRole("navigation", { name: "Threads" })).getByText("resolving")).toBeTruthy();
+    // It is no comment, but Finish review sends it.
+    expect(onReviewing).toHaveBeenLastCalledWith(expect.objectContaining({ drafts: 0 }));
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toContain("1");
+    openFiles();
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 1" }));
     // Kept like a draft: nothing went to Azure DevOps yet.
     expect(post).not.toHaveBeenCalled();
-    fireEvent.keyDown(tab, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Threads tab" }), { key: "Enter", metaKey: true });
     const first = await screen.findByRole("dialog", { name: "Finish review of !1" });
     expect(within(first).getByRole("listitem").textContent).toBe("Thread on pay.ts:3Resolve this threadJumpRemove");
     // Jump shows the thread in Files.

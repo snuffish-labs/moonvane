@@ -22,6 +22,7 @@ export function pullsStatus(inbox: Inbox): string | null {
 export type Reviewing = {
   id: number;
   title: string;
+  /** The comments and replies Finish review sends; a thread you settled is none, though Finish review counts it. */
   drafts: number;
   /** How many files are viewed, of how many; null until they are read, and while only two pushes are compared. */
   files: { viewed: number; all: number } | null;

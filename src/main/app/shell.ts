@@ -1,4 +1,4 @@
-// MoonVane: how the shell starts vc and treats the window. No Electron import here.
+// MoonVane: how the shell starts a session and treats the window. No Electron import here.
 
 import { existsSync, realpathSync, renameSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
@@ -110,13 +110,13 @@ export class KnownFolders {
   }
 }
 
-/** vc's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
+/** The session host's flags that pick where a session starts from; a restart resumes instead, so it drops them. */
 const START_FLAGS = ["--fork", "--brief", "--continue", "--force"];
 const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"]);
 
 /**
- * vc's arguments for one session: the launch's own (after `--`), with the session's permission mode and model from
- * home in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
+ * The session host's arguments for one session: the launch's own (after `--`), with the session's permission mode and
+ * model from home in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
  * ran in place of the flags that start it from somewhere (plan 7b), or History's `--fork` from a past one.
  * `--read-only` goes with every start of a session that may only read (decision 0050), which never starts where the
  * launch does. `--coordinator` goes with every start of a coordinator (decision 0071), which runs in no mode and on a
@@ -177,7 +177,7 @@ export function modeOf(mode: unknown): PermissionMode | null {
   return known;
 }
 
-/** MoonVane serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
+/** MoonVane serves its page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
 export const PAGE_ORIGIN = "app://kladler";
 export const PAGE_URL = `${PAGE_ORIGIN}/`;
 const PANEL_PATH = "/panel.html";
@@ -225,7 +225,7 @@ function assetFile(webDist: string, pathname: string): PageFile | null {
 }
 
 /**
- * The file of vc's built page (`webDist`) that a page URL names: `/` is index.html, `/assets/<name>` a built asset.
+ * The file of the built page (`webDist`) that a page URL names: `/` is index.html, `/assets/<name>` a built asset.
  * Null for anything else, so nothing outside the build is ever served.
  */
 export function pageFile(webDist: string, url: string): PageFile | null {
@@ -341,7 +341,7 @@ export function staysInSubframe(nav: {
 }
 
 /**
- * Links the shell hands to the system: web pages, and the Claude app's `claude:` links (vc's hand-over page, issue
+ * Links the shell hands to the system: web pages, and the Claude app's `claude:` links (the hand-over page, issue
  * 590). Never file:, javascript: or any other scheme.
  */
 export function opensExternally(target: string): boolean {
@@ -354,7 +354,7 @@ export function opensExternally(target: string): boolean {
 }
 
 /**
- * Whether a frame on `requestingUrl` gets a web permission: only MoonVane's own pages, and only to copy text. vc's
+ * Whether a frame on `requestingUrl` gets a web permission: only MoonVane's own pages, and only to copy text. HTML
  * screens and the Live pane (loopback frames) and anything they embed get no camera, microphone, location,
  * notifications or any other.
  */
@@ -396,7 +396,7 @@ export function onWindowClose(platform: NodeJS.Platform, quitting: boolean): "hi
   return platform === "darwin" && !quitting ? "hide" : "close";
 }
 
-/** Whether the launch passed `--user-data-dir` (before any `--` forwarded to vc). */
+/** Whether the launch passed `--user-data-dir` (before any `--` forwarded to the session host). */
 export function hasUserDataDirSwitch(argv: readonly string[], hasCommandLineSwitch: boolean): boolean {
   if (hasCommandLineSwitch) return true;
   const stop = argv.indexOf("--");

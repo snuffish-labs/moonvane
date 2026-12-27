@@ -32,8 +32,7 @@ boards on those three. They were taken again on 2026-12-26 with underlined tabs
 
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
-the foot. In a narrow window both open their file list as `F-Narrow-pr` does. The `FT-*` boards of a session are older: their
-filter says ⌘P.
+the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
 
 `PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
 [#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
@@ -102,8 +101,11 @@ The `FT-*` boards come from [*File tree: three directions*](https://claude.ai/ar
 ([#1400](https://github.com/snuffish-labs/moonvane/issues/1400)), at 1440×900 in both themes, with made-up files. They are
 for the file list and, in `FT-suggested` and `FT-folders`, the header and the chapter's block in
 the context rail; the diffs beside them are filler. `FT-states` holds a file in every state, and `FT-folded` has the keys
-on a row. The filter's `/` chip is ⌘P in a session, and on the page a name that is cut leaves a gap before its ending
-that the build doesn't keep.
+on a row. On the canvas a name that is cut leaves a gap before its ending that the build doesn't keep.
+`FT-session`, `FT-filter`, `FT-no-match`, `FT-scrolled`, `FT-folded` and `FT-suggested` were taken again from the build on
+2026-12-27, after the picks of [#1730](https://github.com/snuffish-labs/moonvane/issues/1730) and
+[#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Their head and foot win over those of `FT-states`, `FT-narrow`
+and `FT-folders`, which are older; the rest of those boards holds.
 
 The `QT-*` boards come from [*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), section *A note
 over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)), in both themes at twice the pixels. They

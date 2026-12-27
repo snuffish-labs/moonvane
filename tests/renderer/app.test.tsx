@@ -2453,6 +2453,17 @@ describe("a cloud session", () => {
     expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-over");
   });
 
+  it("opens the ? sheet on Review's keys over its Review", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    await open({ sessions: two }, { cloud: cloud([{ ...csv, pushed }]) });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    await clickLate(/^Review/);
+    await screen.findByRole("region", { name: "Review the branch" });
+    await press("?");
+    const sheet = await screen.findByLabelText("Keyboard shortcuts");
+    expect(within(sheet).getByRole("radio", { checked: true }).closest("label")?.textContent).toBe("Review");
+  });
+
   it("says what its branch has on GitHub, and since when once that is a while ago", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
     const ahead = { commits: 2, added: 111, removed: 9 };

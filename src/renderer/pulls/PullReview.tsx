@@ -996,7 +996,7 @@ export function PullReview({
   useReport(onReviewing, {
     id,
     title: pull.title,
-    drafts: finishDrafts,
+    drafts: sendable.length,
     viewed: totalSeen,
     all: toView(loaded, range),
     landed: at,
@@ -1329,7 +1329,7 @@ export function PullReview({
           >
             {askBox}
           </AskSheet>
-          {zen.outside(<Tally left={suggestions.left} drafts={finishDrafts} />)}
+          {zen.outside(<Tally left={suggestions.left} drafts={sendable.length} />)}
         </div>
       )}
       {peek.view}
