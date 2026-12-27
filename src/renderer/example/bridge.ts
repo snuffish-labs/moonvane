@@ -32,6 +32,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
+import type { GitHubState } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../../main/app/error-banner.js";
 import type { HomeAsk } from "../../main/cloud/cloud-home.js";
@@ -73,6 +74,8 @@ export type BridgeData = {
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
   waiting: Entry[];
   inbox: Inbox;
+  /** What was read of GitHub; it is off without. */
+  gitHub?: GitHubState;
   /** Your open work items; signed out when left out. */
   work?: Work;
   /** The failed builds on your branches; signed out without them. */
@@ -611,7 +614,7 @@ export function installBridge(data: BridgeData): void {
       },
       gitHub: {
         onChange: (fn) => {
-          fn({ state: "off" });
+          fn(data.gitHub ?? { state: "off" });
           return () => undefined;
         },
         ...{ use: refused, stop: refused, repositories: refused, track: refused, stopTracking: refused },

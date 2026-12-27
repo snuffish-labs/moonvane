@@ -188,11 +188,13 @@ describe("servePulls IPC handlers", () => {
     const startOwn = vi.fn(() => "8");
     const reviewSent = vi.fn();
     const keepPageStorage = vi.fn();
+    const readGitHub = vi.fn();
 
     servePulls({
       handle(channel, fn) {
         pageHandlers.set(channel, fn);
       },
+      readGitHub,
       devOps: real ?? (devOps as never),
       startReview,
       startOwn,
@@ -213,6 +215,7 @@ describe("servePulls IPC handlers", () => {
       root,
       checkoutDir,
       devOps,
+      readGitHub,
       startReview,
       startOwn,
       reviewSent,
@@ -272,6 +275,7 @@ describe("servePulls IPC handlers", () => {
     expect(h.invoke("pulls:get")).toEqual({ state: "signed-out" });
     h.invoke("pulls:sync");
     expect(h.devOps.readPullsNow).toHaveBeenCalledOnce();
+    expect(h.readGitHub).toHaveBeenCalledOnce();
 
     await h.invoke("pulls:diff", { ...VALID_PULL_KEY, range: { from: 0, to: 1 } });
     expect(h.devOps.diff).toHaveBeenCalledWith(VALID_PULL_KEY, { from: 0, to: 1 });

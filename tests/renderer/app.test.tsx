@@ -25,6 +25,7 @@ import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/s
 import { DEFAULT_SETTINGS, vimOf } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { NEW_KEYS, pressKey } from "../helpers/press-key.js";
+import { gitHubRead } from "../visual/github-data.js";
 import { TASK } from "./devops/work-item-details.js";
 
 // The window as `src/renderer/main.tsx` puts it together, on the visual checks' stub of main's bridge.
@@ -902,6 +903,15 @@ describe("going from one view to another", () => {
     review.mockResolvedValue(null);
     await run("Retry the payment");
     await screen.findByRole("region", { name: "Review !7" });
+  });
+
+  it("opens a pull request on GitHub there, whatever the list shows", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const read = gitHubRead(Date.now());
+    await open({ sessions: two, gitHub: read });
+    await run("Tiles: keep the last zoom");
+    expect(opened).toHaveBeenCalledWith("https://github.com/example-labs/atlas/pull/214", "_blank", "noopener");
+    opened.mockRestore();
   });
 
   it("opens your own pull request in Pull requests at the thread a card in Needs you is about", async () => {

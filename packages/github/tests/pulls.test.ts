@@ -95,9 +95,14 @@ describe("your pull requests on GitHub", () => {
       isDraft: true,
       mergeable: "CONFLICTING",
       labels: list({ name: "payments" }),
-      closingIssuesReferences: list({ number: 12, title: "Cards fail" }),
+      closingIssuesReferences: list({
+        number: 12,
+        title: "Cards fail",
+        url: "https://github.com/harbor/web/issues/12",
+      }),
     });
     expect(it).toMatchObject({
+      host: "github",
       organization: "harbor",
       repository: "web",
       repositoryId: "501",
@@ -107,13 +112,32 @@ describe("your pull requests on GitHub", () => {
       head: HEAD,
       stats: { files: 2, added: 3, removed: 1 },
       tags: ["payments"],
-      about: { description: "Why.", workItems: [{ id: 12, title: "Cards fail" }] },
+      about: {
+        description: "Why.",
+        workItems: [{ id: 12, title: "Cards fail", url: "https://github.com/harbor/web/issues/12" }],
+      },
     });
   });
 
   it("doesn't count its author, who answered in a thread, as a reviewer", async () => {
     const answered = { state: "COMMENTED", commit: { oid: HEAD }, author: by("jonas") };
     expect((await one({ latestReviews: list(answered) }))?.reviewers).toEqual([]);
+  });
+
+  it("says whether its branch needs a review, and has it", async () => {
+    const needs = async (reviewDecision: string | null) => {
+      const checks = (await one({ reviewDecision }))?.checks;
+      if (!checks || "error" in checks) throw new Error("its checks are read");
+      return [checks.list.filter((c) => c.about === "votes").map((c) => c.state), checks.policies];
+    };
+    expect(await needs(null)).toEqual([[], { passed: 0, required: 0 }]);
+    expect(await needs("APPROVED")).toEqual([["passed"], { passed: 1, required: 1 }]);
+    expect(await needs("REVIEW_REQUIRED")).toEqual([["running"], { passed: 0, required: 1 }]);
+  });
+
+  it("doesn't wait for one who reviewed it with only a comment", async () => {
+    const reviews = [{ state: "COMMENTED", commit: { oid: HEAD }, author: by("mira") }];
+    expect((await one({ latestReviews: list(...reviews) }))?.reviewers).toMatchObject([{ id: "mira", declined: true }]);
   });
 
   it("knows an author whose account is gone as ghost", async () => {

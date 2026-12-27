@@ -2,10 +2,18 @@
 // from the repositories you track. No Electron import: main passes the fork in.
 
 import type { GroupedPull } from "@moonvane/pulls";
+import type { InboxPull } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
 import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
 import { readRepositories } from "./repositories.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
+
+/** As the list has it. Claude reads none of GitHub's yet. */
+const inInbox = (pull: GroupedPull): InboxPull => ({
+  ...pull,
+  firstRead: null,
+  toWorkThrough: pull.group === "yours" && !("error" in pull.comments) ? pull.comments.open : null,
+});
 
 export class GitHub {
   private readonly sync: GitHubSync;
@@ -63,6 +71,11 @@ export class GitHub {
     this.tell();
   }
 
+  /** Reads again now, unless GitHub said to wait. */
+  readNow(): void {
+    if (this.on) void this.sync.sync();
+  }
+
   /** Stops the sync process for good, as at quit. */
   stop(): void {
     this.sync.stop();
@@ -85,8 +98,9 @@ export class GitHub {
     // What you stopped tracking is gone at once, not at the next read.
     const { tracked } = this.deps.settings();
     const pulls = Object.fromEntries(this.read.tracked.filter((id) => id in tracked).map((id) => [id, 0]));
-    for (const { repositoryId: id } of this.read.pulls) if (id in tracked) pulls[id] = (pulls[id] ?? 0) + 1;
-    return { state: "on", read: { account, at, pulls, missing }, error: this.error };
+    const open = this.read.pulls.filter((p) => p.repositoryId in tracked).map(inInbox);
+    for (const { repositoryId: id } of open) pulls[id] = (pulls[id] ?? 0) + 1;
+    return { state: "on", read: { account, at, pulls, open, missing }, error: this.error };
   }
 
   private tell(): void {

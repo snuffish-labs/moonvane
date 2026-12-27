@@ -201,6 +201,8 @@ export interface ServePullsDeps {
     | "markViewed"
     | "openDraft"
   >;
+  /** Reads GitHub's again too, when MoonVane uses it. */
+  readGitHub: () => void;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
   /** Shows or starts the session that works on your own pull request `devOps.own` found; its id. */
@@ -220,6 +222,7 @@ export function servePulls(deps: ServePullsDeps): void {
   const {
     handle,
     devOps,
+    readGitHub,
     startReview,
     startOwn,
     reviewSent,
@@ -231,7 +234,10 @@ export function servePulls(deps: ServePullsDeps): void {
   } = deps;
 
   handle(PULLS_GET, () => devOps.state());
-  handle(PULLS_SYNC, () => devOps.readPullsNow());
+  handle(PULLS_SYNC, () => {
+    readGitHub();
+    devOps.readPullsNow();
+  });
   handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
   handle(PULLS_LINES, (blob) => devOps.lines(parseBlob(blob)));
   handle(PULLS_IMAGE, (blob) => devOps.image(parseBlob(blob)));

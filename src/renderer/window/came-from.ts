@@ -3,10 +3,11 @@
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { TAB_NAMES } from "../devops/place.js";
 import type { Links } from "../linked.js";
+import { numberOf, onGitHub } from "../pulls/host.js";
 import { keyOf } from "../pulls/next.js";
 import type { Go, Route, To } from "./route.js";
 
-export type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id">;
+export type PullKey = Pick<InboxPull, "organization" | "repositoryId" | "id" | "host">;
 /** `name` is what Esc's button says. */
 export type CameFrom = { name: string; to: To };
 
@@ -33,11 +34,11 @@ function cameFrom(
   if (view === "pulls" && on) {
     // What a review was asked to show as it opened isn't asked again.
     const open = pulls.open && { key: pulls.open.key, asReviewer: pulls.open.asReviewer, thread: null };
-    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open, returned } };
+    return { name: numberOf(on), to: { view, ...pulls, row: keyOf(on), open, returned } };
   }
   if (view !== "session" || session.id === null) throw new Error(`No link to follow stands in ${view}`);
   const { id, over, page, own } = session;
-  const name = on ? `!${on.id}` : sessionName(id);
+  const name = on ? numberOf(on) : sessionName(id);
   return { name, to: { view, id, over, page, returned, ...(own && { own: { ...own, thread: null } }) } };
 }
 
@@ -48,6 +49,8 @@ export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: strin
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
     const pull = pulls.find(
       (p) =>
+        // Links lead to Azure DevOps's: an owner on GitHub can have an organization's name, and the same numbers.
+        !onGitHub(p) &&
         p.organization === to.organization &&
         p.id === to.id &&
         (to.repositoryId === undefined || p.repositoryId === to.repositoryId),

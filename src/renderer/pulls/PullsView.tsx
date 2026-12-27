@@ -32,6 +32,7 @@ import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { CameFrom } from "../window/came-from.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
+import { type BothInbox, onGitHub } from "./host.js";
 import { foldOf, leadOf } from "./lead.js";
 import { KeepsReview } from "./left.js";
 import { MergeDialog, type MergePull } from "./MergeDialog.js";
@@ -85,6 +86,7 @@ function rowMenu(
   chips: Chips,
   act: { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep },
 ) {
+  if (onGitHub(pull)) return [[{ label: "Open on GitHub", ...(picked ? { keys: "↵" } : {}), onSelect: act.onReview }]];
   // Enter starts the review of the picked row only; a right-click doesn't pick.
   const first: MenuAction = {
     label: opensAuthorView(pull) ? "Work through comments" : hasNews(pull) ? "Review what's new" : "Start review",
@@ -118,14 +120,16 @@ export function sourceOf(pulls: InboxPull[]): string | null {
 }
 
 /** "synced 2m ago", as the head says it, with where from on hover. */
-function SyncLine({ inbox, now }: { inbox: Inbox; now: number }) {
+function SyncLine({ inbox, now }: { inbox: BothInbox; now: number }) {
   if (inbox.state === "signed-out") return null;
   if (inbox.state !== "synced")
     return <p className="kd-pulls-sync">{inbox.state === "syncing" ? "first sync" : "not synced"}</p>;
   const source = sourceOf(inbox.pulls);
+  const hosts = { too: "Azure DevOps and GitHub", alone: "GitHub" };
+  const host = inbox.gitHub ? hosts[inbox.gitHub] : "Azure DevOps";
   return (
-    <p className="kd-pulls-sync" title={`Azure DevOps${source ? ` · ${source}` : ""}`}>
-      {syncWords(inbox, now)}
+    <p className="kd-pulls-sync" title={`${host}${source ? ` · ${source}` : ""}`}>
+      {inbox.reading ? `reading ${inbox.reading}` : syncWords(inbox, now)}
     </p>
   );
 }
@@ -187,7 +191,7 @@ function NoRows({ tab, setTab, find, viewing }: PullLines) {
 /** The value for every repository, which no repository's id is: those have a slash. */
 
 /** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
-function Head(props: { inbox: Inbox; now: number; lines: PullLines; from: CameFrom | null; onBack: () => void }) {
+function Head(props: { inbox: BothInbox; now: number; lines: PullLines; from: CameFrom | null; onBack: () => void }) {
   const { inbox, now, lines, from, onBack } = props;
   const { all, entries, viewing } = lines;
   return (
@@ -256,13 +260,18 @@ function footOf(inbox: Inbox, lines: PullLines, step: NextStep, chips: Chips): r
   if (find.words.length > 0) return listed.length > 0 ? FIND_FOOT : FIND_FOOT.slice(0, 1);
   if (!room.beside) return NARROW_FOOT;
   if (at && !at.pull) return footOn(chips, at.together ? "review together" : "unfold group", false);
-  return footOn(chips, "review", step !== null && typeof step !== "string" && step.shortcut === "pulls.start");
+  return footOn(
+    chips,
+    at?.pull && onGitHub(at.pull) ? "open on GitHub" : "review",
+    step !== null && typeof step !== "string" && step.shortcut === "pulls.start",
+  );
 }
 
 const Foot = ({ keys: foot }: { keys: readonly KeyHint[] }) => <KeysFooter hints={foot} />;
 
 /** Whether the latest sync read all there is. */
-const isWhole = (inbox: Inbox) => inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0;
+const isWhole = (inbox: BothInbox) =>
+  inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0 && !inbox.reading;
 
 /** Presses the open row's Read again, which has the key when it shows, and otherwise syncs. */
 function readAgainOr(sync: () => void, view: HTMLElement | null): void {
@@ -355,7 +364,7 @@ function SidePanel(props: {
 
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it where there is room, and its keys. */
 function InboxList(props: {
-  inbox: Inbox;
+  inbox: BothInbox;
   now: number;
   lines: PullLines;
   onSignIn: () => void;
@@ -413,7 +422,8 @@ function InboxList(props: {
   // Azure DevOps has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
   const claudeStep = (e: NextPull): NextStep => {
-    const step = stepOf(e);
+    // MoonVane has no clone of GitHub's yet for Claude to work in.
+    const step = onGitHub(e.pull) ? null : stepOf(e);
     if (!step) return null;
     if (inbox.state !== "synced" || inbox.kept) return "When synced";
     if (inbox.offline) return "When you're online";
@@ -472,7 +482,7 @@ function InboxList(props: {
         if (all.length === 0) return;
         lines.onKeyDown(e, {
           review: onReview,
-          whole: entry && hasNews(entry.pull) ? () => onWhole(entry.pull) : null,
+          whole: entry && hasNews(entry.pull) && !onGitHub(entry.pull) ? () => onWhole(entry.pull) : null,
           together: onTogether,
           step: typeof step === "string" ? null : step,
         });
@@ -578,7 +588,7 @@ export function PullsView({
   onTogether,
   wrap = false,
 }: {
-  inbox: Inbox;
+  inbox: BothInbox;
   now: number;
   /** Opens Settings, where Accounts signs in. */
   onSignIn: () => void;
@@ -634,7 +644,8 @@ export function PullsView({
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
   const onBack = () => onAt((was) => ({ ...was, open: null }));
-  const review = (p: InboxPull) => onOpen(p, asEnter(p));
+  const review = (p: InboxPull) =>
+    onGitHub(p) ? void window.open(p.url, "_blank", "noopener") : onOpen(p, asEnter(p));
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
