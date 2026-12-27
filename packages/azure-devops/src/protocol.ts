@@ -72,6 +72,11 @@ export type { DevOpsAccount, DevOpsSignIn };
 /** What a read or a send says without network, which is all that is left of its error in a window. */
 export const UNREACHABLE = "MoonVane can't reach Azure DevOps";
 
+const BOT = /\b(renovate|dependabot)\b/i;
+/** By the bot's name, or its branch: in Azure DevOps it often runs as a pipeline's own account. */
+export const byBot = (p: Pick<Pull, "author" | "source">) =>
+  BOT.test(p.author.name) || /^(renovate|dependabot)\//i.test(p.source);
+
 /** Main asks for one read, of the pull requests, your work items or your discussions: how to sign in, and where to look. */
 export type SyncRequest = {
   type: "sync" | "work" | "discussions" | "builds";

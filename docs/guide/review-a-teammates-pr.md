@@ -35,15 +35,17 @@ there:
   update that failed or conflicts says so and is reviewed by itself.
 - **Your drafts.**
 
-The sentence on top names the one to review next, how many of your own need you, and about how long the reviews take.
+The sentence on top names the one to review next, how many of your own need you, and, once
+Claude has read them, about how long the reviews take.
 When the list is long, the last three groups are folded under **Later** to a line each: picking one shows its pull
 requests in the panel beside the list with **Unfold group** (↵). Click one or press L or ↵ to open it, and H on a
 closed row to fold it again.
 
 At the end of a teammate's row stands about how many minutes a review takes. Three bars before it mean that Claude found
 something to look closer at: red for a likely bug, orange for something worth asking. Hover over it to see what, and how
-much changed. Both come from Claude's first read, and neither changes the order. One you have started says how far you
-are, such as *6 of 21 read*.
+much changed. Both come from Claude's first read, and neither changes the order. Claude reads one at a time, in
+about the order of the list, and the one whose review you start comes next. One you have started says how far you are,
+such as *6 of 21 read*.
 
 The picked pull request stands beside the list: what it does and for which work item, what is new or in the way, how the
 votes and the checks stand, what to read in which order, and its branch. Hover over the votes to see each one. When its author has
