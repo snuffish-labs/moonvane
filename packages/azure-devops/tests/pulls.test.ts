@@ -158,6 +158,45 @@ describe("a sync", () => {
     expect(most).toBe(6);
   });
 
+  it("reads which push your last vote was on, and that a reset at a push isn't you taking it back", async () => {
+    const commit = (n: number) => String(n).padEnd(40, "0");
+    const pushes = [1, 2, 3].map((n) => ({
+      id: n,
+      createdDate: `2026-12-16T1${n}:00:00.5Z`,
+      sourceRefCommit: { commitId: commit(n) },
+    }));
+    const note = (type: string, by: string, at: string, vote?: number) => ({
+      id: 1,
+      publishedDate: `2026-12-16T${at}:00Z`,
+      comments: [{ id: 1, commentType: "system", author: { id: by } }],
+      properties: {
+        CodeReviewThreadType: { $type: "System.String", $value: type },
+        ...(vote !== undefined && { CodeReviewVoteResult: { $type: "System.String", $value: String(vote) } }),
+      },
+    });
+    const votedOn = async (threads: unknown[], iterations: () => Response = () => json({ value: pushes })) => {
+      const base = devOps([], "ok", [pr(1, "2026-12-14T10:00:00Z")]);
+      const reply = await sync((async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/threads?")) return json({ value: threads });
+        return url.includes("/iterations?") ? iterations() : base(input, init);
+      }) as typeof fetch);
+      return { on: reply.pulls[0]?.votedOn, trace: reply.trace };
+    };
+    const first = note("VoteUpdate", "me", "11:30", 10);
+    expect((await votedOn([first])).on).toBe(commit(1));
+    expect((await votedOn([first, note("VoteUpdate", "me", "12:30", -5)])).on).toBe(commit(2));
+    // After the last push it was on the commit the list has.
+    expect((await votedOn([note("VoteUpdate", "me", "13:30", 10)])).on).toBe(SHA);
+    const others = [note("VoteUpdate", "jonas", "12:30", 5), note("ResetMultipleVotes", "u-ana", "12:00")];
+    expect((await votedOn([first, ...others])).on).toBe(commit(1));
+    expect((await votedOn([first, note("VoteUpdate", "me", "11:40", 0)])).on).toBeNull();
+    expect((await votedOn(others)).on).toBeUndefined();
+    const failed = await votedOn([first], () => new Response("", { status: 503, statusText: "Busy" }));
+    expect(failed.on).toEqual({ error: expect.stringContaining("503 Busy") });
+    expect(failed.trace).toContainEqual(expect.stringContaining("shop: couldn't read your votes on !1:"));
+  });
+
   it("knows you by your identity in the organization, not your profile's id", async () => {
     // A guest account: the organization's directory has its own id for you.
     const get = devOps([], "ok", [
