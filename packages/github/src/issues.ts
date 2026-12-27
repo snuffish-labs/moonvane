@@ -8,7 +8,7 @@ import type { IssuePerson, IssueRow, NearIssue } from "./protocol.js";
 /** What a read brought. `missing`: what was left out, and why. */
 export type IssuesRead = { issues: IssueRow[]; missing: string[] };
 
-const PAGE = 100;
+export const PAGE = 100;
 /** Past these a search finds nothing more. */
 const FOUND_MOST = 1000;
 

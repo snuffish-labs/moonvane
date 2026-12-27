@@ -102,7 +102,7 @@ import { useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import type { CoordinatorTab } from "./coordinator/place.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
-import { bothWork } from "./devops/host.js";
+import { bothWork, hostOf } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
@@ -1918,7 +1918,7 @@ function yoursActions(
     fixBuild: (pull, build, step) =>
       toSession(pull, "failed build", async () => {
         const { fixParts } = await import("./devops/start/item-draft.js");
-        return messageWith(buildFixWords(pull, build), fixParts(build, step));
+        return messageWith(buildFixWords(pull, build), fixParts(build, step), "Azure DevOps");
       }),
     ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
     onOpenSession: showChat,
@@ -2415,7 +2415,7 @@ function App({ views }: { views: SessionViews }) {
       .then(
         (id) => {
           setNotice({ over: starting });
-          (stays() ? started : sendFirst)(id, messageWith(words, draft.parts));
+          (stays() ? started : sendFirst)(id, messageWith(words, draft.parts, draft.host));
         },
         (err: unknown) => {
           if (!stays()) return setNotice(`The session for ${draft.name} didn't start: ${errorText(err)}`);
@@ -2428,8 +2428,10 @@ function App({ views }: { views: SessionViews }) {
   });
   const startItem = useCallback(
     ({ organization, id }: WorkItemKey) =>
-      startFrom(`Reading #${id} from Azure DevOps…`, `Couldn't read #${id} to start from it`, ({ draftFrom }) =>
-        draftFrom({ organization, id }, bridge().items),
+      startFrom(
+        `Reading #${id} from ${hostOf({ organization })}…`,
+        `Couldn't read #${id} to start from it`,
+        ({ draftFrom }) => draftFrom({ organization, id }, bridge().items),
       ),
     [startFrom],
   );

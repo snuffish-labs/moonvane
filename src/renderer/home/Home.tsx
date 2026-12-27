@@ -424,12 +424,12 @@ export function Home(props: HomeProps) {
       setStarting(false);
     }
   };
-  const parts = draft.from?.parts ?? [];
+  const { parts, host } = draft.from ?? { parts: [], host: "Azure DevOps" as const };
   const pictures = () => images.attachments.map(({ mimeType, data }) => ({ mimeType, data }));
   const filePaths = () => files.files.map((f) => f.path);
   const first = (): FirstMessage => ({
-    // A `!` line runs in the user's shell, so what others wrote in Azure DevOps never goes with one.
-    text: withFiles(messageWith(draft.message.trim(), command === null ? parts : []), filePaths()),
+    // A `!` line runs in the user's shell, so what others wrote never goes with one.
+    text: withFiles(messageWith(draft.message.trim(), command === null ? parts : [], host), filePaths()),
     images: pictures(),
   });
   const send = () => {
@@ -454,7 +454,7 @@ export function Home(props: HomeProps) {
     props.onNewPlan(
       { cwd, ...picksOf(draft, undefined) },
       // The plan keeps the message as its goal, so phase 1 gets only what came with it.
-      { text: withFiles(messageWith("", parts).trim(), filePaths()), images: pictures() },
+      { text: withFiles(messageWith("", parts, host).trim(), filePaths()), images: pictures() },
       draft.message.trim(),
     );
 

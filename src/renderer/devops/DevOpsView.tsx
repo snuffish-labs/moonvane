@@ -1075,7 +1075,7 @@ export function DevOpsView(
     },
     [setTab],
   );
-  const standUp = useStandUp(shown, azure, onStandUp);
+  const standUp = useStandUp(shown, work, onStandUp);
   const { onKey: standUpKey } = standUp;
   const ownKey = useCallback(
     (e: KeyboardEvent) => {

@@ -49,6 +49,9 @@ it("tells Claude what changed, what is open besides, your pull requests and your
   expect(open).not.toContain("#2 ");
   expect(prompt).toContain('!1493 "Charge again": opened since then, has conflicts, its build failed');
   expect(prompt).toContain('"Stop retries" in shop-api');
+  // One on GitHub goes by the number that GitHub shows.
+  const facts = { since, changed: [], open: [], sessions: [], pulls: [{ ...pull, host: "github" as const, id: 221 }] };
+  expect(standUpRequest("/empty", facts).prompt).toContain('#221 "Charge again"');
 });
 
 it("marks an item finished before since as finished earlier, and one whose state someone else changed", () => {

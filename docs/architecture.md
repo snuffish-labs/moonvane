@@ -339,7 +339,7 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, what the
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps or GitHub, the line that names the folder you picked, what the
   message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`), and the code a
   question about lines carries (core's `asked-lines.ts`).
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
@@ -1496,7 +1496,8 @@ so does signing in as someone else. A sign-in that has run out keeps it. When Az
 **Stand-up.** `AzureDevOps.standUp` (`stand-up.ts`) reads the items of yours that changed since 09:00 on the last
 working day, adds your open items, your pull requests and the titles of the sessions you worked in, and has Claude write
 three short parts from them in the read-only host, without any tool (`noTools`): the titles are other people's words, and
-what it writes is pasted in a chat. What couldn't be read is said below the stand-up. A pull request in a repository that Claude may not read is left out, and with nothing to tell Claude isn't asked.
+what it writes is pasted in a chat. What couldn't be read is said below the stand-up. A pull request in a repository that Claude may not read is left out, and with nothing to tell Claude isn't asked. `GitHub.standUp` gives
+yours there in the same shape (`changed.ts`), and is all it goes by without a sign-in to Azure DevOps.
 
 **Failed builds.** `builds.ts`, in the same process and on its own timer, finds the builds you asked for that failed in the
 last 14 days. It keeps one while it is the latest of its pipeline on a branch that is your own: one you made that isn't
@@ -1755,6 +1756,10 @@ item. The window joins both lists (`bothWork` in `src/renderer/devops/host.ts`).
 `search:issues` pages through the repositories you track (`search.ts`), and `src/renderer/devops/search/both.ts` puts
 the two in one order, no further than both have been read. The last list and the issues you opened are kept in the
 profile's `github/issues.json` (`kept-issues.ts`) and shown until GitHub answers.
+
+A session from an issue starts as one from a work item does. Its folder is the one you started in last for the
+repository, else the first of the folders you have worked in with that repository among its remotes (`folderOnGitHub` in
+`src/main/sessions/repository.ts`). The issue's text stands inside one `<github>` element, and nothing in it can end it.
 
 A pull request's files, pushes and threads are read when the window asks (`pulls:diff`, `pulls:iterations`,
 `pulls:threads`). `servePulls` asks the class of the place that the key says (`hostOfKey`): GitHub numbers its repositories, and Azure

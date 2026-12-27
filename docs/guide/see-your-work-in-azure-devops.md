@@ -302,6 +302,9 @@ there stand in **My work** too, in the same groups. Under the title a row names 
   close the issue: none means **Next**, a draft **In progress**, and one ready for review **Waiting for others**.
 - **The page.** It has the description, the sub-issues, the discussion, the milestone, and the branches and pull
   requests. MoonVane doesn't send anything to GitHub yet: press **Open on GitHub** to comment, move or edit.
+- **Start with Claude** (S) works as on a work item. MoonVane finds the folder by the repository's address on GitHub, or
+  asks for it when you haven't worked there before.
+- **Stand-up** counts your issues and pull requests on GitHub too.
 - **All items** also looks through the repositories you track.
 
 With GitHub alone, **Sprint** and **Threads** aren't there.

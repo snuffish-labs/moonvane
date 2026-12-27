@@ -2152,7 +2152,7 @@ app.whenReady().then(async () => {
       if (since !== undefined && (typeof since !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(since))) {
         throw new Error("A stand-up start date must be YYYY-MM-DD");
       }
-      return devOps.standUp(new Date(), sessionsApi.workedInSince, since);
+      return devOps.standUp(new Date(), sessionsApi.workedInSince, since, (day) => gitHub.standUp(day));
     });
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
     handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));

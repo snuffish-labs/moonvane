@@ -41,12 +41,14 @@ import {
 } from "@moonvane/pulls/code-reads";
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
+import { readChanged } from "./changed.js";
 import { askEnd } from "./ends.js";
 import { readIssue } from "./issue.js";
 import { KeptIssues } from "./kept-issues.js";
 import type {
   FoundIssues,
   GitHubAccount,
+  GitHubStandUp,
   GitHubState,
   IssueDetails,
   IssueKey,
@@ -241,6 +243,37 @@ export class GitHub {
     return this.sync.unlessHeld(async () =>
       searchIssues(names, search, after, await this.deps.token(), this.deps.fetch),
     );
+  }
+
+  /** What you did since `since` and have open, for the stand-up (plan GH9); null when MoonVane doesn't use GitHub. */
+  async standUp(since: Date): Promise<GitHubStandUp | null> {
+    if (!this.on) return null;
+    const tracked = Object.keys(this.deps.settings().tracked);
+    const gaps: string[] = [];
+    const { issues: changed } = await this.sync
+      .unlessHeld(async () => readChanged(since, tracked, await this.deps.token(), this.deps.fetch))
+      .then(
+        (read) => {
+          if (read.missing.length > 0) gaps.push(`Some issues on GitHub are left out: ${read.missing.join(" ")}`);
+          return read;
+        },
+        (err: unknown) => {
+          const why = err instanceof Error ? err.message : String(err);
+          gaps.push(`What changed in your issues on GitHub is left out: ${why}`);
+          return { issues: [] };
+        },
+      );
+    const state = this.state();
+    const read = state.state === "on" ? state.read : null;
+    if (!read)
+      gaps.push(`Your open issues and pull requests on GitHub are left out: ${this.error ?? "they aren't read yet."}`);
+    else if (this.error !== null)
+      gaps.push(`Your open issues and pull requests on GitHub are from an earlier read: ${this.error}`);
+    if (read && read.missing.length > 0)
+      gaps.push(`Some pull requests on GitHub are left out: ${read.missing.join(" ")}`);
+    const yours = (read?.open ?? []).filter((p) => p.group === "yours");
+    const pulls = readable(yours, this.deps.readSettings().neverRead);
+    return { changed, open: read?.issues ?? [], pulls, gaps };
   }
 
   /** Stops the sync process for good, as at quit. */

@@ -1551,6 +1551,7 @@ describe("with issues on GitHub", () => {
     show(alone);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My work · 4", "All items"]);
     expect(rows()).toHaveLength(4);
+    expect(screen.getByRole("button", { name: /^Stand-up/ })).toBeTruthy();
   });
 
   it("opens an issue in GitHub's words, and offers nothing that would be sent there", async () => {

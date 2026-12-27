@@ -92,6 +92,20 @@ export type IssueDetails = NearIssue & {
 /** An issue as last read, and when, ISO. */
 export type KnownIssue = { at: string; item: IssueDetails };
 
+/** An issue of yours that changed since a time, open or closed (plan GH9). */
+export type ChangedIssue = NearIssue & {
+  project: string;
+  sprint: string;
+  changed: string;
+  url: string;
+  /** When it was closed, and who did, for one that is. */
+  stateChanged?: string;
+  stateBy?: "you" | "other";
+};
+
+/** What a stand-up goes by on GitHub. `gaps`: a sentence for each thing that is missing, with why. */
+export type GitHubStandUp = { changed: ChangedIssue[]; open: IssueRow[]; pulls: InboxPull[]; gaps: string[] };
+
 /** What to look for: issues with all of `words` in their title, or any, the open ones and with `done` the rest too. */
 export type IssueSearch = { words: string; order: "created" | "changed"; done: boolean };
 

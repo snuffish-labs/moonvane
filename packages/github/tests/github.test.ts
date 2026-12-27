@@ -142,6 +142,38 @@ it("drops a repository you stop tracking at once, and reads one you add after th
   expect(gitHub.state()).toMatchObject({ read: { pulls: {}, issues: [] } });
 });
 
+it("gives the stand-up your issues and your own pull requests, and says what it lacks and why", async () => {
+  const { gitHub, say, settings, fetched, reading } = made({ gitHub: true, tracked: web });
+  const since = new Date("2026-12-18T08:00:00Z");
+  settings.gitHub = false;
+  gitHub.follow();
+  expect(await gitHub.standUp(since)).toBeNull();
+  settings.gitHub = true;
+  gitHub.follow();
+  fetched.mockResolvedValue(new Response("", { status: 502 }));
+  expect((await gitHub.standUp(since))?.gaps).toEqual([
+    "What changed in your issues on GitHub is left out: GitHub answered 502",
+    "Your open issues and pull requests on GitHub are left out: they aren't read yet.",
+  ]);
+  await say({ type: "ready" });
+  const pull = (id: number, group: string) => ({
+    organization: "harbor",
+    repositoryId: "501",
+    id,
+    group,
+    comments: { open: 0 },
+  });
+  await say({ ...read("501"), pulls: [pull(1, "yours"), pull(2, "review")] });
+  const search = { pageInfo: { hasNextPage: false }, nodes: [] };
+  fetched.mockImplementation(async () => Response.json({ data: { viewer: { login: "sam-l" }, search } }));
+  const stand = await gitHub.standUp(since);
+  expect(stand).toMatchObject({ changed: [], open: [{ repositoryId: "501" }], gaps: [] });
+  expect(stand?.pulls.map((p) => p.id)).toEqual([1]);
+  // Claude may not read that repository, so not its pull requests' names either.
+  reading.neverRead = { "harbor/501": "harbor/web" };
+  expect((await gitHub.standUp(since))?.pulls).toEqual([]);
+});
+
 it("forgets what it read when you stop using it, also what was still on its way", async () => {
   const { gitHub, settings, child, say } = made({ gitHub: true, tracked: web });
   gitHub.follow();

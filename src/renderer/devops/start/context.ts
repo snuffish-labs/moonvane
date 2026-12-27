@@ -2,6 +2,8 @@
 // lists, each of which can be taken away.
 
 import type { RichText, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
+import { onGitHub } from "../host.js";
 import { type ContextPart, PICTURE } from "./message.js";
 
 /** Elements that stand on lines of their own. */
@@ -28,7 +30,7 @@ function linesOf(node: Node): string {
   return `${EDGE}${node.nodeName === "LI" ? "- " : ""}${text}${EDGE}`;
 }
 
-/** Text from Azure DevOps without its HTML; Markdown stays as it is but for its pictures. Parsed apart from the page, so nothing in it runs. */
+/** Text from Azure DevOps or GitHub without its HTML; Markdown stays as it is but for its pictures. Parsed apart from the page, so nothing in it runs. */
 export function plainText({ format, text }: RichText): string {
   if (format === "markdown")
     return text
@@ -91,7 +93,8 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
   return [
     {
       kind: "item",
-      name: item.type === "Bug" ? "The bug" : item.type === "Task" ? "The task" : "The item",
+      name:
+        item.type === "Bug" ? "The bug" : item.type === "Task" ? "The task" : onGitHub(item) ? "The issue" : "The item",
       detail: own.length > 0 ? `#${item.id} and its ${own.join(" and ")}` : `#${item.id}`,
       text: itemText(item, !discussions),
       type: item.type,
@@ -100,7 +103,7 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
       ? [
           {
             kind: "parent" as const,
-            name: "Its item",
+            name: onGitHub(parent) ? "Its issue" : "Its item",
             detail: above.length > 0 ? `#${parent.id}: ${above.join(" and ")}` : `#${parent.id} ${parent.title}`,
             text: itemText(parent),
             type: parent.type,
@@ -121,8 +124,8 @@ export function contextOf(item: WorkItemDetails, parent: WorkItemDetails | null,
             {
               kind: "pull" as const,
               name: "Pull request",
-              detail: `!${p.id} ${p.title}`,
-              text: `Pull request !${p.id} ${p.title}, ${p.status}: ${p.url}`,
+              detail: `${numberOfKey(p)} ${p.title}`,
+              text: `Pull request ${numberOfKey(p)} ${p.title}, ${p.status}: ${p.url}`,
             },
           ],
     ),

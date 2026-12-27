@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openSessionFolder } from "../../../src/main/sessions/repository.js";
+import { folderOnGitHub, openSessionFolder } from "../../../src/main/sessions/repository.js";
 
 describe("falling back to an open session's folder for Fix in a session", () => {
   it("matches an open session's git remote to the build's Azure DevOps repository", () => {
@@ -61,4 +61,33 @@ describe("falling back to an open session's folder for Fix in a session", () => 
       ),
     ).toBe(own);
   });
+});
+
+describe("finding the folder of a repository on GitHub", () => {
+  const cloned = (url: string) => {
+    const root = join(mkdtempSync(join(tmpdir(), "moonvane-on-github-")), "atlas");
+    mkdirSync(join(root, ".git"), { recursive: true });
+    writeFileSync(join(root, ".git", "config"), `[remote "origin"]\n\turl = ${url}\n`);
+    return root;
+  };
+  const find = (root: string, isTeammates = false) => folderOnGitHub([root], "Example-Labs/atlas", () => isTeammates);
+
+  it.each([
+    "https://github.com/example-labs/atlas",
+    "https://someone@github.com/Example-Labs/Atlas.git",
+    "git@github.com:example-labs/atlas.git",
+    "ssh://git@ssh.github.com:443/example-labs/atlas.git",
+  ])("knows it by %s", (url) => {
+    const root = cloned(url);
+    expect(find(root)).toBe(root);
+    // A teammate's pull request is no place to start your own work.
+    expect(find(root, true)).toBeNull();
+  });
+
+  it.each([
+    "https://example.com/github.com/example-labs/atlas.git",
+    "https://notgithub.com/example-labs/atlas.git",
+    "https://github.com/example-labs/atlas-web.git",
+    "https://github.com/other/atlas.git",
+  ])("isn't %s", (url) => expect(find(cloned(url))).toBeNull());
 });

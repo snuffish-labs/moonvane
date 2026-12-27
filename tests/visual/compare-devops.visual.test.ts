@@ -295,7 +295,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
             messages: [
               {
                 ...{ id: "u1", role: "user", metadata: { mvTurn: { startedAt: now - 8_000 } } },
-                parts: [{ type: "text", content: messageWith(fix.words, fix.parts) }],
+                parts: [{ type: "text", content: messageWith(fix.words, fix.parts, fix.host) }],
               },
             ],
           },
