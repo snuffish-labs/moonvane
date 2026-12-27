@@ -1,0 +1,171 @@
+// What is true of a pull request wherever it lives (decision 2054), as main and the window read it. Browser-safe (no Node
+// imports), so the window and each source's sync process can import it.
+
+import type { FirstRead } from "./first-read.js";
+
+export type {
+  Chapter,
+  FirstRead,
+  FirstReadAsk,
+  ReadSignals,
+  Remark,
+  Step,
+  SuggestedComment,
+} from "./first-read.js";
+export { isFirstReadContext, signalsOf } from "./first-read.js";
+export type {
+  AskThread,
+  BranchNews,
+  NextStep,
+  PushRead,
+  PushReadAsk,
+  ReviewPush,
+  ThreadNote,
+  ThreadSuggestion,
+  ThreadsAsk,
+} from "./pull-ask.js";
+export { NEXT_STEPS, newsOf } from "./pull-ask.js";
+export type { FixState, Unpushed } from "./pull-clones.js";
+export type { ViewedFile } from "./viewed.js";
+
+const BOT = /\b(renovate|dependabot)\b/i;
+/** By the bot's name, or its branch: it can run as a pipeline's own account. */
+export const byBot = (p: Pick<Pull, "author" | "source">) =>
+  BOT.test(p.author.name) || /^(renovate|dependabot)\//i.test(p.source);
+
+/** A reviewer's vote, as the host counts it. */
+export type Vote = 10 | 5 | 0 | -5 | -10;
+
+/** `declined`: they said they won't review it, so their vote isn't waited for. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when it has none. */
+export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean; declined?: true };
+
+/**
+ * One branch policy that applies to a pull request, by the name the host gives it, and where it stands. Two can
+ * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
+ */
+export type Policy = {
+  id: string;
+  name: string;
+  about: "build" | "votes" | "other";
+  state: "passed" | "failed" | "running";
+  blocking: boolean;
+};
+
+/**
+ * A pull request's build and branch policies: the build policies' outcome together (none when the branch has no build
+ * policy), how many blocking policies pass of those that apply, and each of them. An error when the host wouldn't
+ * say.
+ */
+export type Checks =
+  | {
+      build: "passed" | "failed" | "running" | "none";
+      policies: { passed: number; required: number };
+      list: Policy[];
+    }
+  | { error: string };
+
+/** A pull request's size: its latest iteration's changed files and lines, or why the host wouldn't say. */
+export type PullStats = { files: number; added: number; removed: number } | { error: string };
+
+/**
+ * A pull request's comment threads: how many are open (on your own, those others started), and of the threads you
+ * started how many were answered: resolved, or with someone else's word last. `unanswered` is what you wrote last in the
+ * oldest of the others. Or why the host wouldn't say.
+ */
+export type PullComments =
+  { open: number; yours: { answered: number; all: number; unanswered?: string } } | { error: string };
+
+/** A work item a pull request links; `title` is null when the host wouldn't give it. */
+export type WorkItem = {
+  id: number;
+  title: string | null;
+  /** Work item type when known (e.g. "Task", "User Story"). */
+  type?: string;
+  /** Open child tasks under this item when known. */
+  openTasks?: { id: number; title: string | null }[];
+};
+
+/**
+ * What the author says about a pull request: the whole description (empty when there is none) and its linked work
+ * items, with why their titles couldn't be read; or why the host wouldn't say.
+ */
+export type PullAbout = { description: string; workItems: WorkItem[]; titlesError: string | null } | { error: string };
+
+/** One open pull request where you review or are the author. */
+export type Pull = {
+  organization: string;
+  project: string;
+  projectId: string;
+  repository: string;
+  repositoryId: string;
+  id: number;
+  title: string;
+  author: { id: string; name: string; avatar?: string };
+  /** ISO time. */
+  created: string;
+  draft: boolean;
+  /** Branch names without `refs/heads/`. */
+  source: string;
+  target: string;
+  /** The source branch's latest commit: when it moves, the pull request changed. Null until the host has one. */
+  head: string | null;
+  /** Whether it conflicts with its target. Null while the host hasn't checked, or couldn't. */
+  conflicts: boolean | null;
+  reviewers: Reviewer[];
+  checks: Checks;
+  stats: PullStats;
+  comments: PullComments;
+  /** Its tags, by name. */
+  tags: string[];
+  about: PullAbout;
+  /** The PR's page where it lives. */
+  url: string;
+  /**
+   * Your identity id in this pull request's organization, as it signs you in there: an organization backed by
+   * another directory (a guest account) knows you by another id than your profile's.
+   */
+  me: string;
+  /**
+   * The reviewer that asks you: yourself if you are named, else a team or group of yours. Its vote says whether this
+   * still waits on you. Null for your own pull request.
+   */
+  askedAs: string | null;
+};
+
+/**
+ * An organization the sync couldn't fully read, with why. `partial` means its pull requests still came, with
+ * something missing (such as PRs that ask only a team of yours); otherwise none of its pull requests came.
+ */
+export type SyncFailure = { organization: string; error: string; partial: boolean };
+
+/** A file with lines that may declare a name: its text at the pull request's commit, and those lines' numbers. */
+export type FoundFile = { path: string; lines: string[]; at: number[] };
+
+/**
+ * Where a name may be declared in a pull request's code (plan RX18), the likeliest file first; `more` when there were
+ * too many to send. `no-clone`: MoonVane has no copy of the pull request's commit yet.
+ */
+export type Definitions = { state: "found"; files: FoundFile[]; more: boolean } | { state: "no-clone" };
+
+/**
+ * Where a pull request sits in the inbox (plan M3, R3). waiting: you review and haven't voted. updated: you voted and
+ * its source branch moved since. reviewed: you voted, nothing new. yours: you are the author.
+ */
+export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
+
+/** Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. */
+export type FirstReadState =
+  { state: "queued" } | { state: "reading" } | { state: "read"; read: FirstRead } | { state: "failed"; error: string };
+
+/**
+ * A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. `toWorkThrough` is
+ * how many open reviewer threads your own pull request has; null for a teammate's, or before its threads were read.
+ * `viewed` is how many of its files to read you have viewed as they are now; absent when you marked none, or while its
+ * files at this head aren't read yet.
+ */
+export type InboxPull = Pull & {
+  group: InboxGroup;
+  firstRead: FirstReadState | null;
+  toWorkThrough: number | null;
+  viewed?: { seen: number; files: number };
+};

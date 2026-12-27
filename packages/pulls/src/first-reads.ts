@@ -29,7 +29,7 @@ const inListOrder = (a: Grouped, b: Grouped) =>
   placeOf(a) - placeOf(b) || Date.parse(a.created) - Date.parse(b.created) || a.id - b.id;
 
 async function quarantine(file: string, reason: string): Promise<Kept> {
-  console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
+  console.warn(`pull requests: quarantining corrupt ${file}: ${reason}`);
   await rename(file, `${file}.corrupt`).catch(() => undefined);
   return {};
 }

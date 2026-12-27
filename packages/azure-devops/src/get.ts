@@ -225,3 +225,7 @@ export async function iterationChanges(
     skip = page.nextSkip;
   }
 }
+
+/** The address git fetches a pull request's repository from. */
+export const remoteOf = (p: Pick<Pull, "organization" | "project" | "repository">) =>
+  `https://dev.azure.com/${[p.organization, p.project].map(encodeURIComponent).join("/")}/_git/${encodeURIComponent(p.repository)}`;

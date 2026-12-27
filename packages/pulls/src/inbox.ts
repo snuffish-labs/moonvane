@@ -65,7 +65,7 @@ export function groupPulls(pulls: Pull[], seen: Seen, failed: string[]): { pulls
 }
 
 async function quarantine(file: string, reason: string): Promise<Seen> {
-  console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
+  console.warn(`pull requests: quarantining corrupt ${file}: ${reason}`);
   await rename(file, `${file}.corrupt`).catch(() => undefined);
   return {};
 }

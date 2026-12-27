@@ -1,12 +1,16 @@
 import { type ReadQuery, runReadOnly } from "@moonvane/core/read-only";
 import { describe, expect, it } from "vitest";
 import {
+  newsOf,
   type PushReadAsk,
+  pushContext,
   pushReadOf,
   pushReadRequest,
+  reopenedContext,
   suggestionsOf,
   type ThreadsAsk,
   threadsReadRequest,
+  unreadPushContext,
 } from "../src/pull-ask.js";
 
 type QueryParams = Parameters<ReadQuery>[0];
@@ -136,5 +140,38 @@ describe("Claude's next steps on your own pull request (plan M6, YP5)", () => {
     expect(await runSuggestions(threadsAsk, query)).toEqual([
       { thread: 1, step: "fix", why: "Pin Amount.", reply: "" },
     ]);
+  });
+});
+
+describe("what a review session is told of its pull request", () => {
+  const read = {
+    summary: "Makes the backoff configurable.",
+    threads: [{ thread: 41, answered: "partly" as const, note: "The default is still 100 ms.", reply: "" }],
+  };
+
+  it("is a push with Claude's word on each open thread, and says which it didn't check", () => {
+    const text = pushContext(7, 2, read, ask.threads);
+    expect(text).toContain("- src/retry.ts:12, partly answered: The default is still 100 ms.");
+    expect(text).toContain("- The whole pull request, which Claude didn't check");
+    expect(newsOf(text)).toMatchObject({
+      title: "Push 2 came",
+      said: expect.stringMatching(/^Makes the backoff configurable\./),
+    });
+  });
+
+  it("names no threads when none are open", () => {
+    expect(newsOf(pushContext(7, 2, read, []))?.said).toBe(read.summary);
+  });
+
+  it("is why a push couldn't be read", () => {
+    expect(newsOf(unreadPushContext(7, 3, "Claude is signed out."))).toEqual({
+      title: "Push 3 came",
+      said: "Its changes weren't summarised: Claude is signed out.",
+    });
+  });
+
+  it("is that the review opened again, and nothing for what you write yourself", () => {
+    expect(newsOf(reopenedContext(7))?.said).toBe("The code may have changed since the messages above.");
+    expect(newsOf("Push 2 to !7 came in, right?")).toBeNull();
   });
 });
