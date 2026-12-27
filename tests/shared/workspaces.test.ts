@@ -59,13 +59,6 @@ describe("workspaces", () => {
     expect(draw(tab)).toEqual(["[a c*] @c", "[b*] @b"]);
   });
 
-  it("puts a session dropped on a row in that row's focused pane", () => {
-    const { newId, rows } = start("a", "b", "c");
-    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "left" }, newId);
-    const row = split[0]?.id as string;
-    expect(draw(move(split, "c", { row }, newId))).toEqual(["([b c*] | [a*]) @c"]);
-  });
-
   it("puts a session beside another as a tab, and the row goes on showing what it did", () => {
     const { newId, rows } = start("a", "b", "c", "d");
     const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
@@ -86,7 +79,6 @@ describe("workspaces", () => {
     const { newId, rows } = start("a", "b");
     expect(draw(move(rows, "a", { pane: paneOf(rows, "a"), zone: "right" }, newId))).toEqual(draw(rows));
     expect(draw(move(rows, "a", "own", newId))).toEqual(draw(rows));
-    expect(draw(move(rows, "a", { row: rows[0]?.id as string }, newId))).toEqual(draw(rows));
   });
 
   it("splits a tab out of its own pane", () => {
@@ -116,7 +108,7 @@ describe("workspaces", () => {
   it("refuses a pane or workspace that is gone", () => {
     const { newId, rows } = start("a", "b");
     expect(() => move(rows, "a", { pane: "p99", zone: "left" }, newId)).toThrow(/No pane p99/);
-    expect(() => move(rows, "a", { row: "w99" }, newId)).toThrow(/No workspace w99/);
+    expect(() => move(rows, "a", { row: "w99", side: "left" }, newId)).toThrow(/No workspace w99/);
     expect(() => move(rows, "z", "own", newId)).toThrow(/No session z/);
   });
 
@@ -227,7 +219,7 @@ describe("workspaces", () => {
     const each = pin(pin(rows, "a", true, alone), "c", true, alone);
     expect(pins(pin(each, "c", false, phases))).toEqual([undefined, undefined, undefined]);
     // A row that holds another session too stays in the sidebar, with its pin.
-    const group = move(pin(rows, "a", true, alone), "b", { row: rows[0]?.id ?? "" }, newId);
+    const group = move(pin(rows, "a", true, alone), "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
     expect(pins(sharePin(group, ["a"], "c"))).toEqual([1, undefined]);
     // The latest phase's row stands for the plan, so an older one's pin, which nobody sees, isn't given on.
     expect(pins(sharePin(pin(rows, "a", true, alone), ["a", "b"], "c"))).toEqual([1, undefined, undefined]);
@@ -236,14 +228,13 @@ describe("workspaces", () => {
   it("checks where the window asks to move a session", () => {
     expect(targetOf("own")).toBe("own");
     expect(targetOf({ pane: "p1", zone: "top" })).toEqual({ pane: "p1", zone: "top" });
-    expect(targetOf({ row: "w1" })).toEqual({ row: "w1" });
     expect(targetOf({ row: "w1", side: "right" })).toEqual({ row: "w1", side: "right" });
     const wrong = [
       undefined,
       "w1",
       { pane: "p1" },
       { pane: "p1", zone: "middle" },
-      { row: 1 },
+      { row: "w1" },
       { row: "w1", side: "centre" },
     ];
     for (const to of wrong) {

@@ -2317,7 +2317,17 @@ function App({ views }: { views: SessionViews }) {
     [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
-  const order = useRowOrder(rows, drag.session !== null);
+  const order = useRowOrder(rows, drag, (ids) =>
+    bridge()
+      .workspaces.order(ids)
+      .then(
+        () => true,
+        (err: unknown) => {
+          setNotice(`Couldn't move the workspace: ${errorText(err)}`);
+          return false;
+        },
+      ),
+  );
   useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
   const toldOfWaiting = useRef(new Set<string>());
@@ -3010,7 +3020,7 @@ function App({ views }: { views: SessionViews }) {
   );
   return (
     <CodeLooks value={codeLook}>
-      <FolderDrop disabled={drag.session !== null} onDropFolder={dropFolder}>
+      <FolderDrop disabled={drag.session !== null || drag.row !== null} onDropFolder={dropFolder}>
         <SignedIn value={organizations}>
           <Linked value={links}>{content}</Linked>
         </SignedIn>

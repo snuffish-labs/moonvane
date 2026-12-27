@@ -3,7 +3,17 @@
 import { readFileSync } from "node:fs";
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PlanView } from "../../../src/main/plans/plans.js";
@@ -86,7 +96,8 @@ function Window({
   ...props
 }: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
   Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
-  return <Bare order={useRowOrder(props.rows, false)} {...props} drag={useSessionDrag(onMove ?? vi.fn())} />;
+  const drag = useSessionDrag(onMove ?? vi.fn());
+  return <Bare order={useRowOrder(props.rows, drag, async () => true)} {...props} drag={drag} />;
 }
 
 const idle: SessionState = {
@@ -329,8 +340,8 @@ describe("the window", () => {
 
   it("holds the rows still while hints label them", () => {
     const onHints = vi.fn();
-    const spies = { onPointerMove: vi.fn(), onPointerLeave: vi.fn(), onFocus: vi.fn(), onBlur: vi.fn() };
-    const held = { sort: "own" as const, onSort: vi.fn(), hold: spies, onHints };
+    const { result } = renderHook(() => useRowOrder([], { session: null, row: null }, async () => true));
+    const held = { ...result.current, onHints };
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
     rect.mockReturnValue(new DOMRect(10, 10, 40, 20));
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { order: held });
@@ -3371,9 +3382,9 @@ describe("the sidebar's workspaces", () => {
       expect(container.querySelector(".kd-workspace-drop")).toBeNull();
     });
 
-    it("drops a slide-out member on a row, and a plain row on 'Drop here for its own row'", () => {
+    it("drops a slide-out member on 'Drop here for its own row', and on no other row", () => {
       const onMove = vi.fn();
-      const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "notes2")])];
+      const rows = workspaceRows(layouts(), sessions);
       win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
         rows,
         route: onSession("d"),
@@ -3382,25 +3393,41 @@ describe("the sidebar's workspaces", () => {
       const split = list()
         .getByRole("button", { name: /shop \+1/ })
         .closest(".kd-workspace") as HTMLElement;
-      // A folder dragged in is not a session: the rows let it pass.
-      expect(at("dragOver", split)).toBe(true);
-      expect(screen.queryByText("Drop here for its own row")).toBeNull();
       grab(list().getAllByRole("button", { name: /^kladler/ })[0] as HTMLElement);
       expect(screen.getByText("Drop on a pane's edge to split it, or in its middle to add a tab")).toBeTruthy();
-      expect(at("dragOver", split)).toBe(false);
-      expect(split.hasAttribute("data-drop")).toBe(true);
-      at("drop", split);
-      expect(onMove).toHaveBeenLastCalledWith("a", { row: rows[1]?.id });
+      // Not taken: a drop in the list never joins two workspaces.
+      expect(at("dragOver", split)).toBe(true);
+      const own = screen.getByText("Drop here for its own row");
+      expect(at("dragOver", own)).toBe(false);
+      expect(own.hasAttribute("data-over")).toBe(true);
+      at("drop", own);
+      expect(onMove).toHaveBeenCalledExactlyOnceWith("a", "own");
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+    });
+
+    it("drags a row with several sessions as one, which no pane takes", () => {
+      const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "notes2")])];
+      const hint = "Drop on a pane's edge to split it, or in its middle to add a tab";
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
+      const row = list()
+        .getByRole("button", { name: /shop \+1/ })
+        .closest(".kd-workspace") as HTMLElement;
+      const sidebar = row.parentElement as HTMLElement;
+      grab(row.querySelector(".kd-workspace-row") as HTMLElement);
+      expect(screen.queryByText(hint)).toBeNull();
+      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      expect(row.dataset.dragged).toBe("away");
+      expect(at("dragOver", sidebar)).toBe(false);
+      expect(row.dataset.dragged).toBe("gap");
+      fireEvent.dragEnd(row);
+      expect(row.dataset.dragged).toBeUndefined();
+      // A session alone in its row is its workspace, and a pane takes it too. It has a row of its own already.
       grab(
         list()
           .getByRole("button", { name: /^notes2/ })
           .closest(".kd-workspace") as HTMLElement,
       );
-      const own = screen.getByText("Drop here for its own row");
-      at("dragOver", own);
-      expect(own.hasAttribute("data-over")).toBe(true);
-      at("drop", own);
-      expect(onMove).toHaveBeenLastCalledWith("e", "own");
+      expect(screen.getByText(hint)).toBeTruthy();
       expect(screen.queryByText("Drop here for its own row")).toBeNull();
     });
 
@@ -3411,18 +3438,18 @@ describe("the sidebar's workspaces", () => {
       });
       const row = list().getByRole("button", { name: /^one/ }).closest(".kd-workspace") as HTMLElement;
       grab(row);
-      expect(screen.getByText("Drop here for its own row")).toBeTruthy();
+      expect(screen.getByText(/^Drop on a pane's edge/)).toBeTruthy();
       fireEvent.dragEnd(row);
-      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      expect(screen.queryByText(/^Drop on a pane's edge/)).toBeNull();
       // Cancelled before the drop targets showed: they never do.
       fireEvent.dragStart(row, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
       fireEvent.dragEnd(row);
       act(() => vi.runAllTimers());
-      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      expect(screen.queryByText(/^Drop on a pane's edge/)).toBeNull();
       // The page's own dragend ends it too, as when the dragged row left mid-drag.
       grab(row);
       fireEvent.dragEnd(window);
-      expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      expect(screen.queryByText(/^Drop on a pane's edge/)).toBeNull();
       expect(onMove).not.toHaveBeenCalled();
     });
   });

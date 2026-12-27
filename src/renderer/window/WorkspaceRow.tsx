@@ -51,8 +51,10 @@ interface WorkspaceRowProps {
   /** What the right-click menu of a session's row does. */
   actions: RowActions;
   onSelect: (id: string) => void;
-  /** A session being dragged (WS4): a plain row and each slide-out member is one to drag, and the row takes one. */
+  /** What is dragged (WS4): the row, up or down the list or its session onto a pane, or a slide-out member. */
   drag: SessionDrag;
+  /** Whether the dragged row is over the list, where it is the gap it would land in. */
+  lands: boolean;
   /** v, s or t on the row: its session (null on the row of a group or split, whose members pick one) goes beside, below or as a tab. */
   onPlace: (session: string | null, key: "v" | "s" | "t") => void;
 }
@@ -123,7 +125,13 @@ function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: Key
   return true;
 }
 
-interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
+/** What a workspace's row has on it for the list: its id, and how it is drawn while it is dragged. */
+interface Place {
+  "data-row": string;
+  "data-dragged": "gap" | "away" | undefined;
+}
+
+interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands"> {
   session: SessionEntry;
   kbd: string | undefined;
   /** It stands under its coordinator's row, or the cloud session's it goes on from. */
@@ -132,12 +140,14 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
   called?: string | undefined;
   /** Whether its workspace is pinned. */
   pinned: boolean;
-  /** What makes the row take a dropped session; absent under a cloud session, where it isn't dragged either. */
-  takes?: ReturnType<SessionDrag["target"]> & { "data-drop": boolean | undefined };
+  /** The workspace that a drag of this row moves; absent on a session a coordinator lists. */
+  moves?: string;
+  /** What tells the list which workspace's row this is; absent inside a coordinator's. */
+  place?: Place;
 }
 
 /** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
-function PlainRow({ session, kbd, listed, called, pinned, takes, ...p }: PlainRowProps) {
+function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
   return (
@@ -149,8 +159,8 @@ function PlainRow({ session, kbd, listed, called, pinned, takes, ...p }: PlainRo
       pinned={pinned}
       actions={actions}
       onPlace={onPlace}
-      {...takes}
-      {...(called === undefined && drag.source(session.id))}
+      {...place}
+      {...(called === undefined && drag.source(session.id, moves))}
     >
       <SessionRow
         name={called ?? session.name}
@@ -274,6 +284,7 @@ export function WorkspaceRow({
   actions,
   onSelect,
   drag,
+  lands,
   onPlace,
 }: WorkspaceRowProps) {
   const [within, setWithin] = useState(false);
@@ -281,23 +292,26 @@ export function WorkspaceRow({
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
   const pinned = row.pinned !== undefined;
   const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
-  // A session dropped on the row joins it, as a tab of its focused pane.
-  const takes = {
-    "data-drop": drag.over === `row:${row.id}` || undefined,
-    ...drag.target(
-      () => `row:${row.id}`,
-      () => ({ row: row.id }),
-    ),
+  const place: Place = {
+    "data-row": row.id,
+    "data-dragged": drag.row !== row.id ? undefined : lands ? "gap" : "away",
   };
   const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
-  if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
+  if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} place={place} />;
   if (isLed(row)) {
     return (
-      <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...takes}>
+      <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
         {row.sessions.map((s, i) => (
-          <PlainRow key={s.id} session={s} {...plain} kbd={i === 0 ? kbd : undefined} listed={i > 0} />
+          <PlainRow
+            key={s.id}
+            session={s}
+            {...plain}
+            kbd={i === 0 ? kbd : undefined}
+            listed={i > 0}
+            {...(i === 0 && { moves: row.id })}
+          />
         ))}
       </section>
     );
@@ -321,7 +335,7 @@ export function WorkspaceRow({
     self.current?.querySelector<HTMLElement>(".kd-workspace-main")?.focus();
   };
   return (
-    <div ref={self} className="kd-workspace" {...takes}>
+    <div ref={self} className="kd-workspace" {...place}>
       <RowMenu
         className="kd-workspace-row"
         aria-current={current || undefined}
@@ -331,6 +345,7 @@ export function WorkspaceRow({
         pinned={pinned}
         actions={actions}
         onPlace={onPlace}
+        {...drag.source(null, row.id)}
       >
         {split ? (
           <PaneMap row={row} onSelect={onSelect} />

@@ -4,7 +4,7 @@ import type { Inbox, InboxPull, Work } from "@moonvane/azure-devops/protocol";
 import { TURN_FLAG } from "@moonvane/core/protocol";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { HomeAsk } from "../../src/main/cloud/cloud-home.js";
@@ -2047,6 +2047,27 @@ describe("the palette", () => {
     await act(async () => void fireEvent.click(option));
     expect(front()).toBe("Session b");
     expect((await screen.findByRole("tab", { selected: true })).textContent).toBe("The first");
+  });
+});
+
+describe("dragging a workspace", () => {
+  it("asks main for the new order, and says when it couldn't be", async () => {
+    const order = vi.fn(refused);
+    await open({ sessions: two }, { workspaces: { order } });
+    const dragged = row("Session b").closest("[data-row]") as HTMLElement;
+    const sidebar = dragged.parentElement as HTMLElement;
+    fireEvent.dragStart(dragged, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+    await waitFor(() => expect(dragged.dataset.dragged).toBe("away"));
+    // jsdom lays nothing out, so every row's middle is at 0 and a pointer over it is above them all.
+    const at = (type: "dragOver" | "drop") => {
+      const e = createEvent[type](sidebar, { dataTransfer: { dropEffect: "" } });
+      Object.defineProperty(e, "clientY", { value: -1 });
+      fireEvent(sidebar, e);
+    };
+    at("dragOver");
+    await act(async () => at("drop"));
+    expect(order).toHaveBeenCalledExactlyOnceWith(["wb", "wa"]);
+    await says("Couldn't move the workspace: main said no");
   });
 });
 

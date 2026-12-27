@@ -238,6 +238,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   resize: [inside('[role="separator"]'), ...press("← · →", { at: '[role="separator"]' })],
   "sort-workspaces": [...click("Sort workspaces")],
+  "order-workspaces": [drop('.kd-sidebar-list:has([data-dragged="gap"])')],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
   "merge-forecast": [...click("Would conflict with…")],

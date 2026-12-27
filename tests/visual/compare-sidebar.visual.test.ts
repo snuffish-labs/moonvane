@@ -88,7 +88,7 @@ function sidebarData(): BridgeData {
   };
 }
 
-async function open(mode: "mocha" | "latte", rail = false): Promise<Page> {
+async function open(mode: "mocha" | "latte", rail = false, data = sidebarData()): Promise<Page> {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
@@ -97,7 +97,7 @@ async function open(mode: "mocha" | "latte", rail = false): Promise<Page> {
     // The boards are drawn on a Mac.
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
-  await page.addInitScript(installBridge, sidebarData());
+  await page.addInitScript(installBridge, data);
   if (rail) await page.addInitScript(() => localStorage.setItem("moonvane.sidebar.rail", "true"));
   await page.goto(url);
   await windowReady(page);
@@ -206,3 +206,122 @@ it.each(([200, 240, 400] as const).flatMap((width) => (["mac", "windows"] as con
     await page.close();
   },
 );
+
+/** Five workspaces, the third with two sessions, for the boards WO-move and WO-join. */
+function orderData(): BridgeData {
+  const now = Date.now();
+  const session = (id: string, title: string, folder: string, minutes: number) => ({
+    ...{ id, title, cwd: `/Users/me/work/${folder}`, state: "running" as const },
+    ...{ startedAt: now - 9_000_000, activeAt: now - minutes * 60_000 },
+  });
+  const sessions = [
+    session("1", "Order email shows the wrong total", "shop-web", 1),
+    session("2", "Retry failed card payments", "shop-api", 12),
+    session("3", "Search by article number", "shop-web", 26),
+    session("6", "Index the articles", "shop-api", 30),
+    session("4", "Faster product images", "shop-web", 48),
+    session("5", "Move the logs to one place", "infra", 65),
+  ];
+  const hello = (cwd: string) => ({
+    ...{ type: "hello", context: { cwd, forkOf: null, sessionId: null }, auth: "subscription", threadId: "t" },
+    ...{ messages: [], cards: [], openScreens: [], busy: false, handover: null, stopped: false },
+  });
+  const row = (id: string, tabs = [id]) => ({
+    ...{ id: `w${id}`, focus: id },
+    root: { kind: "pane" as const, id: `p${id}`, tabs, active: id },
+  });
+  const said = Object.fromEntries(sessions.map((s) => [s.id, [hello(s.cwd)]]));
+  const workspaces = [row("1"), row("2"), row("3", ["3", "6"]), row("4"), row("5")];
+  const moved = [row("2"), row("3", ["3", "6"]), row("1"), row("4"), row("5")];
+  return { past: [], sessions, said, waiting: [], inbox: { state: "signed-out" }, diffs: [], workspaces, moved };
+}
+
+describe.each(["mocha", "latte"] as const)("dragging a workspace, in %s", (mode) => {
+  const names = (page: Page) =>
+    page.locator(".kd-sidebar-list > *").evaluateAll((els) => els.map((e) => e.getAttribute("data-row")).join(" "));
+  const middle = async (page: Page, row: string) => {
+    const box = await page.locator(`[data-row="${row}"]`).boundingBox();
+    if (!box) throw new Error(`No row ${row}`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height };
+  };
+  const start = async (shown: string) => {
+    const page = await open(mode, false, orderData());
+    await page.keyboard.press(`Meta+${shown}`);
+    await page.locator(`[data-row="w${shown}"] [aria-current="true"]`).waitFor();
+    return page;
+  };
+  /** Drags on to a point. A held pointer sends no dragover here, as it does on a real screen, so it moves a little there. */
+  const over = async (page: Page, x: number, y: number) => {
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.move(x + 1, y);
+    await page.mouse.move(x, y);
+  };
+  /** The build beside board `name`, and what axe finds serious in it. */
+  const compare = async (page: Page, board: string, width: number) => {
+    const name = `${board}-${mode}`;
+    const build = await page.screenshot({
+      path: resolve(out, "build", `${name}.png`),
+      clip: { x: 0, y: 0, width, height: 800 },
+    });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run('.kd-window')")) as axe.AxeResults;
+    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    const other = await browser.newPage();
+    const drawn = readFileSync(resolve(boards, `${name}.png`));
+    await sideBySide(other, name, drawn, build, resolve(out, `${name}.png`), width, 800);
+    await other.close();
+  };
+
+  it("makes room between two rows and puts it there, as WO-move", async () => {
+    const page = await start("1");
+    const from = await middle(page, "w1");
+    const to = await middle(page, "w3");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await over(page, to.x, to.y + 10);
+    await page.locator('[data-row="w1"][data-dragged="gap"]').waitFor();
+    expect(await names(page)).toBe("w2 w3 w1 w4 w5");
+    await compare(page, "WO-move", 340);
+    await page.mouse.up();
+    await page.locator("[data-dragged]").waitFor({ state: "detached" });
+    expect(await names(page)).toBe("w2 w3 w1 w4 w5");
+    const moves = () => page.evaluate(() => (window as unknown as { moves: unknown[] }).moves);
+    expect(await moves()).toEqual([["w2", "w3", "w1", "w4", "w5"]]);
+    // A row with two sessions goes as one, to the top. Esc in the middle of it leaves all as it was.
+    for (const end of ["Escape", "drop"]) {
+      const group = await middle(page, "w3");
+      const top = await middle(page, "w2");
+      await page.mouse.move(group.x, group.y);
+      await page.mouse.down();
+      await over(page, top.x, top.y - 10);
+      await expect.poll(() => names(page)).toBe("w3 w2 w1 w4 w5");
+      if (end === "Escape") {
+        await page.keyboard.press("Escape");
+        await page.locator("[data-dragged]").waitFor({ state: "detached" });
+        expect(await names(page)).toBe("w2 w3 w1 w4 w5");
+      }
+      await page.mouse.up();
+    }
+    await expect.poll(moves).toHaveLength(2);
+    expect((await moves())[1]).toEqual(["w3", "w2", "w1", "w4", "w5"]);
+    await page.close();
+  });
+
+  it("puts a session on the open one, as WO-join", async () => {
+    const page = await start("4");
+    const from = await middle(page, "w1");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x, from.y + 20, { steps: 4 });
+    await page.mouse.move(700, 310, { steps: 8 });
+    await page.getByText("Add as a tab").waitFor();
+    await page.locator('[data-row="w1"][data-dragged="away"]').waitFor();
+    expect(await names(page)).toBe("w1 w2 w3 w4 w5");
+    await compare(page, "WO-join", 690);
+    await page.mouse.up();
+    const moves = await page.evaluate(() => (window as unknown as { moves: unknown[] }).moves);
+    expect(moves).toEqual([["1", { pane: "p4", zone: "centre" }]]);
+    await page.close();
+  });
+});

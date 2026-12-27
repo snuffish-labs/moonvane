@@ -1,6 +1,7 @@
 // The order of the sidebar's workspaces: the one you made, which main keeps, or by recent activity.
 
-import { type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type DragEvent, type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { SessionDrag } from "./drag.js";
 import type { WorkspaceEntry } from "./Window.js";
 
 export type Sort = "own" | "recent";
@@ -44,13 +45,12 @@ function heads(rows: readonly WorkspaceEntry[]): WorkspaceEntry[][] {
  * you. Rows that tie keep your order.
  */
 function sorted(rows: readonly WorkspaceEntry[], sort: Sort): readonly WorkspaceEntry[] {
-  const group = (head: WorkspaceEntry[]) => Math.min(...head.map(groupOf));
   const pin = (head: WorkspaceEntry[]) => head.find((r) => r.pinned !== undefined)?.pinned;
   const active = (head: WorkspaceEntry[]) => Math.max(...head.map(activeAt));
   return heads(rows)
     .sort(
       (a, b) =>
-        group(a) - group(b) ||
+        headGroup(a) - headGroup(b) ||
         (pin(a) ?? 0) - (pin(b) ?? 0) ||
         (sort === "recent" && pin(a) === undefined ? active(b) - active(a) : 0),
     )
@@ -67,6 +67,32 @@ function asShown(rows: readonly WorkspaceEntry[], ids: readonly string[]): reado
     .sort((a, b) => place(a) - place(b))
     .flat();
 }
+
+/** The group a head stands in: a drag moves it within that one, since the list sorts the groups. */
+const headGroup = (head: WorkspaceEntry[]) => Math.min(...head.map(groupOf));
+
+/**
+ * Where the row `dragged` lands at height `y` of `list`: the ids of its group in their new order, and of all rows. Null
+ * for a row that doesn't move: a cloud session's, which main has no place for, and the one under it.
+ */
+function landingAt(rows: readonly WorkspaceEntry[], dragged: string, list: Element, y: number) {
+  const all = heads(rows);
+  const head = all.find(([row]) => row?.id === dragged);
+  if (!head || head[0]?.focus.cloud) return null;
+  const group = all.filter((h) => headGroup(h) === headGroup(head) && !h[0]?.focus.cloud);
+  const others = group.filter((h) => h !== head);
+  const boxes = new Map([...list.children].map((el) => [el.getAttribute("data-row"), el.getBoundingClientRect()]));
+  const above = others.filter(([row]) => {
+    const box = boxes.get(row?.id ?? null);
+    return box !== undefined && box.top + box.height / 2 < y;
+  });
+  const moved = [...above, head, ...others.filter((h) => !above.includes(h))];
+  const next = moved.values();
+  const ids = (hs: WorkspaceEntry[][]) => hs.flat().map((r) => r.id);
+  return { group: ids(moved), all: ids(all.map((h) => (group.includes(h) ? (next.next().value ?? h) : h))) };
+}
+
+const rowIds = (rows: readonly WorkspaceEntry[]) => rows.map((r) => r.id).join();
 
 /** Whether the pointer or the keyboard is at work in the list, and what the list spreads on itself to tell. */
 function useAtWork() {
@@ -99,9 +125,14 @@ function useAtWork() {
 
 /**
  * The rows in the order picked at the list's heading. They don't move while you reach for one: while the pointer moves
- * over the list, the keyboard walks it, hints label it or a session is `dragged`.
+ * over the list, the keyboard walks it, hints label it or something is dragged. A dragged row makes room for itself where
+ * it would land, and a drop asks `place` to put the rows with these ids in that order.
  */
-export function useRowOrder(all: readonly WorkspaceEntry[], dragged: boolean) {
+export function useRowOrder(
+  all: readonly WorkspaceEntry[],
+  drag: Pick<SessionDrag, "session" | "row">,
+  place: (ids: string[]) => Promise<boolean>,
+) {
   const sort = useSyncExternalStore<Sort>(subscribe, () =>
     localStorage.getItem(STORE) === "recent" ? "recent" : "own",
   );
@@ -110,24 +141,64 @@ export function useRowOrder(all: readonly WorkspaceEntry[], dragged: boolean) {
   const shown = useRef<{ sort: Sort; rows: readonly WorkspaceEntry[] }>({ sort, rows: [] });
   const pinning = useRef(false);
   const wanted = sorted(all, sort);
+  // Where the dragged row would land; once dropped, until main has put it there.
+  const [landing, setLanding] = useState<(NonNullable<ReturnType<typeof landingAt>> & { dropped: boolean }) | null>(
+    null,
+  );
+  // A drag that Esc ended, or that was let go elsewhere, leaves the rows as they were.
+  useEffect(() => {
+    if (drag.row === null) setLanding((l) => (l?.dropped ? l : null));
+  }, [drag.row]);
   // Another order or a pin of yours shows at once. A plan's next phase gets a pin by itself, so that one waits.
   const picked =
     shown.current.sort !== sort ||
     (pinning.current && shown.current.rows.some((was) => all.some((r) => r.id === was.id && r.pinned !== was.pinned)));
   if (picked) pinning.current = false;
-  const still = (atWork || hinted || dragged) && !picked;
-  const rows = still
+  const still = (atWork || hinted || drag.session !== null || drag.row !== null) && !picked;
+  const base = still
     ? asShown(
         wanted,
         shown.current.rows.map((r) => r.id),
       )
     : wanted;
-  shown.current = { sort, rows };
+  shown.current = { sort, rows: base };
+  const rows = landing ? asShown(base, landing.all) : base;
   /** Tells of a pin you put on or take off, and `false` when it failed. */
   const onPin = (asked: boolean) => {
     pinning.current = asked;
   };
-  return { rows, sort, onSort, onPin, hold, onHints };
+  const landed = async ({ group, all: ids }: NonNullable<typeof landing>) => {
+    // In your order the other groups' places are kept. From recent activity, your order starts as what you see.
+    if (await place(sort === "own" ? group : ids)) {
+      shown.current = { sort: "own", rows: asShown(shown.current.rows, ids) };
+      onSort("own");
+    }
+    setLanding(null);
+  };
+  const takes = {
+    onDragOver: (e: DragEvent) => {
+      if (drag.row === null) return;
+      // "Its own row" stands in the list, and takes the session itself.
+      const at = e.defaultPrevented ? null : landingAt(rows, drag.row, e.currentTarget, e.clientY);
+      if (at) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+      }
+      if (at?.all.join() !== landing?.all.join()) setLanding(at && { ...at, dropped: false });
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (drag.row === null || (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) return;
+      setLanding(null);
+    },
+    onDrop: (e: DragEvent) => {
+      if (drag.row === null || e.defaultPrevented || !landing) return;
+      e.preventDefault();
+      if (landing.all.join() === rowIds(base)) return setLanding(null);
+      setLanding({ ...landing, dropped: true });
+      void landed(landing);
+    },
+  };
+  return { rows, sort, onSort, onPin, hold: { ...hold, ...takes }, onHints, lands: landing !== null };
 }
 
 export type RowOrder = ReturnType<typeof useRowOrder>;
