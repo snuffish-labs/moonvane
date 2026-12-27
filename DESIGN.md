@@ -384,9 +384,18 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   all the strip shows.
 - The meter is `--context-meter` wide, mono `--text-xs`: "Context" in `--fg-2`, the figure (`612k · 61%`, the percent
   rounded as the status bar's `ctx`) in `--fg` weight 600, and under them a `--space-1` bar in `--accent` on `--line`
-  with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
-  percent and where it compacts. In a plan session at or past Settings' Suggest a handoff at (60% by default), the bar
-  is `--waiting` (peach, as what needs you) instead of `--accent`, and its text says it's a good time to hand off.
+  with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. In a plan session at or past Settings'
+  Suggest a handoff at (60% by default), the bar is `--waiting` (peach, as what needs you) instead of `--accent`. The
+  whole meter is a button, `--radius-1` on `--surface-high` while hovered or open, its ground `--space-1` `--space-2`
+  around it; its title says where Claude Code compacts, and that it's a good time to hand off.
+- It opens what fills the context (board `CX-open`): a popover `--space-1` under it, in line with its right end, as wide
+  and drawn as the usage meters' (`--usage`, `--surface-raised`, a `--rule` `--line-pop` edge, `--radius-2`, inset
+  `--space-3`). A title in `--text-md` weight 600, the room left in `--fg-2`, then *The conversation* and *Loaded before
+  you write* in small caps, each with its size at the right in mono `--fg`. A row is the part's name in `--text-sm`, what
+  it is made of after a dot in `--fg-2`, its size in mono `--text-xs` `--fg-2`, and a `--space-1` bar in `--accent` on
+  `--line`, as long as its share of the largest part. The tools stand `--space-4` in under what tools gave back, without
+  bars. Over a `--line` hairline at the foot: *Shares are estimates* and a secondary Compact context. A reading that
+  failed says why in `--error`, over a secondary Try again.
 - In a session that runs a plan's phase, the strip starts with where the session is (board `I-Plan`,
   [decision 0080](docs/decisions/0080-the-strip-says-where-the-pane-lists.md)), one button that shows or hides the Plan
   pane: `--space-8` tall, `--radius-1`, inline padding `--space-2`, gap `--space-2`, on `--surface-high` while hovered or
