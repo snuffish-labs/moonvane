@@ -862,7 +862,7 @@ export class Plans {
     return closed.flatMap(([, running]) => (this.#giveBack(running) ? [running.run.file] : []));
   }
 
-  /** A host started again (a restart) hears again that its session runs a plan, so it holds the first auto-compact. */
+  /** A host started again (a restart) hears again that its session runs a plan, so it pauses automatic compacts. */
   onHostReady(id: string): void {
     this.#busy.delete(id);
     this.#queued.delete(id);
