@@ -39,13 +39,25 @@ export const useWrittenBack = (): string | null => useContext(Written)?.back.cur
 const ITEM = /^\/([^/]+)\/(?:[^/]+\/)?_workitems\/edit\/([1-9]\d{0,9})\/?$/i;
 const PULL = /^\/([^/]+)\/(?:[^/]+\/)?_git\/[^/]+\/pullrequest\/([1-9]\d{0,9})\/?$/i;
 
+/** An organization's own host, its older address. The whole host must match, so that no other site can pass for it. */
+const OLD_HOST = /^([a-z\d-]+)\.visualstudio\.com$/;
+
+/** An address's path as `dev.azure.com` has it, with the organization first; null when it isn't in Azure DevOps. */
+function pathOf({ protocol, host, pathname }: URL): string | null {
+  if (protocol !== "https:") return null;
+  if (host === "dev.azure.com") return pathname;
+  const [, organization] = OLD_HOST.exec(host) ?? [];
+  // Older addresses may name the collection before the project.
+  return organization ? `/${organization}${pathname.replace(/^\/DefaultCollection(?=\/)/i, "")}` : null;
+}
+
 /** The work item or the pull request an address in Azure DevOps is of; null for any other address. */
 export function targetOf(href: string): { kind: "item" | "pull"; organization: string; id: number } | null {
   if (!URL.canParse(href)) return null;
-  const { origin, pathname } = new URL(href);
-  if (origin !== "https://dev.azure.com") return null;
-  const item = ITEM.exec(pathname);
-  const [, organization, id] = item ?? PULL.exec(pathname) ?? [];
+  const path = pathOf(new URL(href));
+  if (path === null) return null;
+  const item = ITEM.exec(path);
+  const [, organization, id] = item ?? PULL.exec(path) ?? [];
   if (organization === undefined) return null;
   return { kind: item ? "item" : "pull", organization, id: Number(id) };
 }
@@ -53,15 +65,18 @@ export function targetOf(href: string): { kind: "item" | "pull"; organization: s
 /** What opens the address here; null when it opens outside the app, as one of what the text is written on does. */
 function openerOf(href: string, on: On, links: Links, organizations: readonly string[]): (() => void) | null {
   const target = targetOf(href);
-  if (!target || !organizations.includes(target.organization)) return null;
-  const { kind, organization, id } = target;
+  if (!target) return null;
+  const { kind, id } = target;
+  // Azure DevOps ignores case in it. From here on it is spelled as the sign-in has it, as everything read is.
+  const organization = organizations.find((one) => one.toLowerCase() === target.organization.toLowerCase());
+  if (organization === undefined) return null;
   const from = "pull" in on ? on.pull : on.item;
   const its = "pull" in on ? "pull" : "item";
   if (kind === its && from.organization === organization && from.id === id) return null;
   const pull = "pull" in on ? on.pull : undefined;
   if (kind === "pull") return links.toPull({ organization, id }, pull, href);
   const item = { organization, id, title: "" };
-  return "pull" in on ? () => links.onItem(item, pull, href) : () => on.onItem(item);
+  return "pull" in on ? () => links.onItem(item, pull, href) : () => on.onItem({ ...item, link: href });
 }
 
 /** A link in a text. With a modifier key it opens outside the app, wherever it leads. */

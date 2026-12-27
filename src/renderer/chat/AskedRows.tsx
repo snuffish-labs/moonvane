@@ -8,7 +8,7 @@ import { AgentsContext, agentMenu, agentTitle, lastTool, type SessionAgents, use
 import { openingResult } from "./markdown-profiles.js";
 import { useArrival } from "./motion.js";
 import { Mark, More, RowCells } from "./Receipt.js";
-import { elapsed, type ToolStatus } from "./turn.js";
+import { type ToolStatus, timeOf } from "./turn.js";
 import { atMostSix, type Row } from "./turn-steps.js";
 
 /** An agent has its own ending, whatever ended the turn that asked it. */
@@ -21,13 +21,13 @@ const STATUS: Record<SubagentInfo["status"], AgentStatus> = {
 };
 const WORD: Record<AgentStatus, string> = { running: "running", done: "done", error: "failed", idle: "stopped" };
 
-/** What the agent does now, or came back with where that is one short paragraph; the panel has the rest. */
+/** What the agent does now, or came back with where that is one short paragraph; the pane has the rest. */
 function saidBy(agent: SubagentInfo): string | null {
   if (agent.status === "running") return lastTool(agent);
   return openingResult(agent.result ?? agent.summary ?? "");
 }
 
-/** One agent: what it was asked and what it does or came to, which open the panel on it; its time, and Stop. */
+/** One agent: what it was asked and what it does or came to, which open the pane on it; its time, and Stop. */
 function AgentCells({ row, agent, agents }: { row: Row; agent: SubagentInfo; agents: SessionAgents }) {
   const running = agent.status === "running";
   const now = useNow(running);
@@ -61,7 +61,7 @@ function AgentCells({ row, agent, agents }: { row: Row; agent: SubagentInfo; age
         </Button>
       )}
       <span className="kd-receipt-aside" aria-live="off">
-        {elapsed(Math.max(0, Math.floor(((agent.endedAt ?? now) - agent.startedAt) / 1000)))}
+        {timeOf(agent, now)}
       </span>
     </ContextMenu>
   );

@@ -28,16 +28,17 @@ function cameFrom(
       to: { view, tab, open, from, linked: written ?? to?.id ?? null },
     };
   }
+  const returned = on && keyOf(on);
   // The first row counts as picked before any was.
   if (view === "pulls" && on) {
     // What a review was asked to show as it opened isn't asked again.
     const open = pulls.open && { key: pulls.open.key, asReviewer: pulls.open.asReviewer, thread: null };
-    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open } };
+    return { name: `!${on.id}`, to: { view, ...pulls, row: keyOf(on), open, returned } };
   }
   if (view !== "session" || session.id === null) throw new Error(`No link to follow stands in ${view}`);
   const { id, over, page, own } = session;
   const name = on ? `!${on.id}` : sessionName(id);
-  return { name, to: { view, id, over, page, ...(own && { own: { ...own, thread: null } }) } };
+  return { name, to: { view, id, over, page, returned, ...(own && { own: { ...own, thread: null } }) } };
 }
 
 /** What the links that stand in `at` do. */
@@ -56,4 +57,5 @@ export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: strin
       go({ view: "pulls", row: keyOf(pull), open: null, from: cameFrom(at, { on, to, written }, sessionName) });
   },
   onBack: go,
+  returned: at.returned,
 });

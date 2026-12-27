@@ -5,7 +5,8 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, readdir } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import type { PullKey } from "./inbox.js";
 import type { Pull } from "./protocol.js";
@@ -45,7 +46,7 @@ function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<
     execFile(
       "git",
       // Disable hooks on every invocation: fix sessions can write `.git/hooks`, which must never run with the host's sign-in.
-      ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args],
+      ["-C", cwd, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args],
       // Never asks on a terminal for a password: a refused sign-in fails here and says so.
       {
         encoding: "utf8",
@@ -79,6 +80,45 @@ export function signedIn(auth: string, remote: string): NodeJS.ProcessEnv {
     GIT_CONFIG_KEY_0: `http.${u.origin}/.extraHeader`,
     GIT_CONFIG_VALUE_0: `Authorization: ${auth}`,
   };
+}
+
+/**
+ * Runs git with the sign-in from an empty repository that reads and writes the clone's objects. A fix session can write
+ * the clone's config, where an address or a helper can name a program, and git would run it with the sign-in. This
+ * guards against what a session wrote, not against a program it left running: that is the same user, as git is.
+ */
+async function apart<T>(
+  repo: string,
+  auth: string,
+  remote: string,
+  run: (signed: (args: string[]) => Promise<string>) => Promise<T>,
+): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), "moonvane-git-"));
+  try {
+    // As the clone is, whatever this machine makes new repositories like. Loose refs, since they are written below.
+    const format = (await git(repo, ["rev-parse", "--show-object-format"])).trim();
+    const like = { GIT_DEFAULT_HASH: format, GIT_DEFAULT_REF_FORMAT: "files" };
+    await git(dir, ["init", "--quiet", "--bare", "--template="], like);
+    // What the clone has already: without it, git walks the whole history at each fetch.
+    const had = await git(repo, ["for-each-ref", "--format=%(objectname)", "refs/kladler"]);
+    await mkdir(join(dir, "refs", "had"));
+    for (const [i, commit] of had.split("\n").filter(Boolean).entries())
+      await writeFile(join(dir, "refs", "had", String(i)), `${commit}\n`);
+    // Where a session's `fetch --depth` cut the history, which git takes for a broken repository unless it is told.
+    const shallow = join(repo, ".git", "shallow");
+    if (existsSync(shallow)) await copyFile(shallow, join(dir, "shallow"));
+    // Named, since `safe.bareRepository` can stop git from finding a bare repository by its folder.
+    const here = { ...signedIn(auth, remote), GIT_DIR: dir, GIT_OBJECT_DIRECTORY: join(repo, ".git", "objects") };
+    // A session's `fetch --filter` leaves files out of the clone, and git asks for those only where it is told to.
+    if ((await readdir(join(repo, ".git", "objects", "pack"))).some((name) => name.endsWith(".promisor"))) {
+      await git(dir, ["config", "remote.origin.url", remote], here);
+      await git(dir, ["config", "remote.origin.promisor", "true"], here);
+    }
+    return await run((args) => git(dir, args, here));
+  } finally {
+    // Holds no sign-in, and the system empties its temporary folder: failing here would hide that a push went through.
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+  }
 }
 
 /** A repository's clone; it is there once a pull request of it was checked out. */
@@ -209,7 +249,9 @@ export function pushFix(root: string, p: PullCheckout, auth: string, head: strin
       () => false,
     );
     if (!kept) throw new Error("The commits changed since you saw them, so nothing was pushed. Look at the list again");
-    await git(tree, ["push", "--quiet", remote, `${head}:refs/heads/${p.source}`], signedIn(auth, remote));
+    await apart(repoDir(root, p), auth, remote, (signed) =>
+      signed(["push", "--quiet", remote, `${head}:refs/heads/${p.source}`]),
+    );
     // The host has them now, and nothing may fetch the branch again before the pull request ends.
     await git(tree, ["update-ref", pullRef(p), head]);
   });
@@ -288,7 +330,15 @@ async function fetchBranch(root: string, p: Named, branch: string, ref: string, 
     await git(repo, ["init", "--quiet"]);
   }
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
-  await git(repo, ["fetch", "--quiet", "--no-tags", remote, `+refs/heads/${branch}:${ref}`], signedIn(auth, remote));
+  const tip = await apart(repo, auth, remote, async (signed) => {
+    // That repository knows none of the sessions' branches, so tidying up from there would drop their commits.
+    const quietly = ["--quiet", "--no-tags", "--no-auto-maintenance"];
+    await signed(["fetch", ...quietly, remote, `+refs/heads/${branch}:${ref}`]);
+    return (await signed(["rev-parse", ref])).trim();
+  });
+  await git(repo, ["update-ref", ref, tip]);
+  // Git tidies up after its own fetches, and lets it fail as this does: a session can hold a lock, and the next one tries.
+  await git(repo, ["gc", "--auto", "--quiet"]).catch(() => undefined);
   return repo;
 }
 

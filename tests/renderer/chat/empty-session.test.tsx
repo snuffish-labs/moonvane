@@ -37,7 +37,9 @@ const subagents: ChatSlotProps["subagents"] = {
   stop: undefined,
   note: vi.fn(),
   noteSent: null,
-  overlay: (c) => c,
+  shown: null,
+  show: () => undefined,
+  pane: (c) => c,
 };
 
 const others = {

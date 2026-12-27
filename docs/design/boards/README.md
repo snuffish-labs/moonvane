@@ -275,6 +275,12 @@ tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over 
 after one press on a repository, `GH-work` My work, `GH-needs-you` Needs you, and `GH-track` the repositories you track in
 Settings › Accounts. They win over the rows of `PL-*`, `F-Author` and the DevOps mockups once GH3 and GH8 build them.
 
+The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
+direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of
+them, `SG-many` fourteen, `SG-open` one at work with a step quoted, `SG-done` one that ended, `SG-empty` a session without
+any and `SG-narrow` a window 800 wide. They win over *Subagents* on the canvas. The chat in them is the standing example, so
+it names only one agent.
+
 `ZS-change`, `ZS-comment` and `ZS-end` show zen mode in a session's Review: a change with Revert, one with your comment
 under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction
 A that Snuffish picked for [#2062](https://github.com/snuffish-labs/moonvane/issues/2062).
