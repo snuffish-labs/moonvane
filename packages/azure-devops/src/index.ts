@@ -6,7 +6,6 @@ export { signInFile, signInOf } from "./account.js";
 export { avatarRefOf } from "./avatar.js";
 export { AzureDevOps, type PullSession } from "./azure-devops.js";
 export { criteriaToCheck } from "./criteria.js";
-export { definitionAskOf } from "./definitions.js";
 export { rangeOf } from "./diff.js";
 export { beforeOf } from "./history.js";
 export { pictureOf, sessionItemOf, workItemKeyOf } from "./item.js";

@@ -25,7 +25,6 @@ import {
   pullOfWorktree,
   pushFix,
   readyToSolve,
-  remoteOf,
   repairCheckouts,
   signedIn,
   unpushed,
@@ -181,10 +180,6 @@ describe("clones whose profile folder moved (decision 0038)", () => {
   it("has nothing to do before the first clone", async () => {
     await expect(repairCheckouts(join(tmpdir(), "kd-no-clones"))).resolves.toBeUndefined();
   });
-});
-
-it("fetches from the repository's Azure DevOps address", () => {
-  expect(remoteOf(pull(null))).toBe("https://dev.azure.com/shop/Payments/_git/web%20shop");
 });
 
 describe("the worktree a fix session runs in (plan M6, YP3)", () => {
@@ -424,7 +419,7 @@ describe("pushing the fixes (plan M6, YP4)", () => {
   });
 
   it("scopes HTTP authorization headers to the remote origin and omits them for file/local remotes", () => {
-    expect(signedIn("Bearer secret", remoteOf(pull(null)))).toEqual({
+    expect(signedIn("Bearer secret", "https://dev.azure.com/shop/Payments/_git/web%20shop")).toEqual({
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: "http.https://dev.azure.com/.extraHeader",
       GIT_CONFIG_VALUE_0: "Authorization: Bearer secret",

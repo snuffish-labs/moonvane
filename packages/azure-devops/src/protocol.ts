@@ -41,7 +41,6 @@ export type { InboxRepo, NamedRepo } from "./never-read.js";
 export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./outbox.js";
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type { SentReview } from "./posting.js";
-export type { FixState, Unpushed } from "./pull-clones.js";
 export type { SprintChoice } from "./sprint.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";

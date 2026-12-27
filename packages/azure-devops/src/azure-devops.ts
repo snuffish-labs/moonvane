@@ -14,31 +14,49 @@ import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only"
 import {
   type AskThread,
   type BranchNews,
+  bringInFix,
+  checkoutFix,
+  checkoutPull,
+  type DefinitionAsk,
   type FirstRead,
   type FirstReadAsk,
   FirstReads,
+  findDefinitions,
   firstReadContext,
   firstReadOf,
   firstReadRequest,
+  fixDir,
+  fixState,
   type GroupedPull,
   groupPulls,
+  headOf,
+  inPullWorktree,
   KeptInbox,
   keepVote,
+  type PullCheckout,
   type PullKey,
   type PushRead,
+  pruneCheckouts,
+  pullOfWorktree,
   pushContext,
+  pushFix,
   pushReadOf,
   pushReadRequest,
   readSeen,
+  readyToSolve,
   reopenedContext,
+  repairCheckouts,
   reviewedHead,
   suggestionsOf,
   type ThreadSuggestion,
   threadsReadRequest,
+  type Unpushed,
+  unpushed,
   unreadPushContext,
   type ViewedFile,
   ViewedFiles,
   viewedKey,
+  worktreeDir,
   writeSeen,
 } from "@moonvane/pulls";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
@@ -56,11 +74,10 @@ import {
   writeSeenComments,
 } from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
-import { type DefinitionAsk, findDefinitions } from "./definitions.js";
 import { type PushRange, pullDiff } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type Follow, itemsOf, whenMerged, whenOpened } from "./follow.js";
-import { type PullRef, SignInRefused, Unreachable } from "./get.js";
+import { type PullRef, remoteOf, SignInRefused, Unreachable } from "./get.js";
 import { type ItemHistory, readHistory } from "./history.js";
 import {
   itemPicture,
@@ -131,24 +148,6 @@ import type {
   WorkSearch,
   WorkTrouble,
 } from "./protocol.js";
-import {
-  bringInFix,
-  checkoutFix,
-  checkoutPull,
-  fixDir,
-  fixState,
-  headOf,
-  inPullWorktree,
-  type PullCheckout,
-  pruneCheckouts,
-  pullOfWorktree,
-  pushFix,
-  readyToSolve,
-  repairCheckouts,
-  type Unpushed,
-  unpushed,
-  worktreeDir,
-} from "./pull-clones.js";
 import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
@@ -1656,7 +1655,7 @@ export class AzureDevOps {
     this.firstReads.opened(pull);
     const checkout = async () => {
       const { pull: now, auth } = await this.signed(key);
-      return checkoutPull(this.clones, now, auth);
+      return checkoutPull(this.clones, now, auth, remoteOf(now));
     };
     return { pull, cwd: worktreeDir(this.clones, pull), checkout };
   }
@@ -1761,7 +1760,7 @@ export class AzureDevOps {
     if (!head) return null;
     const pushed = since === null ? null : await pushesSince(pull, since, head, auth, this.deps.fetch);
     if (since !== null && !pushed) return null;
-    await checkoutPull(this.clones, pull, auth);
+    await checkoutPull(this.clones, pull, auth, remoteOf(pull));
     if (!pushed) return { head, text: reopenedContext(id), push: null };
     const { range, by, at } = pushed;
     const iteration = range.to;
@@ -1804,7 +1803,7 @@ export class AzureDevOps {
     if (!this.mayRead(pull)) return null;
     const checkout = async () => {
       const { pull: now, auth } = await this.yours(key);
-      const cwd = await checkoutFix(this.clones, now, auth);
+      const cwd = await checkoutFix(this.clones, now, auth, remoteOf(now));
       this.deps.log.info(`azure devops: fix worktree for ${now.organization} !${now.id} in ${cwd}`);
       return cwd;
     };
@@ -1815,19 +1814,19 @@ export class AzureDevOps {
   async target(key: PullKey): Promise<string> {
     const { pull, auth } = await this.yours(key);
     if (!this.mayRead(pull)) throw new Error(NO_READING);
-    return readyToSolve(this.clones, pull, auth);
+    return readyToSolve(this.clones, pull, auth, remoteOf(pull));
   }
 
   async fixState(key: PullKey) {
     const { pull, auth } = await this.yours(key);
-    return fixState(this.clones, pull, auth);
+    return fixState(this.clones, pull, auth, remoteOf(pull));
   }
 
   // A write to Azure DevOps: only your Push sends the fix branch, and never forced (decision 0023).
   async push(key: PullKey, head: string): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.yours(key));
-    await pushFix(this.clones, pull, auth, head);
+    await pushFix(this.clones, pull, auth, head, remoteOf(pull));
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
     void this.sync.sync("sync");
   }
@@ -1835,7 +1834,7 @@ export class AzureDevOps {
   async bringIn(key: PullKey): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
-    await bringInFix(this.clones, pull, auth);
+    await bringInFix(this.clones, pull, auth, remoteOf(pull));
   }
 
   /**
@@ -1952,7 +1951,7 @@ export class AzureDevOps {
     ask: (at: CheckedOut) => Promise<T>,
   ): Promise<T> {
     if (!this.mayRead(pull)) throw new Error(NO_READING);
-    const cwd = await checkoutPull(this.clones, pull, auth);
+    const cwd = await checkoutPull(this.clones, pull, auth, remoteOf(pull));
     const head = await headOf(cwd);
     const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
     // The clone may have taken minutes, and Settings can say no meanwhile.

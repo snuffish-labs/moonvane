@@ -104,7 +104,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
-- **PR clones.** `packages/azure-devops/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
+- **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
 - **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`); `packages/pulls` (`first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
@@ -1376,8 +1376,8 @@ Azure DevOps lives in its own package and process ([decision 0007](decisions/000
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
 `@moonvane/azure-devops/protocol` (types and browser-safe read helpers). What isn't about Azure DevOps is in
 `packages/pulls`, which it imports and whose protocol its own passes on. Main, through its `AzureDevOps`, is the only process that writes to
-Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in its
-`pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
+Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in
+`packages/pulls`'s `pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
 nothing when that isn't the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being
 told. A draft pull request that `open-pull.ts` opens was read for nobody, so there it doesn't ask.
 

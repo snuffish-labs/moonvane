@@ -1,5 +1,5 @@
 // MoonVane's own clones of teammates' repositories (plan M3, F1; decision 0012): one per repository in the profile,
-// fetched with the Azure DevOps sign-in, and a worktree per pull request at its source commit for Claude's first
+// fetched with the host's sign-in, and a worktree per pull request at its source commit for Claude's first
 // read; and, for your own pull request, a worktree on its branch for a fix session (plan M6, decision 0023). No
 // Electron import, so tests use real git.
 
@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import type { PullKey } from "@moonvane/pulls";
+import type { PullKey } from "./inbox.js";
 import type { Pull } from "./protocol.js";
 
 /** What finds a pull request's branch: where its repository lives and which commit to check out. */
@@ -44,7 +44,7 @@ function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<
   return new Promise((resolve, reject) => {
     execFile(
       "git",
-      // Disable hooks on every invocation: fix sessions can write `.git/hooks`, which must never run with Azure DevOps auth.
+      // Disable hooks on every invocation: fix sessions can write `.git/hooks`, which must never run with the host's sign-in.
       ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args],
       // Never asks on a terminal for a password: a refused sign-in fails here and says so.
       {
@@ -119,15 +119,11 @@ export const pullRef = (p: Named) => `refs/kladler/pulls/${p.id}`;
 /** Where the clone keeps the tip of the branch a pull request goes into, as last fetched. */
 const targetRef = (p: Named) => `refs/kladler/targets/${p.id}`;
 
-/** The repository's address in Azure DevOps. */
-export const remoteOf = (p: PullCheckout) =>
-  `https://dev.azure.com/${[p.organization, p.project].map(encodeURIComponent).join("/")}/_git/${encodeURIComponent(p.repository)}`;
-
 /**
  * The pull request's source branch checked out in a worktree of its own, at the commit the inbox saw (or the branch's
- * tip when Azure DevOps sent none); returns the worktree's folder. `remote` is the repository to fetch from.
+ * tip when the host sent none); returns the worktree's folder. `remote` is the repository to fetch from.
  */
-export function checkoutPull(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
+export function checkoutPull(root: string, p: PullCheckout, auth: string, remote: string): Promise<string> {
   return inRepo(repoDir(root, p), async () => {
     const { repo, commit } = await fetchPull(root, p, auth, remote);
     const tree = worktreeDir(root, p);
@@ -142,7 +138,7 @@ export function checkoutPull(root: string, p: PullCheckout, auth: string, remote
  * the same name at the PR's head, which its session commits on. Checked out again, it moves on to what was pushed since,
  * unless it holds commits or changes of its own: those stay, for Bring them in to merge. The clone has no remote, so nothing in the worktree can push.
  */
-export function checkoutFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
+export function checkoutFix(root: string, p: PullCheckout, auth: string, remote: string): Promise<string> {
   return inRepo(repoDir(root, p), async () => {
     const tree = fixDir(root, p);
     const { repo, commit } = await fetchPull(root, p, auth, remote);
@@ -167,7 +163,7 @@ export function checkoutFix(root: string, p: PullCheckout, auth: string, remote 
 }
 
 /**
- * What the fix branch holds that Azure DevOps doesn't (subject lines, oldest first), how many commits it lacks, and the
+ * What the fix branch holds that the host doesn't (subject lines, oldest first), how many commits it lacks, and the
  * commit it was at when this was read: Push sends no later one.
  */
 export type FixState = { head: string; ahead: string[]; behind: number };
@@ -186,25 +182,19 @@ async function readFixState(root: string, p: PullCheckout, auth: string, remote:
 }
 
 /**
- * The fix branch against the PR's branch on Azure DevOps, fetched afresh (YP4); null when no fix has started. Commits
+ * The fix branch against the PR's branch on the host, fetched afresh (YP4); null when no fix has started. Commits
  * the fix sessions made are `ahead`; commits pushed from elsewhere since are `behind`.
  */
-export function fixState(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<FixState | null> {
+export function fixState(root: string, p: PullCheckout, auth: string, remote: string): Promise<FixState | null> {
   return inRepo(repoDir(root, p), () => readFixState(root, p, auth, remote));
 }
 
 /**
- * Pushes the fix branch to the PR's branch on Azure DevOps (YP4, decision 0023): only on the user's Push, with the
+ * Pushes the fix branch to the PR's branch on the host (YP4, decision 0023): only on the user's Push, with the
  * sign-in for that one command, and never forced. It sends the commits up to `head`, the last one the user saw; what
- * the session committed since waits for the next Push. Refused when Azure DevOps has commits the fix branch lacks.
+ * the session committed since waits for the next Push. Refused when the host has commits the fix branch lacks.
  */
-export function pushFix(
-  root: string,
-  p: PullCheckout,
-  auth: string,
-  head: string,
-  remote = remoteOf(p),
-): Promise<void> {
+export function pushFix(root: string, p: PullCheckout, auth: string, head: string, remote: string): Promise<void> {
   return inRepo(repoDir(root, p), async () => {
     const state = await readFixState(root, p, auth, remote);
     if (!state) throw new Error("No fix has started on this pull request, so there is nothing to push");
@@ -220,7 +210,7 @@ export function pushFix(
     );
     if (!kept) throw new Error("The commits changed since you saw them, so nothing was pushed. Look at the list again");
     await git(tree, ["push", "--quiet", remote, `${head}:refs/heads/${p.source}`], signedIn(auth, remote));
-    // Azure DevOps has them now, and nothing may fetch the branch again before the pull request ends.
+    // The host has them now, and nothing may fetch the branch again before the pull request ends.
     await git(tree, ["update-ref", pullRef(p), head]);
   });
 }
@@ -243,7 +233,7 @@ export function unpushed(root: string, p: Named): Promise<Unpushed> {
  * Brings commits pushed to the PR's branch from elsewhere into the fix branch (YP4): a merge, so the fix sessions'
  * commits stay as they are. One that conflicts is undone and says so.
  */
-export function bringInFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<void> {
+export function bringInFix(root: string, p: PullCheckout, auth: string, remote: string): Promise<void> {
   return inRepo(repoDir(root, p), async () => {
     const tree = fixDir(root, p);
     if (!existsSync(tree)) throw new Error("No fix has started on this pull request");
@@ -276,12 +266,12 @@ export async function readyToSolve(
   root: string,
   p: PullCheckout & Pick<Pull, "target">,
   auth: string,
-  remote = remoteOf(p),
+  remote: string,
 ): Promise<string> {
   const ref = targetRef(p);
   await inRepo(repoDir(root, p), () => fetchBranch(root, p, p.target, ref, auth, remote));
   const state = await fixState(root, p, auth, remote);
-  // Its first checkout is still to come, and starts from what is on Azure DevOps.
+  // Its first checkout is still to come, and starts from what is on the host.
   if (!state) return ref;
   if (state.behind > 0) await bringInFix(root, p, auth, remote);
   const left = await inRepo(repoDir(root, p), () => git(fixDir(root, p), ["rev-list", "--count", `HEAD..${ref}`]));
