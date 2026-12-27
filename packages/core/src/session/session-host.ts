@@ -34,9 +34,11 @@ import {
   type PermissionMode,
   type PhaseDoneReplyMsg,
   SAID_FLAG,
+  type SubagentInfo,
 } from "../protocol.js";
 import { keepSaid, keepSaidOfCopy, unattributed } from "../said.js";
 import { askBeforeSending } from "../sends.js";
+import { storedSubagents } from "../stored-subagents.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -415,19 +417,28 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
   }
 }
 
-async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): Promise<void> {
+/** Fills the hub with the conversation the session goes on with; returns the subagents it ran. */
+async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): Promise<SubagentInfo[]> {
   const fromId = args.fork ?? args.resume;
-  if (!fromId) return;
+  if (!fromId) return [];
   hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
   const stored = await storedMessages(fromId).catch(() => []);
   const history = await historyMessages(fromId, async () => stored).catch(() => []);
-  if (history.length === 0) return;
+  if (history.length === 0) return [];
   hub.goesOnWith(lastModel(stored));
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
+  try {
+    const subagents = await storedSubagents(fromId, stored);
+    for (const s of subagents) hub.setSubagent(s);
+    return subagents;
+  } catch (err) {
+    hub.notice(`The session's earlier subagents can't be shown: ${err instanceof Error ? err.message : String(err)}`);
+    return [];
+  }
 }
 
 /** The conversation Claude Code starts on, and with which settings. */
-type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort">;
+type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort" | "subagents">;
 
 /**
  * Copies `stored` up to `cut` into a session of its own, saved at once, so a restart before the next message goes on
@@ -765,7 +776,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   });
   out(`MoonVane session host ready in ${cwd}\n`);
 
-  await hydrateHistory(hub, cwd, args);
+  const subagents = await hydrateHistory(hub, cwd, args);
 
   // These load none of the folder's settings, so there is nothing to trust, remembered or not.
   const trusted =
@@ -839,6 +850,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     permissionMode: args.permissionMode,
     model: args.model,
     effort,
+    subagents,
   });
 
   return donePromise;

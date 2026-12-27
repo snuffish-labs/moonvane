@@ -200,7 +200,7 @@ function assistantPart(b: Block): MessagePart | null {
 }
 
 /** The model Claude Code names on the messages it writes itself, such as an API error. */
-const SYNTHETIC = "<synthetic>";
+export const SYNTHETIC = "<synthetic>";
 
 /** The one line Claude Code writes as Claude that isn't about something going wrong. */
 const NO_RESPONSE = "No response requested.";
@@ -208,8 +208,9 @@ const NO_RESPONSE = "No response requested.";
 /** What the SDK hands over with a stored entry but leaves out of its types. */
 type StoredFacts = { timestamp?: unknown; isCompactSummary?: unknown; isQueuedCommand?: unknown };
 
-function writtenAt(m: SessionMessage): number | null {
-  const at = Date.parse(String((m as StoredFacts).timestamp));
+/** When an entry was written, in ms since the epoch; null when it doesn't say. */
+export function writtenAt(m: SessionMessage | undefined): number | null {
+  const at = Date.parse(String((m as StoredFacts | undefined)?.timestamp));
   return Number.isNaN(at) ? null : at;
 }
 

@@ -79,7 +79,11 @@ export class SubagentTracker {
     private now: () => number = Date.now,
     /** A subagent made the tool call `toolUseId` (the inbox's asker, D4). */
     private onCall?: (toolUseId: string, taskId: string) => void,
-  ) {}
+    /** The agents the conversation ran before, so one Claude resumes goes on with its steps and its call. */
+    earlier: readonly SubagentInfo[] = [],
+  ) {
+    for (const s of earlier) this.byId.set(s.id, copy(s));
+  }
 
   list(): SubagentInfo[] {
     return [...this.byId.values()].map(copy);
