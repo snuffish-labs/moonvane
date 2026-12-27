@@ -1,7 +1,9 @@
 // What main and a source's package run on any pull request (decision 2054): the inbox's groups, the last list, viewed files
-// and Claude's reads. The window gets only `./protocol`'s types.
+// and Claude's reads. The window gets only `./protocol`'s types. Claude's reads of code
+// are in `./code-reads` instead: they bring the host's Node code, which neither a sync process nor the window can load.
 
 export { type DefinitionAsk, definitionAskOf, findDefinitions } from "./definitions.js";
+export { type Ended, endKey, isEnded, KeptEnds, type PullEnd } from "./ends.js";
 export {
   type FirstRead,
   type FirstReadAsk,
@@ -23,6 +25,7 @@ export {
   writeSeen,
 } from "./inbox.js";
 export { KeptInbox } from "./kept-inbox.js";
+export { hostOfKey, numberOfKey } from "./number.js";
 export {
   type AskThread,
   type BranchNews,
@@ -45,14 +48,13 @@ export {
   headOf,
   inPullWorktree,
   isBranchName,
-  keepCommits,
+  keepHeads,
   type PullCheckout,
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
   readyToSolve,
   repairCheckouts,
-  repoDir,
   type Unpushed,
   unpushed,
   worktreeDir,

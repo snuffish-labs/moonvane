@@ -20,7 +20,6 @@ import {
   moreOf,
   moveOf,
   newTasksOf,
-  type PullSession,
   pictureOf,
   replyToOf,
   searchOf,
@@ -37,6 +36,8 @@ import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } 
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
+import type { PullSession } from "@moonvane/pulls/code-reads";
+import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import {
   app,
   BrowserWindow,
@@ -128,6 +129,7 @@ import { Tailscale } from "./phone/tailscale.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
+import { bothHosts } from "./pulls/both-hosts.js";
 import { Follows, followAnswerOf, sessionBranch } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
@@ -400,7 +402,7 @@ async function refreshDockMenu(): Promise<void> {
   if (process.platform !== "darwin" || !app.dock) return;
   const gen = ++dockMenuGen;
   try {
-    const own = (await listHistory()).filter((s) => !devOps.isTeammates(s.cwd));
+    const own = (await listHistory()).filter((s) => !hosts.isTeammates(s.cwd));
     const recent = recentFolders(await worktrees.startedIn(own), existsSync, DOCK_RECENT_FOLDERS);
     if (gen !== dockMenuGen) return;
     knownFolders.hand(recent.map((f) => f.path));
@@ -813,9 +815,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         countDecided();
       },
       pushFailed(info, err) {
-        const id = log.error(`the push to !${info.pull?.id} under review in session ${info.id}`, err);
+        const number = info.pull ? numberOfKey(info.pull) : "a pull request";
+        const id = log.error(`the push to ${number} under review in session ${info.id}`, err);
         reportError(
-          `Couldn't bring a push into the review of !${info.pull?.id}`,
+          `Couldn't bring a push into the review of ${number}`,
           withErrorId(err instanceof Error ? err.message : String(err), id),
         );
       },
@@ -824,7 +827,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         reportError("A session stopped", withErrorId(info.error ?? "", id));
       },
     },
-    devOps,
+    hosts,
   );
   return all;
 }
@@ -1572,6 +1575,7 @@ const settingsStore = new MainSettings({
   },
   onReadSettingsChanged: () => {
     devOps.readSettingsChanged();
+    gitHub.readSettingsChanged();
     sessions?.stopUnreadable();
   },
   onGitHubChanged: () => gitHub.follow(),
@@ -1701,8 +1705,25 @@ function claudeModels(): Promise<ModelInfo[]> {
 
 /** What names a repository Claude may read from, for Settings › Accounts' Per-repo opt out. */
 function repositories(): NamedRepo[] {
-  return [...syncedPulls(devOps.state()), ...waitingBuilds(devOps.buildsState()), ...devOps.linkedRepositories()];
+  const onGitHub = gitHub.state();
+  return [
+    ...syncedPulls(devOps.state()),
+    ...(onGitHub.state === "on" ? (onGitHub.read?.open ?? []) : []),
+    ...waitingBuilds(devOps.buildsState()),
+    ...devOps.linkedRepositories(),
+  ];
 }
+
+/** Claude's read of a pull request on either host, in its worktree. */
+const forkPullRead = (cwd: string) =>
+  forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's read of a pull request", cwd);
+
+/** Where the open reviews are, whose worktrees stay. */
+const reviewFolders = () => sessions?.list().flatMap((s) => (s.pull ? s.cwd : [])) ?? [];
+
+/** Logs an error, and says it as the user sees it, with its id. */
+const withLoggedId = (context: string, err: unknown) =>
+  withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err));
 
 /** The Azure DevOps feature: the sign-in, the sync process, the PR inbox, its operations and new comments (0027). */
 const devOps = new AzureDevOps({
@@ -1718,16 +1739,11 @@ const devOps = new AzureDevOps({
     if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`azure devops: ${l}`));
     return child;
   },
-  forkHost: (cwd) =>
-    forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's read of a pull request", cwd),
+  forkHost: forkPullRead,
   readSettings: () => settingsStore.current,
-  reviewFolders: () => sessions?.list().flatMap((s) => (s.pull ? s.cwd : [])) ?? [],
+  reviewFolders,
   fetch,
-  log: {
-    info: (text) => log.info(text),
-    warn: (text) => log.warn(text),
-    error: (context, err) => withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)),
-  },
+  log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
 });
 
 /** The GitHub feature: the CLI's sign-in, the sync process and what it read of the repositories you track (2054). */
@@ -1747,13 +1763,19 @@ const gitHub = new GitHub({
     if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`github: ${l}`));
     return child;
   },
+  forkHost: forkPullRead,
+  readSettings: () => settingsStore.current,
+  reviewFolders,
   fetch,
   onChange: (state) => {
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
+    tellReviews();
     win?.webContents.send("github:changed", state);
   },
-  log,
+  log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
 });
+
+const hosts = bothHosts({ devOps, gitHub });
 
 /** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
 const follows = new Follows({
@@ -1766,19 +1788,18 @@ const follows = new Follows({
   onChange: (offers) => win?.webContents.send(FOLLOWS_CHANGED, offers),
   log,
 });
+/** Tells the review sessions what a read of either host brought: pushes, first reads and pull requests that ended. */
+function tellReviews(): void {
+  sessions?.tellPushes();
+  sessions?.tellFirstReads();
+  sessions?.noteEnds(hosts.readAt, hosts.endOf, (pull) => devOps.unpushed(pull));
+}
 devOps.onChange((inbox, added) => {
   void follows.look(inbox);
   landings
     .pullsChanged(inbox.state === "synced" && !inbox.kept ? inbox.at : null)
     .catch(showFailure("MoonVane can't keep which pull requests ended", "keeping which pull requests ended"));
-  sessions?.tellPushes();
-  sessions?.tellFirstReads();
-  if (inbox.state === "synced")
-    sessions?.noteEnds(
-      inbox.at,
-      (pull) => devOps.endOf(pull),
-      (pull) => devOps.unpushed(pull),
-    );
+  tellReviews();
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.
   if (added) {
@@ -1984,7 +2005,7 @@ app.whenReady().then(async () => {
     const startReview = (found: PullSession, resume: string | null) =>
       showStart(
         all.review(found.cwd, reviewPullOf(found), found.checkout, resume),
-        `in the review of !${found.pull.id}`,
+        `in the review of ${numberOf(found.pull)}`,
       );
     const sessionsApi = serveSessions({
       ipcMain: ipc,
@@ -2010,14 +2031,19 @@ app.whenReady().then(async () => {
         open: (its, text) => openAzurePull(devOps, its, text),
       },
       knownFolders,
-      isTeammates: (cwd) => devOps.isTeammates(cwd),
-      reviewedIn: (cwd) => devOps.reviewedIn(cwd),
+      isTeammates: hosts.isTeammates,
+      reviewedIn: hosts.reviewedIn,
       reopenReview: (key, resume) => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.
         const open = all.reviewOf(key);
         if (open) return open;
-        if (devOps.state().state !== "synced") throw new Error("Azure DevOps hasn't synced your pull requests yet.");
-        const found = devOps.review(key);
+        if (!hosts.readAt(key))
+          throw new Error(
+            hostOfKey(key)
+              ? "MoonVane hasn't read your pull requests on GitHub yet."
+              : "Azure DevOps hasn't synced your pull requests yet.",
+          );
+        const found = hosts.review(key);
         if (!found) throw new Error("Settings › Accounts has Claude read no code in its repository.");
         return startReview(found, resume);
       },
@@ -2175,7 +2201,10 @@ app.whenReady().then(async () => {
       gitHub,
       startReview: (found) => startReview(found, null),
       startOwn: (found) =>
-        showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),
+        showStart(
+          all.own(found.cwd, reviewPullOf(found), found.checkout),
+          `on your pull request ${numberOf(found.pull)}`,
+        ),
       reviewSent: (pull) => all.reviewSent(pull),
       leftPull: (pull) => all.leftPull(pull),
       keepPageStorage: () => session.defaultSession.flushStorageData(),

@@ -3,6 +3,8 @@
 
 import type { FirstRead } from "./first-read.js";
 
+export type { PullEnd } from "./ends.js";
+
 export type {
   Chapter,
   FirstRead,
@@ -13,6 +15,7 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export { hostOfKey, numberOf, numberOfKey } from "./number.js";
 export type {
   AskThread,
   BranchNews,

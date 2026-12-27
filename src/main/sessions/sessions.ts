@@ -1,4 +1,5 @@
 import { type Again, heardOf, isFinished, notAgain } from "./done-again.js";
+
 // MoonVane's sessions (plan step 2a, decision 0031): each one is a session hosted through `SessionPool`, started,
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
@@ -16,6 +17,7 @@ import {
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { isCommitted } from "../../shared/landing.js";
 import { givenName } from "../../shared/session-name.js";
@@ -331,7 +333,7 @@ export type SessionProcess = {
   kill(): boolean;
 };
 
-/** Where Claude may work and what it already read, as the Azure DevOps feature knows it. */
+/** Where Claude may work and what it already read, as the features of Azure DevOps and GitHub know it. */
 export type ReadRules = {
   /** Whether a folder holds a teammate's branch, where only a read-only session may start. */
   isTeammates(cwd: string): boolean;
@@ -1203,19 +1205,20 @@ export class Sessions {
   }
 
   /**
-   * Notes on each pull request's session how the pull request ended, as `endOf` says, once per sync (`syncedAt`), and
-   * what your own never pushed (`unpushed`). The window then archives a review, unless something in it never went out.
+   * Notes on each pull request's session how the pull request ended, as `endOf` says, once per sync (`syncedAt`, null while
+   * its host has none), and what your own never pushed (`unpushed`). The window then archives a review, unless something in it never went out.
    */
   noteEnds(
-    syncedAt: string,
+    syncedAt: (pull: ReviewPull) => string | null,
     endOf: (pull: ReviewPull) => Promise<PullEnd | "unsure" | null>,
     unpushed: (pull: ReviewPull) => Promise<Unpushed | null>,
   ): void {
     for (const entry of this.entries.values()) {
       const { pull, own, id } = entry.info;
       const about = pull ?? own;
-      if (!about || entry.endAsked === syncedAt) continue;
-      entry.endAsked = syncedAt;
+      const at = about ? syncedAt(about) : null;
+      if (!about || at === null || entry.endAsked === at) continue;
+      entry.endAsked = at;
       const asked = async () => {
         const end = await endOf(about);
         if (!own || end === "unsure" || end === null) return { end };
@@ -1225,7 +1228,7 @@ export class Sessions {
       void asked().then(({ end, ...left }) => {
         const { ended, unpushed: before, ...info } = entry.info;
         // A later sync asked again meanwhile: its answer counts.
-        if (entry.endAsked !== syncedAt || this.entries.get(id) !== entry) return;
+        if (entry.endAsked !== at || this.entries.get(id) !== entry) return;
         if (end === "unsure") return;
         if (end === (ended ?? null) && JSON.stringify(before) === JSON.stringify(left.unpushed)) return;
         // A push to it is no longer anything to look at.
@@ -1650,7 +1653,7 @@ export class Sessions {
       }
       if (pull && !existsSync(cwd)) {
         const again = info.pull ? "Start review checks" : "Opening it in Pull requests checks";
-        throw new Error(`The branch of !${pull.id} isn't checked out any more. ${again} it out again.`);
+        throw new Error(`The branch of ${numberOfKey(pull)} isn't checked out any more. ${again} it out again.`);
       }
       if (this.events.isGone?.(cwd)) {
         // Only a launch starts sessions in a batch.

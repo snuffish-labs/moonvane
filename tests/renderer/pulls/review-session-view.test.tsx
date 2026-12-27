@@ -1186,7 +1186,7 @@ describe("Ask Claude in a review session", () => {
     await open({ claude });
     const notes = [{ thread: 5, answered: "partly" as const, note: "The name is still taken.", reply: "" }];
     const threads = [{ id: 5, path: "package.json", line: 2, said: [] }];
-    told(pushContext(1, 3, { summary: "Renames the package.", threads: notes }, threads));
+    told(pushContext({ id: 1 }, 3, { summary: "Renames the package.", threads: notes }, threads));
     expect(chat().getByText("Push 3 came")).toBeTruthy();
     expect(chat().getByText("Renames the package.")).toBeTruthy();
     expect(chat().getByText(/partly answered: The name is still taken\./)).toBeTruthy();
@@ -1195,7 +1195,7 @@ describe("Ask Claude in a review session", () => {
     // One that comes while Claude answers stands in that turn, and the answer goes on under it.
     ask("Is the name taken?");
     starts();
-    told(pushContext(1, 4, { summary: "Adds a test.", threads: [] }, []));
+    told(pushContext({ id: 1 }, 4, { summary: "Adds a test.", threads: [] }, []));
     writes("No, it is free.");
     expect(chat().getByText("Push 4 came")).toBeTruthy();
     expect(chat().getByText("No, it is free.")).toBeTruthy();

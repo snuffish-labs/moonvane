@@ -14,7 +14,7 @@ const push = (id: number, head: string, ...commits: string[]) => ({
   reviewed: false,
 });
 const said = (id: number, body: string, extra: object = {}) => ({
-  databaseId: id,
+  fullDatabaseId: String(id),
   body,
   state: "SUBMITTED",
   createdAt: "2026-12-20T09:00:00Z",
@@ -62,6 +62,12 @@ it("reads a thread with its comments, its lines and the push it was written on",
       { id: 42, text: "Because." },
     ],
   });
+});
+
+it("reads a comment whose number is too large for GitHub's old field", async () => {
+  expect(await read([thread([said(2_456_789_012, "Why?")])])).toMatchObject([
+    { id: 2_456_789_012, comments: [{ id: 2_456_789_012 }] },
+  ]);
 });
 
 it("reads every page, and says which are resolved and which are on removed lines", async () => {

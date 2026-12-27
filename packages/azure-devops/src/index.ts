@@ -4,7 +4,7 @@
 
 export { signInFile, signInOf } from "./account.js";
 export { avatarRefOf } from "./avatar.js";
-export { AzureDevOps, type PullSession } from "./azure-devops.js";
+export { AzureDevOps } from "./azure-devops.js";
 export { criteriaToCheck } from "./criteria.js";
 export { beforeOf } from "./history.js";
 export { pictureOf, sessionItemOf, workItemKeyOf } from "./item.js";

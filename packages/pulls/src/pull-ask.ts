@@ -4,6 +4,7 @@
 
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS } from "./first-read.js";
+import { type Numbered, numberOf } from "./number.js";
 
 /** An open thread as Claude is told it: where it is and what was said, oldest first. */
 export type AskThread = { id: number; path: string | null; line: number | null; said: string[] };
@@ -133,34 +134,36 @@ export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
 const ANSWERED = { yes: "answered", partly: "partly answered", no: "not answered" } as const;
 
 /** What a review session is told of a push: the line `newsOf` knows it by, then Claude's read of it as Markdown. */
-export function pushContext(id: number, iteration: number, read: PushRead, threads: AskThread[]): string {
+export function pushContext(pull: Numbered, iteration: number, read: PushRead, threads: AskThread[]): string {
   const notes = threads.map((t) => {
     const where = t.path ? `${t.path}${t.line ? `:${t.line}` : ""}` : "The whole pull request";
     const said = read.threads.find((n) => n.thread === t.id);
     return `- ${where}, ${said ? `${ANSWERED[said.answered]}: ${said.note}` : "which Claude didn't check"}`;
   });
   return [
-    `${pushCame(id, iteration)}\n\n${read.summary}`,
+    `${pushCame(pull, iteration)}\n\n${read.summary}`,
     ...(notes.length > 0 ? [`The open threads:\n\n${notes.join("\n")}`] : []),
   ].join("\n\n");
 }
 
 /** What a review session is told of a push Claude couldn't read. */
-export const unreadPushContext = (id: number, iteration: number, why: string) =>
-  `${pushCame(id, iteration)}\n\nIts changes weren't summarised: ${why}`;
+export const unreadPushContext = (pull: Numbered, iteration: number, why: string) =>
+  `${pushCame(pull, iteration)}\n\nIts changes weren't summarised: ${why}`;
 
 /** What a review session is told when it opens again, after pushes it may not know of. */
-export const reopenedContext = (id: number) =>
-  `The review of !${id} is open again, and the working folder is at its latest push.\n\nThe code may have changed since the messages above.`;
+export const reopenedContext = (pull: Numbered) =>
+  `The review of ${numberOf(pull)} is open again, and the working folder is at its latest push.\n\nThe code may have changed since the messages above.`;
 
-const pushCame = (id: number, iteration: number) =>
-  `Push ${iteration} to !${id} came in, and the working folder is at it now.`;
+const pushCame = (pull: Numbered, iteration: number) =>
+  `Push ${iteration} to ${numberOf(pull)} came in, and the working folder is at it now.`;
 
 /** The news a message in a review session tells of its pull request, as a title and what it says; null for any other. */
 export function newsOf(text: string): { title: string; said: string } | null {
-  const push = /^Push (\d+) to !\d+ came in, and the working folder is at it now\.\n\n/.exec(text);
+  const push = /^Push (\d+) to [!#]\d+ came in, and the working folder is at it now\.\n\n/.exec(text);
   if (push) return { title: `Push ${push[1]} came`, said: text.slice(push[0].length) };
-  const reopened = /^The review of !\d+ is open again, and the working folder is at its latest push\.\n\n/.exec(text);
+  const reopened = /^The review of [!#]\d+ is open again, and the working folder is at its latest push\.\n\n/.exec(
+    text,
+  );
   return reopened && { title: "Review opened again", said: text.slice(reopened[0].length) };
 }
 

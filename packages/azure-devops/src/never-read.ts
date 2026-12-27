@@ -8,19 +8,19 @@ export type InboxRepo = { key: string; name: string };
 type InRepo = Pick<Pull, "organization" | "repositoryId">;
 
 /** What a pull request or a failed build says of its repository. */
-export type NamedRepo = InRepo & Pick<Pull, "project" | "repository">;
+export type NamedRepo = InRepo & Pick<Pull, "host" | "project" | "repository">;
 
 const keyOf = (p: InRepo) => `${p.organization}/${p.repositoryId}`;
 
 /** The repositories of the inbox's pull requests and your failed builds, by name, each once. */
 export function inboxRepos(from: readonly NamedRepo[]): InboxRepo[] {
-  const names = new Map(from.map((p) => [keyOf(p), `${p.organization} / ${p.project} / ${p.repository}`]));
+  const names = new Map(
+    from.map((p) => [
+      keyOf(p),
+      p.host === "github" ? `${p.organization}/${p.repository}` : `${p.organization} / ${p.project} / ${p.repository}`,
+    ]),
+  );
   return [...names].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/** The pull requests Claude may read: those outside the opted-out repositories. */
-export function readable<P extends InRepo>(pulls: readonly P[], neverRead: Record<string, string>): P[] {
-  return pulls.filter((p) => !(keyOf(p) in neverRead));
 }
 
 /** Settings' change to opt `key` out, refused unless it is one of the repositories read `from`. */

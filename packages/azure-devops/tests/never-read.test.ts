@@ -1,5 +1,6 @@
+import { readable } from "@moonvane/pulls/code-reads";
 import { describe, expect, it } from "vitest";
-import { inboxRepos, neverReadChange, readable } from "../src/never-read.js";
+import { inboxRepos, neverReadChange } from "../src/never-read.js";
 import type { Pull } from "../src/protocol.js";
 
 const pull = (id: number, repositoryId: string, repository: string) =>

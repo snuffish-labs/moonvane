@@ -2,23 +2,48 @@
 // from the repositories you track. No Electron import: main passes the fork in.
 
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { blobBase64, blobLines, type FileDiff, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
+import type { HostProcess } from "@moonvane/core/host-ask";
 import {
+  type BranchNews,
+  checkoutPull,
   type DefinitionAsk,
+  type Ended,
+  FirstReads,
   findDefinitions,
+  firstReadContext,
   type GroupedPull,
+  inPullWorktree,
+  KeptEnds,
+  type PullEnd,
   type PullKey,
+  type PushRead,
+  pruneCheckouts,
+  pullOfWorktree,
+  reopenedContext,
+  repairCheckouts,
   type ViewedFile,
   ViewedFiles,
   viewedKey,
   worktreeDir,
 } from "@moonvane/pulls";
+import {
+  askThreads,
+  CodeReads,
+  NO_READING,
+  type PullCode,
+  type PullSession,
+  type ReadPush,
+  readable,
+} from "@moonvane/pulls/code-reads";
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
+import { askEnd } from "./ends.js";
 import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
-import { PullPushes } from "./pushes.js";
+import { gitOf, PullPushes } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
@@ -41,6 +66,11 @@ export class GitHub {
   private readonly clones: string;
   private readonly pushes: PullPushes;
   private readonly viewed: ViewedFiles;
+  private readonly ends: KeptEnds;
+  private readonly reads: CodeReads;
+  private readonly firstReads: FirstReads;
+  /** Claude's reads of pushes, by the push: each costs a read of code. */
+  private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
   private readonly toRead = new Map<string, { head: string | null; files: ViewedFile[] }>();
   /** The clone that has each file version a diff named. */
@@ -50,13 +80,19 @@ export class GitHub {
 
   constructor(
     private readonly deps: {
-      /** The profile folder, whose `github` folder has the clones and pull-viewed.json. */
+      /** The profile folder, whose `github` folder has the clones, first-reads.json, pull-ends.json and pull-viewed.json. */
       profile: string;
       /** Whether MoonVane uses the CLI's sign-in, and the repositories you track, by id, as they are now. */
       settings: () => { gitHub: boolean; tracked: Record<string, string> };
       /** The CLI's token, asked for each time and never kept. */
       token: () => Promise<string>;
       forkSync: () => SyncChild;
+      /** Forks Claude's read-only host (decision 0007) in a pull request's worktree. */
+      forkHost: (cwd: string) => HostProcess;
+      /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
+      readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the list. */
+      reviewFolders: () => readonly string[];
       fetch: typeof fetch;
       onChange: (state: GitHubState) => void;
       log: GitHubLog;
@@ -66,6 +102,17 @@ export class GitHub {
     this.clones = join(folder, "pull-clones");
     this.pushes = new PullPushes(this.clones, deps.fetch);
     this.viewed = new ViewedFiles(join(folder, "pull-viewed.json"));
+    this.ends = new KeptEnds(join(folder, "pull-ends.json"));
+    this.reads = new CodeReads({ forkHost: deps.forkHost, log: deps.log, mayRead: (pull) => this.mayRead(pull) });
+    this.firstReads = new FirstReads(
+      join(folder, "first-reads.json"),
+      (pull) =>
+        this.firstRead(pull).catch((err: unknown) => {
+          deps.log.error(`Claude's first read of pull request #${pull.id}`, err);
+          throw err;
+        }),
+      () => this.tell(),
+    );
     this.sync = new GitHubSync(
       deps.forkSync,
       async () => ({ token: await deps.token(), tracked: deps.settings().tracked }),
@@ -73,10 +120,16 @@ export class GitHub {
         read: (read) => {
           this.read = { ...read, at: new Date().toISOString() };
           this.error = null;
+          this.wantReads();
           this.tell();
           this.countViewed(read).catch((err: unknown) =>
             deps.log.error("forgetting the files you viewed in closed pull requests on GitHub", err),
           );
+          // One can be gone from the list only because GitHub left a repository out.
+          if (read.missing.length === 0)
+            pruneCheckouts(this.clones, read.pulls, deps.reviewFolders).catch((err: unknown) =>
+              deps.log.error("removing old worktrees of pull requests on GitHub", err),
+            );
         },
         failed: (error) => {
           this.error = error;
@@ -88,7 +141,16 @@ export class GitHub {
 
   /** Reads what the last launch kept, before the first read. */
   async load(): Promise<void> {
-    await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading github/pull-viewed.json", err));
+    const { log, profile } = this.deps;
+    await mkdir(join(profile, "github"), { recursive: true }).catch((err: unknown) =>
+      log.error("making GitHub's folder", err),
+    );
+    await Promise.all([
+      this.viewed.load().catch((err: unknown) => log.error("reading github/pull-viewed.json", err)),
+      this.ends.load().catch((err: unknown) => log.error("reading github/pull-ends.json", err)),
+      this.firstReads.load().catch((err: unknown) => log.error("reading github/first-reads.json", err)),
+      repairCheckouts(this.clones).catch((err: unknown) => log.error("repairing worktrees of GitHub's", err)),
+    ]);
   }
 
   /** Does what Settings says now: at launch, and after each change there. */
@@ -103,8 +165,33 @@ export class GitHub {
       this.sync.stop();
       this.read = null;
       this.error = null;
+      this.firstReads.want([], []);
+      this.firstReads.stop();
     }
     this.tell();
+  }
+
+  /** Settings changed what Claude may read. */
+  readSettingsChanged(): void {
+    if (this.read) this.wantReads();
+  }
+
+  /** Queues the first reads of what waits on you; reads of what Claude may no longer read are forgotten. */
+  private wantReads(): void {
+    const { tracked } = this.deps.settings();
+    const { pulls = [], missing = [] } = this.read ?? {};
+    // GitHub doesn't always say whose it left out, so then every read is kept.
+    const untold = missing.length === 0 ? [] : Object.values(tracked).map((name) => name.split("/")[0] ?? name);
+    this.firstReads.want(
+      pulls.filter((p) => p.repositoryId in tracked && this.mayRead(p)),
+      untold,
+    );
+  }
+
+  /** Whether Settings › Accounts lets Claude read code in a pull request's repository. */
+  mayRead(pull: Pick<PullKey, "organization" | "repositoryId">): boolean {
+    const { readCode, neverRead } = this.deps.readSettings();
+    return readCode && readable([pull], neverRead).length > 0;
   }
 
   /** Reads again now, unless GitHub said to wait. */
@@ -143,11 +230,11 @@ export class GitHub {
     this.deps.onChange(this.state());
   }
 
-  /** As the list has it. Claude reads none of GitHub's yet. */
+  /** As the list has it. */
   private inInbox(pull: GroupedPull): InboxPull {
     return {
       ...pull,
-      firstRead: null,
+      firstRead: this.firstReads.stateOf(pull),
       toWorkThrough: pull.group === "yours" && !("error" in pull.comments) ? pull.comments.open : null,
       ...this.viewedOf(pull),
     };
@@ -157,11 +244,6 @@ export class GitHub {
     const state = this.state();
     const open = state.state === "on" ? state.read?.open : undefined;
     return open?.find((p) => viewedKey(p) === viewedKey(key));
-  }
-
-  /** Whether a pull request is one of those read here. */
-  has(key: PullKey): boolean {
-    return this.find(key) !== undefined;
   }
 
   /** A pull request the window names: it can only ask for one MoonVane read. */
@@ -280,6 +362,144 @@ export class GitHub {
           `github: couldn't count the files you viewed in #${pull.id}: ${err instanceof Error ? err.message : String(err)}`,
         ),
       );
+    }
+  }
+
+  /** A pull request's code for Claude to read. `range` leaves out the files other pushes changed. */
+  private codeOf(pull: GroupedPull, range: PushRange | null, token: string): PullCode {
+    const { auth, remote } = gitOf(pull, token);
+    // Its branch can be in a fork, and GitHub keeps every pull request's commits in the repository it goes to.
+    const from = { ...pull, headRef: `refs/pull/${pull.id}/head` };
+    return {
+      checkout: () => checkoutPull(this.clones, from, auth, remote),
+      files: async () => (await this.pushes.diff(pull, range, token)).files,
+    };
+  }
+
+  private firstRead(pull: GroupedPull) {
+    return this.sync.unlessHeld(async () =>
+      this.reads.firstRead(pull, this.codeOf(pull, null, await this.deps.token())),
+    );
+  }
+
+  /** You opened the review of your own pull request: Claude reads it next, unless Settings says no. */
+  readYours(key: PullKey): void {
+    const pull = this.pull(key);
+    if (pull.group !== "yours")
+      throw new Error(`#${pull.id} isn't yours: a teammate's pull request is read when it waits on you`);
+    if (this.mayRead(pull)) this.firstReads.ask(pull);
+  }
+
+  /** You pressed Read again after Claude's first read of the pull request failed: it is read next. */
+  readAgain(key: PullKey): void {
+    const pull = this.pull(key);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    this.firstReads.again(pull);
+  }
+
+  /** Claude's read of one push against an earlier one: what it changed and whether it answers each open thread. */
+  async readPush(key: PullKey, range: PushRange): Promise<PushRead> {
+    return (await this.pushRead(key, range)).read;
+  }
+
+  private pushRead(key: PullKey, range: PushRange): Promise<ReadPush> {
+    const pull = this.pull(key);
+    if (!this.mayRead(pull)) throw new Error(NO_READING);
+    const at = JSON.stringify([viewedKey(pull), pull.head, range.from, range.to]);
+    const known = this.pushReads.get(at);
+    if (known !== undefined) return known;
+    const read = this.ofPull(key, async (now, token) => {
+      const pushes = await this.pushes.list(now, token);
+      const last = pushes.at(-1);
+      if (last?.id !== range.to)
+        throw new Error("Claude reads only the latest push: MoonVane's copy of the branch is at that one");
+      const threads = askThreads(await pullThreads(now, pushes, token, this.deps.fetch));
+      // The list can be a few minutes behind the push.
+      const at = { ...now, head: last.head };
+      return this.reads.push(at, range, threads, this.codeOf(at, range, token));
+    });
+    this.pushReads.set(at, read);
+    read.catch(() => this.pushReads.delete(at));
+    return read;
+  }
+
+  /**
+   * A teammate's pull request to review in a session (decision 0050): the folder its worktree has, and what puts its
+   * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
+   */
+  review(key: PullKey): PullSession | null {
+    const pull = this.pull(key);
+    if (pull.group === "yours") throw new Error(`#${pull.id} is yours: only a teammate's is reviewed in a session`);
+    if (!this.mayRead(pull)) return null;
+    this.firstReads.opened(pull);
+    const checkout = () => this.ofPull(key, async (now, token) => this.codeOf(now, null, token).checkout());
+    return { pull, cwd: worktreeDir(this.clones, pull), checkout };
+  }
+
+  /** Whether a folder holds a teammate's branch, where no session that writes may start. */
+  isTeammates(folder: string): boolean {
+    return inPullWorktree(this.clones, folder);
+  }
+
+  /** The pull request a folder is the worktree of, as `AzureDevOps.reviewedIn` says it. */
+  reviewedIn(folder: string): { key: PullKey; pull: InboxPull | null; ended: Ended | null; synced: boolean } | null {
+    const key = pullOfWorktree(this.clones, folder);
+    return key && { key, pull: this.find(key) ?? null, ended: this.ends.of(key), synced: this.read !== null };
+  }
+
+  /** What a review session's Claude is told first: the first read; null until there is one. */
+  reviewContext(key: PullKey): string | null {
+    const pull = this.find(key);
+    return pull?.firstRead?.state === "read" ? firstReadContext(pull, pull.firstRead.read) : null;
+  }
+
+  /** Where a pull request's branch is, as of the last good read; null while the list doesn't say. */
+  branchOf(key: PullKey): { head: string; syncedAt: string } | null {
+    const head = this.find(key)?.head;
+    return head && this.read ? { head, syncedAt: this.read.at } : null;
+  }
+
+  /** When the pull requests were last read; null before the first read. */
+  readAt(): string | null {
+    return this.read?.at ?? null;
+  }
+
+  /**
+   * What a review session should know of its pull request's branch, whose last known commit is `since`: Claude's read of
+   * the pushes from there, or for null only that the worktree is at the branch now. The worktree moves first. Null when
+   * there is nothing to tell yet: the next read asks again.
+   */
+  async branchNews(key: PullKey, since: string | null): Promise<BranchNews | null> {
+    return this.ofPull(key, async (pull, token) => {
+      const { head } = pull;
+      const pushes = since === null ? [] : await this.pushes.list(pull, token);
+      const last = pushes.at(-1);
+      if (!head || (since !== null && last?.head !== head)) return null;
+      await this.codeOf(pull, null, token).checkout();
+      if (!last) return { head, text: reopenedContext(pull), push: null };
+      const from = pushes.findLast((p) => p.head === since)?.id ?? last.id - 1;
+      const range = { from, to: last.id };
+      const pushed = { range, by: last.author, at: last.created };
+      return this.reads.news(pull, head, pushed, () => this.pushRead(key, range));
+    });
+  }
+
+  /**
+   * How a review's pull request ended, once a read no longer has it: null while it is in the list, `unsure` when this
+   * read can't say, and the next one is asked.
+   */
+  async endOf(pull: PullKey & { repository: string }): Promise<PullEnd | "unsure" | null> {
+    if (!this.read || this.error || this.read.missing.length > 0) return "unsure";
+    try {
+      const end = this.find(pull)
+        ? null
+        : await this.sync.unlessHeld(async () => askEnd(pull, await this.deps.token(), this.deps.fetch));
+      // Open, whatever was kept of it.
+      await this.ends.keep(pull, end === "left" ? null : end);
+      return end;
+    } catch (err) {
+      this.deps.log.error(`asking how pull request #${pull.id} ended`, err);
+      return "unsure";
     }
   }
 }

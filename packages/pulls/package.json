@@ -9,6 +9,10 @@
       "@moonvane/source": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./code-reads": {
+      "@moonvane/source": "./src/code-reads.ts",
+      "default": "./dist/code-reads.js"
+    },
     "./protocol": {
       "@moonvane/source": "./src/protocol.ts",
       "default": "./dist/protocol.js"

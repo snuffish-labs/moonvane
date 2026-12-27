@@ -396,7 +396,11 @@ describe("a review session", () => {
       branch.news.mockResolvedValue(news);
       pushed("c2", "2");
       await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
-      sessions.noteEnds("3", async () => "abandoned", noWork);
+      sessions.noteEnds(
+        () => "3",
+        async () => "abandoned",
+        noWork,
+      );
       await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ ended: "abandoned" }]));
       expect(sessions.list()[0]).not.toHaveProperty("push");
       await quit();
@@ -513,30 +517,37 @@ describe("a review session", () => {
     await expectReadOnlyStart(1);
     const settled = () => new Promise((r) => setImmediate(r));
     const endOf = vi.fn(async (): Promise<PullEnd | "unsure" | null> => "completed");
-    sessions.noteEnds("1", endOf, noWork);
-    sessions.noteEnds("1", endOf, noWork);
+    sessions.noteEnds(() => "1", endOf, noWork);
+    sessions.noteEnds(() => "1", endOf, noWork);
     await settled();
     expect(endOf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: pull.id }));
     expect(sessions.list()).toMatchObject([{ id, ended: "completed" }]);
+    // One whose host has no sync is asked for nothing.
+    sessions.noteEnds(() => null, endOf, noWork);
+    expect(endOf).toHaveBeenCalledOnce();
     // A sync that can't say changes nothing.
-    sessions.noteEnds("2", endOf.mockResolvedValue("unsure"), noWork);
+    sessions.noteEnds(() => "2", endOf.mockResolvedValue("unsure"), noWork);
     await settled();
     expect(sessions.list()).toMatchObject([{ ended: "completed" }]);
     // An answer that comes after a later sync's counts for nothing.
     let late = (_: PullEnd) => {};
-    sessions.noteEnds("3", () => new Promise((done) => (late = done)), noWork);
-    sessions.noteEnds("4", endOf.mockResolvedValue(null), noWork);
+    sessions.noteEnds(
+      () => "3",
+      () => new Promise((done) => (late = done)),
+      noWork,
+    );
+    sessions.noteEnds(() => "4", endOf.mockResolvedValue(null), noWork);
     await settled();
     late("left");
     await settled();
     expect(sessions.list()[0]).not.toHaveProperty("ended");
     // Only one that is open and no longer asks you may still be posted on.
     expect(sessions.leftPull(pull)).toBeNull();
-    sessions.noteEnds("5", endOf.mockResolvedValue("left"), noWork);
+    sessions.noteEnds(() => "5", endOf.mockResolvedValue("left"), noWork);
     await settled();
     expect(sessions.leftPull(pull)).toMatchObject({ id: pull.id });
     expect(sessions.leftPull({ ...pull, id: 8 })).toBeNull();
-    sessions.noteEnds("6", endOf.mockResolvedValue("completed"), noWork);
+    sessions.noteEnds(() => "6", endOf.mockResolvedValue("completed"), noWork);
     await settled();
     expect(sessions.leftPull(pull)).toBeNull();
     await quit();
@@ -620,17 +631,33 @@ describe("the session of your own pull request", () => {
     const settled = () => new Promise((r) => setImmediate(r));
     const unpushed = vi.fn(async (): Promise<Unpushed | null> => ({ commits: 2, files: 0 }));
     // Open still, though the inbox lacks it.
-    sessions.noteEnds("1", async () => "left", unpushed);
+    sessions.noteEnds(
+      () => "1",
+      async () => "left",
+      unpushed,
+    );
     await settled();
     expect(sessions.list()[0]).not.toHaveProperty("ended");
-    sessions.noteEnds("2", async () => "completed", unpushed);
+    sessions.noteEnds(
+      () => "2",
+      async () => "completed",
+      unpushed,
+    );
     await settled();
     expect(sessions.list()).toMatchObject([{ ended: "completed", unpushed: { commits: 2, files: 0 } }]);
     // Each sync looks again.
-    sessions.noteEnds("3", async () => "completed", unpushed.mockResolvedValue({ commits: 0, files: 0 }));
+    sessions.noteEnds(
+      () => "3",
+      async () => "completed",
+      unpushed.mockResolvedValue({ commits: 0, files: 0 }),
+    );
     await settled();
     expect(sessions.list()).toMatchObject([{ ended: "completed", unpushed: { commits: 0, files: 0 } }]);
-    sessions.noteEnds("4", async () => null, unpushed);
+    sessions.noteEnds(
+      () => "4",
+      async () => null,
+      unpushed,
+    );
     await settled();
     expect(sessions.list()[0]).not.toHaveProperty("ended");
     expect(sessions.list()[0]).not.toHaveProperty("unpushed");

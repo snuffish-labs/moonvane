@@ -20,6 +20,7 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
+import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
@@ -541,11 +542,14 @@ export function serveSessions<
     const found = reviewedIn(s.cwd);
     if (!found) return { title: s.title };
     const { key, pull, ended, synced } = found;
-    if (pull) return { title: `!${pull.id} ${pull.title}`, review: { where: `${pull.repository} @ ${pull.source}` } };
+    if (pull)
+      return { title: `${numberOf(pull)} ${pull.title}`, review: { where: `${pull.repository} @ ${pull.source}` } };
+    const number = numberOfKey(key);
+    const unread = hostOfKey(key) ? "MoonVane hasn't read GitHub yet" : "Azure DevOps hasn't synced yet";
     const [named = ""] = (s.firstPrompt ?? "").split(/\n| {2}/);
     return {
-      title: named.startsWith(`!${key.id} `) ? named : `!${key.id}`,
-      review: { where: ended ? `Pull request ${ended}` : synced ? GONE : "Azure DevOps hasn't synced yet" },
+      title: named.startsWith(`${number} `) ? named : number,
+      review: { where: ended ? `Pull request ${ended}` : synced ? GONE : unread },
     };
   };
 
