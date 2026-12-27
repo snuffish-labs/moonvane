@@ -221,3 +221,10 @@ the sidebar: `LK-item` is a work item opened from a pull request, and `LK-pull` 
 `Not-back` is the banner when many sessions don't come back at launch, as Snuffish picked it from three drawings on
 2026-12-26 ([#1839](https://github.com/snuffish-labs/moonvane/issues/1839)), and `Not-back-all` the same with the whole list
 open. Both are taken from the build.
+
+The `KB-*` boards are Settings › Keyboard ([#1986](https://github.com/snuffish-labs/moonvane/issues/1986)), 1120×800 without
+the sidebar, drawn on 2026-12-26 after direction *A · The key is the button* of
+[the three directions](https://claude.ai/artifact/SdocaUmMDK9NxoFrdfnxRq), which Snuffish picked. `KB-everywhere` is the page
+as it opens, `KB-keys` another tab with a changed key, `KB-listening` a box that waits, `KB-taken` a key that another
+shortcut has, `KB-find` a search in every tab and `KB-vim` the three keys in Settings › Vim. They replace the key rows
+and *Your key map* of page J's *4 · Settings › Vim*.

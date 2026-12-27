@@ -11,11 +11,6 @@ export type KeyMap = Record<ShortcutId, string>;
 /** What the main window's Vim-style keys read: Settings › Vim's settings and the key map. */
 export type VimKeys = VimSettings & { keys: KeyMap };
 
-/** Settings › Vim's rows that rebind a key, by the entry each changes. */
-export const KEY_ROWS = { leaderKey: "leader", hintKey: "hints", commandKey: "command" } as const;
-export type KeyRow = keyof typeof KEY_ROWS;
-export const isKeyRow = (key: unknown): key is KeyRow => typeof key === "string" && key in KEY_ROWS;
-
 /** The start of the argument that gives a new window its keys, so its first paint has them. */
 export const KEYS_ARGUMENT = "--moonvane-keys=";
 

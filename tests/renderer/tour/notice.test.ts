@@ -66,6 +66,20 @@ describe("noticing what you use", () => {
     expect(await press("z")).toEqual(["maximize-a-pane"]);
   });
 
+  it("notices a shortcut on the key you gave it, and not on the one it had", async () => {
+    const yours = { "queue.undo": "Ctrl+Alt+F5", "space.zen": "%", leader: "," };
+    stop();
+    stop = notice({ mac: true, keys: () => ({ ...DEFAULT_KEYS, ...yours }), used });
+    takes = ["u", "F5", ",", "%", "z"];
+    draw('<div class="kd-needs"></div><div class="kd-pull-review"></div>', "div");
+    expect(await press("u")).toEqual([]);
+    expect(await press("F5", document.body, { ctrlKey: true, altKey: true })).toEqual(["undo-an-answer"]);
+    used.mockClear();
+    await press(",");
+    used.mockClear();
+    expect(await press("%", document.body, { shiftKey: true })).toEqual(["zen-mode"]);
+  });
+
   it("notices the leader on whatever key it is", async () => {
     for (const [leader, key, more] of [
       ["F2", "F2", {}],

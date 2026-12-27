@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ModelInfo } from "@moonvane/core/default-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErrorBannerQueue } from "../../../src/main/app/error-banner.js";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
 import { DEFAULT_KEYS } from "../../../src/shared/default-keys.js";
@@ -84,6 +85,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   mkdirSync(logs, { recursive: true });
 
   const errors: { title: string; detail: string }[] = [];
+  const banners = new ErrorBannerQueue(() => {});
   const themeSources: string[] = [];
   const snapshots: SettingsSnapshot[] = [];
   const usageWarnings: (number | null)[] = [];
@@ -112,6 +114,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   /** The key held for the whole system, and those another app has. */
   const held = new Set<string>();
   const onKeysChanged = vi.fn();
+  const keysToPage = vi.fn();
   const applyStatusRing = vi.fn();
   const openPath = vi.fn(async () => "");
 
@@ -124,12 +127,17 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     isPackaged: true,
     linuxExecPath: "/usr/bin/moonvane",
     log: openLog(logs, "main", 100_000),
-    onError: (title, detail) => errors.push({ title, detail }),
+    onError: (title, detail) => {
+      errors.push({ title, detail });
+      banners.push(title, detail);
+    },
+    onErrorGone: (title) => banners.dismissAll(title),
     setThemeSource: (source) => themeSources.push(source),
     isDark: () => dark,
     holdJump: (key) => jumpAvailable && Boolean(held.add(key)),
-    releaseJump: (key) => void held.delete(key),
+    releaseJump: (key) => held.delete(key),
     onKeysChanged,
+    keysToPage,
     applyStatusRing,
     windows: () => [target],
     sendSettingsChanged: (s) => snapshots.push(s),
@@ -182,7 +190,9 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     userData,
     store,
     target,
+    keysToPage,
     errors,
+    shown: () => banners.list().map((b) => b.detail),
     themeSources,
     snapshots,
     usageWarnings,
@@ -337,12 +347,14 @@ describe("MainSettings", () => {
 
     expect(h.errors).toHaveLength(1);
     expect(h.errors[0]?.title).toBe("MoonVane could not use your key map");
-    await expect(h.store.set("leaderKey", ",")).rejects.toThrow(/Fix keys\.json or reset it first/);
+    await expect(h.store.set("bindKey", { id: "leader", key: "," })).rejects.toThrow(
+      /Fix keys\.json or reset it first/,
+    );
 
     await h.store.set("resetKeys", null);
     expect(h.store.vimKeys().keys).toEqual(DEFAULT_KEYS);
 
-    await h.store.set("leaderKey", ",");
+    await h.store.set("bindKey", { id: "leader", key: "," });
     expect(h.store.vimKeys().keys.leader).toBe(",");
     expect(h.vims.at(-1)?.keys.leader).toBe(",");
   });
@@ -353,11 +365,12 @@ describe("MainSettings", () => {
     writeFileSync(keysPath, JSON.stringify({ "window.history": "F2", "window.palette": "Mod+J" }));
     await h.store.loadKeyMap("launch");
     expect(h.store.vimKeys().keys).toEqual({ ...DEFAULT_KEYS, "window.history": "F2" });
+    expect(h.errors[0]?.detail).toContain("A shortcut it can't use is on its own key.");
     expect(h.errors[0]?.detail).toContain(
       '"window.palette" can\'t be ⌘J: “Go to the next card that waits” in Everywhere',
     );
 
-    await h.store.set("leaderKey", ",");
+    await h.store.set("bindKey", { id: "leader", key: "," });
     expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({
       ...{ "window.history": "F2", "window.palette": "Mod+J", leader: "," },
     });
@@ -375,7 +388,7 @@ describe("MainSettings", () => {
     expect(h.store.vimKeys().keys.leader).toBe(",");
     expect(h.errors[0]?.detail).toContain("Your keys stay as they were.");
     // Settings can't write over it: it would put the shortcut that is wrong there back on its own key.
-    await expect(h.store.set("hintKey", ";")).rejects.toThrow(
+    await expect(h.store.set("bindKey", { id: "hints", key: ";" })).rejects.toThrow(
       /^Fix keys\.json or reset it first, so your edit there isn't lost: "window\.palette" can't be ⌘J/,
     );
     // Saved again with the same thing wrong, it still changes nothing, and says so.
@@ -386,6 +399,24 @@ describe("MainSettings", () => {
     writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
     await h.store.loadKeyMap("save");
     expect(h.store.vimKeys().keys.leader).toBe(";");
+  });
+
+  it("shows only what is wrong with keys.json now, and nothing once you fixed it", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    writeFileSync(keysPath, '{ "leader": ",", ');
+    await h.store.loadKeyMap("launch");
+    expect(h.shown()).toEqual([expect.stringContaining("Every shortcut is on its own key.")]);
+    writeFileSync(keysPath, JSON.stringify({ "window.palete": "F2", "window.palette": "Mod+J" }));
+    await h.store.loadKeyMap("save");
+    expect(h.shown()).toEqual([
+      expect.stringMatching(
+        /In keys\.json, there is no shortcut "window\.palete"; "window\.palette" can't be ⌘J: .+\./,
+      ),
+    ]);
+    writeFileSync(keysPath, JSON.stringify({ leader: ";" }));
+    await h.store.loadKeyMap("save");
+    expect(h.shown()).toEqual([]);
   });
 
   it("moves the key for every app to the one keys.json binds, and leaves the old one to other apps", async () => {
@@ -418,6 +449,54 @@ describe("MainSettings", () => {
     expect([...h.held]).toEqual([]);
     await h.store.set("systemJump", "on");
     expect([...h.held]).toEqual(["Mod+Alt+K"]);
+  });
+
+  it("gives any shortcut another key from Settings, and its own one back", async () => {
+    const h = harness();
+    const keysPath = join(h.userData, "keys.json");
+    await h.store.set("bindKey", { id: "session.rename", key: "F2" });
+    expect(h.vims.at(-1)?.keys["session.rename"]).toBe("F2");
+    expect(h.snapshots.at(-1)?.keyMap["session.rename"]).toBe("F2");
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({ "session.rename": "F2" });
+
+    await expect(h.store.set("bindKey", { id: "session.done", key: "F2" })).rejects.toThrow("F2 is taken");
+    await expect(h.store.set("bindKey", "session.done")).rejects.toThrow("bindKey needs a shortcut's id and a key");
+    await h.store.set("bindKey", { id: "session.rename", key: null });
+    expect(h.vims.at(-1)?.keys).toEqual(DEFAULT_KEYS);
+    expect(JSON.parse(readFileSync(keysPath, "utf8"))).toEqual({});
+  });
+
+  it("lets every key come to the page while Settings waits for a new one", async () => {
+    const h = harness();
+    await h.store.set("systemJump", "on");
+    await h.store.listenForKey(true);
+    expect([...h.held]).toEqual([]);
+    expect(h.keysToPage.mock.calls).toEqual([[true]]);
+    await h.store.set("bindKey", { id: "window.nextCardAnywhere", key: "Mod+Alt+K" });
+    await h.store.listenForKey(false);
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.keysToPage.mock.calls).toEqual([[true], [false]]);
+
+    // A page that loads again waits for nothing any more.
+    await h.store.listenForKey(true);
+    h.store.onWindowLoaded(h.target);
+    await h.store.flushed();
+    expect([...h.held]).toEqual(["Mod+Alt+K"]);
+    expect(h.keysToPage.mock.calls.slice(2)).toEqual([[true], [false]]);
+
+    await h.store.listenForKey(true);
+    h.setJumpAvailable(false);
+    await expect(h.store.listenForKey(false)).rejects.toThrow("Another app took ⌥⌘K meanwhile");
+
+    // It was another app's before the wait too, so nothing was lost.
+    await h.store.listenForKey(true);
+    await h.store.listenForKey(false);
+
+    await h.store.set("systemJump", "off");
+    h.setJumpAvailable(true);
+    await h.store.listenForKey(true);
+    await h.store.listenForKey(false);
+    expect([...h.held]).toEqual([]);
   });
 
   it("creates keys.json on first openKeyMap and throws if the system editor reports an error", async () => {

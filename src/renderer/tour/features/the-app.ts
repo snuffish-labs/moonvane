@@ -9,7 +9,7 @@ export const THE_APP: FeatureGroup = {
       name: "Settings",
       does: "Every setting in one place, with a search over all of them. A change is saved as you make it.",
       wayIn: "Settings in More, the menu at the foot of the sidebar.",
-      keys: "⌘, · {leader} ,",
+      keys: "{window.settings} · {leader} {space.settings}",
       shortcuts: ["Everywhere: Open Settings", "Space: Settings"],
       commands: ["settings"],
       line: ["settings"],
@@ -24,8 +24,8 @@ export const THE_APP: FeatureGroup = {
             shows: "Open at launch",
           },
           {
-            says: "⌘F and a word leave the settings it fits, from every section.",
-            does: [{ press: "⌘F" }, { write: "quiet" }],
+            says: "{window.find} and a word leave the settings it fits, from every section.",
+            does: [{ press: "{window.find}" }, { write: "quiet" }],
             shows: "Badge only: no bounce",
           },
           {
@@ -73,7 +73,7 @@ export const THE_APP: FeatureGroup = {
       name: "Light or dark",
       does: "Switch at once, or have it follow your computer.",
       wayIn: "The moon in the title bar, or Settings › Appearance.",
-      keys: "{leader} T",
+      keys: "{leader} {space.theme}",
       shortcuts: ["Space: Light or dark"],
       settings: ["theme"],
       commands: ["theme"],
@@ -94,7 +94,7 @@ export const THE_APP: FeatureGroup = {
           { says: "Latte is the light one.", does: [{ click: "Latte", in: "Theme" }], shows: { picked: "Latte" } },
           { says: "Mocha is the dark one.", does: [{ click: "Mocha", in: "Theme" }], shows: { picked: "Mocha" } },
           {
-            says: "The moon in the title bar switches from any view, and so does {leader} T.",
+            says: "The moon in the title bar switches from any view, and so does {leader} {space.theme}.",
             does: [{ click: "Switch light or dark" }],
             shows: { picked: "Latte" },
           },
@@ -233,7 +233,7 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "A mention and a failed build wait on you.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "a test found card digits in the log",
           },
           {
@@ -453,8 +453,8 @@ export const THE_APP: FeatureGroup = {
             shows: "You've reached your 5-hour limit.",
           },
           {
-            says: "Answering still works meanwhile: ⌘0, 2 and ⌘↵.",
-            does: [{ press: "⌘0 2 ⌘↵" }],
+            says: "Answering still works meanwhile: {window.needsYou}, 2 and ⌘↵.",
+            does: [{ press: "{window.needsYou} 2 ⌘↵" }],
             shows: "Sending · Retry failed webhooks",
           },
         ],
@@ -465,7 +465,7 @@ export const THE_APP: FeatureGroup = {
       name: "Send feedback",
       does: "Mark what is wrong on a picture of the window, and file it as an issue.",
       wayIn: "Help › Send feedback….",
-      keys: "⇧⌘F · {leader} F",
+      keys: "{window.feedback} · {leader} {space.feedback}",
       shortcuts: ["Everywhere: Send feedback", "Space: Send feedback"],
       commands: ["feedback"],
       line: ["send-feedback"],
@@ -474,8 +474,8 @@ export const THE_APP: FeatureGroup = {
         from: "feedback to give",
         steps: [
           {
-            says: "{leader} F opens Send feedback, with a picture of the window as it was.",
-            does: [{ press: "{leader} F" }],
+            says: "{leader} {space.feedback} opens Send feedback, with a picture of the window as it was.",
+            does: [{ press: "{leader} {space.feedback}" }],
             shows: "What happened?",
           },
           {
@@ -541,7 +541,7 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "History fails to draw here, on purpose. It says so in its place, and the sidebar still works.",
-            does: [{ press: "⌘Y" }],
+            does: [{ press: "{window.history}" }],
             shows: "History couldn't be shown",
           },
           {
@@ -568,12 +568,12 @@ export const THE_APP: FeatureGroup = {
         steps: [
           {
             says: "Nothing waits on you. Needs you says what lands here, with a button that starts a session.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Nothing needs you. Questions, approvals and surfaces",
           },
           {
             says: "DevOps has nothing of yours, and offers the sprint.",
-            does: [{ press: "⇧⌘D" }],
+            does: [{ press: "{window.devops}" }],
             shows: "Nothing in Azure DevOps is yours right now",
           },
           {

@@ -2140,13 +2140,13 @@ is [#1986](https://github.com/snuffish-labs/moonvane/issues/1986). In order, lan
 - ✓ **KB7.** DevOps reads the map
   ([#1993](https://github.com/snuffish-labs/moonvane/issues/1993)).
 
-- **KB8.** Change a key in Settings › Keyboard
+- ✓ **KB8.** Change a key in Settings › Keyboard
   ([#1994](https://github.com/snuffish-labs/moonvane/issues/1994)).
 
-- **KB9.** The guide, its pictures and the Tour
+- ✓ **KB9.** The guide, its pictures and the Tour
   ([#1995](https://github.com/snuffish-labs/moonvane/issues/1995)).
 
-- **KB10.** Test changed keys for real in the built app
+- ✓ **KB10.** Test changed keys for real in the built app
   ([#1996](https://github.com/snuffish-labs/moonvane/issues/1996)).
 
 ## Docs

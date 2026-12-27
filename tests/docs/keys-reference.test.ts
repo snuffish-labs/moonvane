@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { shortcutGroups } from "../../src/renderer/shortcuts/shortcut-groups.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
-import { TABS } from "../../src/shared/shortcut-list.js";
 
 /** docs/reference/keys.md's tables: each `## heading` with its rows' keys, names and ids, and optional `### subgroup`. */
 function pageGroups(markdown: string) {
@@ -28,9 +27,9 @@ function pageGroups(markdown: string) {
 }
 
 /** What the window's ? sheet says on a Mac, with the id `keys.json` takes for each shortcut that can change. */
-const windowGroups = shortcutGroups(true, DEFAULT_KEYS).map((group, tab) => ({
+const windowGroups = shortcutGroups(true, DEFAULT_KEYS).map((group) => ({
   ...group,
-  rows: group.rows.map((row, i) => ({ ...row, id: TABS[tab]?.rows[i]?.id })),
+  rows: group.rows.map((row) => ({ keys: row.keys, name: row.name, id: "id" in row ? row.id : undefined })),
 }));
 
 it("lists the window's keys exactly as the ? sheet does, with the id of each that can change", () => {

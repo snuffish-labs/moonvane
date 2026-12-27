@@ -3,7 +3,7 @@
 Every feature MoonVane has, from `FEATURE_GROUPS` in `src/renderer/tour/features/`, the same list the Tour shows. How to
 use them is in the guide, which the [docs index](../README.md) lists.
 
-Keys are written for the Mac, with the leader, hint and command line keys as they are at first. On other systems see
+Keys are written for the Mac, as they are until you change them. On other systems see
 [Keyboard shortcuts](keys.md). A feature's *Needs* is what it wants beside a folder to work in and your Claude sign-in.
 
 `tests/docs/features-reference.test.ts` fails when this page and the list disagree.
@@ -264,6 +264,7 @@ claims.
 | Copy as decision record | Copies a decision as Markdown, for the folder where your repository keeps its own. | Beside a decision in History. | | A surface you have answered. |
 | Show a past surface again | Has Claude open a surface from an earlier session in a new one, or in the one you were in last. | Open in a new session, under a surface or a decision in History. | | A session that showed a surface. |
 | Shortcuts sheet | Every key, by where it works, with a search over them all. | “shortcuts” in ⌘K, or the key outside a text field. | ? · Space ? | |
+| Change any shortcut | Give a shortcut another key. It works at once, and its buttons and the shortcuts sheet show it. A key that another shortcut has is refused, and it says which one. | Settings › Keyboard. | | |
 | The Space panel | Press it and wait: a panel lists the keys that can follow, for every view and the shown session. | The key outside a text field. | Space | Vim keys on. They are at first. |
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
 | Command line | Run a command by a part of its name, or go to a session with “session” and its name. | The key outside a text field. | : · Space : | Vim keys on. They are at first. |
