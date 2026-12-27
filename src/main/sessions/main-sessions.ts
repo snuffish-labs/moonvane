@@ -216,10 +216,11 @@ export function parseDoneArg(arg: unknown): { id: string; done: boolean } {
   return { id: idOf(id), done };
 }
 
-export function parseLandsOnArg(arg: unknown): { id: string; to: string | null } {
-  const { id, to } = recordOf(arg);
+export function parseLandsOnArg(arg: unknown): { id: string; branch: string; to: string | null } {
+  const { id, branch, to } = recordOf(arg);
+  if (typeof branch !== "string") throw new Error("Lands on takes the branch it is about");
   if (to !== null && typeof to !== "string") throw new Error("Lands on takes a branch, or null for none");
-  return { id: idOf(id), to };
+  return { id: idOf(id), branch, to };
 }
 
 export function parseResizeArg(arg: unknown): { split: string; ratio: number } {
@@ -690,8 +691,8 @@ export function serveSessions<
     sessions.markDone(id, done);
   });
   handle(SESSION_LANDS_ON, (arg) => {
-    const { id, to } = parseLandsOnArg(arg);
-    return forecasts.landOn(id, to);
+    const { id, branch, to } = parseLandsOnArg(arg);
+    return forecasts.landOn(id, branch, to);
   });
   handle(SESSION_TARGETS, (arg) => forecasts.targetsOf(idOf(arg)));
   handle(SESSION_LOOK, (arg) => {

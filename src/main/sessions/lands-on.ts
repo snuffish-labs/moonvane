@@ -49,7 +49,10 @@ export class LandsOnFile {
     const its = this.#kept.get(repository);
     if (!its) return;
     const left = [...its].filter(([branch]) => branches.has(branch));
-    if (left.length < its.size) this.#keep(repository, new Map(left));
+    if (left.length === its.size) return;
+    // Forgotten here also when it can't be written, so that is said once.
+    this.#kept.set(repository, new Map(left));
+    this.#keep(repository, new Map(left));
   }
 
   #keep(repository: string, its: Map<string, string | null>): void {

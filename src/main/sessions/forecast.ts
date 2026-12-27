@@ -172,21 +172,23 @@ export class Forecasts {
   }
 
   /**
-   * You said where the work on a session's branch lands: a branch, or null when it isn't merged anywhere. Rejects when
-   * the folder left the branch the menu was about, or there is no such branch.
+   * You said where the work on `branch` lands, which a session is on: a branch, or null when it isn't merged anywhere.
+   * Rejects when the folder left `branch` since the menu named it, or there is no branch `to`.
    */
-  async landOn(id: string, to: string | null): Promise<void> {
+  async landOn(id: string, branch: string, to: string | null): Promise<void> {
     const repository = this.known.get(id);
     const { cwd, landsOn } = this.opts.sessions().find((s) => s.id === id) ?? {};
     if (!repository || !cwd || !landsOn) throw new Error("This session has no branch to choose for.");
-    const { branch, main } = landsOn;
     const now = (await branchIn(cwd))?.name;
     if (now !== branch) {
       this.after(repository);
       throw new Error(`The folder is on ${now ?? "no branch"} now, not on ${branch}.`);
     }
     if (to !== null && !(await this.targetsOf(id)).includes(to)) throw new Error(`There is no branch ${to} here.`);
+    const main = (await landingBranch(cwd))?.branch;
     this.opts.chosen.set(onDisk(repository), branch, to === main ? undefined : to);
+    // The menu says so at once: comparing takes longer, and can fail.
+    await this.readLandsOn(repository);
     this.after(repository);
   }
 
@@ -197,25 +199,49 @@ export class Forecasts {
     return (await branchNames(cwd)).filter((name) => name !== landsOn.branch);
   }
 
-  /** Where the branch of each checkout lands; undefined on the default branch itself and on none. */
-  private async landsOnIn(repository: string, checkouts: string[]): Promise<Map<string, LandsOn | undefined>> {
-    const at = onDisk(repository);
-    const local = await git(repository, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]);
-    this.opts.chosen.keepOnly(at, new Set(local.split("\n")));
-    const chosen = this.opts.chosen.in(at);
+  /** The sessions of a repository, each with its checkout. */
+  private sessionsIn(repository: string): { id: string; checkout: string }[] {
+    return [...this.known]
+      .filter(([, r]) => r === repository)
+      .map(([id]) => this.opts.sessions().find((s) => s.id === id))
+      .flatMap((s) => (s ? [{ id: s.id, checkout: checkoutOf(s.cwd) }] : []));
+  }
+
+  /** Reads where the branch of each checkout lands, and tells its sessions; undefined on the default branch and on none. */
+  private async readLandsOn(repository: string): Promise<Map<string, LandsOn | undefined>> {
+    const sessions = this.sessionsIn(repository);
     const names = await branchNames(repository);
-    const read = async (cwd: string): Promise<LandsOn | undefined> => {
+    const checkouts = [...new Set(sessions.map((s) => s.checkout))];
+    const on = new Map(await Promise.all(checkouts.map(async (cwd) => [cwd, (await branchIn(cwd))?.name] as const)));
+    await this.forgetGone(repository, on.values());
+    const chosen = this.opts.chosen.in(onDisk(repository));
+    const lands = new Map<string, LandsOn | undefined>();
+    for (const [cwd, branch] of on) {
       const main = (await landingBranch(cwd))?.branch;
-      const branch = (await branchIn(cwd))?.name;
-      if (main === undefined || branch === undefined || branch === main) return undefined;
+      if (main === undefined || branch === undefined || branch === main) continue;
       const to = chosen.get(branch);
       const others = names.filter((name) => name !== main && name !== branch);
       const likely = likelyTargets(others, chosen.values());
       // Your choice is always there to see, also one that is gone from the repository.
       if (typeof to === "string" && to !== main && !likely.includes(to)) likely.unshift(to);
-      return { branch, main, to: to === undefined ? main : to, likely };
-    };
-    return new Map(await Promise.all(checkouts.map(async (cwd) => [cwd, await read(cwd)] as const)));
+      lands.set(cwd, { branch, main, to: to === undefined ? main : to, likely });
+    }
+    for (const { id, checkout } of sessions)
+      if (this.known.get(id) === repository) this.opts.noteLandsOn(id, lands.get(checkout));
+    return lands;
+  }
+
+  /** Forgets the choices of branches that are gone. `on` are those checked out, of which one can have no commit yet. */
+  private async forgetGone(repository: string, on: Iterable<string | undefined>): Promise<void> {
+    const local = await git(repository, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]);
+    const there = new Set(local.split("\n"));
+    for (const branch of on) if (branch !== undefined) there.add(branch);
+    try {
+      this.opts.chosen.keepOnly(onDisk(repository), there);
+    } catch (err) {
+      // The file keeps a line too many, which is no reason to compare nothing.
+      this.opts.failed(repository, err);
+    }
   }
 
   /** The repository a session's work would merge in; null for one that only reads, or works outside git. */
@@ -231,17 +257,13 @@ export class Forecasts {
   private async forecast(repository: string): Promise<void> {
     this.branches.delete(repository);
     const branches = await branchesIn(repository);
-    const sessions = [...this.known]
-      .filter(([, r]) => r === repository)
-      .map(([id]) => this.opts.sessions().find((s) => s.id === id))
-      .flatMap((s) => (s ? [{ id: s.id, checkout: checkoutOf(s.cwd) }] : []));
-    const lands = await this.landsOnIn(repository, [...new Set(sessions.map((s) => s.checkout))]);
+    const sessions = this.sessionsIn(repository);
+    const lands = await this.readLandsOn(repository);
     const clashes = await clashesOf(sessions, lands);
-    for (const { id, checkout } of sessions) {
+    for (const { id } of sessions) {
       // A session that left while git compared is no longer on the list of this repository.
       if (this.known.get(id) !== repository) continue;
       const found = clashes.get(id) ?? [];
-      this.opts.noteLandsOn(id, lands.get(checkout));
       this.opts.note(id, found.length === 0 ? undefined : found);
     }
     this.branches.set(repository, branches);
