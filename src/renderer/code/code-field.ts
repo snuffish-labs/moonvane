@@ -144,8 +144,15 @@ export function putCursor(row: HTMLElement, column = firstColumn(row)): boolean 
   return true;
 }
 
+/** What `reveal` sends up from an element the review is about to go to. */
+export const REVEAL = "kd-reveal";
+
+/** Asks the review to show `el` before it takes the focus: zen mode hides all but one change. */
+export const reveal = (el: Element) => el.dispatchEvent(new Event(REVEAL, { bubbles: true }));
+
 /** Goes to a line and gives it the focus, and marks once where that is. */
 export function land(row: HTMLElement): void {
+  reveal(row);
   row.scrollIntoView?.({ block: "center" });
   putCursor(row);
   markLanding(row);
@@ -178,6 +185,7 @@ const firstRow = (file: HTMLElement) => file.querySelector<HTMLElement>(`${FIELD
  * the cursor goes in once it does.
  */
 export function goToTop(file: HTMLElement): void {
+  reveal(file);
   file.scrollIntoView?.({ block: "start" });
   const first = firstRow(file);
   if (first && putCursor(first)) markLanding(first);

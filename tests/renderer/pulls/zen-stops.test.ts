@@ -1,0 +1,50 @@
+import type { FileDiff } from "@moonvane/core";
+import { describe, expect, it } from "vitest";
+import { chapterRuns, firstLine, hunkAt, minutesFrom, stopsOf } from "../../../src/renderer/pulls/zen-stops.js";
+
+const file = (path: string, ...starts: number[]): FileDiff => ({
+  ...{ path, status: "modified", binary: false, added: 0, removed: 0, blob: path },
+  hunks: starts.map((at) => ({
+    ...{ oldStart: at, oldLines: 2, newStart: at, newLines: 2, section: "" },
+    lines: [
+      { kind: "context", old: at, new: at, text: "before" },
+      { kind: "del", old: at + 1, text: "was" },
+      { kind: "add", new: at + 1, text: "is" },
+    ],
+  })),
+});
+
+const chapters = [
+  { paths: ["a.ts"], minutes: 5 },
+  { paths: ["b.ts", "c.png"], minutes: 9 },
+];
+const files = [file("a.ts", 3, 20), file("b.ts", 1), file("c.png"), file("package-lock.json", 1), file("d.ts", 7)];
+
+describe("the changes zen mode goes through", () => {
+  it("are each file's hunks in the list's order, a file without any as one, and no generated file", () => {
+    expect(stopsOf(files, chapters)).toEqual([
+      { path: "a.ts", hunk: 0, chapter: 0 },
+      { path: "a.ts", hunk: 1, chapter: 0 },
+      { path: "b.ts", hunk: 0, chapter: 1 },
+      { path: "c.png", hunk: 0, chapter: 1 },
+      { path: "d.ts", hunk: 0, chapter: null },
+    ]);
+    expect(stopsOf(files, null).every((s) => s.chapter === null)).toBe(true);
+  });
+
+  it("stand in runs of a chapter, whose minutes count until its last change is passed", () => {
+    const stops = stopsOf(files, chapters);
+    expect(chapterRuns(stops)).toEqual([
+      { chapter: 0, from: 0, count: 2 },
+      { chapter: 1, from: 2, count: 2 },
+      { chapter: null, from: 4, count: 1 },
+    ]);
+    expect([0, 1, 2, 3, 4].map((at) => minutesFrom(stops, at, chapters))).toEqual([14, 14, 9, 9, 0]);
+  });
+
+  it("are found by a line of either side, and not by one the diff leaves out", () => {
+    const [a] = files as [FileDiff];
+    expect([hunkAt(a, null), hunkAt(a, 21), hunkAt(a, 21, true), hunkAt(a, 12)]).toEqual([0, 1, 1, -1]);
+    expect([firstLine(a.hunks[1]), firstLine(undefined)]).toEqual([21, null]);
+  });
+});

@@ -7,7 +7,7 @@ import { useFindKey } from "../find/find-key.js";
 import { markFound } from "../find/marks.js";
 import { leftOutOf } from "../find/query.js";
 import { typing } from "../keys.js";
-import type { useDiffs } from "./Diffs.js";
+import type { Place, useDiffs } from "./Diffs.js";
 import { hidesLines, type Match, matchesIn, matchFrom, type Spot } from "./matches.js";
 
 /** A line's name among its file's rows: its number on its side. */
@@ -85,7 +85,7 @@ export function FindInDiffs(props: {
   /** Whether comments stand in the diffs. */
   noted: boolean;
   narrowed: boolean;
-  onReveal: ((path: string) => void) | undefined;
+  onReveal: ((place: Place) => void) | undefined;
 }) {
   const { of, noted, narrowed, onReveal } = props;
   const { files, gaps, pane } = of;
@@ -193,7 +193,7 @@ export function FindInDiffs(props: {
     const file = files.find((f) => f.path === now?.path);
     if (!file || !going.current || looked !== query) return;
     if (of.revealed !== file.path) of.reveal(file);
-    onReveal?.(file.path);
+    if (now) onReveal?.(now);
   }, [now, spot, looked]);
 
   if (!open) return null;
