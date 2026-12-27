@@ -2619,7 +2619,6 @@ function App({ views }: { views: SessionViews }) {
       onArchive={onArchive}
       onHandOff={onHandOff}
       onPanes={onPanes}
-      onOpenPull={sessionPull.onOpenPull}
       rowActions={rowActions}
       notice={notice ?? connection(shown)}
       onNotice={setNotice}
@@ -2978,6 +2977,8 @@ function App({ views }: { views: SessionViews }) {
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
           pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
+          pull={sessionPull.target}
+          onOpenPull={sessionPull.openSheet}
           live={isLive(shown)}
           {...contextActions(views, shown, setNotice)}
           tab={pages.tab}

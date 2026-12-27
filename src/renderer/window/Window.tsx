@@ -227,8 +227,6 @@ interface WindowProps {
   onHandOff: () => void;
   /** A pane key: Space w and a key, or v, s or t on a sidebar row (plan M8 WS5). */
   onPanes: (intent: PaneIntent) => void;
-  /** Opens the draft pull request sheet when the shown session has a pushed Azure DevOps branch with no PR yet. */
-  onOpenPull?: (() => void) | undefined;
   /** Said at the status bar's left end in place of what the shown session is doing, such as an error. */
   notice: string | null;
   /** Says something of the window's own at the status bar, as `notice`. */
@@ -839,13 +837,7 @@ function placeOf(view: View, shown: SessionEntry | undefined): string {
 const OVER = { review: "Review", pull: "Pull request" };
 
 /** The breadcrumb's end: what stands over the shown session's chat, and the buttons to what else can. */
-function CrumbTabs({
-  mac,
-  shown,
-  over,
-  onOver,
-  onOpenPull,
-}: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry; onOpenPull?: (() => void) | undefined }) {
+function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry }) {
   const chips = useKeys(mac);
   return (
     <>
@@ -863,11 +855,6 @@ function CrumbTabs({
       {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && (
         <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
           Review
-        </Button>
-      )}
-      {onOpenPull && !shown.pull && !shown.own && !shown.coordinator && !shown.queued && !shown.cloud && (
-        <Button variant="quiet" onClick={onOpenPull}>
-          Open PR
         </Button>
       )}
     </>
@@ -893,10 +880,9 @@ function Breadcrumb(
     zen: string | null | undefined;
     /** The part of Settings or the Tour that shows. */
     part: string;
-    onOpenPull?: (() => void) | undefined;
   },
 ) {
-  const { mac, view, shown, waiting, over, onOver, onOpenPull } = props;
+  const { mac, view, shown, waiting, over, onOver } = props;
   const own = isCover(view) ? props.part : ownView(view, props.pull, props.item);
   if (!shown && own === null) return <div className="kd-crumb" />;
   if (shown && props.zen)
@@ -926,7 +912,7 @@ function Breadcrumb(
       ) : (
         <span className="kd-crumb-title">{own ?? shown?.name}</span>
       )}
-      {shown && <CrumbTabs {...{ mac, shown, over, onOver, onOpenPull }} />}
+      {shown && <CrumbTabs {...{ mac, shown, over, onOver }} />}
     </nav>
   );
 }
@@ -1254,7 +1240,6 @@ export function Window(props: WindowProps) {
           item={props.workCrumb}
           zen={props.zenCrumb}
           part={partShown(props)}
-          onOpenPull={props.onOpenPull}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
