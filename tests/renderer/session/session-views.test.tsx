@@ -34,6 +34,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       ],
       waitingSurfaces: 0,
       context: null,
+      mcp: { servers: null, said: null },
       settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
     };
     return {

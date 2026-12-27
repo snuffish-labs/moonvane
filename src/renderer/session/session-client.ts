@@ -7,6 +7,7 @@ import {
   type CutBy,
   EMPTY_USAGE,
   type ImageInput,
+  type McpServerInfo,
   MESSAGE_CHARS,
   type SlashCommandInfo,
   type SubagentInfo,
@@ -21,7 +22,7 @@ import { splitNotes } from "../chat/notes.js";
 import { applyChatChunk } from "./chat-chunks.js";
 import { gotToItsEnd, newestTurn, withCut } from "./cut-turn.js";
 import { SurfaceStore } from "./surface-store.js";
-import type { SessionSettings, SettingMsg } from "./types.js";
+import type { McpAsk, McpState, SessionSettings, SettingMsg } from "./types.js";
 
 export type SessionAuthState = "starting" | "subscription" | "failed" | "api-key" | "unauthenticated";
 
@@ -66,6 +67,7 @@ export type SessionClientState = {
   settings: SessionSettings | null;
   subagents: SubagentInfo[];
   noteSent: { id: string; n: number } | null;
+  mcp: McpState;
 };
 
 export type SessionClientSnapshot = {
@@ -93,7 +95,8 @@ export type SessionOutboundMsg =
   | { type: "rewind"; messageId: string }
   | { type: "stop-subagent"; id: string }
   | { type: "subagent-note"; id: string; text: string; pins: number[] }
-  | { type: "queued"; count: number };
+  | { type: "queued"; count: number }
+  | McpAsk;
 
 const SOCKET_OPEN = 1;
 const SOCKET_CLOSED = 3;
@@ -135,6 +138,7 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   settings: null,
   subagents: [],
   noteSent: null,
+  mcp: { servers: null, said: null },
 };
 
 type PortWaiter = { id: string | undefined; deliver: (port: MessagePort | null) => void };
@@ -238,6 +242,8 @@ function newLocalId(prefix: string): string {
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const serversOf = (list: unknown) => (Array.isArray(list) ? (list as McpServerInfo[]) : null);
+
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
   const auth = (typeof msg.auth === "string" ? msg.auth : state.auth) as SessionAuthState;
@@ -258,6 +264,7 @@ function reduceHello(state: SessionClientState, msg: Record<string, unknown>): S
     resumable: typeof msg.resumable === "boolean" ? msg.resumable : state.resumable,
     settings: isObject(msg.settings) ? (msg.settings as SessionSettings) : state.settings,
     subagents: Array.isArray(msg.subagents) ? (msg.subagents as SubagentInfo[]) : state.subagents,
+    mcp: { servers: serversOf(msg.mcpServers), said: null },
   };
 }
 
@@ -288,6 +295,17 @@ function reduceSubagentEvent(state: SessionClientState, msg: Record<string, unkn
     // The count tells a second note to the same agent from the first.
     return { ...state, noteSent: { id: msg.id, n: (state.noteSent?.n ?? 0) + 1 } };
   }
+  return null;
+}
+
+function reduceMcp(state: SessionClientState, msg: Record<string, unknown>): SessionClientState | null {
+  if (msg.type === "mcp-servers" && Array.isArray(msg.servers))
+    return { ...state, mcp: { ...state.mcp, servers: msg.servers as McpServerInfo[] } };
+  if (typeof msg.name !== "string") return null;
+  if (msg.type === "mcp-sign-in-page" && typeof msg.url === "string")
+    return { ...state, mcp: { ...state.mcp, said: { name: msg.name, page: msg.url } } };
+  if (msg.type === "mcp-refused" && typeof msg.message === "string")
+    return { ...state, mcp: { ...state.mcp, said: { name: msg.name, error: msg.message } } };
   return null;
 }
 
@@ -331,7 +349,12 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
     };
   }
   if (msg.type === "busy" && typeof msg.busy === "boolean") return { ...state, busy: msg.busy };
-  return reduceCardEvent(state, msg) ?? reduceSubagentEvent(state, msg) ?? reduceSessionMeta(state, msg);
+  return (
+    reduceCardEvent(state, msg) ??
+    reduceSubagentEvent(state, msg) ??
+    reduceMcp(state, msg) ??
+    reduceSessionMeta(state, msg)
+  );
 }
 
 /** The command a `!` line runs in the session's shell, empty when it names none; null for a message to Claude, as one with notes or files is. */
@@ -443,7 +466,15 @@ export class SessionClient {
 
   /** Sends what the user just did, which also puts away the error the view shows. */
   send(msg: SessionOutboundMsg): void {
+    // The MCP menu asks this by itself as it opens, so what was said still stands.
+    if (msg.type === "mcp-refresh") {
+      this.post(msg);
+      return;
+    }
     this.clearError();
+    // What a server answered is about what was asked before.
+    if (msg.type.startsWith("mcp-") && this.snap.state.mcp.said)
+      this.patchState({ mcp: { ...this.snap.state.mcp, said: null } });
     this.post(msg);
   }
 
@@ -589,6 +620,8 @@ export class SessionClient {
       this.running = false;
       this.surfaces.clearPendingActions();
     }
+    // The page a click on Sign in asked for. Main opens one only right after a click, so the menu has it as a link too.
+    if (msg.type === "mcp-sign-in-page" && typeof msg.url === "string") window.open(msg.url, "_blank", "noopener");
     if (msg.type === "error") {
       this.surfaces.clearPendingActions();
     }

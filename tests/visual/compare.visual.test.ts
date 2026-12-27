@@ -16,6 +16,7 @@ import {
   phaseHello as cartPhaseHello,
   emailHello,
   endedHello,
+  mcpServers,
   scrolledHello,
   yoursHello,
 } from "../../src/renderer/example/cart.js";
@@ -989,6 +990,16 @@ const authorData: BridgeData = {
   },
   threads: yourThreads,
   suggestions: yourNextSteps,
+};
+
+/** What the session menu's button says on the MC boards. */
+const MC_SETTINGS = {
+  ...{ model: null, effort: "high", mode: null, readOnly: false },
+  models: [{ value: "default", displayName: "Opus 5.6", description: "", resolvedModel: null, efforts: ["high"] }],
+};
+const MC_USAGE = {
+  ...{ costUsd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, turns: 2, lastTurnMs: null },
+  ...{ rateLimits: [], model: "x", context: { tokens: 70_000, max: 1_000_000, percent: 7, autoCompact: 800_000 } },
 };
 
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -2383,6 +2394,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: {
       ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
       ...{ said: { "1": [said] }, folder: cartFolder(now) },
+    },
+  })),
+  ...(["MC-list", "MC-tools"] as const).map((board) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p.getByRole("button", { name: /^MCP 2 of 5 need you/ }).waitFor();
+      await p.keyboard.press("Meta+Shift+m");
+      const menu = p.getByRole("dialog", { name: "MCP servers" });
+      await menu.getByText("Needs you to sign in").waitFor();
+      if (board === "MC-list") return;
+      await menu.getByRole("button", { name: /^playwright/ }).click();
+      await p.getByText("browser_navigate", { exact: true }).waitFor();
+    },
+    data: {
+      ...{ past, sessions: cartSessions.slice(0, 1), waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      said: { "1": [{ ...cartHello(now, true), mcpServers: mcpServers(), settings: MC_SETTINGS, usage: MC_USAGE }] },
+      folder: cartFolder(now),
     },
   })),
   ...(
