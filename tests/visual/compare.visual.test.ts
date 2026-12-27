@@ -140,7 +140,7 @@ import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
-import { azurePulls, gitHubRead, waitingInBoth, yoursOnGitHub } from "./github-data.js";
+import { azurePulls, gitHubRead, mergingOnGitHub, waitingInBoth, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -2014,6 +2014,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       discussions: discussions(THREADS.filter((t) => t.id === 9012)),
     },
   },
+  ...([false, true] as const).map((hasQueue) => ({
+    board: hasQueue ? "GH-queue" : "GH-merge",
+    keys: ["Meta+Shift+p"],
+    open: async (p: Page) => {
+      await p.getByRole("button", { name: /^Tiles: load the next ring/ }).click();
+      await p.getByRole("button", { name: /^Merge…/ }).click();
+      if (!hasQueue) await p.getByRole("button", { name: "Ways to merge" }).click();
+    },
+    data: { ...bothData, gitHub: mergingOnGitHub(now, hasQueue) },
+  })),
   {
     board: "GH-yours",
     keys: ["Meta+Shift+p"],

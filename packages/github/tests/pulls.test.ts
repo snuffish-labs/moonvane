@@ -110,6 +110,27 @@ describe("your pull requests on GitHub", () => {
     expect(asked).toEqual([]);
   });
 
+  it("say how each may be merged, and where it stands with the merge queue", async () => {
+    const repository = (extra: object) => ({ databaseId: 501, name: "web", owner: { login: "harbor" }, ...extra });
+    const ways = { squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: "REBASE" };
+    const plain = await one({ repository: repository({ ...ways, deleteBranchOnMerge: true }) });
+    expect(plain?.merging).toEqual({ ways: ["squash", "rebase"], first: "rebase", deletesBranch: true, queue: null });
+    // What you used last may not be allowed any more.
+    const gone = await one({ repository: repository({ ...ways, viewerDefaultMergeMethod: "MERGE" }) });
+    expect(gone?.merging).toMatchObject({ first: "squash", deletesBranch: false });
+
+    const queueOf = async (extra: object) => (await one({ isMergeQueueEnabled: true, ...extra }))?.merging?.queue;
+    expect(await queueOf({})).toEqual({ state: "out" });
+    expect(await queueOf({ mergeQueueEntry: { position: 2 } })).toEqual({ state: "in", place: 2 });
+    const thrown = (reason: string | null) =>
+      queueOf({ timelineItems: list({ __typename: "RemovedFromMergeQueueEvent", reason }) });
+    expect(await thrown("failed_checks")).toEqual({ state: "thrown", why: "checks failed" });
+    expect(await thrown("MERGE_CONFLICT")).toEqual({ state: "thrown", why: "merge conflict" });
+    expect(await thrown(null)).toEqual({ state: "thrown", why: null });
+    // A push since, or a new try, is what counts.
+    expect(await queueOf({ timelineItems: list({ __typename: "PullRequestCommit" }) })).toEqual({ state: "out" });
+  });
+
   it("leaves out one merged since the search was made", async () => {
     expect(await read([pull(1, { state: "MERGED" })])).toEqual([]);
   });

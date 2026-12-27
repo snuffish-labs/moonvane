@@ -7,7 +7,8 @@ import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { StandUpSheet } from "../../../src/renderer/devops/StandUpSheet.js";
-import { MergeDialog, type MergePull } from "../../../src/renderer/pulls/MergeDialog.js";
+import { MergeDialog } from "../../../src/renderer/pulls/MergeDialog.js";
+import type { MergePull } from "../../../src/renderer/pulls/MergeFrame.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

@@ -111,6 +111,24 @@ export type WorkItem = {
  */
 export type PullAbout = { description: string; workItems: WorkItem[]; titlesError: string | null } | { error: string };
 
+/** The ways GitHub merges, in the order they are offered. */
+export const MERGE_WAYS = ["squash", "merge", "rebase"] as const;
+export type MergeWay = (typeof MERGE_WAYS)[number];
+
+/** How GitHub merges a pull request into its target. */
+export type HowToMerge = {
+  /** The ways its repository allows, and the one to begin with: the one you used last. */
+  ways: MergeWay[];
+  first: MergeWay | null;
+  /** GitHub deletes the branch itself once it is merged. */
+  deletesBranch: boolean;
+  /**
+   * Where it stands with its target's merge queue; null where there is none. `place` is 1 for the first, and null just
+   * after it was put there. `thrown` until it is put there again or gets a push.
+   */
+  queue: { state: "out" } | { state: "in"; place: number | null } | { state: "thrown"; why: string | null } | null;
+};
+
 /** One open pull request where you review or are the author. */
 export type Pull = {
   /** Where it lives; absent for Azure DevOps. */
@@ -135,6 +153,8 @@ export type Pull = {
   head: string | null;
   /** Whether it conflicts with its target. Null while the host hasn't checked, or couldn't. */
   conflicts: boolean | null;
+  /** Absent for Azure DevOps. */
+  merging?: HowToMerge;
   reviewers: Reviewer[];
   checks: Checks;
   stats: PullStats;

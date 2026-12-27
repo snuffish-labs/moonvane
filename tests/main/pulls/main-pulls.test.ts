@@ -210,7 +210,7 @@ describe("servePulls IPC handlers", () => {
       own: vi.fn(() => null),
       target: vi.fn(async () => "refs/kladler/targets/7"),
       ...{ fixState: vi.fn(async () => null), push: vi.fn(async () => {}), bringIn: vi.fn(async () => {}) },
-      ...{ reReview: vi.fn(async () => {}), reply: vi.fn(async () => {}) },
+      ...{ reReview: vi.fn(async () => {}), reply: vi.fn(async () => {}), merge: vi.fn(async () => "queued" as const) },
       ...{ suggest: vi.fn(async () => []), seen: vi.fn(async () => {}) },
     };
 
@@ -344,7 +344,11 @@ describe("servePulls IPC handlers", () => {
       expect(h.gitHub[what]).toHaveBeenCalledExactlyOnceWith(key);
       expect(h.devOps[what]).not.toHaveBeenCalled();
     }
-    for (const what of ["push", "reReview", "reply"] as const) expect(h.devOps[what]).not.toHaveBeenCalled();
+    const merge = { head: "a".repeat(40), way: null, deleteBranch: false };
+    expect(await h.invoke("pulls:merge", { ...key, ...merge })).toBe("queued");
+    expect(h.gitHub.merge).toHaveBeenCalledWith(key, merge);
+    expect(() => h.invoke("pulls:merge", { ...key, head: "a".repeat(40), squash: true })).toThrow("on GitHub needs");
+    for (const what of ["push", "reReview", "reply", "merge"] as const) expect(h.devOps[what]).not.toHaveBeenCalled();
   });
 
   it("validates payloads at the edge", async () => {

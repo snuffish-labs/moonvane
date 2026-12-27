@@ -4,7 +4,15 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { type GroupedPull, isBranchName } from "@moonvane/pulls";
-import type { Checks, Policy, PullComments, Reviewer, Vote } from "@moonvane/pulls/protocol";
+import {
+  type Checks,
+  type HowToMerge,
+  MERGE_WAYS,
+  type Policy,
+  type PullComments,
+  type Reviewer,
+  type Vote,
+} from "@moonvane/pulls/protocol";
 import { ask, type Json } from "./ask.js";
 import { commit, count, inside, loginOf, nodes, personOf, text } from "./parts.js";
 import { pagesOf } from "./rest.js";
@@ -36,7 +44,14 @@ const PULLS = `query ($ids: [ID!]!) {
       id number title body url createdAt isDraft mergeable state reviewDecision
       headRefName headRefOid baseRefName isCrossRepository headRepository { nameWithOwner } additions deletions changedFiles
       author { login ... on User { name } }
-      repository { databaseId name owner { login } }
+      repository {
+        databaseId name owner { login }
+        squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed viewerDefaultMergeMethod deleteBranchOnMerge
+      }
+      isMergeQueueEnabled mergeQueueEntry { position }
+      timelineItems(last: 1, itemTypes: [
+        ADDED_TO_MERGE_QUEUE_EVENT REMOVED_FROM_MERGE_QUEUE_EVENT PULL_REQUEST_COMMIT HEAD_REF_FORCE_PUSHED_EVENT
+      ]) { nodes { __typename ... on RemovedFromMergeQueueEvent { reason } } }
       labels(first: 50) { nodes { name } }
       closingIssuesReferences(first: 50) { nodes { number title url } }
       reviewRequests(first: 100) {
@@ -166,6 +181,40 @@ function commentsOf(pull: Json, me: string): PullComments {
   };
 }
 
+/** Where it stands with its target's merge queue. */
+function queueOf(pull: Json): HowToMerge["queue"] {
+  if (isObject(pull.mergeQueueEntry))
+    return { state: "in", place: count(pull.mergeQueueEntry.position, "a place in the merge queue") };
+  if (pull.isMergeQueueEnabled !== true) return null;
+  // The last thing that happened: nobody has put it back since, and it has no new push.
+  const [last] = nodes(pull.timelineItems);
+  if (last?.__typename !== "RemovedFromMergeQueueEvent") return { state: "out" };
+  const { reason } = last;
+  // The schema lists no reasons, so one that isn't known comes as GitHub wrote it.
+  if (reason === "failed_checks") return { state: "thrown", why: "checks failed" };
+  return {
+    state: "thrown",
+    why: typeof reason === "string" && reason ? reason.replaceAll("_", " ").toLowerCase() : null,
+  };
+}
+
+function mergingOf(pull: Json): HowToMerge {
+  const repository = inside(pull.repository);
+  const allowed = {
+    squash: repository.squashMergeAllowed,
+    merge: repository.mergeCommitAllowed,
+    rebase: repository.rebaseMergeAllowed,
+  };
+  const ways = MERGE_WAYS.filter((way) => allowed[way] === true);
+  const last = String(repository.viewerDefaultMergeMethod).toLowerCase();
+  return {
+    ways,
+    first: ways.find((way) => way === last) ?? ways[0] ?? null,
+    deletesBranch: repository.deleteBranchOnMerge === true,
+    queue: queueOf(pull),
+  };
+}
+
 /** You: your login, the teams you are in, and the pull requests GitHub says ask you or one of those teams. */
 type You = { me: string; teams: ReadonlySet<string>; asked: ReadonlySet<string> };
 
@@ -225,6 +274,7 @@ function pullOf(pull: Json, you: You): GroupedPull {
     target: branch(pull.baseRefName),
     head,
     conflicts: pull.mergeable === "CONFLICTING" ? true : pull.mergeable === "MERGEABLE" ? false : null,
+    merging: mergingOf(pull),
     reviewers,
     checks: checksOf(pull),
     stats: {

@@ -61,6 +61,40 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
 const said = (...pulls: InboxPull[]) =>
   byNext(pulls, NOW).map((e) => `${e.pull.id} ${e.group}: ${e.reason?.text ?? "-"}`);
 
+describe("your own in GitHub's merge queue", () => {
+  type Queue = NonNullable<InboxPull["merging"]>["queue"];
+  const inQueue = (id: number, queue: Queue, over: Partial<InboxPull> = {}) =>
+    pull(id, "yours", {
+      ...{ host: "github", repositoryId: "501", reviewers: [vote("Jonas B", 10)] },
+      merging: { ways: ["squash"], first: "squash", deletesBranch: true, queue },
+      ...over,
+    });
+
+  it("waits for its turn, needs you when it is thrown out, and is ready when it was never there", () => {
+    expect(
+      said(
+        inQueue(1, { state: "in", place: 2 }),
+        inQueue(2, { state: "in", place: null }),
+        inQueue(3, { state: "thrown", why: "checks failed" }),
+        inQueue(4, { state: "out" }),
+      ),
+    ).toEqual([
+      "3 stuck: Thrown out of the queue, checks failed",
+      "4 ready: Approved, build passed",
+      "1 others: In the merge queue, 2nd in line",
+      "2 others: In the merge queue",
+    ]);
+  });
+
+  it("says what keeps it from going back, when something does", () => {
+    const thrown = { state: "thrown", why: "merge conflict" } as const;
+    expect(said(inQueue(1, thrown, { conflicts: true }), inQueue(2, thrown, { toWorkThrough: 1 }))).toEqual([
+      "1 stuck: Conflicts with main",
+      "2 stuck: 1 comment to answer",
+    ]);
+  });
+});
+
 describe("what to review next", () => {
   it("says how many of your comments a push answered", () => {
     const pushed = (id: number, comments: InboxPull["comments"], over: Partial<InboxPull> = {}) =>

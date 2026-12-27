@@ -114,6 +114,38 @@ export const gitHubRead = (now: number): GitHubState => ({
   error: null,
 });
 
+/** The boards GH-merge and GH-queue: one of yours that can be merged, whose target has a merge queue or not. */
+export const mergingOnGitHub = (now: number, hasQueue: boolean): GitHubState => {
+  const state = gitHubRead(now);
+  if (state.state === "off" || !state.read) return state;
+  const merging = { ways: ["squash", "merge", "rebase"], first: "squash", deletesBranch: false } as const;
+  const ready = {
+    ...{ author: me, group: "yours", reviewers: [asked(tove, 10), asked(mira, 10)] },
+    checks: {
+      ...{ build: "passed", policies: { passed: 1, required: 1 } },
+      list: [{ id: "review", name: "The review it needs", about: "votes", state: "passed", blocking: true }],
+    },
+  } satisfies Partial<InboxPull>;
+  const how = (queue: NonNullable<InboxPull["merging"]>["queue"]) => ({
+    merging: { ...merging, ways: [...merging.ways], queue },
+  });
+  const more = [
+    on("atlas", now, DAY, {
+      ...{ ...ready, id: 221, title: "Tiles: load the next ring before you pan to it", source: "next-ring" },
+      ...how(hasQueue ? { state: "out" } : null),
+    }),
+    on("atlas", now, DAY, {
+      ...{ ...ready, id: 219, title: "Labels: draw street names along their street", source: "street-names" },
+      ...how({ state: "in", place: 2 }),
+    }),
+    on("atlas", now, DAY, {
+      ...{ ...ready, id: 212, title: "Offline: pause a download and go on later", source: "pause-download" },
+      ...how({ state: "thrown", why: "checks failed" }),
+    }),
+  ];
+  return { ...state, read: { ...state.read, open: [...state.read.open, ...more] } };
+};
+
 /** What waits on the board GH-needs-you: a push and comments from one place, a comment from the other. */
 export const waitingInBoth = (now: number) => {
   const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();

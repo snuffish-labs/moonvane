@@ -4,7 +4,7 @@
 import { type AzureDevOps, avatarRefOf, inboxRepos, mergeOf, postOf, signInOf } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, NewComment, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
-import { type GitHub, gitHubReviewOf } from "@moonvane/github";
+import { type GitHub, gitHubMergeOf, gitHubReviewOf } from "@moonvane/github";
 import { definitionAskOf, hostOfKey, pullKeyOf, rangeOf, readReply, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
@@ -197,6 +197,7 @@ export interface ServePullsDeps {
     GitHub,
     | "readNow"
     | "diff"
+    | "merge"
     | "hasBlob"
     | "lines"
     | "image"
@@ -297,7 +298,10 @@ export function servePulls(deps: ServePullsDeps): void {
     const { key, text } = parseReReviewArg(value);
     return at(key).reReview(key, text);
   });
-  handle(PULLS_MERGE, (value) => devOps.merge(pullKeyOf(value), mergeOf(value)));
+  handle(PULLS_MERGE, (value) => {
+    const key = pullKeyOf(value);
+    return hostOfKey(key) === "github" ? gitHub.merge(key, gitHubMergeOf(value)) : devOps.merge(key, mergeOf(value));
+  });
   handle(PULLS_COMMENTS, () => comments());
   handle(PULLS_SEEN, (value) => {
     const key = pullKeyOf(value);

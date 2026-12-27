@@ -2234,7 +2234,7 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH6.** Work through comments on your own GitHub pull request
   ([#2047](https://github.com/snuffish-labs/moonvane/issues/2047)).
 
-- [ ] **GH7.** Merge your own GitHub pull request
+- ✓ **GH7.** Merge your own GitHub pull request
   ([#2048](https://github.com/snuffish-labs/moonvane/issues/2048)).
 
 - [ ] **GH8.** Show your GitHub issues and an issue's page

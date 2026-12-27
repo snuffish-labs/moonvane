@@ -567,6 +567,7 @@ describe("a pull request in the list", () => {
         () => gitHub.push(key, "a".repeat(40)),
         () => gitHub.reply(key, reply),
         () => gitHub.reReview(key, "Again?"),
+        () => gitHub.merge(key, { head: "a".repeat(40), way: "squash", deleteBranch: false }),
         () => gitHub.suggest(key),
         () => gitHub.seen(key),
       ])
@@ -650,6 +651,28 @@ describe("a pull request in the list", () => {
       now.who = mira;
       await expect(t.gitHub.reply(key, { thread: 41, text: "Done.", resolve: false })).rejects.toThrow("as mira now");
       expect(now.sent).toHaveLength(4);
+    });
+
+    it("is merged once at a time, and its row says it is in the merge queue before the next read does", async () => {
+      const merging = { ways: ["squash"], first: "squash", deletesBranch: true, queue: { state: "out" } };
+      const { gitHub, fetched, head } = await working({ merging });
+      let finish = () => {};
+      const answered = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      fetched.mockImplementation(async (url, init) => {
+        if (url.endsWith("/user")) return Response.json(account);
+        if (init?.method !== "PUT") return Response.json({ state: "open", merged: false, head: { sha: head } });
+        await answered;
+        return Response.json({ status: "enqueued", details: { message: "" } }, { status: 202 });
+      });
+      const ask = { head, way: null, deleteBranch: false };
+      const merged = gitHub.merge(key, ask);
+      await expect(gitHub.merge(key, ask)).rejects.toThrow("#7 is being merged already");
+      finish();
+      expect(await merged).toBe("queued");
+      const queue = { state: "in", place: null };
+      expect(gitHub.state()).toMatchObject({ read: { open: [{ id: 7, merging: { queue } }] } });
     });
 
     it("has Claude suggest a next step for each reviewer's open thread, asked again once one is answered", async () => {

@@ -3,7 +3,8 @@ import type { MergeState } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { MergeDialog, type MergePull } from "../../../src/renderer/pulls/MergeDialog.js";
+import { MergeDialog } from "../../../src/renderer/pulls/MergeDialog.js";
+import type { MergePull } from "../../../src/renderer/pulls/MergeFrame.js";
 
 afterEach(cleanup);
 

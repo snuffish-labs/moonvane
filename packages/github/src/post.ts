@@ -1,6 +1,6 @@
 // Posting to GitHub (plan GH5): your comments and verdict as one review, then your replies, then the threads you resolved.
-// On your own pull request (GH6): a reply, and asking for a new look. The only module that writes to GitHub but for the
-// push of a fix; nothing calls it but the user's Post, Reply and Ask for re-review. No Electron import: callers pass `fetch` in.
+// On your own pull request (GH6): a reply, and asking for a new look. Beside merge.ts and
+// the push of a fix the only module that writes to GitHub; nothing calls it but the user's Post, Reply and Ask for re-review. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@moonvane/pulls";
 import type { Pull } from "@moonvane/pulls/protocol";
 import { ask, type Json, RateLimited, refuse } from "./ask.js";
-import { loginOf } from "./parts.js";
+import { inside, loginOf } from "./parts.js";
 import type { Placement } from "./place.js";
 import type { ReadPull } from "./pushes.js";
 import { threadIds } from "./threads.js";
@@ -39,28 +39,37 @@ export function gitHubReviewOf(value: unknown): GitHubReview {
 }
 
 /** GitHub said no, so nothing of that request is there. */
-class Refused extends Error {}
+export class Refused extends Error {}
 
-const isNo = (err: unknown) => err instanceof Refused || err instanceof RateLimited;
+export const isNo = (err: unknown) => err instanceof Refused || err instanceof RateLimited;
 
 /** GitHub's reasons, beside its headline. */
 function reasonOf(body: unknown, status: number): string {
   if (!isObject(body)) return `GitHub answered ${status}`;
   const details = Array.isArray(body.errors) ? body.errors : [];
-  const said = [body.message, ...details.map((e) => (isObject(e) ? e.message : e))];
+  // A merge that can't be has its reason a step further in.
+  const said = [body.message ?? inside(body.details).message, ...details.map((e) => (isObject(e) ? e.message : e))];
   return said.filter((s) => typeof s === "string" && s !== "").join(": ") || `GitHub answered ${status}`;
 }
 
-const urlOf = ({ organization, repository }: ReadPull) => `https://api.github.com/repos/${organization}/${repository}`;
+export const urlOf = ({ organization, repository }: Pick<ReadPull, "organization" | "repository">) =>
+  `https://api.github.com/repos/${organization}/${repository}`;
 
 /** One request, with a body to write. Throws `Refused` when GitHub said no; else nobody knows whether it was done. */
-async function send(url: string, body: Json | null, token: string, get: typeof fetch): Promise<unknown> {
+export async function send(
+  url: string,
+  body: Json | null,
+  token: string,
+  get: typeof fetch,
+  method = body ? "POST" : "GET",
+): Promise<unknown> {
   const res = await get(url, {
-    method: body ? "POST" : "GET",
+    method,
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
     ...(body && { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(60_000),
   });
+  if (res.status === 204) return null;
   if (res.ok) return res.json();
   if (res.status >= 500) throw new Error(`GitHub answered ${res.status}`);
   const why = await res

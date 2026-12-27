@@ -1,0 +1,159 @@
+// Merging your own pull request on GitHub (plan GH7, decision 0061), or putting it in its target's merge queue. Nothing
+// calls it but the button of the dialog that says what will happen. No Electron import: callers pass `fetch` in.
+
+import { isObject } from "@moonvane/core/json-file";
+import { MERGE_WAYS, type MergeWay } from "@moonvane/pulls/protocol";
+import type { Json } from "./ask.js";
+import { inside } from "./parts.js";
+import { isNo, send, urlOf } from "./post.js";
+import type { ReadPull } from "./pushes.js";
+
+/** What you chose in the merge dialog, and the commit you saw when you chose it. */
+export type GitHubMergeAsk = {
+  head: string;
+  /** Null to put it in the merge queue, which decides the way. */
+  way: MergeWay | null;
+  deleteBranch: boolean;
+};
+
+/** `merging`: GitHub took it and is still at it. `queued`: it is in the merge queue, so it isn't merged yet. */
+export type GitHubMergeState = "merged" | "merging" | "queued";
+
+type Clock = { wait: (ms: number) => Promise<void>; now: () => number };
+type Merging = Pick<ReadPull, "organization" | "repository" | "id"> & { source: string };
+
+const LOOK_FOR_MS = 10_000;
+const BETWEEN_LOOKS_MS = 1000;
+
+const CLOCK: Clock = { wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: Date.now };
+const whyOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The window's merge of a pull request on GitHub, checked where it enters main. */
+export function gitHubMergeOf(value: unknown): GitHubMergeAsk {
+  const { head, way, deleteBranch } = isObject(value) ? value : ({} as Json);
+  const known = way === null ? null : MERGE_WAYS.find((w) => w === way);
+  if (
+    typeof head !== "string" ||
+    !/^[0-9a-f]{40,64}$/.test(head) ||
+    known === undefined ||
+    typeof deleteBranch !== "boolean"
+  )
+    throw new Error("A merge on GitHub needs the commit you saw, the way to merge and whether to delete the branch");
+  if (known === null && deleteBranch) throw new Error("A branch in the merge queue can't be deleted yet");
+  return { head, way: known, deleteBranch };
+}
+
+/**
+ * Merges the pull request at `ask.head`, or queues it, then looks until GitHub says how it went: it answers before the
+ * merge is done. Sends it at most once, and nothing when the branch has moved. Throws with why, and whether it was
+ * merged as far as GitHub says.
+ */
+export async function mergeOnGitHub(
+  pull: Merging,
+  ask: GitHubMergeAsk,
+  token: string,
+  get: typeof fetch,
+  clock: Clock = CLOCK,
+): Promise<GitHubMergeState> {
+  const url = `${urlOf(pull)}/pulls/${pull.id}`;
+  await stillAsSeen(url, pull.id, ask.head, token, get);
+  const until = clock.now() + LOOK_FOR_MS;
+  const body = {
+    sha: ask.head,
+    merge_action: ask.way ? "direct_merge" : "merge_queue",
+    ...(ask.way && { merge_method: ask.way }),
+    bypass_rules: false,
+  };
+  let state: GitHubMergeState;
+  try {
+    const taken = await send(`${url}/merge-async`, body, token, get, "PUT");
+    state = await outcome(url, pull.id, taken, until, token, get, clock);
+  } catch (err) {
+    if (err instanceof Stopped) throw err;
+    if (isNo(err)) throw new Stopped(whyOf(err), pull.id);
+    // With no answer it may have been merged all the same. It isn't sent again.
+    state = await afterNoAnswer(url, pull.id, whyOf(err), until, token, get, clock);
+  }
+  if (state === "merged" && ask.deleteBranch) await deleteBranch(pull, ask.head, token, get);
+  return state;
+}
+
+/** GitHub says the merge came to nothing. */
+class Stopped extends Error {
+  constructor(why: string, id: number) {
+    super(`${why.replace(/\.$/, "")}. #${id} wasn't merged.`);
+  }
+}
+
+/** Throws unless the pull request is open at the commit you saw. */
+async function stillAsSeen(url: string, id: number, head: string, token: string, get: typeof fetch): Promise<void> {
+  const now = inside(
+    await send(url, null, token, get).catch((err: unknown) => {
+      throw new Stopped(whyOf(err), id);
+    }),
+  );
+  if (now.merged === true) throw new Error(`#${id} is already merged.`);
+  if (now.state !== "open") throw new Error(`#${id} is closed, so it wasn't merged.`);
+  // GitHub compares it too, in words of its own.
+  if (inside(now.head).sha !== head)
+    throw new Error(
+      `The branch has a new push you haven't seen, so #${id} wasn't merged. Look at it, then merge again.`,
+    );
+}
+
+/** Looks at the merge GitHub took, by the id it gave it, until that has ended or the time is up. */
+async function outcome(
+  url: string,
+  id: number,
+  taken: unknown,
+  until: number,
+  token: string,
+  get: typeof fetch,
+  clock: Clock,
+): Promise<GitHubMergeState> {
+  const { uuid } = inside(inside(taken).details);
+  let now = taken;
+  for (;;) {
+    const { status, details } = inside(now);
+    if (status === "merged") return "merged";
+    if (status === "enqueued") return "queued";
+    if (status === "failed") throw new Stopped(String(inside(details).message), id);
+    if (clock.now() >= until) return "merging";
+    if (typeof uuid !== "string") throw new Error("GitHub gave the merge no id to follow it by");
+    await clock.wait(BETWEEN_LOOKS_MS);
+    now = await send(`${url}/merge-async/${encodeURIComponent(uuid)}`, null, token, get);
+  }
+}
+
+/** Whether a merge is done that GitHub gave no answer to, `lost` is why. */
+async function afterNoAnswer(
+  url: string,
+  id: number,
+  lost: string,
+  until: number,
+  token: string,
+  get: typeof fetch,
+  clock: Clock,
+): Promise<"merged"> {
+  for (;;) {
+    const now = await send(url, null, token, get).then(inside, () => null);
+    if (now?.merged === true) return "merged";
+    if (clock.now() >= until) {
+      const found = now ? `#${id} is still open. Check it` : `It may have been merged. Check #${id}`;
+      throw new Error(`${lost}: ${found} before merging again.`);
+    }
+    await clock.wait(BETWEEN_LOOKS_MS);
+  }
+}
+
+/** Deletes the branch of a merged pull request, unless it has commits that weren't merged. */
+async function deleteBranch(pull: Merging, head: string, token: string, get: typeof fetch): Promise<void> {
+  const branch = pull.source.split("/").map(encodeURIComponent).join("/");
+  try {
+    const { object } = inside(await send(`${urlOf(pull)}/git/ref/heads/${branch}`, null, token, get));
+    if (inside(object).sha !== head) throw new Error("it has a push that wasn't merged");
+    await send(`${urlOf(pull)}/git/refs/heads/${branch}`, null, token, get, "DELETE");
+  } catch (err) {
+    throw new Error(`#${pull.id} is merged, but its branch ${pull.source} is still there: ${whyOf(err)}`);
+  }
+}
