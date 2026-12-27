@@ -2,14 +2,13 @@
 // gets one of their own and the one before is dropped whole. A read that is on its way then still holds the one it was
 // asked for, so what it brings lands where nobody looks.
 
+import type { GroupedPull, ViewedFile } from "@moonvane/pulls";
 import type { CriteriaCheck } from "./criteria.js";
-import type { GroupedPull } from "./inbox.js";
 import type { KnownToItems, WorkItemDetails, WorkItemKey } from "./item.js";
 import type { Summary } from "./item-words.js";
 import type { KnownItem } from "./known-items.js";
 import type { TypeStates } from "./moves.js";
 import type { Builds, DevOpsSyncNote, Discussions, Inbox, KnownSprint, NewComment, Work } from "./protocol.js";
-import type { ViewedFile } from "./viewed.js";
 import type { WorkCopy } from "./work-copy.js";
 
 /** The inbox with its pull requests before each gets its first read's state. */
