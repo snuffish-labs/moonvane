@@ -4,7 +4,7 @@
 
 import { rename } from "node:fs/promises";
 import { readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { type PullKey, pullKeyOf } from "./inbox.js";
+import { type PullKey, pullKeyOf } from "@moonvane/pulls";
 import { commentOf, type PostComment, type PostSettle, settleOf, stepOf } from "./post.js";
 
 /** What of a review is in Azure DevOps, and what to say of the rest when nobody knows whether it is there too. */

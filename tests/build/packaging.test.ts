@@ -52,6 +52,7 @@ describe("packaging configuration and release gate", () => {
       "@moonvane/azure-devops",
       "@moonvane/core",
       "@moonvane/dsl",
+      "@moonvane/pulls",
     ]);
   });
 
@@ -116,13 +117,14 @@ describe("packaging configuration and release gate", () => {
     }
   });
 
-  it("loads azure-devops/dist/sync.js from an isolated temp directory when @moonvane/core is staged as configured", () => {
+  it("loads azure-devops/dist/sync.js from an isolated temp directory when the packages it imports are staged as configured", () => {
     const syncDist = join(root, "packages", "azure-devops", "dist", "sync.js");
     const coreDist = join(root, "packages", "core", "dist", "json-file.js");
     if (!existsSync(coreDist)) {
       execFileSync("npm", ["run", "core:build"], { cwd: root, stdio: "pipe" });
     }
     if (!existsSync(syncDist)) {
+      execFileSync("npm", ["run", "build", "-w", "@moonvane/pulls"], { cwd: root, stdio: "pipe" });
       execFileSync("npm", ["run", "build", "-w", "@moonvane/azure-devops"], { cwd: root, stdio: "pipe" });
     }
 
@@ -133,7 +135,7 @@ describe("packaging configuration and release gate", () => {
       cpSync(join(root, "packages", "azure-devops", "dist"), join(azureDir, "dist"), { recursive: true });
       cpSync(join(root, "packages", "azure-devops", "package.json"), join(azureDir, "package.json"));
 
-      // Without staged @moonvane/core, running outside the repo fails with ERR_MODULE_NOT_FOUND.
+      // Without the staged packages, running outside the repo fails with ERR_MODULE_NOT_FOUND.
       const missingCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
         cwd: stage,
         encoding: "utf8",
@@ -141,19 +143,23 @@ describe("packaging configuration and release gate", () => {
       expect(missingCore.status).not.toBe(0);
       expect(missingCore.stderr).toContain("ERR_MODULE_NOT_FOUND");
 
-      // Mirroring electron-builder.yml's extraResources lets sync.js load @moonvane/core/json-file cleanly.
-      const coreDir = join(azureDir, "node_modules", "@moonvane", "core");
-      mkdirSync(coreDir, { recursive: true });
-      cpSync(join(root, "packages", "core", "dist"), join(coreDir, "dist"), { recursive: true });
-      cpSync(join(root, "packages", "core", "package.json"), join(coreDir, "package.json"));
+      // Mirroring electron-builder.yml's extraResources lets sync.js load the packages it imports cleanly.
+      const yml = read("electron-builder.yml");
+      for (const name of ["core", "pulls"]) {
+        expect(yml).toContain(`to: azure-devops/node_modules/@moonvane/${name}`);
+        const dir = join(azureDir, "node_modules", "@moonvane", name);
+        mkdirSync(dir, { recursive: true });
+        cpSync(join(root, "packages", name, "dist"), join(dir, "dist"), { recursive: true });
+        cpSync(join(root, "packages", name, "package.json"), join(dir, "package.json"));
+      }
 
-      const withCore = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
+      const staged = spawnSync(process.execPath, [join(azureDir, "dist", "sync.js")], {
         cwd: stage,
         encoding: "utf8",
       });
-      expect(withCore.status).not.toBe(0);
-      expect(withCore.stderr).toContain("runs only as MoonVane's utilityProcess");
-      expect(withCore.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+      expect(staged.status).not.toBe(0);
+      expect(staged.stderr).toContain("runs only as MoonVane's utilityProcess");
+      expect(staged.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

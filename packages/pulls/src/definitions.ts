@@ -122,7 +122,7 @@ function hitsOf(out: string, commit: string, name: string): Hit[] {
   });
 }
 
-/** The commit to search: the one the inbox saw, or the branch's tip when Azure DevOps sent none; null when not there. */
+/** The commit to search: the one the inbox saw, or the branch's tip when the host sent none; null when not there. */
 async function commitOf(repo: string, p: PullCheckout, stop: Stop): Promise<string | null> {
   if (!existsSync(join(repo, ".git"))) return null;
   const { out, code } = await read(
