@@ -1,8 +1,8 @@
-// Tracks whether the shown local session is on a pushed Azure DevOps branch with no open pull request yet.
+// The shown local session's branch on Azure DevOps: your open pull request from it, or that it is pushed without one.
 
 import type { Inbox } from "@moonvane/azure-devops/protocol";
 import { useEffect, useState } from "react";
-import type { SessionPullTarget } from "../../main/pulls/session-pull.js";
+import type { SessionPull } from "../../main/pulls/session-pull.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { bridge } from "../bridge.js";
 
@@ -13,13 +13,12 @@ function eligible(session: SessionInfo | undefined): boolean {
     !session.own &&
     !session.coordinator &&
     !session.readOnly &&
-    session.state !== "queued" &&
-    !session.pullOpen
+    session.state !== "queued"
   );
 }
 
 export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
-  const [found, setFound] = useState<{ id: string; target: SessionPullTarget } | null>(null);
+  const [found, setFound] = useState<{ id: string; pull: SessionPull } | null>(null);
   const [open, setOpen] = useState(false);
 
   const canCheck = eligible(session) && inbox.state === "synced" && !inbox.offline && !inbox.signInRefused;
@@ -38,16 +37,15 @@ export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
     const id = refreshKey.split("\0")[0] ?? "";
     let current = true;
     bridge()
-      .pulls.sessionTarget(id)
+      .pulls.sessionPull(id)
       .then(
-        (target) => {
+        (pull) => {
           if (!current) return;
-          setFound(target && { id, target });
-          if (target === null) setOpen(false);
+          setFound(pull && { id, pull });
+          if (!pull || !("target" in pull)) setOpen(false);
         },
-        () => {
-          if (current) setFound(null);
-        },
+        // The last answer stays, so a sheet you are writing in does too; the next sync asks again.
+        () => undefined,
       );
     return () => {
       current = false;
@@ -55,9 +53,12 @@ export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
   }, [refreshKey]);
 
   // Until the shown session's own answer is here, the last one is another session's branch.
-  const target = found?.id === sessionId ? found.target : null;
+  const pull = found?.id === sessionId ? found.pull : null;
+  const target = pull && "target" in pull ? pull.target : null;
   return {
     target,
+    /** Which pull request of yours is open from it. */
+    opened: pull && "open" in pull ? pull.open : null,
     open: open && target !== null,
     sessionId,
     openSheet: () => setOpen(true),

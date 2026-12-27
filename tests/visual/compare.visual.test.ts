@@ -3220,11 +3220,23 @@ const orderEmail: BridgeData = {
   inbox: inboxOf([]),
   diffs: [],
   said: { "1": [emailHello(now, false)] },
-  pullTarget: {
-    ...{ organization: "contoso", project: "Shop", repository: "shop-web" },
-    ...{ source: "fix/order-email-total", target: "main", commits: 2 },
-    ...{ title: "Add VAT once in the order email", description: "" },
+  sessionPull: {
+    target: {
+      ...{ organization: "contoso", project: "Shop", repository: "shop-web" },
+      ...{ source: "fix/order-email-total", target: "main", commits: 2 },
+      ...{ title: "Add VAT once in the order email", description: "" },
+    },
   },
+};
+
+/** The same session once its pull request is open. */
+const orderPull = (over: Partial<InboxPull>): BridgeData => {
+  const opened = pull({
+    ...{ id: 482, title: "Add VAT once in the order email", group: "yours" },
+    ...{ source: "fix/order-email-total", target: "main", ...over },
+  });
+  const { organization, repositoryId, id } = opened;
+  return { ...orderEmail, inbox: inboxOf([opened]), sessionPull: { open: { organization, repositoryId, id } } };
 };
 
 const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -3245,6 +3257,21 @@ const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promi
     keys: ["Meta+1"],
     open: (p) => p.getByRole("button", { name: "Open PR" }).waitFor(),
     data: orderEmail,
+  },
+  {
+    board: "OP-status",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("2 comments to answer").waitFor(),
+    data: orderPull({ toWorkThrough: 2 }),
+  },
+  {
+    board: "OP-status-draft",
+    keys: ["Meta+1"],
+    open: (p) => p.getByText("Build failed").waitFor(),
+    data: orderPull({
+      ...{ draft: true, reviewers: [], toWorkThrough: 0 },
+      checks: { build: "failed", policies: { passed: 0, required: 0 }, list: [] },
+    }),
   },
   {
     board: "OP-strip-plan",

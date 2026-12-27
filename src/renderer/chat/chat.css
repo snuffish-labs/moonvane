@@ -748,9 +748,54 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-strip-pull-words b {
+.kd-strip-pull b {
   color: var(--fg);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-strip-pull > .kd-session-plan {
+  flex: none;
+  margin-right: 0;
+}
+.kd-strip-pull-build {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+}
+.kd-strip-pull-build[data-build="passed"] svg {
+  color: var(--done);
+}
+.kd-strip-pull-build[data-build="failed"] {
+  color: var(--error);
+}
+.kd-strip-pull-build + .kd-strip-pull-words:not(:has(.kd-strip-pull-pill)) {
+  margin-left: var(--space-2);
+}
+.kd-strip-pull-pill {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface-high);
+  color: var(--fg);
+  font: 600 var(--text-xs) / var(--pill-h) var(--font-mono);
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.kd-strip-pull-pill[data-state="waiting"] {
+  background: var(--waiting-surface);
+  color: var(--waiting);
+}
+.kd-strip-pull-pill[data-state="done"] {
+  background: var(--done-surface);
+  color: var(--done);
+}
+.kd-strip-pull-pill[data-state="error"] {
+  background: var(--error-surface);
+  color: var(--error);
 }
 @container kd-plan-strip (max-width: 799px) {
   .kd-strip-pull-more {
@@ -904,7 +949,7 @@
 .kd-plan-pane {
   position: relative;
   box-sizing: border-box;
-  display: flex;
+  display: var(--plan-shown, flex);
   flex: none;
   flex-direction: column;
   width: var(--plan-width);
@@ -915,6 +960,7 @@
 }
 /* One that couldn't be drawn (ErrorBoundary) keeps the pane's place. */
 .kd-window-body > .kd-failed {
+  display: var(--plan-shown, flex);
   flex: none;
   width: min(var(--plan-pane), 40%);
   border-left: var(--rule) solid var(--line);

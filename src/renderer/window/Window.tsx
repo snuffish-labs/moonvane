@@ -1232,6 +1232,7 @@ export function Window(props: WindowProps) {
       data-zen={Boolean(props.zen)}
       data-foot={oneFoot}
       data-rail={sidebar.rail}
+      data-dragging={drag.session !== null}
       style={{ "--sidebar-width": `${sidebar.width}px` } as CSSProperties}
     >
       <header className="kd-titlebar" data-inset={mac || undefined}>
