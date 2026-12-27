@@ -23,6 +23,9 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   on with it here stands under it as **On this computer**, and moves with it. It can't be dragged.
 - The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
   started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
+- Drag a row up or down to put it where you want it. The other rows make room, and Esc puts it back. A row moves among
+  the pinned ones, among those that need you or among the rest. In **Recent activity**, a drop switches to **Your order**,
+  starting from the order you see.
 - A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps
   one above even those, so its ⌘ number stays the same. **Unpin workspace** puts it back.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
@@ -78,11 +81,13 @@ Below 960px wide the window shows only the session you picked.
 
 ## Shape a workspace by dragging
 
-1. Drag a tab, a session row or a session from a group's slide-out.
+1. Drag a tab, a row with one session or a session from a group's slide-out.
 2. Drop it on a pane. Near an edge, it splits the pane that way ("Split left", "Split right", "Split up", "Split
    down"). In the middle, it joins the pane as a tab ("Add as a tab").
-3. Or drop it on another row to add it to that workspace, or on **Drop here for its own row**, under the rows, to take
-   it out.
+3. Or, for a session that shares its workspace, drop it on **Drop here for its own row**, under the rows, to take it out.
+
+A drop on another row in the list doesn't join the two. To add a session to a workspace that isn't open, open that one
+first.
 
 A pane whose last session leaves closes, and its neighbour takes the room.
 

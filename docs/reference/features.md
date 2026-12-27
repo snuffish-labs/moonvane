@@ -132,6 +132,7 @@ claims.
 | Fold the sidebar | The sidebar becomes a rail of icons with a word for each session, and the view gets the room. | Fold sidebar in More, the menu at its foot, or drag its edge all the way in. | ⇧⌘B · Space B | |
 | Resize the sidebar and panels | Give any part more room. The sizes are kept. | Drag an edge; double-click it to put it back. | ← → on a focused edge | |
 | Sort workspaces | By where something last happened, or in your own order. | The button at the WORKSPACES heading. | | |
+| Order workspaces by hand | Put the rows in the order you like. The others make room as you drag, and the order is kept. | Drag a row up or down the list. | | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
 | Step into a workspace | Its sessions slide out beside the row, so you can open the one you want. | Point at a row that has several sessions. | L in · H out | A workspace with several sessions. |
 | Files and commits left | Counts the files not committed and the commits not pushed in each session's folder. | The path line of each row. | | A git repository. |

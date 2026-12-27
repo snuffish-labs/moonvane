@@ -1475,21 +1475,21 @@ body,
   /*
    * What a row or an entry says, in a card beside it while you point at it or reach it with the keyboard. The card is
    * in its button, so a click on it opens the same. Pressing the row itself hides it, so a drag's picture is of the
-   * row alone, and so does the row's right-click menu.
+   * row alone, and so do the drag itself and the row's right-click menu.
    */
   .kd-sidebar-entry,
   .kd-session {
     anchor-name: --kd-rail;
     anchor-scope: --kd-rail;
   }
-  .kd-sidebar
+  .kd-sidebar:not(:has([data-dragged]))
     button:hover:not(
       :active:not(:has(> :is(.kd-sidebar-words, .kd-session-words):hover)),
       .kd-workspace[data-open] > *,
       [data-open]
     )
     > :is(.kd-sidebar-words, .kd-session-words),
-  .kd-sidebar:not(:has(button:hover, [data-open]))
+  .kd-sidebar:not(:has(button:hover, [data-open], [data-dragged]))
     button:focus-visible:not(:active)
     > :is(.kd-sidebar-words, .kd-session-words) {
     position: fixed;

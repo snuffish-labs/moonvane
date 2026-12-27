@@ -198,6 +198,11 @@ drawn over the build on 2026-12-26 after direction *2 · A menu at the foot* tha
 the menu open and `SM-rail` is the rail. They win over every older board on the entries above and below the workspaces,
 `SE-entry`, `TR-entry` and `SR-rail-*` too. The counts beside Pull requests and DevOps are made up.
 
+The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),
+800px tall at twice the pixels, drawn over the build on 2026-12-27 after direction *B · The rows make room* that Snuffish
+picked from three. `WO-move` is a row on its way down the list, and `WO-join` the same row over the open session. The
+picture under the pointer is the system's own, so a screenshot of the build has none.
+
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
 `FN-chat` over a session, `FN-none` with nothing found, and `FN-two` with two panes open. They draw the box and the marks;
