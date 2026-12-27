@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RateLimited } from "../src/ask.js";
 import { type GitHubMergeAsk, gitHubMergeOf, mergeOnGitHub } from "../src/merge.js";
 
 const HEAD = "a".repeat(40);
@@ -16,10 +17,18 @@ type Asked = { method: string; url: string; body?: unknown };
 
 /** A look GitHub refuses, which says nothing of the merge. */
 const NO_LOOK = "no look";
+/** A look GitHub refuses for now, as there were too many. */
+const TOO_MANY = "too many";
+
+const answerOf = (found: unknown) =>
+  found === TOO_MANY
+    ? Response.json({}, { status: 429, headers: { "retry-after": "60" } })
+    : Response.json(found, { status: found === NO_LOOK ? 404 : 200 });
 
 /** GitHub standing in: what it answers the merge, then each look at how that goes, and the pull request as each read finds it. */
 function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], tip = HEAD) {
   const asked: Asked[] = [];
+  let looked = 0;
   const next = (list: unknown[]) => (list.length > 1 ? list.shift() : list[0]);
   const taking = () => {
     if (taken === "lost") throw new TypeError("fetch failed");
@@ -31,8 +40,9 @@ function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], 
     if (method === "DELETE") return new Response(null, { status: 204 });
     if (method === "PUT") return taking();
     if (url.startsWith("git/ref/")) return Response.json({ object: { sha: tip } });
+    looked += 1;
     const found = next(url.includes("/merge-async/") ? looks : reads);
-    return Response.json(found, { status: found === NO_LOOK ? 404 : 200 });
+    return answerOf(found);
   }) as unknown as typeof fetch;
   let now = 0;
   const wait = async (ms: number) => {
@@ -40,7 +50,7 @@ function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], 
   };
   const merge = (ask: GitHubMergeAsk, of: object = pull) =>
     mergeOnGitHub({ ...pull, ...of }, ask, "made-up", get, { wait, now: () => now });
-  return { asked, merge };
+  return { asked, merge, looks: () => looked };
 }
 
 describe("a merge on GitHub", () => {
@@ -88,6 +98,22 @@ describe("a merge on GitHub", () => {
     const not = gitHub("lost");
     await expect(not.merge(squash)).rejects.toThrow("#7 is still open. Check it before merging again.");
     expect([took.asked.length, not.asked.length]).toEqual([1, 1]);
+  });
+
+  it("says one may be in the queue when no answer tells, since it is open there too", async () => {
+    const unseen = gitHub({ body: pending }, [NO_LOOK]);
+    await expect(unseen.merge(queue)).rejects.toThrow("#7 may be in the merge queue. Check it before putting it there");
+  });
+
+  it("stops looking once GitHub says there were too many, and says so to who holds the next ones back", async () => {
+    const limited = expect.objectContaining({ cause: expect.any(RateLimited) });
+    const following = gitHub({ body: pending }, [TOO_MANY]);
+    await expect(following.merge(squash)).rejects.toEqual(limited);
+    // The pull request before it was sent, and one look at how it went.
+    expect(following.looks()).toBe(2);
+    const lost = gitHub("lost", [], [open, TOO_MANY] as object[]);
+    await expect(lost.merge(squash)).rejects.toEqual(limited);
+    expect(lost.looks()).toBe(2);
   });
 
   it("deletes the branch once it is merged, but not one with a push since, nor before it is merged", async () => {
