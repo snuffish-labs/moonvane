@@ -11,14 +11,14 @@ export const FINDING: FeatureGroup = {
       name: "Palette",
       does: "One search over cards, sessions, surfaces, decisions, pull requests, work items, commands and settings.",
       wayIn: "The search in the title bar.",
-      keys: "⌘K · ⇥ steps the tabs",
+      keys: "{window.palette} · ⇥ steps the tabs",
       shortcuts: ["Everywhere: Jump with the palette"],
       place: "palette",
       demonstration: {
         steps: [
           {
-            says: "⌘K opens the palette over any view. What waits on you comes first.",
-            does: [{ press: "⌘K" }],
+            says: "{window.palette} opens the palette over any view. What waits on you comes first.",
+            does: [{ press: "{window.palette}" }],
             shows: "Jump to a card, a session",
           },
           {
@@ -37,17 +37,17 @@ export const FINDING: FeatureGroup = {
     },
     {
       id: "settings-in-the-palette",
-      name: "Every setting in ⌘K",
+      name: "Every setting in {window.palette}",
       does: "Type a setting's name, and Settings opens on its row.",
-      wayIn: "A setting's name, in ⌘K.",
-      keys: "⌘K",
+      wayIn: "A setting's name, in {window.palette}.",
+      keys: "{window.palette}",
       place: "palette",
       demonstration: {
         from: "your settings",
         steps: [
           {
-            says: "⌘K finds settings too, not only sessions.",
-            does: [{ press: "⌘K" }],
+            says: "{window.palette} finds settings too, not only sessions.",
+            does: [{ press: "{window.palette}" }],
             shows: "Jump to a card, a session",
           },
           {
@@ -68,7 +68,7 @@ export const FINDING: FeatureGroup = {
       name: "Find in what you look at",
       does: "Marks every match in a conversation, a diff or an item, also in what is folded, and counts them.",
       wayIn: "The key in any view. Lists with a field of their own go to that.",
-      keys: "⌘F · ↵ next · ⇧↵ previous",
+      keys: "{window.find} · ↵ next · ⇧↵ previous",
       shortcuts: [
         "Everywhere: Find in what you are looking at; ↵ goes to the next match, ⇧↵ to the previous one, Esc closes",
       ],
@@ -82,8 +82,8 @@ export const FINDING: FeatureGroup = {
             shows: "Why do some webhooks never arrive?",
           },
           {
-            says: "⌘F and a word mark every match, and the box counts them.",
-            does: [{ press: "⌘F" }, { write: "webhook" }],
+            says: "{window.find} and a word mark every match, and the box counts them.",
+            does: [{ press: "{window.find}" }, { write: "webhook" }],
             shows: "4 of 6",
           },
           { says: "↵ goes to the next one, and ⇧↵ to the one before.", does: [{ press: "↵" }], shows: "5 of 6" },
@@ -95,7 +95,7 @@ export const FINDING: FeatureGroup = {
       name: "History",
       does: "Search the titles and words of every past session, its handoffs and its surfaces.",
       wayIn: "History in More, the menu at the foot of the sidebar.",
-      keys: "⌘Y · {leader} Y",
+      keys: "{window.history} · {leader} {space.history}",
       shortcuts: [
         "Everywhere: Show History",
         "Everywhere: Continue a past session or handoff, in History",
@@ -109,13 +109,13 @@ export const FINDING: FeatureGroup = {
         from: "past sessions",
         steps: [
           {
-            says: "⌘Y opens History: every past session, the newest first. The picked one shows how it began and ended.",
-            does: [{ press: "⌘Y" }],
+            says: "{window.history} opens History: every past session, the newest first. The picked one shows how it began and ended.",
+            does: [{ press: "{window.history}" }],
             shows: "Take the docs screenshots again for the new theme.",
           },
           {
             says: "Search for words from a conversation, and the session they are in is found.",
-            does: [{ press: "⌘F" }, { write: "pins follow" }],
+            does: [{ press: "{window.find}" }, { write: "pins follow" }],
             shows: "the pins follow the scroll",
           },
         ],
@@ -133,7 +133,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "The picked session has its buttons on the right.",
-            does: [{ press: "⌘Y" }],
+            does: [{ press: "{window.history}" }],
             shows: "Continue in a new session",
           },
           {
@@ -165,12 +165,12 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "Decisions in History has every surface you answered, with what you picked.",
-            does: [{ press: "⌘Y" }, { click: "Decisions", in: "Show" }],
+            does: [{ press: "{window.history}" }, { click: "Decisions", in: "Show" }],
             shows: "Surface snapshot",
           },
           {
             says: "Search for anything you remember of it. Here it is why Claude recommended it.",
-            does: [{ press: "⌘F" }, { write: "look for it" }],
+            does: [{ press: "{window.find}" }, { write: "look for it" }],
             shows: { gone: "How long a failed payment is tried again" },
           },
         ],
@@ -188,7 +188,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "A decision, with what you picked and your note.",
-            does: [{ press: "⌘Y" }, { click: "Decisions", in: "Show" }],
+            does: [{ press: "{window.history}" }, { click: "Decisions", in: "Show" }],
             shows: "Tell the customer that we try again.",
           },
           {
@@ -211,7 +211,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "Under a decision is the surface as Claude drew it then.",
-            does: [{ press: "⌘Y" }, { click: "Decisions", in: "Show" }],
+            does: [{ press: "{window.history}" }, { click: "Decisions", in: "Show" }],
             shows: "Surface snapshot",
           },
           {
@@ -231,20 +231,58 @@ export const FINDING: FeatureGroup = {
       id: "shortcuts-sheet",
       name: "Shortcuts sheet",
       does: "Every key, by where it works, with a search over them all.",
-      wayIn: "“shortcuts” in ⌘K, or the key outside a text field.",
-      keys: "? · {leader} ?",
+      wayIn: "“shortcuts” in {window.palette}, or the key outside a text field.",
+      keys: "{window.shortcuts} · {leader} {space.shortcuts}",
       shortcuts: ["Everywhere: Show keyboard shortcuts", "Space: Every key"],
       commands: ["shortcuts"],
       line: ["shortcuts"],
       place: "shortcuts",
       demonstration: {
         steps: [
-          { says: "? shows every key, by where it works.", does: [{ press: "?" }], shows: "Keyboard shortcuts" },
+          {
+            says: "{window.shortcuts} shows every key, by where it works.",
+            does: [{ press: "{window.shortcuts}" }],
+            shows: "Keyboard shortcuts",
+          },
           {
             says: "Type what you want to do, and it looks in all of them at once.",
             does: [{ write: "light" }],
             shows: "Light or dark",
           },
+        ],
+      },
+    },
+    {
+      id: "change-a-shortcut",
+      name: "Change any shortcut",
+      does: "Give a shortcut another key. It works at once, and its buttons and the shortcuts sheet show it. A key that another shortcut has is refused, and it says which one.",
+      wayIn: "Settings › Keyboard.",
+      place: "settings:keyboard",
+      demonstration: {
+        from: "your settings, with no key changed",
+        steps: [
+          {
+            says: "Settings › Keyboard has every shortcut, by the tabs of the shortcuts sheet.",
+            does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Keyboard" }],
+            shows: "Press a key's box to change it",
+          },
+          {
+            says: "Press the box of Rename the session, and it waits for a key.",
+            does: [{ click: "Session", in: "Where the keys work" }, { click: "Rename the session:" }],
+            shows: "Press the new key",
+          },
+          {
+            says: "This one is taken. The row says by what, and waits for another.",
+            does: [{ press: "{window.nextCard}" }],
+            shows: "is taken",
+          },
+          {
+            says: "F2 is free, so it renames the session from now on in this example.",
+            does: [{ press: "F2" }],
+            shows: "1 changed",
+          },
+          { says: "Esc goes back to the session.", does: [{ press: "Esc" }], shows: { gone: "1 changed" } },
+          { says: "There, F2 opens the box for its name.", does: [{ press: "F2" }], shows: "Rename the session" },
         ],
       },
     },
@@ -262,7 +300,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "You are in a view, and no text field has the keyboard.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "least sure first",
           },
           {
@@ -271,8 +309,8 @@ export const FINDING: FeatureGroup = {
             shows: "What next?",
           },
           {
-            says: "Y goes to History. When you know the key, you needn't wait for the panel.",
-            does: [{ press: "Y" }],
+            says: "{space.history} goes to History. When you know the key, you needn't wait for the panel.",
+            does: [{ press: "{space.history}" }],
             shows: "Search titles, transcripts and handoffs",
           },
         ],
@@ -290,7 +328,7 @@ export const FINDING: FeatureGroup = {
       place: "settings:vim",
       demonstration: {
         steps: [
-          { says: "Needs you, with much to click.", does: [{ press: "⌘0" }], shows: "least sure first" },
+          { says: "Needs you, with much to click.", does: [{ press: "{window.needsYou}" }], shows: "least sure first" },
           { says: "{hints} puts letters on everything you can click.", does: [{ press: "{hints}" }], shows: "HINTS" },
           {
             says: "Type the letters on something to click it. Here they are those on Pull requests.",
@@ -305,7 +343,7 @@ export const FINDING: FeatureGroup = {
       name: "Command line",
       does: "Run a command by a part of its name, or go to a session with “session” and its name.",
       wayIn: "The key outside a text field.",
-      keys: "{command} · {leader} :",
+      keys: "{command} · {leader} {space.command}",
       needs: VIM,
       shortcuts: ["Everywhere: Open the command line at the status bar", "Space: Command line"],
       place: "settings:vim",
@@ -314,7 +352,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "{command} opens a line at the bottom, with every command over it.",
-            does: [{ press: "⌘0 {command}" }],
+            does: [{ press: "{window.needsYou} {command}" }],
             shows: "COMMAND",
           },
           {
@@ -343,8 +381,8 @@ export const FINDING: FeatureGroup = {
             shows: "Take the docs screenshots again",
           },
           {
-            says: "⌘L goes to the message box. It says INSERT now, and your keys type.",
-            does: [{ press: "⌘L" }],
+            says: "{session.message} goes to the message box. It says INSERT now, and your keys type.",
+            does: [{ press: "{session.message}" }],
             shows: "INSERT",
           },
           {
@@ -373,7 +411,7 @@ export const FINDING: FeatureGroup = {
         steps: [
           {
             says: "History opens with its first row picked.",
-            does: [{ press: "⌘Y" }],
+            does: [{ press: "{window.history}" }],
             shows: "~/Projects/visual-companion · 24m",
           },
           { says: "J goes a row down, and K a row up.", does: [{ press: "J" }], shows: "~/dotfiles · 1h" },
@@ -391,7 +429,7 @@ export const FINDING: FeatureGroup = {
       name: "What the status bar said",
       does: "Lists the messages that went by, the newest first.",
       wayIn: "Click the words in the status bar.",
-      keys: "{leader} E",
+      keys: "{leader} {space.earlier}",
       shortcuts: ["Space: Earlier messages"],
       commands: ["messages"],
       line: ["messages"],
@@ -406,12 +444,12 @@ export const FINDING: FeatureGroup = {
           },
           {
             says: "Elsewhere the bar says something else.",
-            does: [{ press: "{leader} S" }],
+            does: [{ press: "{leader} {space.newSession}" }],
             shows: { gone: "No pane that way" },
           },
           {
-            says: "{leader} E, or a click on the bar's words, lists what it said before, with the time.",
-            does: [{ press: "⌘0 {leader} E" }],
+            says: "{leader} {space.earlier}, or a click on the bar's words, lists what it said before, with the time.",
+            does: [{ press: "{window.needsYou} {leader} {space.earlier}" }],
             shows: "No pane that way",
           },
         ],
@@ -422,21 +460,25 @@ export const FINDING: FeatureGroup = {
       name: "Change the Vim keys",
       does: "Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off.",
       wayIn: "Settings › Vim.",
-      settings: ["vimKeys", "leaveField", "leaderKey", "commandKey", "hintKey"],
+      settings: ["vimKeys", "leaveField", "leader", "command", "hints"],
       place: "settings:vim",
       demonstration: {
-        from: "your settings",
+        from: "your settings, with no key changed",
         steps: [
           {
             says: "Settings › Vim has the keys that need no ⌘.",
             does: [{ click: "More" }, { click: "Settings", in: "More" }, { click: "Vim" }],
             shows: "Starts a two-key command",
           },
-          { says: "Change waits for a key.", does: [{ click: "Change leader key" }], shows: "Press a key" },
+          {
+            says: "Press a key's box, and it waits for a new one.",
+            does: [{ click: "Leader key:" }],
+            shows: "Press the new key",
+          },
           {
             says: "It gets a comma, which is the leader from now on in this example.",
             does: [{ press: "," }],
-            shows: { gone: "Press a key" },
+            shows: { gone: "Press the new key" },
           },
           { says: "Back in a view, the comma opens the panel.", does: [{ press: "Esc ," }], shows: "What next?" },
         ],

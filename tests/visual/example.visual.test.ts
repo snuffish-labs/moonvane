@@ -106,4 +106,21 @@ describe("the Tour's example on localhost", () => {
     });
     await further.page.close();
   });
+
+  it("plays a demonstration on a key you changed", async () => {
+    const keys = { ...DEFAULT_KEYS, "session.rename": "Mod+Shift+U" };
+    const { page, box, answer } = await open("mocha", { feature: "rename-done-archive", step: 2, keys });
+    expect(answer).toEqual({ type: "there", feature: "rename-done-archive", step: 2 });
+    await box.getByRole("dialog", { name: "Rename the session" }).waitFor();
+    await page.close();
+  });
+
+  it("presses a letter you gave a shortcut outside the text field that has the focus, and goes back to it", async () => {
+    const keys = { ...DEFAULT_KEYS, "home.worktree": "B" };
+    const { page, box, answer } = await open("mocha", { feature: "new-worktree", step: 2, keys });
+    expect(answer).toEqual({ type: "there", feature: "new-worktree", step: 2 });
+    const inBox = () => document.activeElement?.closest(".kd-composer") !== null;
+    expect(await box.locator("html").evaluate(inBox)).toBe(true);
+    await page.close();
+  });
 });

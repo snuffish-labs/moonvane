@@ -50,6 +50,7 @@ describe("the key map", () => {
       ["window.palette", "Mod+Alt+/", '"window.palette" can\'t be ⌥⌘/: ⌥ makes another sign or letter of it'],
       ["window.palette", "Alt+ö", '"window.palette" can\'t be ⌥Ö: ⌥ makes another sign or letter of it'],
       ["window.nextCardAnywhere", "Y", /^"window.nextCardAnywhere" can't be Y: it works in every app/],
+      ["window.nextCardAnywhere", "Mod+Å", /be ⌘Å: .+ an F key, or one of A to Z or a digit with ⌘, ⌃ or ⌥$/],
       ["window.nextCardAnywhere", "Mod+Alt+Delete", /^"window.nextCardAnywhere" can't be ⌥⌘Delete: it works in every/],
       ["plan.save", "S", '"plan.save" can\'t be S: you press it while you type, and S changes the text'],
       ["review.suggest", "%", /^"review.suggest" can't be %: you press it while you type/],
@@ -67,8 +68,15 @@ describe("the key map", () => {
 
   it("has Ctrl as a key of its own on a Mac alone", () => {
     expect(keysIn({ "window.palette": "Ctrl+K" }, true).keys["window.palette"]).toBe("Ctrl+K");
-    expect(keysIn({ "window.palette": "Ctrl+K" }, false).wrong.size).toBe(1);
+    expect(keysIn({ "window.palette": "Ctrl+K" }, false).wrong.get("window.palette")).toBe(
+      '"window.palette" can\'t be "Ctrl+K": only a Mac has Ctrl beside Mod, so write Mod for Ctrl',
+    );
     expect(keysIn({ "window.palette": "Mod+H" }, false).wrong.size).toBe(0);
+  });
+
+  it("names the keys that this system has", () => {
+    const { wrong } = keysIn({ "window.nextCardAnywhere": "Mod+Alt+Å" }, false);
+    expect(wrong.get("window.nextCardAnywhere")).toMatch(/be CtrlAltÅ: .+ a digit with Ctrl or Alt$/);
   });
 
   it("has a sign with Alt off a Mac, where Alt types nothing", () => {
@@ -103,6 +111,25 @@ describe("the key map", () => {
     );
     const swapped = { "window.history": "Mod+K", "window.palette": "F2" };
     expect(() => withKey(swapped, "window.palette", "Mod+K", true)).toThrow("⌘K is taken: “Show History”");
+  });
+
+  it("puts a shortcut back on its own key, unless another one has that by now", () => {
+    const moved = { "session.rename": "F2", "session.done": "Mod+R" };
+    expect(() => withKey(moved, "session.rename", null, true)).toThrow(
+      "⌘R is taken: “Mark the session done, or not done” in Session has it",
+    );
+    expect(withKey(moved, "session.done", null, true)).toEqual({ "session.rename": "F2" });
+  });
+
+  it("says why a shortcut can't have a key without naming its entry in the file", () => {
+    for (const [key, why] of [
+      ["Mod+C", "⌘C can't be used: it is Copy in the menu"],
+      ["Enter", "↵ can't be used: it means the same in every app"],
+      ["Mod+Alt+.", "⌥⌘. can't be used: ⌥ makes another sign or letter of it"],
+      ["Unidentified", '"Unidentified" is no key a shortcut can have'],
+    ] as const)
+      expect(() => withKey({}, "session.rename", key, true)).toThrow(why);
+    expect(() => withKey({}, "nothing", "F2", true)).toThrow('there is no shortcut "nothing"');
   });
 
   it("hears keys.json saved once, after the writes settle, and not a file beside it", async () => {

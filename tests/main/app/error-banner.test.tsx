@@ -53,6 +53,19 @@ describe("ErrorBannerQueue", () => {
     expect(queue.list()).toEqual([again]);
   });
 
+  it("takes away the ones of a problem that is gone, and leaves the others", () => {
+    const pushed: AppError[][] = [];
+    const queue = new ErrorBannerQueue((list) => pushed.push(list));
+    queue.push("A key map", "One");
+    const other = queue.push("A session stopped", "Exited with code 1");
+    queue.push("A key map", "Two");
+    queue.dismissAll("A key map");
+    expect(queue.list()).toEqual([other]);
+    expect(pushed.at(-1)).toEqual([other]);
+    queue.dismissAll("A key map");
+    expect(pushed).toHaveLength(4);
+  });
+
   it(`caps active banners at ${MAX_ERROR_BANNERS} by dropping the oldest`, () => {
     const queue = new ErrorBannerQueue(() => {});
     for (let i = 1; i <= MAX_ERROR_BANNERS + 2; i++) {

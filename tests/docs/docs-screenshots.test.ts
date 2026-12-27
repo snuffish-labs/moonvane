@@ -36,6 +36,7 @@ const PICTURES = [
   ["hints", "compare/build/K-hints"],
   ["command-line", "compare/build/K-command"],
   ["shortcuts", "compare/build/V-Keys"],
+  ["change-keys", "compare/build/KB-keys"],
   ["workspace", "compare/build/Workspace"],
   ["pane-keys", "compare/build/Workspace-keys"],
   ["coordinator-new", "compare/build/CO-new"],

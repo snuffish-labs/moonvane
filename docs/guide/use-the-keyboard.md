@@ -68,22 +68,35 @@ but the code hides until you press it again or Esc.
 
 ## Change the keys
 
-Space, F and `:` can each be another key.
+![Settings › Keyboard on the Session tab: a field that finds a shortcut in every tab, Reset all and Open keys.json, the tabs of the shortcuts sheet, and each shortcut with its key in a box, one of them changed with what it was and Reset](images/change-keys.png#gh-dark-mode-only)
+![Settings › Keyboard on the Session tab: a field that finds a shortcut in every tab, Reset all and Open keys.json, the tabs of the shortcuts sheet, and each shortcut with its key in a box, one of them changed with what it was and Reset](images/change-keys-latte.png#gh-light-mode-only)
 
-1. Open Settings (⌘,) and pick **Vim**.
-2. Press **Change** on the Leader key, Hint key or Command line row.
+Most shortcuts can have another key.
+
+1. Open Settings (⌘,) and pick **Keyboard**. It has the tabs of the `?` sheet. To find a shortcut in all of them, type
+   its name or its key in the field at the top.
+2. Press the box with the shortcut's key. It says *Press the new key*.
 3. Press the new key, or Esc to keep the old one.
 
-A key the window, Needs you or Review already uses is refused, and the dialog says what holds it.
+The new key works at once, and the old one stops. Every button and the `?` sheet show it, and it is kept when you quit.
 
-The three keys are kept in `keys.json` in the [profile folder](../reference/profile.md). **Open** opens it in your
-editor, and **Reset to defaults** puts the defaults back. You can edit the file yourself, also to change other shortcuts
-than these three, as [*Rebinding*](../reference/keys.md#rebinding) says:
+A key that another shortcut uses in the same place is refused. The row says which shortcut has it, with a link to that
+one, and waits for another key. Two shortcuts can share a key when they never work at the same time, such as one in Needs
+you and one in DevOps.
+
+A key without a box is fixed, and most say why: ↵ always goes ahead, and J and K go together.
+
+- To put one shortcut back, press **Reset** on its row, which also says what the key was.
+- To put them all back, press **Reset all**. It doesn't ask first.
+
+Your keys are kept in `keys.json` in the [profile folder](../reference/profile.md), and **Open keys.json** opens it in
+your editor. When you save it with a mistake, MoonVane says what is wrong and keeps the keys that worked.
+[*Rebinding*](../reference/keys.md#rebinding) lists the names to use:
 
 ```json
 { "leader": ",", "window.palette": "Mod+Shift+K" }
 ```
 
-The rest of Settings › Vim turns the Vim keys off, hides the mode chip, and sets the leader's pause, the hint letters,
+Settings › Vim has the boxes for Space, F and `:` too. The rest of it turns the Vim keys off, hides the mode chip, and sets the leader's pause, the hint letters,
 whether lists wrap at their ends and whether H and L move between panes. Each is in the
 [settings reference](../reference/settings.md#vim).

@@ -46,7 +46,7 @@ export const SIDEBAR: FeatureGroup = {
           { says: "One session fills the view.", does: [], shows: "Say why in the refund email" },
           {
             says: "Drag another onto its right edge, or press V on its row, and they stand side by side.",
-            does: [{ press: "{leader} H J V" }],
+            does: [{ press: "{leader} {space.paneLeft} J V" }],
             shows: "2 panes",
           },
           {
@@ -157,7 +157,7 @@ export const SIDEBAR: FeatureGroup = {
       name: "Fold the sidebar",
       does: "The sidebar becomes a rail of icons with a word for each session, and the view gets the room.",
       wayIn: "Fold sidebar in More, the menu at its foot, or drag its edge all the way in.",
-      keys: "⇧⌘B · {leader} B",
+      keys: "{window.sidebar} · {leader} {space.sidebar}",
       shortcuts: ["Everywhere: Fold the sidebar to a rail of icons, or unfold it", "Space: Fold or unfold the sidebar"],
       commands: ["sidebar"],
       line: ["sidebar"],
@@ -167,11 +167,15 @@ export const SIDEBAR: FeatureGroup = {
         steps: [
           { says: "The sidebar has a row for each workspace.", does: [], shows: "Workspaces" },
           {
-            says: "⇧⌘B folds it to a rail of icons, with a word for each session.",
-            does: [{ press: "⇧⌘B" }],
+            says: "{window.sidebar} folds it to a rail of icons, with a word for each session.",
+            does: [{ press: "{window.sidebar}" }],
             shows: { gone: "Workspaces" },
           },
-          { says: "⇧⌘B again brings it back.", does: [{ press: "⇧⌘B" }], shows: "Workspaces" },
+          {
+            says: "{window.sidebar} again brings it back.",
+            does: [{ press: "{window.sidebar}" }],
+            shows: "Workspaces",
+          },
         ],
       },
     },

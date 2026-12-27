@@ -52,7 +52,7 @@ type Props = {
   name: string;
   /** What the feature needs, as its page has it. */
   needs: string | undefined;
-  /** The leader, hint and command line keys as they are bound, which its page names. */
+  /** The keys as they are bound, which its page names. */
   keys: KeyMap;
   /** Its demonstration, or null for one that has none yet: then the app stands at work. */
   play: Play | null;

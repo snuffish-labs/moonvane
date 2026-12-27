@@ -57,6 +57,7 @@ export function SettingsPage(props: {
           follow={bridge().settings.follow}
         />
       }
+      keyBridge={bridge().settings}
       phone={bridge().settings.phone}
       projects={projects}
       onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}

@@ -14,10 +14,14 @@ export const CLOUD: FeatureGroup = {
       demonstration: {
         from: "a repository on GitHub",
         steps: [
-          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
           {
-            says: "⌘O picks the folder: shop-web.",
-            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            says: "{window.newSession} opens New session.",
+            does: [{ press: "{window.newSession}" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "{home.folder} picks the folder: shop-web.",
+            does: [{ press: "{home.folder}" }, { click: "shop-web" }],
             shows: "What’s next in shop-web?",
           },
           {
@@ -95,7 +99,7 @@ export const CLOUD: FeatureGroup = {
       name: "Review its branch",
       does: "Read what the branch changed, as in any review. You write to it on claude.ai.",
       wayIn: "Review, in the open cloud session.",
-      keys: "⇧⌘R",
+      keys: "{session.review}",
       needs: "A cloud session that has pushed.",
       place: "home",
       demonstration: {
@@ -107,8 +111,8 @@ export const CLOUD: FeatureGroup = {
             shows: "Pushed 3 commits",
           },
           {
-            says: "⇧⌘R opens Review: what the branch changed since it left main.",
-            does: [{ press: "⇧⌘R" }],
+            says: "{session.review} opens Review: what the branch changed since it left main.",
+            does: [{ press: "{session.review}" }],
             shows: "claude/csv-export against main",
           },
           {
@@ -152,10 +156,14 @@ export const CLOUD: FeatureGroup = {
       demonstration: {
         from: "a repository on Azure DevOps",
         steps: [
-          { says: "⌘N opens New session.", does: [{ press: "⌘N" }], shows: "What’s next in" },
           {
-            says: "⌘O picks shop-web, which is on Azure DevOps here.",
-            does: [{ press: "⌘O" }, { click: "shop-web" }],
+            says: "{window.newSession} opens New session.",
+            does: [{ press: "{window.newSession}" }],
+            shows: "What’s next in",
+          },
+          {
+            says: "{home.folder} picks shop-web, which is on Azure DevOps here.",
+            does: [{ press: "{home.folder}" }, { click: "shop-web" }],
             shows: "What’s next in shop-web?",
           },
           {

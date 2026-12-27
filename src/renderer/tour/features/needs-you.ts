@@ -9,7 +9,7 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "The queue",
       does: "Every question, approval and screen from every session waits in one list, least sure first.",
       wayIn: "Needs you in the sidebar.",
-      keys: "⌘0 · {leader} N",
+      keys: "{window.needsYou} · {leader} {space.needsYou}",
       shortcuts: ["Everywhere: Show Needs you", "Space: Needs you"],
       commands: ["needs-you"],
       line: ["needs-you"],
@@ -29,8 +29,8 @@ export const NEEDS_YOU: FeatureGroup = {
             shows: "waiting 2",
           },
           {
-            says: "⌘0 opens the queue. Both are in one list, and the first is open.",
-            does: [{ press: "⌘0" }],
+            says: "{window.needsYou} opens the queue. Both are in one list, and the first is open.",
+            does: [{ press: "{window.needsYou}" }],
             shows: "least sure first",
           },
         ],
@@ -41,19 +41,19 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "Filter what waits",
       does: "Show only questions, approvals, surfaces, plans, or what comes from DevOps or the cloud.",
       wayIn: "The chips over the cards.",
-      keys: "/",
+      keys: "{queue.filters}",
       shortcuts: ["Needs you: Go to the filters"],
       place: "needs-you",
       demonstration: {
         steps: [
           {
             says: "Two sessions ask something: one a question, one an approval.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "How long should a failed webhook be retried?",
           },
           {
-            says: "/ goes to the chips, and → picks the next one. Approvals leaves only what a session wants to do.",
-            does: [{ press: "/ → →" }],
+            says: "{queue.filters} goes to the chips, and → picks the next one. Approvals leaves only what a session wants to do.",
+            does: [{ press: "{queue.filters} → →" }],
             shows: { gone: "How long should a failed webhook be retried?" },
           },
         ],
@@ -64,7 +64,7 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "Answer a card with keys",
       does: "Go through the cards, pick an answer and send it without the mouse.",
       wayIn: "The keys stand under the cards.",
-      keys: "J K · 1–9 · ⇧R · ⌘↵ · S skips",
+      keys: "J K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip} skips",
       shortcuts: [
         "Needs you: Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session",
         "Needs you: Deny, from the note",
@@ -78,7 +78,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "The first card is open. The keys for it stand under the cards.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "One day (Recommended)",
           },
           {
@@ -102,9 +102,9 @@ export const NEEDS_YOU: FeatureGroup = {
     {
       id: "undo-an-answer",
       name: "Undo an answer",
-      does: "An answer from Needs you waits 8 seconds before it is sent. U takes it back.",
+      does: "An answer from Needs you waits 8 seconds before it is sent. {queue.undo} takes it back.",
       wayIn: "Undo on the answered card. Settings › Needs you & alerts sets how long it waits.",
-      keys: "U",
+      keys: "{queue.undo}",
       shortcuts: ["Needs you: Undo the last answer while it waits to send"],
       settings: ["undoWindow"],
       place: "needs-you",
@@ -112,12 +112,12 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "A question from Retry failed webhooks waits in Needs you.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "How long should a failed webhook be retried?",
           },
           { says: "2 picks an answer. Nothing is sent yet.", does: [{ press: "2" }], shows: { picked: "One day" } },
           {
-            says: "The card folds with Undo while the answer waits. Press U, or let it go.",
+            says: "The card folds with Undo while the answer waits. Press {queue.undo}, or let it go.",
             does: [{ press: "⌘↵" }],
             shows: "Sending · Retry failed webhooks",
           },
@@ -128,8 +128,8 @@ export const NEEDS_YOU: FeatureGroup = {
       id: "next-card",
       name: "Go to the next card that waits",
       does: "Takes you from any view to what waits, one card after the other.",
-      wayIn: "“next” in ⌘K, or the key from any view.",
-      keys: "⌘J · {leader} J",
+      wayIn: "“next” in {window.palette}, or the key from any view.",
+      keys: "{window.nextCard} · {leader} {space.nextCard}",
       shortcuts: ["Everywhere: Go to the next card that waits", "Space: Next card that waits"],
       commands: ["next"],
       line: ["next"],
@@ -142,11 +142,15 @@ export const NEEDS_YOU: FeatureGroup = {
             shows: "Take the docs screenshots again",
           },
           {
-            says: "⌘J takes you to the first card that waits.",
-            does: [{ press: "⌘J" }],
+            says: "{window.nextCard} takes you to the first card that waits.",
+            does: [{ press: "{window.nextCard}" }],
             shows: "One day (Recommended)",
           },
-          { says: "⌘J again takes you to the next one.", does: [{ press: "⌘J" }], shows: "Deny" },
+          {
+            says: "{window.nextCard} again takes you to the next one.",
+            does: [{ press: "{window.nextCard}" }],
+            shows: "Deny",
+          },
         ],
       },
     },
@@ -162,7 +166,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "Two sessions ended with a question in their chat. Only the card above them is counted.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "“Which account may I use as a test?”",
           },
           { says: "J opens one, with where it was asked.", does: [{ press: "J" }], shows: "Answer" },
@@ -175,7 +179,7 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "Mentions of you on work items",
       does: "Someone who names you in a discussion shows up here until you answer or say Not now.",
       wayIn: "After the cards in Needs you.",
-      keys: "↵ opens · X not now",
+      keys: "↵ opens · {queue.notNow} not now",
       needs: "An Azure DevOps sign-in.",
       shortcuts: ["Needs you: Not now, to a mention"],
       place: "needs-you",
@@ -184,12 +188,12 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "Sara and Anna each named you in a discussion. The first is open, with what Sara wrote.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Can I clean the logs before your fix is in",
           },
           {
-            says: "X says Not now. It leaves the queue and stays in DevOps.",
-            does: [{ press: "X" }],
+            says: "{queue.notNow} says Not now. It leaves the queue and stays in DevOps.",
+            does: [{ press: "{queue.notNow}" }],
             shows: "Retry declined card payments before the order is cancelled",
           },
           {
@@ -205,7 +209,7 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "Failed builds on your branches",
       does: "Says why a build failed as Claude read it from the log, with the lines around the error.",
       wayIn: "After the mentions in Needs you.",
-      keys: "O opens the log · ⌘↵ fixes it",
+      keys: "{queue.log} opens the log · ⌘↵ fixes it",
       needs: "An Azure DevOps sign-in.",
       shortcuts: ["Needs you: Open the log of the open failed build"],
       place: "needs-you",
@@ -214,7 +218,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "A build on your branch failed. Claude read its log and says why.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "a test found card digits in the log",
           },
           {
@@ -238,7 +242,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "Anna pushed to a pull request you review.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Push 3 answers 2 of 4 threads",
           },
           { says: "↵ opens your review of it.", does: [{ press: "↵" }], shows: "answers two of your four threads" },
@@ -258,7 +262,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "Two reviewers wrote three comments on your pull request. They are one card.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "3 new comments from Jonas B. and Mira K.",
           },
         ],
@@ -277,7 +281,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "A session in the cloud asked something on its pull request.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Should the export include archived reports?",
           },
           {
@@ -293,7 +297,7 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "A coordinator's proposal",
       does: "Read and change the briefs of the sessions a coordinator wants to start, and start them from here.",
       wayIn: "Under the Approvals chip in Needs you.",
-      keys: "E edits a brief · ⌘↵ starts them",
+      keys: "{briefs.edit} edits a brief · ⌘↵ starts them",
       needs: "A coordinator.",
       shortcuts: ["Needs you: Edit the briefs a coordinator proposes, or show all of a long change"],
       place: "needs-you",
@@ -302,10 +306,14 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "A coordinator wants to start three sessions. Nothing has started.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Start 3 sessions?",
           },
-          { says: "E lets you change what each one is told.", does: [{ press: "E" }], shows: "Done editing" },
+          {
+            says: "{briefs.edit} lets you change what each one is told.",
+            does: [{ press: "{briefs.edit}" }],
+            shows: "Done editing",
+          },
           {
             says: "⌘↵ starts them, after the time you have to undo.",
             does: [{ press: "Esc ⌘↵" }],
@@ -326,7 +334,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "Nothing needs you. A quiet row says that a coordinator decided something twice.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Decided without you · 2",
           },
           {
@@ -349,7 +357,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "A plan's session was about to compact by itself. It asks you first.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Hand off or compact?",
           },
           {
@@ -371,7 +379,7 @@ export const NEEDS_YOU: FeatureGroup = {
         steps: [
           {
             says: "Below what waits is what left the queue: what was asked, and how it ended.",
-            does: [{ press: "⌘0" }],
+            does: [{ press: "{window.needsYou}" }],
             shows: "Answered: The one refunds use",
           },
           {
