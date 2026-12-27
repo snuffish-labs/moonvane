@@ -1,7 +1,7 @@
 // A session's view as the window fills it: its chat, or a coordinator's with its overview on the stage, what they read
 // from main, and what they ask of the window. Loaded with the first session that is shown (SessionBoxes.tsx).
 
-import { memo, type RefObject, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, type RefObject, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
@@ -16,6 +16,7 @@ import { Queued } from "../coordinator/Queued.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import { lazyView } from "../lazy-view.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
+import type { StoppedPhaseFiles } from "../window/actions.js";
 import { chatOf, type Go, type Land, reviewOf } from "../window/route.js";
 import { Starting } from "../window/Starting.js";
 import { nameOf } from "../window/sessions.js";
@@ -32,14 +33,16 @@ export interface SessionActs {
   goOnWith: (past: string) => Promise<void>;
   /** Opens a handoff's file to read (HO1d). */
   openHandoff: (file: string) => void;
-  /** Writes session `id`'s handoff, at a phase's end (HO2c). */
-  writeHandoff: (id: string) => void;
+  /** Writes session `id`'s handoff, at a phase's end (HO2c) or from a paused compact card (PL12). */
+  writeHandoff: (id: string, fromCompact?: boolean) => boolean | void;
   /** Continues a relaunch-paused plan from session `id` in one press (PL4). */
   continuePaused: (id: string) => Promise<void>;
   /** Acknowledges a finished plan's Needs you entry when the user closes or reviews it in place (PL8). */
   acknowledgePlan: (id: string) => void;
-  /** Stops the phase session `id` started on its own; with `edit`, opens its handoff to change it. */
-  stopOwn: (id: string, edit: boolean) => void;
+  /** Stops the phase session `id` started on its own; returns modified files if keep-or-revert is needed (PL15). */
+  stopOwn: (id: string, edit: boolean) => Promise<StoppedPhaseFiles | null>;
+  /** Finishes a paused Stop/Edit after the user picks keep or revert (PL15). */
+  finishStopOwn: (id: string, action: "keep" | "revert", pending: StoppedPhaseFiles) => Promise<boolean>;
   /** Starts a session in `cwd` with `message`, which has it show a surface again. */
   reopenSurface: (cwd: string, message: string) => Promise<void>;
   /** Archives session `id`, as ⌘⌫ does. */
@@ -91,8 +94,7 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
     watchWaits,
     follow,
     onLanded: () => acts.current.landed(),
-    onStop: (edit) => acts.current.stopOwn(id, edit),
-    onWriteHandoff: () => acts.current.writeHandoff(id),
+    onWriteHandoff: (fromCompact?: boolean) => acts.current.writeHandoff(id, fromCompact),
     onContinuePaused: () => acts.current.continuePaused(id),
     onLeavePaused: () => bridge().plan.leavePaused(id),
   } satisfies Partial<ChatColumnProps>;
@@ -143,8 +145,46 @@ export const WindowSession = memo(function WindowSession(props: {
   const { views, info, plan, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
   const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
+  const [stoppedFiles, setStoppedFiles] = useState<(StoppedPhaseFiles & { busy: boolean }) | null>(null);
+  const stoppingRef = useRef(false);
+  const wasStoppedRef = useRef(false);
+  useEffect(() => {
+    const stopped = info.state === "stopped" || info.stoppedAt !== undefined;
+    if (stopped) {
+      wasStoppedRef.current = true;
+    } else if (wasStoppedRef.current) {
+      wasStoppedRef.current = false;
+      setStoppedFiles(null);
+    }
+  }, [info.state, info.stoppedAt]);
   const since = usePushedSince(cwd);
   const archiving = useSyncExternalStore(views.subscribe, () => views.archivingOf(id));
+  const handleStop = (edit: boolean) => {
+    if (stoppingRef.current || stoppedFiles) return;
+    stoppingRef.current = true;
+    void acts.current
+      .stopOwn(id, edit)
+      .then((pending) => {
+        if (pending) setStoppedFiles({ ...pending, busy: false });
+      })
+      .finally(() => {
+        stoppingRef.current = false;
+      });
+  };
+  const finishStop = (action: "keep" | "revert") => {
+    if (!stoppedFiles || stoppedFiles.busy || stoppingRef.current) return;
+    stoppingRef.current = true;
+    setStoppedFiles({ ...stoppedFiles, busy: true });
+    void acts.current
+      .finishStopOwn(id, action, stoppedFiles)
+      .then((done) => {
+        if (done) setStoppedFiles(null);
+        else setStoppedFiles((prev) => (prev ? { ...prev, busy: false } : null));
+      })
+      .finally(() => {
+        stoppingRef.current = false;
+      });
+  };
   return (
     <SessionView
       sessionId={id}
@@ -162,6 +202,10 @@ export const WindowSession = memo(function WindowSession(props: {
         const chat: ChatColumnProps = {
           ...slot,
           ...links.chat,
+          onStop: handleStop,
+          stoppedFiles,
+          onKeepFiles: () => finishStop("keep"),
+          onRevertFiles: () => finishStop("revert"),
           plan,
           land,
           placeholder: info.coordinator && "Write to the coordinator",

@@ -148,7 +148,7 @@ function OpenAskBody({
   answer: (item: Waiting, answer: QueueAnswer) => void;
   skip: (() => void) | null;
   goTo: (item: Waiting) => void;
-  onHandOff: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => boolean | void;
 }) {
   const { card } = item;
   const chips = useKeys(mac);
@@ -183,8 +183,8 @@ function OpenAskBody({
         onSkip={skip ?? undefined}
         onOpen={() => goTo(item)}
         onHandOff={() => {
+          if (onHandOff(item.sessionId) === false) return;
           answer(item, { compact: false });
-          onHandOff(item.sessionId);
         }}
       />
       {card.kind !== "question" && card.kind !== "proposal" && (
@@ -225,7 +225,7 @@ function OpenBody(props: {
   goTo: (item: Counted) => void;
   onNotNow: (item: MentionEntry) => void;
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
-  onHandOff: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => boolean | void;
 }) {
   const { item, inPlan, skip, goTo, onNotNow, onFix, ...rest } = props;
   const chips = useKeys(rest.mac);
@@ -369,7 +369,7 @@ interface NeedsYouProps {
   /** Whether a session currently runs a phase of a plan, so trust cards show the plan-trust note (PL7). */
   inPlan?: (sessionId: string) => boolean;
   /** A held compact's Hand off: the handoff sheet for that session (HO4d). */
-  onHandOff: (sessionId: string) => void;
+  onHandOff: (sessionId: string) => boolean | void;
   /** With nothing waiting, New session (⌘N): the sheet that starts one. */
   onNewSession: () => void;
   mac: boolean;

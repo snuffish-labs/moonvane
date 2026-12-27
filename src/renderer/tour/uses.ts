@@ -168,7 +168,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("↵", { in: `${NEEDS}:not(:has(.kd-needs-open)) [aria-label="Quiet, not counted"]` }),
     inside('[aria-label="Quiet, not counted"]'),
   ],
-  "hand-off-or-compact": [...click("Compact · Hand off", NEEDS)],
+  "hand-off-or-compact": [
+    ...click("Compact & continue · Write handoff", NEEDS),
+    ...click("Compact & continue · Write handoff", CHAT),
+  ],
   earlier: [inside('[aria-label="Earlier"]')],
   review: [
     ...press("{session.review}", { in: SESSION }),
@@ -244,7 +247,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Hand off", SESSION),
     ...click("Hand off", ".kd-session-menu"),
   ],
-  "ask-an-earlier-phase": [...click("Ask phase…"), inside(".kd-phase-ask")],
+  "ask-an-earlier-phase": [...click("Ask phase…"), ...click("Ask earlier session"), inside(".kd-phase-ask")],
   "start-again-from-a-handoff": [...click("Start again from this handoff")],
   "kept-worktrees": [...click("Worktrees kept", HISTORY)],
   "plans-in-history": [...click("Plans", HISTORY)],

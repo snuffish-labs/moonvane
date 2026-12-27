@@ -1706,6 +1706,8 @@ describe("Plans", () => {
         step: "started",
         id: "2",
         message: expect.stringContaining("Do phase 3 of docs/plan.md: Ship it."),
+        plan: "Checkout rewrite",
+        phase: 3,
       });
       expect(h.plans.view("2")).toMatchObject({ current: 3 });
 
@@ -1784,7 +1786,7 @@ describe("Plans", () => {
       });
       // Open checkbox "Pay" goes first, deduplicated from Claude's own list.
       expect(written.outline.next).toEqual(["Pay", "Fix the cart test I broke"]);
-      expect(h.plans.view("1")?.handoffs).toEqual([{ number: 2, file: written.file, tokens: 400_000 }]);
+      expect(h.plans.view("1")?.handoffs).toEqual([{ number: 2, file: written.file, tokens: 400_000, midPhase: true }]);
 
       // Save edits over the handoff we wrote, and read it back; unknown paths are refused.
       const edited = { ...written.outline, questions: ["Apple Pay in phase 3?"] };
@@ -2880,6 +2882,171 @@ describe("Plans", () => {
       const picked = await hPick.plans.run({ cwd: hPick.cwd, file: null });
       expect(picked?.message).toContain("commit this phase's own changes locally");
       await hPick.cleanup();
+    });
+
+    it("writes and starts a standalone handoff without plan or phase wording (PL13)", async () => {
+      const h = makeHarness();
+      const id = await h.sessions.start(h.cwd, null, null, "Fix login redirect");
+      await h.learn(id, CLAUDE);
+      const written = await h.plans.writeHandoff(id);
+      expect(written.from).toBeNull();
+      expect(written.to).toBeNull();
+      expect(written.file).toMatch(/handoff-1\.md$/);
+      expect(h.asked.at(-1)?.prompt).not.toContain("goal of the plan");
+      expect(h.asked.at(-1)?.prompt).not.toContain("phase");
+      const started = await h.plans.startHandoff(written.file, null, null);
+      expect(started.message).toContain("Go on from the handoff the earlier session wrote:");
+      expect(started.message).not.toContain("last phase");
+      expect(h.sessions.list().find((s) => s.id === started.id)?.handoff?.phase).toBeNull();
+      await h.cleanup();
+    });
+  });
+
+  describe("small plan and handoff fixes (PL15)", () => {
+    it("offers keep-or-revert when stopping a phase that modified files, reverts only that phase's edits, and refreshes uncommitted count on live read", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      // Pre-existing uncommitted file before Phase 3 starts must stay untouched on revert.
+      writeFileSync(join(h.cwd, "preexisting.txt"), "before phase 3\n");
+      writeFileSync(h.plan, PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay"));
+      await h.plans.calledDone("1");
+      const written = await h.plans.writeHandoff("1");
+      const started = await h.plans.startHandoff(written.file, null, null);
+      await h.learn(started.id, OTHER);
+
+      // Phase 3 creates a new file and edits the plan file (tracked).
+      writeFileSync(join(h.cwd, "phase3-new.ts"), "export const x = 1;\n");
+      writeFileSync(join(h.cwd, "preexisting.txt"), "edited by phase 3\n");
+
+      // First stop reports modified files without archiving the session yet.
+      const pending = await h.plans.stop(started.id);
+      expect(pending).toEqual({
+        archived: false,
+        phase: 3,
+        fromPhase: 2,
+        files: ["phase3-new.ts", "preexisting.txt"],
+      });
+      expect(h.plans.view(started.id)).not.toBeNull();
+
+      // Live handoff read reflects current uncommitted files (preexisting + phase3-new + modified plan).
+      const liveBefore = await h.plans.readHandoff(written.file, true);
+      expect(liveBefore.checks.uncommitted).toBeGreaterThanOrEqual(2);
+
+      // Revert restores only Phase 3's edits, keeping preexisting.txt as it was before Phase 3 started.
+      const reverted = await h.plans.stop(started.id, "revert");
+      expect(reverted).toMatchObject({ archived: true, reverted: true });
+      expect(h.plans.view(started.id)).toBeNull();
+      expect(readFileSync(join(h.cwd, "preexisting.txt"), "utf8")).toBe("before phase 3\n");
+      expect(() => readFileSync(join(h.cwd, "phase3-new.ts"), "utf8")).toThrow();
+
+      // Start again and choose keep: leaves Phase 3's new file intact and archives.
+      const again = await h.plans.startHandoff(written.file, null, null);
+      await h.learn(again.id, THIRD);
+      writeFileSync(join(h.cwd, "kept-by-user.ts"), "export const kept = true;\n");
+      const pendingKeep = await h.plans.stop(again.id);
+      expect(pendingKeep).toEqual({
+        archived: false,
+        phase: 3,
+        fromPhase: 2,
+        files: ["kept-by-user.ts"],
+      });
+      const kept = await h.plans.stop(again.id, "keep");
+      expect(kept).toEqual({ archived: true, files: ["kept-by-user.ts"], reverted: false });
+      expect(readFileSync(join(h.cwd, "kept-by-user.ts"), "utf8")).toBe("export const kept = true;\n");
+      await h.cleanup();
+    });
+
+    it("marks mid-phase handoffs as midPhase and pushes updated PlanView when the new session takes over", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE, 400_000);
+      const written = await h.plans.writeHandoff("1");
+      expect(h.plans.view("1")?.handoffs).toEqual([{ number: 2, file: written.file, tokens: 400_000, midPhase: true }]);
+
+      const started = await h.plans.startHandoff(written.file, null, null);
+      const changesBefore = h.planChanges.length;
+      await h.learn(started.id, OTHER, 150_000);
+      const latestForNew = h.planChanges
+        .slice(changesBefore)
+        .filter(([id]) => id === started.id)
+        .at(-1)?.[1];
+      expect(latestForNew?.handoffs).toEqual([]);
+      await h.cleanup();
+    });
+
+    it("re-runs phase checks when a follow-up turn ends after the plan is done", async () => {
+      let testCount = 12;
+      const h = makeHarness({
+        phaseEnd: "ask",
+        check: async () => ({
+          branch: "main",
+          commit: "abc1234",
+          uncommitted: 0,
+          tokens: 100_000,
+          tests: { command: "npm test", result: "passed", count: testCount, at: Date.now() },
+          pull: null,
+        }),
+      });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      // Finish all phases so plan is done.
+      writeFileSync(
+        h.plan,
+        PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay").replace("[ ] Release", "[x] Release"),
+      );
+      await h.plans.calledDone("1");
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones.at(-1)?.[1]?.tests?.count).toBe(12);
+
+      // User asks for one more thing; tests now report 13 passed.
+      testCount = 13;
+      h.plans.turnStarted("1");
+      h.plans.turnEnded("1");
+      await h.untilPhaseDones(2);
+      expect(h.phaseDones.at(-1)?.[1]?.tests?.count).toBe(13);
+      await h.cleanup();
+    });
+
+    it("attaches nextPhase on PhaseDone when a new phase is added to a finished plan", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const allDone = PLAN.replace("[ ] Cart", "[x] Cart")
+        .replace("[ ] Pay", "[x] Pay")
+        .replace("[ ] Release", "[x] Release");
+      writeFileSync(h.plan, allDone);
+      await h.plans.calledDone("1");
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones.at(-1)?.[1]?.plan).toBe("Checkout rewrite");
+
+      // Add Phase 4 to the finished plan.
+      writeFileSync(h.plan, `${allDone}\n## Phase 4. Analytics\n- [ ] Track conversion\n`);
+      await h.untilPhaseDones(2);
+      expect(h.phaseDones.at(-1)?.[1]).toMatchObject({
+        plan: null,
+        nextPhase: { number: 4, name: "Analytics", remaining: 1 },
+      });
+
+      // Adding Phase 5 updates remaining to 2; removing the added phases clears nextPhase.
+      writeFileSync(
+        h.plan,
+        `${allDone}\n## Phase 4. Analytics\n- [ ] Track conversion\n\n## Phase 5. Cleanup\n- [ ] Remove flags\n`,
+      );
+      await h.untilPhaseDones(3);
+      expect(h.phaseDones.at(-1)?.[1]).toMatchObject({
+        plan: null,
+        nextPhase: { number: 4, name: "Analytics", remaining: 2 },
+      });
+
+      // Ticking the added phases clears nextPhase.
+      writeFileSync(
+        h.plan,
+        `${allDone}\n## Phase 4. Analytics\n- [x] Track conversion\n\n## Phase 5. Cleanup\n- [x] Remove flags\n`,
+      );
+      await h.untilPhaseDones(4);
+      expect(h.phaseDones.at(-1)?.[1]?.nextPhase).toBeUndefined();
+      await h.cleanup();
     });
   });
 });

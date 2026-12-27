@@ -25,6 +25,8 @@ export type PhaseDone = {
   tokens: number | null;
   /** False when the plan was started with Leave uncommitted, hiding the uncommitted-paths warning (PL9). */
   commitEachPhase?: boolean;
+  /** Set when a phase was added to a finished plan so the card names what is left to run (PL15). */
+  nextPhase?: { number: number; name: string; remaining: number };
 };
 
 type Block = {

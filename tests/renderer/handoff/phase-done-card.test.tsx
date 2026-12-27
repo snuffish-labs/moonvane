@@ -196,4 +196,20 @@ describe("the Phase done card", () => {
     fireEvent.keyDown(keep, { key: "Enter", metaKey: true, altKey: true });
     expect(onWrite).not.toHaveBeenCalled();
   });
+
+  it("tells the user when a phase was added after the plan finished and hasn't started yet (PL15)", () => {
+    render(
+      <PhaseDoneCard
+        done={{ ...done, nextPhase: { number: 5, name: "Analytics", remaining: 1 } }}
+        now={NOW}
+        mac={true}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Phase 5 · Analytics/)).toBeTruthy();
+    expect(screen.getByText(/Write the handoff/i, { selector: "p" })).toBeTruthy();
+  });
 });

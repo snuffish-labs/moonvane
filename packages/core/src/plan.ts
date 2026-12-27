@@ -5,8 +5,14 @@
 export type PlanPhase = { number: number; name: string; done: boolean; open: string[] };
 /** The plan's `#` title, when it has one, and its phases in order. */
 export type Plan = { title: string | null; phases: PlanPhase[] };
-/** A plan being written, before it is a file: its name, what it is for, and its phases in order. */
-export type PlanDraft = { name: string; goal: string | null; phases: { name: string; steps: string[] }[] };
+/** A plan being written, before it is a file: its name, what it is for, its phases in order, and an optional scope note. */
+export type PlanDraft = {
+  name: string;
+  goal: string | null;
+  phases: { name: string; steps: string[] }[];
+  /** Present when Claude flags that the goal is too large for one plan (PL15). */
+  note?: string;
+};
 
 /** `- [ ] step`, `* [x] step`, `1. ✓ step`: a list item with a box, or with a tick as this repo's own plan writes. */
 const BOX = /^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\]|✓)\s*(.*)$/;

@@ -185,7 +185,7 @@ const bridge: MoonVaneBridge = {
   onSetupChecks: (fn, onError) => subscribe("setup:checks-changed", "setup:checks", fn, onError),
   openAt: () => ipcRenderer.invoke("launch:open-at"),
   claudeDefaultMode: (cwd) => ipcRenderer.invoke("claude:default-mode", cwd),
-  claudeDefaultModel: () => ipcRenderer.invoke("claude:default-model"),
+  claudeDefaultModel: (cwd) => ipcRenderer.invoke("claude:default-model", cwd),
   needsYou: {
     onQueue(fn) {
       type Queue = Parameters<typeof fn>;
@@ -378,7 +378,7 @@ const bridge: MoonVaneBridge = {
     write: (sessionId) => ipcRenderer.invoke("handoff:write", sessionId),
     save: (file, outline) => ipcRenderer.invoke("handoff:save", file, outline),
     start: (file, mode, model) => ipcRenderer.invoke("handoff:start", file, mode ?? null, model ?? null),
-    read: (file) => ipcRenderer.invoke("handoff:read", file),
+    read: (file, live) => ipcRenderer.invoke("handoff:read", file, live),
     ask: (from, question) => ipcRenderer.invoke("handoff:ask", from, question),
   },
   plan: {
@@ -421,7 +421,7 @@ const bridge: MoonVaneBridge = {
         filter: (from) => from === id,
       });
     },
-    stop: (id) => ipcRenderer.invoke("plan:stop", id),
+    stop: (id, action) => ipcRenderer.invoke("plan:stop", id, action),
     continuePaused: (id) => ipcRenderer.invoke("plan:continue", id),
     leavePaused: (id) => ipcRenderer.invoke("plan:leave-paused", id),
     unqueued: (id, text) => ipcRenderer.invoke("plan:unqueued", id, text),

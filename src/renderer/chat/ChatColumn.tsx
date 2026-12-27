@@ -6,7 +6,7 @@ import type { PlanView } from "../../main/plans/plans.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
-import { HandoffBanner } from "../handoff/HandoffBanner.js";
+import { HandoffBanner, StoppedFilesBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
 import type { AskedAt } from "../review/find-asked.js";
@@ -91,6 +91,43 @@ function lastInBand(
   return busy || working || after || !fromCloud ? { key: after, card: null } : fromCloud;
 }
 
+function TopBanner(props: {
+  handoff: HandoffLink | undefined;
+  onItsOwn: boolean;
+  visible: boolean;
+  stoppedFiles: ChatColumnProps["stoppedFiles"];
+  onOpenHandoff: () => void;
+  onAsk: () => void;
+  onStop: (edit: boolean) => void;
+  onKeepFiles: (() => void) | undefined;
+  onRevertFiles: (() => void) | undefined;
+}) {
+  if (props.stoppedFiles && props.onKeepFiles && props.onRevertFiles) {
+    return (
+      <StoppedFilesBanner
+        phase={props.stoppedFiles.phase}
+        fromPhase={props.stoppedFiles.fromPhase}
+        files={props.stoppedFiles.files}
+        edit={props.stoppedFiles.edit}
+        busy={props.stoppedFiles.busy}
+        visible={props.visible}
+        onKeep={props.onKeepFiles}
+        onRevert={props.onRevertFiles}
+      />
+    );
+  }
+  if (!props.handoff) return null;
+  return (
+    <HandoffBanner
+      link={props.handoff}
+      now={Date.now()}
+      onOpen={props.onOpenHandoff}
+      onAsk={props.onAsk}
+      {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
+    />
+  );
+}
+
 export type ChatColumnProps = ChatSlotProps &
   Pick<
     ChatLogProps,
@@ -118,7 +155,7 @@ export type ChatColumnProps = ChatSlotProps &
     /** What a cloud session pushed after it was brought home to this one, and a name for it; null for nothing. */
     fromCloud?: { key: string; card: ReactNode } | null;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
-    onWriteHandoff: () => void;
+    onWriteHandoff: (fromCompact?: boolean) => boolean | void;
     /** Continues a relaunch-paused plan by writing the handoff and starting the next phase (PL4). */
     onContinuePaused?: () => Promise<void>;
     /** Dismisses the relaunch-paused prompt for this launch (PL4). */
@@ -133,6 +170,16 @@ export type ChatColumnProps = ChatSlotProps &
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
     onStop: (edit: boolean) => void;
+    /** Pending keep-or-revert choice after Stop/Edit stopped a phase with modified files (PL15). */
+    stoppedFiles?: {
+      phase: number;
+      fromPhase: number | null;
+      files: readonly string[];
+      edit: boolean;
+      busy: boolean;
+    } | null;
+    onKeepFiles?: () => void;
+    onRevertFiles?: () => void;
     /** Optional session id for opening `path:line` links in Antigravity (otherwise read from `[data-session]`). */
     sessionId?: string;
     /** Optional override for opening a `path:line` link in Antigravity (for tests). */
@@ -217,15 +264,17 @@ export function ChatColumn(props: ChatColumnProps) {
 
   return (
     <div ref={columnRef} className="kd-column" data-empty={isEmpty || undefined} data-waiting={oldest ? "" : undefined}>
-      {handoff && (
-        <HandoffBanner
-          link={handoff}
-          now={Date.now()}
-          onOpen={props.onOpenHandoff}
-          onAsk={() => setAsking((n) => (n ?? 0) + 1)}
-          {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
-        />
-      )}
+      <TopBanner
+        handoff={handoff}
+        onItsOwn={props.onItsOwn}
+        visible={props.visible}
+        stoppedFiles={props.stoppedFiles}
+        onOpenHandoff={props.onOpenHandoff}
+        onAsk={() => setAsking((n) => (n ?? 0) + 1)}
+        onStop={props.onStop}
+        onKeepFiles={props.onKeepFiles}
+        onRevertFiles={props.onRevertFiles}
+      />
       {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} draft={props.draft} loaded={props.loaded} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
@@ -280,15 +329,15 @@ export function ChatColumn(props: ChatColumnProps) {
         childId={last.key}
         inPlan={Boolean(props.plan)}
         onHandOff={(id) => {
+          if (props.onWriteHandoff(true) === false) return;
           props.answer(id, { compact: false });
-          props.onWriteHandoff();
         }}
       >
         {phase ? (
           <PhaseDoneCard
             done={phase}
             now={Date.now()}
-            onWrite={props.onWriteHandoff}
+            onWrite={() => props.onWriteHandoff()}
             onReview={props.onReviewPlan}
             onKeep={() => {
               putAway();

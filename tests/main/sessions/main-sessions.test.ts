@@ -78,7 +78,7 @@ function createHarness(
     /** Sessions Claude Code kept that History's list no longer reaches. */
     kept?: StoredSession[];
     history?: StoredSession[];
-    readDefaultModel?: () => Promise<string | null>;
+    readDefaultModel?: (cwd?: string) => Promise<string | null>;
     pickedFolder?: string | null;
     reviews?: Reviews;
     historyMessages?: () => Promise<UIMessage[]>;
@@ -233,7 +233,7 @@ function createHarness(
     run: vi.fn(async () => null),
     view: vi.fn(() => null),
     phaseChecks: vi.fn(() => null),
-    stop: vi.fn(async () => {}),
+    stop: vi.fn(async () => ({ archived: true as const, files: [] as string[], reverted: false })),
     continuePaused: vi.fn(async () => ({ id: "5", message: "go" })),
     leavePaused: vi.fn(),
     lookingAt: vi.fn(),
@@ -1092,6 +1092,15 @@ describe("serveSessions IPC handlers", () => {
     clock += 31_000;
     expect(await h.invoke("claude:default-model")).toBeNull();
     expect(h.readDefaultModel).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves claude:default-model for a folder from its own .claude/settings.json override (PL15)", async () => {
+    const h = createHarness({
+      readDefaultModel: async (cwd?: string) => (cwd === h.repoA ? "Sonnet 4.6" : "Opus 4.6 · high"),
+    });
+    expect(await h.invoke("claude:default-model")).toBe("Opus 4.6 · high");
+    expect(await h.invoke("claude:default-model", h.repoA)).toBe("Sonnet 4.6");
+    await expect(h.invoke("claude:default-model", "/etc/untrusted-folder")).rejects.toThrow(/folder/i);
   });
 
   it("routes history, review, workspaces, and window IPC handlers with edge validation", async () => {

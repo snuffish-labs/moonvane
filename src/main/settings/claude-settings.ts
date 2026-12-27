@@ -189,6 +189,44 @@ export async function readProjectOverrides(cwd: string): Promise<ProjectOverride
   return overrides;
 }
 
+const nonEmptyString = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+function mergeModelSettings(target: Record<string, { effortLevel?: string }>, raw: unknown): boolean {
+  if (!isObject(raw)) return false;
+  let added = false;
+  for (const [key, entry] of Object.entries(raw)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    if (Object.hasOwn(target, key) || !isObject(entry)) continue;
+    const effort = nonEmptyString(entry.effortLevel);
+    if (!effort) continue;
+    target[key] = { effortLevel: effort };
+    added = true;
+  }
+  return added;
+}
+
+/**
+ * Plain-JSON read of a folder's model and effort overrides from `.claude/settings.local.json` and `.claude/settings.json`
+ * (never executes project hooks); null when the folder sets none (PL15).
+ */
+export async function readProjectModelSettings(cwd: string): Promise<{
+  model: string | null;
+  effortLevel: string | null;
+  modelSettings: Record<string, { effortLevel?: string }>;
+} | null> {
+  let model: string | null = null;
+  let effortLevel: string | null = null;
+  const modelSettings: Record<string, { effortLevel?: string }> = {};
+  let found = false;
+  for (const file of PROJECT_FILES) {
+    const data = await readObject(join(cwd, ".claude", file));
+    model ??= nonEmptyString(data.model);
+    effortLevel ??= nonEmptyString(data.effortLevel);
+    if (mergeModelSettings(modelSettings, data.modelSettings)) found = true;
+  }
+  return found || model !== null || effortLevel !== null ? { model, effortLevel, modelSettings } : null;
+}
+
 async function readObject(file: string): Promise<Record<string, unknown>> {
   const data = await readJsonFile(file);
   if (data === undefined) return {};

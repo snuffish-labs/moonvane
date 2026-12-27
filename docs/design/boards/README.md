@@ -240,3 +240,19 @@ Plans chip, drawn in Mocha and Latte after direction A that Snuffish picked for
 `PL9-phase-commits` shows the **After each phase** choice (Commit each phase's work vs Leave uncommitted) when starting
 a plan, drawn in Mocha and Latte after direction A that Snuffish picked for
 [#1913](https://github.com/snuffish-labs/moonvane/issues/1913).
+
+`PL12-compact-pause` shows the **Paused before compact** strip pill and **Hand off or compact?** band while Claude is
+paused inside `PreCompact`, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1916](https://github.com/snuffish-labs/moonvane/issues/1916).
+
+`PL13-standalone-handoff` shows a handoff from a session without a plan ("Started from the earlier session's handoff",
+**Ask earlier session**, **Goal**/**Done** headings, and **Earlier session used**), drawn in Mocha and Latte after
+direction A that Snuffish picked for [#1917](https://github.com/snuffish-labs/moonvane/issues/1917).
+
+`PL14-no-focus-steal` shows another session staying focused with its composer text intact while a plan auto-advances in
+the background, drawn in Mocha and Latte after direction A that Snuffish picked for
+[#1918](https://github.com/snuffish-labs/moonvane/issues/1918).
+
+`PL15-stop-edit-files` shows the banner after Stop or Edit stops an auto-started phase that modified files in the
+folder, offering **Revert Phase N edits** or **Keep files & edit handoff** (⌘↵), drawn in Mocha and Latte after
+direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/moonvane/issues/1919).

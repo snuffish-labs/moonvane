@@ -89,7 +89,7 @@ import type { Limits } from "../shared/limits.js";
 import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
-import { underSheet } from "../ui/sheet-open.js";
+import { layerOpen, underSheet } from "../ui/sheet-open.js";
 import { boundKeys, setKeys } from "./bound-keys.js";
 import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
@@ -146,6 +146,7 @@ import {
   archive,
   archiveEnded,
   backToCli,
+  finishStopOwn,
   markDone,
   scopeOf,
   stopOwn,
@@ -493,13 +494,24 @@ function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
 }
 
 /** The model a session starts on without a pick, in words (`Opus 5.5 · high`); null until known or when unknown. */
-function useDefaultModel(onError: (message: string) => void): string | null {
+function useDefaultModel(onError: (message: string) => void, cwd?: string): string | null {
   const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
+    let gone = false;
     bridge()
-      .claudeDefaultModel()
-      .then(setLabel, (err: unknown) => onError(`Couldn't read your default model: ${errorText(err)}`));
-  }, [onError]);
+      .claudeDefaultModel(cwd)
+      .then(
+        (v) => {
+          if (!gone) setLabel(v);
+        },
+        (err: unknown) => {
+          if (!gone) onError(`Couldn't read your default model: ${errorText(err)}`);
+        },
+      );
+    return () => {
+      gone = true;
+    };
+  }, [onError, cwd]);
   return label;
 }
 
@@ -1093,7 +1105,13 @@ function Overlays(props: {
  * A handoff for the handoff sheet: one main is writing from a session (HO1c), with the session's id, or one a session
  * started from, opened from its banner to read (HO1d), with the file as its id.
  */
-type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean; again: () => void };
+type HandingOff = {
+  id: string;
+  pending: Promise<WrittenHandoff>;
+  readOnly: boolean;
+  cwd?: string | undefined;
+  again: () => void;
+};
 
 /** The Plan pane for a session that runs a plan's phase, while the user hasn't hidden it; nothing otherwise. */
 function PlanSide(props: {
@@ -1218,20 +1236,42 @@ function usePlan(id: string | undefined): PlanView | null {
  * handoff once, while no sheet is open, and Try again asks once more. Main is asked from the click, not from a render,
  * so React's double renders never write two handoffs.
  */
-function useHandOff(views: SessionViews) {
+function useHandOff(views: SessionViews, compactCardOf: (id: string) => string | null, notice: (text: string) => void) {
   const [sheet, setSheet] = useState<HandingOff | null>(null);
   const [confirming, setConfirming] = useState<{ id: string } | null>(null);
-  const write = (id: string) =>
-    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, again: () => write(id) });
-  const read = (file: string, readOnly: boolean) =>
-    setSheet({ id: file, pending: bridge().handoff.read(file), readOnly, again: () => read(file, readOnly) });
+  const write = (id: string) => {
+    const cwd = views.getSnapshot().find((s) => s.info.id === id)?.info.cwd;
+    setSheet({ id, pending: bridge().handoff.write(id), readOnly: false, cwd, again: () => write(id) });
+  };
+  const read = (file: string, readOnly: boolean, cwd?: string) =>
+    setSheet({
+      id: file,
+      pending: readOnly ? bridge().handoff.read(file) : bridge().handoff.read(file, true),
+      readOnly,
+      cwd,
+      again: () => read(file, readOnly, cwd),
+    });
   const busy = sheet !== null || confirming !== null;
   return {
     open: sheet ?? confirming,
     sheet,
     confirming,
-    start: (id: string) => {
-      if (busy) return false;
+    start: (id: string, skipCompactAnswer = false) => {
+      if (busy) {
+        notice("Close the open handoff sheet first.");
+        return false;
+      }
+      const compactCardId = compactCardOf(id);
+      if (compactCardId !== null) {
+        // Session is paused in PreCompact: answer immediately so the turn stops cleanly, and skip the busy modal.
+        if (!skipCompactAnswer) {
+          void bridge()
+            .needsYou.hold(id, { type: "answer", id: compactCardId, answer: { compact: false } })
+            .catch((err: unknown) => notice(`Couldn't stop compacting: ${errorText(err)}`));
+        }
+        write(id);
+        return true;
+      }
       if (views.isBusy(id)) setConfirming({ id });
       else write(id);
       return true;
@@ -1242,8 +1282,8 @@ function useHandOff(views: SessionViews) {
     },
     cancelConfirm: () => setConfirming(null),
     view: (file: string) => !busy && read(file, true),
-    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, to change and start again. */
-    edit: (file: string) => !busy && read(file, false),
+    /** Edit on an auto-started phase's banner (HO4b): the handoff main wrote, with live uncommitted checks (PL15). */
+    edit: (file: string, cwd?: string) => !busy && read(file, false, cwd),
     retry: () => sheet?.again(),
     close: () => setSheet(null),
   };
@@ -1315,7 +1355,7 @@ function RunningHandOff(props: {
   );
 }
 
-/** The open sheet, with the default model read as it opens for Next session's model chip. */
+/** The open sheet, with the folder's effective default model read as it opens for Next session's model chip. */
 function OpenHandOff(props: {
   open: HandingOff;
   retry: () => void;
@@ -1323,7 +1363,7 @@ function OpenHandOff(props: {
   notice: (text: string) => void;
   onStarted: (id: string, message: string) => void;
 }) {
-  const defaultModel = useDefaultModel(props.notice);
+  const defaultModel = useDefaultModel(props.notice, props.open.cwd);
   return (
     <Suspense fallback={null}>
       <HandoffSheet
@@ -1950,6 +1990,23 @@ const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
   (discussions.state === "failed" && discussions.offline) ||
   (work.state === "synced" && work.offline && discussions.state !== "synced");
 
+/** Whether the focused, uncovered window is currently showing `id` or another session of the same plan (PL14). */
+function isViewingPlanSession(
+  session: string | null,
+  id: string,
+  plans: ReadonlyMap<string, PlanView>,
+  blocked: boolean,
+): boolean {
+  if (session === null || blocked || layerOpen() || !document.hasFocus()) return false;
+  if (session === id) return true;
+  const shownPath = plans.get(session)?.path;
+  return shownPath !== undefined && shownPath === plans.get(id)?.path;
+}
+
+/** The waiting compact card id for `id`, or null when the session isn't paused in PreCompact (PL12). */
+const compactCardOf = (cards: readonly Waiting[], id: string | undefined): string | null =>
+  id === undefined ? null : (cards.find((w) => w.sessionId === id && w.card.kind === "compact")?.card.id ?? null);
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2243,22 +2300,24 @@ function App({ views }: { views: SessionViews }) {
       .sendWhenRunning(id, message)
       .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
   };
-  const handOff = useHandOff(views);
+  const handOff = useHandOff(views, (id) => compactCardOf(cards, id), setNotice);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && rowActions.archive(shown.info.id);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
   // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
   const onHandOff = () => shown && !shown.starting && !shown.info.coordinator && handOff.start(shown.info.id);
-  // What follows a phase's end (HO4b), with the window as it is when main decides it.
+  // What follows a phase's end (HO4b, PL14), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
   phaseNext.current = (next) =>
     afterPhase(next, {
       views,
       handOff,
       started,
+      sendBackground: sendFirst,
       notice: setNotice,
-      viewing: (id) => session === id && !covered && overlay === null && document.hasFocus(),
+      cwdOf: (id) => sessions.find((s) => s.info.id === id)?.info.cwd,
+      viewing: (id) => isViewingPlanSession(session, id, plans, covered || overlay !== null),
     });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
   const plan = usePlan(shown?.info.id);
@@ -2350,6 +2409,7 @@ function App({ views }: { views: SessionViews }) {
         .look(id)
         .catch((err: unknown) => setNotice(`Couldn't note which session you look at: ${errorText(err)}`)),
     stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
+    finishStopOwn: (id, action, pending) => finishStopOwn(id, action, pending, handOff, setNotice),
     archive: rowActions.archive,
     archiveNow: (id) => {
       const info = infoOf(id);
@@ -2663,7 +2723,7 @@ function App({ views }: { views: SessionViews }) {
                 covered={overlay !== null}
                 sessionName={needsSessionName}
                 inPlan={(id) => plans.has(id)}
-                onHandOff={(id) => handOff.start(id)}
+                onHandOff={(id) => handOff.start(id, true)}
                 onNewSession={() => openHome()}
                 mac={mac}
                 wrap={vim.listWrap}
@@ -2815,6 +2875,7 @@ function App({ views }: { views: SessionViews }) {
           pane={planSide.open}
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
+          pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
           tab={pages.tab}
           onTab={pages.show}
         />

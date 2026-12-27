@@ -88,7 +88,7 @@ import type { Apart, WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
-import type { OpenPlan, PastPlan, PlanView } from "../main/plans/plans.js";
+import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plans/plans.js";
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPullTarget } from "../main/pulls/session-pull.js";
@@ -187,8 +187,8 @@ export type HandoffBridge = {
    * or the user's own, linked to the handoff. Resolves with its id and the first message to send it.
    */
   start(file: string, mode?: PermissionMode, model?: string): Promise<{ id: string; message: string }>;
-  /** A session's banner's Open (HO1d): a handoff main wrote or a session started from, read back from its file. */
-  read(file: string): Promise<WrittenHandoff>;
+  /** A session's banner's Open (HO1d) or Edit (PL15): a handoff main wrote or started from; `live` refreshes uncommitted count. */
+  read(file: string, live?: boolean): Promise<WrittenHandoff>;
   /**
    * Ask phase N (HO3c): asks a fork of the Claude Code session `from` one question, leaving that session as it was;
    * resolves with its answer. The folder is read from the session's own transcript.
@@ -480,8 +480,8 @@ export type PlanBridge = {
    * handoff sheet, the next phase started on its own, or why that failed; until the returned function is called.
    */
   onPhaseNext(fn: (next: PhaseNext) => void): () => void;
-  /** Stop on the banner of a phase started on its own: drops it from its plan run, then archives the session. */
-  stop(id: string): Promise<void>;
+  /** Stop on the banner of a phase started on its own: pauses for keep-or-revert if files changed, else archives (PL15). */
+  stop(id: string, action?: "keep" | "revert"): Promise<StopPhaseResult>;
   /** Writes the handoff from a relaunch-paused phase and starts the next phase in one press (PL4). */
   continuePaused(id: string): Promise<{ id: string; message: string }>;
   /** Dismisses the paused-on-relaunch prompt for session `id` for this launch (PL4). */
@@ -742,10 +742,10 @@ export type MoonVaneBridge = {
    */
   claudeDefaultMode(cwd: string): Promise<string | null>;
   /**
-   * The model and effort a session started without either runs on, from the user's Claude Code settings, in words
-   * (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
+   * The model and effort a session started without either runs on, from the folder's and user's Claude Code settings,
+   * in words (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
    */
-  claudeDefaultModel(): Promise<string | null>;
+  claudeDefaultModel(cwd?: string): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
   /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */

@@ -6,6 +6,7 @@ import {
   claudeChangeOf,
   readClaudeDefaults,
   readDefaultMode,
+  readProjectModelSettings,
   readProjectOverrides,
   writeClaudeDefault,
 } from "../../../src/main/settings/claude-settings.js";
@@ -134,5 +135,25 @@ describe("a project's own settings", () => {
     mkdirSync(join(project, ".claude"));
     writeFileSync(join(project, ".claude", "settings.local.json"), "{ not json");
     await expect(readProjectOverrides(project)).rejects.toThrow("settings.local.json");
+  });
+
+  it("reads plain-JSON project model and effort overrides without executing hooks (PL15)", async () => {
+    const project = home();
+    expect(await readProjectModelSettings(project)).toBeNull();
+    mkdirSync(join(project, ".claude"));
+    writeFileSync(
+      join(project, ".claude", "settings.json"),
+      JSON.stringify({
+        model: "sonnet",
+        effortLevel: "medium",
+        modelSettings: { "claude-sonnet-5-6": { effortLevel: "low" } },
+      }),
+    );
+    writeFileSync(join(project, ".claude", "settings.local.json"), JSON.stringify({ model: "haiku" }));
+    expect(await readProjectModelSettings(project)).toEqual({
+      model: "haiku",
+      effortLevel: "medium",
+      modelSettings: { "claude-sonnet-5-6": { effortLevel: "low" } },
+    });
   });
 });

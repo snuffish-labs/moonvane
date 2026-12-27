@@ -63,6 +63,12 @@ describe("handoffReadRequest", () => {
     expect(asked[0]?.prompt).toContain("CLAUDE.md");
   });
 
+  it("instructs Claude to preserve user constraints and wait instructions in standalone and plan handoffs (PL15)", () => {
+    const standalone = handoffReadRequest({ ...request, inPlan: false });
+    expect(standalone.prompt).toMatch(/constraint|defer|change nothing|wait/i);
+    expect(JSON.stringify(standalone.schema)).toMatch(/constraint|wait|change nothing/i);
+  });
+
   it("puts each item on one line, so the file can hold it", async () => {
     const messy = { ...outline, goal: "Two\nlines", next: ["  First\n  step ", ""] };
     const { query } = fake([init, result({ structured_output: messy })]);
@@ -189,5 +195,21 @@ describe("the handoff file", () => {
     expect(() => readHandoff("# Notes\n")).toThrow("first line");
     const cut = handoffMarkdown(handoff).replace("## Read first", "## Reading");
     expect(() => readHandoff(cut)).toThrow('no "Read first" section');
+  });
+
+  it("writes and reads a standalone handoff without phase numbers or plan wording (PL13)", () => {
+    const standalone: Handoff = { ...handoff, title: "Fix login redirect", from: null, to: null };
+    const md = handoffMarkdown(standalone);
+    expect(md).toMatch(/^# Handoff · Fix login redirect\n/);
+    expect(md).toContain("## Goal\n\n");
+    expect(md).toContain("## Done\n\n");
+    expect(md).not.toContain("Goal of the plan");
+    expect(md).not.toContain("Done in this phase");
+    expect(readHandoff(md)).toEqual(standalone);
+
+    const req = handoffReadRequest({ cwd: "/repo", sessionId: "s-1", inPlan: false });
+    expect(req.prompt).not.toContain("goal of the plan");
+    expect(req.prompt).not.toContain("phase");
+    expect(JSON.stringify(req.schema)).not.toContain("whole plan");
   });
 });
