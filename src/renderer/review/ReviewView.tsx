@@ -352,6 +352,7 @@ export function ReviewView(props: ReviewProps) {
   // Bumped after a review is sent or a hunk reverted, so the diff reads again.
   const [round, setRound] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [revertError, setRevertError] = useState<string | null>(null);
   // The file a mockup asked for, until it is found in the diffs, or the read it asked for doesn't have it.
   const [goTo, setGoTo] = useState<string | null>(null);
 
@@ -433,6 +434,8 @@ export function ReviewView(props: ReviewProps) {
 
   const finish = (verdict: Verdict) => {
     if (nothingToSend[verdict]) return;
+    // Zen mode hides a comment you are still writing at another change: it goes back there, rather than drop it.
+    if (zen.on && backToWriting(pane.current)) return;
     try {
       const message = reviewMessage(verdict, label, drafts);
       if (message.length > MESSAGE_CHARS)
@@ -479,6 +482,7 @@ export function ReviewView(props: ReviewProps) {
     only: () => null,
     diff: scope,
     range: scope,
+    changing: true,
     files,
     chapters: null,
     oneChapter: false,
@@ -619,6 +623,15 @@ export function ReviewView(props: ReviewProps) {
     (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
     [revert, sessionId],
   );
+  /** The next change takes the place of the one taken back, with nothing else drawn meanwhile. */
+  const revertInZen = (path: string, h: Hunk) => {
+    setRevertError(null);
+    return revert(sessionId, path, h).then(showNewest, (err: unknown) => {
+      // Over the review, as you can be at another change by now.
+      setRevertError(`Couldn't take the change to ${path} back: ${errorText(err)}`);
+      throw err;
+    });
+  };
   const openFile = useCallback((path: string, line: number | null) => open(sessionId, path, line), [open, sessionId]);
 
   return (
@@ -642,7 +655,7 @@ export function ReviewView(props: ReviewProps) {
           onFinish={finish}
         />,
       )}
-      <Errors of={[sendError, draftError, viewedError]} />
+      <Errors of={[sendError, revertError, draftError, viewedError]} />
       {/* In zen mode what bears on the verdict waits for the end, where it is given. */}
       {(!zen.on || zen.atEnd) && (
         <Notes
@@ -698,8 +711,8 @@ export function ReviewView(props: ReviewProps) {
                 below={
                   <SessionZenBelow
                     {...{ zen, files, viewed, drafts, nothingToSend, mac }}
-                    // The next change takes the place of the one taken back, with nothing else drawn meanwhile.
-                    revert={(path, h) => revert(sessionId, path, h).then(showNewest)}
+                    writing={writing !== null}
+                    revert={revertInZen}
                     onFinish={finish}
                   />
                 }

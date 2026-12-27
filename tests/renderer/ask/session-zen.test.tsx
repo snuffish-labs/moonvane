@@ -161,13 +161,52 @@ describe("zen mode in a session's Review", () => {
     expect(shown()).toEqual(["c()"]);
   });
 
+  it("counts what you read before a change was taken back, and starts the next one at its top", async () => {
+    const { at } = await open({}, [file("src/pay.ts", RETRY, WAIT, hunk(80, "stop()"))]);
+    press("Shift+Z", "j");
+    fireEvent.click(button(/^Revert$/));
+    fireEvent.click(button(/^Revert$/));
+    await waitFor(() => expect(shown()).toEqual(["stop()"]));
+    expect(cursorLine()).toBe("src/pay.ts 81");
+    press("j");
+    expect(at()?.where).toBe("all read");
+    screen.getByText("1 of 1 file viewed");
+  });
+
+  it("stays at the change you read when Claude changes the file around it", async () => {
+    let files = [file("src/pay.ts", RETRY, WAIT)];
+    const { again, at } = await open({ diff: async () => files });
+    press("Shift+Z", "j");
+    files = [file("src/pay.ts", hunk(1, "log()"), RETRY, WAIT)];
+    again({ diff: async () => files, shown: false });
+    again({ diff: async () => files, shown: true });
+    await waitFor(() => expect(at()?.where).toBe("change 3 of 3"));
+    expect(shown()).toEqual(["wait()"]);
+  });
+
+  it("keeps a comment you are writing from Revert and from the verdict, and says so", async () => {
+    const { send } = await open();
+    press("Shift+Z", "c");
+    fireEvent.change(screen.getByRole("textbox", BOX), { target: { value: "Why three" } });
+    fireEvent.click(button(/^Next change/));
+    expect(button(/^Revert$/).disabled).toBe(true);
+    fireEvent.click(button(/^Next change/));
+    fireEvent.click(button(/^Finish reading/));
+    screen.getByText(/The one you are writing isn't added yet/);
+    fireEvent.click(button(/^Approve/));
+    expect(send).not.toHaveBeenCalled();
+    expect([shown(), (document.activeElement as HTMLTextAreaElement).value]).toEqual([["retry()"], "Why three"]);
+  });
+
   it("says why a change couldn't be taken back", async () => {
     await open({ revert: () => Promise.reject(new Error("The file has changed")) });
     press("Shift+Z");
     fireEvent.click(button(/^Revert$/));
     fireEvent.click(button(/^Revert$/));
+    // Also when you have gone on meanwhile.
+    press("j");
     expect((await screen.findByRole("alert")).textContent).toContain("The file has changed");
-    expect(shown()).toEqual(["retry()"]);
+    expect(shown()).toEqual(["wait()"]);
   });
 
   it("leaves another session's file without Revert, and says whose it is", async () => {

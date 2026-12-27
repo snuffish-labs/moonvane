@@ -998,6 +998,7 @@ export function RevertHunk({
   onChange,
   revert,
   alone = false,
+  waits,
 }: {
   hunk: Hunk;
   reverting: Reverting;
@@ -1005,6 +1006,8 @@ export function RevertHunk({
   revert: (hunk: Hunk) => Promise<void>;
   /** The hunk is the only one that shows, so the button needn't say what it takes back. */
   alone?: boolean;
+  /** Why it can't be taken back just now. */
+  waits?: string | undefined;
 }) {
   const words = undoWords(hunk);
   const mine = reverting?.hunk === hunk ? reverting.state : null;
@@ -1019,14 +1022,19 @@ export function RevertHunk({
         <Button variant="quiet" disabled={mine === "reverting"} onClick={() => onChange(null)}>
           Cancel
         </Button>
-        <Button variant="secondary" disabled={mine === "reverting"} onClick={go}>
+        <Button variant="secondary" disabled={mine === "reverting" || waits !== undefined} title={waits} onClick={go}>
           {words.does}
         </Button>
       </span>
     );
   return (
     <span className="kd-review-hunk-actions">
-      <Button variant="quiet" onClick={() => onChange({ hunk, state: "asking" })}>
+      <Button
+        variant="quiet"
+        disabled={waits !== undefined}
+        title={waits}
+        onClick={() => onChange({ hunk, state: "asking" })}
+      >
         {alone && !hunk.whole ? words.does : words.offers}
       </Button>
     </span>

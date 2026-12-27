@@ -17,24 +17,8 @@ import { ZenEndPage } from "./ZenEndPage.js";
 import { ZenNext } from "./ZenStage.js";
 import type { useZen } from "./zen.js";
 import { endRows } from "./zen-end.js";
-import { stopKey } from "./zen-stops.js";
 
 type Zen = ReturnType<typeof useZen>;
-
-/** Takes the change that shows back out of its file, once you say so. */
-function Revert({ hunk, revert }: { hunk: Hunk; revert: (hunk: Hunk) => Promise<void> }) {
-  const [reverting, setReverting] = useState<Reverting>(null);
-  return (
-    <>
-      {reverting?.state === "error" && (
-        <span className="kd-review-error" role="alert">
-          {reverting.message}
-        </span>
-      )}
-      <RevertHunk hunk={hunk} reverting={reverting} onChange={setReverting} revert={revert} alone />
-    </>
-  );
-}
 
 const draftWords = (n: number) =>
   n === 0
@@ -47,13 +31,17 @@ export function SessionZenBelow(props: {
   zen: Pick<Zen, "on" | "atEnd" | "alone" | "stops" | "index" | "file" | "isRead" | "onNext" | "onGo">;
   files: readonly SessionDiff[];
   drafts: readonly DraftComment[];
+  /** A comment is being written, at this change or another. */
+  writing: boolean;
   viewed: Viewed;
   revert: (path: string, hunk: Hunk) => Promise<void>;
   nothingToSend: Record<Verdict, boolean>;
   onFinish: (verdict: Verdict) => void;
   mac: boolean;
 }) {
-  const { zen, files, drafts, revert, viewed, nothingToSend, onFinish, mac } = props;
+  const { zen, files, drafts, writing, revert, viewed, nothingToSend, onFinish, mac } = props;
+  // Here, so that one being taken back is still so when you go to another and come back.
+  const [reverting, setReverting] = useState<Reverting>(null);
   if (!zen.on) return null;
   if (!zen.atEnd) {
     const { file } = zen;
@@ -62,7 +50,14 @@ export function SessionZenBelow(props: {
     return (
       <ZenNext {...zen} files={files}>
         {hunk && whoseOf(file) !== "others" && (
-          <Revert key={`${stopKey(stop)} ${file.blob}`} hunk={hunk} revert={(h) => revert(file.path, h)} />
+          <RevertHunk
+            {...{ hunk, reverting }}
+            onChange={setReverting}
+            revert={(h) => revert(file.path, h)}
+            // Its lines would move under the comment.
+            waits={writing ? "Add or drop your comment first." : undefined}
+            alone
+          />
         )}
       </ZenNext>
     );
@@ -77,7 +72,14 @@ export function SessionZenBelow(props: {
   const { seen, all } = viewedOf(files, viewed);
   const some = drafts.length > 0;
   return (
-    <ZenEndPage rows={rows} alone={zen.alone} says={draftWords(drafts.length)} onGo={zen.onGo}>
+    <ZenEndPage
+      rows={rows}
+      alone={zen.alone}
+      says={
+        writing ? `${draftWords(drafts.length)} The one you are writing isn't added yet.` : draftWords(drafts.length)
+      }
+      onGo={zen.onGo}
+    >
       {some && (
         <Button variant="primary" kbd={modKey(mac, "↵", true)} onClick={() => onFinish("changes")}>
           Request changes · {drafts.length}
