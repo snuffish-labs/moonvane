@@ -2178,7 +2178,8 @@ Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked
 together waits for Snuffish's pick of [three directions](https://claude.ai/artifact/CQ62aiVQ9uxzE2ZBMbk4GQ); what
 maps to what, and what is left out, is there too. The tracking issue is
 [#2041](https://github.com/snuffish-labs/moonvane/issues/2041). In order, landed in four groups: GH1–GH4, GH5–GH7,
-GH8–GH10 and GH11–GH12.
+GH8–GH10 and GH11–GH12. How the code is split and signs in is
+[decision 2054](../decisions/2054-github-is-a-second-source.md).
 
 - [ ] **GH1.** Share what is true of any pull request between two sources
   ([#2042](https://github.com/snuffish-labs/moonvane/issues/2042)).
