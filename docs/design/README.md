@@ -190,7 +190,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
   their gap is opened, comments, and the files outside a chapter you read alone. Esc closes it and nothing else, also with the
   focus back in the code: the marks go, and the focus returns to the text box ⌘F was pressed in, else to the match.
 
-  Zen mode (ZS, boards `ZS-change`, `ZS-comment` and `ZS-end`, [decision NNNN](../decisions/NNNN-zen-in-a-sessions-review.md))
+  Zen mode (ZS, boards `ZS-change`, `ZS-comment` and `ZS-end`, [decision 2074](../decisions/2074-zen-in-a-sessions-review.md))
   reads the changes of any scope one at a time, as in *Teammates' PRs*: ⇧Z or Space z, J and K, a file viewed once each of
   its changes has shown, drafts under the change, ⌘L about the change in a box under it, and out at the line you were on.
   Claude hasn't read these files, so there is no story, and the bars on top are grouped by file, each with its name. With

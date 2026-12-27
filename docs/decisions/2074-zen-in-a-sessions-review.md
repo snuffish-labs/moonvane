@@ -1,4 +1,4 @@
-# NNNN. A session's Review has the zen mode of pull requests
+# 2074. A session's Review has the zen mode of pull requests
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
