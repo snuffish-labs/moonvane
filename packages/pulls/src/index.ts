@@ -44,6 +44,7 @@ export {
   fixState,
   headOf,
   inPullWorktree,
+  isBranchName,
   type PullCheckout,
   pruneCheckouts,
   pullOfWorktree,

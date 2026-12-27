@@ -93,7 +93,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Lint and format | [Biome](https://biomejs.dev) (`biome.json`) | Formatting drift, `any`, `!` in `src/`, floating promises, `console.log`, focused or skipped tests, unused imports, high cognitive complexity |
 | Dead code | [Knip](https://knip.dev) (`knip.json`) | Unused files, exports and dependencies |
 | Docs | `npm run lint:docs`, in a job of its own ([Docs check](#docs-check)) | Markdown that breaks the [style](style.md) rules, a link or `npm run` script that doesn't exist, a page its folder's index leaves out |
-| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls` or `packages/azure-devops`, such as a key or a setting that [no feature claims](#the-list-of-features) |
+| Tests | Vitest | Any failing test in MoonVane, `packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops` or `packages/github`, such as a key or a setting that [no feature claims](#the-list-of-features) |
 | Coverage | Vitest with `--coverage` ([Coverage](#coverage)) | A suite whose lines, statements, functions or branches fall under the floors in its vitest config |
 | Build | `npm run build` | Any build error |
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
