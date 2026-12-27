@@ -69,6 +69,7 @@ import { useFileOrder } from "./file-order.js";
 import { useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { backToWords, useHoldsLinks, useLeft, useStays } from "./left.js";
+import { useGoesOn } from "./linked-place.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -703,7 +704,11 @@ export function PullReview({
   const pushesKey = `${key}@${head} ${reads}`;
   const pushes = useLoad(() => iterations({ organization, repositoryId, id }), pushesKey);
   // Teammates write between pushes too, so the threads are read again on every sync.
-  const talk = useLoad(() => threads({ organization, repositoryId, id }), `${key}@${head} ${syncedAt}`);
+  const [talkReads, setTalkReads] = useState(0);
+  const talkKey = `${key}@${head} ${syncedAt} ${talkReads}`;
+  const talk = useLoad(() => threads({ organization, repositoryId, id }), talkKey);
+  // The thread a link is to, until Threads shows it.
+  const [ledTo, setLedTo] = useState<number | null>(null);
 
   // The same list until the diff or Claude's read changes, so the peek counts a name's uses once.
   const files = useMemo(
@@ -868,6 +873,24 @@ export function PullReview({
   const changed = useChanged(readyOr(loaded, null), loaded.key === diffKeyOf(null));
   const fromChat = useAskedComments(claude).filter((c) => changed?.has(c.path));
   const onGo = changedOnly(files, notShown(loaded.state, stale, range), goTo.to);
+  const goesOn = useGoesOn({
+    asked,
+    boxes: [writing, replyTo],
+    threads: {
+      state: talk.state,
+      stale: talk.key !== talkKey,
+      has: (thread) => readyOr(talk, []).some((t) => t.id === thread),
+      readAgain: () => setTalkReads((n) => n + 1),
+    },
+    onThread: (thread) => {
+      setTab("threads");
+      setLedTo(thread);
+    },
+    files: { state: loaded.state, stale, range },
+    onEveryChange: () => openPushes(null),
+    onFile: (path) => onGo(path, null),
+    onError: setRangeError,
+  });
   const askLines = useAskLines({
     files,
     box: askUnder({ claude, stopped, changed, onGo }),
@@ -1210,6 +1233,8 @@ export function PullReview({
         )}
         {tab === "threads" && (
           <ThreadsTab
+            ledTo={ledTo}
+            onLed={() => setLedTo(null)}
             threads={all}
             drafts={drafts}
             files={files}
@@ -1238,6 +1263,7 @@ export function PullReview({
       </OtherTab>
       <Notices
         waitsFor={waitsFor}
+        goesOn={goesOn}
         rangeError={rangeError}
         stepsError={since.error}
         appliedError={applied.error}
@@ -1433,6 +1459,8 @@ const OtherTab = ({ tab, children }: { tab: ReviewTab; children: ReactNode }) =>
 function Notices(props: {
   /** What the changes asked for wait for, in words. */
   waitsFor: string | null;
+  /** What the way on to a link's comment or file waits for. */
+  goesOn: string | null;
   rangeError: string | null;
   /** Why the steps that changed aren't known, which only Overview shows. */
   stepsError: string | null;
@@ -1447,8 +1475,9 @@ function Notices(props: {
   onFiles: boolean;
   above: ReactNode;
 }) {
-  const { waitsFor, rangeError, stepsError, appliedError, onOverview, talk, draftError } = props;
+  const { rangeError, stepsError, appliedError, onOverview, talk, draftError } = props;
   const { loaded, empty, onFiles, above } = props;
+  const waitsFor = props.waitsFor ?? props.goesOn;
   return (
     <>
       {waitsFor && (

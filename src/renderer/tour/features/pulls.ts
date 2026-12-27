@@ -91,7 +91,7 @@ export const PULLS: FeatureGroup = {
     {
       id: "pull-request-to-its-work-item",
       name: "To its work item and back",
-      does: "Opens the work item a pull request is for, and from a work item its pull request in the list.",
+      does: "Opens the work item a pull request is for, and from a work item its pull request in the list. A link to one comment or file goes on to it.",
       wayIn:
         "Click the work item beside the list, a pull request on a work item's page, or a link to either in a description or a comment.",
       keys: "Esc comes back",
@@ -307,7 +307,9 @@ export const PULLS: FeatureGroup = {
       wayIn: "Start review, on a teammate's pull request.",
       keys: "↵",
       needs: DEVOPS,
-      shortcuts: ["PRs: Start the review, or work through the comments on your own"],
+      shortcuts: [
+        "PRs: Start the review, or work through the comments on your own; after a link to one comment or file, go on to it",
+      ],
       place: "pulls",
       demonstration: {
         from: "one to review",

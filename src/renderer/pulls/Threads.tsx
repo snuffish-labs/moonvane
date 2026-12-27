@@ -1,6 +1,15 @@
 import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
@@ -244,6 +253,9 @@ const ownKeys = (key: string) => (key === "Enter" ? "input, textarea, a, button"
  */
 export function ThreadsTab(props: {
   threads: PullThread[];
+  /** The thread a link led to, which it picks whatever its filter; it then says so (`onLed`). */
+  ledTo?: number | null;
+  onLed?: () => void;
   /** Your drafts of new threads; replies show in their thread. */
   drafts: PullDraft[];
   files: FileDiff[];
@@ -277,6 +289,8 @@ export function ThreadsTab(props: {
 }) {
   const {
     threads,
+    ledTo = null,
+    onLed,
     drafts,
     files,
     pushes,
@@ -303,6 +317,15 @@ export function ThreadsTab(props: {
   const chips = useKeys();
   const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
+  // Before it is painted, so no other thread shows first.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `onLed` is new on every draw.
+  useLayoutEffect(() => {
+    if (ledTo === null) return;
+    setFilter("all");
+    setMine(false);
+    setPicked(ledTo);
+    onLed?.();
+  }, [ledTo]);
 
   const openInEditor = openWithError(onOpenFile, setOpenError);
   const show = (path: string, thread?: number) => {

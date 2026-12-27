@@ -223,6 +223,41 @@ describe("a review session's view", () => {
       expect(screen.queryByText(/once you are done with your comment/)).toBeNull();
     });
 
+    const said = (id: number): PullThread => ({
+      ...{ id, status: "active", path: null, line: null, removed: false, iteration: null },
+      comments: [{ id: 1, author: "Mira Holm", text: `Comment ${id}`, published: "2026-12-16T10:00:00Z" }],
+    });
+
+    it("turns to the comment a link is to, from the filter Threads was at, reading the comments again for a new one", async () => {
+      const threads = vi.fn(async () => [said(1), { ...said(2), status: "fixed" as const }]);
+      const props = { ...base(1), threads };
+      const view = render(<ReviewSession {...props} />);
+      fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Open ·/ }));
+      expect(await screen.findByRole("region", { name: "Thread 1" })).toBeTruthy();
+      view.rerender(<ReviewSession {...props} asked={{ place: { thread: 2 } }} />);
+      expect(await screen.findByRole("region", { name: "Thread 2" })).toBeTruthy();
+      threads.mockResolvedValue([said(1), said(3)]);
+      view.rerender(<ReviewSession {...props} asked={{ place: { thread: 3 } }} />);
+      expect(await screen.findByRole("region", { name: "Thread 3" })).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      // Once there, it is yours to leave.
+      fireEvent.click(screen.getByRole("button", { name: /Comment 1/ }));
+      fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+      fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+      expect(await screen.findByRole("region", { name: "Thread 1" })).toBeTruthy();
+    });
+
+    it("turns to the file a link is to, out of the pushes it was comparing", async () => {
+      const { diff, props } = setup();
+      const view = render(<ReviewSession {...props} asked={{ part: "new" }} />);
+      await showsNew(diff);
+      view.rerender(<ReviewSession {...props} asked={{ place: { path: edited.path } }} />);
+      await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+      await waitFor(() => expect(focusedFile()).toBe(edited.path));
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("reads the pushes again when they couldn't be read before, and drops the old error", async () => {
       let fails = true;
       const { diff, props } = setup(async () => {

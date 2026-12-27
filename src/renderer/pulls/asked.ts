@@ -2,15 +2,17 @@
 
 import type { PullIteration, PushRange } from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef, useState } from "react";
+import type { LinkPlace } from "../window/came-from.js";
 import { pushedSince } from "./pushed.js";
 import type { ReviewTab } from "./Threads.js";
 
 export type Part = "new" | "whole";
 /** One ask: a new object each time, so asking for the same again counts. */
-export type Asked = { part: Part };
+export type Asked = { part: Part } | { place: LinkPlace };
 
 /** The tab that shows it: only Files can leave pushes out, and a review opens on Overview otherwise, or as it was `left`. */
 export function tabFor(asked: Asked | null, left: ReviewTab | null = null): ReviewTab {
+  if (asked && "place" in asked) return "thread" in asked.place ? "threads" : "files";
   if (asked) return asked.part === "new" ? "files" : "overview";
   return left ?? "overview";
 }
@@ -50,7 +52,8 @@ export function useAsked(props: {
   show: (range: PushRange | null) => void;
   onError: (why: string) => void;
 }): string | null {
-  const { asked, pushes, push, readAgain, boxes, show, onError } = props;
+  const { pushes, push, readAgain, boxes, show, onError } = props;
+  const asked = props.asked && "part" in props.asked ? props.asked : null;
   const [done, setDone] = useState<Asked | null>(null);
   const met = useRef<Asked | null>(null);
   const findsNew = asked?.part === "new";

@@ -125,7 +125,7 @@ more than one press.
 
 | Keys | Does | Id |
 | --- | --- | --- |
-| ↵ | Start the review, or work through the comments on your own | |
+| ↵ | Start the review, or work through the comments on your own; after a link to one comment or file, go on to it | |
 | A | Review the whole pull request, where ↵ shows only what was pushed since your review | `pulls.whole` |
 | N | Go to the next one to review | `pulls.next` |
 | V | Open View: group, sort, and what to leave out; ⌫ in it has everything back | `pulls.view` |

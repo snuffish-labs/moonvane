@@ -852,6 +852,12 @@ address goes to the browser, as every link did. `App` asks main for the organiza
 (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
 
+An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`) carries that as a
+`LinkPlace`: a thread's number, digits only, or a path, which is only ever compared with the paths the pull request
+changes. It stays in the route (`place` in `PullsAt`) until you pick another row or go elsewhere.
+`src/renderer/pulls/linked-place.tsx` says in the panel what it is, with the threads read over `moonvane.pulls.threads`,
+which starts no session. Going on hands it to the review as what it is asked to show (`Asked`), also to one already open.
+
 Settings and the Tour take the sidebar's place too, and the route keeps where each goes back to (`back`). What is behind
 them stays mounted in a hidden `Activity`, so it is as you left it and hears no keys. Either can stand over the other;
 `behindOf` is the view under both. The Tour (`src/renderer/tour/`) loads when it opens: `features/` is the list, as plain

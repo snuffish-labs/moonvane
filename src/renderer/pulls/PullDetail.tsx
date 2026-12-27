@@ -27,6 +27,7 @@ import {
 } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
+import { LinkedBox, type LinkedTo } from "./linked-place.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
 import { hasNews, opensAuthorView } from "./place.js";
@@ -50,6 +51,8 @@ export type Acts = {
   /** Whether the key that syncs is Read again's: not while the list offers Try again, whose key it is. */
   readKey: boolean;
   step: NextStep;
+  /** What the link that picked it is to, where ↵ goes on to; null without such a link. */
+  linkedTo: LinkedTo | null;
 };
 
 /** Has Claude read a pull request again whose first read failed, and says why when it can't. */
@@ -93,24 +96,43 @@ function Does({ pull }: { pull: InboxPull }) {
   );
 }
 
+/** Its next step, where it has one, and ↵'s button. While the panel says what a link is to, the way on there is first. */
+function Main(props: { entry: NextPull; picked: boolean } & Pick<Acts, "step" | "onReview" | "linkedTo">) {
+  const { entry, picked, step, onReview, linkedTo } = props;
+  const chips = useKeys(mac);
+  const first = typeof step === "string" ? null : step;
+  return (
+    <>
+      {first && (
+        <Button
+          variant={linkedTo ? "secondary" : "primary"}
+          {...(picked ? { kbd: chips(first.shortcut) } : {})}
+          onClick={first.run}
+        >
+          {first.label}
+        </Button>
+      )}
+      <Button
+        variant={first || linkedTo ? "secondary" : "primary"}
+        {...(picked && !linkedTo ? { kbd: "↵" } : {})}
+        onClick={onReview}
+      >
+        {opens(entry)}
+      </Button>
+    </>
+  );
+}
+
 /** What to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
 function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
-  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step } = acts;
+  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step, linkedTo } = acts;
   const { pull } = entry;
   const chips = useKeys(mac);
   const line = readLine(pull.firstRead);
-  const first = typeof step === "string" ? null : step;
   return (
     <div className="kd-pull-part">
       <span className="kd-pulls-actions">
-        {first && (
-          <Button variant="primary" {...(picked ? { kbd: chips(first.shortcut) } : {})} onClick={first.run}>
-            {first.label}
-          </Button>
-        )}
-        <Button variant={first ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
-          {opens(entry)}
-        </Button>
+        <Main {...{ entry, picked, step, onReview, linkedTo }} />
         {hasNews(pull) && (
           <Button variant="secondary" {...(picked ? { kbd: chips("pulls.whole") } : {})} onClick={onWhole}>
             Whole pull request
@@ -212,6 +234,7 @@ export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: 
   const look = closerLook(pull.firstRead);
   return (
     <div className="kd-pull-body">
+      {acts.linkedTo && <LinkedBox {...acts.linkedTo} />}
       <Does pull={pull} />
       <Tasks pull={pull} />
       <Stands entry={entry}>
@@ -375,6 +398,7 @@ export function PullPanel(
       </header>
       <div className="kd-pull-part">
         <h2>{pull.title}</h2>
+        {acts.linkedTo && <LinkedBox {...acts.linkedTo} />}
         <Does pull={pull} />
       </div>
       <Tasks pull={pull} />
