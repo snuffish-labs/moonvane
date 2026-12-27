@@ -102,5 +102,5 @@ do.
 | Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Worktree | A second checkout of a repository, with its own folder and branch and the same history. MoonVane keeps those it makes in the profile, and never removes one you made ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). |
-| Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |
+| Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, its checks, and the reviewers' votes. |
 | Your side | The part of the chat on your colour: your words with how the turn went under them, and the message box. The rest is Claude's side. |

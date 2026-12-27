@@ -621,6 +621,7 @@ export function PullsView({
           diff={diff}
           lines={lines}
           start={open.thread}
+          now={now}
           onBack={onBack}
           wrap={wrap}
         />

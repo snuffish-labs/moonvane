@@ -35,3 +35,16 @@ export function arrowTab<T extends string>(key: string, tabs: readonly T[], curr
   if (key === "Home") return tabs[0];
   return key === "End" ? tabs.at(-1) : undefined;
 }
+
+/** How the keys go through `all` from the picked one: by steps, round the ends with `wrap`, and to its first and last. */
+export function walk<T>(all: readonly T[], picked: T | undefined, wrap: boolean, goTo: (next: T | undefined) => void) {
+  return {
+    move: (by: number) => {
+      if (picked === undefined) return;
+      const next = all.indexOf(picked) + by;
+      goTo(all[wrap ? (next + all.length) % all.length : Math.min(all.length - 1, Math.max(0, next))]);
+    },
+    first: () => goTo(all[0]),
+    last: () => goTo(all.at(-1)),
+  };
+}
