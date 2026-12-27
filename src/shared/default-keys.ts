@@ -46,6 +46,7 @@ export const DEFAULT_KEYS = {
   "pulls.start": "S",
   "pulls.merge": "M",
   "session.review": "Mod+Shift+R",
+  "session.maximize": "Mod+Shift+S",
   "session.rename": "Mod+R",
   "session.done": "Mod+D",
   "session.subagents": "Mod+Shift+A",

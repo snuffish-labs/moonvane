@@ -2993,7 +2993,7 @@ describe("a session that waits in the queue (CO10)", () => {
     await page.goto(url);
     await windowReady(page);
     await page.locator(".kd-sidebar").getByText("Coordinator · shop-web").click();
-    const tools = page.getByRole("button", { name: "Maximize", exact: true });
+    const tools = page.getByRole("button", { name: /^Maximize ?Ctrl⇧S$/ });
     await tools.waitFor();
     const scrolled = await page.locator(".kd-session-stage-pane:visible").evaluate((pane) => {
       pane.scrollTo(0, pane.scrollHeight);

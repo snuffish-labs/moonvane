@@ -26,8 +26,8 @@ a focused button, and Page Down pages.
 **When what had the focus goes away.** A row that closes or a button that is gone gives the focus to the row picked in
 its view, so J, K and ↵ go on from there.
 
-**While a surface shows,** `⌘K` and `:` have commands for it (`:stage`, `:surface-next`, `:surface-pin`, `:surface-unpin`,
-`:surface-comment`, `:surface-diff`, `:surface-accept`, `:surface-copy`).
+**While a surface shows,** `⌘K` and `:` have commands for it (`:stage`, `:maximize`, `:surface-next`, `:surface-pin`,
+`:surface-unpin`, `:surface-comment`, `:surface-diff`, `:surface-accept`, `:surface-copy`).
 
 ## Rebinding
 
@@ -141,6 +141,7 @@ more than one press.
 | Keys | Does | Id |
 | --- | --- | --- |
 | ⇧⌘R | Show the Review tab, or the session | `session.review` |
+| ⇧⌘S | Maximize the stage or the plan beside the chat, or restore it | `session.maximize` |
 | ⌘R | Rename the session | `session.rename` |
 | ⌘D | Mark the session done, or not done | `session.done` |
 | ⇧⌘A | Show the subagents | `session.subagents` |

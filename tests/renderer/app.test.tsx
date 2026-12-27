@@ -512,7 +512,7 @@ describe("starting a session", () => {
     await click(/^Hide stage/);
     expect(overview()).toBeNull();
     await click("Show stage");
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     const chat = () => document.querySelector<HTMLElement>(".kd-session-chat");
     expect(chat()?.hidden).toBe(true);
     await click(/^Restore/);
@@ -2165,14 +2165,14 @@ describe("panes side by side", () => {
     expect(covered()).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole("main"));
 
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     expect(covered()).toBe(true);
     // The message box's own keys bring the chat back first.
     await leader("m");
     expect(covered()).toBe(false);
     expect(document.activeElement?.tagName).toBe("TEXTAREA");
 
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     await act(async () => void fireEvent.click(row("Session a")));
     expect(covered()).toBe(false);
   });
@@ -2183,8 +2183,8 @@ describe("panes side by side", () => {
     const w = await open({ sessions: [info("a"), coordinator], plans: { a: plan } }, { archive });
     for (const id of ["a", "b"]) {
       await act(async () => void fireEvent.click(row(`Session ${id}`)));
-      await waitFor(() => expect(screen.getAllByRole("button", { name: "Maximize" })).toHaveLength(1));
-      await click("Maximize");
+      await waitFor(() => expect(screen.getAllByRole("button", { name: /^MaximizeCtrl⇧S$/ })).toHaveLength(1));
+      await click(/^MaximizeCtrl⇧S$/);
       await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" } });
       await w.say(id, { type: "agui", chunk: { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Go" } });
       await w.say(id, { type: "busy", busy: true });
@@ -2214,7 +2214,7 @@ describe("panes side by side", () => {
     await act(async () => void fireEvent.click(row("Session b")));
     await waitFor(() => expect(planPane()).not.toBeNull());
     fails = true;
-    await click("Maximize");
+    await click(/^MaximizeCtrl⇧S$/);
     expect((await screen.findByRole("alert")).textContent).toContain("The plan couldn't be shown");
     expect(covered()).toBe(false);
     // Nor does its key hide the chat behind what has no Restore.
@@ -2250,6 +2250,62 @@ describe("panes side by side", () => {
     await waitFor(() => expect(document.querySelector('[data-session="a"] textarea')).not.toBeNull());
     await leader("w", "f");
     await says("Nothing stands beside this chat to maximize");
+  });
+
+  it("toggles the plan pane with Ctrl+Shift+S from the message box even with Vim keys off", async () => {
+    await open(
+      { sessions: two, plans: { b: plan } },
+      {
+        onVimKeys: (fn) => {
+          fn({
+            vimKeys: false,
+            modeChip: false,
+            leaveField: "esc",
+            leaderPause: 400,
+            hintLetters: "home-row",
+            listWrap: false,
+            hlPanes: "after-space",
+            keys: DEFAULT_KEYS,
+          });
+          return () => undefined;
+        },
+      },
+    );
+    await act(async () => void fireEvent.click(row("Session b")));
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    const box = await waitFor(
+      () => document.querySelector<HTMLTextAreaElement>('[data-session="b"] .kd-composer-box') as HTMLTextAreaElement,
+    );
+    act(() => box.focus());
+    await act(async () => void fireEvent.keyDown(box, { key: "S", ctrlKey: true, shiftKey: true }));
+    expect(covered()).toBe(true);
+    expect(document.activeElement).toBe(planPane());
+    await act(
+      async () =>
+        void fireEvent.keyDown(document.activeElement as Element, { key: "S", ctrlKey: true, shiftKey: true }),
+    );
+    expect(covered()).toBe(false);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("reopens a hidden stage straight into fullscreen with Ctrl+Shift+S", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [coordinator] });
+    const overview = () => screen.queryByRole("region", { name: "Overview" });
+    await waitFor(() => expect(overview()).not.toBeNull());
+    await click(/^Hide stage/);
+    expect(overview()).toBeNull();
+    const box = document.querySelector<HTMLTextAreaElement>('[data-session="b"] textarea') as HTMLTextAreaElement;
+    act(() => box.focus());
+    await act(async () => void fireEvent.keyDown(box, { key: "S", ctrlKey: true, shiftKey: true }));
+    expect(overview()).not.toBeNull();
+    expect(document.querySelector<HTMLElement>(".kd-session-chat")?.hidden).toBe(true);
+    await act(
+      async () =>
+        void fireEvent.keyDown(document.activeElement as Element, { key: "S", ctrlKey: true, shiftKey: true }),
+    );
+    expect(document.querySelector<HTMLElement>(".kd-session-chat")?.hidden).toBe(false);
+    expect(document.activeElement).toBe(box);
   });
 });
 

@@ -16,6 +16,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
+import { useKeys } from "../bound-keys.js";
 import { Folded } from "../find/unfold.js";
 import { usePanelSize } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
@@ -152,7 +153,10 @@ function surfaceActivityLabel(pendingAction: string | undefined, patching: boole
   return null;
 }
 
-/** One of the stage's own buttons. In a narrow header only its icon shows, so its name is its label and tooltip too. */
+/**
+ * One of the stage's own buttons. In a narrow header only its icon shows, with the name as its tooltip. One with a key is
+ * named by what it holds, as every button with a key chip is.
+ */
 function StageTool({
   label,
   Icon,
@@ -165,7 +169,7 @@ function StageTool({
   onClick: () => void;
 }) {
   return (
-    <Button variant="secondary" aria-label={label} title={label} {...(kbd ? { kbd } : {})} onClick={onClick}>
+    <Button variant="secondary" title={label} {...(kbd ? { kbd } : { "aria-label": label })} onClick={onClick}>
       <Icon className="kd-surf-icon" aria-hidden="true" />
       <span className="kd-surf-tool-label">{label}</span>
     </Button>
@@ -182,15 +186,16 @@ export function StageTools({
   onMaximize?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
 }) {
+  const maxKey = useKeys()("session.maximize");
   return (
     <>
       {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
       {/* Last, so Restore comes where Maximize was, under the pointer. */}
       {onMaximize &&
         (maximized ? (
-          <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
+          <StageTool label="Restore" Icon={Minimize2} kbd={maxKey} onClick={onMaximize} />
         ) : (
-          <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
+          <StageTool label="Maximize" Icon={Maximize2} kbd={maxKey} onClick={onMaximize} />
         ))}
     </>
   );

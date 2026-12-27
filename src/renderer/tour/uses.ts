@@ -132,7 +132,11 @@ export const USES: Record<string, readonly Use[]> = {
   "show-or-hide-the-stage": [...click("Hide stage · Show stage")],
   "save-as-template": [...click("Save as template")],
   "copy-the-reply": [...click("Copy DSL")],
-  "maximize-the-stage": [...press("{leader} W F", { in: STAGE }), ...click("Maximize · Restore", STAGE)],
+  "maximize-the-stage": [
+    ...press("{session.maximize}", { in: SESSION }),
+    ...press("{leader} W F", { in: STAGE }),
+    ...click("Maximize · Restore", STAGE),
+  ],
   "the-queue": [
     ...press("{window.needsYou} · {leader} {space.needsYou}"),
     ...click("Needs you", SIDEBAR),

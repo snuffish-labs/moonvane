@@ -46,7 +46,7 @@ function Shown() {
       rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff"), backToCli: hears("terminal") })}
       {...{ onPick: vi.fn(), onRename: hears("rename"), onHandOff: hears("hand off") }}
       {...{ onMarkDone: hears("done"), onArchive: hears("archive") }}
-      {...{ onPanes: vi.fn(), onZoom: vi.fn(), onDropFolder: vi.fn(), onNotice: vi.fn() }}
+      {...{ onPanes: hears("panes"), onZoom: vi.fn(), onDropFolder: vi.fn(), onNotice: vi.fn() }}
     >
       <textarea className="kd-composer-box" aria-label="Message Claude" />
     </Window>
@@ -81,6 +81,7 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.sidebar": "rail",
   "window.shortcuts": "shortcuts",
   "session.review": "go session",
+  "session.maximize": "panes",
   "session.rename": "rename",
   "session.done": "done",
   "session.archive": "archive",
