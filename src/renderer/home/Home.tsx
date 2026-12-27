@@ -25,8 +25,8 @@ import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
 import { folderName, shortPath } from "../window/sessions.js";
-import { MODES } from "./choices.js";
-import { ModelMenu } from "./ModelMenu.js";
+import { MODELS, MODES } from "./choices.js";
+import { PickMenu } from "./PickMenu.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
@@ -264,30 +264,29 @@ const picksOf = ({ mode, model }: HomeProps["draft"], its: Picked | undefined): 
   model: model === undefined ? (its?.model ?? null) : model,
 });
 
-/** The mode, a select that looks like the buttons beside it, and the model. */
+/** Home's rows for the mode: the user's own first, then Claude Code's. */
+const MODE_ROWS = [
+  { value: null, label: "Default mode", note: "from your Claude Code settings" },
+  ...MODES.map(({ value, label, says, note }) => ({ value, label, note: says, title: note })),
+];
+
+/** The mode and the model. */
 function Picks({ draft, picks, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"> & { picks: Picked }) {
-  const { mode, model } = picks;
   return (
     <>
-      <span className="kd-select">
-        <select
-          className="kd-home-pick"
-          aria-label="Mode"
-          title="Default mode starts in your Claude Code settings' mode."
-          value={mode ?? ""}
-          onChange={(e) => draft.setMode(MODES.find((m) => m.value === e.target.value)?.value ?? null)}
-        >
-          <option value="">Default mode</option>
-          {MODES.map((m) => (
-            <option key={m.value} value={m.value} title={m.note}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </span>
-      <ModelMenu
-        model={model}
-        defaultModel={defaultModel}
+      <PickMenu
+        name="Mode"
+        choices={MODE_ROWS}
+        picked={picks.mode}
+        onPick={(to) => {
+          draft.setMode(to);
+          draft.focus();
+        }}
+      />
+      <PickMenu
+        name="Model"
+        choices={MODELS.map((m) => (m.value === null ? { ...m, label: defaultModel ?? m.label } : m))}
+        picked={picks.model}
         onPick={(to) => {
           draft.setModel(to);
           draft.focus();

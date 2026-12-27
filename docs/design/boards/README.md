@@ -61,6 +61,8 @@ was taken off its strip on 2026-12-26, as Snuffish asked. It wins over the strip
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
 
+`New-session-mode` is New session with the mode's menu open, drawn from the build on 2026-12-27 after Snuffish asked for it
+in the layout of the model's.
 `New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it
 in the layout of the menu of where a session runs (`CO-where`).
 

@@ -61,11 +61,13 @@ async function folders() {
   await press("o", { ctrlKey: true });
   return screen.findByRole("menu", { name: "Folder" });
 }
-/** The menu of the model. */
-function models() {
-  fireEvent.click(button(/^Model/));
-  return screen.getByRole("menu", { name: "Model" });
+/** The menu of the mode, or of the model. */
+function menuOf(name: "Mode" | "Model") {
+  fireEvent.click(button(new RegExp(`^${name}:`)));
+  return screen.getByRole("menu", { name });
 }
+const models = () => menuOf("Model");
+const pickMode = (key: string) => fireEvent.keyDown(menuOf("Mode"), { key });
 const pickModel = (key: string) => fireEvent.keyDown(models(), { key });
 /** The menu of where the message goes. */
 async function where() {
@@ -118,7 +120,7 @@ describe("home", () => {
     const { onStart } = await home();
     expect(button(/^Send/).disabled).toBe(true);
     write("  Plan the release  ");
-    fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
+    pickMode("4");
     pickModel("3");
     expect(onStart).not.toHaveBeenCalled();
     fireEvent.keyDown(box(), { key: "Enter" });
@@ -169,16 +171,15 @@ describe("home", () => {
       write("Do #4211");
       await act(async () => void fireEvent.keyDown(await where(), { key: "2" }));
     };
-    const mode = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Mode" });
-    const pickMode = (value: string) => fireEvent.change(mode(), { target: { value } });
+    const shown = () => [button(/^Mode:/).textContent, button(/^Model:/).textContent];
     const send = () => act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
     const sent = { text: "Do #4211", images: [] };
 
     it("shows the mode and model of its sessions, and leaves them as they are unless you pick", async () => {
       const { onStart } = await home({ readFolder: reads(its) });
-      expect([mode().value, button(/^Model/).textContent]).toEqual(["", "Opus 5.5 · high▾"]);
+      expect(shown()).toEqual(["Default mode▾", "Opus 5.5 · high▾"]);
       await coordinate();
-      expect([mode().value, button(/^Model/).textContent]).toEqual(["auto", "Opus▾"]);
+      expect(shown()).toEqual(["Auto▾", "Opus▾"]);
       expect(screen.queryByText(/^The coordinator of/)).toBeNull();
       await send();
       expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER, "auto", "opus"), sent, "coordinate");
@@ -216,11 +217,11 @@ describe("home", () => {
     ])("says what another pick changes, with %i running", async (running, keeps) => {
       const { onStart } = await home({ readFolder: reads({ ...its, running }) });
       await coordinate();
-      pickMode("");
+      pickMode("1");
       const note = await screen.findByText(/^The coordinator of kladler takes this/);
       const says = "The coordinator of kladler takes this. The sessions it starts from now on use";
       expect(note.textContent).toBe(`${says} Default mode and Opus.${keeps}`);
-      pickMode("plan");
+      pickMode("4");
       pickModel("1");
       expect(note.textContent).toBe(`${says} Plan and Opus 5.5 · high.${keeps}`);
       await send();
@@ -531,14 +532,15 @@ describe("home", () => {
 
   it("names the model a session starts on without a pick, and offers every mode after the user's own", async () => {
     await home();
-    const { options } = screen.getByRole<HTMLSelectElement>("combobox", { name: "Mode" });
-    expect([...options].map((o) => o.textContent)).toEqual([
-      "Default mode",
-      "Ask first",
-      "Accept edits",
-      "Plan",
-      "Auto",
+    const modes = within(menuOf("Mode")).getAllByRole("menuitem");
+    expect(modes.map((r) => r.textContent)).toEqual([
+      ...["Default modefrom your Claude Code settings1", "Ask firstan approval card for each change2"],
+      ...["Accept editsfile edits run, other tools still ask3", "Planplans, and changes no files4"],
+      "Autoonly risky tools ask5",
     ]);
+    expect(modes.map((r) => r.getAttribute("aria-current"))).toEqual(["true", null, null, null, null]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "5" });
+    expect(button("Mode: Auto")).toBeTruthy();
     const rows = within(models()).getAllByRole("menuitem");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Opus 5.5 · highfrom your Claude Code settings1",
