@@ -170,11 +170,18 @@ describe.each(["mocha", "latte"] as const)("asking Claude in Review beside its b
   it("offers Ask beside Comment as AQ-select", async () => {
     const { page, article } = await review(mode);
     await select(page, article, 25, 27);
-    const button = (name: RegExp) => page.locator(".kd-review-selection").getByRole("button", { name }).boundingBox();
-    const [comment, ask] = [await button(/^Comment/), await button(/^Ask/)];
-    if (!comment || !ask) throw new Error("The buttons aren't shown");
-    expect(ask.y).toBe(comment.y);
-    expect(ask.x - comment.x - comment.width).toBe(8);
+    // The buttons follow the selection a moment after each key, so both are read at once, under its last line.
+    const line = await article.locator('.kd-review-row[data-at="27"][data-side="new"]').elementHandle();
+    const placed = await page.waitForFunction((row) => {
+      const [comment, ask] = [...document.querySelectorAll(".kd-review-selection button")].map((b) =>
+        b.getBoundingClientRect(),
+      );
+      const middle = row && (row.getBoundingClientRect().top + row.getBoundingClientRect().bottom) / 2;
+      return (
+        comment && ask && middle && comment.top > middle && { down: ask.y - comment.y, gap: ask.x - comment.right }
+      );
+    }, line);
+    expect(await placed.jsonValue()).toEqual({ down: 0, gap: 8 });
     await compare(page, article, "AQ-select", mode);
   });
 
