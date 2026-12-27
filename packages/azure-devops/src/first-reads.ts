@@ -1,18 +1,32 @@
 // Claude's first read of teammates' pull requests (plan M3, F2b): each one waiting on you is read on its own, one at
-// a time, once per push, and the reads are kept in first-reads.json in the profile. Your own pull request is read the
-// same way once you open its review. A read that failed is not tried
+// a time in about the order the list shows them, once per push, and the reads are kept in first-reads.json in the
+// profile. Your own pull request is read the same way once you open its review. A read that failed is not tried
 // again for that push until you ask, or MoonVane restarts. No Electron import: main passes in how one pull request is read.
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 import type { GroupedPull as Grouped } from "./inbox.js";
-import type { FirstReadState, Pull } from "./protocol.js";
+import { byBot, type FirstReadState, type Pull } from "./protocol.js";
 
 /** The reads kept, by pull request, with the head each one read. */
 type Kept = Record<string, { head: string; read: FirstRead }>;
 
 const pullKey = (p: Pull) => `${p.organization}/${p.repositoryId}/${p.id}`;
+
+/**
+ * Where the list has a pull request, near enough to read in its order: `byNext` in the window also weighs builds,
+ * votes and stacks.
+ */
+function placeOf(p: Grouped): number {
+  if (p.draft) return 3;
+  if (byBot(p)) return 4;
+  if (p.askedAs !== p.me) return 2;
+  return p.group === "updated" ? 0 : 1;
+}
+
+const inListOrder = (a: Grouped, b: Grouped) =>
+  placeOf(a) - placeOf(b) || Date.parse(a.created) - Date.parse(b.created) || a.id - b.id;
 
 async function quarantine(file: string, reason: string): Promise<Kept> {
   console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
@@ -61,6 +75,8 @@ export class FirstReads {
    * push, until sign-out.
    */
   readonly #asked = new Set<string>();
+  /** Those in line that you opened, the latest first: they stay ahead when a sync makes the line anew. */
+  #ahead: string[] = [];
 
   /** `read` reads one pull request at its head; `changed` is called whenever a pull request's state changes. */
   constructor(file: string, read: (pull: Grouped) => Promise<FirstRead>, changed: () => void) {
@@ -97,12 +113,18 @@ export class FirstReads {
     }
     const due = (p: Grouped) => p.head !== null && !this.#settled(p);
     const asked = (p: Grouped) => this.#asked.has(pullKey(p));
-    // Your own pull requests are read only once you open their review (issue 584). What you asked for goes ahead of the
-    // rest, as you wait.
-    this.#queue = [
-      ...pulls.filter((p) => asked(p) && due(p)),
-      ...pulls.filter((p) => (p.group === "waiting" || p.group === "updated") && !asked(p) && due(p)),
-    ];
+    // Your own pull requests are read only once you open their review (issue 584). What you opened or asked for goes
+    // ahead of the rest, as you wait.
+    const wanted = pulls
+      .filter((p) => due(p) && (asked(p) || p.group === "waiting" || p.group === "updated"))
+      .sort(inListOrder);
+    const ahead = this.#ahead.flatMap((key) => wanted.filter((p) => pullKey(p) === key));
+    const rest = wanted.filter((p) => !ahead.includes(p));
+    // One this sync couldn't tell about keeps its place for the next.
+    const untold = (key: string) =>
+      failedOrgs.some((org) => key.startsWith(`${org}/`)) || pulls.some((p) => p.head === null && pullKey(p) === key);
+    this.#ahead = this.#ahead.filter((key) => untold(key) || ahead.some((p) => pullKey(p) === key));
+    this.#queue = [...ahead, ...rest.filter(asked), ...rest.filter((p) => !asked(p))];
     this.#changed();
     this.#next();
   }
@@ -113,10 +135,9 @@ export class FirstReads {
    */
   ask(pull: Grouped): void {
     this.#asked.add(pullKey(pull));
-    if (pull.head === null || this.#settled(pull) || this.#queue.some((q) => pullKey(q) === pullKey(pull))) return;
-    this.#queue.unshift(pull);
-    this.#changed();
-    this.#next();
+    // The review asks again at each push, which is no reason to pass one you opened since.
+    if (pull.head === null || this.#settled(pull) || this.#inLine(pull)) return;
+    this.#readNext(pull);
   }
 
   /** The same, once the next `want` says where its branch is now. */
@@ -124,20 +145,24 @@ export class FirstReads {
     this.#asked.add(pullKey(pull));
   }
 
+  /** You opened the review of a teammate's pull request: it is read next when it is in line, and else as it was. */
+  opened(pull: Grouped): void {
+    if (this.#inLine(pull)) this.#readNext(pull);
+  }
+
   /** Read again, for a pull request whose read failed: it is read next. */
   again(pull: Grouped): void {
     if (this.#failed.get(pullKey(pull))?.head !== pull.head) return;
     this.#failed.delete(pullKey(pull));
     this.#asked.add(pullKey(pull));
-    this.#queue.unshift(pull);
-    this.#changed();
-    this.#next();
+    this.#readNext(pull);
   }
 
   /** At sign-out: nothing more starts; a read already running still ends and is kept. */
   stop(): void {
     this.#queue = [];
     this.#asked.clear();
+    this.#ahead = [];
     this.#changed();
   }
 
@@ -151,11 +176,25 @@ export class FirstReads {
     );
   }
 
+  #inLine(p: Pull): boolean {
+    return this.#queue.some((q) => pullKey(q) === pullKey(p));
+  }
+
+  /** Puts a pull request first in line, also when it is in line already. */
+  #readNext(pull: Grouped): void {
+    const key = pullKey(pull);
+    this.#ahead = [key, ...this.#ahead.filter((k) => k !== key)];
+    this.#queue = [pull, ...this.#queue.filter((q) => pullKey(q) !== key)];
+    this.#changed();
+    this.#next();
+  }
+
   #next(): void {
     if (this.#reading) return;
     const pull = this.#queue.shift();
     if (!pull?.head) return;
     const reading = { key: pullKey(pull), head: pull.head };
+    this.#ahead = this.#ahead.filter((key) => key !== reading.key);
     this.#reading = reading;
     this.#changed();
     this.#read(pull)

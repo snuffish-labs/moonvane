@@ -1635,11 +1635,13 @@ export class AzureDevOps {
   /**
    * A teammate's pull request to review in a session (decision 0050): the folder its worktree has, and what puts its
    * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
+   * You are opening it, so Claude's first read of it comes next when it is in line.
    */
   review(key: PullKey): PullSession | null {
     const pull = this.current(key);
     if (pull.group === "yours") throw new Error(`!${pull.id} is yours: only a teammate's is reviewed in a session`);
     if (!this.mayRead(pull)) return null;
+    this.firstReads.opened(pull);
     const checkout = async () => {
       const { pull: now, auth } = await this.signed(key);
       return checkoutPull(this.clones, now, auth);
