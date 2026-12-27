@@ -5,9 +5,11 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type KeysFile, keysIn, withKey } from "../../../src/main/settings/key-map.js";
 import { isBound, isKey } from "../../../src/renderer/bound-keys.js";
+import { KeyGroups } from "../../../src/renderer/settings/KeyboardKeys.js";
 import { SETTINGS_START, settingsAt } from "../../../src/renderer/settings/place.js";
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
-import type { ShortcutId } from "../../../src/shared/default-keys.js";
+import type { Shortcut } from "../../../src/renderer/shortcuts/shortcut-groups.js";
+import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
 import type { SettingKey, SettingsBridge } from "../../../src/shared/ipc.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 import { pressKey } from "../../helpers/press-key.js";
@@ -295,6 +297,20 @@ describe("Settings › Keyboard", () => {
     fireEvent.keyDown(field, { key: "Escape" });
     expect(document.activeElement).toBe(document.body);
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("shows both rows of a shortcut that does two things in a tab, and leaves neither behind", () => {
+    const bridge = { bindKey: none, listenForKey: none };
+    const changes = { keys: DEFAULT_KEYS, mac: true, bridge, shownError: () => {}, onShow: () => {} };
+    const done = { id: "session.done", keys: "⌘D", name: "Mark it done" } as const;
+    const ask = { id: "session.message", keys: "⌘L", name: "Ask about the code" } as const;
+    const chat = { ...ask, name: "Go to the message box" };
+    const review = (...rows: Shortcut[]) => <KeyGroups groups={[{ title: "Review", rows }]} changes={changes} />;
+    const names = () => screen.getAllByRole("listitem").map((li) => li.firstElementChild?.textContent);
+    const { rerender } = render(review(done, ask, chat));
+    expect(names()).toEqual([done.name, ask.name, chat.name]);
+    rerender(review(chat));
+    expect(names()).toEqual([chat.name]);
   });
 
   it("shows Review's keys for a pull request under a heading of their own", () => {

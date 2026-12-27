@@ -21,16 +21,16 @@ export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** What Claude does until it writes: a review session only reads, your own pull request's also edits and runs commands. */
-function doingNow(turn: Turn): string {
+/** What Claude does until it writes: a review session only reads, the others also edit and run commands. */
+function doingNow(turn: Turn, reads: "branch" | "code"): string {
   const results = toolResults(turn.rest);
   const calls = turn.rest.flatMap((m) => m.parts.filter((p) => p.type === "tool-call"));
   const call = calls.findLast((c) => toolStatus(c, results, true) === "running");
   const { file_path, pattern } = call ? toolInput(call) : {};
   if (call?.name === "Read" && text(file_path)) return `Claude is reading ${nameOf(text(file_path))}.`;
   if (call && text(pattern)) return `Claude is searching for ${text(pattern)}.`;
-  if (call && !["Read", "Grep", "Glob"].includes(call.name)) return "Claude is working on the branch.";
-  return "Claude is reading the branch.";
+  if (call && !["Read", "Grep", "Glob"].includes(call.name)) return `Claude is working on the ${reads}.`;
+  return `Claude is reading the ${reads}.`;
 }
 
 /** What the session was told of its pull request, such as a push that came and Claude's read of it. */
@@ -43,7 +43,7 @@ function News({ title, said }: NonNullable<ReturnType<typeof newsOf>>) {
   );
 }
 
-/** Your own pull request's session can ask you something, which its chat shows. */
+/** The session can ask you something, which its chat shows. */
 export const Waits = ({ state }: { state: Pick<SessionState, "cards" | "waitingSurfaces"> }) =>
   (state.cards.length > 0 || state.waitingSurfaces > 0) && (
     <p className="kd-ask-note">Claude waits for your answer in the session.</p>
@@ -78,11 +78,13 @@ export type AskedTurnProps = {
   Suggested?: ComponentType<{ rest: readonly UIMessage[]; changed: ReadonlySet<string> | null }> | undefined;
   /** Drawn under the lines it is about, which it then doesn't name. */
   here?: boolean;
+  /** What Claude reads to answer: a pull request's branch, or the code a session works on. */
+  reads?: "branch" | "code";
 };
 
 /** One turn: the question, then what Claude wrote, what it is doing, or why it ended early. */
 export const AskedTurn = memo(function AskedTurn(props: AskedTurnProps) {
-  const { turn, live, changed, Suggested, here = false } = props;
+  const { turn, live, changed, Suggested, here = false, reads = "branch" } = props;
   const { shown } = turnParts(turn.rest, turn.info?.error);
   const last = turn.rest.at(-1)?.parts.at(-1);
   return (
@@ -96,7 +98,7 @@ export const AskedTurn = memo(function AskedTurn(props: AskedTurnProps) {
         return <SessionNote key={s.key} message={s.message} />;
       })}
       {Suggested && <Suggested rest={turn.rest} changed={changed} />}
-      {live && last?.type !== "text" && <p className="kd-ask-note">{doingNow(turn)}</p>}
+      {live && last?.type !== "text" && <p className="kd-ask-note">{doingNow(turn, reads)}</p>}
       {turn.info?.end === "stopped" && <p className="kd-ask-note">{stoppedWords(turn.info)}.</p>}
       {turn.info?.error !== undefined && (
         <p className="kd-ask-error" role="alert">
@@ -119,13 +121,22 @@ function sameAsked(prev: AskedTurnProps, next: AskedTurnProps): boolean {
   );
 }
 
-/** A question that waits for the turn Claude is in, unless you send it now. */
-export function QueuedQuestion(props: { text: string; stopped: boolean | undefined; onSend: () => void }) {
+/** A question that waits for the turn Claude is in, unless you send it now; `held`, one from before MoonVane closed. */
+export function QueuedQuestion(props: {
+  text: string;
+  held?: true | undefined;
+  stopped: boolean | undefined;
+  onSend: () => void;
+}) {
   return (
     <div className="kd-ask-queued">
       <p className="kd-ask-question">{questionOf(props.text).question}</p>
       <span className="kd-ask-note">
-        {props.stopped ? "Not sent: Claude isn't running" : "Goes in when Claude finishes"}
+        {props.stopped
+          ? "Not sent: Claude isn't running"
+          : props.held
+            ? "Not sent yet"
+            : "Goes in when Claude finishes"}
       </span>
       <Button variant="secondary" disabled={props.stopped} onClick={props.onSend}>
         Send now

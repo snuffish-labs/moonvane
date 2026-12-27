@@ -623,6 +623,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
             onReviewPlan={() => undefined}
+            onAsked={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}
           />

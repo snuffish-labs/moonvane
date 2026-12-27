@@ -122,7 +122,7 @@ interface ComposerProps {
   /** Why an image or a request didn't go through, over the box. */
   errors: readonly string[];
   /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
-  queued: readonly { id: string; text: string }[];
+  queued: readonly { id: string; text: string; held?: true | undefined }[];
   /** When set, the phase's handoff is held until the queued messages are answered. */
   holdingPhase?: number | null;
   /** Send now on a queued message: it goes into the running turn instead of after it. */
@@ -302,6 +302,13 @@ function Foot(props: {
   );
 }
 
+/** What a waiting message waits for. One kept from before MoonVane closed waits for you, and holds no handoff. */
+function queuedLabel(held: true | undefined, holdingPhase: number | null | undefined): string {
+  if (held) return "Not sent yet";
+  if (holdingPhase != null) return `Queued · Phase ${holdingPhase} handoff waits until Claude answers this`;
+  return "Queued, goes in when Claude finishes";
+}
+
 /** There while a message waits, so the first one slides out of the box. */
 function Queued(props: {
   messages: ComposerProps["queued"];
@@ -319,10 +326,8 @@ function Queued(props: {
       {props.messages.map((q) => (
         <li key={q.id}>
           <span className="kd-queued-text">
-            <span className="kd-queued-label" data-holding={holding || undefined}>
-              {holding
-                ? `Queued · Phase ${props.holdingPhase} handoff waits until Claude answers this`
-                : "Queued, goes in when Claude finishes"}
+            <span className="kd-queued-label" data-holding={(holding && !q.held) || undefined}>
+              {queuedLabel(q.held, props.holdingPhase)}
             </span>
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>

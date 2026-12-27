@@ -19,6 +19,7 @@ const PICTURES = [
   ["needs-you-asked", "compare/build/AW-asked"],
   ["chat", "compare/build/CT-open"],
   ["review", "compare/build/V-Review"],
+  ["ask-in-review", "compare/build/AQ-answer"],
   ["find", "compare/build/FN-diff"],
   ["pr-inbox", "compare/build/PL-list"],
   ["pr-review", "compare/build/PRD-Session"],

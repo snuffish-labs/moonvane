@@ -191,6 +191,12 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("↑ · ↓ · ← · → · ⇧↑ · ⇧↓ · ⇧← · ⇧→", { at: `${REVIEW} .kd-review-file`, menu: true }),
   ],
   "comment-on-code": [...press("{review.comment}", { in: REVIEW }), ...click("Comment", REVIEW)],
+  "ask-about-code": [
+    ...press("{session.message}", { at: `${REVIEW} .kd-review-file` }),
+    ...click("Ask", REVIEW),
+    ...click("Ask Claude about this line", ".kd-ctx"),
+    inside(`${REVIEW} .kd-ask-under`),
+  ],
   "suggest-a-change": [...press("{review.suggest}", { at: REVIEW }), ...click("Suggestion", REVIEW)],
   "show-the-newest": [...press("{review.newest}", { in: REVIEW }), ...click("Show the newest", REVIEW)],
   "revert-a-hunk": [...click("Revert · Bring back · Remove", REVIEW)],

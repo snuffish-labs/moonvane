@@ -215,6 +215,10 @@ export function selectedLines(review: Element | null): Spot | null {
   return selected && wholeLines(selected);
 }
 
+/** What its key asks Claude about in a session's review: the lines selected, else the cursor's; null outside the code. */
+export const linesToAsk = (review: Element | null): Spot | null =>
+  selectedLines(review) ?? spotOfRow(takesComment(cursorRow()));
+
 /**
  * Its key, and ↵ in code: a comment on the code selected in `diffs`, or with none, on the cursor's line. False when the key is
  * another or there is neither.

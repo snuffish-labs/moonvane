@@ -82,6 +82,8 @@ export type LineTarget = { line: Line; side: "both" | "old" | "new"; hunk: Hunk 
 /** What a diff line's menu can do here; an action the diff can't do (read-only, a deleted file) is undefined. */
 export type LineActions<Spot> = {
   comment: ((spot: Spot) => void) | undefined;
+  /** Asks Claude about the line, and the key that does. */
+  ask: { act: (spot: Spot) => void; keys: string } | undefined;
   open: ((line: number) => void) | undefined;
   copy: (text: string) => void;
   revert: ((hunk: Hunk) => void) | undefined;
@@ -94,8 +96,10 @@ export function lineMenu<Spot extends { line: number }>(
   a: LineActions<Spot>,
 ): MenuAction[][] {
   const items: MenuAction[] = [];
-  const { comment, open, revert } = a;
+  const { comment, ask, open, revert } = a;
   if (comment && t.commentable) items.push({ label: "Comment on this line", onSelect: () => comment(spot) });
+  if (ask && t.commentable)
+    items.push({ label: "Ask Claude about this line", keys: ask.keys, onSelect: () => ask.act(spot) });
   if (open) items.push({ label: "Open in editor at this line", onSelect: () => open(spot.line) });
   items.push({ label: "Copy line", onSelect: () => a.copy(t.line.text) });
   const { hunk } = t;

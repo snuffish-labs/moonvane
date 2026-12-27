@@ -2461,6 +2461,7 @@ function GalleryNativeSession() {
               watchWaits={() => () => undefined}
               onWriteHandoff={() => undefined}
               onReviewPlan={() => undefined}
+              onAsked={() => undefined}
               onItsOwn={false}
               onStop={() => undefined}
               onOpenFile={() => undefined}

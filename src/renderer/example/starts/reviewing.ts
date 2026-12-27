@@ -17,6 +17,16 @@ export const starts: Record<string, () => Start> = {
     const { answers } = repository();
     return { data: switchAdded(), answers };
   },
+  "a question about a line": () => ({
+    data: switchAdded(),
+    answers: repository().answers,
+    happens: {
+      "Claude answers": () =>
+        takesReview(
+          "The attribute becomes `system`, and no rule in `theme.css` matches that. So the page stays light, on a dark computer too.",
+        ),
+    },
+  }),
   "several turns": () => {
     const { answers } = repository({
       turn: changed("Appearance.test"),

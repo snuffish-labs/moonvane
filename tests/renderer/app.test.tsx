@@ -16,6 +16,7 @@ import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
+import { questionText } from "../../src/renderer/review/question.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
@@ -1957,6 +1958,25 @@ describe("what a session's chat asks of the window", () => {
     await press("l", { ctrlKey: true });
     expect(shown()).toBe(false);
     expect(document.activeElement).toBe(await screen.findByRole("textbox", { name: /^Message/ }));
+  });
+
+  it("goes from a question about code in the chat to its lines in Review, with what Claude answered under them", async () => {
+    const code = ["const vat = round(sum(lines));"];
+    const about = { path: "src/vat.ts", line: 1, removed: false };
+    const text = (content: string) => [{ type: "text" as const, content }];
+    const messages = [
+      { id: "u", role: "user", parts: text(questionText("Why round here?", about, code, true)) },
+      { id: "a", role: "assistant", parts: text("So that the total is a whole number.") },
+    ];
+    const lines = code.map((l) => ({ kind: "add" as const, text: l, new: 1 }));
+    const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines };
+    const vat = { path: about.path, status: "added" as const, binary: false, added: 1, removed: 0, blob: "1" };
+    const w = await open({ sessions: two, diffs: [{ ...vat, hunks: [hunk] }] });
+    await w.say("a", { ...hello, messages });
+    fireEvent.click(await screen.findByRole("button", { name: /^Open src\/vat\.ts line 1/ }));
+    const box = await screen.findByRole("region", { name: "Ask Claude about line 1" });
+    expect(box.closest(".kd-window-review:not([hidden])")).toBeTruthy();
+    expect(box.textContent).toContain("So that the total is a whole number.");
   });
 
   it("opens the handoff it started from, to read", async () => {

@@ -306,7 +306,9 @@ describe("pasted images", () => {
   });
 
   it("says when the phase handoff waits for a queued message", () => {
-    render(<Box queued={[{ id: "q1", text: "No BOM in CSV." }]} holdingPhase={2} />);
-    expect(screen.getByText("Queued · Phase 2 handoff waits until Claude answers this")).toBeTruthy();
+    const kept = { id: "q2", text: "From before MoonVane closed", held: true } as const;
+    render(<Box queued={[{ id: "q1", text: "No BOM in CSV." }, kept]} holdingPhase={2} />);
+    expect(screen.getAllByText("Queued · Phase 2 handoff waits until Claude answers this")).toHaveLength(1);
+    expect(screen.getByText("Not sent yet")).toBeTruthy();
   });
 });

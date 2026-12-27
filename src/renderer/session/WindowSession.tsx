@@ -85,6 +85,7 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
       review("branch");
     },
     onClosePlanDone: () => acts.current.acknowledgePlan(id),
+    onAsked: review,
     empty,
     watchPhases: (fn) => bridge().plan.onPhaseDone(id, fn),
     watchWaits,

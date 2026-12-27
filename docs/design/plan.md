@@ -667,8 +667,9 @@ first.
   - ✓ **HO1b.** The context meter in the session view's plan strip ([#295](https://github.com/snuffish-labs/moonvane/issues/295)).
     Hand off (⇧⌘H) joins the strip with HO1c, the sheet it opens, so it is never a dead control.
 
-  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) on the strip and in the session menu: review, edit, Save
-    only ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
+  - ✓ **HO1c.** The handoff sheet, opened by Hand off (⇧⌘H) in the session menu (on the strip too, until
+    Snuffish had it taken off on 2026-12-26): review, edit, Save only
+    ([#296](https://github.com/snuffish-labs/moonvane/issues/296)). Start and the next session's settings come with HO1d.
 
   - ✓ **HO1d.** Start a fresh session from a handoff, with a link back ([#297](https://github.com/snuffish-labs/moonvane/issues/297)).
 
@@ -1806,16 +1807,16 @@ picked from three more the same day. The tracking issue is
 - ✓ **AQ2.** The session's chat shows a question about lines as the place and the words asked, boards
   `AQ-chat` and `AQ-chat-open` ([#2002](https://github.com/snuffish-labs/moonvane/issues/2002)).
 
-- **AQ3.** ⌘L asks about the selection or the cursor's line, in a box under them, boards `AQ-line`, `AQ-answer` and
+- ✓ **AQ3.** ⌘L asks about the selection or the cursor's line, in a box under them, boards `AQ-line`, `AQ-answer` and
   `AQ-waits` ([#2003](https://github.com/snuffish-labs/moonvane/issues/2003)).
 
-- **AQ4.** Start with the mouse: Ask beside Comment and the line's menu, in both reviews, boards `AQ-select` and
+- ✓ **AQ4.** Start with the mouse: Ask beside Comment and the line's menu, in both reviews, boards `AQ-select` and
   `AQ-menu` ([#2004](https://github.com/snuffish-labs/moonvane/issues/2004)).
 
-- **AQ5.** Turn into comment, and a box that stays with its code
+- ✓ **AQ5.** Turn into comment, and a box that stays with its code
   ([#2005](https://github.com/snuffish-labs/moonvane/issues/2005)).
 
-- **AQ6.** The guide page, its pictures and the Tour
+- ✓ **AQ6.** The guide page, its pictures and the Tour
   ([#2006](https://github.com/snuffish-labs/moonvane/issues/2006)).
 
 - **AQ7.** Try it in the built app, in the middle of a turn and after an edit above the lines
