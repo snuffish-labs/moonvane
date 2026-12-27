@@ -121,6 +121,19 @@ async function apart<T>(
   }
 }
 
+/**
+ * Whether `name` is a branch name git takes, by the rules `git check-ref-format --branch` applies: the source branch
+ * goes into a fetch refspec, so a `:`, `..` or leading `-` could fetch something else or read as an option.
+ */
+export function isBranchName(name: string): boolean {
+  if (name === "" || name === "@" || name === "HEAD" || name.startsWith("-")) return false;
+  if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".")) return false;
+  // Control characters and space, then ~ ^ : ? * [ and \, and the sequences .., // and @{.
+  if ([...name].some((c) => c.charCodeAt(0) <= 0x20 || c.charCodeAt(0) === 0x7f)) return false;
+  if (/[~^:?*[\\]|\.\.|\/\/|@\{/.test(name)) return false;
+  return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
 /** A repository's clone; it is there once a pull request of it was checked out. */
 export const repoDir = (root: string, p: Named) => join(root, p.organization, p.repositoryId);
 /** The pull request's worktree for Claude's reads; it is there once a read has checked it out. */

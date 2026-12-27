@@ -343,7 +343,7 @@
   font: inherit;
   font-size: var(--text-xs);
 }
-.kd-pull-order code,
+.kd-pull-order-path,
 .kd-pull-branch {
   display: block;
   padding: 0;

@@ -10,7 +10,7 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
    signed in on this computer. The Azure CLI reaches every organization you are in.
 
 Settings lists the rights a token needs and, once you are signed in, which of them yours has. It needs Project and Team (Read) to sign in, Code (Read & write) to post your review, Identity (Read) to find pull requests that ask one of your
-teams, and Work Items (Read) to show the titles of linked work items, or Work Items (Read & write) to also
+teams, Build (Read) for the [failed builds in Needs you](answer-from-needs-you.md#failed-builds-on-your-branches), and Work Items (Read) to show the titles of linked work items, or Work Items (Read & write) to also
 [reply to your team](see-your-work-in-azure-devops.md#reply-to-your-team). MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
 without one. A token made for *All accessible organizations* stops working on 27 January 2027, and Settings says so if you
 use one. It syncs your pull requests then, and every 5 minutes after.
@@ -23,8 +23,8 @@ there:
 ![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there and how long it takes, then the folded groups under Later, and the first pull request in a panel beside the list](images/pr-inbox.png#gh-dark-mode-only)
 ![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there and how long it takes, then the folded groups under Later, and the first pull request in a panel beside the list](images/pr-inbox-latte.png#gh-light-mode-only)
 
-- **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
-  have waited longest, then those that ask your team. One that builds on another stands right under it, with
+- **Review now.** New pushes since your vote come first, wherever you voted and also when the push reset your vote,
+  then those where only your vote is missing, then the ones that have waited longest, then those that ask your team. One that builds on another stands right under it, with
   **Review !n first**: its branch starts from the other one's.
 - **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
   [Have Claude start on it](#have-claude-start-on-your-own) from here.

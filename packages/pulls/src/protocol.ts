@@ -135,6 +135,12 @@ export type Pull = {
 };
 
 /**
+ * A pull request as a sync reads it. `votedOn` is the source branch's commit when you last voted, as the host's history
+ * has it: null once you took the vote back, absent when the history has none of yours, or why it couldn't be read.
+ */
+export type SyncedPull = Pull & { votedOn?: string | null | { error: string } };
+
+/**
  * An organization the sync couldn't fully read, with why. `partial` means its pull requests still came, with
  * something missing (such as PRs that ask only a team of yours); otherwise none of its pull requests came.
  */

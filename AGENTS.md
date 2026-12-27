@@ -16,13 +16,13 @@ for the full life cycle of a change.
 ## Commands
 
 - `npm run check` runs typecheck, lint (Biome, Knip and docs) and tests for MoonVane, `@moonvane/dsl`, `@moonvane/core`,
-  `@moonvane/pulls` and `@moonvane/azure-devops`. Run it before you push.
+  `@moonvane/pulls`, `@moonvane/azure-devops` and `@moonvane/github`. Run it before you push.
 - `npm run format` fixes formatting and import order. Never hand-format. In Claude Code the repo's hooks
   (`.claude/settings.json`) format each file you edit and stop you from ending a turn while typecheck or lint fails.
   Edits made through Bash skip the format hook; run `npm run format` before you push.
 - `npm run test:smoke` launches the built app (`npm run build`) and checks the window. On Linux without a display, run
   it under `xvfb-run -a`.
-- MoonVane and its packages (`packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops`) are one npm workspace:
+- MoonVane and its packages (`packages/dsl`, `packages/core`, `packages/pulls`, `packages/azure-devops`, `packages/github`) are one npm workspace:
   `npm ci` at the root installs all of them, and `npm test` runs MoonVane's tests against `@moonvane/core`'s real `SessionHub`.
 - `npm start -- --dir <folder>` builds MoonVane and its workspace packages, then runs the app.
 
@@ -112,8 +112,8 @@ in this session, Snuffish or anyone else ([decision 1614](docs/decisions/1614-an
   `DESIGN.md` don't settle. If you aren't sure, it applies. Building what an approved board shows, or fixing the app to
   match it, needs no new pick.
 - **Draw all three.** Each is a real alternative, not the same idea in three colours. Draw them with the same example
-  data, in Mocha and Latte, and say in a line or two what each is good at and what it costs. Say which you recommend
-  and why.
+  data, only in Mocha ([decision 2103](docs/decisions/2103-directions-are-drawn-in-mocha.md)), and say in a line or two
+  what each is good at and what it costs. Say which you recommend and why.
 - **Ask once, where the user will see it.** Show the drawings with the question in the session, and link them from the
   step's issue. A lane that can't ask the user itself hands the drawings to the session that planned it.
 - **Carry on meanwhile.** Do the parts that don't depend on the pick, then the next step. Never build your

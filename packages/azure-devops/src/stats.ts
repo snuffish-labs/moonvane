@@ -32,19 +32,25 @@ function fileDiffParamOf(change: Pick<IterationChange, "path" | "originalPath" |
 
 /**
  * Lines added and removed in Azure DevOps's line diff of some files: an added block counts its new lines, a deleted
- * one its old lines, an edited one both.
+ * one its old lines, an edited one both. In a new or a deleted file (`oneSided`, by path) it also counts the empty line
+ * after the last line break, which isn't a line; elsewhere both sides have it. It doesn't say whether a file ends in a
+ * line break, so one that doesn't counts a line too few, except a file of one line, which counts 1 only without it.
  */
-export function linesOf(fileDiffs: unknown[]): { added: number; removed: number } {
-  const blocks = fileDiffs
-    .filter(isObject)
-    .flatMap((f) => (Array.isArray(f.lineDiffBlocks) ? f.lineDiffBlocks.filter(isObject) : []));
+export function linesOf(fileDiffs: unknown[], oneSided: ReadonlySet<unknown>): { added: number; removed: number } {
   const count = (v: unknown) => (typeof v === "number" ? v : 0);
-  const added = blocks.filter((b) => b.changeType === "add" || b.changeType === "edit");
-  const removed = blocks.filter((b) => b.changeType === "delete" || b.changeType === "edit");
-  return {
-    added: added.reduce((n, b) => n + count(b.modifiedLinesCount), 0),
-    removed: removed.reduce((n, b) => n + count(b.originalLinesCount), 0),
-  };
+  let added = 0;
+  let removed = 0;
+  for (const f of fileDiffs.filter(isObject)) {
+    const blocks = Array.isArray(f.lineDiffBlocks) ? f.lineDiffBlocks.filter(isObject) : [];
+    const sum = (kind: string, lines: string) =>
+      blocks.filter((b) => b.changeType === kind || b.changeType === "edit").reduce((n, b) => n + count(b[lines]), 0);
+    // A deleted file has only its old path.
+    const whole = oneSided.has(f.path || f.originalPath);
+    const real = (lines: number) => (whole && lines > 1 ? lines - 1 : lines);
+    added += real(sum("add", "modifiedLinesCount"));
+    removed += real(sum("delete", "originalLinesCount"));
+  }
+  return { added, removed };
 }
 
 /** One pull request's size; a failure is kept on that pull request, so the others still come. */
@@ -55,6 +61,7 @@ export async function pullStats(ref: PullRef, auth: string, fetcher: typeof fetc
     const target = commit(last.sourceRefCommit);
     if (!base || !target) throw new Error(`Pull request ${ref.id} has no iteration to count yet`);
     const files = (await iterationChanges(ref, last.id, 0, auth, fetcher)).map(fileDiffParamOf);
+    const oneSided = new Set(files.filter((f) => !(f.path && f.originalPath)).map((f) => f.path ?? f.originalPath));
     let added = 0;
     let removed = 0;
     const diffsUrl = `${repoUrl(ref)}/FileDiffs?api-version=7.1-preview.1`;
@@ -64,7 +71,7 @@ export async function pullStats(ref: PullRef, auth: string, fetcher: typeof fetc
       const data = await postJson(diffsUrl, body, auth, fetcher);
       const list = Array.isArray(data) ? data : isObject(data) && Array.isArray(data.value) ? data.value : null;
       if (!list) throw new Error("Azure DevOps sent no line diff");
-      const lines = linesOf(list);
+      const lines = linesOf(list, oneSided);
       added += lines.added;
       removed += lines.removed;
     }

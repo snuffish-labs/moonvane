@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { groupPulls, keepVote, pullKeyOf, readSeen, reviewedHead, writeSeen } from "../src/inbox.js";
-import type { Pull, Vote } from "../src/protocol.js";
+import type { SyncedPull, Vote } from "../src/protocol.js";
 
-const pull = (id: number, extra: Partial<Pull> = {}): Pull => ({
+const pull = (id: number, extra: Partial<SyncedPull> = {}): SyncedPull => ({
   organization: "shop",
   me: "me",
   askedAs: "me",
@@ -67,15 +67,65 @@ describe("the inbox's groups", () => {
     expect(pulls.map((p) => p.group)).toEqual(["waiting", "reviewed"]);
   });
 
-  it("marks one updated once its branch moves after your vote, and waiting again when the vote is reset", () => {
+  it("marks one updated once its branch moves after your vote, also when that push resets the vote", () => {
     const first = groupPulls([pull(3, { reviewers: voted(-5) })], {}, []);
     expect(first.seen).toEqual({ [KEY]: { vote: -5, head: "c1" } });
     const pushed = groupPulls([pull(3, { reviewers: voted(-5), head: "c2" })], first.seen, []);
     expect(pushed.pulls[0]?.group).toBe("updated");
     expect(pushed.seen).toEqual(first.seen);
-    const reset = groupPulls([pull(3, { head: "c2" })], pushed.seen, []);
+    const reset = groupPulls([pull(3, { head: "c2" })], first.seen, []);
+    expect(reset.pulls[0]?.group).toBe("updated");
+    expect(reviewedHead(reset.seen, pull(3))).toBe("c1");
+    expect(groupPulls([pull(3, { head: "c2" })], reset.seen, []).pulls[0]?.group).toBe("updated");
+  });
+
+  it("takes the push a vote it hasn't seen was on from the pull request's history", () => {
+    const late = { head: "c2", votedOn: "c1" };
+    const cast = groupPulls([pull(3, { ...late, reviewers: voted(10) })], {}, []);
+    expect(cast.pulls[0]?.group).toBe("updated");
+    expect(cast.seen).toEqual({ [KEY]: { vote: 10, head: "c1" } });
+    const changed = groupPulls([pull(3, { ...late, reviewers: voted(-5) })], { [KEY]: { vote: 10, head: "c0" } }, []);
+    expect(changed.seen).toEqual({ [KEY]: { vote: -5, head: "c1" } });
+    // Cast and reset between two syncs.
+    expect(groupPulls([pull(3, late)], {}, []).pulls[0]?.group).toBe("updated");
+  });
+
+  it("has nothing new when you voted again after the push, wherever you did", () => {
+    const again = pull(3, { reviewers: voted(10), head: "c2" });
+    const here = groupPulls([{ ...again, votedOn: "c1" }], { [KEY]: { vote: 10, head: "c2" } }, []);
+    const there = groupPulls([{ ...again, votedOn: "c2" }], { [KEY]: { vote: 10, head: "c1" } }, []);
+    expect([here.pulls[0]?.group, there.pulls[0]?.group]).toEqual(["reviewed", "reviewed"]);
+    expect(there.seen).toEqual({ [KEY]: { vote: 10, head: "c2" } });
+  });
+
+  it("puts one back to waiting when you took your vote back, or it was reset with nothing pushed", () => {
+    const seen = { [KEY]: { vote: 10, head: "c1" } };
+    const back = groupPulls([pull(3, { head: "c2", votedOn: null })], seen, []);
+    expect(back.pulls[0]?.group).toBe("waiting");
+    expect(back.seen).toEqual({});
+    expect(groupPulls([pull(3, { votedOn: "c1" })], seen, []).pulls[0]?.group).toBe("waiting");
+  });
+
+  it("puts one that asks only your team back to waiting when the team's vote is gone", () => {
+    const team = { askedAs: "team", head: "c2" };
+    const seen = { [KEY]: { vote: 10, head: "c1" } };
+    const reset = groupPulls([pull(3, team)], seen, []);
     expect(reset.pulls[0]?.group).toBe("waiting");
     expect(reset.seen).toEqual({});
+    // You voted yourself, so the push is news since your review.
+    expect(groupPulls([pull(3, { ...team, votedOn: "c1" })], {}, []).pulls[0]?.group).toBe("updated");
+  });
+
+  it("takes the push from the history when you voted here before the pull request had a head", () => {
+    const seen = { [KEY]: { vote: 10, head: null } };
+    const pushed = groupPulls([pull(3, { reviewers: voted(10), head: "c2", votedOn: "c1" })], seen, []);
+    expect(pushed.pulls[0]?.group).toBe("updated");
+  });
+
+  it("looks again at the next sync when the history of a new vote couldn't be read", () => {
+    const failed = groupPulls([pull(3, { reviewers: voted(10), head: "c2", votedOn: { error: "503" } })], {}, []);
+    expect(failed.pulls[0]?.group).toBe("reviewed");
+    expect(failed.seen).toEqual({});
   });
 
   it("takes a changed vote as a new review of the head as it is then", () => {

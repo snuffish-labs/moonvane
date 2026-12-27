@@ -176,6 +176,26 @@ describe("Overview laid out as a work item's page (#1809)", () => {
     );
   });
 
+  it("shows what Claude put in backticks as code, in every part of a step", async () => {
+    const [first] = steps as [Step];
+    const coded: Step = {
+      ...first,
+      title: "`pay` is called",
+      text: "It calls `retry` once.",
+      notes: [{ line: 3, text: "Not `order`." }],
+      remark: { kind: "bug", text: "`charge` runs twice." },
+    };
+    if (pull.firstRead?.state !== "read") throw new Error("The pull request is read");
+    const read = { ...pull.firstRead.read, walk: { lead: "Tries `card` again.", steps: [coded] } };
+    const { overview } = await open({ over: { firstRead: { state: "read", read } } });
+    const part = step(1);
+    const codes = () => [...part.querySelectorAll("h4 code, p code")].map((c) => c.textContent);
+    // The note comes with the step's lines, once they are read.
+    await waitFor(() => expect(codes()).toEqual(["pay", "retry", "order", "charge"]));
+    expect(screen.getByRole("region", { name: "Claude's summary" }).querySelector("code")?.textContent).toBe("card");
+    expect(overview.textContent).not.toContain("`");
+  });
+
   it("keeps its keys after a click on what isn't a control", async () => {
     const { overview } = await open();
     // A click there focuses the closest element that can have the focus.

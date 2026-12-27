@@ -3,6 +3,7 @@
 // filters each project's open ones here: its own reviewer filter matches only you by name, never a team of yours.
 
 import { isObject } from "@moonvane/core/json-file";
+import { isBranchName } from "@moonvane/pulls";
 import { pullAbout } from "./about.js";
 import { avatarOf } from "./avatar.js";
 import { withComments } from "./comment-counts.js";
@@ -13,6 +14,7 @@ import type {
   Pull,
   PullStats,
   Reviewer,
+  SyncedPull,
   SyncFailure,
   SyncReply,
   SyncRequest,
@@ -63,19 +65,6 @@ export function commitOf(v: unknown): string | null {
     throw new Error(`Azure DevOps sent a commit id that isn't one: ${JSON.stringify(v)}`);
   }
   return v;
-}
-
-/**
- * Whether `name` is a branch name git takes, by the rules `git check-ref-format --branch` applies: the source branch
- * goes into a fetch refspec, so a `:`, `..` or leading `-` could fetch something else or read as an option.
- */
-function isBranchName(name: string): boolean {
-  if (name === "" || name === "@" || name === "HEAD" || name.startsWith("-")) return false;
-  if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".")) return false;
-  // Control characters and space, then ~ ^ : ? * [ and \, and the sequences .., // and @{.
-  if ([...name].some((c) => c.charCodeAt(0) <= 0x20 || c.charCodeAt(0) === 0x7f)) return false;
-  if (/[~^:?*[\\]|\.\.|\/\/|@\{/.test(name)) return false;
-  return name.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
 export function branch(ref: unknown): string {
@@ -273,7 +262,7 @@ async function organizationPulls(
   sizes: Map<string, PullStats>,
   active: Set<string>,
   progress: { found(count: number): void; read(): void },
-): Promise<Pull[]> {
+): Promise<SyncedPull[]> {
   const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
   const me = await whoIn(org, base, req.auth, get);
   trace.push(`${org}: signed in as ${me.id}, in ${me.groups.length} teams and groups`);
@@ -301,9 +290,10 @@ async function organizationPulls(
   }
   trace.push(`${org}: ${projects.length} projects, ${read} open pull requests, ${found.size} yours or asking you`);
   progress.found(found.size);
-  const pulls: Pull[] = [];
+  const pulls: SyncedPull[] = [];
   for (const pull of await withComments([...found.values()], req.auth, get)) {
     const checks = await pullChecks(base, pull.projectId, pull.id, req.auth, get);
+    if (isObject(pull.votedOn)) trace.push(`${org}: couldn't read your votes on !${pull.id}: ${pull.votedOn.error}`);
     if (pull.head) active.add(sizeKey(pull));
     const about = await pullAbout(pull, req.auth, get);
     pulls.push({ ...pull, checks, about, stats: await statsOf(pull, req.auth, get, sizes) });
@@ -343,7 +333,7 @@ export async function syncPulls(
   sizes: Map<string, PullStats> = new Map(),
   onProgress: (step: SyncStep) => void = () => undefined,
 ): Promise<Omit<Extract<SyncReply, { type: "synced" }>, "wait">> {
-  const pulls: Pull[] = [];
+  const pulls: SyncedPull[] = [];
   const failures: SyncFailure[] = [];
   const trace: string[] = [];
   const active = new Set<string>();

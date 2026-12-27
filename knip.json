@@ -25,6 +25,10 @@
       "entry": ["src/sync.ts"],
       "project": ["src/**/*.ts", "tests/**/*.ts"]
     },
+    "packages/github": {
+      "entry": ["src/sync.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
+    },
     "packages/pulls": {
       "project": ["src/**/*.ts", "tests/**/*.ts"]
     }

@@ -24,6 +24,8 @@ on:
       - packages/azure-devops/package.json
       # The packaged main and the sync process run the package's build.
       - packages/azure-devops/src/**
+      - packages/github/package.json
+      - packages/github/src/**
       - packages/pulls/package.json
       - packages/pulls/src/**
   workflow_dispatch:
@@ -106,6 +108,12 @@ jobs:
         shell: bash
         run: |
           out=$(node "$ISOLATED_RES/azure-devops/dist/sync.js" 2>&1 || true)
+          echo "$out"
+          grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
+      - name: Packaged GitHub sync loads
+        shell: bash
+        run: |
+          out=$(node "$ISOLATED_RES/github/dist/sync.js" 2>&1 || true)
           echo "$out"
           grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
       # Main imports the workspace packages from app.asar's node_modules; extract the asar outside the checkout and
