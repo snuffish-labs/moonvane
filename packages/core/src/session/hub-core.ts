@@ -28,6 +28,8 @@ export type SessionAgent = {
   interrupt: () => Promise<void>;
   /** Stops one subagent by its task id (D5); absent on agents that cannot. */
   stopTask?: (taskId: string) => Promise<void>;
+  /** Reads again how full the context is and what fills it; absent on agents that don't know. */
+  refreshContext?: () => Promise<void>;
   close: () => void;
   sessionId: string | null;
   /** True once the agent has stopped; sends to it throw. */

@@ -25,7 +25,7 @@ const COMPUTERS = {
 
 /** Features whose demonstration says how to use them, or shows what they do, and leaves the use itself to you. */
 const ONLY_TOLD = [
-  ...["at-the-limit", "attach-files", "comments-on-your-pull-requests", "context-meter", "earlier"],
+  ...["at-the-limit", "attach-files", "comments-on-your-pull-requests", "earlier"],
   ...["mode-chip", "panes", "setup-checks", "undo-an-answer"],
 ];
 

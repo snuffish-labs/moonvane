@@ -1,6 +1,7 @@
 import type { TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
+import { contextOf } from "./context-data.js";
 
 // The conversation the CT boards draw: Cart total rounding, a session with two short turns and a long one.
 
@@ -324,7 +325,7 @@ export function emailHello(now: number, phase: boolean) {
       ...{ costUsd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, turns: 2 },
       ...{ lastTurnMs: null, rateLimits: [] },
       model: "claude-opus-5-5",
-      context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 },
+      context: contextOf(410_000),
     },
   };
 }
