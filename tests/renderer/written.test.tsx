@@ -16,6 +16,7 @@ import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { Linked } from "../../src/renderer/linked.js";
 import { keyOf } from "../../src/renderer/pulls/next.js";
 import { PullsView } from "../../src/renderer/pulls/PullsView.js";
+import { ReviewSession } from "../../src/renderer/pulls/ReviewSession.js";
 import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
 import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
@@ -37,12 +38,17 @@ const others = [
   ["a pull request in one", pullUrl(1482, "fabrikam")],
   ["one whose name only starts the same", itemUrl(9013, "contoso-eu")],
   ["another site", "https://dev.azure.com.example.test/contoso/web/_workitems/edit/9013"],
+  ["another old site", "https://contoso.visualstudio.com.example.test/web/_workitems/edit/9013"],
   ["a page that isn't an item", "https://dev.azure.com/contoso/web/_wiki/wikis/web.wiki/12"],
 ] as const;
 const said = [
   `<p>After <a href="${itemUrl(9013)}">the other item</a>, see <a href="${pullUrl(1482)}">the change</a>.</p>`,
   ...others.map(([name, url]) => `<p><a href="${url}">${name}</a></p>`),
   `<p><a href="${itemUrl(9012)}">this item</a></p>`,
+  `<p><a href="https://contoso.visualstudio.com/web/_workitems/edit/9013">the old address</a></p>`,
+  `<p><a href="${itemUrl(9013, "Contoso")}">the other case</a></p>`,
+  `<p><a href="${pullUrl(1482, "CONTOSO")}">its pull request</a></p>`,
+  `<p><a href="${itemUrl(9012, "Contoso")}">this item in capitals</a></p>`,
 ].join("");
 const comment = {
   ...{ id: 1, author: { name: "Anna Lind" }, created: "2026-12-20T09:12:00Z", edited: false },
@@ -130,11 +136,22 @@ function Views() {
   const { view, pulls: at, devops } = route;
   const main = useRef<HTMLElement>(null);
   useViewFocus(main, view);
+  const inSession = useRef(false);
+  inSession.current ||= view === "session";
   return (
     <SignedIn value={[organization]}>
       <Linked value={linksOf(route, move, inbox, (id) => `Session ${id}`)}>
         <main ref={main} tabIndex={-1}>
           {view === "pulls" && <PullsView {...calls} inbox={inbox} now={NOW} at={at} onAt={change.pulls} />}
+          {inSession.current && (
+            // The window keeps a session behind another view.
+            <div hidden={view !== "session"}>
+              <ReviewSession
+                {...{ ...calls, inbox, now: NOW, id: "7", pull: the1482, shown: true, stopped: null, ended: undefined }}
+                {...{ onDiscard: () => {}, onStart: () => {}, onBack: () => {} }}
+              />
+            </div>
+          )}
           {view === "devops" && <DevOpsView {...devOps} now={NOW} at={devops} onAt={change.devops} />}
         </main>
       </Linked>
@@ -176,6 +193,12 @@ describe("the address of a link", () => {
     [`${itemUrl(9012)}?view=x#12`, { kind: "item", organization, id: 9012 }],
     [pullUrl(1482), { kind: "pull", organization, id: 1482 }],
     ["https://dev.azure.com/contoso/_git/web/pullrequest/1482?_a=files", { kind: "pull", organization, id: 1482 }],
+    ["https://contoso.visualstudio.com/web/_workitems/edit/9012", { kind: "item", organization, id: 9012 }],
+    ["https://Contoso.VisualStudio.com/_workitems/edit/9012", { kind: "item", organization, id: 9012 }],
+    [
+      "https://contoso.visualstudio.com/DefaultCollection/web/_git/shop-api/pullrequest/1482",
+      { kind: "pull", organization, id: 1482 },
+    ],
   ])("%s is one of ours", (url, target) => expect(targetOf(url)).toEqual(target));
 
   it.each([
@@ -191,22 +214,49 @@ describe("the address of a link", () => {
     "https://dev.azure.com/contoso/web/_workitems/edit/99999999999999999999",
     "https://dev.azure.com/contoso/web/_git/shop-api/commit/1482",
     "javascript:alert(1)",
+    "http://contoso.visualstudio.com/web/_workitems/edit/9012",
+    "https://contoso.visualstudio.com:8443/web/_workitems/edit/9012",
+    "https://contoso.visualstudio.com.example.test/web/_workitems/edit/9012",
+    "https://contoso.visualstudio.com@example.test/web/_workitems/edit/9012",
+    "https://contoso.evilvisualstudio.com/web/_workitems/edit/9012",
+    "https://contoso-visualstudio.com/web/_workitems/edit/9012",
+    "https://contoso.example.visualstudio.com/web/_workitems/edit/9012",
+    "https://visualstudio.com/contoso/web/_workitems/edit/9012",
+    "https://contoso.visualstudio.com/more/web/_workitems/edit/9012",
   ])("%j is not", (url) => expect(targetOf(url)).toBeNull());
 });
 
 describe("a link on a work item", () => {
-  it("opens another item on top of the open one, and Esc comes back to it", async () => {
+  it.each(["the other item", "the old address", "the other case"])(
+    "opens the item of “%s” on top of the open one, and Esc comes back to the link",
+    async (name) => {
+      show({ view: "devops", open: [{ organization, id: 9012, title: "Retry" }] });
+      expect(await follow(name)).toBe(true);
+      await page(9013);
+      expect(await screen.findByRole("button", { name: "#9012Esc" })).toBeTruthy();
+      esc();
+      const back = await link(name);
+      await waitFor(() => expect(document.activeElement).toBe(back));
+      esc();
+      await waitFor(() => expect(screen.queryByRole("region", { name: "#9012" })).toBeNull());
+    },
+  );
+
+  it("comes back to each link, one item at a time", async () => {
+    const { description } = items[9013] as WorkItemDetails;
+    items[9013] = { ...(items[9013] as WorkItemDetails), description: html(`<a href="${itemUrl(9020)}">a third</a>`) };
     show({ view: "devops", open: [{ organization, id: 9012, title: "Retry" }] });
-    expect(await follow("the other item")).toBe(true);
-    await page(9013);
-    expect(await screen.findByRole("button", { name: "#9012Esc" })).toBeTruthy();
-    esc();
-    await page(9012);
-    esc();
-    await waitFor(() => expect(screen.queryByRole("region", { name: "#9012" })).toBeNull());
+    for (const name of ["the other item", "a third"]) expect(await follow(name)).toBe(true);
+    await page(9020);
+    for (const name of ["a third", "the other item"]) {
+      esc();
+      const back = await link(name);
+      await waitFor(() => expect(document.activeElement).toBe(back));
+    }
+    items[9013] = { ...(items[9013] as WorkItemDetails), description };
   });
 
-  it.each(["the change", "the old change"])(
+  it.each(["the change", "the old change", "its pull request"])(
     "picks the pull request of “%s”, and Esc comes back to it",
     async (name) => {
       show({ view: "devops", open: [{ organization, id: 9012, title: "Retry" }] });
@@ -227,6 +277,7 @@ describe("a link on a work item", () => {
       expect([href, target, rel]).toEqual([url, "_blank", "noreferrer noopener"]);
     }
     expect(await follow("this item")).toBe(false);
+    expect(await follow("this item in capitals")).toBe(false);
     expect(await follow("the change", { ctrlKey: true })).toBe(false);
     expect(await page(9012)).toBeTruthy();
   });
@@ -245,12 +296,40 @@ describe("a link on a work item", () => {
     items[9013] = { ...(items[9013] as WorkItemDetails), description };
   });
 
-  it("goes from a discussion in Threads, and back to it", async () => {
+  it.each(["that", "the old change"])("goes from “%s” in Threads, and Esc comes back to it", async (name) => {
     show({ view: "devops", tab: "threads" });
-    expect(await follow("that")).toBe(true);
+    expect(await follow(name)).toBe(true);
+    if (name === "that") await page(9013);
+    else expect(picked(1482)).toBeTruthy();
+    esc();
+    const back = await link(name);
+    await waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
+  it("comes back to a link in the earlier part of a discussion, which is folded", async () => {
+    const { comments } = discussion;
+    const more = (id: number) => ({ ...comment, id, text: { format: "markdown" as const, text: `Comment ${id}` } });
+    discussion.comments = [comment, ...Array.from({ length: 20 }, (_, i) => more(i + 2))];
+    show({ view: "devops", tab: "threads" });
+    fireEvent.click(await screen.findByRole("button", { name: /earlier/i }));
+    await follow("that");
     await page(9013);
     esc();
-    expect(await link("that")).toBeTruthy();
+    const back = await link("that");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    discussion.comments = comments;
+  });
+
+  it("gives the row the focus when the link you followed is gone", async () => {
+    const { comments } = discussion;
+    show({ view: "devops", tab: "threads" });
+    await follow("that");
+    await page(9013);
+    discussion.comments = [{ ...comment, text: { format: "markdown", text: "Never mind" } }];
+    esc();
+    const row = await screen.findByRole("button", { name: "Which language?" });
+    await waitFor(() => expect(document.activeElement).toBe(row));
+    discussion.comments = comments;
   });
 });
 
@@ -374,6 +453,64 @@ describe("a link on a pull request", () => {
     expect(diff.mock.lastCall).toEqual(compared);
     iterations.mockRestore();
     diff.mockRestore();
+  });
+
+  it("comes back to the filter and Mine in its Threads tab, until you open the tab again", async () => {
+    const [, second] = threads as [PullThread, PullThread];
+    const comments = second.comments.map((c) => ({ ...c, authorId: the1482.me }));
+    threads.splice(1, 1, { ...second, comments });
+    show(review(the1482, true));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+    const pressed = (name: RegExp) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+    fireEvent.click(await screen.findByRole("button", { name: /^Open ·/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mine/ }));
+    await follow("an item");
+    await page(9012);
+    esc();
+    await link("an item");
+    expect([pressed(/^Open ·/), pressed(/^Mine/)]).toEqual(["true", "true"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect([pressed(/^All/), pressed(/^Mine/)]).toEqual(["true", "false"]);
+    threads.splice(1, 1, second);
+  });
+
+  it("starts on Overview once the way back is forgotten, with the reply you were writing", async () => {
+    show(review(the1482, true));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Threads/ }));
+    const thread = async () => within(await screen.findByRole("region", { name: "Thread 41" }));
+    fireEvent.click(await screen.findByRole("button", { name: /an item/ }));
+    fireEvent.click((await thread()).getByRole("button", { name: /^Reply/ }));
+    fireEvent.change((await thread()).getByRole("textbox"), { target: { value: "It is" } });
+    await follow("an item");
+    await page(9012);
+    act(() => go({ view: "home" }));
+    act(() => go(review(the1482, true)));
+    const overview = await screen.findByRole("tab", { name: "Overview" });
+    expect(overview.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector("a[data-view-focus]")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /an item/ }));
+    expect((await thread()).getByDisplayValue("It is")).toBeTruthy();
+  });
+
+  it.each(["Overview", "Threads"])("comes back to a link in %s of a review session", async (tab) => {
+    show({ view: "session", id: "7" });
+    fireEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${tab}`) }));
+    if (tab === "Threads") fireEvent.click(await screen.findByRole("button", { name: /an item/ }));
+    const followed = await link(tab === "Threads" ? "an item" : "the item");
+    followed.focus();
+    fireEvent.click(followed);
+    await page(9012);
+    expect(document.activeElement).not.toBe(followed);
+    esc();
+    await waitFor(() => expect(document.activeElement).toBe(followed));
+    // Gone to in another way, the session has the focus as any has.
+    fireEvent.click(followed);
+    await page(9012);
+    act(() => go({ view: "session", id: "7" }));
+    await waitFor(() => expect(document.activeElement?.hasAttribute("data-view-focus")).toBe(true));
+    expect(document.activeElement).not.toBe(followed);
   });
 
   it("picks one that the view leaves out", async () => {

@@ -153,7 +153,10 @@ more than one press.
 | ⌥↑ / ⌥↓ | Move the phase, in the New plan sheet | |
 | ⌘S | Save the plan, in the New plan sheet | `plan.save` |
 | ⌘↵ | Draft the plan or start phase 1, in the New plan sheet | |
-| ⌘. | Stop every running subagent, in the subagents panel | `subagents.stop` |
+| ⌘. | Stop every running subagent, in the subagents pane | `subagents.stop` |
+| ⌫ | Go back to every subagent, in the subagents pane | |
+| ↵ | Go to what a subagent waits for, in the subagents pane | |
+| Esc | Close the subagents pane | |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
 | E | Archive once the turn ends, when Archive asks | `session.archiveLater` |

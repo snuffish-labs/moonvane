@@ -8,12 +8,12 @@ import { backToWriting } from "../review/range.js";
 import type { PullKey } from "../window/came-from.js";
 import { WrittenOn } from "../written.js";
 import { keyOf } from "./next.js";
-import type { ReviewTab } from "./Threads.js";
+import type { Filter, ReviewTab } from "./Threads.js";
 
 /**
  * What a review is left with. `replyTo`: the thread a reply is being written to, with its words. `tab` and `thread`: the
- * tab shown and the thread shown in Threads. `range`: the pushes compared in Files. `question`: what you were asking
- * Claude.
+ * tab shown and the thread shown in Threads. `filter` and `mine`: which threads its list shows. `range`: the pushes
+ * compared in Files. `question`: what you were asking Claude.
  */
 export type Left = {
   replyTo: number | null;
@@ -21,6 +21,8 @@ export type Left = {
   pushBack: boolean;
   tab: ReviewTab | null;
   thread: number | null | undefined;
+  filter: Filter;
+  mine: boolean;
   range: PushRange | null;
   question: { text: string; about: Spot | null };
 };
@@ -31,12 +33,20 @@ type LeftOver = Left & { back: number | string | null };
 const lefts = new Map<string, LeftOver>();
 const EMPTY: Left = {
   ...{ replyTo: null, replyText: "", pushBack: false, tab: null, thread: null, range: null },
+  ...{ filter: "all", mine: false },
   question: { text: "", about: null },
 };
 const FRESH: LeftOver = { ...EMPTY, back: null };
 
+/** Once the way back is forgotten, only what you were writing is still there. */
+function wordsOf({ replyTo, replyText, pushBack, question }: Left): LeftOver {
+  return { ...FRESH, ...(replyText.trim() && { replyTo, replyText, pushBack }), question };
+}
+
 type Keeps = {
   left: LeftOver;
+  /** Whether Threads has opened since: it starts as it was left only once. */
+  listed: RefObject<boolean>;
   now: RefObject<Partial<Left>>;
   /** Whether something would be lost, such as a comment being written: then no link is followed. */
   writing: RefObject<() => boolean>;
@@ -45,6 +55,17 @@ const Keeping = createContext<Keeps | null>(null);
 
 /** How the pull request starts: as it was left over a link, once. */
 export const useLeft = (): LeftOver => useContext(Keeping)?.left ?? FRESH;
+
+/** How its Threads tab starts: as it was left over a link the first time, then as any does. */
+export function useLeftList(): Pick<Left, "thread" | "filter" | "mine"> {
+  const keeping = useContext(Keeping);
+  const listed = keeping?.listed;
+  const [left] = useState(() => (keeping && !keeping.listed.current ? keeping.left : FRESH));
+  useEffect(() => {
+    if (listed) listed.current = true;
+  }, [listed]);
+  return left;
+}
 
 /** Says what a part of it holds now, which is kept when you follow a link. */
 export function useStays(is: Partial<Left>): void {
@@ -99,13 +120,30 @@ export function useFocusBack(root: RefObject<HTMLElement | null>): "" | undefine
 /** Around a pull request that is open: its links keep how it is when you follow one. */
 export function KeepsReview({ pull, children }: { pull: PullKey; children: ReactNode }) {
   const key = keyOf(pull);
-  const [left] = useState(() => lefts.get(key) ?? FRESH);
+  const links = useContext(Linked);
+  const returned = links?.returned === key;
+  const [left] = useState(() => {
+    const was = lefts.get(key) ?? FRESH;
+    return returned ? was : wordsOf(was);
+  });
   useEffect(() => void lefts.delete(key), [key]);
   const now = useRef<Partial<Left>>({});
   const writing = useRef(() => false);
-  const links = useContext(Linked);
+  const listed = useRef(false);
+  // The link you followed, until the review shows again.
+  const followed = useRef<Element | null>(null);
+  // A session's review stays behind the view you went to, as you left it: only its link needs the focus back.
+  useEffect(() => {
+    const link = followed.current;
+    if (link === null || link.closest("[hidden]")) return;
+    followed.current = null;
+    lefts.delete(key);
+    // After the window has given the view the focus, in this same round of effects.
+    if (returned && link instanceof HTMLElement) queueMicrotask(() => link.focus());
+  });
   const leave = (back: number | string, go: () => void) => {
     if (writing.current()) return;
+    followed.current = document.activeElement;
     lefts.set(key, { ...EMPTY, ...now.current, back });
     go();
   };
@@ -121,7 +159,7 @@ export function KeepsReview({ pull, children }: { pull: PullKey; children: React
   };
   return (
     <Linked value={keeping}>
-      <Keeping value={{ left, now, writing }}>
+      <Keeping value={{ left, listed, now, writing }}>
         <WrittenOn on={{ pull }} back={left.back}>
           {children}
         </WrittenOn>

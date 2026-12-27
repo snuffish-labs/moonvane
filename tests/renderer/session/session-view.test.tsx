@@ -500,12 +500,12 @@ describe("a session view's subagents and cards", () => {
     return mounted;
   };
 
-  it("stops one agent from the receipt, and sends a note about it with its pinned steps", async () => {
+  it("stops one agent from the receipt, and sends a note about it with the steps it quotes", async () => {
     const { agent, sent } = await mountWithAgent();
     click("Stop Explore · Find auth code");
     expect(agent.stopTask).toHaveBeenCalledWith("task1");
     click(row);
-    click("Pin");
+    click("Quote Searching the repo");
     const note = screen.getByLabelText("Note to Claude about this agent");
     fireEvent.change(note, { target: { value: "skip the tests" } });
     chord(note, "Enter");
@@ -513,13 +513,37 @@ describe("a session view's subagents and cards", () => {
     expect(agent.send.mock.calls[0]?.[0]).toContain("skip the tests");
   });
 
-  it("stops the agents, not Claude's turn, with ⌘. in the panel", async () => {
+  it("stops the agents, not Claude's turn, with ⌘. in the pane", async () => {
     const { hub, agent, sent } = await mountWithAgent();
     act(() => hub.setBusy(true));
     click(row);
-    chord(screen.getByRole("dialog", { name: "Subagents" }), ".");
+    chord(screen.getByRole("region", { name: "Subagents" }), ".");
     expect(sent).toEqual([{ type: "stop-subagent", id: "task1" }]);
+    // The button of one that ends goes away with the focus on it.
+    act(() => screen.getByRole("button", { name: "Stop" }).focus());
+    click("Stop");
+    // Pressed again once the last has ended, it still isn't the turn's.
+    act(() => hub.setSubagent({ ...subagent, status: "stopped", endedAt: 4_000 }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Subagents" }));
+    chord(document.activeElement as Element, ".");
     expect(agent.interrupt).not.toHaveBeenCalled();
+  });
+
+  it("leaves ⌘. to Claude's turn when there are no agents", async () => {
+    const { hub, agent } = await mount();
+    act(() => hub.setBusy(true));
+    act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+    chord(screen.getByRole("region", { name: "Subagents" }), ".");
+    expect(agent.interrupt).toHaveBeenCalled();
+  });
+
+  it("leaves the window its own keys, such as ⌘⌫, while one agent is open", async () => {
+    await mountWithAgent();
+    click(row);
+    const pane = screen.getByRole("region", { name: "Subagents" });
+    // False once something took the key.
+    expect(fireEvent.keyDown(pane, { key: "Backspace", ctrlKey: true })).toBe(true);
+    expect(screen.getByLabelText("Note to Claude about this agent")).toBeTruthy();
   });
 
   it("shows an agent starting, working and ending while connected", async () => {
@@ -537,27 +561,90 @@ describe("a session view's subagents and cards", () => {
     expect(screen.getByRole("button", { name: /^done: ?Find auth code/ })).toBeTruthy();
   });
 
-  it("clears the note and pinned steps once each note has reached Claude", async () => {
+  it("clears the note and its quotes once each note has reached Claude", async () => {
     await mountWithAgent();
     click(row);
     const note = screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
     for (const text of ["skip the tests", "and the docs"]) {
-      click("Pin");
+      click("Quote Searching the repo");
+      expect(screen.getByRole("list", { name: "Quoted in the note" })).toBeTruthy();
       fireEvent.change(note, { target: { value: text } });
       chord(note, "Enter");
       expect(note.value).toBe("");
-      expect(screen.getByText("Pin steps to quote them")).toBeTruthy();
+      expect(screen.queryByRole("list", { name: "Quoted in the note" })).toBeNull();
     }
   });
 
-  it("stays on the agent the panel shows when another starts", async () => {
+  it("stays on the agent the pane shows when another starts", async () => {
     const { hub } = await mountWithAgent();
-    act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+    click(row);
     const note = screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
     fireEvent.change(note, { target: { value: "half a note" } });
     act(() => hub.setSubagent({ ...subagent, id: "task2", description: "Run the tests" }));
     expect(screen.getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
     expect(screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent").value).toBe("half a note");
+  });
+
+  it("puts the request for subagents in the message box when there are none, after what is there, and sends nothing", async () => {
+    const { sent } = await mount();
+    type("Fix the rounding");
+    act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+    const pane = screen.getByRole("region", { name: "Subagents" });
+    press(pane, "Enter");
+    const asked = "Fix the rounding\n\nUse subagents for this: ";
+    expect(box().value).toBe(asked);
+    expect(document.activeElement).toBe(box());
+    click(/^Ask Claude to use some/);
+    expect(box().value).toBe(asked);
+    // Not as a part of a shell command.
+    type("! npm test");
+    click(/^Ask Claude to use some/);
+    expect(box().value).toBe("Use subagents for this: \n\n! npm test");
+    expect(sent).toEqual([]);
+  });
+
+  it("goes from Review, or ↵ in the pane, to the card in the chat, and on none of its answers", async () => {
+    const { hub } = await mountWithAgent();
+    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r", agentID: "task1" };
+    act(() => void hub.cards.canUseTool("Bash", { command: "npm test" }, opts));
+    act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+    const pane = screen.getByRole("region", { name: "Subagents" });
+    expect(pane.textContent).toContain("Waits for you: wants to run a command");
+    const card = document.querySelector(".kd-band");
+    press(pane, "Enter");
+    expect(document.activeElement).toBe(card);
+    act(() => within(pane).getByRole("button", { name: "Review Find auth code" }).focus());
+    click("Review Find auth code");
+    expect(document.activeElement).toBe(card);
+  });
+
+  it("offers Review only for the card the chat shows, not for one that waits behind it", async () => {
+    const { hub } = await mountWithAgent();
+    act(() => hub.setSubagent({ ...subagent, id: "task2", description: "Run the tests" }));
+    const ask = (agentID: string, command: string) =>
+      hub.cards.canUseTool(
+        "Bash",
+        { command },
+        { signal: new AbortController().signal, toolUseID: agentID, requestId: agentID, agentID },
+      );
+    act(() => void ask("task1", "rm -rf build"));
+    act(() => void ask("task2", "npm test"));
+    const band = () => document.querySelector<HTMLElement>(".kd-band");
+    expect(band()?.textContent).toContain("rm -rf build");
+    act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+    const pane = screen.getByRole("region", { name: "Subagents" });
+    expect(pane.textContent).toContain("Waits behind the card in the chat: wants to run a command");
+    expect(within(pane).getAllByRole("button", { name: /^Review/ })).toHaveLength(1);
+    click("Review Find auth code");
+    expect(document.activeElement).toBe(band());
+    act(() =>
+      within(pane)
+        .getByRole("button", { name: /^Run the tests/ })
+        .click(),
+    );
+    act(() => pane.focus());
+    press(pane, "Enter");
+    expect(document.activeElement).toBe(pane);
   });
 
   it("answers a card waiting in the chat", async () => {
@@ -670,6 +757,90 @@ describe("a session view's stage", () => {
     expect(screen.getByText("In the dock").closest("[hidden]")).toBeNull();
     expect(frame?.closest("[hidden]")).not.toBeNull();
     expect(drawing("a")).toBe(frame);
+  });
+
+  const agents = () => screen.queryByRole("region", { name: "Subagents" });
+  const openAgents = () => act(() => void fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true }));
+
+  it("gives its place to the subagents while they are open, and has it back when they close", async () => {
+    const { hub } = await mount();
+    draw(hub, "a");
+    const frame = drawing("a");
+    openAgents();
+    expect(agents()).not.toBeNull();
+    expect(stage()).toBeNull();
+    // Beside the chat, which can still be written in.
+    expect(agents()?.closest(".kd-session-chat")).toBeNull();
+    expect(box().closest("[hidden]")).toBeNull();
+    press(agents() as HTMLElement, "Escape");
+    expect(agents()).toBeNull();
+    expect(stage()).not.toBeNull();
+    expect(drawing("a")).toBe(frame);
+  });
+
+  it("keeps what is half written on the stage while the subagents stand in its place", async () => {
+    const { hub } = await mount();
+    open(hub, "a", false, "stage", 'input name="why" label="Why"');
+    const field = screen.getByLabelText("Why");
+    openAgents();
+    expect(stage()).toBeNull();
+    press(agents() as HTMLElement, "Escape");
+    expect(screen.getByLabelText("Why")).toBe(field);
+  });
+
+  it("gives the focus back to the message box when the subagents close", async () => {
+    await mount();
+    act(() => box().focus());
+    openAgents();
+    expect(document.activeElement).toBe(agents());
+    press(agents() as HTMLElement, "Escape");
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("comes back for a surface that waits in another's place, but not while a note is written", async () => {
+    const { hub } = await mount();
+    act(() => hub.setSubagent(subagent));
+    open(hub, "first", true);
+    openAgents();
+    fireEvent.click(within(agents() as HTMLElement).getByRole("button", { name: /^Find auth code/ }));
+    const note = screen.getByLabelText("Note to Claude about this agent");
+    act(() => note.focus());
+    // In one step, so as many wait as before.
+    act(() => {
+      const value = { id: "first", status: "closed" };
+      hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value, timestamp: 1 } as never);
+      open(hub, "second", true);
+    });
+    open(hub, "notes", false);
+    expect(document.activeElement).toBe(note);
+    // Nor while a step is quoted in it, which takes the focus to the pane.
+    act(() => agents()?.focus());
+    open(hub, "more", false);
+    expect(agents()).not.toBeNull();
+    act(() => note.focus());
+    // To another window and back: the field keeps the focus.
+    act(() => void fireEvent.focusOut(note));
+    expect(agents()).not.toBeNull();
+    act(() => box().focus());
+    expect(agents()).toBeNull();
+    expect(stage()).not.toBeNull();
+  });
+
+  it("takes its place back from the subagents for a surface that starts to wait, or when it is asked for", async () => {
+    const { hub } = await mount();
+    open(hub, "first", true);
+    openAgents();
+    // One that waited already doesn't.
+    expect(agents()).not.toBeNull();
+    open(hub, "notes", false);
+    expect(agents()).not.toBeNull();
+    open(hub, "second", true);
+    expect(agents()).toBeNull();
+    expect(stage()).not.toBeNull();
+    openAgents();
+    act(() => dispatchSurfaceCommand({ kind: "toggle-stage" }, "s1"));
+    expect(agents()).toBeNull();
+    expect(stage()).not.toBeNull();
   });
 
   it("answers no surface that isn't seen from the palette", async () => {

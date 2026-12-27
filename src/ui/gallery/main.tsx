@@ -1279,6 +1279,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <Subagents
           cards={[{ id: "q", kind: "question", questions: [], agent: "a2" }]}
           calls={new Set(galleryAgents.flatMap((a) => a.toolUseId ?? []))}
+          onAsk={() => undefined}
           slot={{
             list: [
               ...galleryAgents,
@@ -1287,7 +1288,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             stop: () => undefined,
             note: () => undefined,
             noteSent: null,
-            overlay: (c) => c,
+            shown: null,
+            show: () => undefined,
+            pane: (c) => c,
           }}
         >
           <AskedRows rows={galleryAgents.map(askedRow)} onMore={() => undefined} />

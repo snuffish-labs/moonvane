@@ -58,7 +58,15 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       }}
       {...{ draft: "Go on", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] }}
       {...{ stop: vi.fn(), attach: vi.fn(), replaceAttachment: vi.fn(), answer: vi.fn(), ...on }}
-      subagents={{ list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+      subagents={{
+        list: [],
+        stop: vi.fn(),
+        note: vi.fn(),
+        noteSent: null,
+        shown: null,
+        show: () => undefined,
+        pane: (c) => c,
+      }}
       {...more}
       id="1"
       views={{

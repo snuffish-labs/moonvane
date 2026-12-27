@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import type { Card, SubagentInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SubagentSlot } from "../../../src/renderer/session/types.js";
 import "../../helpers/setup-ui-sdk.js";
 import { AskedRows } from "../../../src/renderer/chat/AskedRows.js";
-import { agentStats, Subagents } from "../../../src/renderer/chat/Subagents.js";
+import { agentStats, Subagents as Session } from "../../../src/renderer/chat/Subagents.js";
 import type { Row } from "../../../src/renderer/chat/turn-steps.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
@@ -37,16 +37,27 @@ const agent = (over: Partial<SubagentInfo> = {}): SubagentInfo => ({
   ...over,
 });
 
-function slotOf(over: Partial<SubagentSlot> = {}) {
-  const overlay = vi.fn((children: ReactNode) => children);
-  return { list: [agent()], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay, ...over };
+type Slot = Omit<SubagentSlot, "shown" | "show" | "pane">;
+const slotOf = (over: Partial<Slot> = {}) => ({
+  ...{ list: [agent()], stop: vi.fn(), note: vi.fn(), noteSent: null, ...over },
+});
+
+/** The session's view holds what the pane shows. */
+function Subagents({ slot, ...rest }: Omit<ComponentProps<typeof Session>, "slot" | "onAsk"> & { slot: Slot }) {
+  const [shown, show] = useState<SubagentSlot["shown"]>(null);
+  return <Session {...rest} onAsk={() => undefined} slot={{ ...slot, shown, show, pane: (children) => children }} />;
 }
+const pane = () => screen.getByRole("region", { name: "Subagents" });
+const noPane = () => expect(screen.queryByRole("region", { name: "Subagents" })).toBeNull();
+/** The pane's rows, from the top, as they read. */
+const paneRows = () =>
+  [...pane().querySelectorAll(".kd-agents-row")].map((r) => r.querySelector(".kd-agents-open")?.textContent);
 
 const CALLS = new Set(["call1"]);
 const openPanel = () => fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
 
 /** The receipt's rows for the calls that asked, within the session's agents. */
-function asked(slot: SubagentSlot, ids = ["call1"], cards: Card[] = []) {
+function asked(slot: Slot, ids = ["call1"], cards: Card[] = []) {
   const rows = ids.map(
     (key): Row => ({
       key,
@@ -70,9 +81,9 @@ const rowTexts = (container: HTMLElement) => [...container.querySelectorAll("li"
 
 describe("the subagents", () => {
   it("say how long each ran, its tools and tokens", () => {
-    expect(agentStats(agent(), 35_000)).toBe("Running · 34s · 1 tool · 1.5k tokens");
+    expect(agentStats(agent(), 35_000)).toBe("Explore · working for 34s · 1 tool · 1.5k tokens");
     expect(agentStats(agent({ status: "completed", endedAt: 4_000, background: true, tokens: 18_000 }), 0)).toBe(
-      "Done · background · 3s · 1 tool · 18k tokens",
+      "Explore · done in 3s · background · 1 tool · 18k tokens",
     );
   });
 
@@ -138,31 +149,74 @@ describe("the subagents", () => {
     asked(slotOf({ list }), ["call0", "call1"]);
     fireEvent.click(screen.getByRole("button", { name: /Asked by call0/ }));
     expect(screen.getByRole("region", { name: "Explore · Old" })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("dialog", { name: "Subagents" }), { key: "Escape" });
+    fireEvent.keyDown(pane(), { key: "Escape" });
     const button = screen.getByRole("button", { name: /^Subagents/ });
     expect(button.lastElementChild?.className).toBe("kd-kbd");
     fireEvent.click(button);
     expect(screen.getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
   });
 
-  it("open the panel on the newest agent, with its steps, and close on Escape", () => {
-    render(
-      <Subagents
-        cards={[]}
-        slot={slotOf({ list: [agent({ id: "old", description: "Old" }), agent()] })}
-        calls={CALLS}
-      />,
-    );
+  it("open on all of them, each with what it does now, came to or failed on, and close on Escape", () => {
+    const ended = { endedAt: 4_000, steps: [] };
+    const list = [
+      agent({ ...ended, id: "ok", description: "Read it", status: "completed", result: "**Six** places.\n\n- One" }),
+      agent({ ...ended, id: "bad", description: "Run it", status: "failed", summary: "No database." }),
+      agent({ ...ended, id: "cut", description: "Try it", status: "stopped" }),
+      agent({ id: "new", description: "Begin", steps: [] }),
+      agent(),
+    ];
+    render(<Subagents cards={[]} slot={slotOf({ list })} calls={CALLS} />);
     openPanel();
-    const panel = screen.getByRole("dialog", { name: "Subagents" });
-    const shown = within(panel).getByRole("region", { name: "Explore · Find auth code" });
+    expect(paneRows()).toEqual([
+      "Find auth codeGrep · login",
+      "BeginStarting",
+      "Try itStopped",
+      "Run itNo database.",
+      "Read itSix places.",
+    ]);
+    expect(pane().textContent).toContain("2 work · 3 ended");
+    const ring = screen.getByText("Run it").closest(".kd-agents-row")?.querySelector("[data-state]");
+    expect(ring?.getAttribute("data-state")).toBe("error");
+    fireEvent.keyDown(pane(), { key: "Escape" });
+    noPane();
+  });
+
+  it("stand under the one that started them, with the one that waits first", () => {
+    const list = [
+      agent({ id: "asks", description: "Asks", parentId: "old" }),
+      agent({ id: "old", description: "Old", status: "completed", endedAt: 4_000, result: "Six." }),
+      agent({ id: "runs", description: "Runs" }),
+      agent({ id: "lost", description: "Lost", parentId: "gone" }),
+    ];
+    const change = { path: "src/orders/refund.ts", isNew: false, lines: [] };
+    const cards: Card[] = [
+      { id: "e", kind: "approval", tool: "Edit", detail: "src/orders/refund.ts", change, rule: null, agent: "asks" },
+    ];
+    render(<Subagents cards={cards} slot={slotOf({ list })} calls={CALLS} />);
+    openPanel();
+    expect(paneRows()).toEqual([
+      "OldSix.",
+      "AsksWaits for you: wants to edit refund.ts",
+      "LostGrep · login",
+      "RunsGrep · login",
+    ]);
+    expect(screen.getByText("Asks").closest("ul")?.closest("li")?.textContent).toContain("Old");
+  });
+
+  it("open one from its row with its steps, and go back to its row with ⌫, but not from the note", () => {
+    render(<Subagents cards={[]} slot={slotOf()} calls={CALLS} />);
+    openPanel();
+    fireEvent.click(within(pane()).getByRole("button", { name: /^Find auth code/ }));
+    const shown = within(pane()).getByRole("region", { name: "Explore · Find auth code" });
     expect(within(shown).getByText("Searching the repo")).toBeTruthy();
     expect(within(shown).getByText("Grep · login")).toBeTruthy();
     expect(within(shown).getByText("2 earlier steps are not kept.")).toBeTruthy();
-    fireEvent.click(within(panel).getByRole("button", { name: /^Explore · Old/ }));
-    expect(within(panel).getByRole("region", { name: "Explore · Old" })).toBeTruthy();
-    fireEvent.keyDown(panel, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+    expect(document.activeElement).toBe(pane());
+    fireEvent.keyDown(screen.getByLabelText("Note to Claude about this agent"), { key: "Backspace" });
+    expect(shown.isConnected).toBe(true);
+    fireEvent.keyDown(pane(), { key: "Backspace" });
+    expect(shown.isConnected).toBe(false);
+    expect(document.activeElement).toBe(within(pane()).getByRole("button", { name: /^Find auth code/ }));
   });
 
   it("open with ⇧⌘A only from the session shown, not a hidden or quiet one", () => {
@@ -171,43 +225,60 @@ describe("the subagents", () => {
     hidden.hidden = true;
     hidden.append(container);
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
-    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+    noPane();
     const quiet = document.body.appendChild(document.createElement("div"));
     quiet.toggleAttribute("data-quiet", true);
     quiet.append(container);
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
-    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+    noPane();
     document.body.append(container);
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
-    expect(screen.getByRole("dialog", { name: "Subagents" }).textContent).toContain("No agents in this session yet.");
+    expect(pane().textContent).toContain("No subagents in this session.");
   });
 
-  it("send a note with the pinned steps by their number, and clear the pins once it reached Claude", () => {
+  it("send a note with the quoted steps by their number, and clear the quotes once it reached Claude", () => {
     const slot = slotOf();
     const { rerender } = render(<Subagents cards={[]} slot={slot} calls={CALLS} />);
     openPanel();
-    const panel = screen.getByRole("dialog", { name: "Subagents" });
-    fireEvent.click(within(panel).getAllByRole("button", { name: "Pin" })[1] as HTMLElement);
-    expect(within(panel).getByText("1 pinned step go with it")).toBeTruthy();
+    const panel = pane();
+    fireEvent.click(within(panel).getByRole("button", { name: /^Find auth code/ }));
+    const quotes = () => within(panel).queryByRole("list", { name: "Quoted in the note" })?.textContent;
+    fireEvent.click(within(panel).getByText("Searching the repo"));
+    fireEvent.click(within(panel).getByRole("button", { name: "Quote Grep · login" }));
+    expect(quotes()).toBe("“Searching the repo”“Grep · login”");
+    // Again takes it away.
+    fireEvent.click(within(panel).getAllByText("Searching the repo")[0] as HTMLElement);
+    expect(quotes()).toBe("“Grep · login”");
     const box = within(panel).getByLabelText("Note to Claude about this agent");
     fireEvent.change(box, { target: { value: "skip the tests folder" } });
+    // A note about it from a surface's section is another one.
+    act(() => rerender(<Subagents cards={[]} slot={{ ...slot, noteSent: { id: "task1", n: 1 } }} calls={CALLS} />));
+    expect(quotes()).toBe("“Grep · login”");
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     expect(slot.note).toHaveBeenCalledWith("task1", "skip the tests folder", [3]);
-    act(() => rerender(<Subagents cards={[]} slot={{ ...slot, noteSent: { id: "task1", n: 1 } }} calls={CALLS} />));
-    expect(within(panel).getByText("Pin steps to quote them")).toBeTruthy();
+    act(() => rerender(<Subagents cards={[]} slot={{ ...slot, noteSent: { id: "task1", n: 2 } }} calls={CALLS} />));
+    expect(quotes()).toBeUndefined();
   });
 
-  it("keep an agent's pins while the user looks at another, and open the panel in the view's overlay", () => {
+  it("keep a note and its quotes while the user looks at another agent or closes the pane", () => {
     const slot = slotOf({ list: [agent({ id: "old", description: "Old" }), agent()] });
     render(<Subagents cards={[]} slot={slot} calls={CALLS} />);
+    const openRow = (name: RegExp) => fireEvent.click(within(pane()).getByRole("button", { name }));
+    const box = () => screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
     openPanel();
-    expect(slot.overlay).toHaveBeenCalled();
-    const panel = screen.getByRole("dialog", { name: "Subagents" });
-    fireEvent.click(within(panel).getAllByRole("button", { name: "Pin" })[0] as HTMLElement);
-    fireEvent.click(within(panel).getByRole("button", { name: /^Explore · Old/ }));
-    expect(within(panel).getByText("Pin steps to quote them")).toBeTruthy();
-    fireEvent.click(within(panel).getByRole("button", { name: /^Explore · Find auth code/ }));
-    expect(within(panel).getByText("1 pinned step go with it")).toBeTruthy();
+    openRow(/^Find auth code/);
+    fireEvent.click(within(pane()).getByText("Searching the repo"));
+    fireEvent.change(box(), { target: { value: "half a note" } });
+    openRow(/^‹ All 2/);
+    openRow(/^Old/);
+    expect(within(pane()).queryByText("“", { exact: false })).toBeNull();
+    expect(box().value).toBe("");
+    fireEvent.keyDown(box(), { key: "Escape" });
+    noPane();
+    openPanel();
+    openRow(/^Find auth code/);
+    expect(within(pane()).getByText("“", { exact: false }).textContent).toBe("“Searching the repo”");
+    expect(box().value).toBe("half a note");
   });
 
   it("count the agents waiting on a card, and stop every running agent with Stop all or ⌘. in the panel", () => {
@@ -225,10 +296,11 @@ describe("the subagents", () => {
     fireEvent.keyDown(window, { key: ".", ctrlKey: true });
     expect(stop).not.toHaveBeenCalled();
     openPanel();
-    const panel = screen.getByRole("dialog", { name: "Subagents" });
+    const panel = pane();
     fireEvent.keyDown(panel, { key: ".", ctrlKey: true });
     expect(stop.mock.calls).toEqual([["a"], ["b"]]);
-    expect(within(panel).getByRole("button", { name: /^Explore · Find auth code\s*Waiting for you/ })).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: /^Find auth code\s*Waits for you: has a question/ })).toBeTruthy();
+    expect(panel.textContent).toContain("1 waits · 1 works · 1 ended");
     fireEvent.click(within(panel).getByRole("button", { name: /^Stop all/ }));
     expect(stop).toHaveBeenCalledTimes(4);
   });
@@ -241,9 +313,9 @@ describe("the subagents", () => {
     render(<Subagents cards={[]} slot={slotOf({ stop })} calls={new Set()} />);
     expect(screen.getByRole("button", { name: /^Subagents/ }).textContent).toBe(`Subagents${keyText(key, false)}`);
     pressKey("Mod+Shift+A", undefined, off);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    noPane();
     pressKey(key, undefined, off);
-    const panel = screen.getByRole("dialog", { name: "Subagents" });
+    const panel = pane();
     expect(within(panel).getByRole("button", { name: /^Stop all/ }).textContent).toBe(`Stop all${keyText(key, false)}`);
     pressKey("Mod+.", panel, off);
     expect(stop).not.toHaveBeenCalled();
@@ -261,6 +333,7 @@ describe("the subagents", () => {
     render(<Subagents cards={[]} slot={slotOf({ stop: undefined })} calls={CALLS} />);
     expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull();
     openPanel();
+    fireEvent.click(within(pane()).getByRole("button", { name: /^Find auth code/ }));
     expect(screen.getByLabelText("Note to Claude about this agent")).toHaveProperty("disabled", true);
   });
 });
@@ -296,26 +369,23 @@ describe("an agent's menu", () => {
     expect(screen.getByRole("button", { name: /Asked by call1/ }).textContent).toContain("Waiting for you");
   });
 
-  it("in the panel opens an agent from its row, and stops it only while it runs", () => {
+  it("in the pane opens an agent from its row, and stops it only while it runs", () => {
     const slot = slotOf({
       list: [agent({ id: "old", description: "Old", status: "completed", endedAt: 4_000 }), agent()],
     });
     render(<Subagents cards={[]} slot={slot} calls={CALLS} />);
     openPanel();
-    const panel = screen.getByRole("dialog", { name: "Subagents" });
-    const rowOf = (name: RegExp) => within(panel).getByRole("button", { name }).closest(".kd-agents-menu") as Element;
-    rightClick(rowOf(/^Explore · Old/));
-    expect(screen.getByRole("menu", { name: "Explore · Old" })).toBeTruthy();
-    expect(rowOf(/^Explore · Old/).hasAttribute("data-open")).toBe(true);
-    // A right-click is not a pick: the agent shown stays.
-    expect(within(panel).getByRole("region", { name: "Explore · Find auth code" })).toBeTruthy();
-    expect(names()).toEqual(["Open"]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
-    expect(within(panel).getByRole("region", { name: "Explore · Old" })).toBeTruthy();
-    rightClick(rowOf(/^Explore · Find auth code/));
+    const rowOf = (name: RegExp) => within(pane()).getByRole("button", { name }).closest(".kd-agents-row") as Element;
+    rightClick(rowOf(/^Find auth code/));
+    expect(screen.getByRole("menu", { name: "Explore · Find auth code" })).toBeTruthy();
     expect(names()).toEqual(["Open", "Stop"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Stop" }));
     expect(slot.stop).toHaveBeenCalledExactlyOnceWith("task1");
+    rightClick(rowOf(/^Old/));
+    expect(rowOf(/^Old/).hasAttribute("data-open")).toBe(true);
+    expect(names()).toEqual(["Open"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    expect(within(pane()).getByRole("region", { name: "Explore · Old" })).toBeTruthy();
   });
 
   it("ignores ⇧⌘A while a dialog is open", () => {
@@ -324,6 +394,6 @@ describe("an agent's menu", () => {
     dialog.setAttribute("role", "dialog");
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
     dialog.remove();
-    expect(screen.queryByRole("dialog", { name: "Subagents" })).toBeNull();
+    noPane();
   });
 });

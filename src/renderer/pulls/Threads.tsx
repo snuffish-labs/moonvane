@@ -19,7 +19,7 @@ import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
 import { type PushReading, startRange, usePushRead } from "./Iterations.js";
-import { useLeft, useStays } from "./left.js";
+import { useLeftList, useStays } from "./left.js";
 import { isOpen } from "./open-threads.js";
 import { endKey } from "./tab-keys.js";
 
@@ -204,7 +204,7 @@ function Settle(props: {
 
 /** The list's filter tabs, in the order they show, which [ and ] step through. */
 const FILTERS = ["open", "resolved", "all"] as const;
-type Filter = (typeof FILTERS)[number];
+export type Filter = (typeof FILTERS)[number];
 
 /** Where a thread is: its file and line, its file, or the whole pull request. */
 export const placeOf = (path: string | null, line: number | string | null) =>
@@ -289,9 +289,10 @@ export function ThreadsTab(props: {
   // Against the push you reviewed, or the whole pull request, as the Iterations tab opens.
   const reading = usePushRead(props.pushRead, startRange(pushes));
   const pending = (t: PullThread) => settles.find((s) => s.thread === t.id)?.status;
-  const [filter, setFilter] = useState<Filter>("all");
-  const [mine, setMine] = useState(false);
-  const [picked, setPicked] = useState(useLeft().thread);
+  const left = useLeftList();
+  const [filter, setFilter] = useState(left.filter);
+  const [mine, setMine] = useState(left.mine);
+  const [picked, setPicked] = useState(left.thread);
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const pendingG = useRef(false);
@@ -316,7 +317,7 @@ export function ThreadsTab(props: {
   const settled = shown.filter((t) => !isOpen(t));
   const order = [...open, ...settled];
   const current = order.find((t) => t.id === picked) ?? order[0];
-  useStays({ thread: current?.id });
+  useStays({ thread: current?.id, filter, mine });
   const newThreads = drafts.filter((d) => d.thread === undefined);
 
   const move = (step: number) => {

@@ -134,7 +134,15 @@ function chat(
     cards: more.cards ?? [],
     stopped: false,
     starting: false,
-    subagents: { list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c },
+    subagents: {
+      list: [],
+      stop: vi.fn(),
+      note: vi.fn(),
+      noteSent: null,
+      shown: null,
+      show: () => undefined,
+      pane: (c) => c,
+    },
   };
   render(
     <CoordinatorChat
