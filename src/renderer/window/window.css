@@ -836,11 +836,11 @@ body,
   cursor: grab;
 }
 /* Drops pass through a slide-out that stays out over the panes while one of its members is dragged, as "Drop here for its own row" shows. */
-.kd-window[data-dragging] .kd-workspace-fly {
+.kd-window[data-dragging="true"] .kd-workspace-fly {
   pointer-events: none;
 }
 /* The browser holds the hover where a drag began, so the dragged member would stay lit. */
-.kd-window[data-dragging] .kd-workspace-member:not([aria-current="true"]):hover {
+.kd-window[data-dragging="true"] .kd-workspace-member:not([aria-current="true"]):hover {
   background: transparent;
 }
 

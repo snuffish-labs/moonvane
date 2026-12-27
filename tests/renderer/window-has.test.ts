@@ -28,7 +28,7 @@ it("finds a rule that styles one part of the window by what another part holds",
   );
 });
 
-// Chromium would restyle every element in it at each change (decision NNNN): set a property on it instead, or an
+// Chromium would restyle every element in it at each change (decision 2129): set a property on it instead, or an
 // attribute from React.
 it("styles nothing in the window by a :has() on what holds all of it", () => {
   const files = globSync("**/*.css", { cwd: src });

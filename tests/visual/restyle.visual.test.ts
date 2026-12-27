@@ -19,7 +19,7 @@ const lines = Array.from({ length: 900 }, (_, i) => ({
 }));
 const long = ["a", "b", "c"].map((name) => ({
   path: `src/Orchard.Api/Storage/${name}.cs`,
-  oldPath: null,
+  oldPath: `src/Orchard.Api/Storage/${name}.cs`,
   status: "added" as const,
   binary: false,
   added: lines.length,

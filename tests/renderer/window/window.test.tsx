@@ -3411,14 +3411,14 @@ describe("the sidebar's workspaces", () => {
       });
       const row = list().getByRole("button", { name: /^one/ }).closest(".kd-workspace") as HTMLElement;
       // The window says so for as long as the drag lasts: the slide-outs let drops through by it.
-      const dragging = () => row.closest(".kd-window")?.hasAttribute("data-dragging");
-      expect(dragging()).toBe(false);
+      const dragging = () => row.closest(".kd-window")?.getAttribute("data-dragging");
+      expect(dragging()).toBe("false");
       grab(row);
       expect(screen.getByText("Drop here for its own row")).toBeTruthy();
-      expect(dragging()).toBe(true);
+      expect(dragging()).toBe("true");
       fireEvent.dragEnd(row);
       expect(screen.queryByText("Drop here for its own row")).toBeNull();
-      expect(dragging()).toBe(false);
+      expect(dragging()).toBe("false");
       // Cancelled before the drop targets showed: they never do.
       fireEvent.dragStart(row, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
       fireEvent.dragEnd(row);

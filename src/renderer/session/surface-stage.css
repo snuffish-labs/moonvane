@@ -25,7 +25,7 @@
 }
 
 /* The find box is over the chat, clear of the stage's own buttons, and over the stage once that covers the chat. */
-.kd-session-split[data-beside] > .kd-find {
+.kd-session-split[data-beside="true"] > .kd-find {
   /* The divider between them is --space-2 wide. */
   right: calc(var(--kd-stage-width) + var(--space-2) + var(--space-4));
   max-width: calc(100% - var(--kd-stage-width) - var(--space-2) - 2 * var(--space-4));
@@ -379,7 +379,7 @@
   .kd-session-split {
     flex-direction: column;
   }
-  .kd-session-split[data-beside] > .kd-find {
+  .kd-session-split[data-beside="true"] > .kd-find {
     right: var(--space-4);
     max-width: calc(100% - 2 * var(--space-4));
   }
