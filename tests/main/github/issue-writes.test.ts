@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Edit, Move } from "@moonvane/azure-devops/protocol";
@@ -17,9 +17,10 @@ afterEach(() => {
 /** Main's side, with an issue that you have opened. */
 async function opened(hub = issueOnGitHub(), profile = mkdtempSync(join(tmpdir(), "mv-writes-"))) {
   const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: () => true });
+  const settings = { gitHub: true, tracked: { "501": "harbor/web" } };
   const gitHub = new GitHub({
     profile,
-    settings: () => ({ gitHub: true, tracked: { "501": "harbor/web" } }),
+    settings: () => settings,
     token: async () => "made-up",
     forkSync: () => child as never,
     forkHost: () => {
@@ -37,12 +38,12 @@ async function opened(hub = issueOnGitHub(), profile = mkdtempSync(join(tmpdir()
   await Promise.all([gitHub.load(), writes.load()]);
   gitHub.follow();
   child.emit("message", {
-    ...{ type: "read", account: { id: 7, login: "sam-l", name: "Sam Lind" }, tracked: ["501"], pulls: [], issues: [] },
+    ...{ type: "read", account: { id: 7, login: hub.me, name: "Sam Lind" }, tracked: ["501"], pulls: [], issues: [] },
     ...{ missing: [], missingIssues: [], discussions: { discussions: [], missing: [] } },
     builds: { builds: [], missing: [], unread: [] },
   });
   const { rev } = await gitHub.issue(ISSUE);
-  return { hub, profile, gitHub, writes, onWaiting, rev };
+  return { hub, profile, gitHub, writes, onWaiting, rev, settings };
 }
 
 const reply = (text: string) => ({ draft: text, text, mentions: [] });
@@ -103,13 +104,57 @@ it("sends a comment once, also when it is tried again after no answer", async ()
   expect(hub.sent).toHaveLength(1);
 });
 
-it("drops what waits once you stop using GitHub", async () => {
-  const { hub, writes, rev, profile } = await opened();
+it("sends only the comment that is left of a change that waited, when you try again", async () => {
+  const { hub, writes, rev } = await opened();
+  hub.next.push("offline");
+  await writes.change(ISSUE, { ...move(rev, "Todo", "In progress"), comment: { text: "Starting", mentions: [] } });
+  hub.next.push("goes through", { type: "FORBIDDEN", message: "The issue is locked" });
+  writes.goOut();
+  await vi.waitFor(() => expect(writes.waiting()[0]?.held).toMatchObject({ why: "refused" }));
+  const [left] = writes.waiting();
+  expect(left).toMatchObject({ approved: { comment: { text: "Starting" } }, rev: hub.issue.updatedAt });
+  await writes.sendHeld(left?.key ?? "");
+  await vi.waitFor(() => expect(writes.waiting()).toEqual([]));
+  expect(hub.sent.map((s) => s.does)).toEqual(["setIssueStatus", "addComment", "addComment"]);
+  expect(hub.issue.comments.at(-1)?.body).toBe("Starting");
+});
+
+it("holds a change that GitHub can't take where the issue is, instead of asking forever", async () => {
+  const { hub, writes, rev } = await opened(issueOnGitHub({ statuses: false }));
+  hub.next.push("offline");
+  await writes.change(ISSUE, move(rev, "Open", "Completed"));
+  // With one waiting before it, this one goes after that, which is tried now.
+  await writes.change(ISSUE, move(rev, "Completed", "Not planned"));
+  await vi.waitFor(() => expect(writes.waiting()).toMatchObject([{ held: { why: "refused" } }]));
+  expect(hub.issue.stateReason).toBe("COMPLETED");
+});
+
+it("keeps what someone else approved until they are back, and says whose it is", async () => {
+  const profile = mkdtempSync(join(tmpdir(), "mv-writes-"));
+  const { hub, writes, rev } = await opened(issueOnGitHub(), profile);
   hub.next.push("offline");
   await writes.change(ISSUE, move(rev, "Todo", "Done"));
-  const file = join(profile, "github", "outbox.json");
-  expect(existsSync(file)).toBe(true);
-  writes.forget();
-  await vi.waitFor(() => expect(existsSync(file)).toBe(false));
-  expect(writes.waiting()).toEqual([]);
+  hub.me = "sam-work";
+  const other = await opened(hub, profile);
+  other.writes.goOut();
+  await expect(other.writes.comment(ISSUE, reply("Hi"))).rejects.toThrow("What sam-l approved without network still");
+  expect(other.writes.waiting()).toHaveLength(1);
+  expect(hub.sent).toEqual([]);
+  hub.me = "sam-l";
+  const back = await opened(hub, profile);
+  back.writes.goOut();
+  await vi.waitFor(() => expect(back.writes.waiting()).toEqual([]));
+  expect(hub.issue.status).toBe("Done");
+});
+
+it("sends nothing once you stop using GitHub, and keeps what waits for when you use it again", async () => {
+  const { hub, gitHub, writes, rev, settings } = await opened();
+  hub.next.push("offline");
+  await writes.change(ISSUE, move(rev, "Todo", "Done"));
+  settings.gitHub = false;
+  gitHub.follow();
+  writes.goOut();
+  await new Promise((done) => setTimeout(done, 20));
+  expect(hub.sent).toEqual([]);
+  expect(writes.waiting()).toHaveLength(1);
 });

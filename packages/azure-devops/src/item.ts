@@ -76,7 +76,7 @@ export type WorkItemDetails = NearItem & {
    * Azure DevOps refused a change from this sign-in, which may not change this item, or any in its organization. An
    * issue on GitHub that you may comment on, but not change, says `changes`.
    */
-  readOnly?: "item" | "any" | "changes";
+  readOnly?: "item" | "any" | "changes" | "text";
   /** The item's page in Azure DevOps. */
   url: string;
 };

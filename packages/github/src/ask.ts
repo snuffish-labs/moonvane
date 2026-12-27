@@ -19,23 +19,23 @@ export class Offline extends Error {
   }
 }
 
-/** What Node says when it has no connection. */
-const NO_NETWORK = new Set([
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "ENETUNREACH",
-  "ENETDOWN",
-  "EHOSTUNREACH",
-  "ECONNREFUSED",
-  "ETIMEDOUT",
-  "UND_ERR_CONNECT_TIMEOUT",
-]);
+/** What Node says when it finds no connection. */
+const NO_NETWORK = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+/** It says these of a connection it had too, and then what was sent may have arrived. */
+const MAYBE_NO_NETWORK = new Set(["ENETUNREACH", "ENETDOWN", "EHOSTUNREACH", "ETIMEDOUT"]);
+
+function neverConnected(cause: Error): boolean {
+  // Every address of the host was tried, and none answered.
+  if (cause instanceof AggregateError) return cause.errors.every((e) => e instanceof Error && neverConnected(e));
+  const { code = "", syscall } = cause as NodeJS.ErrnoException;
+  return NO_NETWORK.has(code) || (MAYBE_NO_NETWORK.has(code) && syscall === "connect");
+}
 
 /** `fetch`'s failure says only "fetch failed"; its cause says why. */
 function noAnswer(err: unknown): unknown {
   if (!(err instanceof TypeError) || !(err.cause instanceof Error)) return err;
+  if (neverConnected(err.cause)) return new Offline();
   const { code } = err.cause as NodeJS.ErrnoException;
-  if (code !== undefined && NO_NETWORK.has(code)) return new Offline();
   return new Error(`${err.message}: ${err.cause.message || code}`, { cause: err.cause });
 }
 

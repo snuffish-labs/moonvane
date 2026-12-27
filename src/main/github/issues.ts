@@ -2,6 +2,7 @@
 // any other item of Azure DevOps. No Electron import: main passes both features in.
 
 import type { AzureDevOps } from "@moonvane/azure-devops";
+import type { Unsent } from "@moonvane/azure-devops/protocol";
 import { isObject } from "@moonvane/core/json-file";
 import type { GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
@@ -45,7 +46,19 @@ export function bothItems(
       if (!isIssue(key)) return devOps.linkables(key, ask);
       return ask.sign === "#" ? gitHub.linkables(key, ask.query) : [];
     },
-    waiting: () => [...devOps.waiting(), ...writes.waiting()],
+    /** `lost`: why one place's can't be read, which mustn't hide the other's. */
+    waiting: () => {
+      const waits: Unsent[] = [];
+      let lost: unknown = null;
+      for (const place of [devOps, writes]) {
+        try {
+          waits.push(...place.waiting());
+        } catch (err) {
+          lost ??= err;
+        }
+      }
+      return { waits, lost };
+    },
     drop: (waits: string) => (writes.has(waits) ? writes.drop(waits) : devOps.dropWaiting(waits)),
     sendHeld: (waits: string) => (writes.has(waits) ? writes.sendHeld(waits) : devOps.sendHeld(waits)),
     known: (key: Key) => (isIssue(key) ? gitHub.knownIssue(key) : devOps.knownItem(key)),

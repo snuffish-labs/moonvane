@@ -15,7 +15,7 @@ const DISCUSSION = `query ($owner: String!, $name: String!, $number: Int!) {
 
 const TO_CHANGE = `query ($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { ${STATUSES} issue(number: $number) { id ${NEAR} ${CAN} body ${COMMENTS} } }
+  repository(owner: $owner, name: $name) { ${STATUSES} issue(number: $number) { id ${NEAR} ${CAN} stateReason body ${COMMENTS} } }
 }`;
 
 const ISSUE_ID = `query ($owner: String!, $name: String!, $number: Int!) {
@@ -147,6 +147,17 @@ function hasNow(issue: Json, what: string, me: string): string {
   return body.trim() === "" ? "" : body;
 }
 
+const CLOSED_AS: Record<string, string> = {
+  COMPLETED: "Completed",
+  NOT_PLANNED: "Not planned",
+  DUPLICATE: "Duplicate",
+};
+
+/** Whether the issue is at `value`. One without a status shows only that it is closed, while you closed it with a reason. */
+const isAt = (issue: Json, { what }: IssueChange, me: string, value: string) =>
+  hasNow(issue, what, me) === value ||
+  (what === "state" && issue.state === "CLOSED" && CLOSED_AS[String(issue.stateReason)] === value);
+
 /** The id of the issue that `named` is: a number, with its repository when that is another, or an address on GitHub. */
 async function otherId(named: string, key: IssueKey, token: string, get: typeof fetch): Promise<string | Refused> {
   const found = /^(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)?#)?(\d+)$/.exec(
@@ -181,10 +192,17 @@ async function toStatus(
 }
 
 const isSame = (a: IssueChange, b: IssueChange) =>
-  a.what === b.what && a.to === b.to && a.comment?.text === b.comment?.text;
+  a.what === b.what &&
+  a.to === b.to &&
+  a.comment?.text === b.comment?.text &&
+  // Another issue that it is a duplicate of is another change.
+  JSON.stringify(a.filled) === JSON.stringify(b.filled);
 
-/** What came of a change. `tries` are to be given to the next one, so that nothing is sent twice. */
-export type Changed = { tries: ChangeTry[] } & (
+/**
+ * What came of a change. `tries` are to be given to the next one, so that nothing is sent twice. `made`: the change is
+ * there, at that revision when GitHub said, and only its comment isn't.
+ */
+export type Changed = { tries: ChangeTry[]; made?: { rev?: number } } & (
   | IssueSent
   | Unsure
   /** Someone changed it first, to `now`. Nothing was sent. */
@@ -196,21 +214,23 @@ const CALLED: Record<string, string> = { state: "status", title: "title", descri
 /** Adds the comment that goes with a change that is made, unless a try of it is there. */
 async function commentWith(
   key: IssueKey,
-  { change: made, after }: ChangeTry,
+  { change: { what, comment }, after }: ChangeTry,
   you: string,
   tries: ChangeTry[],
+  made: { rev?: number },
   token: string,
   get: typeof fetch,
 ): Promise<Changed | null> {
-  if (!made.comment) return null;
-  const { text: words } = made.comment;
-  const done = `The ${CALLED[made.what]} is changed`;
+  if (!comment) return null;
+  const { text: words } = comment;
+  const done = `The ${CALLED[what]} is changed`;
   const said = await commentOn(key, words, { tries: [{ html: words, you }], after }, token, get).catch((err: unknown) =>
     refused(reason(err)),
   );
-  if (said.state === "refused") return { ...said, error: `${done}, but not commented on: ${said.error}`, tries };
+  // Without what you may not do: that would say the change was refused too.
+  if (said.state === "refused") return { ...refused(`${done}, but not commented on: ${said.error}`), tries, made };
   if (said.state === "unsure")
-    return { state: "unsure", error: `${done}, and the comment may have arrived: ${said.error}`, tries };
+    return { state: "unsure", error: `${done}, and the comment may have arrived: ${said.error}`, tries, made };
   return said.state === "sent" ? { ...said, tries: [] } : null;
 }
 
@@ -251,20 +271,22 @@ export async function changeIssue(
   get: typeof fetch,
 ): Promise<Changed> {
   const read = await readFor(TO_CHANGE, key, token, get);
-  const now = hasNow(read.issue, wanted.what, read.me);
-  const earlier = now === wanted.to ? before.find((t) => isSame(t.change, wanted)) : undefined;
-  if (!earlier && now !== wanted.from) return { state: "changed", now, tries: [] };
+  const at = (value: string) => isAt(read.issue, wanted, read.me, value);
+  const earlier = at(wanted.to) ? before.find((t) => isSame(t.change, wanted)) : undefined;
+  if (!earlier && !at(wanted.from))
+    return { state: "changed", now: hasNow(read.issue, wanted.what, read.me), tries: [] };
   const tried = earlier ?? { change: wanted, after: newestIn(read.issue) };
   const sent: IssueSent | Unsure = earlier ? { state: "sent" } : await makeChange(key, wanted, read, token, get);
   if (sent.state === "refused") return { ...sent, tries: before };
   const tries = [tried, ...before];
   if (sent.state === "unsure") return { ...sent, tries };
-  return (await commentWith(key, tried, read.me, tries, token, get)) ?? { ...sent, tries: [] };
+  const made = sent.rev === undefined ? {} : { rev: sent.rev };
+  return (await commentWith(key, tried, read.me, tries, made, token, get)) ?? { ...sent, tries: [] };
 }
 
 /** Whether a change that got no answer is there. */
-const isMade = (key: IssueKey, { what, to }: IssueChange, token: string, get: typeof fetch) =>
+const isMade = (key: IssueKey, wanted: IssueChange, token: string, get: typeof fetch) =>
   readFor(TO_CHANGE, key, token, get).then(
-    ({ issue, me }) => hasNow(issue, what, me) === to,
+    ({ issue, me }) => isAt(issue, wanted, me, wanted.to),
     () => false,
   );

@@ -56,9 +56,17 @@ it("sends each change to the place its item is in, and lists what waits for both
   expect(both.states(issue)).toEqual([]);
   expect(both.sprints(issue)).toEqual([]);
   expect(both.linkables(issue, { sign: "!", query: "12" })).toEqual([]);
-  expect(both.waiting().map((w) => w.key)).toEqual(["a", "g"]);
+  expect(both.waiting().waits.map((w) => w.key)).toEqual(["a", "g"]);
   await expect(both.drop("g")).rejects.toThrow("github");
   await expect(both.sendHeld("a")).rejects.toThrow("azure");
+});
+
+it("lists what waits in one place when the other's can't be read", () => {
+  const { devOps, both } = places();
+  devOps.waiting = () => {
+    throw new Error("It is set aside");
+  };
+  expect(both.waiting()).toMatchObject({ waits: [{ key: "g" }], lost: new Error("It is set aside") });
 });
 
 it("takes only a page's start, or null for the first", () => {

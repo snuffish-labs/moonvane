@@ -44,7 +44,7 @@ import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { WrittenOn } from "../../written.js";
 import { keyOf, sessionFor, sessionsOf } from "../groups.js";
-import { childrenOf, hostOf, isClosedToYou, isFixedForYou, onGitHub, there } from "../host.js";
+import { childrenOf, hostOf, isClosedToYou, isFixedForYou, isTextFixedForYou, onGitHub, there } from "../host.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
@@ -851,6 +851,14 @@ const OFF: Record<NonNullable<WorkItemDetails["readOnly"]>, string> = {
   any: "Your sign-in lacks Work Items (Read & write), so replies, moves and edits are off.",
   item: "Your permissions in its project don't let you comment on this item, so replies are off.",
   changes: "Your access to its repository doesn't let you change this issue, so moves and edits are off.",
+  text: "Your access to its repository doesn't let you edit this issue, so its title and text stay as they are.",
+};
+
+const CAN: Record<NonNullable<WorkItemDetails["readOnly"]>, string> = {
+  any: "read, not change",
+  item: "read, not change",
+  changes: "comment, not change",
+  text: "comment and move, not edit",
 };
 
 /** Why you can't write to an item, and what to do about it when something can be (board read-only). */
@@ -860,7 +868,7 @@ export function ReadOnly(props: { what: NonNullable<WorkItemDetails["readOnly"]>
     <div className="kd-item-read-only" role="status">
       <StatusRing state="idle" size={14} />
       <p>
-        <b>You can {what === "changes" ? "comment" : "read"}, not change.</b> {OFF[what]}
+        <b>You can {CAN[what]}.</b> {OFF[what]}
       </p>
       {what === "any" && (
         <Button variant="secondary" onClick={onSettings}>
@@ -1001,7 +1009,7 @@ export function WorkItemPage(
   const { editing, onEditing } = props;
   const editable = useEdits({ editing, onEditing, item, items, onChanged: again, onLate });
   // One you began stays when it turns out that you may only read.
-  const edits = !(item && isFixedForYou(item)) || editing ? editable : undefined;
+  const edits = !(item && isTextFixedForYou(item)) || editing ? editable : undefined;
   const writing = (edits ? edits.editing : editing) !== undefined;
   // The field you wrote in goes with the edit, and takes the focus with it.
   useEffect(() => {

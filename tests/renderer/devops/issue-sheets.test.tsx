@@ -60,12 +60,12 @@ const type = (name: string, value: string) =>
 
 it("shows whom a comment tells and what it links as GitHub reads them, and sends the text alone", async () => {
   const { comment } = show();
-  const text = "Thanks @tove and @someone-else, see #12. Not `@param`, nor me@example.com.";
+  const text = "Thanks @tove and @jane_acme, see #12. Not `@param`, nor me@example.com.";
   type("Write to the team on #187", text);
   press(/^Post to #187/);
   const sheet = await screen.findByRole("dialog", { name: "Comment on #187" });
   await screen.findByText("Copy a place", { exact: false });
-  expect(sheet.textContent).toContain("@tove and @someone-else, who get a notification from GitHub");
+  expect(sheet.textContent).toContain("@tove and @jane_acme, who get a notification from GitHub");
   press(/^Send/);
   await waitFor(() => expect(comment).toHaveBeenCalledOnce());
   expect(comment.mock.calls[0]?.[1]).toMatchObject({ text, mentions: [] });

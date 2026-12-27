@@ -214,8 +214,11 @@ function after(one: Unsent, before: Approved, rev: number): Unsent {
 }
 
 type Read = (key: WorkItemKey) => Promise<WorkItemDetails>;
-/** `rev`: the item's revision with what was sent, where the place says it. */
-type Send = (one: Unsent) => Promise<(Sent | Moved) & { rev?: number }>;
+/**
+ * `rev`: the item's revision with what was sent, where the place says it. `left`: what wasn't sent, of one that was
+ * made in part.
+ */
+type Send = (one: Unsent) => Promise<(Sent | Moved) & { rev?: number; left?: Approved }>;
 /** What an error means for what waits: its place refused that one, may take it later, or can't be sent anything now. */
 type Meaning = (err: unknown) => "refused" | "later" | "stop";
 
@@ -237,6 +240,8 @@ export class Outbox {
   #online = new Map<string, WorkItemKey>();
   #last: Promise<void> = Promise.resolve();
   #going = false;
+  /** The last one its place said was changed, and at which revision. */
+  #saidChanged = "";
   #lost: Error | null = null;
 
   /** `changed` is called each time what waits has. */
@@ -263,6 +268,11 @@ export class Outbox {
   /** Why what waited at the launch couldn't be read, which nothing sends any more. */
   get lost(): Error | null {
     return this.#lost;
+  }
+
+  /** Who approved what waits; null when nothing does. */
+  get account(): string | null {
+    return this.#kept?.account ?? null;
   }
 
   /** What waits, in the order it goes out. */
@@ -429,14 +439,26 @@ export class Outbox {
       await this.#update(one);
       throw err;
     });
-    if (sent.state === "refused") return this.#update({ ...one, held: { why: "refused", error: sent.error } });
-    if (sent.state === "unsure") return this.#update({ ...one, held: { why: "unsure" } });
+    if (sent.state === "refused" || sent.state === "unsure") {
+      const held: Held = sent.state === "refused" ? { why: "refused", error: sent.error } : { why: "unsure" };
+      if (!sent.left) return this.#update({ ...one, held });
+      return this.#wentOut(one, sent.rev ?? (await this.#next(one, read)), { approved: sent.left, held });
+    }
     if (sent.state === "arrived") return this.#update({ ...one, held: { why: "arrived" } });
-    // Changed since it was read here, so it is read again.
-    if (sent.state === "changed") return this.#update(one);
-    const rev = sent.rev ?? (await this.#next(one, read));
-    await this.#each((w) => {
-      if (w.key === one.key) return [];
+    if (sent.state === "changed") {
+      // Changed since it was read here, so it is read again. When it reads as the same revision, no read will tell more.
+      const said = `${one.key} ${one.rev}`;
+      const again = this.#saidChanged === said;
+      this.#saidChanged = said;
+      return this.#update(again ? { ...one, held: { why: "changed", rev: one.rev, now: sent.now } } : one);
+    }
+    await this.#wentOut(one, sent.rev ?? (await this.#next(one, read)), null);
+  }
+
+  /** One is out, and the item at `rev` with it. What is `left` of it stays, ahead of those that wait behind it. */
+  #wentOut(one: Unsent, rev: number, left: Pick<Unsent, "approved" | "held"> | null): Promise<void> {
+    return this.#each((w) => {
+      if (w.key === one.key) return left ? [{ ...w, ...left, rev }] : [];
       return [isSameItem(w, one) && w.rev === one.rev ? after(w, one.approved, rev) : w];
     });
   }

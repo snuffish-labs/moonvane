@@ -373,3 +373,13 @@ it.each([
   expect(outbox.lost).toBeNull();
   expect(existsSync(`${file}.corrupt`)).toBe(false);
 });
+
+it("asks you when its place says it was changed and no read shows it, instead of trying forever", async () => {
+  const outbox = await opened(newFile());
+  await outbox.add("me", waits("a", move("New", "Active")));
+  const { read } = azure({ 9012: { rev: 5, state: "New" } });
+  const send = vi.fn(async (): Promise<Moved> => ({ state: "changed", now: "Closed" }));
+  await outbox.goOut("me", read, send);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(heldIn(outbox)).toEqual([["a", { why: "changed", rev: 5, now: "Closed" }]]);
+});

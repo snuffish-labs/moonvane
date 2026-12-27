@@ -15,7 +15,7 @@ import type {
   Waits,
   WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
-import { type GitHub, NotThere, Offline } from "@moonvane/github";
+import { type Changed, type GitHub, NotThere, Offline } from "@moonvane/github";
 import type { ChangeTry, CommentTries } from "@moonvane/github/protocol";
 
 type Log = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
@@ -74,26 +74,23 @@ export class IssueWrites {
     this.goOut();
   }
 
-  /** You stopped using GitHub: nothing you approved goes out any more. */
-  forget(): void {
-    this.outbox.only(null).catch((err: unknown) => this.deps.log.error("deleting github/outbox.json", err));
-  }
-
   /** Sends what waits, as after each read that worked: then there is network. */
   goOut(): void {
-    if (this.outbox.waiting().length === 0) return;
     const { gitHub, log } = this.deps;
+    // Nobody is named once you stop using GitHub, and then nothing goes out.
+    if (this.outbox.waiting().length === 0 || gitHub.login() === null) return;
     const go = async () => {
-      // Asked anew: the GitHub CLI may be signed in as someone else since, who approved none of it.
+      // Asked anew: the GitHub CLI may be signed in as someone else since, who approved none of it. It is kept for the
+      // one who did, since the CLI switches between accounts in a moment.
       const { login } = await gitHub.account();
-      await this.outbox.only(login);
+      if (!this.outbox.isFor(login)) throw new Error(this.isOf(login));
       await this.outbox.goOut(
         login,
         (key) => gitHub.issue(key),
-        (one) =>
+        async (one) =>
           "comment" in one.approved
             ? this.commentNow(one, one.approved.comment)
-            : this.changeNow(one, one.approved.change),
+            : this.leftOf(one.approved.change, await this.changeNow(one, one.approved.change)),
       );
     };
     go().catch((err: unknown) => log.warn(`github: what waits to go out still does: ${String(err)}`));
@@ -115,6 +112,17 @@ export class IssueWrites {
     return this.sendOrWait(key, { change }, () => this.changeNow(key, change));
   }
 
+  private isOf(login: string): string {
+    const who = this.outbox.account;
+    return `What ${who} approved without network still waits, and GitHub is used as ${login} now. Sign in as ${who} with gh auth switch, or remove what waits.`;
+  }
+
+  /** What is left to send of a change that was made without its comment. */
+  private leftOf({ comment }: Move | Edit, sent: Awaited<ReturnType<IssueWrites["changeNow"]>>) {
+    if (!sent.made || !comment) return sent;
+    return { ...sent, ...sent.made, left: { comment: { ...comment, draft: randomUUID() } } };
+  }
+
   private item(key: WorkItemKey) {
     const known = this.deps.gitHub.knownIssue(key);
     if (!known) throw new Error(`#${key.id} isn't open`);
@@ -126,6 +134,7 @@ export class IssueWrites {
     const item = this.item(key);
     const login = this.deps.gitHub.login();
     if (login === null) throw new Error("GitHub hasn't said who you are yet. Try again in a moment.");
+    if (!this.outbox.isFor(login)) throw new Error(this.isOf(login));
     const rev = "change" in approved ? approved.change.rev : item.rev;
     const one = { ...key, key: randomUUID(), title: item.title, rev, approved, seen: seenOf(item) };
     const waits = (): Waits => {
@@ -175,26 +184,29 @@ export class IssueWrites {
   }
 
   // A write to GitHub: only your Send on the sheet that shows the change leads here (decision 0059).
-  private async changeNow(key: WorkItemKey, change: Move | Edit): Promise<Moved & { rev?: number }> {
+  private async changeNow(
+    key: WorkItemKey,
+    change: Move | Edit,
+  ): Promise<Moved & Pick<Changed, "made"> & { rev?: number }> {
     const before = this.tries.get(nameOf(key)) ?? [];
-    const { tries, ...sent } = await this.deps.gitHub.change(key, change, before).catch((err: unknown) => {
+    const { tries, ...sent } = await this.deps.gitHub.change(key, change, before).catch((err: unknown): Changed => {
       if (before.length === 0 || err instanceof Offline) throw err;
-      return { state: "unsure" as const, error: reason(err), tries: before };
+      return { state: "unsure", error: reason(err), tries: before };
     });
     if (tries.length > 0) this.tries.set(nameOf(key), tries);
     else this.tries.delete(nameOf(key));
-    this.told(key, `change of the ${change.what}`, sent);
+    this.told(key, `change of the ${change.what}`, sent, sent.made !== undefined);
     if (sent.state === "refused") return { ...sent, asks: [] };
     if (sent.state === "unsure") return { ...sent, tries: [change] };
     return sent;
   }
 
-  private told(key: WorkItemKey, what: string, sent: { state: string; error?: string }): void {
+  private told(key: WorkItemKey, what: string, sent: { state: string; error?: string }, made = false): void {
     const { gitHub, log } = this.deps;
     const says = `github: a ${what} on ${nameOf(key)} is ${sent.state}`;
     if (sent.error === undefined) log.info(says);
     else log.warn(`${says}: ${sent.error}`);
     // It stands elsewhere among your work now, and what you answered no longer waits for you.
-    if (sent.state === "sent") gitHub.readNow();
+    if (sent.state === "sent" || made) gitHub.readNow();
   }
 }

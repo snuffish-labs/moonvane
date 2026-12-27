@@ -5,3 +5,4 @@ export { cliToken } from "./account.js";
 export { Offline } from "./ask.js";
 export { GitHub } from "./github.js";
 export { NotThere } from "./issue.js";
+export type { Changed } from "./issue-write.js";

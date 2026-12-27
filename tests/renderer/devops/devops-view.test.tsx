@@ -1617,6 +1617,20 @@ describe("with issues on GitHub", () => {
     expect(screen.queryByRole("button", { name: /^Edit the/ })).toBeNull();
   });
 
+  it("lets someone who may close an issue and not edit it move it alone", async () => {
+    show(both, async () => ({ ...issuePage(NOW), readOnly: "text" as const }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByText("You can comment and move, not edit.")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^In progress/ }).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: /^Edit the/ })).toBeNull();
+  });
+
+  it("takes a description for a bug without one, which has no steps on GitHub", async () => {
+    show(both, async () => ({ ...issuePage(NOW), type: "Bug", description: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByRole("button", { name: /description/ })).toBeTruthy();
+  });
+
   it("says that GitHub refused the sign-in, not Azure DevOps", async () => {
     const error = "GitHub refused the sign-in. Run gh auth login, then try again.";
     const known = async () => ({ at: new Date(NOW).toISOString(), item: issuePage(NOW) });

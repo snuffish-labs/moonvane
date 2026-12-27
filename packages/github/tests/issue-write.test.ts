@@ -40,6 +40,12 @@ describe("the statuses an issue can go to", () => {
     expect(read.goes.map((s) => s.name)).toEqual(["Todo"]);
     expect(read.readOnly).toBe("changes");
   });
+
+  it("are the reasons to close too for someone who may close it and not edit it", async () => {
+    const read = await readIssue(ISSUE, "made-up", issueOnGitHub({ statuses: false, mayEdit: false }).get);
+    expect(read.goes.map((s) => s.name)).toEqual(["Open", "Completed", "Not planned", "Duplicate"]);
+    expect(read.readOnly).toBe("text");
+  });
 });
 
 describe("a comment", () => {
@@ -68,6 +74,12 @@ describe("a comment", () => {
     hub.next.push({ type: "FORBIDDEN", message: "The issue is locked" });
     expect(await comment(hub, "Hi")).toEqual({ state: "refused", error: "The issue is locked", mayNot: "item" });
     expect(hub.issue.comments).toHaveLength(1);
+  });
+
+  it("may be there when the connection was cut after it was written", async () => {
+    const hub = issueOnGitHub();
+    hub.next.push("cut off");
+    expect(await comment(hub, "Hi")).toMatchObject({ state: "unsure" });
   });
 
   it("may be there after an error of GitHub's own", async () => {
@@ -135,4 +147,35 @@ describe("a change", () => {
     expect(await change(hub, to({ from: "In progress", to: "Done" }), unsure.tries)).toMatchObject({ state: "sent" });
     expect(hub.sent).toHaveLength(2);
   });
+});
+
+describe("a close with a reason, where an issue without a status only says that it is closed", () => {
+  const note = { text: "In v2", mentions: [] };
+  const close = to({ from: "Open", to: "Completed", comment: note });
+
+  it("is found when no answer comes", async () => {
+    const hub = issueOnGitHub({ statuses: false });
+    hub.next.push("lost, made");
+    expect(await change(hub, close)).toMatchObject({ state: "sent" });
+    expect(does(hub)).toEqual(["closeIssue", "addComment"]);
+  });
+
+  it("is not made again for the comment that failed, and says that it is made", async () => {
+    const hub = issueOnGitHub({ statuses: false });
+    hub.next.push("goes through", { type: "FORBIDDEN", message: "The issue is locked" });
+    const first = await change(hub, close);
+    expect(first).toMatchObject({ state: "refused", mayNot: null, made: { rev: hub.issue.updatedAt } });
+    expect(first).toMatchObject({ error: "The status is changed, but not commented on: The issue is locked" });
+    expect(await change(hub, close, first.tries)).toMatchObject({ state: "sent" });
+    expect(does(hub)).toEqual(["closeIssue", "addComment", "addComment"]);
+  });
+});
+
+it("doesn't take a duplicate of one issue for a duplicate of another", async () => {
+  const hub = issueOnGitHub();
+  const of = (value: string) => to({ to: "Duplicate", filled: [{ field: "GitHub.DuplicateOf", value }] });
+  hub.next.push("lost");
+  const unsure = await change(hub, of("#12"));
+  hub.issue.status = "Duplicate";
+  expect(await change(hub, of("#13"), unsure.tries)).toEqual({ state: "changed", now: "Duplicate", tries: [] });
 });

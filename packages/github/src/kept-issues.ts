@@ -96,7 +96,7 @@ const details = parts<IssueDetails>({
         )(v),
     }),
   ),
-  readOnly: (v) => v === undefined || v === "changes",
+  readOnly: (v) => v === undefined || v === "changes" || v === "text",
   url: text,
 });
 const copy = parts<Copy>({

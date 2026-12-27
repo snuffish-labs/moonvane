@@ -95,8 +95,8 @@ export type IssueDetails = NearIssue & {
   failed: null;
   /** The status it has and those you can give it, in the repository's order (plan GH11). */
   goes: IssueStatus[];
-  /** You may comment on it, and not change it. */
-  readOnly?: "changes";
+  /** You may comment on it, and not change it; `text`: only its title and text are closed to you. */
+  readOnly?: "changes" | "text";
   url: string;
 };
 

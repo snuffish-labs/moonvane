@@ -104,6 +104,7 @@ export async function readIssue(
   }
   const body = text(its.body, "its text");
   const pulls = listIn(its.pulls).map(pullOf);
+  const goes = goesOf(repository, its, me).map(({ send: _, ...status }) => status);
   return {
     ...nearOf(its, me),
     ...repositoryOf(its),
@@ -125,8 +126,9 @@ export async function readIssue(
     morePulls: count(inside(its.pulls).totalCount, "how many pull requests it has") - pulls.length,
     attachments: [],
     failed: null,
-    goes: goesOf(repository, its, me).map(({ send: _, ...status }) => status),
-    ...(its.viewerCanUpdate !== true && { readOnly: "changes" }),
+    goes,
+    // Someone who sorts issues can close one they may not edit.
+    ...(its.viewerCanUpdate !== true && { readOnly: goes.length > 1 ? "text" : "changes" }),
     url: text(its.url, "an address"),
   };
 }

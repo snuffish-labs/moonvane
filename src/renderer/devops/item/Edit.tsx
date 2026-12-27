@@ -45,9 +45,9 @@ export const CALLED: Record<Part, string> = {
   criteria: "acceptance criteria",
 };
 
-/** Whether the item can have a description: a bug has its steps in its place. */
-export const canDescribe = ({ description, steps, type }: WorkItemDetails) =>
-  description !== null || (steps === null && type !== "Bug");
+/** Whether the item can have a description: a bug in Azure DevOps has its steps in its place. */
+export const canDescribe = (item: WorkItemDetails) =>
+  onGitHub(item) || item.description !== null || (item.steps === null && item.type !== "Bug");
 
 /** What I edits: the first of the item's texts, or its title when it has none to edit. */
 export function firstPart(item: WorkItemDetails): Part {

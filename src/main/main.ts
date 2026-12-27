@@ -1779,8 +1779,7 @@ const gitHub = new GitHub({
     entries.onDiscussions(discussions, added, "gitHub");
     entries.onBuilds(builds, "gitHub");
     win?.webContents.send("github:changed", state);
-    if (state.state === "off") issueWrites.forget();
-    else if (state.read && state.error === null) issueWrites.goOut();
+    if (state.state === "on" && state.read && state.error === null) issueWrites.goOut();
   },
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
 });
@@ -1834,11 +1833,9 @@ devOps.onDiscussions((discussions, added) => {
 });
 /** Tells the window what waits to go out to either host. */
 function tellWaiting(): void {
-  try {
-    win?.webContents.send(OUTBOX_CHANGED, items.waiting());
-  } catch (err) {
-    log.warn(`what waits to go out can't all be shown: ${String(err)}`);
-  }
+  const { waits, lost } = items.waiting();
+  win?.webContents.send(OUTBOX_CHANGED, waits);
+  if (lost !== null) log.warn(`what waits to go out can't all be shown: ${String(lost)}`);
 }
 devOps.onWaiting(tellWaiting);
 const enrichBuilds = (builds: Builds) =>
@@ -2189,7 +2186,13 @@ app.whenReady().then(async () => {
       const what = setAsideOf(asked);
       return isIssue(what) ? gitHub.setAside(what) : devOps.setAside(what);
     });
-    handle(OUTBOX_GET, () => items.waiting());
+    handle(OUTBOX_GET, () => {
+      const { waits, lost } = items.waiting();
+      if (lost === null) return waits;
+      // The window shows why, beside what can be read.
+      tellWaiting();
+      throw lost;
+    });
     handle(OUTBOX_DROP, (key) => items.drop(String(key)));
     handle(OUTBOX_SEND, (key) => items.sendHeld(String(key)));
     handle(ITEM_KNOWN, (item) => items.known(workItemKeyOf(item)));
