@@ -5,6 +5,7 @@ import {
   createSdkMcpServer,
   forkSession,
   type Options,
+  resolveSettings,
   type SessionMessage,
   type SyncHookJSONOutput,
   tool,
@@ -277,6 +278,7 @@ function buildCombinedFeature(
   compact: ReturnType<typeof createCompactHold>,
   checklist: ReturnType<typeof checklistServer>,
   cards: CardBroker,
+  readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
   started: { tools: ReturnType<typeof startedTools>; hooks: ReturnType<typeof askBeforeSending> } | null,
 ): Feature {
@@ -304,6 +306,16 @@ function buildCombinedFeature(
   });
 
   const hooks: Options["hooks"] = {
+    UserPromptSubmit: [
+      {
+        hooks: [
+          async () => {
+            await readAskRules();
+            return {};
+          },
+        ],
+      },
+    ],
     PreToolUse: seeCalls(cards),
     ...started?.hooks,
     PreCompact: [
@@ -765,10 +777,21 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     resolveDone = r;
   });
 
+  let askRules: readonly string[] | null = null;
+  // Read again with each turn, as Claude Code takes a change of its settings while it runs.
+  const readAskRules = async () => {
+    try {
+      askRules = (await resolveSettings({ cwd })).effective.permissions?.ask ?? [];
+    } catch {
+      // Unknown counts as asked for, and Claude Code itself says what is wrong with its settings.
+      askRules = null;
+    }
+  };
   const hub = new SessionHub({
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    askRules: () => askRules,
     onRewind: async (messageId) => {
       if (!rewind) throw new Error("Claude Code has not started yet.");
       await rewind(messageId);
@@ -900,6 +923,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           compact,
           checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
           hub.cards,
+          readAskRules,
           args.startedByCoordinator
             ? {
                 tools: startedTools(

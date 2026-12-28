@@ -10,7 +10,7 @@ const SUBMIT_CONTRACT_TOOL = "mcp__vc__submit_contract";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8"));
 
-function broker() {
+function broker(askRules: string[] = []) {
   const cards: Card[] = [];
   const closed: string[] = [];
   const outcomes: CardOutcome[] = [];
@@ -25,6 +25,7 @@ function broker() {
     },
     new Set([SHOW_SCREEN_TOOL, SUBMIT_CONTRACT_TOOL]),
     "/repo",
+    () => askRules,
     () => `id-${++n}`,
   );
   return { b, cards, closed, outcomes };
@@ -38,6 +39,7 @@ describe("cards.ts CardBroker approvals", () => {
       signal: signal(),
       suggestions,
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
     } as never) as Promise<PermissionResult>;
 
   it("the card shows the whole command, however long: Allow approves all of it", async () => {
@@ -46,6 +48,7 @@ describe("cards.ts CardBroker approvals", () => {
     const p = b.canUseTool("Bash", { command }, {
       signal: signal(),
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
     } as never) as Promise<PermissionResult>;
     expect((cards[0] as { detail: string }).detail).toBe(command);
     b.answer("id-1", { decision: "allow" });
@@ -54,10 +57,16 @@ describe("cards.ts CardBroker approvals", () => {
 
   it("says which subagent asked, and nothing for the main thread", () => {
     const { b, cards } = broker();
-    void b.canUseTool("Bash", { command: "ls" }, { signal: signal(), toolUseID: "t1", agentID: "task7" } as never);
+    void b.canUseTool("Bash", { command: "ls" }, {
+      signal: signal(),
+      toolUseID: "t1",
+      decisionReason: "This command requires approval",
+      agentID: "task7",
+    } as never);
     void b.canUseTool("AskUserQuestion", { questions: [] }, {
       signal: signal(),
       toolUseID: "t2",
+      decisionReason: "This command requires approval",
       agentID: "task7",
     } as never);
     void ask(b);
@@ -69,6 +78,7 @@ describe("cards.ts CardBroker approvals", () => {
     const theirs = b.canUseTool("Bash", { command: "ls" }, {
       signal: signal(),
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
       agentID: "task7",
     } as never) as Promise<PermissionResult>;
     void ask(b);
@@ -84,6 +94,7 @@ describe("cards.ts CardBroker approvals", () => {
     const r = await (b.canUseTool("Bash", { command: "ls" }, {
       signal: ctl.signal,
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
     } as never) as Promise<PermissionResult>);
     expect(r).toEqual({ behavior: "deny", message: "The request was interrupted." });
     expect(cards).toEqual([]);
@@ -93,7 +104,7 @@ describe("cards.ts CardBroker approvals", () => {
   it("deny with note reaches the agent", async () => {
     const { b, cards } = broker();
     const p = ask(b);
-    expect(cards[0]).toMatchObject({ kind: "approval", tool: "Bash", detail: "touch a.txt", rule: null });
+    expect(cards[0]).toMatchObject({ kind: "approval", tool: "Bash", detail: "touch a.txt", rule: "touch a.txt" });
     expect(b.answer("id-1", { decision: "deny", note: "use a temp dir" })).toBe(true);
     expect(await p).toEqual({ behavior: "deny", message: "The user denied this: use a temp dir" });
   });
@@ -175,12 +186,24 @@ describe("cards.ts CardBroker approvals", () => {
   });
 
   it("offers no Always where a rule of the user's own says to ask, and lets none answer it", async () => {
-    const { b, cards } = broker();
+    const { b, cards } = broker(["Bash(npm test *)"]);
     void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
     b.answer("id-1", { decision: "always" });
+    // With a rule of the user's, Claude Code says neither why it asks nor what to allow.
     void callIn(b, "Bash", { command: "npm test" }, { decisionReason: undefined });
+    expect(cards).toHaveLength(2);
     expect((cards[1] as { rule: string | null }).rule).toBeNull();
     expect(b.answer("id-2", { decision: "always" })).toBe(false);
+  });
+
+  it("offers Always on a long command line, where Claude Code says no more than for such a rule", async () => {
+    const { b, cards } = broker(["Edit(*.md)"]);
+    void callIn(b, "Bash", { command: "a && b && c" }, { decisionReason: undefined });
+    expect(cards).toHaveLength(1);
+    b.answer("id-1", { decision: "always" });
+    expect(await callIn(b, "Bash", { command: "a && b && c" }, { decisionReason: undefined })).toMatchObject({
+      behavior: "allow",
+    });
   });
 
   it("ignores an answer for an unknown id, and a second tab's answer", async () => {
@@ -205,6 +228,7 @@ describe("cards.ts CardBroker approvals", () => {
       {
         signal: signal(),
         toolUseID: "t2",
+        decisionReason: "This command requires approval",
       } as never,
     );
     b.answer("id-2", { answers: { "Q?": "Yes" }, annotations: {} });
@@ -227,7 +251,6 @@ describe("cards.ts CardBroker approvals", () => {
     const { b } = broker();
     void ask(b);
     expect(b.answer("id-1", { decision: "maybe" })).toBe(false);
-    expect(b.answer("id-1", { decision: "always" })).toBe(false); // no rule was offered
     expect(b.has("id-1")).toBe(true);
   });
 
@@ -349,6 +372,7 @@ describe("cards.ts askTrust", () => {
       { onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
       new Set(),
       "/repo",
+      () => [],
       () => "id-1",
     );
     const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };

@@ -70,9 +70,10 @@ This still comes to you:
   with a question card. It also asks for a session that is stuck on something you have to choose, and sends it your
   answer.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
-  or GitHub, whatever its mode, and also when you asked for it there or through the coordinator. The card shows the whole command and has no
-  Always. MoonVane can't see inside a script, so one that pushes runs as the session's mode says
-  ([decision 0090](../decisions/0090-a-coordinators-session-asks-before-it-sends.md)).
+  or GitHub, whatever its mode, and also when you asked for it there or through the coordinator. The card shows the whole command. Press
+  **Always** and that session's next calls of the same kind go without a card. A force push, a push to `main` and a merge are kinds of
+  their own ([decision 2301](../decisions/2301-always-covers-one-kind-of-call.md)). MoonVane can't see inside a script, so one that
+  pushes runs as the session's mode says.
 - **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
   you under **Asked in the chat**, but isn't counted in Needs you's number and never notifies you, so look there now and
   then. Press **Reply to #4215** (↵) under the coordinator's turn to answer in that session.

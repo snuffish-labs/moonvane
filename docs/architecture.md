@@ -334,8 +334,14 @@ turn's answer.
 The same flag gives the session the hooks of core's `sends.ts`
 ([decision 0090](decisions/0090-a-coordinators-session-asks-before-it-sends.md)). Before each tool call `PreToolUse` reads whether it
 pushes, merges, or sends something to Azure DevOps or GitHub; `shell-commands.ts` takes a command line apart for it. If so,
-`CardBroker.askFirst` opens an approval card without a rule to remember, and the call waits, whatever the permission mode. After an Allow the
+`CardBroker.askFirst` opens an approval card, and the call waits, whatever the permission mode. After an Allow the
 hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellCommand` refuses such a command while a skill loads.
+
+**Always.** `kindsOf` in core's `cards/kinds.ts` says which kinds of call a tool call is
+([decision 2301](decisions/2301-always-covers-one-kind-of-call.md)), and `push-kinds.ts` asks git what a push sends where. `CardBroker` keeps the
+kinds the user pressed Always for, and lets a call through when it has every one of the call's, also one that waits on
+another card. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
+notes both for each call.
 
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
 its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` of each folder (`worksIn` in

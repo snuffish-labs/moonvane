@@ -12,6 +12,7 @@ function session() {
     { onCard: (c) => cards.push(c), onClosed: () => undefined },
     new Set(),
     "/repo",
+    () => ["Bash(gh pr merge *)"],
     () => `c${++n}`,
   );
   const hooks = askBeforeSending(broker);

@@ -133,12 +133,13 @@ const staysIn = ({ words }: ShellCommand, cwd: string): boolean =>
   words.length === 2 && words[0] === "cd" && realOf(resolve(cwd, words[1] ?? "")) === realOf(cwd);
 
 /** Claude Code names a rule for each part it would ask about, those that send too; null when it named none. */
-const othersOf = (suggestions: PermissionUpdate[] | undefined): Kind[] | null =>
-  suggestions
-    ? rulesOf(suggestions)
-        .filter((rule) => !callSends("Bash", { command: (rule.ruleContent ?? "").replace(/ \*$/, "") }))
-        .map(ruleKind)
-    : null;
+function othersOf(suggestions: PermissionUpdate[] | undefined): Kind[] | null {
+  const rules = rulesOf(suggestions);
+  if (rules.length === 0) return null;
+  return rules
+    .filter((rule) => !callSends("Bash", { command: (rule.ruleContent ?? "").replace(/ \*$/, "") }))
+    .map(ruleKind);
+}
 
 const moves = ({ words }: ShellCommand): boolean =>
   MOVES.test(words[0] ?? "") || MOVES.test(words.slice(0, 2).join(" "));

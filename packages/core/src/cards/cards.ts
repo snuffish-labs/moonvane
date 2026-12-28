@@ -86,6 +86,8 @@ export class CardBroker {
     private autoAllowed: ReadonlySet<string>,
     /** Where the session works: a file is read there for what an edit would change. */
     private cwd: string,
+    /** The rules in Claude Code's settings that make it ask, such as `Bash(git push *)`; null while they aren't known. */
+    private askRules: () => readonly string[] | null,
     private newId: () => string = randomUUID,
   ) {}
 
@@ -162,12 +164,10 @@ export class CardBroker {
       return Promise.resolve({ behavior: "allow", updatedInput: input });
     }
     const agent = opts.agentID ? { agent: opts.agentID } : {};
-    const seen = this.seen.get(opts.toolUseID);
-    this.seen.delete(opts.toolUseID);
     const allowed = this.allowed.get(opts.toolUseID);
     if (allowed !== undefined) {
       this.allowed.delete(opts.toolUseID);
-      // Another reason than MoonVane's own hook is an "ask" rule of the user's, which an Always doesn't answer.
+      // Another reason than MoonVane's own is an "ask" rule of the user's, which an Always doesn't answer.
       const stands = !allowed.always || opts.decisionReason === SENDS_REASON;
       if (stands && allowed.input === JSON.stringify(input)) {
         return Promise.resolve({ behavior: "allow", updatedInput: input });
@@ -176,17 +176,27 @@ export class CardBroker {
       return this.askApproval(toolName, input, opts.signal, { ...agent, ...wholeOf(toolName, input) });
     }
     if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal, agent);
+    if (toolName === "ExitPlanMode") return this.askApproval(toolName, input, opts.signal, agent);
+    return this.askUnlessAllowed(toolName, input, opts.signal, { ...agent, ...this.about(toolName, input, opts) });
+  };
+
+  /** What Always covers on the card of a call that Claude Code asks about, and whether an earlier one answers it. */
+  private about(tool: string, input: Record<string, unknown>, opts: Parameters<CanUseTool>[2]): About {
+    const seen = this.seen.get(opts.toolUseID);
+    this.seen.delete(opts.toolUseID);
     const plans = seen?.mode === "plan";
-    // Claude Code gives neither when an "ask" rule of the user's made it ask, and that rule stands. Nor does it in plan mode.
-    const ruled = !plans && opts.suggestions === undefined && opts.decisionReason === undefined;
-    if (ruled || toolName === "ExitPlanMode") return this.askApproval(toolName, input, opts.signal, agent);
+    // An "ask" rule of the user's comes with neither, but so does a long command line, and anything in plan mode.
+    const unsaid = !plans && opts.suggestions === undefined && opts.decisionReason === undefined;
+    const rules = this.askRules();
+    // Unknown rules count as one: the card then only offers no Always.
+    if (unsaid && (rules === null || rules.some((rule) => rulesOn(rule, tool)))) return {};
     const kinds = kindsOf({
-      ...{ tool: toolName, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
+      ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
       odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
     });
     // Whoever plans hasn't asked for a change yet.
-    return this.askUnlessAllowed(toolName, input, opts.signal, { ...agent, kinds, passes: !plans });
-  };
+    return { kinds, passes: !plans };
+  }
 
   /** Keeps where a call runs until Claude Code asks for it. */
   note(toolUseId: string, seen: Seen): void {
@@ -224,9 +234,10 @@ export class CardBroker {
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-    about: About & { kinds: Kind[] },
+    about: About,
   ): Promise<PermissionResult> {
-    if (about.passes && this.covers(about.kinds)) return Promise.resolve({ behavior: "allow", updatedInput: input });
+    if (about.passes && this.covers(about.kinds ?? []))
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
     return this.askApproval(tool, input, signal, about);
   }
 
@@ -360,6 +371,12 @@ export class CardBroker {
   started(id: string, start: string[]): void {
     if (this.pending.delete(id)) this.events.onClosed(id, { answer: { start } });
   }
+}
+
+/** Whether a rule such as `Edit(src/**)` is about `tool`: one for Edit holds for each tool that changes a file. */
+function rulesOn(rule: string, tool: string): boolean {
+  const on = rule.replace(/\(.*$/s, "").replace(/\*$/, "");
+  return tool.startsWith(on) || (on === "Edit" && /^(MultiEdit|NotebookEdit|Write)$/.test(tool));
 }
 
 /** A tool of an MCP server says beside its address what it does there, so its card shows it all. */

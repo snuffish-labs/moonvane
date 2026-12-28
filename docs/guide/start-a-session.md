@@ -131,6 +131,9 @@ The mode decides which tools ask you first. You can change it later from the ses
 | Plan | Claude plans and does not change files. |
 | Auto | A classifier approves most tools. Only risky ones still ask. |
 
+**Always** on an approval card lets later calls of the same kind go without one, in that session. The card says what it
+covers.
+
 `bypassPermissions` is never offered.
 
 ## Trusting a folder
