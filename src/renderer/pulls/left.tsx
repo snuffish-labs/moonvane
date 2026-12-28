@@ -7,13 +7,14 @@ import type { Spot } from "../review/comments.js";
 import { backToWriting } from "../review/range.js";
 import type { PullKey } from "../window/came-from.js";
 import { WrittenOn } from "../written.js";
+import { keepsPage } from "./keep-page.js";
 import { keyOf } from "./next.js";
 import type { Filter, ReviewTab } from "./Threads.js";
 
 /**
  * What a review is left with. `replyTo`: the thread a reply is being written to, with its words. `tab` and `thread`: the
  * tab shown and the thread shown in Threads. `filter` and `mine`: which threads its list shows. `range`: the pushes
- * compared in Files. `question`: what you were asking Claude.
+ * compared in Files. `question`: what you were asking Claude. `yours`: the tab and the picked card of your own page.
  */
 export type Left = {
   replyTo: number | null;
@@ -25,16 +26,24 @@ export type Left = {
   mine: boolean;
   range: PushRange | null;
   question: { text: string; about: Spot | null };
+  yours: { tab: YourTab | null; picked: number | null };
 };
 /** `back`: the link you followed: an item or a pull request by its number, or a written one's address. */
 type LeftOver = Left & { back: number | string | null };
 
+/** The tabs of your own page, as ⇥ steps through them. */
+export const YOUR_TABS = ["comments", "files", "checks", "iterations"] as const;
+export type YourTab = (typeof YOUR_TABS)[number];
+
 // By pull request, while the app runs.
 const lefts = new Map<string, LeftOver>();
+// Those whose page moves over the session that started (`keepPage`): the next one shows all of it, once.
+const moving = new Set<string>();
 const EMPTY: Left = {
   ...{ replyTo: null, replyText: "", pushBack: false, tab: null, thread: null, range: null },
   ...{ filter: "all", mine: false },
   question: { text: "", about: null },
+  yours: { tab: null, picked: null },
 };
 const FRESH: LeftOver = { ...EMPTY, back: null };
 
@@ -124,10 +133,18 @@ export function KeepsReview({ pull, children }: { pull: PullKey; children: React
   const returned = links?.returned === key;
   const [left] = useState(() => {
     const was = lefts.get(key) ?? FRESH;
-    return returned ? was : wordsOf(was);
+    return returned || moving.has(key) ? was : wordsOf(was);
   });
-  useEffect(() => void lefts.delete(key), [key]);
   const now = useRef<Partial<Left>>({});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a sync brings a new `pull`, and `key` is all that is read of it.
+  useEffect(() => {
+    lefts.delete(key);
+    moving.delete(key);
+    return keepsPage(pull, () => {
+      lefts.set(key, { ...EMPTY, ...now.current, back: null });
+      moving.add(key);
+    });
+  }, [key]);
   const writing = useRef(() => false);
   const listed = useRef(false);
   // The link you followed, until the review shows again.

@@ -14,6 +14,7 @@ import {
   type PaletteTab,
   PULLS_PREFIX,
   paletteTabs,
+  pullsOnly,
   tabItems,
 } from "./items.js";
 import { type ItemActs, useNumbered } from "./numbered.js";
@@ -38,6 +39,29 @@ function WorkItemText({ item, query }: { item: PaletteItem; query: string }) {
       </span>
       <span className="kd-goto-detail">{item.detail}</span>
     </>
+  );
+}
+
+/** What the keys do, while the search keeps to work items or to pull requests. */
+function Foot({ query, current }: { query: string; current: PaletteItem | undefined }) {
+  const items = itemsOnly(query);
+  if (!items && !pullsOnly(query)) return null;
+  return (
+    <p className="kd-palette-foot">
+      <span>
+        <Kbd keys="↵" /> open
+      </span>
+      {/* A teammate's pull request opens in a review, which starts by itself. */}
+      {(items || current?.start) && (
+        <span>
+          <Kbd keys={modKey(isMac(), "↵")} /> start with Claude
+        </span>
+      )}
+      {items && <span>{PULLS_PREFIX} pull requests</span>}
+      <span>
+        <Kbd keys="Esc" /> close
+      </span>
+    </p>
   );
 }
 
@@ -210,20 +234,7 @@ export function Palette(props: {
             Offline — searching only your {keptWork} kept {keptWork === 1 ? "item" : "items"}.
           </p>
         )}
-        {itemsOnly(query) && (
-          <p className="kd-palette-foot">
-            <span>
-              <Kbd keys="↵" /> open
-            </span>
-            <span>
-              <Kbd keys={modKey(isMac(), "↵")} /> start with Claude
-            </span>
-            <span>{PULLS_PREFIX} pull requests</span>
-            <span>
-              <Kbd keys="Esc" /> close
-            </span>
-          </p>
-        )}
+        <Foot query={query} current={current} />
       </DialogContent>
     </Dialog>
   );

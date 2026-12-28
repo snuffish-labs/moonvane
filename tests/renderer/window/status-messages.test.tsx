@@ -222,6 +222,7 @@ describe("the status bar's earlier messages", () => {
       openItem: vi.fn(),
       startItem: vi.fn(),
       openPull: vi.fn(),
+      startPull: vi.fn(),
       session: null,
       reviewable: false,
       sessionName: () => "",

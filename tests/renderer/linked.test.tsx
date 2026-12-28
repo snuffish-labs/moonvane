@@ -51,7 +51,14 @@ let work = {
 const threads: PullThread[] = [];
 let outbox = NOTHING_WAITS;
 const calls = {
-  ...{ onSignIn: () => {}, onSyncNow: () => {}, onReviewing: () => {}, onMergeFailed: () => {}, startStep: () => {} },
+  ...{
+    onSignIn: () => {},
+    onSyncNow: () => {},
+    onReviewing: () => {},
+    onMergeFailed: () => {},
+    startStep: () => {},
+    startOwn: () => {},
+  },
   ...{
     diff: async () => [],
     iterations: async () => [],

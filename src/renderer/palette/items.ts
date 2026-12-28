@@ -8,7 +8,7 @@ import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
-import { numberOf } from "../pulls/host.js";
+import { numberOf, onGitHub } from "../pulls/host.js";
 import { byNext, keyOf } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
@@ -71,8 +71,9 @@ function scopeOf(query: string): { only: PaletteGroup | null; words: string } {
   return { only: null, words: query };
 }
 
-/** Whether `query` keeps to work items. */
+/** Whether `query` keeps to work items, or to pull requests. */
 export const itemsOnly = (query: string) => scopeOf(query).only === "Work items";
+export const pullsOnly = (query: string) => scopeOf(query).only === "Pull requests";
 
 /** The work item number that `query` asks for (`#` and its number), or null. */
 export function numberIn(query: string): number | null {
@@ -197,6 +198,8 @@ export interface PaletteContext {
   inbox: Inbox;
   /** Opens a pull request, by its `keyOf`, as the inbox's ↵ does. */
   openPull(key: string): void;
+  /** Opens your own pull request with its session started. */
+  startPull(key: string): void;
   /** Your open work items in Azure DevOps, listed once they are read. */
   work: Work;
   /** Opens a work item's page in DevOps. */
@@ -320,6 +323,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       label: p.title,
       detail: `${p.repository} · ${p.author.name}`,
       run: () => c.openPull(key),
+      ...(p.group === "yours" && !onGitHub(p) && { start: () => c.startPull(key) }),
     };
   });
   const work = c.work.state === "synced" ? c.work.items.map((i) => workItem(i, c)) : [];

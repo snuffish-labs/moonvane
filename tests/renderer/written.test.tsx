@@ -100,7 +100,14 @@ const yours = {
   reply: never,
 } as unknown as ComponentProps<typeof PullsView>["yours"];
 const calls = {
-  ...{ onSignIn: () => {}, onSyncNow: () => {}, onReviewing: () => {}, onMergeFailed: () => {}, startStep: () => {} },
+  ...{
+    onSignIn: () => {},
+    onSyncNow: () => {},
+    onReviewing: () => {},
+    onMergeFailed: () => {},
+    startStep: () => {},
+    startOwn: () => {},
+  },
   ...{ diff: async () => [], iterations: async () => [], pushRead: never, lines: never, post: never, merge: never },
   ...{ threads: async () => threads, starting: [], onOpen: () => {}, yours },
 };

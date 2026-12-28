@@ -43,6 +43,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     records: [],
     inbox: { state: "signed-out" },
     openPull: vi.fn(),
+    startPull: vi.fn(),
     work: { state: "signed-out" },
     openItem: vi.fn(),
     startItem: vi.fn(),
@@ -640,6 +641,24 @@ describe("the palette", () => {
     expect(openPull).toHaveBeenCalledWith("contoso/r-web-shop/1482");
   });
 
+  it("opens a pull request on ↵, and starts Claude on one of yours on ⌘↵, as its foot says", () => {
+    const c = context({ inbox: synced([pull(1, "Mine", "yours"), pull(2, "Theirs", "waiting")]) });
+    const show = (query: string) => {
+      cleanup();
+      render(<Palette items={paletteItems(c)} devOps={noDevOps} acts={c} onClose={vi.fn()} />);
+      fireEvent.change(find(), { target: { value: query } });
+    };
+    show("!1");
+    expect(document.querySelector(".kd-palette-foot")?.textContent).toMatch(/open.*start with Claude.*close/);
+    fireEvent.keyDown(find(), { key: "Enter", metaKey: true });
+    expect(c.startPull).toHaveBeenCalledExactlyOnceWith("contoso/r-web-shop/1");
+    expect(c.openPull).not.toHaveBeenCalled();
+    show("!2");
+    expect(screen.queryByText("start with Claude")).toBeNull();
+    fireEvent.keyDown(find(), { key: "Enter", metaKey: true });
+    expect(c.openPull).toHaveBeenCalledExactlyOnceWith("contoso/r-web-shop/2");
+  });
+
   it("lists pull requests in the order to take them", () => {
     const inbox = synced([
       pull(1, "Mine", "yours"),
@@ -661,6 +680,12 @@ describe("the palette", () => {
     expect(findItems(items, "!set").map((i) => i.label)).toEqual(["Settings page"]);
     expect(findItems(items, "!").map((i) => i.label)).toEqual(["Settings page", "Checkout: retry payments"]);
     expect(findItems(items, "!1482").map((i) => i.label)).toEqual(["Checkout: retry payments"]);
+  });
+
+  it("doesn't start Claude on your own on GitHub, which MoonVane only opens there", () => {
+    const hub = { ...pull(214, "Keep the last zoom", "yours"), host: "github" as const };
+    const items = paletteItems(context({ inbox: synced([hub]) }));
+    expect(items.find((i) => i.tag === "#214")?.start).toBeUndefined();
   });
 
   it("finds GitHub's pull requests by the number GitHub writes, and by !", () => {

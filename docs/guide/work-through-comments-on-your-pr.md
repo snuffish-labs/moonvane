@@ -25,19 +25,24 @@ same pull request share a card that lists them. Press ↵ there to open the pull
 
 You can also press ⇧⌘P, pick **Yours**, pick the pull request and press **Work through comments** (↵).
 
-Your pull request has one session, which MoonVane starts on its branch the first time you open it. It has a row in the
-sidebar, named for the pull request. Click its name in the title bar to go to the chat with Claude, and **Pull request**
-there to come back. Opening the pull request again shows the same session.
+Your pull request opens to read, and no session starts. With no comment left to answer it opens on its files.
 
-If Settings › Accounts has Claude read no code in the repository, there is no session. You can still read the comments
+Press **Start with Claude** (⌘↵) at the top when you want Claude on it, or fix a comment. Either starts the pull
+request's one session on its branch, and the page stays where it is. From the palette you can choose at once: press ⌘K,
+type `!` and pick the pull request, then ↵ opens it and ⌘↵ opens it with Claude started.
+
+The session has a row in the sidebar, named for the pull request. **Chat**, **Pull request** and **Review** in the title
+bar go between the chat with Claude, the pull request and what Claude hasn't committed. The row takes you back to the
+pull request if that is what you had open. Opening the pull request again shows the same session.
+
+If Settings › Accounts has Claude read no code in the repository, no session starts. You can still read the comments
 and reply.
 
 To read your own changes as a reviewer would, press **Start review** beside it instead: the pull request opens in
-the same review as a teammate's, as [Review a teammate's pull request](review-a-teammates-pr.md) describes. When
-no reviewer thread is left open, the preview offers only **Start review** (↵). Claude reads your own pull request
+the same review as a teammate's, as [Review a teammate's pull request](review-a-teammates-pr.md) describes. Claude reads your own pull request
 only once you start its review, so its first read and chapters come a few minutes after that.
-Press ⌘L there to ask the pull request's session about it. It is the conversation in the session's chat, which the
-session's name at the top opens; answer there what Claude waits on, and **Pull request** brings the review back as you
+Press ⌘L there to ask the pull request's session about it. It is the conversation in the session's chat, which
+**Chat** at the top opens; answer there what Claude waits on, and **Pull request** brings the review back as you
 left it.
 
 **Files**, beside **Comments**, shows what the pull request changes, with the file list, the viewed marks,

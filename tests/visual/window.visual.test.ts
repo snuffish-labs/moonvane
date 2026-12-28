@@ -1548,8 +1548,13 @@ describe("the session of your own pull request", () => {
       const rows = page.locator(".kd-sidebar .kd-session");
       await page.getByRole("button", { name: /^Work through comments/ }).click();
       await author.getByText("Amount gets clipped at 1280px.").waitFor();
-      expect(await rows.count()).toBe(2);
+      // It opens to read; its session starts when you say so, under the page.
+      expect(await rows.count()).toBe(1);
+      await page.getByRole("button", { name: /^Start with Claude/ }).click();
       const row = rows.filter({ hasText: "!1507" });
+      await row.waitFor();
+      await page.getByRole("button", { name: "Pull request", exact: true }).waitFor();
+      await author.getByText("Amount gets clipped at 1280px.").waitFor();
       expect(await row.getAttribute("aria-current")).toBe("true");
       expect(await row.locator(".kd-session-path").textContent()).toBe("web-shop @ feature/admin-col");
       await page.screenshot({ path: resolve(shots, `own-pull-${mode}.png`) });
@@ -1571,7 +1576,11 @@ describe("the session of your own pull request", () => {
       await page.screenshot({ path: resolve(shots, `own-pull-chat-${mode}.png`) });
       await page.getByRole("button", { name: "Pull request", exact: true }).click();
       await author.waitFor();
-      // Another session and back: the chat is what a session's row opens.
+      // Another session and back: its row opens what you had open there.
+      await rows.first().click();
+      await row.click();
+      await author.waitFor();
+      await page.getByRole("button", { name: "Chat", exact: true }).click();
       await rows.first().click();
       await row.click();
       await page.getByRole("button", { name: "Pull request", exact: true }).waitFor();
@@ -1594,7 +1603,7 @@ describe("the session of your own pull request", () => {
       });
       // To the session's chat and back: the review is as it was left, with what was being typed.
       await page.keyboard.type("And on a phone");
-      await page.locator(".kd-crumb-back").click();
+      await page.getByRole("button", { name: "Chat", exact: true }).click();
       await review.waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Pull request", exact: true }).click();
       await review.waitFor();
@@ -1678,7 +1687,7 @@ describe("the session of your own pull request", () => {
       await review.focus();
       await page.keyboard.press("ControlOrMeta+l");
       await page.keyboard.type("And on a phone");
-      await page.locator(".kd-crumb-back").click();
+      await page.getByRole("button", { name: "Chat", exact: true }).click();
       await review.waitFor({ state: "hidden" });
       await row("!1507").click();
       await review.waitFor();

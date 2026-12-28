@@ -9,7 +9,7 @@ import type { LinkPlace } from "../window/came-from.js";
 import type { Asked } from "./asked.js";
 import { shortName } from "./next.js";
 import { asksYou, isOpen } from "./open-threads.js";
-import { type OpenAt, opensAuthorView } from "./place.js";
+import type { OpenAt } from "./place.js";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -32,7 +32,7 @@ function saysOf(place: LinkPlace, thread: PullThread | undefined, me: string): R
 
 /** Your own opens as ↵ on it does, unless the comment is one its author view has no card for. */
 function openAt(pull: InboxPull, place: LinkPlace, thread: PullThread | undefined): OpenAt {
-  const asReviewer = !opensAuthorView(pull) || (thread !== undefined && !(isOpen(thread) && asksYou(pull, thread)));
+  const asReviewer = pull.group !== "yours" || (thread !== undefined && !(isOpen(thread) && asksYou(pull, thread)));
   return { asReviewer, thread: !asReviewer && "thread" in place ? place.thread : null, place };
 }
 
