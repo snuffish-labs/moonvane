@@ -651,7 +651,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Repositories over the list** (boards *GH-pulls* and *GH-one-repository*). Under the lead, a pill for *All* and one
   for each repository, with how many of the shown tab it holds: mono `--text-xs` `--fg-2`, a `--rule` `--line-control`
   edge, `--radius-full`, `--space-half` over and `--space-2` beside the words, `--space-2` apart. The one that shows is
-  in `--fg` on `--pick-surface` with a `--pick` edge. With one repository there are none.
+  in `--fg` on `--pick-surface` with a `--pick` edge, and its rows leave its name out, so their second line starts with
+  the number. With one repository there are none, and its rows say its name.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
 - **In DevOps** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*). A state that asks something of you is weight 600 in its colour: a failed build in

@@ -505,6 +505,7 @@ function InboxList(props: {
           <PullList
             sections={lines.sections}
             by={viewing.view.group}
+            repository={viewing.view.repository}
             lead={finding ? findLead(lines.ordered, find.of, find.query) : leadOf(lines.ordered, left, isWhole(inbox))}
             words={find.words}
             now={now}

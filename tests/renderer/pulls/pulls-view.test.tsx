@@ -705,6 +705,19 @@ describe("the pull request inbox", () => {
     expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
   });
 
+  it("names the repository on the rows of all of them, and not on those of the one that shows", async () => {
+    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
+    view(synced([pull(1, "waiting"), pull(2, "waiting", api)]));
+    const under = () => document.getElementById(at("Change 2").getAttribute("aria-describedby")?.split(" ")[0] ?? "");
+    const at = (name: string) => screen.getByRole("button", { name });
+    const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("radio", { name })));
+    expect(under()?.textContent).toMatch(/^shop-api !2 /);
+    await press("shop-api 1");
+    expect(under()?.textContent).toMatch(/^!2 /);
+    await press("All 2");
+    expect(under()?.textContent).toMatch(/^shop-api !2 /);
+  });
+
   it("says what is still being read, and claims nothing of it yet", () => {
     view({ ...synced([]), gitHub: "too", reading: "GitHub" });
     expect(screen.getByRole("heading", { name: "Reading your pull requests from GitHub" })).toBeTruthy();
