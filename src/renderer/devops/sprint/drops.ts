@@ -1,4 +1,4 @@
-// Dropping a task in another column of the sprint's board (plan BD2, decision NNNN): where one can go by the team's
+// Dropping a task in another column of the sprint's board (plan BD2, decision 2245): where one can go by the team's
 // process, and what became of it. A drop is sent at once, and Undo sends it back.
 
 import type { AskedField, Drop, Dropped, Sprint, SprintItem, SprintWork, Waits } from "@moonvane/azure-devops/protocol";

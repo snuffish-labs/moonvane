@@ -1,5 +1,5 @@
 // Writing to work items (plan DO11, decision 0059). The only module that does, and only for what you approved on the
-// sheet that shows it, or a card you dropped in a column yourself (decision NNNN). No Electron import: main passes `fetch` in.
+// sheet that shows it, or a card you dropped in a column yourself (decision 2245). No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, getJson, isMissingItem, type Json, postJson, send, Unreachable } from "./get.js";

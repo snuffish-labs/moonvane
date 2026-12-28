@@ -1,4 +1,4 @@
-# NNNN. A card dropped on the sprint's board is sent at once
+# 2245. A card dropped on the sprint's board is sent at once
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

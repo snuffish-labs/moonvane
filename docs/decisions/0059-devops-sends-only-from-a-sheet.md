@@ -1,6 +1,6 @@
 # 0059. DevOps sends only from a sheet you approve
 
-- **Status:** Accepted; your own drop of a card on the board is sent without the sheet by NNNN
+- **Status:** Accepted; your own drop of a card on the board is sent without the sheet by 2245
 - **Date:** 2026-12-22
 
 ## Context

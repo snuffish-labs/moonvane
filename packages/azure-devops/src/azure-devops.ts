@@ -1272,7 +1272,7 @@ export class AzureDevOps {
   }
 
   // A write to Azure DevOps: only your Send on the sheet that shows the change (decision 0059), or your own drop of a
-  // card (decision NNNN), leads here.
+  // card (decision 2245), leads here.
   private async changeNow(key: WorkItemKey, change: Move | Edit): Promise<Moved> {
     const { unsureMoves } = this;
     const at = itemAt(key);

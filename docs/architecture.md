@@ -1588,7 +1588,7 @@ asked again. When a rule of the team's process wants a field, main says which an
 got no answer is looked for in the item's next revision, as a comment is in the discussion.
 
 **Dropping a card.** `sprint:drop` moves a task to the column of the board you dropped it in, without a sheet
-([decision NNNN](decisions/NNNN-a-dropped-card-is-sent-at-once.md)). Main reads the task anew and sends nothing when it is
+([decision 2245](decisions/2245-a-dropped-card-is-sent-at-once.md)). Main reads the task anew and sends nothing when it is
 no longer in the state the board showed. The state goes as a move does. Two columns can have one state, and then the
 column is set too, on the team's taskboard. That request carries no revision, so the last one to set it wins. When only
 the column failed, the window says so. Undo is the same request the other way round. A drop on a task with an earlier
