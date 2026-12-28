@@ -229,8 +229,8 @@ export function ListRow(props: {
   marked?: ReactNode;
   /** Its number as Azure DevOps writes one, such as `!1482`. */
   number: string;
-  /** Gives the row a second line, under the title: where it belongs, in bold, then its number and `note`. */
-  under?: { place: string; note: ReactNode };
+  /** Gives the row a second line, under the title: where it belongs, in bold (null: the list says it), its number and `note`. */
+  under?: { place: string | null; note: ReactNode };
   /** The row that Tab lands on, and that has focus as the view opens. */
   picked: boolean;
   onFocus: () => void;
@@ -291,7 +291,12 @@ export function ListRow(props: {
         {!under && numbered}
         {under && (
           <span id={`${id}u`} className="kd-list-under">
-            <span className="kd-list-place">{under.place}</span> {numbered}{" "}
+            {under.place !== null && (
+              <>
+                <span className="kd-list-place">{under.place}</span>{" "}
+              </>
+            )}
+            {numbered}{" "}
             {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, as for a cell. */}
             <span className="kd-list-cell" {...handedOn}>
               {under.note}

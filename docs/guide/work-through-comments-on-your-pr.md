@@ -31,6 +31,10 @@ Press **Start with Claude** (⌘↵) at the top when you want Claude on it, or f
 request's one session on its branch, and the page stays where it is. From the palette you can choose at once: press ⌘K,
 type `!` and pick the pull request, then ↵ opens it and ⌘↵ opens it with Claude started.
 
+If the repository has its own hooks, MCP servers or project settings, the page asks before Claude loads them. Press
+**Trust and load** (⌘↵) or **User settings only**. Tick **Remember for** the repository first and your other pull
+requests there don't ask, until one has other settings.
+
 The session has a row in the sidebar, named for the pull request. **Chat**, **Pull request** and **Review** in the title
 bar go between the chat with Claude, the pull request and what Claude hasn't committed. The row takes you back to the
 pull request if that is what you had open. Opening the pull request again shows the same session.

@@ -60,7 +60,7 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
 }
 
 /** What just came into the band, deaf to a click meant for what stood there before. */
-function Fresh({ children }: { children: ReactNode }) {
+export function Fresh({ children }: { children: ReactNode }) {
   const [shownAt] = useState(Date.now);
   // The answers stand in the same place on every card, so a double-click on Allow would allow the next one too.
   // A click from the keyboard has no detail, and can't land here: the focus went with the answered card.

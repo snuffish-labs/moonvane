@@ -1468,6 +1468,7 @@ describe("Ask Claude in a review session", () => {
       <OwnPull
         {...rest}
         unpushed={null}
+        watchWaits={() => () => undefined}
         times={1}
         onArchive={vi.fn()}
         inbox={synced([{ ...pull(1), group: "yours" }])}
@@ -1517,6 +1518,7 @@ describe("Ask Claude in a review session", () => {
       <OwnPull
         {...rest}
         unpushed={null}
+        watchWaits={() => () => undefined}
         times={1}
         onArchive={onArchive}
         inbox={synced([{ ...pull(1), group: "yours" }])}

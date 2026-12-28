@@ -905,6 +905,17 @@ surface can name feeds, such as `git.status`, that the session host reads on a t
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
+**Checklist.** Claude keeps the session's checklist and says which choices it made for the user with two tools of
+MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checklist.ts`,
+[decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
+since behind tool search Claude never looks them up, and a call from a subagent is refused. `SessionHub` holds each
+under the message Claude had read last when it said it, sends all of it as `checklist`, and writes it at each change to
+`~/.moonvane/checklists/<sessionId>.json`, which only the user can read. A resumed or copied session goes on with what
+was kept, a rewind takes away what was said after the message, and `/clear` starts an empty one. A coordinator and a
+read-only session have neither tool. When a turn ends, however it does, nothing is under
+way any more. `src/renderer/chat/noted.ts` decides in which turn each part stands. Claude Code's own task list isn't
+shown: it starts over in a copy and after a rewind.
+
 **Isolation.** Every window has `contextIsolation`, `sandbox` and no Node; the preload (`src/preload/preload.cts`) exposes a
 typed bridge, and main answers each channel only for the frame and page it belongs to. Top-level navigation stays on
 the page's scheme and host. `http(s)` links and `window.open` go to the system browser, and the Claude app's `claude:`
@@ -1317,6 +1328,11 @@ A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
+
+Each of your own pull requests has a clone of its own, so their trust is kept by repository: `pullTrustKey` in
+`src/shared/pull-trust.ts`, passed as `--trust-for`. The host skips the card when the clone's own fingerprint is the one
+kept there, so a branch that changes a hook, a permission or an MCP server asks. `TrustBand` shows the card on the pull
+request's page.
 
 Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`). It does the same with whether
 drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
@@ -1769,7 +1785,7 @@ packages load from their built `dist` (`npm run core:build`, part of `npm run bu
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
-AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools (and `report` and `read_notes`, for a coordinator's session) and the `PreCompact` hooks.
+AG-UI surface feature (`packages/core/src/surfaces/feature.ts`), the checklist's tools, the `phase_done` and `work_done` tools (and `report` and `read_notes`, for a coordinator's session) and the `PreCompact` hooks.
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For

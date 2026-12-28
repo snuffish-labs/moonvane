@@ -3,6 +3,7 @@ import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncE
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
+import type { WatchWaits } from "../chat/ChatColumn.js";
 import { errorText } from "../error-text.js";
 import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
@@ -11,6 +12,7 @@ import { KeepsReview } from "./left.js";
 import { PullReview } from "./PullReview.js";
 import { Missing, NotRunning, Unsent, unread, usePull } from "./ReviewSession.js";
 import { Banner } from "./SyncState.js";
+import { TrustBand } from "./TrustBand.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 
 const GONE = "It isn't in your inbox any more: it was completed or abandoned. Its session is still here.";
@@ -65,6 +67,7 @@ export function OwnPull({
   onStart,
   onReviewing,
   onBack,
+  watchWaits,
   ...calls
 }: {
   id: string;
@@ -91,6 +94,7 @@ export function OwnPull({
   onStart: (pull: InboxPull) => void;
   onReviewing: (id: string, r: Reviewing | null) => void;
   onBack: (pull: ReviewPull) => void;
+  watchWaits: WatchWaits;
 } & Omit<
   ComponentProps<typeof PullReview>,
   "pull" | "syncedAt" | "active" | "stopped" | "claude" | "onReviewing" | "onBack" | "readYours" | "openFile"
@@ -98,6 +102,11 @@ export function OwnPull({
   const chips = useKeys();
   const reviewing = useCallback((r: Reviewing | null) => onReviewing(id, r), [onReviewing, id]);
   const busy = useSyncExternalStore(claude.subscribe, () => claude.getSnapshot().state.busy);
+  const [first] = useSyncExternalStore(claude.subscribe, () => claude.getSnapshot().state.cards);
+  // A stopped session keeps the cards it had, and hears no answer.
+  const trust = shown && stopped === null && first?.kind === "trust" && (
+    <TrustBand key={first.id} card={first} claude={claude} watch={watchWaits} />
+  );
   const why = unread(inbox, pull);
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
@@ -155,6 +164,7 @@ export function OwnPull({
             iterations={calls.iterations}
             lines={calls.lines}
             start={thread}
+            asks={trust}
             place={calls.asked && "place" in calls.asked ? calls.asked.place : undefined}
             busy={busy}
             now={calls.now}

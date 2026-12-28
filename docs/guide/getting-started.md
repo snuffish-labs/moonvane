@@ -71,7 +71,13 @@ its row to read only those changes.
 
 What is yours stands at the left: your message, and under it whether Claude is working, waits for you or is done. What
 Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer. **All steps,
-in order** opens every step. When you send the next message, the turn before it folds to one row; click the row to open
+in order** opens every step.
+
+When the work takes several steps, Claude keeps a **Checklist** on top of the turn: what is done, what it is doing now and
+what is left. You don't have to ask for it. Beside it, **Choices Claude made** says what Claude settled for you and what
+it chose that over; write to it if you want the other. Both are still there when you resume the session.
+
+When you send the next message, the turn before it folds to one row; click the row to open
 it again.
 
 Claude shows what can be shown, such as a list, a comparison or a diagram, as a surface: the stage opens beside the
