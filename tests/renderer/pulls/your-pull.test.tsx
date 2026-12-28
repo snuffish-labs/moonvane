@@ -846,6 +846,29 @@ describe("Waiting for Reviewer on your own pull request (#2246)", () => {
     await button(own, /^Set Waiting for Reviewer/);
   });
 
+  it("is set once while its key is held", async () => {
+    const setWaiting = vi.fn(() => Promise.resolve());
+    const { own } = await shown(synced([pull({ id: 1804 })]), { setWaiting });
+    fireEvent.keyDown(own, { key: "R", shiftKey: true, ctrlKey: true });
+    await button(own, /^Take off/);
+    fireEvent.keyDown(own, { key: "R", shiftKey: true, ctrlKey: true, repeat: true });
+    expect(setWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes by the inbox again when a teammate took it off before the next sync", async () => {
+    const { own } = await shown(synced([pull({ id: 1805 })]), { setWaiting: () => Promise.resolve() });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(within(own).getByRole("button", { name: /^Set Waiting for Reviewer/ }));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      within(own).getByRole("button", { name: /^Take off/ });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      within(own).getByRole("button", { name: /^Set Waiting for Reviewer/ });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("follows the inbox when a teammate sets it, however they write it, or takes it off", async () => {
     const mine = pull({ id: 1802, tags: ["waiting for reviewer"] });
     const { own, sync } = await shown(synced([mine]), {});

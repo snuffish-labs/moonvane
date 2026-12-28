@@ -6,6 +6,9 @@ import { useLate } from "./refused.js";
 
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 
+/** By then the sync after a write has come. */
+const A_SYNC_MS = 60_000;
+
 const isTagged = (pull: InboxPull) => pull.tags.some((tag) => tag.toLowerCase() === WAITING_FOR_REVIEWER.toLowerCase());
 
 /** Whether your pull request has the tag Waiting for Reviewer, and what sets it or takes it off. */
@@ -17,7 +20,11 @@ export function useReviewersTurn(pull: InboxPull, setWaiting: (pull: Ref, on: bo
   const [error, setError] = useState<string | null>(null);
   const late = useLate();
   useEffect(() => {
-    if (sent === tagged) setSent(null);
+    if (sent === null) return;
+    if (sent === tagged) return setSent(null);
+    // A teammate may have changed it back before that sync, and then the inbox never says what you sent.
+    const forget = setTimeout(() => setSent(null), A_SYNC_MS);
+    return () => clearTimeout(forget);
   }, [sent, tagged]);
 
   const on = sent ?? tagged;

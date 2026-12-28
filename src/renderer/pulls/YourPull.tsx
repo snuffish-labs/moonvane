@@ -456,7 +456,8 @@ export function YourPull(props: {
   const headKey = (e: KeyboardEvent): boolean => {
     if (!isKey(e.nativeEvent, "ownPull.askAgain")) return startsOn(e, props.starts);
     e.preventDefault();
-    turn.toggle();
+    // Held down, it would set the tag and take it off in turns.
+    if (!e.nativeEvent.repeat) turn.toggle();
     return true;
   };
   const onKeyDown = (e: KeyboardEvent) => {
