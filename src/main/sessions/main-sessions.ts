@@ -67,7 +67,15 @@ import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
-import { checkoutOf, folderOnGitHub, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
+import {
+  checkoutOf,
+  folderOnGitHub,
+  onDisk,
+  openSessionFolder,
+  placeOfPast,
+  repositoryIn,
+  repositoryOf,
+} from "./repository.js";
 import type { AskedScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
@@ -584,7 +592,8 @@ export function serveSessions<
           return null;
         });
         const repository = removed ?? repositoryOf(s.cwd);
-        return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository };
+        const place = placeOfPast(repository, reviewedIn(s.cwd));
+        return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository, place };
       }),
     );
   };

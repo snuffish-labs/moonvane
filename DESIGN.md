@@ -661,10 +661,12 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   in `--fg` on `--pick-surface` with a `--pick` edge, and its rows leave its name out, so their second line starts with
   the number. With one repository there are none, and its rows say its name. With a project picked in the title bar, each
   of its repositories has that look.
-- **The place that shows** (boards *PW-switch* and *PW-one-place*, `src/renderer/places/PlaceSwitch.tsx`). First in the
+- **The place that shows** (boards *PW-switch*, *PW-one-place*, *PW-needs-you* and *PW-history*, `src/renderer/places/PlaceSwitch.tsx`). First in the
   breadcrumb, a secondary [button](#button) with the place's name, a chevron at `--icon-sm` and its key. While one
   place shows it has a `--pick` edge on `--pick-surface`. Its [menu](#menu) has a tick at the one that shows, and
   a project's repositories beside its name in mono `--text-xs` `--fg-2`, cut where the row ends.
+  The title bar then leaves *all projects* out. In Needs you what the place leaves out is a line under the chips: the
+  waiting [ring](#the-status-ring) at 12, how many in `--fg-2`, and a quiet *Show them*.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
 - **A work item's row** (board *GH-work*, in *My work* and *All items*). Two lines, as a pull request's: the type's icon,

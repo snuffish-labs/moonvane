@@ -260,7 +260,7 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `history:list` | ask | `history.list()` | Past Claude Code sessions, each with its screen and decision counts and its repository; a review session is named after its pull request, with where that is while it is in the inbox. |
+| `history:list` | ask | `history.list()` | Past Claude Code sessions, each with its screen and decision counts, its repository and its place; a review session is named after its pull request, with where that is while it is in the inbox. |
 | `history:screens` | ask | `history.screens()` | Screens past sessions made. |
 | `history:decisions` | ask | `history.decisions()` | The surfaces answered in past sessions, each with what was decided. |
 | `history:search` | ask | `history.search(query, ids)` | Sessions whose transcript holds a query. |

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { placeOfFolder, repositoryOf } from "../../../src/main/sessions/repository.js";
+import { placeOfFolder, placeOfPast, repositoryOf } from "../../../src/main/sessions/repository.js";
 
 let root: string;
 const git = (cwd: string, ...args: string[]) =>
@@ -78,5 +78,14 @@ describe("placeOfFolder", () => {
     git(root, "init", "-q", "--separate-git-dir", join(root, "outer", ".git", "modules", "tiles"), inner);
     git(inner, "remote", "add", "origin", "https://github.com/harbor/tiles.git");
     expect(placeOfFolder(inner).id).toBe("github.com/harbor/tiles");
+  });
+});
+
+describe("placeOfPast", () => {
+  it("is the folder's, or for a pull request's clone the pull request's while a list has it", () => {
+    const pull = { organization: "harbor", project: "Map", repository: "tiles" };
+    expect(placeOfPast(root, null)).toEqual(placeOfFolder(root));
+    expect(placeOfPast(root, { pull })?.id).toBe("dev.azure.com/harbor/map");
+    expect(placeOfPast(root, { pull: null })).toBeNull();
   });
 });

@@ -77,7 +77,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
-- **The one place that shows.** `src/shared/place.ts`, `src/renderer/places/`, `placeOfFolder` in `src/main/sessions/repository.ts`. The repository or project that narrows Work and Pull requests, picked in the title bar and kept in the page's `localStorage` as `moonvane.place` ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). A place's id comes from where it is hosted, so a folder, a work item and a pull request of one project meet without comparing names.
+- **The one place that shows.** `src/shared/place.ts`, `src/renderer/places/`, `placeOfFolder` in `src/main/sessions/repository.ts`, `src/renderer/needs-you/belongs.ts`. The repository or project that narrows Work, Pull requests, Needs you and History, picked in the title bar and kept in the page's `localStorage` as `moonvane.place` ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). A place's id comes from where it is hosted, so a folder, a work item and a pull request of one project meet without comparing names. A pull request's clone has no remote, so its session is in its pull request's place, by the list.
 
 - **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
 
@@ -1163,7 +1163,7 @@ A card closes with its outcome: core's `CardBroker` reports the answer the sessi
 the host passes it on in `card-closed`, as `SurfaceBroker` does a surface's status and picks in `surface-closed`. When
 a card that counted leaves the queue, `NeedsYou` records it in `needs-you-history.json` for Needs you's Earlier list:
 what it asked (an approval's tool; its command is on the list in memory and never in the file), the outcome, the answer cut to 200 characters, the session's
-name, folder and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before
+name, folder, place and Claude Code session, and when. The file keeps 30 days and at most 300 asks. A card that left before
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 

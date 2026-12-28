@@ -29,6 +29,7 @@ import { Earlier } from "../../../src/renderer/needs-you/Earlier.js";
 import { NeedsYou as View } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../../../src/renderer/needs-you/place.js";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { chatOf, type Go } from "../../../src/renderer/window/route.js";
 import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
 import { keyText } from "../../../src/shared/key-map.js";
@@ -182,6 +183,38 @@ describe("Needs you", () => {
     rerender(<NeedsYou queue={[trust]} sending={[]} order="oldest" {...props} />);
     expect(screen.getByText("oldest first")).toBeTruthy();
     expect(screen.queryByText("least sure first, then oldest")).toBeNull();
+  });
+
+  it("says how many wait in other places, shows them, and leaves the shown place's name off its rows", () => {
+    const place = { id: "github.com/harbor/web", name: "harbor/web" };
+    narrowTo(place);
+    const props = {
+      sending: [],
+      said: "",
+      open: null,
+      sessionName: name,
+      onOpen: vi.fn(),
+      answer: vi.fn(),
+      undo: vi.fn(),
+    };
+    const comment = { id: 1, author: { name: "Mira K." }, text: "Which?", created: new Date(NOW).toISOString() };
+    const about = { organization: "harbor/web", id: 7, title: "Zoom", comment } as Discussion;
+    const mention = (project: string) => mentionEntry({ ...about, project });
+    const { rerender } = render(<NeedsYou queue={[mention("web")]} only={place} elsewhere={4} {...props} />);
+    expect(document.querySelector(".kd-needs-card-head")?.textContent).not.toContain("web");
+    expect(screen.getByText("4 more wait in other places")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+    expect(localStorage.getItem("moonvane.place")).toBeNull();
+    // A project's repositories still say which they are.
+    rerender(<NeedsYou queue={[mention("api")]} only={place} elsewhere={1} {...props} />);
+    expect(document.querySelector(".kd-needs-card-head")?.textContent).toContain("api ·");
+    expect(screen.getByText("1 more waits in another place")).toBeTruthy();
+    rerender(<NeedsYou queue={[]} only={place} elsewhere={4} {...props} />);
+    expect(screen.getByText("Nothing in harbor/web needs you. 4 wait in other places.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show them" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show everywhere" })).toBeTruthy();
+    rerender(<NeedsYou queue={[]} only={place} elsewhere={0} {...props} />);
+    expect(screen.getByText(/^Nothing needs you. Questions/)).toBeTruthy();
   });
 
   it("opens the oldest card and folds the rest to a row that opens it", () => {

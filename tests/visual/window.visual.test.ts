@@ -63,6 +63,7 @@ const past: PastSession[] = [
     screens: 0,
     decisions: 1,
     repository: "/Users/me/Projects/shop",
+    place: null,
   },
   {
     sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a22",
@@ -73,6 +74,7 @@ const past: PastSession[] = [
     screens: 0,
     decisions: 0,
     repository: "/Users/me/dotfiles",
+    place: null,
   },
 ];
 
@@ -2413,6 +2415,7 @@ describe("home's folder menu", () => {
         screens: 0,
         decisions: 0,
         repository: clone,
+        place: null,
       },
       ...past,
     ];

@@ -472,6 +472,7 @@ export const start: BridgeData = {
       screens: 0,
       decisions: 0,
       repository: FOLDER,
+      place: null,
     },
   ],
   sessions,

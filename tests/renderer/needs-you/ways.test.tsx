@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../../../src/renderer/needs-you/place.js";
-import { nextAt } from "../../../src/renderer/needs-you/ways.js";
+import { nextAt, nextIn } from "../../../src/renderer/needs-you/ways.js";
 import { chatOf, type To } from "../../../src/renderer/window/route.js";
 import type { Ask, Entry, Waiting } from "../../../src/shared/cards.js";
 import { askedEntry, buildEntry, decidedEntry, mentionEntry, pushEntry } from "../../../src/shared/entries.js";
@@ -180,5 +180,31 @@ describe("from outside the window", () => {
     expect(nextAt([push, approval], onSession("b"), { id: push.card.id })).toBeNull();
     expect(nextAt([push, approval], onSession("b"), { id: null })).toMatchObject({ open: "a" });
     expect(nextAt([push, approval], onSession("b"))).toMatchObject({ open: "a" });
+  });
+});
+
+describe("with one place shown", () => {
+  const from = routeTo({ view: "needs-you" });
+  const split = { here: [trust, question], away: [approval, decided] };
+
+  it("walks what waits there with ⌘J, and leaves the rest where it is", () => {
+    expect(nextIn(split, from)).toMatchObject({ to: { open: "q" }, everywhere: false });
+    expect(nextIn(split, from, { id: null })).toMatchObject({ to: { open: "t" }, everywhere: false });
+  });
+
+  it("shows every place again for the one that a notification names in another", () => {
+    expect(nextIn(split, from, { id: "a" })).toMatchObject({ to: { open: "a" }, everywhere: true });
+    expect(nextIn(split, from, { id: "q" })).toMatchObject({ to: { open: "q" }, everywhere: false });
+  });
+
+  it("stays on a review that shows the push a notification names in another place", () => {
+    const review = { here: [], away: [push, approval] };
+    expect(nextIn(review, onSession("b"), { id: push.card.id })).toEqual({ to: null, everywhere: false });
+  });
+
+  it("goes to Needs you with nothing there, which says how many wait elsewhere, and stays with nothing anywhere", () => {
+    const none = { here: [], away: split.away };
+    expect(nextIn(none, onSession("a"))).toEqual({ to: { view: "needs-you" }, everywhere: false });
+    expect(nextIn({ here: [], away: [decided] }, onSession("a")).to).toBeNull();
   });
 });
