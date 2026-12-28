@@ -209,6 +209,7 @@ import {
   shortPath,
   stageOf,
   TRUST,
+  takes,
   underCloud,
   waitsAloud,
   withClashes,
@@ -1065,6 +1066,7 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
+        ...(s.info.startedBy !== undefined && { startedBy: s.info.startedBy }),
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.landsOn && { landsOn: s.info.landsOn }),
@@ -1664,6 +1666,7 @@ function StageArea(p: {
   stage: WorkspaceEntry | null;
   /** The shown session's workspace, which a dragged session can drop into even while the session shows alone. */
   row: WorkspaceEntry | undefined;
+  rows: readonly WorkspaceEntry[];
   session: string | null;
   drag: SessionDrag;
   onSelect: (id: string) => void;
@@ -1707,7 +1710,9 @@ function StageArea(p: {
           {...p.menu}
         />
       )}
-      {session && p.row && <Drops panes={(stage ?? p.row).panes} drag={p.drag} />}
+      {session && p.row && p.drag.session && takes(p.row, p.rows, p.drag.session) && (
+        <Drops panes={(stage ?? p.row).panes} drag={p.drag} />
+      )}
     </div>
   );
 }
@@ -3246,6 +3251,7 @@ function App({ views }: { views: SessionViews }) {
           <StageArea
             stage={stage}
             row={rows.find((r) => r.sessions.some((s) => s.id === session))}
+            rows={rows}
             session={session}
             drag={drag}
             onSelect={goToSession}

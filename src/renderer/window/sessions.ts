@@ -408,6 +408,21 @@ export function stageOf(
 /** Whether a row is a coordinator's, which lists its sessions under it instead of sliding them out. */
 export const isLed = (row: WorkspaceEntry): boolean => row.sessions[0]?.coordinator === true;
 
+/** Why a session a coordinator started goes to no other workspace. */
+export const STAYS_LED = "It stays with its coordinator";
+
+/** Whether `session` can leave `row` for a row of its own: a coordinator and the sessions it started stay together. */
+export function canLeave(row: WorkspaceEntry, session: string): boolean {
+  if (row.sessions.find((s) => s.id === session)?.startedBy !== undefined) return false;
+  return row.sessions.some((s) => s.id !== session && s.startedBy !== session);
+}
+
+/** Whether `row` takes `session` in its panes: any but one that stays in its coordinator's row, which is another. */
+export function takes(row: WorkspaceEntry, rows: readonly WorkspaceEntry[], session: string): boolean {
+  const led = rows.flatMap((r) => r.sessions).find((s) => s.id === session)?.startedBy !== undefined;
+  return !led || row.sessions.some((s) => s.id === session);
+}
+
 /** Each session in a row of its own, as the sidebar shows them until main's workspaces come. */
 export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
   return entries.map((e) => ({

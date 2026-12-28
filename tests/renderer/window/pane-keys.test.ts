@@ -95,6 +95,29 @@ describe("the pane keys", () => {
     expect(placeKey("t", "c", all, "c")).toEqual({ say: "That is the session shown: pick another to place beside it" });
   });
 
+  it("keeps a coordinator and the sessions it started in one row, while others leave it and join it", () => {
+    const { all: made, pane } = rows();
+    const led = (startedBy: string) => (s: SessionEntry) => ({
+      ...s,
+      ...(s.id === "a" && { coordinator: true }),
+      ...("bc".includes(s.id) && { startedBy }),
+    });
+    const all = made.map((r) => ({
+      ...{ ...r, sessions: r.sessions.map(led("a")) },
+      panes: r.panes.map((p) => ({ ...p, tabs: p.tabs.map(led("a")) })),
+    }));
+    const stays = { say: "It stays with its coordinator" };
+    expect(paneKeys("x", all, "b")).toEqual(stays);
+    expect(placeKey("v", "b", all, "e")).toEqual(stays);
+    expect(placeKey("v", "b", all, "a")).toEqual({ move: "b", to: { pane: pane("a"), zone: "right" } });
+    expect(placeKey("t", "e", all, "a")).toEqual({ move: "e", to: { pane: pane("a"), zone: "centre" } });
+    expect(paneKeys("x", all, "d")).toEqual({ move: "d", to: "own" });
+    // The coordinator leaves one it didn't start, and has nobody to leave among its own.
+    expect(paneKeys("x", all, "a")).toEqual({ move: "a", to: "own" });
+    const own = all.map((r) => ({ ...r, sessions: r.sessions.filter((s) => s.id !== "d") }));
+    expect(paneKeys("x", own, "a")).toEqual({ say: "It has a row of its own already" });
+  });
+
   it("handles Space w and place keys when the shown session is an earlier phase of a plan", () => {
     const { all, split, pane } = rows();
     const withEarlier = all.map((r) =>

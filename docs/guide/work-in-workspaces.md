@@ -91,6 +91,9 @@ Below 960px wide the window shows only the session you picked.
    down"). In the middle, it joins the pane as a tab ("Add as a tab").
 3. Or, for a session that shares its workspace, drop it on **Drop here for its own row**, under the rows, to take it out.
 
+A session that a coordinator started stays with it: you can split it beside its coordinator or the others there, but not
+move it to another workspace or a row of its own.
+
 A drop on another row in the list doesn't join the two. To add a session to a workspace that isn't open, open that one
 first.
 
@@ -113,7 +116,7 @@ Vim keys, which are on by default.
 | ⇧H, ⇧J, ⇧K, ⇧L | Move the shown session to that whole side of the workspace, in a pane of its own |
 | M, then H, J, K or L | Move the shown session into the pane that way, as a tab |
 | V, S | Split the pane's shown tab out to the right, or below |
-| X | Move the shown session to a row of its own |
+| X | Move the shown session to a row of its own, unless a coordinator started it |
 | = | Even out the sizes of the panes |
 | Z | Maximize the pane, or restore it |
 | F | Maximize what stands beside the chat: the stage, or the plan when no stage shows (also ⇧⌘S) |

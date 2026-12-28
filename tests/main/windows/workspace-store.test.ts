@@ -561,7 +561,7 @@ describe("WorkspaceStore", () => {
     expect(changes).toHaveLength(countBeforeError);
   });
 
-  it("puts each session a coordinator starts in its row, and leaves one you moved out where it is", async () => {
+  it("keeps each session a coordinator starts in its row, wherever either is moved", async () => {
     const { store, sessions, forked, file } = harness();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     forked[0]?.proc.ready();
@@ -571,13 +571,24 @@ describe("WorkspaceStore", () => {
     void sessions.startFor(by, "/trees/export", "Export", "Add an export.");
     expect(draw(store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
     store.move("3", "own");
-    void sessions.startFor(by, "/trees/deps", "Upgrade", "Upgrade them.");
-    expect(draw(store.list())).toEqual(["[1* 4 5] @1", "[2*] @2", "[3*] @3"]);
+    expect(draw(store.list())).toEqual(["[1* 4 3] @1", "[2*] @2"]);
+    store.move("4", { pane: paneOf(store.list(), "2"), zone: "right" });
+    expect(draw(store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
+    // A split in the coordinator's own row stays.
+    store.move("4", { pane: paneOf(store.list(), "1"), zone: "right" });
+    expect(draw(store.list())).toEqual(["([1* 3] | [4*]) @4", "[2*] @2"]);
+    // The coordinator takes them with it.
+    store.move("1", { pane: paneOf(store.list(), "2"), zone: "centre" });
+    expect(draw(store.list())).toEqual(["[2 1* 3 4] @1"]);
     await store.flushed();
 
+    // One dragged out before that couldn't happen comes back to its coordinator's row, without changing what it shows.
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const row = (tabs: number[]) => ({ root: { tabs, active: tabs[0] }, focus: tabs[0] });
+    writeFileSync(file, JSON.stringify({ ...saved, workspaces: [row([0, 3]), row([1]), row([2])] }));
     const next = harness(file);
     await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
-    expect(draw(next.store.list())).toEqual(["[1* 4 5] @1", "[2*] @2", "[3*] @3"]);
+    expect(draw(next.store.list())).toEqual(["[1* 4 3] @1", "[2*] @2"]);
   });
 
   it("freezes persistence on freezeForQuit so stopAll leaves the last open sessions and layout intact on disk", async () => {
