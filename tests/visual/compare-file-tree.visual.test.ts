@@ -53,19 +53,15 @@ const REVIEW = { session: "Review changes", pull: "Review !2104" };
 type Kind = "session" | "pull";
 type Options = { data?: BridgeData; viewed?: string[]; changed?: string[]; motion?: boolean };
 
-/** The storage the drafts are in, and files that change once they have been viewed: in both reviews by their blob. */
-function installDrafts({ drafts, changed }: { drafts: Record<string, unknown>; changed: string[] }) {
+/**
+ * The storage the drafts and the session's viewed files are in, and the pull request's viewed files as main keeps them.
+ * `viewed` has the blob each file had then, so the `changed` ones are of another. Marked here and not with their boxes,
+ * which took half the time of each test; `tests/renderer/review/review-view.test.tsx` presses those.
+ */
+function installDrafts({ drafts, viewed }: { drafts: Record<string, unknown>; viewed: [string, string][] }) {
   for (const [key, value] of Object.entries(drafts)) localStorage.setItem(key, JSON.stringify(value));
-  const { review, pulls } = window.moonvane;
-  const now = review.diff;
-  const isChanged = (path: string) => changed.some((name) => path.endsWith(`/${name}`));
-  let reads = 0;
-  review.diff = async (...args) => {
-    const files = await now(...args);
-    return reads++ > 0 ? files : files.map((f) => (isChanged(f.path) ? { ...f, blob: "before" } : f));
-  };
-  pulls.viewed = async () =>
-    (await now("1", "review")).flatMap((f) => (isChanged(f.path) ? [{ path: f.path, blob: "before" }] : []));
+  localStorage.setItem("moonvane.reviewViewed", JSON.stringify([{ link: "link-1", files: viewed }]));
+  window.moonvane.pulls.viewed = async () => viewed.map(([path, blob]) => ({ path, blob }));
 }
 
 /** Opens the boards' files in a review that is 1440×900 inside its window, with the boards' files viewed. */
@@ -77,8 +73,14 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
     reducedMotion: motion ? "no-preference" : "reduce",
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
+  const files = data.diffs ?? [];
+  const named = (names: string[]) => files.filter((f) => names.some((name) => f.path.endsWith(`/${name}`)));
+  const marks = [
+    ...named(viewed).map((f): [string, string] => [f.path, f.blob ?? ""]),
+    ...named(changed).map((f): [string, string] => [f.path, "before"]),
+  ];
   await page.addInitScript(installBridge, data);
-  await page.addInitScript(installDrafts, { drafts: DRAFTS, changed });
+  await page.addInitScript(installDrafts, { drafts: DRAFTS, viewed: marks });
   await page.goto(url);
   await windowReady(page);
   if (kind === "session") for (const key of ["Meta+1", "Meta+Shift+r"]) await page.keyboard.press(key);
@@ -88,26 +90,17 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
     await page.getByRole("tab", { name: /^Files/ }).click();
   }
   await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
+  const seen = named(viewed).length;
+  await expect
+    .poll(() => page.getByRole("progressbar", { name: "Files viewed" }).getAttribute("value"))
+    .toBe(`${seen}`);
   const box = await page.getByRole("region", { name: REVIEW[kind], exact: true }).boundingBox();
   if (!box) throw new Error("The review isn't shown");
   await page.setViewportSize({ width: 1440 + 1440 - box.width, height: 900 + 900 - box.height });
-  for (const name of kind === "session" ? [...viewed, ...changed] : viewed)
-    await page
-      .getByRole("article")
-      .getByRole("checkbox", { name: new RegExp(`^Viewed .*/${name}$`) })
-      .click();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
   // The list goes back to its top with the diffs.
   await page.waitForFunction(() => document.querySelector(".kd-tree-row[data-kind=file]")?.hasAttribute("data-here"));
-  // Another scope and back reads the files again, now with the changed ones. From the top, since an answer that comes
-  // at once can leave the list scrolled where it was, and the file waited for is drawn only near the top.
-  if (kind === "session" && changed.length > 0)
-    for (const name of ["Whole session", "Since my review"]) {
-      await page.getByRole("button", { name }).click();
-      await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
-    }
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   return page;
 }
 
