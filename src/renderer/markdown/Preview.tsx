@@ -1,5 +1,6 @@
 // The text you write in as it will look (plan ME, boards ME-select, ME-add and ME-table). It loads when you first write.
 
+import { Selection } from "prosemirror-state";
 import { EditorView, type NodeViewConstructor } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { sendKey } from "../parts/SendFrame.js";
