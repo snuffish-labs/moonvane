@@ -451,6 +451,8 @@ describe("a coordinator's rewind", () => {
     const [left] = s.posted.flatMap((m) => (m.type === "rewound" ? [m.left] : []));
     expect(left).toContain("#4211 goes first.");
     expect(left).not.toContain("And again.");
+    // One that starts after the stop would count as the next test's.
+    await s.started(2);
     await s.stop();
   }, 30_000);
 
@@ -475,6 +477,7 @@ describe("a coordinator's rewind", () => {
 
     const again = session(["--resume", String(s.ids().at(-1))]);
     await again.wait(() => expect(again.words()).toEqual(["one", "Answer to one", "instead", "Answer to instead"]));
+    await again.started(3);
     await again.stop();
   }, 30_000);
 
@@ -575,6 +578,7 @@ describe("a resumed session", () => {
         expect.stringMatching(/^The session's earlier messages can't be shown: Session .* has 2 transcripts/),
       ]),
     );
+    await s.started(1);
     await s.stop();
   }, 30_000);
 
