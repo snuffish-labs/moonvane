@@ -2308,6 +2308,9 @@ tracking issue, with what was tried first, is [#2151](https://github.com/snuffis
 - [ ] **CK5.** Try it for real on a Mac
   ([#2156](https://github.com/snuffish-labs/moonvane/issues/2156)).
 
+- [ ] **CK6.** Show it in a session whose folder is gone, which can only be read
+  ([#2162](https://github.com/snuffish-labs/moonvane/issues/2162)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
