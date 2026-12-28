@@ -2400,7 +2400,8 @@ describe("what a session's chat asks of the window", () => {
     expect(shown()).toBe(true);
     await press("l", { ctrlKey: true });
     expect(shown()).toBe(false);
-    expect(document.activeElement).toBe(await screen.findByRole("textbox", { name: /^Message/ }));
+    const box = await screen.findByRole("textbox", { name: /^Message/ });
+    await waitFor(() => expect(document.activeElement).toBe(box));
   });
 
   it("goes from a question about code in the chat to its lines in Review, with what Claude answered under them", async () => {
