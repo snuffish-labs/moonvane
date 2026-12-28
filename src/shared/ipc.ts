@@ -79,6 +79,7 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
+import type { GitHubState, Repositories, Repository } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -366,6 +367,7 @@ export type SettingsBridge = {
   setProject(path: string, key: "model" | "defaultMode" | "newWorktree", value: string | null): Promise<Project[]>;
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
+  gitHub: GitHubBridge;
   phone: PhoneBridge;
 };
 
@@ -405,6 +407,20 @@ export type DevOpsBridge = {
   signOut(drops: number): Promise<number>;
   /** The teams you can follow, yours first in each organization. */
   teams(): Promise<TeamChoices>;
+};
+
+/** Settings › Accounts' GitHub (plan GH2); main answers only the main window's page. */
+export type GitHubBridge = {
+  /** Calls `fn` with how reading GitHub goes now, then after each change, until the returned function is called. */
+  onChange(fn: (state: GitHubState) => void): () => void;
+  /** Uses the GitHub CLI's sign-in from now on, and reads anew; rejects with what to do when it can't. */
+  use(): Promise<void>;
+  /** Stops using it, and forgets what was read. The repositories you track stay for when you use it again. */
+  stop(): Promise<void>;
+  /** The repositories you can choose to track, the last pushed to first. */
+  repositories(): Promise<Repositories>;
+  track(repository: Pick<Repository, "id" | "name">): Promise<void>;
+  stopTracking(id: string): Promise<void>;
 };
 
 /** Send feedback (plan step 8): Help › Send feedback… (⇧⌘F) freezes the window, and the page marks it up. */

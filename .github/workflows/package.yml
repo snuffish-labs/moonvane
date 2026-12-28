@@ -143,6 +143,8 @@ jobs:
               "@moonvane/core/read-only",
               "@moonvane/azure-devops",
               "@moonvane/azure-devops/protocol",
+              "@moonvane/github",
+              "@moonvane/github/protocol",
               "@moonvane/pulls",
               "@moonvane/pulls/protocol",
             ];

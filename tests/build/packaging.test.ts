@@ -52,6 +52,7 @@ describe("packaging configuration and release gate", () => {
       "@moonvane/azure-devops",
       "@moonvane/core",
       "@moonvane/dsl",
+      "@moonvane/github",
       "@moonvane/pulls",
     ]);
   });

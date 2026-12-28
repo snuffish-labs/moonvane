@@ -487,6 +487,14 @@ const bridge: MoonVaneBridge = {
       signOut: (drops) => ipcRenderer.invoke("devops:sign-out", drops),
       teams: () => ipcRenderer.invoke("devops:teams"),
     },
+    gitHub: {
+      onChange: (fn) => subscribe("github:changed", "github:get", fn),
+      use: () => ipcRenderer.invoke("github:use"),
+      stop: () => ipcRenderer.invoke("settings:set", "gitHub", "off"),
+      repositories: () => ipcRenderer.invoke("github:repositories"),
+      track: ({ id, name }) => ipcRenderer.invoke("settings:set", "track", { id, name }),
+      stopTracking: (id) => ipcRenderer.invoke("settings:set", "stopTracking", id),
+    },
     phone: {
       onChange: (fn) => subscribe("phone:changed", "phone:get", fn),
       look: () => ipcRenderer.invoke("phone:look"),
