@@ -162,6 +162,13 @@ describe("askHost", () => {
     });
   });
 
+  it("forks no host for an ask that is cancelled already", async () => {
+    const { host } = setup();
+    const fork = vi.spyOn(host, "fork");
+    await expect(askHost(host, { cwd: "/work/a" }, text, AbortSignal.abort())).rejects.toThrow("was cancelled");
+    expect(fork).not.toHaveBeenCalled();
+  });
+
   it("leaves a host that answered alone when its ask is cancelled later", async () => {
     const answered = setup();
     const later = new AbortController();

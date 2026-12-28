@@ -56,6 +56,7 @@ import {
   askThreads,
   CodeReads,
   NO_READING,
+  type Progress,
   type PullCode,
   type PullSession,
   type ReadPush,
@@ -203,8 +204,8 @@ export class GitHub {
     this.reads = new CodeReads({ forkHost: deps.forkHost, log: deps.log, mayRead: (pull) => this.mayRead(pull) });
     this.firstReads = new FirstReads(
       join(folder, "first-reads.json"),
-      (pull) =>
-        this.firstRead(pull).catch((err: unknown) => {
+      (pull, progress) =>
+        this.firstRead(pull, progress).catch((err: unknown) => {
           deps.log.error(`Claude's first read of pull request #${pull.id}`, err);
           throw err;
         }),
@@ -1011,9 +1012,9 @@ export class GitHub {
     };
   }
 
-  private firstRead(pull: GroupedPull) {
+  private firstRead(pull: GroupedPull, progress: Progress) {
     return this.sync.unlessHeld(async () =>
-      this.reads.firstRead(pull, this.codeOf(pull, null, await this.deps.token())),
+      this.reads.firstRead(pull, this.codeOf(pull, null, await this.deps.token()), progress),
     );
   }
 

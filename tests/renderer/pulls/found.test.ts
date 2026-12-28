@@ -1,6 +1,6 @@
 import type { FirstRead, InboxPull, Remark } from "@moonvane/azure-devops/protocol";
 import { describe, expect, it } from "vitest";
-import { closerLook, foundOf, inTime, toRead } from "../../../src/renderer/pulls/found.js";
+import { closerLook, foundOf, inTime, riskOf, toRead } from "../../../src/renderer/pulls/found.js";
 
 const step = (remark: Remark | null) => ({ title: "", text: "", path: "a.ts", from: 1, to: 1, notes: [], remark });
 const read = (likelyBugs: number, remarks: Remark[], over: Partial<FirstRead> = {}) => ({
@@ -32,6 +32,15 @@ describe("what Claude found, on a row", () => {
   it("doesn't say nothing for an older read that never looked for questions or bugs", () => {
     expect(words(read(0, [], { walk: null }))).toBe("no likely bug");
     expect(words(read(0, [], { walk: null, signals: null }))).toBe("read");
+  });
+
+  it("doesn't say nothing when Claude couldn't read a chapter", () => {
+    const missed = [{ chapter: 2, why: "Late" }];
+    expect(foundOf(read(0, [], { missed }))).toEqual({
+      ...{ text: "read in part", kind: null, title: "Claude found nothing, but couldn't read a chapter" },
+    });
+    expect(riskOf(read(0, [], { missed }))).toBe("No likely bug in what Claude read");
+    expect(words(read(1, [], { missed }))).toBe("1 likely bug");
   });
 
   it("says in words how far a read is, and why one failed", () => {

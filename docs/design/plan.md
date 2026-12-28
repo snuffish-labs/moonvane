@@ -2401,6 +2401,24 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - **OP5.** The picked direction, on both hosts
   ([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
 
+## BR · Big pull requests read whole
+
+On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
+Snuffish asked for it on 2026-12-28. The tracking issue is
+[#2278](https://github.com/snuffish-labs/moonvane/issues/2278).
+
+- ✓ **BR1.** Claude sees what changed, removed lines too
+  ([#2279](https://github.com/snuffish-labs/moonvane/issues/2279)).
+
+- ✓ **BR2.** Which files Claude opened, from its tool calls
+  ([#2280](https://github.com/snuffish-labs/moonvane/issues/2280)).
+
+- ✓ **BR3.** A big pull request is read chapter by chapter
+  ([#2281](https://github.com/snuffish-labs/moonvane/issues/2281)).
+
+- **BR4.** The review shows what Claude read, after Snuffish's pick from three directions
+  ([#2282](https://github.com/snuffish-labs/moonvane/issues/2282)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

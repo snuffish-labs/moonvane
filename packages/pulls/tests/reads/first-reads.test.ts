@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { GroupedPull } from "../../src/inbox/inbox.js";
 import type { FirstRead, Pull } from "../../src/protocol.js";
+import type { Parts } from "../../src/reads/big-read.js";
+import type { Progress } from "../../src/reads/code-reads.js";
 import { FirstReads } from "../../src/reads/first-reads.js";
 
 const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
@@ -357,5 +359,61 @@ describe("Claude's first reads", () => {
       read: { summary: "New", order: [], comments: [], signals, chapters, walk },
     });
     expect(reads.stateOf(pull(3))).toEqual({ state: "read", read: { summary: "Drawn", order: [], ...none } });
+  });
+
+  it("keeps a big read that missed a chapter, and Read again asks for the rest, also after a restart", async () => {
+    const at = file();
+    const chapter = { title: "Api", story: "", note: "", paths: ["api.ts"], minutes: 1 };
+    const parts: Parts = { order: [], chapters: [chapter], reads: [{ error: "Late" }] };
+    const got: Parts = { ...parts, reads: [{ found: "It pays.", across: "", comments: [], seen: {} }] };
+    const missed = [{ chapter: 0, why: "Late" }];
+    const from: (Parts | null)[] = [];
+    let fails = false;
+    const read = async (p: Pull, progress: Progress) => {
+      from.push(progress.from);
+      if (fails) {
+        progress.keep(got);
+        throw new Error("No network");
+      }
+      progress.keep(parts);
+      return { ...readOf(p), chapters: [chapter], ...(from.length < 3 && { missed }) };
+    };
+    const settled = (reads: FirstReads, why: string | undefined) =>
+      vi.waitFor(() => {
+        const now = reads.stateOf(pull(1));
+        expect(now?.state === "read" && [now.read.missed?.[0]?.why]).toEqual([why]);
+        // The first read's note is `readBig`'s; one tried again says why here.
+        if (why === "No network")
+          expect(now?.state === "read" && now.read.chapters?.[0]?.note).toBe(
+            "Claude couldn't read this chapter: No network",
+          );
+      });
+    const first = new FirstReads(at, read, () => undefined);
+    first.want([pull(1)], []);
+    await settled(first, "Late");
+    // Another sync leaves it as it is.
+    first.want([pull(1)], []);
+    expect(from).toEqual([null]);
+
+    const reads = new FirstReads(at, read, () => undefined);
+    await vi.waitFor(async () => {
+      await reads.load();
+      expect(reads.stateOf(pull(1))?.state).toBe("read");
+    });
+    reads.want([pull(1)], []);
+    fails = true;
+    reads.again(pull(1));
+    await settled(reads, "No network");
+    fails = false;
+    // What was read the second time is kept across another restart.
+    const last = new FirstReads(at, read, () => undefined);
+    await vi.waitFor(async () => {
+      await last.load();
+      await settled(last, "No network");
+    });
+    last.want([pull(1)], []);
+    last.again(pull(1));
+    await settled(last, undefined);
+    expect(from).toEqual([null, parts, got]);
   });
 });
