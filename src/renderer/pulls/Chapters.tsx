@@ -5,7 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { useKeys } from "../bound-keys.js";
 import { isGenerated } from "../review/generated.js";
-import { chapterAt, whyMissed } from "./by-claude.js";
+import { canReadAgain, chapterAt, whyMissed } from "./by-claude.js";
 import { ReadAgain } from "./ReadAgain.js";
 
 /** A chapter's note as items to tick: one per line or sentence, a leading "- " dropped. */
@@ -168,8 +168,13 @@ export function ChapterBlock(props: {
       {claudeAt === "in line" && <p className="kd-pull-rail-text">Claude reads this chapter soon.</p>}
       {missed !== null && (
         <>
-          <p className="kd-pull-rail-text">Claude couldn't read this chapter: {missed.replace(/\.?$/, ".")}</p>
-          {onReadAgain && (
+          <p className="kd-pull-rail-text">
+            {missed.alone
+              ? "Claude read this chapter, but couldn't hold it against the others: "
+              : "Claude couldn't read this chapter: "}
+            {missed.why.replace(/\.?$/, ".")}
+          </p>
+          {onReadAgain && canReadAgain(firstRead) && (
             <span>
               <ReadAgain kbd={chips("pull.reply")} onReadAgain={onReadAgain} />
             </span>

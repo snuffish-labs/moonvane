@@ -1782,7 +1782,8 @@ first reads when they change. An answer about a worktree that moved to another c
   [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
   chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails
   leaves the others and is kept as missed, with why, and `pulls:read-again` asks only for what is missing. While it reads, the inbox
-  carries what it has so far: the split, the comments, and where it is with each chapter. Reads are kept per pull request and head
+  carries what it has so far: the split, the comments, and where it is with each chapter. That stays when the last ask
+  fails. A pull request that changes other files than its chapters hold, as with another target branch, is split anew. Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart. The reads go in about the order of the list (`placeOf` in `first-reads.ts`): a push

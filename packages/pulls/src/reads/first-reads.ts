@@ -6,10 +6,11 @@
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { GroupedPull as Grouped } from "../inbox/inbox.js";
-import { byBot, type FirstReadState, type Pull } from "../protocol.js";
-import { type ChapterAt, type Parts, partsOf } from "./big-read.js";
+import { byBot, type FirstReadState, type Pull, type ReadSoFar } from "../protocol.js";
+import { type ChapterAt, firstOnLine, NOT_YET, type Parts, partsOf } from "./big-read.js";
+import { mostSeen } from "./changes.js";
 import type { Progress } from "./code-reads.js";
-import { type FirstRead, firstReadOf } from "./first-read.js";
+import { type FirstRead, firstReadOf, type Missed } from "./first-read.js";
 
 /**
  * The reads kept, by pull request, with the head each one read, and what a big one that missed a chapter found, so Read
@@ -64,14 +65,55 @@ async function readKept(file: string): Promise<Kept> {
   return kept;
 }
 
+/** What a big read has so far. `at` is where it is with each chapter; `error` is why it ended, for those it never got to. */
+function soFar({ order, chapters, reads }: Parts, at: ChapterAt[], error: string): ReadSoFar {
+  const done = reads.flatMap((r) => ("error" in r ? [] : [r]));
+  const missed = at.flatMap((where, chapter) => {
+    const part = reads[chapter];
+    if (where !== "missed") return [];
+    return [{ chapter, why: part && "error" in part && part.error !== NOT_YET ? part.error : error }];
+  });
+  return {
+    order,
+    chapters,
+    comments: done.flatMap((r) => r.comments),
+    seen: mostSeen(done.map((r) => r.seen)),
+    ...(missed.length > 0 && { missed }),
+    at,
+  };
+}
+
+/** Where a big read is with each chapter when it doesn't run: `left` is said of those it hasn't read. */
+const atOf = ({ chapters, reads }: Parts, left: ChapterAt) =>
+  chapters.map((_, i): ChapterAt => {
+    const part = reads[i];
+    return part && !("error" in part) ? "read" : left;
+  });
+
+/** Whether a kept read has the chapters of `parts`: a pull request with another target is split anew. */
+const isSplitAs = (read: FirstRead, { chapters }: Parts) =>
+  JSON.stringify(read.chapters?.map((c) => c.paths)) === JSON.stringify(chapters.map((c) => c.paths));
+
+/** A kept read with what was read since of the chapters it missed. */
+function withRest({ missed: _, ...read }: FirstRead, so: ReadSoFar, missed: Missed[] | undefined): FirstRead {
+  return {
+    ...read,
+    comments: [...read.comments, ...so.comments].filter(firstOnLine),
+    seen: mostSeen([read.seen ?? {}, so.seen ?? {}]),
+    ...(missed && { missed }),
+  };
+}
+
 /** A kept read whose missed chapters were tried again, and failed again or with the whole ask: they say why now. */
-const missedAgain = (read: FirstRead, parts: Parts | undefined, error: string): FirstRead => ({
-  ...read,
-  missed: (read.missed ?? []).map(({ chapter }) => {
-    const part = parts?.reads[chapter];
-    return { chapter, why: part && "error" in part ? part.error : error };
-  }),
-});
+function missedAgain(read: FirstRead, parts: Parts | undefined, error: string): FirstRead {
+  if (!parts || !isSplitAs(read, parts))
+    return { ...read, missed: (read.missed ?? []).map(({ chapter }) => ({ chapter, why: error })) };
+  const so = soFar(parts, atOf(parts, "missed"), error);
+  const missed = (read.missed ?? []).map(
+    ({ chapter }): Missed => so.missed?.find((m) => m.chapter === chapter) ?? { chapter, why: error, alone: true },
+  );
+  return withRest(read, so, missed);
+}
 
 export class FirstReads {
   readonly #file: string;
@@ -112,34 +154,38 @@ export class FirstReads {
   stateOf(p: Pull): FirstReadState | null {
     const key = pullKey(p);
     const kept = this.#kept[key];
-    if (kept?.head === p.head) return this.#keptState(p, kept.read);
+    if (kept && kept.head === p.head) return this.#keptState(p, kept.read);
     const failed = this.#failed.get(key);
-    if (failed && failed.head === p.head) return { state: "failed", error: failed.error };
-    if (this.#isRead(p)) return this.#readingState(key);
-    return this.#inLine(p) ? { state: "queued" } : null;
+    const parts = this.#partsAt(p);
+    if (failed && failed.head === p.head) {
+      const so = parts && soFar(parts, atOf(parts, "missed"), failed.error);
+      return { state: "failed", error: failed.error, ...(so && { so }) };
+    }
+    const isRead = this.#isRead(p);
+    if (!isRead && !this.#inLine(p)) return null;
+    const so = parts && soFar(parts, (isRead && this.#reading?.at) || atOf(parts, "in line"), NOT_YET);
+    return { state: isRead ? "reading" : "queued", ...(so && { so }) };
+  }
+
+  /** How far a big read of a pull request has come at its head. */
+  #partsAt(p: Pull): Parts | undefined {
+    const came = this.#parts.get(pullKey(p));
+    return came && came.head === p.head ? came.parts : undefined;
   }
 
   #isRead(p: Pull): boolean {
     return this.#reading?.key === pullKey(p) && this.#reading.head === p.head;
   }
 
-  /** A kept read, with where Claude is with the chapters it missed while those are read or in line. */
+  /** A kept read, with where Claude is with the chapters it missed, and what it has of them, while those are read or in line. */
   #keptState(p: Pull, read: FirstRead): FirstReadState {
     const isRead = this.#isRead(p);
-    if (!isRead && !this.#inLine(p)) return { state: "read", read };
-    const missed = new Set(read.missed?.map((m) => m.chapter));
-    const waits = (read.chapters ?? []).map((_, i): ChapterAt => (missed.has(i) ? "in line" : "read"));
-    return { state: "read", read, rest: (isRead && this.#reading?.at) || waits };
-  }
-
-  /** The read that runs, with what a big one has once it is split. */
-  #readingState(key: string): FirstReadState {
-    const at = this.#reading?.at;
-    const parts = this.#parts.get(key)?.parts;
-    if (!at || !parts) return { state: "reading" };
-    const { order, chapters, reads } = parts;
-    const comments = reads.flatMap((r) => ("error" in r ? [] : r.comments));
-    return { state: "reading", so: { order, chapters, comments, at } };
+    const parts = this.#partsAt(p);
+    if (!parts || (!isRead && !this.#inLine(p))) return { state: "read", read };
+    const so = soFar(parts, (isRead && this.#reading?.at) || atOf(parts, "in line"), NOT_YET);
+    // Split anew, so the kept read's chapters are not the ones that are read.
+    if (!isSplitAs(read, parts)) return { state: "reading", so };
+    return { state: "read", read: withRest(read, so, so.missed), rest: so.at };
   }
 
   /**

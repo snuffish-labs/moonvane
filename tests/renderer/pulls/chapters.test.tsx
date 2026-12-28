@@ -375,4 +375,32 @@ describe("what Claude read of each chapter", () => {
     expect(row("1 · Rooms count").textContent).toContain("in line");
     expect(screen.queryByRole("button", { name: /Read again/ })).toBeNull();
   });
+
+  it("says what it couldn't read while it reads on, and has Read again once it failed", async () => {
+    const at = ["missed", "read", "reading", "in line"] as const;
+    const so = { ...readOf(CHAPTERS), chapters: CHAPTERS, comments: [], missed, at: [...at] };
+    const readAgain = vi.fn(async () => undefined);
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "reading", so }, readAgain });
+    expect(said()).toEqual(["Claude couldn't read these 2 files"]);
+    expect(block()?.textContent).toContain("Claude couldn't read this chapter: it took longer than 10 minutes.");
+    expect(rail().queryByRole("button", { name: /Read again/ })).toBeNull();
+    cleanup();
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "failed", error: "No network", so }, readAgain });
+    expect(row("1 · Rooms count")).toBeTruthy();
+    press("r");
+    expect(readAgain).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't say that it couldn't read a chapter it read alone, but why it isn't done", async () => {
+    const alone = [{ chapter: 0, why: "No network", alone: true as const }];
+    await open(CHAPTERS, files.map(file), {
+      firstRead: { state: "read", read: readOf(CHAPTERS, { missed: alone }) },
+      readAgain: vi.fn(),
+    });
+    expect(said()).toEqual([]);
+    expect(block()?.textContent).toContain(
+      "Claude read this chapter, but couldn't hold it against the others: No network.",
+    );
+    expect(rail().getByRole("button", { name: /Read again/ })).toBeTruthy();
+  });
 });

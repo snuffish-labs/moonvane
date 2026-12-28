@@ -369,26 +369,77 @@ describe("Claude's first reads", () => {
       reads: [{ found: "", across: "", comments, seen: {} }, { error: "Late" }],
     };
     let end = (_: FirstRead) => undefined as void;
+    let fail = (_: Error) => undefined as void;
     let progress: Progress | undefined;
     const read = (_: Pull, p: Progress) => {
       progress = p;
-      return new Promise<FirstRead>((resolve) => {
+      return new Promise<FirstRead>((resolve, reject) => {
         end = resolve;
+        fail = reject;
       });
     };
     const reads = new FirstReads(file(), read, () => undefined);
     reads.want([pull(1)], []);
     expect(reads.stateOf(pull(1))).toEqual({ state: "reading" });
     progress?.keep(parts, ["read", "reading"]);
-    const so = { order: [], chapters: parts.chapters, comments, at: ["read", "reading"] };
-    expect(reads.stateOf(pull(1))).toEqual({ state: "reading", so });
-    const kept = { ...readOf(pull(1)), chapters: parts.chapters, missed: [{ chapter: 1, why: "Late" }] };
+    const so = { order: [], chapters: parts.chapters, comments, seen: {} };
+    expect(reads.stateOf(pull(1))).toEqual({ state: "reading", so: { ...so, at: ["read", "reading"] } });
+    // One that failed is named, with why, while the others are read.
+    const missed = [{ chapter: 1, why: "Late" }];
+    progress?.keep(parts, ["read", "missed"]);
+    expect(reads.stateOf(pull(1))).toEqual({ state: "reading", so: { ...so, missed, at: ["read", "missed"] } });
+    // What it has stays when the last ask fails, and when it is read again.
+    fail(new Error("No network"));
+    const failed = { state: "failed", error: "No network", so: { ...so, missed, at: ["read", "missed"] } };
+    await vi.waitFor(() => expect(reads.stateOf(pull(1))).toEqual(failed));
+    reads.again(pull(1));
+    expect(reads.stateOf(pull(1))).toEqual({ state: "reading", so: { ...so, at: ["read", "in line"] } });
+    const kept = { ...readOf(pull(1)), chapters: parts.chapters, comments, seen: {}, missed };
     end(kept);
     await vi.waitFor(() => expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: kept }));
     reads.again(pull(1));
-    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: kept, rest: ["read", "in line"] });
+    const { missed: _, ...whole } = kept;
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: whole, rest: ["read", "in line"] });
     progress?.keep(parts, ["read", "reading"]);
-    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: kept, rest: ["read", "reading"] });
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: whole, rest: ["read", "reading"] });
+    // A chapter read just now has its comments and what Claude saw at once.
+    const more = [{ path: "Form", line: 2, text: "And here?" }];
+    const seen = { Form: { changes: "all", file: "whole" } } as const;
+    const done = {
+      ...parts,
+      reads: [parts.reads[0] ?? { error: "" }, { found: "", across: "", comments: more, seen }],
+    };
+    progress?.keep(done, ["read", "read"]);
+    const now = { ...whole, comments: [...comments, ...more], seen };
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: now, rest: ["read", "read"] });
+    // It keeps them when the last ask fails, and says that it was read alone.
+    fail(new Error("No network"));
+    const alone = [{ chapter: 1, why: "No network", alone: true }];
+    await vi.waitFor(() => expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: { ...now, missed: alone } }));
+  });
+
+  it("shows the new chapters when a kept read is split anew, as for another target branch", async () => {
+    const chapter = (title: string) => ({ title, story: "", note: "", paths: [title], minutes: 1 });
+    const parts = (...titles: string[]): Parts => ({
+      ...{ order: [], chapters: titles.map(chapter) },
+      reads: titles.map(() => ({ error: "Late" })),
+    });
+    let goes = 0;
+    const read = async (p: Pull, progress: Progress) => {
+      if (goes++ > 0) {
+        progress.keep(parts("Form"), ["reading"]);
+        return new Promise<FirstRead>(() => undefined);
+      }
+      progress.keep(parts("Api", "Form"), ["read", "missed"]);
+      return { ...readOf(p), chapters: parts("Api", "Form").chapters, missed: [{ chapter: 1, why: "Late" }] };
+    };
+    const reads = new FirstReads(file(), read, () => undefined);
+    reads.want([pull(1)], []);
+    await vi.waitFor(() => expect(reads.stateOf(pull(1))?.state).toBe("read"));
+    reads.again(pull(1));
+    const { chapters } = parts("Form");
+    const so = { order: [], chapters, comments: [], seen: {}, at: ["reading"] };
+    await vi.waitFor(() => expect(reads.stateOf(pull(1))).toEqual({ state: "reading", so }));
   });
 
   it("keeps a big read that missed a chapter, and Read again asks for the rest, also after a restart", async () => {

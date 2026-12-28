@@ -114,14 +114,36 @@ describe("a big pull request", () => {
     });
   });
 
+  it("is split anew when it changes other files than its chapters hold, as with another target branch", async () => {
+    let parts: Parts | null = null;
+    const keep = (now: Parts) => {
+      parts = now;
+    };
+    await readBig(ask, { ...base, keep, run: claude(new Set(["Form"])).run });
+    const left = (all: typeof files) => all.filter((f) => f.path !== "api.ts");
+    const { asked, run } = claude(new Set(["Tests"]));
+    const read = await readBig(
+      { ...ask, files: left(files), diffs: diffs.filter((d) => d.path !== "api.ts") },
+      { ...base, from: parts, run },
+    );
+    expect(asked).toEqual(["split", "Form", "Tests", "end"]);
+    expect(read.chapters?.[read.missed?.[0]?.chapter ?? -1]?.title).toBe("Tests");
+  });
+
   it("tells where it is with each chapter, three at a time", async () => {
     const at: string[] = [];
     const four = [...chapters.slice(0, 2), chapter("Tests", ["a.test.ts"]), chapter("Docs", ["b.md"])];
-    const order = [...diffs, diffOf("b.md", ["+x"])].map((d) => ({ path: d.path, why: "" }));
+    const wide = [...diffs, diffOf("b.md", ["+x"])];
+    const order = wide.map((d) => ({ path: d.path, why: "" }));
+    const more = {
+      ...ask,
+      diffs: wide,
+      files: wide.map(({ path }) => ({ path, status: "modified", added: 1, removed: 0 })),
+    };
     const from: Parts = { order, chapters: four, reads: [{ found: "", across: "", comments: [], seen: {} }] };
     const keep = (_: Parts, now: string[]) => void at.push(now.join());
     const { run } = claude(new Set(["Form"]));
-    await readBig(ask, { ...base, from, keep, run });
+    await readBig(more as FirstReadAsk, { ...base, from, keep, run });
     expect(at[0]).toBe("read,in line,in line,in line");
     expect(at).toContain("read,reading,reading,reading");
     expect(at.at(-1)).toBe("read,missed,read,read");

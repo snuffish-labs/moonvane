@@ -53,6 +53,9 @@ export type Parts = {
   reads: (ChapterRead | { error: string })[];
 };
 
+/** Why a chapter has no read before Claude got to it. */
+export const NOT_YET = "It wasn't read";
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const about = (ask: FirstReadAsk) =>
@@ -179,7 +182,7 @@ function splitOf(output: unknown, ask: FirstReadAsk): Parts {
   return { order: orderOf(o.order, ask), chapters: atMost(chapters), reads: [] };
 }
 
-const firstOnLine = (c: SuggestedComment, i: number, all: SuggestedComment[]) =>
+export const firstOnLine = (c: SuggestedComment, i: number, all: SuggestedComment[]) =>
   all.findIndex((o) => o.path === c.path && o.line === c.line && o.text === c.text) === i;
 
 /** What a big read needs from outside. */
@@ -199,17 +202,26 @@ export type BigRead = {
 };
 
 /**
+ * Whether the chapters hold the files the pull request changes now: another target branch gives other files at the same
+ * commit, and then the chapters no longer fit.
+ */
+function holdsAll({ chapters }: Parts, { files }: FirstReadAsk): boolean {
+  const held = new Set(chapters.flatMap((c) => c.paths));
+  return held.size === files.length && files.every((f) => held.has(f.path));
+}
+
+/**
  * Reads a big pull request in parts. A chapter whose read fails is named in `missed` and leaves the others; when every
  * one fails, or the first or the last ask does, the read fails.
  */
 export async function readBig(ask: FirstReadAsk, { cwd, run, still, from, keep }: BigRead): Promise<FirstRead> {
-  let parts = from;
+  let parts = from && holdsAll(from, ask) ? from : null;
   if (!parts) {
     await still();
     parts = await run(splitRequest(cwd, ask), (output) => splitOf(output, ask));
   }
   const { order, chapters } = parts;
-  const reads = chapters.map((_, i) => parts?.reads[i] ?? { error: "It wasn't read" });
+  const reads = chapters.map((_, i) => parts?.reads[i] ?? { error: NOT_YET });
   const left = chapters.flatMap((chapter, i) => ("error" in (reads[i] ?? {}) ? [{ chapter, i }] : []));
   const running = new Set<number>();
   const tell = () => {
