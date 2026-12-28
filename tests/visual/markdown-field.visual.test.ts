@@ -279,7 +279,7 @@ it.concurrent("saves and leaves with the field's own keys, from code too, and on
   await p.keyboard.press("End");
   await p.keyboard.type("bc");
   await p.keyboard.press("Meta+Enter");
-  await p.getByRole("dialog", { name: "Edit #187's description" }).waitFor();
+  await p.getByRole("dialog", { name: "Edit example-labs/atlas #187's description" }).waitFor();
   await p.keyboard.press("Escape");
   await expect.poll(() => field.evaluate((el) => el === document.activeElement)).toBe(true);
   await p.keyboard.type("jk");
