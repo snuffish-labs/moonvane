@@ -192,6 +192,8 @@ import { pullThreads } from "./threads.js";
 import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 import {
+  type Drop,
+  type Dropped,
   type Edit,
   type Linked,
   type LinkedPull,
@@ -200,6 +202,7 @@ import {
   type Moved,
   type NewTasks,
   postChange,
+  postColumn,
   postComment,
   postLink,
   postTasks,
@@ -1164,7 +1167,7 @@ export class AzureDevOps {
     const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
-    return { ...key, key: randomUUID(), title: item.title, rev, approved, seen: seenOf(item) };
+    return { ...key, key: randomUUID(), title: item.title, project: item.project, rev, approved, seen: seenOf(item) };
   }
 
   private async startGoing(key: WorkItemKey, approved: Approved, account: string): Promise<string> {
@@ -1240,7 +1243,36 @@ export class AzureDevOps {
     return this.sendOrWait(key, { change }, () => this.changeNow(key, change));
   }
 
-  // A write to Azure DevOps: only your Send on the sheet that shows the change leads here (decision 0059).
+  /**
+   * A task you dropped in another column of the followed team's board: the state first, then the column. It is read anew,
+   * and stays where it is when it is no longer in the state the board showed.
+   */
+  async drop(key: WorkItemKey, { sprint, from, to, column }: Drop): Promise<Dropped | Waits> {
+    const { team } = this.deps.readSettings();
+    if (team?.organization !== key.organization)
+      throw new Error(`#${key.id} isn't on the board of the team you follow`);
+    const item = await this.item(key);
+    if (item.state !== from) return { state: "changed", now: item.state };
+    if (from !== to) {
+      const move: Move = { what: "state", rev: item.rev, from, to, comment: null, filled: [] };
+      const moved = await this.change(key, move);
+      if (moved.state !== "sent") return moved;
+    }
+    if (column === null) return { state: "sent" };
+    try {
+      return await this.sendTo(key, "move on the board", async () => {
+        const { auth } = await this.asYou(key);
+        return postColumn(team, { sprint, column, id: key.id }, auth, this.deps.fetch);
+      });
+    } catch (err) {
+      // Nothing moved at all when only the column was to change.
+      if (from === to) throw err;
+      return { state: "misplaced", error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  // A write to Azure DevOps: only your Send on the sheet that shows the change (decision 0059), or your own drop of a
+  // card (decision 2245), leads here.
   private async changeNow(key: WorkItemKey, change: Move | Edit): Promise<Moved> {
     const { unsureMoves } = this;
     const at = itemAt(key);
@@ -1315,7 +1347,7 @@ export class AzureDevOps {
   }
 
   /** Sends one change to an item at a time, and remembers when this sign-in may not. */
-  private async sendTo<T extends Sent | Moved | Made | Linked>(
+  private async sendTo<T extends Sent | Dropped | Made | Linked>(
     key: WorkItemKey,
     what: string,
     go: () => Promise<T>,

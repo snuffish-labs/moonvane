@@ -484,6 +484,7 @@ const devops: Row[] = [
   change("devops.board", "Show the sprint as a board, or as a list, in Sprint", ["sprint"]),
   fixed("together", "H / L", "Go to the column on the left or right, on the board", ["sprint"]),
   fixed("together", "[ / ]", "Go to the sprint before or after, in Sprint", ["sprint"]),
+  fixed("app", "⌘Z", "Send the card you just dropped in another column back, on the board", ["sprint"]),
   change("devops.sprintView", "Group the sprint and pick what it shows, in Sprint", ["sprint"]),
   change("devops.find", "Go to the find field, in All items or from a sprint without items", ["all items", "sprint"]),
   change("devops.itemsView", "Pick the order and whether done items show, in All items", ["all items"]),

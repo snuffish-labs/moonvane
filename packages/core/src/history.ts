@@ -217,7 +217,7 @@ type StoredFacts = {
   compactMetadata?: unknown;
 };
 
-function writtenAt(m: SessionMessage): number | null {
+function writtenAt(m: object): number | null {
   const at = Date.parse(String((m as StoredFacts).timestamp));
   return Number.isNaN(at) ? null : at;
 }
@@ -280,13 +280,17 @@ function summaryIn(text: string): string {
 }
 
 /** The summary Claude goes on from after a compact: the session's own word, so nothing takes it for yours. */
-function compactMessage(m: SessionMessage, text: string, at: number | null): UIMessage {
-  const tokens = (m as StoredFacts).compactMetadata;
-  const { preTokens, postTokens } = isObject(tokens) ? tokens : {};
+export function compactMessage(
+  m: Pick<SessionMessage, "uuid" | "message">,
+  before: unknown,
+  after: unknown,
+): UIMessage {
+  const text = resultText(blocksOf((m.message as { content?: unknown } | undefined)?.content));
+  const at = writtenAt(m);
   const info: CompactInfo = {
     ...(at !== null && { at }),
-    ...(typeof preTokens === "number" && { before: preTokens }),
-    ...(typeof postTokens === "number" && { after: postTokens }),
+    ...(typeof before === "number" && { before }),
+    ...(typeof after === "number" && { after }),
   };
   return {
     id: m.uuid,
@@ -374,8 +378,10 @@ class StoredChat {
   private compacted = false;
   private turns = new StoredTurns();
 
-  summary(m: SessionMessage, blocks: Block[]): void {
-    this.out.push(compactMessage(m, resultText(blocks), writtenAt(m)));
+  summary(m: SessionMessage): void {
+    const tokens = (m as StoredFacts).compactMetadata;
+    const { preTokens, postTokens } = isObject(tokens) ? tokens : {};
+    this.out.push(compactMessage(m, preTokens, postTokens));
     this.compacted = true;
   }
 
@@ -427,7 +433,7 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
     const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
-    if ((m as StoredFacts).isCompactSummary) chat.summary(m, blocks);
+    if ((m as StoredFacts).isCompactSummary) chat.summary(m);
     else if (m.type === "user") chat.user(m, blocks);
     else if (m.type === "assistant") chat.claude(m, blocks);
   }

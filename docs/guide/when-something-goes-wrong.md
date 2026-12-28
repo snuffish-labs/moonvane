@@ -58,7 +58,8 @@ command the error cut short says "not finished".
 - **You've reached your limit.** The error's text says when it resets. Send a message after that.
 - **Your usage is used up.** Send a message once your limit resets or more usage has been added.
 - **There are no funds left to pay for Claude.** Send a message once you or your admin has added funds.
-- **The conversation is too long.** Send `/compact`, then carry on.
+- **The conversation is too long.** Send `/compact`, then carry on. If that fails, the chat says why, and Claude still has the whole
+  conversation.
 
 To ask again instead, press **Rewind to here** in the band. It does what the one under your message does, and puts your
 message back in the message box.

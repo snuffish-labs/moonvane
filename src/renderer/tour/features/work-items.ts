@@ -517,6 +517,17 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "drag-a-card",
+      name: "Drag a card to another column",
+      does: "The task moves at once, and Undo takes it back. Columns that the team's process doesn't let it go to fade.",
+      wayIn: "Drag a card on the sprint's board.",
+      keys: "⌘Z takes it back",
+      needs: DEVOPS,
+      shortcuts: ["Work: Send the card you just dropped in another column back, on the board"],
+      place: "devops:sprint",
+      noDemonstration: "It is all in the drag, which the example can't do for you.",
+    },
+    {
       id: "sprint-view",
       name: "Group and filter the sprint",
       does: "By progress, person, epic or type, and only yours or only bugs. MoonVane remembers it for each team.",

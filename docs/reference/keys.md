@@ -322,6 +322,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | B | Show the sprint as a board, or as a list, in Sprint | `devops.board` |
 | H / L | Go to the column on the left or right, on the board | |
 | [ / ] | Go to the sprint before or after, in Sprint | |
+| ⌘Z | Send the card you just dropped in another column back, on the board | |
 | V | Group the sprint and pick what it shows, in Sprint | `devops.sprintView` |
 | / | Go to the find field, in All items or from a sprint without items | `devops.find` |
 | V | Pick the order and whether done items show, in All items | `devops.itemsView` |

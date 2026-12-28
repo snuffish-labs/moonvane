@@ -123,7 +123,7 @@ const devOps = {
   work: { state: "synced", at: inbox.at, items: [], failures: [], error: null, next: null } as unknown as Work,
   sprint: {
     ...{ onTeam: () => () => {}, onLooks: () => () => {} },
-    ...{ read: never, known: never, sizes: never, teams: never, follow: never, look: never },
+    ...{ read: never, known: never, sizes: never, drop: never, teams: never, follow: never, look: never },
   },
   search: { find: never, issues: async () => null, more: never },
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
@@ -186,7 +186,7 @@ const link = (name: string) => screen.findByRole("link", { name });
 /** Clicks a link; whether the app took the click, rather than leave it to the browser. */
 const follow = async (name: string, how: object = {}) => !fireEvent.click(await link(name), how);
 const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-const page = (id: number) => screen.findByRole("region", { name: `#${id}` });
+const page = (id: number) => screen.findByRole("region", { name: new RegExp(`#${id}$`) });
 const picked = (id: number) =>
   screen.getByRole("complementary", { name: pulls.find((p) => p.id === id)?.title ?? "no such pull request" });
 const review = (pull: InboxPull, asReviewer: boolean): To => {
@@ -279,7 +279,7 @@ describe("a link on a work item", () => {
       const back = await link(name);
       await waitFor(() => expect(document.activeElement).toBe(back));
       esc();
-      await waitFor(() => expect(screen.queryByRole("region", { name: "#9012" })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole("region", { name: /#9012$/ })).toBeNull());
     },
   );
 
@@ -449,7 +449,7 @@ describe("a link on a pull request", () => {
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
     fireEvent.click(screen.getByRole("button", { name: /^Reply ?(⌘|Ctrl)/ }));
     expect(await follow("an item")).toBe(true);
-    expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /#9012$/ })).toBeNull();
     expect(screen.getByDisplayValue("It is")).toBeTruthy();
   });
 
@@ -590,7 +590,7 @@ describe("a link on a pull request", () => {
     screen.getByRole("region", { name: "Overview tab" }).append(writing);
     await follow("the item");
     expect(document.activeElement).toBe(box);
-    expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /#9012$/ })).toBeNull();
   });
 });
 

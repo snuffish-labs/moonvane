@@ -63,6 +63,8 @@ export type Unsent = WorkItemKey & {
   /** Names it among those that wait. */
   key: string;
   title: string;
+  /** Its project's name; absent from an issue, and from one that an older MoonVane kept. */
+  project?: string;
   /** The item's revision as you saw it; that of your own change before it, once that is out. */
   rev: number;
   approved: Approved;
@@ -124,7 +126,7 @@ function approvedOf(value: unknown): Approved {
 }
 
 function waitingOf(value: unknown): Unsent {
-  const { key, title, rev, approved, held, seen } = isObject(value) ? value : {};
+  const { key, title, project, rev, approved, held, seen } = isObject(value) ? value : {};
   if (typeof key !== "string" || typeof title !== "string" || typeof rev !== "number")
     throw new Error("one of its changes has no key, title or revision");
   const snapshot = seenFrom(seen);
@@ -135,6 +137,7 @@ function waitingOf(value: unknown): Unsent {
     rev,
     approved: approvedOf(approved),
     held: heldOf(held),
+    ...(typeof project === "string" && { project }),
     ...(snapshot && { seen: snapshot }),
   };
 }

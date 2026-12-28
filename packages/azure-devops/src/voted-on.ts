@@ -12,19 +12,19 @@ const property = (thread: Json, name: string): unknown => {
 };
 
 /**
- * Your last vote by the notes, and when. A reset at a push isn't yours: its note has another type, and another author.
- * A 0 of yours is a vote you took back.
+ * Each person's last vote by the notes, by their id, and when. A reset at a push isn't theirs: its note has another type,
+ * and another author. A 0 is a vote they took back.
  */
-function lastVote(threads: Json[], me: string): { vote: number; at: number } | null {
+export function lastVotes(threads: Json[]): ReadonlyMap<unknown, { vote: number; at: number }> {
   const votes = threads.flatMap((t) => {
     const [note] = Array.isArray(t.comments) ? t.comments.filter(isObject) : [];
+    if (property(t, "CodeReviewThreadType") !== "VoteUpdate") return [];
     const by = isObject(note?.author) ? note.author.id : undefined;
-    if (by !== me || property(t, "CodeReviewThreadType") !== "VoteUpdate") return [];
     const vote = Number(property(t, "CodeReviewVoteResult"));
     const at = Date.parse(String(t.publishedDate));
-    return Number.isNaN(vote) || Number.isNaN(at) ? [] : [{ vote, at }];
+    return Number.isNaN(vote) || Number.isNaN(at) ? [] : [{ by, vote, at }];
   });
-  return votes.toSorted((a, b) => a.at - b.at).at(-1) ?? null;
+  return new Map(votes.toSorted((a, b) => a.at - b.at).map((v) => [v.by, v]));
 }
 
 /** The commit your last vote was on, for `SyncedPull`; nothing when the threads have no vote of yours. */
@@ -34,7 +34,7 @@ export async function votedOn(
   auth: string,
   fetcher: typeof fetch,
 ): Promise<Pick<SyncedPull, "votedOn">> {
-  const last = lastVote(threads, pull.me);
+  const last = lastVotes(threads).get(pull.me);
   if (!last) return {};
   if (last.vote === 0) return { votedOn: null };
   try {

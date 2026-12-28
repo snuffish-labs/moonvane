@@ -23,6 +23,9 @@
 .kd-outbox-list > li[aria-current] {
   background: var(--surface-high);
 }
+.kd-outbox-list strong {
+  font-weight: 600;
+}
 .kd-outbox-said {
   white-space: pre-wrap;
 }

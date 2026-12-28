@@ -32,11 +32,11 @@ Everything stands where the same thing from Azure DevOps does:
 | Issues assigned to you | [Work](see-your-work-in-azure-devops.md#issues-on-github) (⇧⌘D) |
 | New comments, mentions and failed runs | [Needs you](answer-from-needs-you.md) (⌘0) |
 
-![The pull requests of both places in one list: the repositories over it with how many each has, then the groups, each row with its whole title over the repository, the number and why it stands there, and the picked pull request beside the list](images/github-pulls.png#gh-dark-mode-only)
-![The pull requests of both places in one list: the repositories over it with how many each has, then the groups, each row with its whole title over the repository, the number and why it stands there, and the picked pull request beside the list](images/github-pulls-latte.png#gh-light-mode-only)
+![The pull requests of both places in one list: the groups, each row with its whole title over the repository, the number and why it stands there, and the picked pull request beside the list](images/github-pulls.png#gh-dark-mode-only)
+![The pull requests of both places in one list: the groups, each row with its whole title over the repository, the number and why it stands there, and the picked pull request beside the list](images/github-pulls-latte.png#gh-light-mode-only)
 
-Each row names its repository. Click one over the list to see only that, and **All** for the rest. A pull request on
-GitHub is written `#214`, and one on Azure DevOps `!1482`. To open one there, press **GitHub ↗** on it.
+Each row names its repository. A pull request on GitHub is written `#214`, and one on Azure DevOps `!1482`. To
+open one there, press **GitHub ↗** on it.
 
 To see only one repository or project, press ⇧F and pick it. Work, Pull requests, Needs you and History then show
 only what is there, also after a restart. **Everywhere**, in the same menu, brings the rest back.

@@ -286,33 +286,6 @@
 .kd-list[data-roomy] .kd-list-number {
   margin-left: var(--space-half);
 }
-/* The repositories over a list, each a press away from being the only one (board GH-one-repository). */
-.kd-place-chips {
-  display: flex;
-  flex-flow: row wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-.kd-place-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-half) var(--space-2);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-full);
-  color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
-  cursor: pointer;
-}
-.kd-place-chip[data-shown] {
-  border-color: var(--pick);
-  background: var(--pick-surface);
-  color: var(--fg);
-}
-.kd-place-chip:has(:focus-visible) {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
-}
 @container (max-width: 1100px) {
   .kd-list-body,
   .kd-list-head,

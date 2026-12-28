@@ -303,7 +303,7 @@ export const session = (id: string, title: string, done?: true) => ({
   ...(done && { done }),
 });
 
-const UNSENT = { organization: "shop", id: 9012, title: story.title, rev: 23 };
+const UNSENT = { organization: "shop", project: "Payments", id: 9012, title: story.title, rev: 23 };
 export const WAITS: Unsent = {
   ...{ ...UNSENT, key: "a", held: null },
   approved: {

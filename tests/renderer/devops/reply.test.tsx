@@ -145,7 +145,7 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
 const field = () => screen.getByRole<HTMLTextAreaElement>("textbox");
 const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
 const postKey = (on: Element, over = {}) => fireEvent.keyDown(on, { key: "Enter", ctrlKey: true, ...over });
-const sheet = () => screen.findByRole("dialog", { name: "Comment on #9012" });
+const sheet = () => screen.findByRole("dialog", { name: "Comment on Payments #9012" });
 const alert = async () => (await screen.findByRole("alert")).textContent;
 
 it("shows all of the comment and who gets an email, and sends only that, on Send", async () => {
@@ -246,7 +246,9 @@ it("says so in the window when the sheet is gone by the time it fails", async ()
   postKey(await sheet());
   unmount();
   fail(new Error("answered 500"));
-  await waitFor(() => expect(onLate).toHaveBeenCalledWith("Your comment on #9012: This wasn't sent. answered 500"));
+  await waitFor(() =>
+    expect(onLate).toHaveBeenCalledWith("Your comment on Payments #9012: This wasn't sent. answered 500"),
+  );
 });
 
 it("doesn't offer Settings when a new token wouldn't help", async () => {

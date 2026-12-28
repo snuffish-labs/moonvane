@@ -346,8 +346,9 @@ the coordinator started it (`begunAt`), all in `open-sessions.json`.
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
-`WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
-isn't shown, and leaves it where you move it. `WorkLeft` reads the branch in such a session's folder, and whether a
+`WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
+`src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
+shown. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
@@ -808,6 +809,13 @@ reader starts there too. `wholeConversation` in core's `whole-conversation.ts` r
 compact at a time, and has the SDK link it ([decision 2205](decisions/2205-what-came-before-a-compact-is-read-from-the-transcript.md)).
 The summary reaches the chat as a message of the session's own (`COMPACT_FLAG`), so nothing that looks for your messages
 finds it. When the transcript can't be read, the chat shows what came since the compact and says why the rest is missing.
+
+**A compact in an open chat.** `Agent` passes on what Claude Code says of a compact (`onCompact` in core's `agent.ts`), in
+order with the turn's chunks, and `SessionHub` puts it in the chat as a session opened again has it (`addCompact` in
+`transcript.ts`): the summary has the id it has in the transcript, so it never stands there twice. While it runs, the
+turn's `TurnInfo` says so (`compacting`). Claude Code ends a `/compact` that failed or that you stopped as a turn that is
+done; `Agent` ends it as those turns do, so everything that follows a turn hears of it
+([decision 2232](decisions/2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md)).
 
 **Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
 transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
@@ -1491,7 +1499,8 @@ from Azure DevOps each time. Which types are tasks, and what each state means, c
 a bug nests as a task only in a team that says it is one. Working days leave out the team's days off. No hours are read. The epic above an item is seldom in the sprint, so its parents are
 read level by level.
 For the current sprint it reads the team's taskboard too: its own columns and which one each task is in, or a column for
-each state of the task types when the team made none. A task that no column holds gets one by its state.
+each state of the task types when the team made none. A task that no column holds gets one by its state. It also reads
+where each task type can go from each state, so the board knows at once where a dragged card can be dropped.
 The sprint menu asks how many items its sprints have when it opens (`sprint:sizes`).
 
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
@@ -1576,7 +1585,7 @@ instructions. Text that would end that element is escaped. The session gets no t
 its item (`item` on `OpenSession`), so the link survives a restart and the next launch.
 
 **Writing to a work item.** Only `write.ts` does, and only for what you approved on the sheet that shows it
-([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). A comment goes out as you typed it, as HTML with
+([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)), or a card you dropped on the board. A comment goes out as you typed it, as HTML with
 its characters escaped, and is sent once: when no answer comes, main looks for it in the discussion, and looks again
 before that draft is sent another time. It forgets that when MoonVane quits. Azure DevOps doesn't say up front whether
 you may write, so a refused comment marks the item, or everything for a token without the right, as read only until you
@@ -1587,6 +1596,13 @@ it when the item has changed, and takes it once however often it is sent. Main r
 only another field changed, the move goes once more. When what you move changed, or you had filled something in, you are
 asked again. When a rule of the team's process wants a field, main says which and what it can be (`moves.ts`). A move that
 got no answer is looked for in the item's next revision, as a comment is in the discussion.
+
+**Dropping a card.** `sprint:drop` moves a task to the column of the board you dropped it in, without a sheet
+([decision 2245](decisions/2245-a-dropped-card-is-sent-at-once.md)). Main reads the task anew and sends nothing when it is
+no longer in the state the board showed. The state goes as a move does. Two columns can have one state, and then the
+column is set too, on the team's taskboard. That request carries no revision, so the last one to set it wins. When only
+the column failed, the window says so. Undo is the same request the other way round. A drop on a task with an earlier
+change still waiting waits after it, with its state only. Without network the task can't be read, so nothing is sent.
 
 **Editing a work item.** A new title or text goes the same way as a move. When someone changed that same text, main sends
 nothing and answers with theirs. A text goes back in the format Azure DevOps has it in, HTML or Markdown.
@@ -1653,6 +1669,14 @@ lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/fi
 with someone else's word last (`comments` on `Pull`, the package's `comment-counts.ts`). That is one request for each
 pull request at every sync, six at a time: a new comment changes nothing in Azure DevOps' list of pull requests and the
 threads carry no ETag, so there is no telling which ones to skip. One that can't be read has no count and says why.
+
+**A push after the approval.** On your own pull request a sync also finds what someone else pushed since the newest
+approval that stands (`late` on `Pull`). Azure DevOps tells it from the vote notes in the threads and the pushes
+(`late-push.ts` in `@moonvane/azure-devops`), GitHub from the approved commits, the commits and the force pushes
+(`late-push.ts` in `@moonvane/github`), asked only when an approved one has moved. When it can't be told, `late` says why.
+The window keeps the last of those commits you have seen, as `moonvane.pushesSeen` in the page's `localStorage`, and leaves a
+seen one out of its inbox (`useUnseen` in `src/renderer/pulls/late-push.ts`), so the list, the counts and the palette agree
+([decision 2242](decisions/2242-a-push-after-the-approval-is-yours-to-see.md)).
 
 **Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
 file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change

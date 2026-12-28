@@ -95,6 +95,7 @@ export const USES: Record<string, readonly Use[]> = {
   "slash-commands": [
     inside(`${COMPOSER} [aria-label="Slash commands"]`),
     ...press("⇥ · ↵", { at: COMPOSER, typed: "/" }),
+    ...press("⇥ · ↵", { at: COMPOSER, in: '[aria-label="Slash commands"]' }),
   ],
   "shell-command": [...press("↵", { at: COMPOSER, typed: "!" })],
   "attach-files": [...click("Attach files"), drop(COMPOSER)],
@@ -317,6 +318,7 @@ export const USES: Record<string, readonly Use[]> = {
   "stacked-pull-requests": [inside(".kd-list-row:has(.kd-pull-elbow)")],
   "dependency-updates": [inside(".kd-list-together"), ...press("↵", { at: ".kd-list-together" })],
   "merge-your-own": [...press("{pulls.merge}", { in: PULLS }), ...click("Merge", PULLS), inside(".kd-merge")],
+  "see-the-push": [...click("See the push")],
   "solve-with-claude": [
     ...press("{pulls.start}", { in: PULLS }),
     ...click("Solve with Claude · Find the cause · Draft answers"),
@@ -402,6 +404,7 @@ export const USES: Record<string, readonly Use[]> = {
   "start-with-claude": [...press("{devops.start}", { in: WORK }), inside(".kd-start")],
   sprint: [...press("[ · ]", { in: SPRINT }), ...click("Sprint", ".kd-work-tabs")],
   "sprint-board": [...press("{devops.board} · H · L", { in: SPRINT }), ...click("Board", SPRINT)],
+  "drag-a-card": [drop('.kd-board:has([data-lit="over"])')],
   "sprint-view": [...press("{devops.sprintView}", { in: SPRINT }), ...click("View", SPRINT)],
   "suggest-tasks": [
     ...press("{devops.tasks}", { in: SPRINT }),

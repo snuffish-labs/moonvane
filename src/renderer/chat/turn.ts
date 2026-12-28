@@ -129,6 +129,10 @@ export interface Turn {
   info: TurnInfo | null;
 }
 
+/** The turn is your `/compact`, and Claude Code still sums up the conversation. */
+export const isCompacting = ({ info }: Turn): boolean =>
+  info?.endedAt === undefined && info?.compacting?.asked === true;
+
 const isCompact = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined;
 const startsTurn = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
 

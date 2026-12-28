@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { SprintBridge } from "../../../shared/ipc.js";
 import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
@@ -77,6 +78,8 @@ type At = {
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
   onOpen: (...work: Pick<SprintItem, "id" | "title">[]) => void;
+  /** Sends a task that was dropped in another column of the board. */
+  onDrop: SprintBridge["drop"];
 };
 
 /** One piece for each task, the finished ones first. */
@@ -321,7 +324,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       {moves.sheet}
       {splitting && (
         <TasksSheet
-          item={{ organization, id: splitting.id, title: splitting.title }}
+          item={{ organization, project, id: splitting.id, title: splitting.title }}
           items={sending.items}
           found={splits[splitting.id] ?? null}
           onFound={onFound}

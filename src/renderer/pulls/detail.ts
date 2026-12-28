@@ -1,11 +1,22 @@
 // What is said of the picked pull request (boards PL-list and PL-own), beside the list or under its row: in a sentence
 // what it does, what stands in the way or is new, and how its checks and votes stand.
 
-import type { InboxPull, Policy, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, LatePush, Policy, Remark, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
 import { firstSentence, plainText } from "../../shared/plain-text.js";
 import { inTime, minutesOf, riskOf } from "./found.js";
 import { hostOf, onGitHub } from "./host.js";
-import { count, type NextPull, shortName, unansweredOf, votedWord, voters, voteWord, type Why } from "./next.js";
+import {
+  count,
+  lateWords,
+  type NextPull,
+  pushedLate,
+  shortName,
+  unansweredOf,
+  votedWord,
+  voters,
+  voteWord,
+  type Why,
+} from "./next.js";
 
 const LIST_MARK = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
 const HEADING = /^\s*#/;
@@ -171,16 +182,46 @@ function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
   return { heading: "Why it is yours to review", what, more: null };
 }
 
+/** How long ago, in whole words. */
+function ago(at: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(at)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${count(minutes, "minute")} ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${count(hours, "hour")} ago` : `${count(Math.floor(hours / 24), "day")} ago`;
+}
+
+/** The newest commit's subject and when it came; null when neither is known. */
+export function lateDetail({ subject, commits, pushed, at }: LatePush, now: number): string | null {
+  const what = subject && `“${subject}”${commits > 1 ? ` and ${commits - 1} more` : ""}`;
+  // Of a commit nobody says when it was pushed, only when it was made.
+  const when = at && `${pushed ? "" : "committed "}${ago(at, now)}`;
+  const text = [what, when].filter(Boolean).join(", ");
+  return text === "" ? null : `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/** Why it isn't known what was pushed since the approval, before what else there is to say; empty when it is. */
+const lateUnread = ({ late }: InboxPull) =>
+  late && "error" in late ? `Couldn't tell what was pushed after the approval: ${late.error}. ` : "";
+
+/** What stops one of yours, `what` as its row says it. */
+function stuckNews(pull: InboxPull, reason: NextPull["reason"], what: string, now: number): News {
+  const heading = "What's in the way";
+  const late = reason?.why === "late" ? pushedLate(pull) : null;
+  if (late) return { heading, what: lateWords(late), more: lateDetail(late, now) };
+  return { heading, what, more: inTheWay(reason?.why ?? "rest", pull) };
+}
+
 /** What is new or in the way. */
-export function newsOf({ pull, group, reason }: NextPull): News {
+export function newsOf({ pull, group, reason }: NextPull, now: number): News {
   // Only a draft and an update that passed can have no reason: then nothing stops it.
   const what =
     reason?.text ?? (voters(pull).length === 0 ? "Nobody is asked to review it yet" : "Nothing is in its way");
   switch (group) {
     case "stuck":
-      return { heading: "What's in the way", what, more: inTheWay(reason?.why ?? "rest", pull) };
+      return stuckNews(pull, reason, what, now);
     case "ready":
-      return { heading: "Ready to merge", what, more: `It merges cleanly with ${pull.target}.` };
+      return { heading: "Ready to merge", what, more: `${lateUnread(pull)}It merges cleanly with ${pull.target}.` };
     case "drafts":
       return {
         heading: "Still a draft",
@@ -231,8 +272,10 @@ export function votesOf(pull: InboxPull): { text: string; all: string } | null {
     return `${named(them, pull.me)} ${them.length > 1 || them[0]?.id === pull.me ? many : one}`;
   };
   const whom = mine ? "you" : "the author";
+  // What someone pushed since is not what they approved.
+  const approved = pushedLate(pull) ? "approved the version before it" : "approved";
   const parts = [
-    part((r) => r.vote === 10, "approved", "approved"),
+    part((r) => r.vote === 10, approved, approved),
     part((r) => r.vote === 5, "approved with suggestions", "approved with suggestions"),
     part((r) => r.vote === -5, `waits for ${whom}`, `wait for ${whom}`),
     part((r) => r.vote === -10, "rejected it", "rejected it"),
@@ -351,8 +394,8 @@ function gitHubLines(checks: InboxPull["checks"], said: Why | null): Standing[] 
 export const isToReview = ({ group }: NextPull) => group === "review" || group === "deps";
 
 /** What is in the way of one that isn't yours to review, or what it waits for. */
-function reasonLine(entry: NextPull, votes: string | undefined): Standing {
-  const { what, more } = newsOf(entry);
+function reasonLine(entry: NextPull, votes: string | undefined, now: number): Standing {
+  const { what, more } = newsOf(entry, now);
   const tone = entry.reason?.tone;
   const plain = what === votes ? "votes" : "open";
   return {
@@ -376,10 +419,10 @@ function gapsIn({ firstRead, checks, stats }: InboxPull): Standing[] {
 }
 
 /** How it stands, a line each, with what is in the way first. No line says what the one before it does. */
-export function standingOf(entry: NextPull): Standing[] {
+export function standingOf(entry: NextPull, now: number): Standing[] {
   const { pull, reason } = entry;
   const votes = votesOf(pull);
-  const first = isToReview(entry) ? null : reasonLine(entry, votes?.text);
+  const first = isToReview(entry) ? null : reasonLine(entry, votes?.text, now);
   const comments = pull.group === "yours" || reason?.why === "asked" ? null : yourComments(pull);
   return [
     first,
@@ -394,9 +437,9 @@ export function standingOf(entry: NextPull): Standing[] {
 }
 
 /** Over how it stands. */
-export const standingHeading = (entry: NextPull) =>
+export const standingHeading = (entry: NextPull, now: number) =>
   !isToReview(entry)
-    ? newsOf(entry).heading
+    ? newsOf(entry, now).heading
     : entry.pull.firstRead?.state === "failed"
       ? "What we know"
       : onGitHub(entry.pull)

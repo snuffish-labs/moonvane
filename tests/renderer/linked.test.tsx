@@ -80,7 +80,7 @@ const devOps = {
   ...{ discussions: { state: "syncing" } as Discussions, onSetAside: () => {}, builds: [] },
   sprint: {
     ...{ onTeam: () => () => {}, onLooks: () => () => {} },
-    ...{ read: never, known: never, sizes: never, teams: never, follow: never, look: never },
+    ...{ read: never, known: never, sizes: never, drop: never, teams: never, follow: never, look: never },
   },
   search: { find: never, issues: async () => null, more: never },
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
@@ -164,7 +164,7 @@ describe("a pull request's work item", () => {
     expect(document.activeElement?.closest("li")?.textContent).toContain("!1482");
     // Nothing leads back from here any more, and the item is closed.
     act(() => go({ view: "devops" }));
-    expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /#9012$/ })).toBeNull();
   });
 
   it("comes back to the session it stood in, with its pull request over the chat", async () => {
@@ -203,7 +203,7 @@ describe("a work item's pull request", () => {
     await onItem();
     await focusOnLink();
     esc();
-    expect(screen.queryByRole("region", { name: "#9012" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /#9012$/ })).toBeNull();
     expect(screen.getByRole("tab", { name: /^My work/ })).toBeTruthy();
   });
 
@@ -292,7 +292,7 @@ describe("coming back", () => {
     fireEvent.click(button(/^!1482 Checkout/));
     esc();
     await onItem();
-    expect(screen.getByRole("region", { name: `#${second?.id}` })).toBeTruthy();
+    expect(screen.getByRole("region", { name: new RegExp(`#${second?.id}$`) })).toBeTruthy();
     await focusOnLink();
   });
 
@@ -325,7 +325,7 @@ describe("coming back", () => {
     await onItem();
     fireEvent.keyDown(document.body, { key: "w" });
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Open/ }));
-    expect(await screen.findByRole("region", { name: "#9050" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: /#9050$/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "!1482Esc" })).toBeNull();
   });
 });

@@ -37,7 +37,7 @@ claims.
 | What a turn did | Each turn says what it changed, ran, asked and read, with every step in order behind a click. | Under each turn. | | |
 | Checklist and choices | Work in several steps has a list on top of the turn that follows it. Beside it are the choices Claude made for you. | On top of a turn, by itself, when the work takes three steps or more. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
-| Slash commands | Lists Claude Code's commands and your skills as you type. | / at the start of the message box. | / | |
+| Slash commands | Lists Claude Code's commands and your skills as you type. | / anywhere in the message box. | / | |
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
@@ -48,8 +48,8 @@ claims.
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
 | What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. | Shows by itself when Claude asks. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
-| Compact context | Has Claude Code sum up the conversation, so there is room to go on. | The session menu. | | |
-| What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session you opened again. | | |
+| Compact context | Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs. | The session menu. | | |
+| What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session's chat. | | |
 | Rename, mark done, archive | Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it. | The session menu, or a session row's right-click menu. | ⌘R · ⌘D · ⌘⌫ | |
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it. | Click Context over the session. The session menu's button at the status bar has the percent too. | | |
@@ -206,6 +206,7 @@ claims.
 | Stacked pull requests | One that builds on another stands right after it, and says which to review first. | “Review !n first” on a row. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Dependency updates together | Review those that passed in one go: each opens when you have voted on the one before. | Review n together, on Dependency updates. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Merge your own | Says who approved and what will happen, and merges once you confirm it. | Merge…, on one that is ready. | M · ⌘↵ merges | An Azure DevOps sign-in, or repositories you track on GitHub. |
+| See a push after the approval | Says when someone else pushed to yours after it was approved, and shows only those changes. Then it is ready to merge again. | See the push, on your own under Yours, needs you. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Solve with Claude | Has Claude start on a conflict, a failed build or the comments on a pull request of yours. Nothing is pushed. | Solve with Claude, Find the cause or Draft answers, on your own. | S | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Start review | A teammate's pull request opens as a session of its own, where Claude can only read. | Start review, on a teammate's pull request. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Overview and walkthrough | Claude explains the change in at most eight steps, with the real lines and what is worth asking. | The review's Overview tab. | J K · ↵ · C · S · N | An Azure DevOps sign-in, or repositories you track on GitHub. |
@@ -250,6 +251,7 @@ claims.
 | Start with Claude | Starts a session on the item. While it is open the button goes to it, and the item's mark shows how it is doing. | On top of the details on an item's page, or in the panel beside a list. | S | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Sprint | What stands still, what moves and what is done in your team's sprint, and how far it is. | The Sprint tab in Work. | [ ] other sprints | An Azure DevOps sign-in. |
 | The sprint as a board | The tasks in your team's own columns. Click one to see it beside them, and move it once you have read what is sent. | Board, over the sprint. | B · H L columns · J K tasks | An Azure DevOps sign-in. |
+| Drag a card to another column | The task moves at once, and Undo takes it back. Columns that the team's process doesn't let it go to fade. | Drag a card on the sprint's board. | ⌘Z takes it back | An Azure DevOps sign-in. |
 | Group and filter the sprint | By progress, person, epic or type, and only yours or only bugs. MoonVane remembers it for each team. | View, on the Sprint tab. | V | An Azure DevOps sign-in. |
 | Have Claude suggest tasks | Claude splits an item the way your team splits others, or an issue on GitHub. You change them, and Create makes them. | Tasks, on an item without any in a coming sprint, or Add on an issue's page. | T · ⌘↵ creates them | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Threads | The discussions that wait for your answer, those where you wait for others, and the quiet ones. | The Threads tab in Work. | N next · X not now · PgUp PgDn | An Azure DevOps sign-in, or repositories you track on GitHub. |

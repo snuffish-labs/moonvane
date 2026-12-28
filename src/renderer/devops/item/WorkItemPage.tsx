@@ -44,7 +44,16 @@ import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { WrittenOn } from "../../written.js";
 import { keyOf, sessionFor, sessionsOf } from "../groups.js";
-import { childrenOf, hostOf, isClosedToYou, isFixedForYou, isTextFixedForYou, onGitHub, there } from "../host.js";
+import {
+  childrenOf,
+  hostOf,
+  isClosedToYou,
+  isFixedForYou,
+  isTextFixedForYou,
+  onGitHub,
+  there,
+  whereOf,
+} from "../host.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { threadKey } from "../place.js";
@@ -856,15 +865,27 @@ const InDevOps = ({ item }: { item: WorkItemDetails }) => (
   </a>
 );
 
-/** An item in a head: its number and, once it is read, its type and state. Its title stands whole under the head. */
+/** An item in a head: where it is, its number and, once it is read, its type and state. Its title stands whole under the head. */
 function Numbered({ item, open }: { item: WorkItemDetails | null; open: OpenItem }) {
+  const where = whereOf(item ?? open);
   return (
     <span className="kd-item-mono">
-      #{open.id}
-      {item && ` · ${item.type} · ${item.state}`}
+      {where !== undefined && (
+        <strong className="kd-list-place" title={where}>
+          {where}
+        </strong>
+      )}
+      <span>
+        {where !== undefined && " "}#{open.id}
+        {item && ` · ${item.type} · ${item.state}`}
+      </span>
     </span>
   );
 }
+
+/** What a screen reader calls the item's page. */
+const labelOf = (item: WorkItemDetails | null, open: OpenItem) =>
+  [whereOf(item ?? open), `#${open.id}`].filter(Boolean).join(" ");
 
 const OFF: Record<NonNullable<WorkItemDetails["readOnly"]>, string> = {
   any: "Your sign-in lacks Work Items (Read & write), so replies, moves and edits are off.",
@@ -994,7 +1015,7 @@ function useUnder(props: {
     sheet: open && (
       <TasksSheet
         {...{ items, found, onFound, onLate }}
-        item={{ organization: item.organization, id: item.id, title: item.title }}
+        item={{ organization: item.organization, project: item.project, id: item.id, title: item.title }}
         onChanged={onChanged}
         onClose={close}
       />
@@ -1138,7 +1159,7 @@ export function WorkItemPage(
   );
   return (
     // A click beside its text would else give the focus to the window's main region, where the page's keys don't act.
-    <section ref={root} className="kd-item" aria-label={`#${props.item.id}`} tabIndex={-1}>
+    <section ref={root} className="kd-item" aria-label={labelOf(item, props.item)} tabIndex={-1}>
       <header className="kd-item-head">
         <Button variant="quiet" kbd="Esc" onClick={onBack}>
           {props.from}
@@ -1220,7 +1241,7 @@ export function WorkItemBeside(props: {
   const onHistory = () => setHistory((shown) => !shown);
   const onMouseDown = useRestFocus(props.onRest);
   return (
-    <section className="kd-item" aria-label={`#${props.item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
+    <section className="kd-item" aria-label={labelOf(shown.item, props.item)} tabIndex={-1} onMouseDown={onMouseDown}>
       <header className="kd-item-head">
         <Numbered item={shown.item} open={props.item} />
         <Button variant="quiet" kbd="↵" onClick={props.onFull}>

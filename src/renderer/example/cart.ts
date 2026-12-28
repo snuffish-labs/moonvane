@@ -1,4 +1,11 @@
-import { COMPACT_FLAG, type McpServerInfo, type McpToolInfo, type Noted, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  COMPACT_FLAG,
+  type CompactInfo,
+  type McpServerInfo,
+  type McpToolInfo,
+  type Noted,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { contextOf } from "./context-data.js";
@@ -493,20 +500,22 @@ None that you asked for.
 
 The fix is done. All 212 tests pass, and nothing is committed.`;
 
+/** The summary Claude goes on from. */
+export const compact = (info: CompactInfo): UIMessage => ({
+  ...{ id: "c1", role: "system", parts: [said(SUMMARY)] },
+  metadata: { [COMPACT_FLAG]: info },
+});
+
 /** The cart session an hour on: Claude Code compacted it, and Claude has done one more thing since. */
 export function compactedHello(now: number) {
   const cart = cartHello(now - 60 * MIN, false);
-  const compact: UIMessage = {
-    ...{ id: "c1", role: "system", parts: [said(SUMMARY)] },
-    metadata: { [COMPACT_FLAG]: { at: now - 26 * MIN, before: 142_000, after: 18_000 } },
-  };
   const answer =
     "The refund email now reads the same lines as the receipt, so both add up to what was charged.\n\nI added a test with order 10482, and all 214 tests pass.";
   return {
     ...cart,
     messages: [
       ...cart.messages,
-      compact,
+      compact({ at: now - 26 * MIN, before: 142_000, after: 18_000 }),
       asked("u4", "The refund email has the same problem. Use the shared lines there too.", now - 9 * MIN, 6),
       { id: "a4", role: "assistant" as const, parts: [said(answer)] },
     ],

@@ -114,7 +114,7 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
    name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
    or the project's own team for an item of another project. You can also write the whole name yourself.
    To link a work item, type `#`, and for a pull request `!`, then its number or words from its title.
-2. Press ⌘↵. A sheet shows the item, the comment and who gets an email, and what each number links. Nothing is sent yet.
+2. Press ⌘↵. A sheet shows the item with its project, the comment and who gets an email, and what each number links. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
@@ -237,6 +237,12 @@ their state; click the line, or go to it with J and press ↵, to see them.
 ![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board.png#gh-dark-mode-only)
 ![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board-latte.png#gh-light-mode-only)
 
+Drag a card to another column to move the task. The columns your team's process lets it go to get a dashed edge, and the
+others fade and say why. A drop is sent to Azure DevOps at once, as you: for ten seconds a line at the foot of the board
+says so, and **Undo**, or **⌘Z**, sends the task back. When Azure DevOps doesn't take it, the card goes back and says
+why. If it wants a field filled in first, press **Fill it in**. From a column that the process has no way back from, you
+see what is sent before anything is, since Undo couldn't take that back.
+
 Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
 changes column once Azure DevOps has taken it.
 
@@ -305,17 +311,17 @@ looks in descriptions and comments.
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), the open issues assigned to you
 there stand in **My work** too, in the same groups. Under the title a row names its repository.
 
-![My work with issues on GitHub among the work items: the repositories and the team over the list with how many each has, then the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work.png#gh-dark-mode-only)
-![My work with issues on GitHub among the work items: the repositories and the team over the list with how many each has, then the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work-latte.png#gh-light-mode-only)
+![My work with issues on GitHub among the work items: the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work.png#gh-dark-mode-only)
+![My work with issues on GitHub among the work items: the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work-latte.png#gh-light-mode-only)
 
-- **One repository at a time.** Click a repository over the list to see only its items, without its name on each row,
-  and **All** to bring the rest back.
+- **One repository at a time.** Press ⇧F, or the first button in the title bar, and pick it to see only its items,
+  without its name on each row. **Everywhere** brings the rest back.
 - **The group.** It goes by the issue's status on GitHub. A repository without statuses goes by the pull requests that
   close the issue: none means **Next**, a draft **In progress**, and one ready for review **Waiting for others**.
 - **The page.** It has the description, the sub-issues, the discussion, the milestone, and the branches and pull
   requests.
 - **Write, move and edit** as on a work item: R comments, M moves the issue to another status, and I edits its text. A
-  sheet or the box you write in shows all that is sent, and nothing goes before you press Send or Post. Where a
+  sheet or the box you write in shows all that is sent, and the sheet's title names the repository, and nothing goes before you press Send or Post. Where a
   repository has no statuses, you can close an issue as done or not planned, or open it again. **Duplicate** asks for
   the issue it repeats. Milestones and who is assigned are changed on GitHub.
 - **Break an issue down.** Press **T** on its page, or click **Add** beside its sub-issues. Claude reads the issue and

@@ -46,13 +46,14 @@ function MoveButton(
 }
 
 /**
- * `move` is the button for an item, `moveNow` opens the picker from a row's context menu, and `sheet` asks before
+ * `ask` opens the sheet for a move that is picked already, `move` is the button for an item, `moveNow` opens the picker from a row's context menu, and `sheet` asks before
  * anything is sent; `onClosed` takes the focus back.
  */
 export function useMoves(
   sending: Sending,
   onClosed: () => void,
 ): {
+  ask: ReturnType<typeof useChangeSheet>["ask"];
   move: (key: WorkItemKey, disabled?: boolean) => ReactNode;
   moveNow: (key: WorkItemKey, anchor?: Element | null) => void;
   sheet: ReactNode;
@@ -113,6 +114,7 @@ export function useMoves(
     />
   );
   return {
+    ask,
     move,
     moveNow,
     sheet: (

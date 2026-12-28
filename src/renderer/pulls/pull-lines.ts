@@ -14,17 +14,7 @@ import { foundIn, wordsOf } from "./find.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
 import { canFold, type Folds, foldKey, type Line, linesOf, type Room, unfolded } from "./PullList.js";
-import {
-  inView,
-  readView,
-  repositoriesIn,
-  repositoryCounts,
-  repositoryOf,
-  sectionsOf,
-  shows,
-  type View,
-  writeView,
-} from "./view.js";
+import { inView, readView, repositoriesIn, repositoryOf, sectionsOf, shows, type View, writeView } from "./view.js";
 
 /** The list's tabs (board PL-list): every pull request, those to review now, or your own. */
 export const TABS = [
@@ -328,12 +318,6 @@ export function usePullLines(
     },
     open: viewOpen,
     setOpen: setViewOpen,
-    /** Every repository with how many of the shown tab are in it, whichever of them the view shows. */
-    repositories: repositoryCounts(
-      all,
-      inView(all, { ...view, place: null, repository: null }, ledTo).filter(tab.fits),
-      view.repository,
-    ),
     /** The repositories of the place the window is narrowed to, or the one of them picked here; null for all. */
     shownRepositories: shownOf(all, view),
     /** How many of the shown tab it leaves out. */

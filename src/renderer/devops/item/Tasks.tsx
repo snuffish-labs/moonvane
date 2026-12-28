@@ -8,10 +8,10 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { errorText } from "../../error-text.js";
-import { SendFrame } from "../../parts/SendFrame.js";
+import { inFull, type PlacedTitle, SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { sprintOf } from "../groups.js";
-import { hostOf, onGitHub } from "../host.js";
+import { hostOf, onGitHub, whereOf } from "../host.js";
 import { SubIssues } from "./SubIssues.js";
 import { Who } from "./Who.js";
 import type { OpenItem } from "./WorkItemPage.js";
@@ -47,6 +47,12 @@ type Answer = Exclude<Made, { state: "sent" }> | { state: "failed"; error: strin
 
 /** What is made under the item. */
 const oneOf = (item: OpenItem) => (onGitHub(item) ? "sub-issue" : "task");
+
+const titleOf = (item: SheetProps["item"]): PlacedTitle => ({
+  before: `${onGitHub(item) ? "Sub-issues" : "Tasks"} for`,
+  place: whereOf(item),
+  after: `#${item.id}`,
+});
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const listed = (ids: number[]) => new Intl.ListFormat("en").format(ids.map((id) => `#${id}`));
@@ -245,7 +251,7 @@ function useMaking(props: SheetProps) {
     const next = chosen[answer.made.length]?.title.trim() ?? "";
     if (gone.current) {
       const { head, why } = saidOf(answer, item, next);
-      onLate(`${onGitHub(item) ? "Sub-issues" : "Tasks"} for #${item.id}: ${head}. ${why}`);
+      onLate(`${inFull(titleOf(item))}: ${head}. ${why}`);
     }
     setBusy(false);
     setFailed({ answer, next });
@@ -299,7 +305,7 @@ function useMaking(props: SheetProps) {
 }
 
 type SheetProps = {
-  item: OpenItem;
+  item: OpenItem & { project: string };
   items: Pick<ItemsBridge, "read" | "split" | "teammates" | "createTasks">;
   /** The suggestion as it stands, which is kept while the sheet is closed. */
   found: Found | null;
@@ -428,7 +434,7 @@ export function TasksSheet(props: SheetProps) {
   const rows = { team, busy: busy || over, onRow };
   return (
     <SendFrame
-      title={`${onGitHub(item) ? "Sub-issues" : "Tasks"} for #${item.id}`}
+      title={titleOf(item)}
       wrong={failed && saidOf(failed.answer, item, failed.next)}
       {...{ busy, over }}
       onClose={() => {
@@ -447,7 +453,7 @@ export function TasksSheet(props: SheetProps) {
       {found && onGitHub(item) && (
         <SubIssues
           {...{ found, ...rows }}
-          repository={item.organization.split("/").at(-1) ?? item.organization}
+          repository={whereOf(item)}
           failed={error !== null}
           onOwn={() => onFound({ ...found, rows: withOwn(found.rows) })}
         />

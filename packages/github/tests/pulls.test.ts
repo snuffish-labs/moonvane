@@ -256,6 +256,20 @@ describe("what a pull request on GitHub asks of you", () => {
   });
 });
 
+describe("your own pull request that moved since it was approved", () => {
+  it("carries what came after, or why that isn't known", async () => {
+    const approved = {
+      state: "APPROVED",
+      submittedAt: "2026-12-16T11:00:00Z",
+      commit: { oid: OLD },
+      author: by("mira"),
+    };
+    const found = await one({ author: by("sam-l"), latestOpinionatedReviews: list(approved), commits: list() });
+    expect(found?.late).toEqual({ error: "GitHub doesn't list the commit it was approved at" });
+    expect(await one({ author: by("sam-l") })).not.toHaveProperty("late");
+  });
+});
+
 describe("a pull request's checks and comments on GitHub", () => {
   const build = async (state: string | null, ...contexts: unknown[]) => {
     const statusCheckRollup = state && { state, contexts: list(...contexts) };
