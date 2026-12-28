@@ -31,7 +31,11 @@ Snuffish asked for big pull requests to be read by chapter, and to see which fil
 
 ## Consequences
 
-- A big pull request costs more of the Claude limit than before: an ask for each chapter and two more.
+- A big pull request costs more of the Claude limit than before: an ask for each chapter and two more. Tried with real
+  Claude on 2026-12-28, on one of MoonVane's own with 44 files, it left 19 comments and not 3, 17 of them right, in 231
+  seconds and not 100, with about four times the output tokens.
+- A small one costs a little less than before, since Claude opens fewer files: 8 files took 56 seconds and not 76 over
+  three runs. It then finds more in the changed lines, and less in the code that calls them.
 - A chapter that fails doesn't take the others with it. When every chapter fails, or the split or the last ask does, the
   whole read fails, and Read again goes on from what was done until MoonVane restarts.
 - Settings and the branch are checked before each ask, so a read that will be thrown away stops there.
