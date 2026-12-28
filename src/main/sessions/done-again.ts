@@ -31,7 +31,7 @@ export function heardOf(again: Again, msg: HostMsg): Again {
     case "report":
       return { ...again, unfinished: !isNothing(msg.left) };
     case "background":
-      return { ...again, background: msg.running };
+      return { ...again, background: msg.tasks.length > 0 };
     case "said":
       return msg.id !== undefined && again.opening?.messages.includes(msg.id)
         ? { ...again, wasDone: true, opening: null }

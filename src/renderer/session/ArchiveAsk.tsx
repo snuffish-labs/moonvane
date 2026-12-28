@@ -1,7 +1,8 @@
-// What archiving a session asks while Claude is in a turn in it or a subagent works on, under that turn (CT15, boards CO-archive-asks and CO-archive-later).
+// What archiving a session asks while Claude is in a turn in it or what it started works on, under that turn (CT15, boards CO-archive-asks and CO-archive-later).
 
 import { useEffect, useRef } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import { commandsIn } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
 import { useAskKeys } from "../chat/ask-keys.js";
@@ -13,7 +14,7 @@ import "./archive-ask.css";
 
 /** Main hears what a turn asks at its end just after the chat hears that it ended. */
 const SETTLE_MS = 1000;
-/** Claude reads what a subagent came to in a turn of its own, which shows only with the first word of its answer. */
+/** Claude reads what a subagent or a command came to in a turn of its own, which shows only with the first word of its answer. */
 const READS_MS = 15_000;
 
 interface ArchiveAskProps {
@@ -33,7 +34,7 @@ interface ArchiveAskProps {
   onArchive: () => void;
 }
 
-/** What is lost or left when it stops now; `ran` is how long its turn has run, null when only subagents work. */
+/** What is lost or left when it stops now; `ran` is how long its turn has run, null once it is over. */
 function stopWords({ workLeft }: SessionInfo, queued: number, ran: string | null): string {
   const files = workLeft?.files ?? 0;
   const turn = ran === "" ? "Its turn has just begun" : `Its turn has run for ${ran}`;
@@ -56,10 +57,14 @@ function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskP
     onTo();
     onArchive();
   };
-  const works = busy || agents > 0;
+  const commands = commandsIn(info.background);
+  const beside = agents + commands.length;
+  const works = busy || beside > 0;
   const later = () => works && onTo("later");
   const helpers = agents === 1 ? "A subagent still works on this." : `${agents} subagents still work on this.`;
-  const who = busy ? "Claude is working on this." : works ? helpers : "Claude's turn has ended.";
+  const runs = commands.length === 1 ? "A command it started still runs." : `${commands.length} commands still run.`;
+  const after = agents > 0 ? helpers : commands.length > 0 ? runs : "Claude's turn has ended.";
+  const who = busy ? "Claude is working on this." : after;
   // On no button: a held ↵ would press it. It is drawn again under each new turn, and you may write by then.
   useEffect(() => {
     const before = document.activeElement;
@@ -85,7 +90,7 @@ function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskP
         </Button>
         {works && (
           <Button variant="secondary" kbd={chips("session.archiveLater")} onClick={later}>
-            Archive when {busy ? "its turn ends" : agents === 1 ? "it is done" : "they are done"}
+            Archive when {busy ? "its turn ends" : beside === 1 ? "it is done" : "they are done"}
           </Button>
         )}
         <Button variant="quiet" kbd="Esc" onClick={stay}>
@@ -96,7 +101,7 @@ function Asks({ onTo, info, busy, queued, agents, keys, onArchive }: ArchiveAskP
   );
 }
 
-/** Archives it once its turn is over and its subagents are done, unless that ended with something for you. */
+/** Archives it once its turn is over and what it started is done, unless that ended with something for you. */
 function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveAskProps) {
   const chips = useKeys();
   const { asked, state, stoppedAt } = info;
@@ -104,13 +109,15 @@ function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveA
   latest.current = { onArchive, onTo };
   const stopped = state !== "running" || stoppedAt !== undefined;
   const stays = asked !== undefined || failed || stopped;
-  const over = !busy && (stopped || (queued === 0 && agents === 0));
-  // Set from when a subagent is done until Claude starts a turn, in which it reads what that came to.
+  const commands = commandsIn(info.background).length;
+  const beside = agents + commands;
+  const over = !busy && (stopped || (queued === 0 && beside === 0));
+  // Set from when one of those is done until Claude starts a turn, in which it reads what that came to.
   const unread = useRef(false);
-  const was = useRef({ busy, agents });
+  const was = useRef({ busy, beside });
   if (busy && !was.current.busy) unread.current = false;
-  if (agents < was.current.agents) unread.current = true;
-  was.current = { busy, agents };
+  if (beside < was.current.beside) unread.current = true;
+  was.current = { busy, beside };
   useEffect(() => {
     if (!over) return;
     const settle = setTimeout(
@@ -122,14 +129,13 @@ function Later({ onTo, info, busy, queued, agents, failed, onArchive }: ArchiveA
     );
     return () => clearTimeout(settle);
   }, [over, stays, stopped]);
+  const helpers = agents === 1 ? "its subagent is done" : "its subagents are done";
+  const after = commands === 0 ? helpers : "what it started is done";
   return (
     <div className="kd-archive-ask" role="status">
       <p>
-        <strong>
-          Archived when{" "}
-          {busy || agents === 0 ? "this turn ends" : agents === 1 ? "its subagent is done" : "its subagents are done"}.
-        </strong>{" "}
-        Claude goes on until then. If it asks you something, the session stays open.
+        <strong>Archived when {busy || beside === 0 ? "this turn ends" : after}.</strong> Claude goes on until then. If
+        it asks you something, the session stays open.
       </p>
       <div className="kd-archive-ask-actions">
         <Button variant="secondary" kbd={chips("session.archive")} onClick={onArchive}>

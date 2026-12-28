@@ -1,4 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { isServer } from "./server-command.js";
 
 /** Ended tasks kept, the newest; a running one always is. */
 const ENDED_KEPT = 20;
@@ -16,6 +17,8 @@ export type BackgroundTask = {
   endedAt: string | null;
   /** How it ended, or its latest progress, in Claude Code's words. */
   summary: string | null;
+  /** A shell command that runs until it is stopped, such as a dev server. */
+  server?: true;
 };
 
 type Status = BackgroundTask["status"];
@@ -27,6 +30,7 @@ type Tracked = BackgroundTask & { run: string; background: boolean; listed: bool
 type TaskEvent = {
   task_id?: string;
   run_id?: string;
+  tool_use_id?: string;
   task_type?: string;
   description?: string;
   ambient?: boolean;
@@ -63,6 +67,8 @@ function kindOf(type: string | undefined): string {
  */
 export class BackgroundTaskTracker {
   private byId = new Map<string, Tracked>();
+  /** The shell commands Claude called, by the call, until each has started: a task says only what Claude calls it. */
+  private calls = new Map<string, string>();
 
   constructor(
     private onChange: (tasks: BackgroundTask[]) => void,
@@ -70,6 +76,8 @@ export class BackgroundTaskTracker {
   ) {}
 
   handle(msg: SDKMessage): void {
+    if (msg.type === "assistant") this.onCalls(msg.message.content);
+    if (msg.type === "result") this.calls.clear();
     if (msg.type !== "system") return;
     if (msg.subtype === "background_tasks_changed") this.onList(msg.tasks);
     else if (msg.subtype === "task_started") this.onStarted(msg);
@@ -83,6 +91,14 @@ export class BackgroundTaskTracker {
   stopAll(): void {
     for (const t of this.byId.values()) this.setStatus(t, "stopped");
     this.changed();
+  }
+
+  private onCalls(content: Extract<SDKMessage, { type: "assistant" }>["message"]["content"]): void {
+    for (const part of content) {
+      if (part.type !== "tool_use" || part.name !== "Bash") continue;
+      const { command } = part.input as { command?: unknown };
+      if (typeof command === "string") this.calls.set(part.id, command);
+    }
   }
 
   private changed(): void {
@@ -107,6 +123,8 @@ export class BackgroundTaskTracker {
     t.kind = kindOf(e.task_type);
     if (e.description) t.description = cap(e.description);
     if (e.is_backgrounded) t.background = true;
+    const command = this.calls.get(e.tool_use_id ?? "");
+    if (command !== undefined && isServer(command)) t.server = true;
   }
 
   private add(id: string, e: TaskEvent): Tracked {

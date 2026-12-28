@@ -1158,24 +1158,28 @@ describe("SessionHub control messages", () => {
     expect(told).toEqual([bash, { name: "mcp__x__file" }, bash, null]);
   });
 
-  it("tells main when background work starts, and when the last of it ends", () => {
+  it("tells main what runs in the background each time that changes, and not at each step of it", () => {
     const told: HostMsg[] = [];
     const { hub } = setup({ onHostMsg: (m) => void (m.type === "background" && told.push(m)) });
+    const its = { kind: "agent", description: "Look around" };
     const task = (id: string, status: "running" | "completed") => ({
+      ...its,
       id,
-      kind: "agent",
-      description: "Look around",
       status,
       startedAt: "2026-12-23T10:00:00.000Z",
       endedAt: null,
       summary: null,
     });
     hub.setBackgroundTasks([task("a", "running")]);
+    hub.setBackgroundTasks([{ ...task("a", "running"), summary: "Read 3 files" }]);
     hub.setBackgroundTasks([task("a", "completed"), task("b", "running")]);
-    expect(told).toEqual([{ type: "background", running: true }]);
+    const startedAt = Date.parse("2026-12-23T10:00:00.000Z");
+    expect(told).toEqual(["a", "b"].map((id) => ({ type: "background", tasks: [{ ...its, id, startedAt }] })));
+    hub.setBackgroundTasks([{ ...task("b", "running"), server: true }]);
+    expect(told.at(-1)).toMatchObject({ tasks: [{ id: "b", server: true }] });
     hub.setBackgroundTasks([task("a", "completed"), task("b", "completed")]);
-    expect(told.at(-1)).toEqual({ type: "background", running: false });
-    expect(told).toHaveLength(2);
+    expect(told.at(-1)).toEqual({ type: "background", tasks: [] });
+    expect(told).toHaveLength(4);
   });
 
   describe("what Claude asks at the end of the chat", () => {

@@ -26,12 +26,14 @@ import {
   LEFT_QUEUE,
   PUT_UP,
   RUNS_AGAIN,
+  STILL_RUNS,
   STOPPED,
 } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { atItsLimit, type Limits, pausedBy, spentUpBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
+import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
@@ -882,12 +884,14 @@ export class Wakes {
       done ? read("How its work stands", this.#workWords(claude, cwd)) : null,
       read("Its last answer", this.#answerWords(claude, at)),
     ]);
-    const { task, asked } = this.#session(id) ?? {};
+    const { task, asked, background } = this.#session(id) ?? {};
+    const runs = awaited(background);
     // Its host says what it asks beside the turn's end, so only now is that known.
     const asks = !done && asked !== undefined;
     if (asks) fact.headline += " with a question";
     fact.text = [
       asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
+      ...(runs.length === 0 ? [] : [`${STILL_RUNS}: ${runs.map((t) => quote(t.description)).join(", ")}.`]),
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,

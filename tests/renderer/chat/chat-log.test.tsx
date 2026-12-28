@@ -901,6 +901,22 @@ describe("older turns", () => {
     }
   });
 
+  it("say under the newest what it started that still runs, in place of Done, and in the strip", () => {
+    const tests = { id: "b1", kind: "shell", description: "Run the tests", startedAt: Date.now() - 4 * 60_000 };
+    const server = { ...tests, id: "b2", server: true as const };
+    const { scrollTo } = layout({ u1: [0, 500], u2: [900, 2000] });
+    const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });
+    const strip = () => document.querySelector(".kd-missed")?.textContent;
+    const ends = () => [...document.querySelectorAll(".kd-turn-state")].map((e) => e.textContent).at(-1);
+    scrollTo(100);
+    const over = { messages: [first, answer, second, answer2], busy: false, working: false };
+    again({ ...over, stillRuns: [tests, server] });
+    expect(ends()).toBe("Still runningRun the tests, 4 min");
+    expect(strip()).toMatch(/^Still runningRun the tests|^Still running Run the tests/);
+    again({ ...over, stillRuns: [server] });
+    expect(ends()).toMatch(/^Done in .+, a server still runs$/);
+  });
+
   it("say nothing of an end that you see", () => {
     const { scrollTo } = layout({ u1: [0, 100], u2: [100, 2000] });
     const again = chat({ messages: [first, answer, asked("u2", "Fix it"), answer2], busy: true, working: true });

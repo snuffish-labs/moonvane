@@ -1,8 +1,9 @@
-import type { Card, ImageInput, Noted, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, Noted, UsageInfo } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
 import type { UnsentMessage } from "../../shared/ipc.js";
 import type { Limits } from "../../shared/limits.js";
+import { commandsIn, startedFirst } from "../../shared/still-runs.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
@@ -50,10 +51,6 @@ export interface SessionSnapshot extends SessionStatus {
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
   starting: boolean;
 }
-
-/** When the first of the subagents that work now started. */
-const startedFirst = (list: readonly SubagentInfo[]) =>
-  Math.min(...list.filter((a) => a.status === "running").map((a) => a.startedAt));
 
 /**
  * How far the newest checklist is, "4 of 8", while an item on it is under way. A turn's end leaves none under way, so a list
@@ -300,14 +297,15 @@ export class SessionViews {
   }
 
   /**
-   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn or a subagent works on after one.
-   * Not a review, which has no chat and changes nothing, nor one you archive a second time.
+   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn, or a subagent or a
+   * command it goes on after runs on. Not a review, which has no chat and changes nothing, nor one you archive a second time.
    */
   asksToArchive(id: string): boolean {
     const view = this.views.get(id);
     if (!view || view.snap.info.pull || this.archivingOf(id) === "later") return false;
     const { busy, subagents } = view.session.getSnapshot().state;
-    const helped = view.snap.info.state === "running" && agentsAtWork(subagents) > 0;
+    const { state, background } = view.snap.info;
+    const helped = state === "running" && agentsAtWork(subagents) + commandsIn(background).length > 0;
     if (!busy && !helped) return false;
     this.setArchiving(id, "asks");
     return true;
@@ -424,9 +422,10 @@ export class SessionViews {
     const before = ((status.startsWith("Idle") || cut !== null) && info.activeAt) || changed;
     // Also after a relaunch, and for one question right after another.
     const asked = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
-    // Where only subagents work: since the first of them started, however many are left.
-    const helped = agents > 0 && ring === "working" && !state.busy;
-    const since = helped ? startedFirst(state.subagents) : asked;
+    // Where only what it started works: since the first of that started, however much is left.
+    const beside = agents > 0 ? state.subagents.filter((a) => a.status === "running") : commandsIn(info.background);
+    const helped = beside.length > 0 && ring === "working" && !state.busy && !info.readingPush;
+    const since = helped ? startedFirst(beside) : asked;
     const approval = state.cards.find((c) => c.kind === "approval");
     const proposal = state.cards.find((c) => c.kind === "proposal");
     return {

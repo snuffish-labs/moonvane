@@ -1,6 +1,14 @@
-import { type Noted, type ProposalCard, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  type Noted,
+  type ProposalCard,
+  type RunningTask,
+  STEERED_FLAG,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, type Ref, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { awaited, startedFirst, tasksWords } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { Folded } from "../find/unfold.js";
@@ -111,15 +119,24 @@ function WaitsForYou({ since, what }: { since: number | undefined; what: string 
   return <TurnState ring="waiting" title="Waiting for you" detail={detail} />;
 }
 
+/** Under your words once the turn is done, while what it started and goes on after still runs. */
+function StillRunning({ tasks, line }: { tasks: readonly RunningTask[]; line: Ref<HTMLDivElement> }) {
+  const detail = [tasksWords(tasks), useWaited(startedFirst(tasks))].filter(Boolean).join(", ");
+  return <TurnState line={line} ring="working" title="Still running" detail={detail} />;
+}
+
 /**
  * Under your words once the turn is over: how it ended, when and after how long. `rest` says it in other words where the
- * turn is done and the newest.
+ * turn is done and the newest, and `stillRuns` is what runs on after that one.
  */
-function Ending({ info, rest }: { info: TurnInfo; rest: ChatLogProps["rest"] }) {
+function Ending({ info, rest, stillRuns = [] }: { info: TurnInfo } & Pick<ChatLogProps, "rest" | "stillRuns">) {
   const ending = turnEnding(info, Date.now());
   const line = useTurnEnd(ending !== null);
   if (!ending) return null;
   const words = ending.end === "done" && info.endedAt !== undefined && rest?.(info.endedAt);
+  const waitsFor = awaited(stillRuns);
+  if (!words && ending.end === "done" && waitsFor.length > 0) return <StillRunning tasks={waitsFor} line={line} />;
+  if (stillRuns.length > waitsFor.length) ending.detail += ", a server still runs";
   return <TurnState line={line} {...(words || { ...ending, ring: ending.end === "stopped" ? "idle" : ending.end })} />;
 }
 
@@ -155,6 +172,8 @@ export interface ChatLogProps {
   holds?: boolean;
   /** How the newest turn stands once it is done and none runs, given when it ended; without it, how it ended. */
   rest?: ((endedAt: number) => TurnWords) | undefined;
+  /** What runs beside the turns now, which the newest one says once it is over. */
+  stillRuns?: readonly RunningTask[] | undefined;
   /** What MoonVane shows that a turn did, under Claude's side of it. */
   did?: ((turn: Turn, newest: boolean) => ReactNode) | undefined;
   /** Whether a turn has what Needs you's Look goes to, which is in the newest that does. */
@@ -205,9 +224,11 @@ export function ChatLog(props: ChatLogProps) {
     running.size > 0 && t.rest.some((m) => m.parts.some((p) => p.type === "tool-call" && running.has(p.id)));
   const surfaces = useContext(SurfaceTitles);
   const waits = props.waiting?.what;
+  const after = awaited(props.stillRuns);
+  const runs = after.length > 0 ? tasksWords(after) : undefined;
   const news = useMemo(
-    () => (newest && !working ? newsOf(newest, waits, surfaces) : null),
-    [newest, working, waits, surfaces],
+    () => (newest && !working ? newsOf(newest, { waits, runs }, surfaces) : null),
+    [newest, working, waits, runs, surfaces],
   );
   const place = useLogPlace({
     follows: messages.length > 0 || working,
@@ -274,7 +295,7 @@ export function ChatLog(props: ChatLogProps) {
       {t === settled && cut ? (
         <TurnState ring="error" title={cut.state ?? "Ended with an error"} detail={cut.when} />
       ) : (
-        t.info && <Ending info={t.info} rest={t === settled ? props.rest : undefined} />
+        t.info && <Ending info={t.info} {...(t === settled && { rest: props.rest, stillRuns: props.stillRuns })} />
       )}
     </>
   );

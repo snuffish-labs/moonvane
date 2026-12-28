@@ -14,6 +14,7 @@ import {
   hostMsgOf,
   type MainMsg,
   type PermissionMode,
+  type RunningTask,
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
@@ -249,6 +250,8 @@ export type SessionInfo = {
   pull?: ReviewPull;
   /** Your own pull request it works on, kept across restarts and launches; absent for any other session. */
   own?: ReviewPull;
+  /** What runs beside its turns now; absent for nothing. */
+  background?: RunningTask[];
   /** What Claude asks in the chat and waits to hear on; absent while it asks nothing there. */
   asked?: ChatAsk;
   /** A push came to that pull request, and you haven't opened the session since. */
@@ -515,7 +518,11 @@ function switchedText({ from, to, by }: Switched): string {
 export const GONE_MS = 2_000;
 
 function ended(info: Entry["info"]): Entry["info"] {
-  return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
+  return { ...nothingRuns(info), state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
+}
+
+function nothingRuns({ background: _, ...info }: Entry["info"]): Entry["info"] {
+  return info;
 }
 
 /** `OpenSession`'s `cut` of a session, should MoonVane end now. */
@@ -1821,8 +1828,11 @@ export class Sessions {
     if (msg.type === "failed" && msg.gone) this.closeAgain(entry, entry.again.opening?.messages);
     const before = entry.again;
     entry.again = heardOf(before, msg);
-    // What runs beside a turn is saved too: a crash would cut it off.
-    if (isFinished(entry.again) !== isFinished(before) || entry.again.background !== before.background) this.changed();
+    if (msg.type === "background") {
+      const info = nothingRuns(entry.info);
+      entry.info = msg.tasks.length > 0 ? { ...info, background: msg.tasks } : info;
+    }
+    if (isFinished(entry.again) !== isFinished(before) || msg.type === "background") this.changed();
   }
 
   private onAsked(entry: Entry, asked: ChatQuestion | null): void {

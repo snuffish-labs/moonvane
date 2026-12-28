@@ -51,6 +51,16 @@ describe("BackgroundTaskTracker", () => {
     ]);
   });
 
+  it("knows a server by the command of the call that started it", () => {
+    const { tr, start, tasks } = tracker();
+    const input = { command: "npm run dev", description: "Start the dev server", run_in_background: true };
+    const content = [{ type: "tool_use", id: "call", name: "Bash", input }];
+    tr.handle({ type: "assistant", message: { content } } as unknown as SDKMessage);
+    start({ tool_use_id: "call" });
+    start({ task_id: "t2", tool_use_id: "other" });
+    expect(tasks().map((t) => t.server)).toEqual([true, undefined]);
+  });
+
   it("leaves out what a turn waits for until it moves to the background, and what isn't activity", () => {
     const { start, send, statuses } = tracker();
     start({ is_backgrounded: false });

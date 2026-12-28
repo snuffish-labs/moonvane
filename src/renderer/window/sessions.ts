@@ -1,5 +1,5 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
-import type { CutBy } from "@moonvane/core/protocol";
+import type { CutBy, RunningTask } from "@moonvane/core/protocol";
 import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
@@ -7,6 +7,7 @@ import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions
 import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import { nameOf } from "../../shared/session-name.js";
+import { commandsIn, subagentWords, tasksWords } from "../../shared/still-runs.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -196,16 +197,16 @@ function idleWords(info: Pick<SessionInfo, "startedBy" | "coordinator">, cut: Cu
   return drafted ? `${words} · draft` : words;
 }
 
-const helpedBy = (agents: number): SessionStatus => ({
-  ring: "working",
-  status: agents === 1 ? "1 subagent works" : `${agents} subagents work`,
-});
+/** What works in a session after its turn: its subagents, else the commands it goes on after; null for nothing. */
+function worksOn(agents: number, commands: readonly RunningTask[]): SessionStatus | null {
+  if (agents > 0) return { ring: "working", status: subagentWords(agents) };
+  return commands.length > 0 ? { ring: "working", status: tasksWords(commands) } : null;
+}
 
 /**
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
- * where it would say Idle: a card, a screen, a turn or a subagent that works on after one still shows, since each is
- * something going on in it. A push you
- * haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
+ * where it would say Idle: a card, a screen, a turn, or a subagent or command that runs on after one still
+ * shows, since each is something going on in it. A push you haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
  * A coordinator's session that asks in its chat waits for you, where another's question is only in Needs you.
  */
 export function rowStatus(
@@ -222,6 +223,7 @@ export function rowStatus(
     | "asked"
     | "startedBy"
     | "coordinator"
+    | "background"
   >,
   state: SessionState,
   { cut, drafted, agents }: Beside = { cut: null, drafted: false, agents: 0 },
@@ -237,9 +239,11 @@ export function rowStatus(
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
   if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
-  if (agents > 0) return helpedBy(agents);
+  const works = worksOn(agents, commandsIn(info.background));
+  if (works) return works;
   if (info.done) return { ring: "done", status: "Done" };
-  return { ring: "idle", status: idleWords(info, cut, drafted) };
+  const server = info.background?.some((t) => t.server) ? " · server runs" : "";
+  return { ring: "idle", status: `${idleWords(info, cut, drafted)}${server}` };
 }
 
 /** Where a pull request's session works, in place of its worktree's path. */
@@ -445,7 +449,7 @@ export function planRows(rows: readonly SessionEntry[], plans: ReadonlyMap<strin
     const plan = plans.get(row.id);
     if (!plan) return row;
     const of = plan.phases.length > 0 ? `/${plan.phases.length}` : "";
-    const paused = plan.paused && (row.status === "Idle" || row.status === "Done");
+    const paused = plan.paused && (/^Idle( · server runs)?$/.test(row.status) || row.status === "Done");
     const phased = {
       ...row,
       name: plan.title ?? row.name,
