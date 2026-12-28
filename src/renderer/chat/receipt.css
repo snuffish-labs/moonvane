@@ -189,33 +189,33 @@
   grid-template-columns: minmax(0, 1fr);
   border-bottom: 0;
 }
-.kd-items {
+.kd-noted-items {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
-.kd-item,
+.kd-noted-item,
 .kd-choices > li {
   color: var(--fg);
   font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
   overflow-wrap: anywhere;
 }
-.kd-item {
+.kd-noted-item {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
 }
-.kd-item > svg {
+.kd-noted-item > svg {
   flex: none;
   margin-top: calc((1lh - var(--ring-md)) / 2);
 }
-.kd-item[data-status="done"] {
+.kd-noted-item[data-status="done"] {
   color: var(--fg-2);
 }
-.kd-item[data-status="done"] > span {
+.kd-noted-item[data-status="done"] > span {
   text-decoration: line-through;
 }
-.kd-item[data-status="doing"] {
+.kd-noted-item[data-status="doing"] {
   font-weight: 600;
 }
 .kd-choices p {

@@ -12,7 +12,7 @@ const SAID = { done: "Done: ", doing: "Under way: ", waiting: "" };
 function Item({ text, status }: ChecklistItem) {
   const ref = useArrival<HTMLLIElement>("step");
   return (
-    <li ref={ref} className="kd-item" data-status={status}>
+    <li ref={ref} className="kd-noted-item" data-status={status}>
       {status === "doing" ? <Spark size={14} /> : <StatusRing state={status === "done" ? "done" : "idle"} size={14} />}
       <span>
         {SAID[status] && <span className="kd-sr-only">{SAID[status]}</span>}
@@ -80,7 +80,7 @@ function List(props: {
   return (
     <section ref={ref} className="kd-receipt-group">
       <Head title="Checklist" aside={done === all ? `${done} done` : `${done} of ${all}`} />
-      <div className="kd-items">
+      <div className="kd-noted-items">
         {!open && from > 0 && fold(from === all ? `Show all ${all}` : `${from} done`)}
         {folded(items.slice(0, from))}
         <Items items={items.slice(from, to)} />
