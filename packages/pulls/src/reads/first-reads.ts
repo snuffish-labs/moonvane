@@ -7,7 +7,7 @@ import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { GroupedPull as Grouped } from "../inbox/inbox.js";
 import { byBot, type FirstReadState, type Pull } from "../protocol.js";
-import { type Parts, partsOf } from "./big-read.js";
+import { couldntRead, type Parts, partsOf } from "./big-read.js";
 import type { Progress } from "./code-reads.js";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 
@@ -62,6 +62,20 @@ async function readKept(file: string): Promise<Kept> {
     }
   }
   return kept;
+}
+
+/** A kept read whose missed chapters were tried again, and failed again or with the whole ask: they say why now. */
+function missedAgain(read: FirstRead, parts: Parts | undefined, error: string): FirstRead {
+  const missed = (read.missed ?? []).map(({ chapter }) => {
+    const part = parts?.reads[chapter];
+    return { chapter, why: part && "error" in part ? part.error : error };
+  });
+  const why = new Map(missed.map((m) => [m.chapter, m.why]));
+  const chapters = (read.chapters ?? []).map((c, i) => ({
+    ...c,
+    note: why.has(i) ? couldntRead(why.get(i) ?? "") : c.note,
+  }));
+  return { ...read, missed, chapters };
 }
 
 export class FirstReads {
@@ -174,6 +188,7 @@ export class FirstReads {
   stop(): void {
     this.#queue = [];
     this.#asked.clear();
+    this.#rest.clear();
     this.#ahead = [];
     this.#changed();
   }
@@ -223,15 +238,20 @@ export class FirstReads {
           this.#kept[reading.key] = { head: reading.head, read, ...(parts && { parts }) };
           await writeJsonAtomic(this.#file, this.#kept);
         },
-        (err: unknown) => {
+        async (err: unknown) => {
           // Turned off while it was cloned: once on again, it is read as if it never was.
           if (!this.#named.has(reading.key)) return;
           const error = err instanceof Error ? err.message : String(err);
           const kept = this.#kept[reading.key];
-          // The rest of a read that is kept: what it had stays, and its missed chapters say why now.
-          if (kept?.head === reading.head && kept.read.missed)
-            kept.read = { ...kept.read, missed: kept.read.missed.map((m) => ({ ...m, why: error })) };
-          else this.#failed.set(reading.key, { head: reading.head, error });
+          if (kept?.head !== reading.head || !kept.read.missed) {
+            this.#failed.set(reading.key, { head: reading.head, error });
+            return;
+          }
+          // What it had stays, and what was read this time isn't asked again, also after a restart.
+          const parts = this.#parts.get(reading.key)?.parts;
+          const read = missedAgain(kept.read, parts, error);
+          this.#kept[reading.key] = { head: reading.head, read, ...(parts && { parts }) };
+          await writeJsonAtomic(this.#file, this.#kept);
         },
       )
       .catch((err: unknown) => {

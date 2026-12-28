@@ -3,7 +3,7 @@
 
 import { realpath } from "node:fs/promises";
 import { relative } from "node:path";
-import type { FileDiff } from "@moonvane/core/diff";
+import { type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { askHost, type HostProcess } from "@moonvane/core/host-ask";
 import { type OpenedFile, type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { headOf } from "../clones/pull-clones.js";
@@ -53,6 +53,16 @@ export type Progress = { from: Parts | null; keep: (parts: Parts) => void };
 
 /** Claude's read of a push, and the open threads it was asked about. */
 export type ReadPush = { read: PushRead; threads: AskThread[] };
+
+/**
+ * Whether `diffs` are of the code in `cwd`: both hosts give the newest push, which can be a later one than the last sync
+ * saw and the worktree is at.
+ */
+async function ofThisCode(cwd: string, diffs: readonly FileDiff[]): Promise<boolean> {
+  const listed = (await git(cwd, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])).split("\0");
+  const blobs = new Map(listed.map((l) => [l.slice(l.indexOf("\t") + 1), l.split(/[ \t]/, 3)[2]]));
+  return diffs.every((d) => d.status === "deleted" || d.blob === null || blobs.get(d.path) === d.blob);
+}
 
 /** The worktree moved on to newer commits while Claude read it, so the answer may mix the two. */
 class BranchMoved extends Error {}
@@ -128,7 +138,12 @@ export class CodeReads {
   /** Claude's first read, of a big pull request in parts. */
   firstRead(pull: Pull, code: PullCode, progress: Progress): Promise<FirstRead> {
     const { title, author, source, target } = pull;
-    return this.read(pull, code, async ({ cwd, files, diffs, still }) => {
+    return this.read(pull, code, async ({ cwd, files, diffs: changed, still }) => {
+      if (!(await ofThisCode(cwd, changed)))
+        throw new BranchMoved(
+          `${numberOf(pull)} got new commits since the last sync. Claude reads them after the next.`,
+        );
+      const diffs = await withGenerated(cwd, changed);
       const ask: FirstReadAsk = { title, author: author.name, source, target, files, diffs };
       const roots = [...new Set([cwd, await realpath(cwd)])];
       // Claude names files by their whole path, which can be that of the folder a link leads to.

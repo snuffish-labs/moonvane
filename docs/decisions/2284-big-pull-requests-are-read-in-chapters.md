@@ -25,8 +25,9 @@ Snuffish asked for big pull requests to be read by chapter, and to see which fil
   line for long, and all at once would take much memory.
 - **At most 6 comments a chapter, and 5 between chapters.** A chapter asks for real problems and questions only, and says
   that most files need none.
-- **What Claude saw comes from its Read calls that worked.** Two things are kept for each file: how much of its changes
-  the prompt held, and how much of the file Claude opened. A file found with Grep alone counts as not opened.
+- **What Claude saw comes from its Read calls that worked.** Two things are kept for each file to read: how much of its
+  changes Claude saw, and how much of the file it opened. Opening a whole file makes up for added lines the prompt left
+  out, but not for removed ones, which aren't in it any more. A file found with Grep alone counts as not opened.
 
 ## Consequences
 

@@ -3,7 +3,7 @@
 
 import type { FileDiff } from "@moonvane/core/diff";
 import type { OpenedFile, ReadOnlyRequest } from "@moonvane/core/read-only";
-import { CHANGES_CHARS, changesOf, changesSize, mostSeen, type Seen, seenOf, toRead } from "./changes.js";
+import { CHANGES_CHARS, changesOf, changesSize, mostSeen, type Seen, seenOf, toRead, untold } from "./changes.js";
 import {
   ASKED,
   CHANGES_SAY,
@@ -122,11 +122,9 @@ function chapterReadOf(output: unknown, ask: FirstReadAsk, chapter: Chapter, ope
     across: typeof across === "string" ? across.trim() : "",
     comments: commentsOf(comments, { ...ask, files }),
     // Files of other chapters it opened count too.
-    seen: seenOf(new Map([...untold(ask), ...changesOf(diffsIn(ask, chapter)).told]), opened),
+    seen: seenOf(new Map([...untold(ask.diffs), ...changesOf(diffsIn(ask, chapter)).told]), opened),
   };
 }
-
-const untold = (ask: FirstReadAsk) => new Map<string, Seen["changes"]>(ask.files.map((f) => [f.path, "none"]));
 
 function wholeRequest(cwd: string, ask: FirstReadAsk, { chapters, reads }: Parts): ReadOnlyRequest {
   const found = chapters.flatMap((c, i) => {
@@ -157,15 +155,32 @@ function wholeRequest(cwd: string, ask: FirstReadAsk, { chapters, reads }: Parts
   return requestOf(cwd, prompt, { summary, comments, minutes, likelyBugs, testsAdded, lead, steps });
 }
 
+/** At most MAX_CHAPTERS, since each is an ask of its own: the ones past it are read as one. */
+function atMost(chapters: Chapter[]): Chapter[] {
+  if (chapters.length <= MAX_CHAPTERS) return chapters;
+  const rest = chapters.slice(MAX_CHAPTERS - 1);
+  const last: Chapter = {
+    title: "The rest",
+    story: `${rest.map((c) => c.title).join(", ")}.`,
+    note: rest.flatMap((c) => c.note || []).join(" "),
+    paths: rest.flatMap((c) => c.paths),
+    minutes: rest.reduce((sum, c) => sum + c.minutes, 0),
+  };
+  return [...chapters.slice(0, MAX_CHAPTERS - 1), last];
+}
+
 function splitOf(output: unknown, ask: FirstReadAsk): Parts {
   const o = isObject(output) ? output : {};
   const chapters = chaptersOf(o.chapters, ask);
   if (!chapters || !Array.isArray(o.order)) throw new Error("Claude didn't split the pull request into chapters");
-  return { order: orderOf(o.order, ask), chapters, reads: [] };
+  return { order: orderOf(o.order, ask), chapters: atMost(chapters), reads: [] };
 }
 
 const firstOnLine = (c: SuggestedComment, i: number, all: SuggestedComment[]) =>
   all.findIndex((o) => o.path === c.path && o.line === c.line && o.text === c.text) === i;
+
+/** A chapter's note is what the review shows to check in it, so one Claude couldn't read says so there. */
+export const couldntRead = (why: string) => `Claude couldn't read this chapter: ${why}`;
 
 /** What a big read needs from outside. */
 export type BigRead = {
@@ -213,10 +228,9 @@ export async function readBig(ask: FirstReadAsk, { cwd, run, still, from, keep }
     return next();
   };
   await Promise.all(Array.from({ length: AT_ONCE }, next));
-  // Its note is what the review shows to check in a chapter, so one Claude couldn't read says so there.
   const noted = (c: Chapter, i: number): Chapter => {
     const read = reads[i];
-    return read && "error" in read ? { ...c, note: `Claude couldn't read this chapter: ${read.error}` } : c;
+    return read && "error" in read ? { ...c, note: couldntRead(read.error) } : c;
   };
   const done = reads.filter((r) => !("error" in r)) as ChapterRead[];
   const missed = reads.flatMap((r, chapter) => ("error" in r ? [{ chapter, why: r.error }] : []));
@@ -227,7 +241,7 @@ export async function readBig(ask: FirstReadAsk, { cwd, run, still, from, keep }
     return {
       ...whole,
       comments: [...done.flatMap((r) => r.comments), ...whole.comments].filter(firstOnLine),
-      seen: mostSeen([...done.map((r) => r.seen), seenOf(untold(ask), opened)]),
+      seen: mostSeen([...done.map((r) => r.seen), seenOf(untold(ask.diffs), opened)]),
       ...(missed.length > 0 && { missed }),
     };
   });

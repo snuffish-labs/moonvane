@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FileDiff } from "@moonvane/core/diff";
@@ -42,7 +42,7 @@ const pull = {
   ...{ source: "pay", target: "main" },
 } as Pull;
 const files = [
-  { path: "a.ts", status: "modified", added: 1, removed: 0, hunks: [], binary: false },
+  { path: "a.ts", status: "modified", added: 1, removed: 0, hunks: [], binary: false, blob: null },
 ] as unknown as FileDiff[];
 const thread = { id: 4, path: "a.ts", line: 3, said: ["Mira: Why?"] };
 const whole = { from: null, keep: () => undefined };
@@ -131,6 +131,26 @@ describe("Claude's reads of a pull request's code", () => {
     const moved = made(split(() => push(cwd)));
     await expect(moved.reads.firstRead(pull, big, whole)).rejects.toThrow("got new commits");
     expect(asked).toHaveLength(2);
+  });
+
+  it("don't mix the changes of a newer push with the code of the one it has", async () => {
+    writeFileSync(join(cwd, "a.ts"), "one\n");
+    git(cwd, "add", ".");
+    push(cwd);
+    const at = (blob: string) => ({ ...code, files: async () => [{ ...files[0], blob }] as FileDiff[] });
+    const { forkHost, reads } = made(() => ({ summary: "s", order: [] }));
+    await expect(reads.firstRead(pull, at("b".repeat(40)), whole)).rejects.toThrow("new commits since the last sync");
+    expect(forkHost).not.toHaveBeenCalled();
+    expect((await reads.firstRead(pull, at(git(cwd, "rev-parse", "HEAD:a.ts")), whole)).summary).toBe("s");
+  });
+
+  it("leave out what the repository says is generated", async () => {
+    writeFileSync(join(cwd, ".gitattributes"), "client/** linguist-generated\n");
+    const client = Array.from({ length: 30 }, (_, i) => ({ ...files[0], path: `client/f${i}.ts` }));
+    const { forkHost, reads } = made(() => ({ summary: "s", order: [] }));
+    const all = { ...code, files: async () => [...files, ...client] as FileDiff[] };
+    expect(Object.keys((await reads.firstRead(pull, all, whole)).seen ?? {})).toEqual(["a.ts"]);
+    expect(forkHost).toHaveBeenCalledTimes(1);
   });
 
   it("don't answer when the branch moved meanwhile, and a session is told of both pushes later", async () => {

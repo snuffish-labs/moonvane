@@ -98,6 +98,27 @@ describe("a big pull request", () => {
     expect(second.comments).toHaveLength(4);
   });
 
+  it("reads at most 8 chapters, the ones past that as one", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => diffOf(`f${i}.ts`, ["+x"]));
+    const split = many.map((d, i) => ({ ...chapter(`Part ${i}`, [d.path]), note: i > 9 ? `Check ${i}.` : "" }));
+    let asked = 0;
+    const run = async <T>(r: ReadOnlyRequest, parse: (output: unknown, opened: OpenedFile[]) => T): Promise<T> => {
+      asked++;
+      return parse({ ...whole, order: [], chapters: split, found: "", across: "", comments: [] }, []);
+    };
+    const wide = {
+      ...ask,
+      diffs: many,
+      files: many.map(({ path }) => ({ path, status: "added", added: 1, removed: 0 })),
+    };
+    const { chapters: read } = await readBig(wide as FirstReadAsk, { ...base, run });
+    expect(asked).toBe(10);
+    expect(read?.at(-1)).toEqual({
+      ...{ title: "The rest", story: "Part 7, Part 8, Part 9, Part 10, Part 11.", note: "Check 10. Check 11." },
+      ...{ paths: ["f7.ts", "f8.ts", "f9.ts", "f10.ts", "f11.ts"], minutes: 15 },
+    });
+  });
+
   it("fails when every chapter does", async () => {
     const { asked, run } = claude(new Set(["Api", "Form", "Tests"]));
     await expect(readBig(ask, { ...base, run })).rejects.toThrow("Api ran out of turns");

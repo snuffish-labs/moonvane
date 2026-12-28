@@ -6,10 +6,13 @@ import { isGenerated } from "@moonvane/core/generated";
 import type { OpenedFile } from "@moonvane/core/read-only";
 
 /**
- * What Claude saw of a changed file. `changes`: how much of its changes stood in what Claude was given. `file`: how much
- * of the file as it is now Claude opened itself.
+ * What Claude saw of a changed file. `changes`: how much of its changes, in what it was given or by opening the whole
+ * file when only added lines were left out. `file`: how much of the file as it is now Claude opened itself.
  */
 export type Seen = { changes: "all" | "some" | "none"; file: "whole" | "part" | "none" };
+
+/** How much of a file's changes stood in what Claude was given, and whether a removed line was left out. */
+export type Told = { changes: Seen["changes"]; removedLeftOut: boolean };
 
 /** Most characters of changes in one ask, about 15,000 to 20,000 tokens: room for Claude to open files beside them. */
 export const CHANGES_CHARS = 60_000;
@@ -42,32 +45,52 @@ function fitting(lines: string[], room: number): string[] {
   return end === -1 ? lines : lines.slice(0, end);
 }
 
+/** The least a file gets while there is room, so thousands of files don't leave each with too little to show. */
+const LEAST = 1_000;
+const isRemoved = (line: string) => line.startsWith(`\t${MARK.del}`);
+
+/** Every file to read, with none of its changes given. */
+export const untold = (files: readonly FileDiff[]): Map<string, Told> =>
+  new Map(toRead(files).map((f) => [f.path, { changes: "none", removedLeftOut: f.removed > 0 }]));
+
+/** One path can have two changes, as when a file becomes a link: together they are given only as far as both are. */
+const both = (a: Told | undefined, b: Told): Told =>
+  a
+    ? { changes: a.changes === b.changes ? a.changes : "some", removedLeftOut: a.removedLeftOut || b.removedLeftOut }
+    : b;
+
 /**
  * The changes of `files` in at most about `limit` characters, and how much of each file's stand in it. The smallest
  * files go first, so one large file never pushes out the rest; what is left is shared by the larger ones, each cut
- * where its share ends, with a line that says so.
+ * where its share ends, with a line that says so. Generated files and those that aren't text are left out.
  */
 export function changesOf(
   files: readonly FileDiff[],
   limit = CHANGES_CHARS,
-): { text: string; told: Map<string, Seen["changes"]> } {
-  const told = new Map<string, Seen["changes"]>(files.map((f) => [f.path, "none"]));
-  const texts = new Map<string, string>();
+): { text: string; told: Map<string, Told> } {
+  const told = new Map<string, Told>();
+  const texts = new Map<FileDiff, string>();
   const bySize = toRead(files)
-    .map((file) => ({ file, lines: linesOf(file) }))
+    .map((file) => ({ file, lines: [headOf(file), ...linesOf(file)] }))
     .sort((a, b) => sizeOf(a.lines) - sizeOf(b.lines));
   let room = limit;
   bySize.forEach(({ file, lines }, i) => {
-    const shown = fitting(lines, room / (bySize.length - i));
-    room -= sizeOf(shown);
-    const cut = lines.length - shown.length;
-    told.set(file.path, cut === 0 ? "all" : shown.length > 0 ? "some" : "none");
-    texts.set(file.path, shown.join("") + (cut > 0 ? `(${cut} more lines of changes aren't shown here)\n` : ""));
+    const fits = fitting(lines, Math.min(room, Math.max(LEAST, room / (bySize.length - i))));
+    // A heading alone shows nothing.
+    const shown = fits.length > 1 || lines.length === 1 ? fits : [];
+    const left = lines.slice(Math.max(shown.length, 1));
+    const changes = left.length === 0 ? "all" : shown.length > 0 ? "some" : "none";
+    told.set(file.path, both(told.get(file.path), { changes, removedLeftOut: left.some(isRemoved) }));
+    if (shown.length === 0) return;
+    const text = shown.join("") + (left.length > 0 ? `(${left.length} more lines of changes aren't shown here)\n` : "");
+    room = Math.max(0, room - text.length);
+    texts.set(file, text);
   });
-  const text = files.map((f) => {
-    if (f.binary) return `${headOf(f)}(not text)\n`;
-    return headOf(f) + (texts.get(f.path) ?? "(generated, so its changes aren't shown here)\n");
-  });
+  const missing = bySize.length - texts.size;
+  const text = [
+    ...files.flatMap((f) => texts.get(f) ?? []),
+    ...(missing > 0 ? [`(The changes of ${missing} more files don't fit here.)\n`] : []),
+  ];
   return { text: text.join("\n"), told };
 }
 
@@ -82,13 +105,14 @@ function coverOf(opened: OpenedFile[]): Seen["file"] {
   return next > Math.max(...opened.map((o) => o.total)) ? "whole" : "part";
 }
 
-/** What Claude saw of each changed file: the changes it was `told`, and the files it `opened`, by their changed path. */
-export const seenOf = (
-  told: ReadonlyMap<string, Seen["changes"]>,
-  opened: readonly OpenedFile[],
-): Record<string, Seen> =>
+/** What Claude saw of each file to read: the changes it was `told`, and the files it `opened`, by their changed path. */
+export const seenOf = (told: ReadonlyMap<string, Told>, opened: readonly OpenedFile[]): Record<string, Seen> =>
   Object.fromEntries(
-    [...told].map(([path, changes]) => [path, { changes, file: coverOf(opened.filter((o) => o.path === path)) }]),
+    [...told].map(([path, { changes, removedLeftOut }]) => {
+      const file = coverOf(opened.filter((o) => o.path === path));
+      // What was removed isn't in the file any more, so opening it doesn't make up for that.
+      return [path, { changes: file === "whole" && !removedLeftOut ? "all" : changes, file }];
+    }),
   );
 
 const CHANGES = { none: 0, some: 1, all: 2 };
@@ -107,5 +131,5 @@ export function mostSeen(reads: readonly Record<string, Seen>[]): Record<string,
   return most;
 }
 
-/** Whether Claude saw a file's changes, all of them or by opening the whole file. */
-export const wasRead = (seen: Seen) => seen.changes === "all" || seen.file === "whole";
+/** Whether Claude saw all of a file's changes. */
+export const wasRead = (seen: Seen) => seen.changes === "all";
