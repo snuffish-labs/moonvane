@@ -11,8 +11,25 @@ import "./send.css";
 export const sendKey = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">) =>
   e.key === "Enter" && (e.metaKey || e.ctrlKey);
 
+/** A title that names a place someone else named, which gives way when it is long. */
+export type PlacedTitle = { before: string; place: string; after: string };
+
+export const inFull = (title: string | PlacedTitle) =>
+  typeof title === "string" ? title : `${title.before} ${title.place} ${title.after}`;
+
+function Title({ title }: { title: string | PlacedTitle }) {
+  if (typeof title === "string") return <h2 className="kd-sheet-title">{title}</h2>;
+  return (
+    <h2 className="kd-sheet-title kd-send-title" title={inFull(title)}>
+      <span>{`${title.before} `}</span>
+      <span>{title.place}</span>
+      <span>{` ${title.after}`}</span>
+    </h2>
+  );
+}
+
 export function SendFrame(props: {
-  title: string;
+  title: string | PlacedTitle;
   /** What is wrong, over everything else. */
   wrong?: { head: string; why: string } | null;
   /** It is on its way: nothing can be closed or sent. */
@@ -46,9 +63,9 @@ export function SendFrame(props: {
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent finalFocus="none" className="kd-sheet kd-send" aria-label={title} onKeyDown={onKeyDown}>
+      <DialogContent finalFocus="none" className="kd-sheet kd-send" aria-label={inFull(title)} onKeyDown={onKeyDown}>
         <header className="kd-sheet-bar">
-          <h2 className="kd-sheet-title">{title}</h2>
+          <Title title={title} />
           <Button variant="quiet" kbd="Esc" disabled={busy} onClick={onClose}>
             Close
           </Button>

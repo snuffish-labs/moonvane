@@ -16,11 +16,11 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
-import { SendFrame } from "../../parts/SendFrame.js";
+import { inFull, type PlacedTitle, SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { WrittenOn } from "../../written.js";
 import { sprintOf } from "../groups.js";
-import { childrenOf, hostOf, isFixedForYou, onGitHub } from "../host.js";
+import { childrenOf, hostOf, isFixedForYou, onGitHub, whereOf } from "../host.js";
 import { Linked, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
@@ -375,12 +375,12 @@ type Sends = Pick<ItemsBridge, "move" | "edit" | "people" | "linkables">;
 const unassignOnly = (to: Asking["to"]) => !isEdit(to) && unassigns(to) && to.from === to.to;
 
 /** What the sheet is about. */
-const titleOf = ({ item, to }: Asking) =>
+const titleOf = ({ item, to }: Asking): PlacedTitle =>
   isEdit(to)
-    ? `Edit #${item.id}'s ${to.name}`
+    ? { before: "Edit", place: whereOf(item), after: `#${item.id}'s ${to.name}` }
     : unassignOnly(to)
-      ? `Take you off #${item.id}`
-      : `Move #${item.id} to ${to.name}`;
+      ? { before: "Take you off", place: whereOf(item), after: `#${item.id}` }
+      : { before: "Move", place: whereOf(item), after: `#${item.id} to ${to.name}` };
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
 function useSending(props: SheetProps, comment: Move["comment"]) {
@@ -409,7 +409,7 @@ function useSending(props: SheetProps, comment: Move["comment"]) {
   const answered = (next: Answer) => {
     if (gone.current) {
       const { head, why } = saidOf(next, { item, to });
-      onLate(`${titleOf({ item, to })}: ${head}. ${why}`);
+      onLate(`${inFull(titleOf({ item, to }))}: ${head}. ${why}`);
     }
     setBusy(false);
     setAnswer(next);

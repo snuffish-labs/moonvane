@@ -1167,7 +1167,7 @@ export class AzureDevOps {
     const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
-    return { ...key, key: randomUUID(), title: item.title, rev, approved, seen: seenOf(item) };
+    return { ...key, key: randomUUID(), title: item.title, project: item.project, rev, approved, seen: seenOf(item) };
   }
 
   private async startGoing(key: WorkItemKey, approved: Approved, account: string): Promise<string> {
