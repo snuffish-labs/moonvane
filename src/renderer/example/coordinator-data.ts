@@ -339,11 +339,57 @@ export function twoRepositories(): BridgeData {
   };
 }
 
+/** The reports page as a picture you sent, with `over` on it: drawn in code, so it needs no file. */
+const reportsPage = (over: string) => ({
+  mimeType: "image/svg+xml",
+  data: btoa(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" font-family="sans-serif" font-size="15" fill="#223">` +
+      `<path fill="#f6f7f9" d="M0 0h640v400H0z"/><text x="28" y="48" font-size="24" font-weight="700">Reports</text>` +
+      `<path fill="#fff" stroke="#ccd" d="M28 78h584v276H28zM28 124h584M28 170h584M28 216h584M28 262h584M28 308h584"/>` +
+      ["Report", "Sales by day", "Refunds", "Stock on hand", "Late orders", "New customers"]
+        .map((name, row) => `<text x="44" y="${106 + row * 46}">${name}</text>`)
+        .join("") +
+      `<path fill="#fff" stroke="#99a" d="M452 20h160v36H452z"/><text x="466" y="43">Dates: 1 to 28 Dec</text>${over}</svg>`,
+  ),
+});
+
+const pictures = [
+  reportsPage(
+    `<path fill="#fff" stroke="#456" stroke-width="2" d="M342 62h270v124H342z"/><text x="360" y="98">From 1 Dec 2026</text><text x="360" y="146">To 28 Dec 2026</text>`,
+  ),
+  reportsPage(
+    `<g fill="none" stroke="#d20f39" stroke-width="6" stroke-linecap="round"><path d="M150 18q-22 22 4 42q70 12 126-2q18-22-6-40q-60-12-124 0M330 150L250 78l6 30M250 78l30 4"/></g><text x="180" y="47" font-size="20" font-weight="700" fill="#d20f39">Export</text>`,
+  ),
+];
+
 /** The coordinator proposes its first three sessions, which wait for Start (board CO-proposes). */
-export function proposesSessions(): BridgeData {
+export const proposesSessions = (): BridgeData => proposes(proposal, [{ type: "text", content: COORDINATE_GOAL }]);
+
+/** The same three, with a picture each for the two that you sent one about (board CO-pictures). */
+export function proposesPictures(): BridgeData {
+  const briefs = [
+    "The filter's menu covers the first two rows of the report list. Move it so every row stays in sight, with a test.",
+    "Add a PDF export. Its button goes to the right of the Reports heading, where the person drew it.",
+  ];
+  const sessions = proposal.sessions.map((s, i) => {
+    const brief = briefs[i];
+    return brief ? { ...s, brief, images: [i + 1] } : s;
+  });
+  const words =
+    "#4211: the filter covers the first two reports, as in the first picture. #4215: put Export where I drew it. #4220 as the item says.";
+  return proposes({ ...proposal, sessions, images: pictures.map((p, i) => ({ ...p, number: i + 1 })) }, [
+    { type: "text", content: words },
+    ...pictures.map(({ mimeType, data }): UIMessage["parts"][number] => ({
+      type: "image",
+      source: { type: "data", mimeType, value: data },
+    })),
+  ]);
+}
+
+function proposes(card: ProposalCard, words: UIMessage["parts"]): BridgeData {
   const startedAt = clockAt(8, 38);
   const goal: UIMessage = {
-    ...{ id: "goal", role: "user", parts: [{ type: "text", content: COORDINATE_GOAL }] },
+    ...{ id: "goal", role: "user", parts: words },
     metadata: { [TURN_FLAG]: { startedAt } },
   };
   const answer: UIMessage = {
@@ -352,7 +398,7 @@ export function proposesSessions(): BridgeData {
       { type: "text", content: "Three sessions, each in a worktree of its own. Nothing has started." },
       {
         ...{ type: "tool-call", id: "start", name: "mcp__moonvane-coordinator__start_sessions", arguments: "" },
-        ...{ input: { sessions: proposal.sessions.map((s) => ({ ...s, folder: WEB })) }, state: "input-complete" },
+        ...{ input: { sessions: card.sessions.map((s) => ({ ...s, folder: WEB })) }, state: "input-complete" },
       },
     ],
   };
@@ -368,13 +414,13 @@ export function proposesSessions(): BridgeData {
       login,
     ],
     worksIn,
-    waiting: [{ sessionId: "2", card: proposal, since: clockAt(8, 39) }],
+    waiting: [{ sessionId: "2", card, since: clockAt(8, 39) }],
     said: {
       "1": [loginHello],
       "2": [
         {
           ...{ ...loginHello, ...coordinating(), threadId: "2", busy: true, context },
-          ...{ messages: [goal, answer], cards: [proposal] },
+          ...{ messages: [goal, answer], cards: [card] },
         },
       ],
     },

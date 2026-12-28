@@ -39,10 +39,11 @@ const NO_WAITS = { since: new Map<string, number>(), held: new Set<string>() };
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
 /** What your side of a turn that waits on you says; null while nothing waits. */
-function waitOf(props: ChatSlotProps, since: number | undefined) {
+function waitOf(props: ChatSlotProps, since: number | undefined, held: boolean) {
   if (!props.busy || props.working) return null;
   const [card] = props.cards;
-  return { since, what: waitsFor(card), proposal: card?.kind === "proposal" ? card : null };
+  const proposal = card?.kind === "proposal" ? { card, held, keys: props.visible } : null;
+  return { since, what: waitsFor(card), proposal };
 }
 
 /**
@@ -315,7 +316,7 @@ export function ChatColumn(props: ChatColumnProps) {
                 onStop={stop}
                 onMissed={setMissed}
                 onRewind={props.rewind}
-                waiting={waitOf(props, since)}
+                waiting={waitOf(props, since, held)}
                 checklist={props.checklist}
                 rest={props.rest}
                 did={props.did}

@@ -297,9 +297,13 @@ export const NEEDS_YOU: FeatureGroup = {
       name: "A coordinator's proposal",
       does: "Read and change the briefs of the sessions a coordinator wants to start, and start them from here.",
       wayIn: "Under the Approvals chip in Needs you.",
-      keys: "{briefs.edit} edits a brief · ⌘↵ starts them",
+      keys: "{briefs.edit} edits a brief · {briefs.picture} goes to the next picture · ⌘↵ starts them",
       needs: "A coordinator.",
-      shortcuts: ["Needs you: Edit the briefs a coordinator proposes, or show all of a long change"],
+      shortcuts: [
+        "Needs you: Edit the briefs a coordinator proposes, or show all of a long change",
+        "Needs you: Go to the next picture a coordinator's proposal passes on",
+        "Needs you: Leave out the picture you are on, in a coordinator's proposal",
+      ],
       place: "needs-you",
       demonstration: {
         from: "a coordinator proposes",

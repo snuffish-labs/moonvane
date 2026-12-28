@@ -1,4 +1,5 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
+import type { ProposalCard } from "@moonvane/core/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import {
@@ -277,6 +278,13 @@ function OpenBody(props: {
   return <SaidView note={push.by && `Pushed by ${push.by}`} said={pushSentence(push)} {...said} />;
 }
 
+/** The keys of a coordinator's proposal. */
+const proposalHints = ({ images }: ProposalCard, main: string[], chips: Chips): KeyHint[] => [
+  [[chips("briefs.edit")], "edit a brief"],
+  ...(images ? [[[chips("briefs.picture")], "next picture"] satisfies KeyHint] : []),
+  [main, "start"],
+];
+
 /** The keys that answer a card in place. */
 function answerHints({ card }: Waiting, mac: boolean, chips: Chips): KeyHint[] {
   const main = [modKey(mac, "↵")];
@@ -287,11 +295,7 @@ function answerHints({ card }: Waiting, mac: boolean, chips: Chips): KeyHint[] {
     ];
   if (card.kind === "trust") return [[main, "trust and load"]];
   if (card.kind === "compact") return [[main, "hand off"]];
-  if (card.kind === "proposal")
-    return [
-      [[chips("briefs.edit")], "edit a brief"],
-      [main, "start"],
-    ];
+  if (card.kind === "proposal") return proposalHints(card, main, chips);
   if (card.kind === "surface")
     return [
       ...(!card.multi && card.choices.length > 0 ? [[["1–9"], "pick"] satisfies KeyHint] : []),

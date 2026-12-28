@@ -115,6 +115,8 @@ more than one press.
 | S | Skip to the next card | `queue.skip` |
 | O | Open the log of the open failed build | `queue.log` |
 | E | Edit the briefs a coordinator proposes, or show all of a long change | `briefs.edit` |
+| P | Go to the next picture a coordinator's proposal passes on | `briefs.picture` |
+| ↵ | Leave out the picture you are on, in a coordinator's proposal | |
 | 1–9 | Pick a question's option | |
 | ⇧R | Pick the recommended option | `question.recommended` |
 | U | Undo the last answer while it waits to send | `queue.undo` |
@@ -178,6 +180,8 @@ more than one press.
 | Keys | Does | Id |
 | --- | --- | --- |
 | E | Edit the briefs a coordinator proposes | `briefs.edit` |
+| P | Go to the next picture a coordinator's proposal passes on | `briefs.picture` |
+| ↵ | Leave out the picture you are on, in a coordinator's proposal | |
 | ⌘↵ | Start the sessions a coordinator proposes | |
 | ↵ | Reply to the session that asks, or open the one shown, under a coordinator's turn | |
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn | `coordinator.makeRule` |

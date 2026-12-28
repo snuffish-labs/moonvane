@@ -23,6 +23,7 @@ import { isCommitted } from "../../shared/landing.js";
 import { pullTrustKey } from "../../shared/pull-trust.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
+import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
 import { checkoutOf, onDisk } from "./repository.js";
@@ -118,6 +119,8 @@ export type OpenSession = {
   cutBeside: boolean;
   /** The checkout that MoonVane made its worktree from, to make that again should it go; absent for any other folder. */
   checkout?: string;
+  /** The files of the pictures its brief comes with, kept as long as that is; absent for none. */
+  pictures?: string[];
 };
 
 /**
@@ -369,6 +372,8 @@ export type SessionEvents = {
   lostFrom?(info: SessionInfo): Promise<LostTree | null>;
   /** What a session gets to know right before its brief; null for nothing. */
   beforeBrief?(id: string): string | null;
+  /** A picture its brief comes with couldn't be read: it starts without. */
+  pictureLost?(id: string, err: unknown): void;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
   pushFailed?(info: SessionInfo, err: unknown): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
@@ -414,6 +419,8 @@ type Entry = {
   failed: string | null;
   /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
   brief: string | null;
+  /** The files of the pictures `brief` comes with, kept as long as that is. */
+  pictures: string[];
   /** The first message main sends it as yours, kept as long as `brief` is; null for none. */
   firstMessage: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
@@ -689,10 +696,17 @@ export class Sessions {
   /**
    * Starts a session named `title` in `cwd` for coordinator `by`, in the mode and on the model kept with it, and says
    * `brief` to it as soon as it runs: also when that is only after a Restart or the next launch. `folder` is the
-   * coordinator's folder it is for, when that isn't the one it runs in.
+   * coordinator's folder it is for, when that isn't the one it runs in. `pictures` are the files of those `brief` has.
    */
-  async startFor(by: string, cwd: string, title: string, brief: string, folder?: string): Promise<string> {
-    return this.begin({ ...this.startOf(by, title, brief, folder), cwd }, null, by);
+  async startFor(
+    by: string,
+    cwd: string,
+    title: string,
+    brief: string,
+    folder?: string,
+    pictures: string[] = [],
+  ): Promise<string> {
+    return this.begin({ ...this.startOf(by, title, brief, folder), cwd, pictures }, null, by);
   }
 
   /** What a session of coordinator `by` for its `folder` starts with. */
@@ -720,10 +734,16 @@ export class Sessions {
   }
 
   /** Lists a session as `startFor` starts one, which waits for `startQueued`, also across launches. Gives its id. */
-  queue(by: string, branch: string, title: string, brief: string, folder?: string): string {
-    const { id } = this.register({ ...this.startOf(by, title, brief, folder), queued: branch }, null, by).info;
+  queue(by: string, branch: string, title: string, brief: string, folder?: string, pictures: string[] = []): string {
+    const start = { ...this.startOf(by, title, brief, folder), queued: branch, pictures };
+    const { id } = this.register(start, null, by).info;
     this.changed();
     return id;
+  }
+
+  /** The files of the pictures that sessions are still to get with their briefs. */
+  waitingPictures(): string[] {
+    return [...this.entries.values()].flatMap((e) => e.pictures);
   }
 
   /** Starts queued session `id` in its worktree `cwd`, now that it has one. Rejects as `start` does. */
@@ -871,6 +891,7 @@ export class Sessions {
       folders,
       startedIn,
       brief,
+      pictures = [],
       firstMessage,
       activeAt,
       begunAt,
@@ -933,6 +954,7 @@ export class Sessions {
       again: notAgain(wasDone),
       failed: null,
       brief,
+      pictures,
       firstMessage,
       lookedAt,
       lastAsked: null,
@@ -1081,6 +1103,7 @@ export class Sessions {
       cut: cutNow(e),
       cutBeside: besideNow(e),
       ...(e.checkout !== undefined && { checkout: e.checkout }),
+      ...(e.pictures.length > 0 && { pictures: e.pictures }),
     }));
   }
 
@@ -1622,7 +1645,16 @@ export class Sessions {
     const text = this.events.beforeBrief?.(id) ?? null;
     const by: SaidBy = { who: "moonvane", label: "notes" };
     if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
-    this.say(id, entry.brief, { who: "coordinator", label: "brief" });
+    const images = entry.pictures.flatMap((file) => {
+      try {
+        return [readPicture(file)];
+      } catch (err) {
+        this.events.pictureLost?.(id, err);
+        return [];
+      }
+    });
+    const brief = { type: "say", text: entry.brief, by: { who: "coordinator", label: "brief" } } as const;
+    this.send(id, { ...brief, ...(images.length > 0 ? { images } : {}) });
   }
 
   /** What worktree `cwd` is in, and the way back to that once it is gone. */
@@ -1815,6 +1847,7 @@ export class Sessions {
       entry.model = null;
       // A restart goes on with the conversation, brief and all.
       entry.brief = null;
+      entry.pictures = [];
       entry.firstMessage = null;
       // Rewound, it may no longer hold the turn that was cut off.
       entry.info = notCut(entry.info);

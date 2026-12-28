@@ -11,6 +11,7 @@ import { git } from "@moonvane/core/diff";
 import {
   type CoordinateCall,
   type HostMsg,
+  type ImageInput,
   MESSAGE_CHARS,
   type ProposalCard,
   type ProposedSession,
@@ -23,6 +24,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import { ownPart } from "../../shared/copied.js";
 import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
 import {
@@ -43,6 +45,7 @@ import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
 import { indexFor, type Notes } from "./notes.js";
+import { type Pictures, readPicture } from "./pictures.js";
 import { doneSince, noLongerStands } from "./take-back.js";
 import type { TookBack, Words } from "./words.js";
 import { inTheWay, isTreeOf, treesOf, type Worktrees } from "./worktrees.js";
@@ -77,6 +80,7 @@ type CoordinatorsDeps = {
     | "openAgain"
     | "openedFrom"
     | "waitsForWord"
+    | "waitingPictures"
   > | null;
   /** The limits as Settings has them now. */
   limits: () => Limits;
@@ -90,6 +94,10 @@ type CoordinatorsDeps = {
   worktrees: Pick<Worktrees, "make">;
   /** What the user typed to each, the words from it, their standing rules and what was sent under either. */
   words: Words;
+  /** The pictures the user sent each, which a session it starts can get. */
+  pictures: Pictures;
+  /** A picture as a proposal shows it: small, as the card goes to every window. */
+  thumbnail: (image: ImageInput) => ImageInput;
   /** What the sessions of each repository learned, as its coordinator noted it. */
   notes: Notes;
   /** What a coordinator hasn't heard yet, in at most `room` characters: it counts as heard with that turn. Null for none. */
@@ -294,6 +302,14 @@ export function briefIn(messages: readonly UIMessage[]): string {
   return end < 0 ? text : text.slice(0, end);
 }
 
+/** `session` with the pictures `leftOut` doesn't name. */
+function without({ images = [], ...session }: ProposedSession, leftOut: readonly number[]): ProposedSession {
+  const left = images.filter((number) => !leftOut.includes(number));
+  return left.length > 0 ? { ...session, images: left } : session;
+}
+
+const isNumbers = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => typeof n === "number");
+
 /** Throws when `session` has something missing or too long to say. */
 function checkWhole(session: ProposedSession): void {
   for (const field of ["name", "brief", "branch", "owns"] as const)
@@ -390,16 +406,19 @@ export class Coordinators {
 
   /**
    * The user pressed Start on proposal `cardId` of coordinator `id`: starts its sessions with `briefs`, one each in the
-   * card's order. False when it doesn't wait for that any more, or `briefs` aren't its. What then goes wrong is on the
-   * card, which stays open.
+   * card's order, and without the pictures `leftOut` names for each. False when it doesn't wait for that any more, or
+   * either isn't its. What then goes wrong is on the card, which stays open.
    */
-  startProposal(id: string, cardId: string, briefs: unknown): boolean {
+  startProposal(id: string, cardId: string, briefs: unknown, leftOut: unknown = []): boolean {
     const proposal = this.#proposals.get(id);
     if (!proposal || proposal.card.id !== cardId || proposal.card.starting) return false;
     const { problem: _, ...card } = proposal.card;
     const texts = Array.isArray(briefs) ? briefs.filter((b) => typeof b === "string") : [];
     if (texts.length !== card.sessions.length) return false;
-    const sessions = card.sessions.map((s, i) => ({ ...s, brief: texts[i] ?? s.brief }));
+    // A start that lost what you took out would send it after all.
+    if (!Array.isArray(leftOut) || !leftOut.every(isNumbers)) return false;
+    if (leftOut.length > 0 && leftOut.length !== card.sessions.length) return false;
+    const sessions = card.sessions.map((s, i) => ({ ...without(s, leftOut[i] ?? []), brief: texts[i] ?? s.brief }));
     proposal.card = { ...card, sessions, starting: true };
     this.#show(id, proposal);
     void this.#start(id, proposal);
@@ -619,8 +638,10 @@ export class Coordinators {
     const list = this.#sessions().list();
     if (!list.find((s) => s.id === id)?.coordinator) return;
     const link = this.#sessions().linkOf(id);
-    if (msg.type === "sent") this.#deps.words.typed(link, msg.text);
-    else this.#deps.words.rewound(link, msg.left);
+    if (msg.type === "sent") {
+      this.#deps.words.typed(link, msg.text);
+      if (msg.images) this.#deps.pictures.add(link, msg.images, ownPart(msg.text));
+    } else this.#deps.words.rewound(link, msg.left);
     this.follow(this.#sessions().list());
   }
 
@@ -636,6 +657,8 @@ export class Coordinators {
     );
     for (const id of list.flatMap((s) => s.unheard ?? [])) this.#deps.words.openedNothing((d) => d.id === id);
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
+    const coordinators = new Set(list.flatMap((s) => (s.coordinator ? (s.link ?? []) : [])));
+    this.#deps.pictures.follow(coordinators, this.#sessions().waitingPictures());
     this.startWaiting();
   }
 
@@ -737,8 +760,10 @@ export class Coordinators {
     if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
     if (wanted.length === 0) throw new Error("A proposal needs a session.");
     const sessions = wanted.map((one) => {
-      const w = { ...one, brief: this.#deps.words.withPaths(link, one.brief) };
+      const images = [...new Set(one.images)];
+      const w = { ...without({ ...one, images }, []), brief: this.#deps.words.withPaths(link, one.brief) };
       checkWhole(w);
+      this.#picturesOf(link, w);
       const folder = folders.find((one) => onDisk(one) === onDisk(w.folder));
       if (folder !== undefined) return { ...w, folder };
       const yours =
@@ -747,11 +772,33 @@ export class Coordinators {
     });
     const card: ProposalCard = {
       ...{ id: randomUUID(), kind: "proposal", ...coordinator, sessions },
+      ...this.#thumbnails(link, sessions),
       ...this.#waitWords(id, wanted.length),
     };
     const proposal = { ...asked, card };
     this.#proposals.set(id, proposal);
     this.#show(id, proposal);
+  }
+
+  /** The files of the pictures `session` of a proposal gets. Throws why it can't have one. */
+  #picturesOf(link: string, { name, images = [] }: ProposedSession): string[] {
+    try {
+      return this.#deps.pictures.files(link, images);
+    } catch (err) {
+      throw new Error(`${name}: ${errorOf(err)}`);
+    }
+  }
+
+  /** Each picture `sessions` name, once, as the card shows it. */
+  #thumbnails(link: string, sessions: readonly ProposedSession[]): Pick<ProposalCard, "images"> {
+    const numbers = [...new Set(sessions.flatMap((s) => s.images ?? []))];
+    if (numbers.length === 0) return {};
+    const shown = (number: number) =>
+      this.#deps.pictures.files(link, [number]).map((file) => ({
+        number,
+        ...this.#deps.thumbnail(readPicture(file)),
+      }));
+    return { images: numbers.flatMap(shown) };
   }
 
   /** What a card says when not all `count` of its sessions start on Start: all they wait for, as `waitsFor` has it. */
@@ -811,6 +858,7 @@ export class Coordinators {
     let made: { folder: string }[];
     try {
       for (const s of card.sessions) checkWhole(s);
+      for (const s of card.sessions) this.#picturesOf(this.#sessions().linkOf(id), s);
       this.#checkBranches(card.sessions);
       const wanted = card.sessions.map(({ name, branch, folder }) => ({ name, branch, folder }));
       const stillWanted = () => {
@@ -846,7 +894,8 @@ export class Coordinators {
 
   #queue(id: string, session: ProposedSession): StartedSession {
     const { name, branch } = session;
-    const queued = this.#sessions().queue(id, branch, name, briefOf(session), session.folder);
+    const pictures = this.#picturesOf(this.#sessions().linkOf(id), session);
+    const queued = this.#sessions().queue(id, branch, name, briefOf(session), session.folder, pictures);
     const limits = this.#deps.limits();
     const waits = waitsFor(this.#sessions().list(), id, queued, limits).map((wait) => waitText(wait, limits));
     return {
@@ -858,7 +907,8 @@ export class Coordinators {
   async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {
     const { name, branch } = session;
     try {
-      const started = await this.#sessions().startFor(id, folder, name, briefOf(session), session.folder);
+      const pictures = this.#picturesOf(this.#sessions().linkOf(id), session);
+      const started = await this.#sessions().startFor(id, folder, name, briefOf(session), session.folder, pictures);
       return { name, folder, branch, id: this.#sessions().linkOf(started) };
     } catch (err) {
       return { name, folder, branch, error: errorOf(err) };
@@ -968,7 +1018,9 @@ export class Coordinators {
         if (Date.now() - asked > CATCH_UP_MS) return { news: null, now: null };
         const long = JSON.stringify(now).length;
         const fits = long <= CATCH_UP_CHARS / 2;
-        return { news: this.#deps.catchUp(id, CATCH_UP_CHARS - (fits ? long : 0)), now: fits ? now : null };
+        const pictures = this.#deps.pictures.tell(this.#sessions().linkOf(id));
+        const room = CATCH_UP_CHARS - (fits ? long : 0) - (pictures?.length ?? 0);
+        return { news: this.#deps.catchUp(id, room), now: fits ? now : null, ...(pictures ? { pictures } : {}) };
       }
       case "read_session": {
         const session = other(call.id);

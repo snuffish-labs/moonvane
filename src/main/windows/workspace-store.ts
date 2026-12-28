@@ -336,6 +336,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut = false,
     cutBeside = false,
     checkout,
+    pictures,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -367,7 +368,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     item: fromItemOf(from),
     coordinator: startsWithOf(coordinator, file),
     // Files written before a coordinator could work in several repositories have neither.
-    folders: foldersIn(folders, file),
+    folders: textsIn(folders, "folders are not a list of folders", file),
     startedBy: placeOf(startedBy, file),
     startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
@@ -385,6 +386,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cut,
     cutBeside,
     ...checkoutIn(checkout, file),
+    ...picturesIn(pictures, file),
   };
 }
 
@@ -394,6 +396,10 @@ function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkou
   if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
   return { checkout };
 }
+
+/** The pictures a session's brief comes with; none for most, and in files from before a brief could. */
+const picturesIn = (pictures: unknown, file: string): Pick<OpenSession, "pictures"> =>
+  pictures === undefined ? {} : { pictures: textsIn(pictures, "pictures are not a list of files", file) };
 
 /** When a coordinator started a session, and what it ran and how often it was woken; files from before that have none. */
 function ranOf(
@@ -432,9 +438,9 @@ function startsWithOf(value: unknown, file: string): StartsWith | null {
   return { mode: modeOf(value.mode), model: modelOf(value.model) };
 }
 
-function foldersIn(value: unknown, file: string): string[] {
-  if (!Array.isArray(value) || !value.every((folder) => typeof folder === "string"))
-    throw new Error(`${file}: a session's folders are not a list of folders`);
+function textsIn(value: unknown, problem: string, file: string): string[] {
+  if (!Array.isArray(value) || !value.every((one) => typeof one === "string"))
+    throw new Error(`${file}: a session's ${problem}`);
   return value;
 }
 
