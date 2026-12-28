@@ -1,4 +1,4 @@
-/* The sprint as a board (docs/design/README.md, "DevOps"; boards sprint-board, sprint-board-scrum, sprint-board-custom).
+/* The sprint as a board (docs/design/README.md, "Work"; boards sprint-board, sprint-board-scrum, sprint-board-custom).
    Each column scrolls by itself, so the page doesn't. */
 .kd-work-page.kd-sprint:has(> .kd-board) {
   max-width: none;

@@ -60,10 +60,17 @@ const SYNCED: Work = {
   next: null,
 };
 
-/** The tab as DevOps holds it. */
+/** The tab as Work holds it. */
 function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; onOpen: (item: object) => void }) {
   const [at, setAt] = useState(DEVOPS_START.all);
-  const { search, readMore, readNow } = useSearch({ ...props, shown: true, from: "", asked: at });
+  const { search, readMore, readNow } = useSearch({
+    ...props,
+    shown: true,
+    azure: true,
+    gitHub: false,
+    from: "",
+    asked: at,
+  });
   return (
     <>
       <button type="button">Sidebar</button>
@@ -84,7 +91,7 @@ function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; 
 }
 
 function show(find: SearchBridge["find"], more: SearchBridge["more"] = vi.fn()) {
-  const bridge = { find, more };
+  const bridge = { find, issues: async () => null, more };
   const onSettings = vi.fn();
   const onOpen = vi.fn();
   const tab = (work: Work) => <Tab bridge={bridge} work={work} onSettings={onSettings} onOpen={onOpen} />;
@@ -108,8 +115,8 @@ it("lists every open item, with what it is part of, who has it and where it stan
     "214 open items, 31 of them older than a year.",
   );
   const [first, second] = screen.getAllByRole("listitem");
-  expect(first?.textContent).toBe("Item 9063#9063Fewer lost ordersALAnna LindNewSprint 512d");
-  expect(second?.textContent).toContain("No parentSYouNew2d");
+  expect(first?.textContent).toBe("Item 9063Payments #9063 NewSprint 51Fewer lost ordersALAnna Lind2d");
+  expect(second?.textContent).toContain("NewNo parentSYou2d");
   fireEvent.click(within(first as HTMLElement).getByRole("button"));
   expect(onOpen).toHaveBeenCalledWith({ organization: "shop", id: 9063, title: "Item 9063" });
 });
@@ -253,7 +260,7 @@ it("offers a new sign-in when Azure DevOps refuses this one, and searches again 
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
-it("leaves its keys alone while the focus is outside DevOps", async () => {
+it("leaves its keys alone while the focus is outside Work", async () => {
   const { field } = show(async () => found([item(1)]));
   await screen.findByRole("button", { name: "Item 1" });
   type(field, "refund");

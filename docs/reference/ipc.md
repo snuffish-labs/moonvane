@@ -120,7 +120,7 @@ sending to the page, which listens with `on`.
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
 | `sprint:team` | ask | `sprint.onTeam(fn, onError)` | The team you follow, once; none until you pick one. |
-| `sprint:team-changed` | push | `sprint.onTeam(fn, onError)` | It again after you pick another, in DevOps or in Settings. |
+| `sprint:team-changed` | push | `sprint.onTeam(fn, onError)` | It again after you pick another, in Work or in Settings. |
 | `sprint:read` | ask | `sprint.read(id)` | A sprint of the followed team, read from Azure DevOps now, and the names of all of them; the current one for `null`. |
 | `sprint:sizes` | ask | `sprint.sizes(ids)` | How many items sprints of the followed team have, and how many are done, for the sprint menu. |
 | `sprint:known` | ask | `sprint.known()` | The followed team's current sprint as last read, and when; maybe before this launch. |
@@ -137,19 +137,19 @@ sending to the page, which listens with `on`.
 | `work:get` | ask | `work.onChange(fn, onError)` | Your open work items in Azure DevOps, once. |
 | `work:changed` | push | `work.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `work:read` | ask | `work.readNow()` | Reads your work items, discussions and failed builds now, unless a read is on its way. |
-| `work:stand-up` | ask | `work.standUp()` | Your stand-up since the last workday, written by Claude; its text is null when nothing is there. |
+| `work:stand-up` | ask | `work.standUp()` | Your stand-up since the last workday, in Azure DevOps and on GitHub, written by Claude; its text is null when nothing is there. |
 | `work:kept` | ask | `work.onKept(fn, onError)` | The old items you said are still yours, with when each had last changed, once. |
 | `work:kept-changed` | push | `work.onKept(fn, onError)` | Them again after a change. |
 | `work:keep` | ask | `work.keep(item)` | Keeps an old item until it changes. Kept in the settings; nothing goes to Azure DevOps. |
-| `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items that concern you, once. |
+| `discussions:get` | ask | `discussions.onChange(fn, onError)` | The discussions on work items in Azure DevOps that concern you, once. Those on GitHub come with `github:get`. |
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
-| `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
-| `discussions:set-aside` | ask | `discussions.setAside(what)` | Not now to the mention that waits in a discussion, or that taken back. Kept in the profile; nothing goes to Azure DevOps. |
+| `discussions:read` | ask | `discussions.readNow()` | Reads them now, GitHub's too, unless a read is on its way. |
+| `discussions:set-aside` | ask | `discussions.setAside(what)` | Not now to the mention that waits in a discussion, or that taken back. Kept in the profile; nothing goes to Azure DevOps or GitHub. |
 | `outbox:get` | ask | `outbox.onChange(fn, onError)` | The changes to work items you approved while offline, once, in the order they go out. |
 | `outbox:changed` | push | `outbox.onChange(fn, onError)` | Them again each time one waits, goes out, is held or is dropped. |
 | `outbox:drop` | ask | `outbox.drop(key)` | Drops one that waits, by its key. |
 | `outbox:send` | ask | `outbox.send(key)` | Sends one that was held since someone changed its item, if nobody has again. A write to Azure DevOps: only after you were told what changed. |
-| `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches, with why each failed, once. |
+| `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches in Azure DevOps, with why each failed, once. Those on GitHub come with `github:get`. |
 | `builds:changed` | push | `builds.onChange(fn, onError)` | Them again after each read and each cause Claude finds, or why the read failed. |
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
@@ -160,6 +160,7 @@ sending to the page, which listens with `on`.
 | `item:sum-up` | ask | `items.sumUp(item, upTo)` | Has Claude sum up an opened item's discussion, up to and with the comment `upTo`; null when Settings has it read none. |
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(search)` | The items of the project of the team you follow, newest or last moved first: the open ones, or done ones too, or every item with the words in its title or number. The first 200, and the numbers of the rest. Null until you follow a team; when the sign-in is refused, why. The next one ends the one before. |
+| `search:issues` | ask | `search.issues(search, after)` | The issues of the GitHub repositories you track, in the same order and with the same words or number, 50 at a time from `after`; null while GitHub isn't used. |
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |
 | `item:start` | ask | `items.start(project)` | What a session from a work item of the project, or a build of one of its repositories, starts with: the repository's local checkout in Settings for a build, the folder the last one started in for an item, or null, and whether Claude may read discussions. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |

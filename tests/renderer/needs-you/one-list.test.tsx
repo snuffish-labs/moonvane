@@ -68,15 +68,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
   list.onComments(
     [
       {
-        ...{
-          organization: "shop",
-          repositoryId: "r1",
-          repository: "web",
-          pull: 42,
-          title: "Billing",
-          thread: 7,
-          comment: 1,
-        },
+        ...{ organization: "shop", repositoryId: "r1", pull: 42, title: "Billing", thread: 7, comment: 1 },
         ...{ author: "Jonas B.", text: "Why retry?", path: null, line: null, published: at },
       },
     ],
@@ -106,7 +98,15 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
       {...{ at: NEEDS_YOU_START, onAt: nothing, go: nothing, mac: true, now: Date.parse(at) }}
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, wrap: false }}
       {...{ sessionName: name, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
-      {...{ onFix: nothing, onNotNow: nothing, onOpenComment: nothing, onOpenCloud: nothing, onReopen: nothing }}
+      {...{
+        onFix: nothing,
+        onNotNow: nothing,
+        onOpenComment: nothing,
+        onOpenMentioned: nothing,
+        repositoryOf: () => null,
+        onOpenCloud: nothing,
+        onReopen: nothing,
+      }}
     />,
   );
   expect(orderIn(container.textContent ?? "")).toEqual(withQuiet);

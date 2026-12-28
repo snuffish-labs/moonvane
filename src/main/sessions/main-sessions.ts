@@ -20,6 +20,7 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
+import { isIssue } from "@moonvane/github/protocol";
 import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
@@ -58,7 +59,7 @@ import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
-import { checkoutOf, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
+import { checkoutOf, folderOnGitHub, onDisk, openSessionFolder, repositoryIn, repositoryOf } from "./repository.js";
 import type { AskedScope, Reviews } from "./review.js";
 import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
@@ -652,11 +653,18 @@ export function serveSessions<
     );
     return fromOpen !== null && existsSync(fromOpen) ? fromOpen : null;
   };
-  handle(ITEM_START, (at): ItemStart => {
+  /** An issue names its repository, so its folder is found without you having picked it before. */
+  const issueStart = async (repository: string, last: string | null): Promise<ItemStart> => {
+    const folder = last ?? folderOnGitHub(await workedIn(), repository, isTeammates);
+    if (folder !== null) knownFolders.hand([folder]);
+    return { folder, discussions: settings.readDiscussions() };
+  };
+  handle(ITEM_START, (at): ItemStart | Promise<ItemStart> => {
     const { organization, project, repositoryId, repository } = recordOf(at);
     if (typeof organization !== "string" || typeof project !== "string")
       throw new Error("A project has an organization and a name");
     const folder = itemStartFolder(organization, project, repositoryId, repository);
+    if (isIssue({ organization })) return issueStart(organization, folder);
     if (folder !== null) knownFolders.hand([folder]);
     const adoTools = adoMcpServers(home, folder);
     return { folder, discussions: settings.readDiscussions(), ...(adoTools.length > 0 && { adoTools }) };

@@ -66,7 +66,7 @@ const itemsStub = {
   history: vi.fn(),
 };
 
-describe("honest offline notes across DevOps, Needs you and Palette", () => {
+describe("honest offline notes across Work, Needs you and Palette", () => {
   it("notes on My work that discussions and builds aren't read while offline", async () => {
     render(
       <DevOpsView
@@ -83,7 +83,7 @@ describe("honest offline notes across DevOps, Needs you and Palette", () => {
         now={NOW}
         at={DEVOPS_START}
         onAt={vi.fn()}
-        search={{ find: never, more: never }}
+        search={{ find: never, issues: async () => null, more: never }}
         sprint={{
           onTeam: () => () => {},
           read: never,
@@ -123,7 +123,7 @@ describe("honest offline notes across DevOps, Needs you and Palette", () => {
         now={NOW}
         at={{ ...DEVOPS_START, open: [{ organization: "shop", id: 9012, title: "Retry card payments" }] }}
         onAt={vi.fn()}
-        search={{ find: never, more: never }}
+        search={{ find: never, issues: async () => null, more: never }}
         sprint={{
           onTeam: () => () => {},
           read: never,
@@ -174,6 +174,8 @@ describe("honest offline notes across DevOps, Needs you and Palette", () => {
         wrap={false}
         now={NOW}
         onOpenComment={vi.fn()}
+        repositoryOf={() => null}
+        onOpenMentioned={vi.fn()}
         earlier={[]}
         onReopen={vi.fn()}
       />,

@@ -111,7 +111,7 @@ export type SprintGroup = (typeof SPRINT_GROUPS)[number];
 export const SPRINT_MODES = ["items", "board"] as const;
 export const BOARD_GROUPS = ["item", "person", "nothing"] as const;
 export type BoardGroup = (typeof BOARD_GROUPS)[number];
-/** How a team's sprints show: DevOps' View menu and its Items or Board. */
+/** How a team's sprints show: Work's View menu and its Items or Board. */
 export type SprintLook = {
   mode: (typeof SPRINT_MODES)[number];
   group: SprintGroup;
@@ -427,7 +427,7 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   throw new Error(`There is no setting "${String(key)}"`);
 }
 
-/** What DevOps remembers: the team you follow, how its sprints show and the old items you kept; null for any other key. */
+/** What Work remembers: the team you follow, how its sprints show and the old items you kept; null for any other key. */
 function devOpsOf(key: unknown, value: unknown, now: Settings): Partial<Settings> | null {
   if (key === "team") return { team: teamOf(value) };
   if (key === "sprintLook") {

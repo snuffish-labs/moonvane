@@ -4,6 +4,9 @@
 import { isObject } from "@moonvane/core/json-file";
 import { whoAmI } from "./account.js";
 import { RateLimited } from "./ask.js";
+import { type KnownSteps, readBuilds } from "./builds.js";
+import { type KnownDiscussions, readDiscussions } from "./discussions.js";
+import { readIssues } from "./issues.js";
 import { readPulls } from "./pulls.js";
 import type { SyncReply, SyncRequest } from "./sync-child.js";
 
@@ -22,10 +25,27 @@ function requestOf(data: unknown): SyncRequest {
   return { token, tracked: tracked as Record<string, string> };
 }
 
+const knownDiscussions: KnownDiscussions = new Map();
+const knownSteps: KnownSteps = new Map();
+
+/** What `reading` brings, or why it couldn't: one part mustn't hold up the others. */
+const orWhy = <T>(reading: Promise<T>): Promise<T | { error: string }> =>
+  reading.catch((err: unknown) => {
+    if (err instanceof RateLimited) throw err;
+    return { error: err instanceof Error ? err.message : String(err) };
+  });
+
 async function read({ token, tracked }: SyncRequest): Promise<SyncReply> {
   try {
     const account = await whoAmI(token, fetch);
-    return { type: "read", account, ...(await readPulls(tracked, account.login, token, fetch)) };
+    const pulls = await readPulls(tracked, account.login, token, fetch);
+    const yours = await orWhy(readIssues(pulls.tracked, token, fetch));
+    const { login } = account;
+    const discussions = await orWhy(readDiscussions(pulls.tracked, login, token, fetch, knownDiscussions));
+    const builds = await orWhy(readBuilds(pulls.tracked, tracked, login, token, fetch, knownSteps));
+    const issues = "error" in yours ? null : yours.issues;
+    const missingIssues = "error" in yours ? [yours.error] : yours.missing;
+    return { type: "read", account, ...pulls, issues, missingIssues, discussions, builds };
   } catch (err) {
     const until = err instanceof RateLimited ? err.until : null;
     return { type: "failed", error: err instanceof Error ? err.message : String(err), until };

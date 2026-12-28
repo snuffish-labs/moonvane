@@ -3,7 +3,7 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
-import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
+import { gitHubIssues } from "../../src/renderer/example/github-issues.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 
 const HOUR = 3_600_000;
@@ -109,7 +109,10 @@ export const gitHubRead = (now: number): GitHubState => ({
     at: new Date(now - 60_000).toISOString(),
     pulls: { "501": 3, "504": 1 },
     open: pulls(now),
+    issues: gitHubIssues(now),
     missing: [],
+    missingIssues: [],
+    ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
   },
   error: null,
 });
@@ -144,26 +147,6 @@ export const mergingOnGitHub = (now: number, hasQueue: boolean): GitHubState => 
     }),
   ];
   return { ...state, read: { ...state.read, open: [...state.read.open, ...more] } };
-};
-
-/** What waits on the board GH-needs-you: a push and comments from one place, a comment from the other. */
-export const waitingInBoth = (now: number) => {
-  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-  const [push] = pushed;
-  if (!push) throw new Error("NY-push has no push");
-  const pull = { organization: "shop", repositoryId: "r1", repository: "shop-api", id: 1482, source: "retry" };
-  return {
-    sessions: [{ ...push, pull: { ...pull, title: "Retry failed card payments" } }],
-    comments: [
-      ...commented,
-      {
-        ...{ organization: "example-labs", repositoryId: REPOSITORIES.atlas, repository: "atlas", pull: 217 },
-        ...{ title: "Search: find a place by its coordinates", thread: 31, comment: 1, author: tove.name },
-        ...{ path: "src/search/parse-place.ts", line: 31, published: ago(8) },
-        text: "Does this take a comma as the decimal sign? People here write 59,33 18,06.",
-      },
-    ],
-  };
 };
 
 /** The board GH-yours: your own pull request with threads to work through, and comments on the whole of it. */

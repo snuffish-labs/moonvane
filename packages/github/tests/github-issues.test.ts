@@ -1,0 +1,140 @@
+// What main asks of GitHub for issues: reading, finding and keeping them.
+import { EventEmitter } from "node:events";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { GitHub } from "../src/github.js";
+import type { IssueRow } from "../src/protocol.js";
+import type { SyncChild } from "../src/sync-child.js";
+
+const KEY = { organization: "harbor/web", id: 187 };
+const SINCE = new Date("2026-12-18T08:00:00Z");
+const list = (...nodes: unknown[]) => ({ nodes });
+const ISSUE = {
+  ...{ number: 187, title: "Paste coordinates", body: "Paste them.", state: "OPEN", issueType: null, status: null },
+  ...{ url: "https://github.com/harbor/web/issues/187", milestone: null, parent: null },
+  ...{ createdAt: "2026-12-20T09:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
+  repository: { databaseId: 501, name: "web", owner: { login: "harbor" } },
+  author: { login: "tove", name: "Tove N." },
+  ...{ closedByPullRequestsReferences: list(), assignees: list(), subIssues: list(), linkedBranches: list() },
+  ...{ pulls: { totalCount: 0, nodes: [] }, comments: { pageInfo: { hasNextPage: false }, nodes: [] } },
+};
+const row = (repositoryId: string, organization: string): IssueRow => ({
+  ...{ organization, repositoryId, project: "web", id: 187, type: "Issue", title: "Paste coordinates" },
+  ...{ state: "Open", category: "proposed", sprint: "web", changed: "2026-12-20T09:00:00Z", url: "https://x" },
+});
+const READ = {
+  ...{ type: "read", account: { id: 7, login: "sam-l", name: "Sam Lind" }, tracked: ["501"], pulls: [] },
+  issues: [row("501", "harbor/web"), row("502", "harbor/api")],
+  ...{ missing: [] as string[], missingIssues: [], discussions: { discussions: [], missing: [] } },
+  builds: { builds: [], missing: [], unread: [] },
+};
+const folder = () => mkdtempSync(join(tmpdir(), "github-"));
+
+const running: GitHub[] = [];
+afterEach(() => {
+  for (const one of running.splice(0)) one.stop();
+});
+
+function started(profile = folder(), gitHub = true) {
+  const children: (EventEmitter & { sent: unknown[] })[] = [];
+  const searches: string[] = [];
+  const errors: string[] = [];
+  const settings = { gitHub, tracked: { "501": "harbor/web" } as Record<string, string> };
+  const hub = new GitHub({
+    ...{ profile, settings: () => settings, token: async () => "made-up" },
+    forkSync: () => {
+      const sent: unknown[] = [];
+      const child = Object.assign(new EventEmitter(), {
+        sent,
+        postMessage: (m: unknown) => sent.push(m),
+        kill: () => true,
+      });
+      children.push(child);
+      return child as unknown as SyncChild;
+    },
+    forkHost: () => {
+      throw new Error("Claude isn't asked here");
+    },
+    ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
+    fetch: (async (_url: string, init: RequestInit) => {
+      const { variables } = JSON.parse(String(init.body));
+      const viewer = { login: "sam-l" };
+      if (!variables.search) return Response.json({ data: { viewer, repository: { issue: ISSUE } } });
+      searches.push(variables.search);
+      const search = { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [ISSUE] };
+      return Response.json({
+        data: { viewer, search, old: { issueCount: 0 } },
+        errors: [{ message: "One is hidden." }],
+      });
+    }) as unknown as typeof fetch,
+    onChange: () => undefined,
+    log: { info: () => undefined, warn: () => undefined, error: (what, err) => (errors.push(what), String(err)) },
+  });
+  running.push(hub);
+  hub.follow();
+  return { hub, settings, children, searches, errors, profile };
+}
+
+it("keeps your issues and one you opened for the next launch, but not those of a repository you don't track", async () => {
+  const { hub, children, profile } = started();
+  await hub.load();
+  children[0]?.emit("message", READ);
+  expect(hub.knownIssue(KEY)).toBeNull();
+  expect(await hub.issue(KEY)).toMatchObject({ ...KEY, title: "Paste coordinates", state: "Open" });
+  await vi.waitFor(() =>
+    expect(JSON.parse(readFileSync(join(profile, "github", "issues.json"), "utf8")).opened).toHaveLength(1),
+  );
+  const next = started(profile);
+  await next.hub.load();
+  expect(next.hub.knownIssue(KEY)?.item).toMatchObject({ description: { text: "Paste them." } });
+  expect(next.hub.state()).toMatchObject({ read: null, kept: { issues: [{ repositoryId: "501" }] } });
+  expect(next.errors).toEqual([]);
+});
+
+it("finds issues in the repositories you track alone", async () => {
+  const { hub, searches } = started();
+  const found = await hub.findIssues({ words: "paste", order: "changed", done: false }, null);
+  expect(found?.items.map((i) => i.id)).toEqual([187]);
+  expect(searches[0]).toContain("(repo:harbor/web)");
+});
+
+it("asks GitHub for no issue while you don't use it", async () => {
+  const { hub, children } = started(folder(), false);
+  await expect(hub.issue(KEY)).rejects.toThrow("Turn it on in Settings › Accounts");
+  expect(await hub.findIssues({ words: "", order: "changed", done: false }, null)).toBeNull();
+  hub.readNow();
+  expect(children).toEqual([]);
+});
+
+it("reads again when asked to", async () => {
+  const { hub, children } = started();
+  children[0]?.emit("message", { type: "ready" });
+  await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
+  children[0]?.emit("message", READ);
+  hub.readNow();
+  await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(2));
+});
+
+it("tells the stand-up what GitHub left out, and that the rest is from an earlier read", async () => {
+  const { hub, children } = started();
+  children[0]?.emit("message", { ...READ, missing: ["harbor wants its own sign-in."] });
+  children[0]?.emit("message", { type: "failed", error: "GitHub answered 502", until: null });
+  expect((await hub.standUp(SINCE))?.gaps).toEqual([
+    "Some issues on GitHub are left out: One is hidden.",
+    "Your open issues and pull requests on GitHub are from an earlier read: GitHub answered 502",
+    "Some pull requests on GitHub are left out: harbor wants its own sign-in.",
+  ]);
+});
+
+it("starts without what the last launch kept when its folder can't be read, and logs each", async () => {
+  const profile = folder();
+  // A file where the folder should be.
+  writeFileSync(join(profile, "github"), "");
+  const { hub, errors } = started(profile, false);
+  await hub.load();
+  expect(errors).toContain("making GitHub's folder");
+  expect(errors).toContain("reading github/issues.json");
+  expect(errors).toContain("reading github/mentions.json");
+});

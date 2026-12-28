@@ -1,4 +1,4 @@
-// DevOps' Sprint tab (plan DO3): what the page shows for the sprint as last read, and what the head says of it.
+// Work's Sprint tab (plan DO3): what the page shows for the sprint as last read, and what the head says of it.
 
 import type { Team } from "@moonvane/azure-devops/protocol";
 import type { SprintBridge } from "../../../shared/ipc.js";
@@ -183,6 +183,7 @@ export function SprintPage(props: {
           })
         }
         organization={team.organization}
+        project={team.project}
         readAt={state.at}
         sending={{ ...sending, onSent: onReadNow }}
         elsewhere={

@@ -17,7 +17,7 @@ afterEach(cleanup);
 const HEAD = "a".repeat(40);
 const NOW = Date.parse("2026-12-22T10:00:00Z");
 
-describe("daily DevOps workflow picks", () => {
+describe("daily Work workflow picks", () => {
   it("shows open child tasks checked and parent User Story unchecked in MergeDialog", async () => {
     const merge = vi.fn(async () => "merged" as const);
     const pull: MergePull = {
@@ -161,7 +161,7 @@ describe("daily DevOps workflow picks", () => {
         now={NOW}
         at={DEVOPS_START}
         onAt={vi.fn()}
-        search={{ find: never, more: never }}
+        search={{ find: never, issues: async () => null, more: never }}
         sprint={{
           onTeam: () => () => {},
           read: never,

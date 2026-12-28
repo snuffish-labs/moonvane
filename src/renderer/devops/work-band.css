@@ -1,4 +1,4 @@
-/* The band between the DevOps view's tabs and its content (boards offline, error, expired). */
+/* The band between the Work view's tabs and its content (boards offline, error, expired). */
 
 .kd-work-band {
   display: flex;

@@ -2,16 +2,9 @@
 // for itself. Read only when someone asks for the history, a page at a time. No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
+import type { WorkItemPerson } from "@moonvane/pulls/protocol";
 import { getJson, type Json } from "./get.js";
-import {
-  gitLinks,
-  isText,
-  type KnownToItems,
-  personOf,
-  type WorkItemKey,
-  type WorkItemPerson,
-  yourId,
-} from "./item.js";
+import { gitLinks, isText, type KnownToItems, personOf, type WorkItemKey, yourId } from "./item.js";
 
 /** How many updates one request gives at most. */
 const PAGE = 200;

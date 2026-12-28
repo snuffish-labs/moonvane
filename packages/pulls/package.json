@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "What MoonVane does with a pull request wherever it lives: its shapes, the inbox's groups, Claude's reads and viewed files.",
+  "description": "What MoonVane does with a pull request wherever it lives: its shapes, the inbox's groups, Claude's reads and viewed files, and what waits for you beside it.",
   "exports": {
     ".": {
       "@moonvane/source": "./src/index.ts",

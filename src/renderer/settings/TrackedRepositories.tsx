@@ -1,7 +1,7 @@
 // Settings › Accounts' Repositories you track (decision 2057, board GH-track): find one of yours on GitHub and tick it.
 // Only those are read and shown.
 
-import type { Repositories, Repository } from "@moonvane/github/protocol";
+import type { IssueRow, Repositories, Repository } from "@moonvane/github/protocol";
 import { type KeyboardEvent, useCallback, useEffect, useId, useState } from "react";
 import type { GitHubBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -23,23 +23,30 @@ function pushedAgo(iso: string, now: number): string {
   return age === "now" ? "just now" : `${age} ago`;
 }
 
-/** What of a tracked repository is yours; undefined while it hasn't been read. */
-function yoursNote(count: number | undefined): string {
-  if (count === undefined) return "Not read yet.";
-  if (count === 0) return "Nothing is yours right now.";
-  return count === 1 ? "1 pull request is yours." : `${count} pull requests are yours.`;
+/** What of a tracked repository is yours; `pulls` is undefined while it hasn't been read. */
+function yoursNote(pulls: number | undefined, issues: number): string {
+  if (pulls === undefined) return "Not read yet.";
+  if (pulls + issues === 0) return "Nothing is yours right now.";
+  const what = [
+    pulls > 0 && (pulls === 1 ? "1 pull request" : `${pulls} pull requests`),
+    issues > 0 && (issues === 1 ? "1 issue" : `${issues} issues`),
+  ].filter(Boolean);
+  return `${what.join(" and ")} ${pulls + issues === 1 ? "is" : "are"} yours.`;
 }
 
 export function TrackedRepositories({
   gitHub,
   tracked,
   pulls,
+  issues,
   now,
 }: {
   gitHub: GitHubBridge;
   tracked: Record<string, string>;
   /** How many open pull requests are yours in each, by id; one that hasn't been read isn't there. */
   pulls: Record<string, number>;
+  /** Your open issues in them. */
+  issues: readonly IssueRow[];
   now: number;
 }) {
   // null while GitHub is asked.
@@ -107,7 +114,9 @@ export function TrackedRepositories({
           <div key={id} className="kd-settings-row">
             <div className="kd-settings-text">
               <span className="kd-settings-label">{name}</span>
-              <span className="kd-settings-note">{yoursNote(pulls[id])}</span>
+              <span className="kd-settings-note">
+                {yoursNote(pulls[id], issues.filter((i) => i.repositoryId === id).length)}
+              </span>
             </div>
             <Button
               variant="secondary"

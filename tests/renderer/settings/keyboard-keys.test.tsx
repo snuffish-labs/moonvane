@@ -275,7 +275,7 @@ describe("Settings › Keyboard", () => {
     }
     tab("Session");
     expect(row("Send the message").textContent).toMatch(/↵$/);
-    tab("DevOps");
+    tab("Work");
     expect(row("Link a work item, in a comment on one").textContent).toContain("Typed in the text");
   });
 

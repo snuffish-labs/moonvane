@@ -21,7 +21,7 @@ import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { windowReady } from "./window-ready.js";
 
 /**
- * Opens the DevOps views that no other visual test shows, with the example data of their mockups, screenshots each to
+ * Opens the Work views that no other visual test shows, with the example data of their mockups, screenshots each to
  * dist/screenshots from 900 px to ultrawide and runs axe over it.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -130,7 +130,7 @@ const VIEWS: View[] = [
 describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
-] as const)("the DevOps views in %s", (mode, colorScheme) => {
+] as const)("the Work views in %s", (mode, colorScheme) => {
   it.each(VIEWS)(
     "shows $name from 900 px to ultrawide, without a serious axe issue",
     async ({ name, data, open, ready, of = "html" }) => {

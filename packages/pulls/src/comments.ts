@@ -10,7 +10,6 @@ import type { Pull, PullThread } from "./protocol.js";
 export type NewComment = {
   organization: string;
   repositoryId: string;
-  repository: string;
   pull: number;
   title: string;
   thread: number;
@@ -54,7 +53,6 @@ export function newComments(
     .map(({ t, c }) => ({
       organization: pull.organization,
       repositoryId: pull.repositoryId,
-      repository: pull.repository,
       pull: pull.id,
       title: pull.title,
       thread: t.id,

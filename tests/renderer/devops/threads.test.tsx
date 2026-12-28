@@ -141,7 +141,7 @@ function View(props: {
       work={none}
       now={NOW}
       onAt={setAt}
-      search={{ find: never, more: never }}
+      search={{ find: never, issues: async () => null, more: never }}
       outbox={NOTHING_WAITS}
       sprint={{
         onTeam: () => () => {},
@@ -170,7 +170,7 @@ function show(discussions: Discussions) {
   const onReadNow = vi.fn();
   render(<View discussions={discussions} onReadNow={onReadNow} />);
   // Past the sprint.
-  for (let i = 0; i < 2; i += 1) fireEvent.keyDown(screen.getByRole("region", { name: "DevOps" }), { key: "Tab" });
+  for (let i = 0; i < 2; i += 1) fireEvent.keyDown(screen.getByRole("region", { name: "Work" }), { key: "Tab" });
   return { onReadNow };
 }
 
@@ -209,6 +209,21 @@ it("shows the row you move to beside the list, with the comment that waits for y
   expect(screen.getByRole("region", { name: "Item 3" }).querySelector("header")?.textContent).toBe(
     "#3 · TaskOpen↵Item 3You asked Anna L.",
   );
+});
+
+it("shows an issue's discussion with Not now, and nothing that would be sent to GitHub", () => {
+  const long = Array.from({ length: 14 }, (_, i) => comment(i + 1, anna, i === 13 ? "@sam-l?" : `Part ${i}`, 20 - i));
+  const issue = { ...discussion(187, "you", long), organization: "example-labs/atlas", project: "atlas", type: "Bug" };
+  const onSetAside = vi.fn();
+  const sumUp = vi.fn(never);
+  render(
+    <View discussions={read([issue])} onReadNow={vi.fn()} {...{ onSetAside, sumUp }} item={async () => details(187)} />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+  expect(screen.getByText("#187 · Bug")).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: /reply/i })).toBeNull();
+  pressKey("X");
+  expect(onSetAside).toHaveBeenCalledExactlyOnceWith(issue, true);
 });
 
 it("goes with N to the next that waits for you, and round", () => {
@@ -352,7 +367,7 @@ it("gives the first row the focus when trying again brings the discussions", asy
 
 it("takes the focus itself while it has no row, and gives it to the first row that comes", () => {
   const { rerender } = render(<View discussions={{ state: "syncing" }} onReadNow={vi.fn()} />);
-  const view = screen.getByRole("region", { name: "DevOps" });
+  const view = screen.getByRole("region", { name: "Work" });
   view.focus();
   press("Tab");
   press("Tab");

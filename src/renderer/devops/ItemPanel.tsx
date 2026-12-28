@@ -1,4 +1,4 @@
-// The picked item beside its list, the same in every tab of DevOps (boards my-work, sprint, sprint-board, all-items):
+// The picked item beside its list, the same in every tab of Work (boards my-work, sprint, sprint-board, all-items):
 // what it is, what starts and moves it, the comment that waits for you, its tasks and what it says.
 
 import type {
@@ -25,10 +25,20 @@ import { Chevron } from "../list/ListGroup.js";
 import { useRestFocus } from "../list/rest-focus.js";
 import { WrittenOn } from "../written.js";
 import { keyOf, sprintOf } from "./groups.js";
+import { hostOf, onGitHub } from "./host.js";
 import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, ReadPicture, RichText } from "./item/RichText.js";
 import { Asked, useAsked } from "./item/WaitsHere.js";
-import { CriterionRing, Near, type OpenItem, Person, ReadOnly, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
+import {
+  CriterionRing,
+  childrenOf,
+  Near,
+  type OpenItem,
+  Person,
+  ReadOnly,
+  SETTLE_MS,
+  useItem,
+} from "./item/WorkItemPage.js";
 import { pressedIn } from "./ours.js";
 import { threadKey } from "./place.js";
 import { ItemMark, StartButton } from "./with-claude.js";
@@ -164,7 +174,7 @@ function Who({ item }: { item: WorkItemDetails }) {
   const facts = [
     assigned ? (assigned.you ? "You" : assigned.name) : "Nobody has it",
     sprintOf(item),
-    tasks.length > 0 && `${tasks.length - left(tasks).length} of ${tasks.length} tasks done`,
+    tasks.length > 0 && `${tasks.length - left(tasks).length} of ${tasks.length} ${childrenOf(item)} done`,
   ];
   return (
     <>
@@ -199,15 +209,17 @@ export function ItemPanel(props: {
   item: OpenItem;
   /** What stands before its number: the ring of its state, or its type's icon. */
   mark: ReactNode;
+  /** Its repository or project. */
+  place: string;
   /** Who has it, where the list knows before the item is read. */
   who?: ReactNode;
   /** When the list was read, so the item is as new as its row. */
   readAt: string;
   onOpen: (...items: OpenItem[]) => void;
 }) {
-  const { item, mark, who, readAt, onOpen } = props;
+  const { item, mark, place, who, readAt, onOpen } = props;
   const beside = useContext(BesideContext);
-  if (!beside) throw new Error("The panel of an item stands in the DevOps view");
+  if (!beside) throw new Error("The panel of an item stands in the Work view");
   const { items, now, root, onRest, onSettings } = beside;
   const key = { organization: item.organization, id: item.id };
   const readPicture = useCallback((src: string) => items.picture(item.organization, src), [items, item.organization]);
@@ -224,6 +236,7 @@ export function ItemPanel(props: {
         <aside ref={panel} className="kd-item-panel" aria-label={`#${item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
           <header>
             <ItemMark item={key}>{mark}</ItemMark>
+            <span className="kd-list-place">{place}</span>
             <span className="kd-list-number">
               #{item.id}
               {read && ` · ${read.type} · ${read.state}`}
@@ -233,16 +246,26 @@ export function ItemPanel(props: {
             </Button>
           </header>
           <h2>{read?.title ?? item.title}</h2>
-          <p className="kd-item-panel-who">{who ?? (read && <Who item={read} />)}</p>
+          <p className="kd-item-panel-who">
+            {who ?? (read && <Who item={read} />)}
+            {read && (
+              <>
+                {" · "}
+                <a href={read.url} target="_blank" rel="noreferrer noopener">
+                  {hostOf(item)} ↗
+                </a>
+              </>
+            )}
+          </p>
           <div className="kd-item-panel-does">
             <StartButton item={key} />
-            {beside.move(key, read?.readOnly === "any")}
+            {!onGitHub(key) && beside.move(key, read?.readOnly === "any")}
           </div>
           {read?.readOnly && <ReadOnly what={read.readOnly} onSettings={onSettings} />}
           {error && <p className="kd-item-error">Couldn't read what it says: {error}</p>}
           {asked && (
             <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
-              {answers && (
+              {answers && !onGitHub(key) && (
                 <Reply
                   {...drafting}
                   id={item.id}

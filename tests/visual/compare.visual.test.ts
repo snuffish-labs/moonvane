@@ -83,8 +83,11 @@ import {
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
+import { myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { historyPast } from "../../src/renderer/example/history-data.js";
+import { issuePage } from "../../src/renderer/example/issue-page.js";
+import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
 import {
   emailPlan,
   handoff,
@@ -132,7 +135,7 @@ import {
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
-import { discussions, THREADS, work } from "../../src/renderer/example/thread-data.js";
+import { discussions, THREADS } from "../../src/renderer/example/thread-data.js";
 import {
   commandsWait,
   deletedFile,
@@ -147,7 +150,7 @@ import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
-import { azurePulls, gitHubRead, mergingOnGitHub, waitingInBoth, yoursOnGitHub } from "./github-data.js";
+import { azurePulls, gitHubRead, mergingOnGitHub, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -839,6 +842,49 @@ const bothData: BridgeData = {
     error: null,
   },
   gitHub: gitHubRead(now),
+};
+
+/** Your work in both places: the board leaves out some of the DevOps boards' items. */
+const mine = myWork(now);
+const waits = discussions(THREADS.slice(0, 1));
+const bothWork: BridgeData = {
+  ...bothData,
+  work: { ...mine, items: mine.items.filter((i) => [9012, 9106, 9108, 9170].includes(i.id)) },
+  discussions: waits,
+  sprint: sprint51(now),
+  items: { 187: issuePage(now) },
+};
+
+/** What waits in both places: a review's push, and comments on a pull request of yours in each. */
+const [myPull] = azurePulls(now).filter((p) => p.group === "yours");
+const refunds = { ...(myPull as InboxPull), id: 1507, title: "Show why a refund failed", repository: "shop-api" };
+const { organization: shop, repositoryId: shopApi } = refunds;
+const [review] = pushed;
+const needsBoth: BridgeData = {
+  ...bothWork,
+  ...(bothData.inbox.state === "synced" && {
+    inbox: { ...bothData.inbox, pulls: [...bothData.inbox.pulls, refunds] },
+  }),
+  sessions: review
+    ? [
+        {
+          ...review,
+          pull: {
+            ...{ organization: shop, repositoryId: shopApi, repository: "shop-api", id: 1482 },
+            ...{ title: "Retry failed card payments", source: "retry-cards" },
+          },
+        },
+      ]
+    : [],
+  comments: [
+    ...commented.map((c) => ({ ...c, organization: shop, repositoryId: shopApi })),
+    {
+      ...{ organization: "example-labs", repositoryId: "501", pull: 217, thread: 8, comment: 1, author: "Tove N." },
+      ...{ title: "Search: find a place by its coordinates", path: "src/search/parse-place.ts", line: 31 },
+      text: "Does this take a comma as the decimal sign? People here write 59,33 when they copy a place.",
+      published: new Date(now - 8 * 60_000).toISOString(),
+    },
+  ],
 };
 
 /** The list as each state of the sync leaves it (the canvas' page "Waiting, empty and broken"). */
@@ -2030,15 +2076,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: bothData,
   },
   {
+    board: "GH-work",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Paste coordinates into search" }).click();
+      await p.getByText("in any common format").waitFor();
+    },
+    data: bothWork,
+  },
+  {
     board: "GH-needs-you",
     keys: ["Meta+0"],
-    open: (p) => p.getByRole("region", { name: "Your pull requests" }).waitFor(),
-    data: {
-      ...bothData,
-      ...waitingInBoth(now),
-      work,
-      discussions: discussions(THREADS.filter((t) => t.id === 9012)),
-    },
+    open: (p) => p.getByRole("heading", { name: /^Should the email/ }).waitFor(),
+    data: withEntries(needsBoth),
   },
   ...([false, true] as const).map((hasQueue) => ({
     board: hasQueue ? "GH-queue" : "GH-merge",

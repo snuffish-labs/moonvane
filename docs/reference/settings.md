@@ -73,8 +73,8 @@ Handoffs are always saved in the repository's `docs/handoffs/`, which git ignore
 | `dockBounce` | `never`, `once`, `until-seen` | `"once"` | How the Dock bounces when the queue fills while the window is out of sight. Until seen is a critical bounce, kept up until the app is activated. |
 | `countScreens` | `true`, `false` | `true` | A surface that waits for the user's pick counts in Needs you, its badge and its alerts. |
 | `countComments` | `true`, `false` | `true` | New reviewer comments on your own Azure DevOps pull requests reach Needs you, its badge and its alerts. |
-| `countMentions` | `true`, `false` | `true` | New mentions of you on work items reach them. Off, they stay in DevOps' *Threads*. |
-| `countBuilds` | `true`, `false` | `true` | Failed builds on your branches reach them. Off, they stay in DevOps. |
+| `countMentions` | `true`, `false` | `true` | New mentions of you on work items, and in issues and pull requests on GitHub, reach them. Off, they stay in Work's *Threads*. |
+| `countBuilds` | `true`, `false` | `true` | Failed builds and GitHub Actions runs on your branches reach them. Off, they stay in Work. |
 | `queueOrder` | `least-sure`, `oldest` | `"least-sure"` | How Needs you sorts: least sure first, then oldest, or oldest first. |
 | `sound` | `off`, `chime` | `"off"` | A soft chime when a card starts waiting, or when a turn finishes if `finishNotices` is on, while MoonVane is out of sight. |
 | `quietHours` | `off`, `21:00-07:00`, `22:00-08:00`, `23:00-07:00` | `"off"` | A nightly span, local time, when a new card only updates the badge: no bounce, notification or sound. |
@@ -119,12 +119,12 @@ in `keys.json`, not here: see [keyboard shortcuts](keys.md#rebinding) and the [p
 | `neverRead` | `organization/repository id` to the repository's name | `{}` | Azure DevOps repositories Claude never reads. The window takes one off with `readAgain`. |
 | `gitHub` | `true`, `false` | `false` | MoonVane uses the GitHub CLI's sign-in ([decision 2054](../decisions/2054-github-is-a-second-source.md)). Set with **Use the GitHub CLI** and **Stop using it** in Settings › Accounts. |
 | `trackedRepositories` | GitHub's number for a repository to its `owner/name` when you ticked it | `{}` | The GitHub repositories you track ([decision 2057](../decisions/2057-both-places-share-one-list.md)). Only those are read, also after one is renamed. Ticked in Settings › Accounts. |
-| `itemFolders` | `organization/project` to folder path | `{}` | The folder that sessions from a project's work items start in: the one you last started one in. |
+| `itemFolders` | `organization/project`, or `owner/repository/repository` for an issue on GitHub, to folder path | `{}` | The folder that sessions from a project's work items start in: the one you last started one in. |
 | `newWorktreeIn` | list of repository folders | `[]` | The repositories whose sessions from New session start in a new worktree unless you pick another place, and those that fix a failed build ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). Set by **Always start in a new worktree** in Settings › Projects. |
 | `repoCheckouts` | `organization/repository id` to local checkout folder path | `{}` | Local checkout folders for Azure DevOps repositories, so pull request file paths open in Antigravity ([decision 0025](../decisions/0025-open-files-in-antigravity.md)). Picked in Settings › Accounts and cleared with `clearRepoCheckout`. |
 | `team` | `organization`, `projectId`, `project`, `id` and `name` of a team, or `null` | `null` | The Azure DevOps team whose sprint you follow. Picked in Settings › Accounts. |
-| `sprintLooks` | `organization/team id` to `mode` (`items` or `board`), `group` (`progress`, `person`, `epic` or `type`), `boardGroup` (`item`, `person` or `nothing`), `mine`, `done` and `bugsOnly` | `{}` | How each team's sprints show. Picked in DevOps, with List or Board over a sprint (B) and in its View menu (V). |
-| `keptItems` | `organization/item number` to when the item had last changed | `{}` | Old work items you said are still yours. Each stays out of *Untouched for over a month* until it changes. Kept in DevOps, on My work (Y). |
+| `sprintLooks` | `organization/team id` to `mode` (`items` or `board`), `group` (`progress`, `person`, `epic` or `type`), `boardGroup` (`item`, `person` or `nothing`), `mine`, `done` and `bugsOnly` | `{}` | How each team's sprints show. Picked in Work, with List or Board over a sprint (B) and in its View menu (V). |
+| `keptItems` | `organization/item number` to when the item had last changed | `{}` | Old work items you said are still yours. Each stays out of *Untouched for over a month* until it changes. Kept in Work, on My work (Y). |
 
 The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile folder](profile.md).
 

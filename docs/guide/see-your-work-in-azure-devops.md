@@ -10,7 +10,7 @@ Sign in once in Settings › Accounts (⌘,), as the first section of
 
 ## Open your work
 
-Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
+Press ⇧⌘D, or **Work** in the sidebar, which counts your open items. They come in groups:
 
 - **Needs you.** The latest build on one of your branches failed, and the build is for this item. A failed build that is
   for none of your items stands here by its branch. An item with a comment that waits for you stands here too, and its
@@ -26,10 +26,11 @@ Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They 
 ![My work: the team and the tabs on one row, a sentence that says two items need you, then the groups Needs you, With Claude, Next, Waiting for others and Untouched for over a month, one line for each item with its state, sprint and when it moved, and the picked item in a panel beside the list with the comment that waits and a field to answer it](images/devops-my-work.png#gh-dark-mode-only)
 ![My work: the team and the tabs on one row, a sentence that says two items need you, then the groups Needs you, With Claude, Next, Waiting for others and Untouched for over a month, one line for each item with its state, sprint and when it moved, and the picked item in a panel beside the list with the comment that waits and a field to answer it](images/devops-my-work-latte.png#gh-light-mode-only)
 
-The groups go by what a state means in the team's process, so they work whatever your team calls its states. The row
-shows the state by your team's own name, the sprint and when the item last changed. The sentence over the list says
+The groups go by what a state means in the team's process, so they work whatever your team calls its states. Under
+its title a row shows the team, the number, the state by your team's own name and the sprint, and at its right when the
+item last changed. The sentence over the list says
 what needs you first, then how much is with Claude, in progress and next. A long title is cut to one line while the
-panel beside the list shows it whole; in a smaller window it takes two lines, and the sprint is left out.
+panel beside the list shows it whole; in a smaller window it takes two lines.
 
 Move with J and K, and press ↵ to open an item. When there is room, from a window about 1280 pixels wide, the
 item you are on also shows in a panel beside the list, here, in the sprint and in **All items**: who has it, the
@@ -54,7 +55,7 @@ item's details the same way. A double-click puts it back.
 MoonVane takes the folder from **Local checkouts** in Settings › Accounts. Without one, New session opens with the same
 filled in: pick the folder and send it.
 
-O opens the whole log in Azure DevOps. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
+O opens the whole log in Azure DevOps, or on GitHub. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
 builds, and says what the token needs for them.
 
 ## Keep an item nobody has touched, or let go of it
@@ -275,9 +276,10 @@ A new mention also shows in [Needs you](answer-from-needs-you.md), and alerts li
 
 ## Find any item
 
-Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first, one line each:
-the title and number, what it is part of, who has it, its state, its sprint and when it last moved. Where the panel
-beside the list leaves little room, the list leaves out what it is part of and the sprint, and the panel says both. Hover a picture for the name.
+Press ⇥ for the **All items** tab. It lists every open item of your team's project, the newest first:
+the title, under it the project, the number, the state and the sprint, then what it is part of, who has it and when it
+last moved. Where the panel beside the list leaves little room, the list leaves out what it is part of, and the panel
+says it. Hover a picture for the name.
 
 ![The All items tab: a field to find an item, a sentence that says how many items are open, then one line for each item with its title and number, what it is part of, who has it, its state, its sprint and when it moved, and the picked item in a panel beside the list](images/devops-all-items.png#gh-dark-mode-only)
 ![The All items tab: a field to find an item, a sentence that says how many items are open, then one line for each item with its title and number, what it is part of, who has it, its state, its sprint and when it moved, and the picked item in a panel beside the list](images/devops-all-items-latte.png#gh-light-mode-only)
@@ -288,6 +290,27 @@ beside the list leaves little room, the list leaves out what it is part of and t
 
 It looks in titles and numbers only. When nothing matches, **Search there** opens the search in Azure DevOps, which also
 looks in descriptions and comments.
+
+## Issues on GitHub
+
+Once you [track repositories on GitHub](change-settings.md#track-github-repositories), the open issues assigned to you
+there stand in **My work** too, in the same groups. Under the title a row names its repository.
+
+- **One repository at a time.** Click a repository over the list to see only its items, without its name on each row,
+  and **All** to bring the rest back.
+- **The group.** It goes by the issue's status on GitHub. A repository without statuses goes by the pull requests that
+  close the issue: none means **Next**, a draft **In progress**, and one ready for review **Waiting for others**.
+- **The page.** It has the description, the sub-issues, the discussion, the milestone, and the branches and pull
+  requests. MoonVane doesn't send anything to GitHub yet: press **Open on GitHub** to comment, move or edit.
+- **Start with Claude** (S) works as on a work item. MoonVane finds the folder by the repository's address on GitHub, or
+  asks for it when you haven't worked there before.
+- **Stand-up** counts your issues and pull requests on GitHub too.
+- **All items** also looks through the repositories you track.
+- **Threads** lists the discussions on issues too, and X puts one aside. To answer, open it on GitHub.
+- **A failed run.** When GitHub Actions fails on the branch of a pull request that closes the issue, the issue stands
+  under **Needs you**, with why it failed.
+
+With GitHub alone, **Sprint** isn't there.
 
 ## When it can't be read
 

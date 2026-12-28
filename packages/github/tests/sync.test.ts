@@ -23,7 +23,33 @@ it("answers with who the sign-in is and what it read", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ id: 7, login: "sam-l" }));
   ask({ token: "made-up", tracked: {} });
   const account = { id: 7, login: "sam-l", name: "sam-l" };
-  expect(await answered()).toEqual({ type: "read", account, tracked: [], pulls: [], missing: [] });
+  expect(await answered()).toEqual({
+    type: "read",
+    account,
+    tracked: [],
+    pulls: [],
+    issues: [],
+    missing: [],
+    missingIssues: [],
+    discussions: { discussions: [], missing: [] },
+    builds: { builds: [], missing: [], unread: [] },
+  });
+});
+
+it("still answers with your pull requests when your issues can't be read", async () => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (!url.endsWith("/graphql")) return Response.json({ id: 7, login: "sam-l" });
+    if (String(init.body).includes("assignee:@me")) return new Response(null, { status: 502 });
+    const search = { pageInfo: { hasNextPage: false }, nodes: [] };
+    return Response.json({ data: { at0: { databaseId: 501 }, search } });
+  });
+  ask({ token: "made-up", tracked: { 501: "harbor/web" } });
+  expect(await answered()).toMatchObject({
+    type: "read",
+    pulls: [],
+    issues: null,
+    missingIssues: ["GitHub answered 502"],
+  });
 });
 
 it("answers with why it couldn't read, and when GitHub may be asked again", async () => {

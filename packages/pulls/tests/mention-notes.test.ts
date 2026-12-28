@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { MentionNotes, setAsideOf } from "../src/mention-notes.js";
+import { MentionNotes } from "../src/mention-notes.js";
 import type { ReadDiscussion } from "../src/protocol.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "kd-mentions-")), "devops-mentions.json");
@@ -131,13 +131,6 @@ it("says that Not now isn't kept while the file can't be read, and leaves the fi
   const { discussion, written: kept } = notes.setAside(await only(notes, item(1, [1])), true);
   expect(discussion.mention).toBe("aside");
   await expect(kept).rejects.toThrow("until MoonVane quits");
-});
-
-it("takes only a named mention from the window, and whether to set it aside", () => {
-  const what = { organization: "shop", id: 1, comment: 5, aside: true };
-  expect(setAsideOf({ ...what, more: 1 })).toEqual(what);
-  for (const wrong of [null, { ...what, id: "1" }, { ...what, comment: 1.5 }, { ...what, aside: "yes" }])
-    expect(() => setAsideOf(wrong)).toThrow();
 });
 
 it("reads a file from before Not now", async () => {

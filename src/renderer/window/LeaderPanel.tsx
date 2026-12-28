@@ -41,7 +41,7 @@ export function leaderGroups(mac: boolean, chip: Chips, { session, panes, review
         row("space.needsYou", "Needs you", "window.needsYou"),
         row("space.nextCard", "Next card that waits", "window.nextCard"),
         row("space.pulls", "Pull requests", "window.pulls"),
-        row("space.devops", "DevOps", "window.devops"),
+        row("space.devops", "Work", "window.devops"),
         row("space.history", "History", "window.history"),
         row("space.home", "Home", "window.home"),
         fixed("1–9", "Workspace 1 to 9", modKey(mac, "1–9")),

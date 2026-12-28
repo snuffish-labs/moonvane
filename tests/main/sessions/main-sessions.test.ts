@@ -571,6 +571,23 @@ describe("serveSessions IPC handlers", () => {
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet", null, null);
   });
 
+  it("finds an issue's folder by where its repository is on GitHub, and keeps the issue with the session", async () => {
+    const h = createHarness();
+    const item = { organization: "Example-Labs/atlas", id: 187, project: "atlas", title: "Paste coordinates" };
+    expect(await h.invoke("item:start", item)).toEqual({ folder: null, discussions: true });
+    mkdirSync(join(h.repoA, ".git"));
+    writeFileSync(
+      join(h.repoA, ".git", "config"),
+      '[remote "origin"]\n\turl = git@github.com:example-labs/atlas.git\n',
+    );
+    expect(await h.invoke("item:start", item)).toEqual({ folder: h.repoA, discussions: true });
+    await h.invoke("session:start", { cwd: h.repoA, mode: null, model: null, item });
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoA, null, null, null, null, null, item);
+    // The folder you started in last wins.
+    h.settings.itemFolder.mockReturnValue(h.repoB);
+    expect(await h.invoke("item:start", item)).toMatchObject({ folder: h.repoB });
+  });
+
   it("starts a session from a work item, and hands its project's folder to the page", async () => {
     const h = createHarness();
     const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };

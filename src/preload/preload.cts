@@ -323,6 +323,7 @@ const bridge: MoonVaneBridge = {
   },
   search: {
     find: (search) => ipcRenderer.invoke("search:find", search),
+    issues: (search, after) => ipcRenderer.invoke("search:issues", { ...search, after }),
     more: ({ organization, projectId }, ids) => ipcRenderer.invoke("search:more", { organization, projectId, ids }),
   },
   pulls: {

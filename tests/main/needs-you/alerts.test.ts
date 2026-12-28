@@ -79,7 +79,6 @@ const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 
 const comment = (id: number, over: Partial<NewComment> = {}): NewComment => ({
   organization: "acme",
   repositoryId: "repo-1",
-  repository: "web",
   pull: 42,
   title: "Add alerts",
   thread: 10,
@@ -617,6 +616,21 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     h.entries.onBuilds(builds());
     h.entries.onBuilds(builds(later));
     expect(h.notices).toHaveLength(1);
+  });
+
+  it("keeps each host's mentions and failed builds, and when it was first read, apart", () => {
+    const h = harness();
+    h.entries.onBuilds(builds(build(5)));
+    h.entries.onDiscussions(discussions(mention(9052)), []);
+    // GitHub was turned on later: what failed before that is no news either.
+    const before = { ...build(7), finished: "2026-12-20T11:00:00Z" };
+    h.entries.onBuilds({ ...builds(before), at: "2026-12-20T12:00:00Z" } as Builds, "gitHub");
+    h.entries.onDiscussions(discussions(mention(187)), [], "gitHub");
+    expect(h.notices).toEqual([]);
+    expect(h.badges.at(-1)).toBe(4);
+    h.entries.onBuilds({ state: "signed-out" }, "gitHub");
+    h.entries.onDiscussions({ state: "signed-out" }, [], "gitHub");
+    expect(h.badges.at(-1)).toBe(2);
   });
 
   it("tells your phones of what comes while you're away, whatever the computer shows, but not in quiet hours", () => {

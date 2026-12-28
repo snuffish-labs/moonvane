@@ -137,6 +137,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2054. GitHub is a second source, in a package of its own that signs in with the GitHub CLI](2054-github-is-a-second-source.md) | Accepted | 2026-12-27 |
 | [2059. The line names the pull request the conflict came with](2059-the-pull-request-a-conflict-came-with.md) | Accepted | 2026-12-27 |
 | [2057. Azure DevOps and GitHub share one list, and the repository is what tells rows apart](2057-both-places-share-one-list.md) | Accepted | 2026-12-27 |
+| [2110. An issue on GitHub goes through Work's own code, known by its repository](2110-an-issue-goes-through-works-own-code.md) | Accepted | 2026-12-27 |
 | [2074. A session's Review has the zen mode of pull requests](2074-zen-in-a-sessions-review.md) | Accepted | 2026-12-27 |
 | [2099. Your drafts can go to a pull request that no longer asks you](2099-drafts-can-go-to-a-pull-request-that-left.md) | Accepted | 2026-12-27 |
 | [2101. You say where a branch lands, and the forecast goes by it](2101-you-say-where-a-branch-lands.md) | Accepted | 2026-12-27 |

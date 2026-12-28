@@ -46,15 +46,7 @@ const build: ExplainedBuild = {
   ...{ url: "https://dev.azure.com/shop/p1/_build/results?buildId=5", cause: null },
 };
 const comment: NewComment = {
-  ...{
-    organization: "shop",
-    repositoryId: "r1",
-    repository: "web",
-    pull: 7,
-    title: "Retry a payment",
-    thread: 1,
-    comment: 1,
-  },
+  ...{ organization: "shop", repositoryId: "r1", pull: 7, title: "Retry a payment", thread: 1, comment: 1 },
   ...{ author: "Jonas B.", text: "Why retry?", path: null, line: null, published: at },
 };
 const push = pushEntry({
@@ -90,7 +82,16 @@ function opens(entry: Entry): unknown {
   render(
     <NeedsYou
       queue={[entry]}
-      {...{ at: NEEDS_YOU_START, onAt: nothing, go: went, onOpenComment: went, mac: true, now: NOW }}
+      {...{
+        at: NEEDS_YOU_START,
+        onAt: nothing,
+        go: went,
+        onOpenComment: went,
+        onOpenMentioned: went,
+        repositoryOf: () => null,
+        mac: true,
+        now: NOW,
+      }}
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, sessionName: (id) => id }}
       {...{ wrap: false, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
       {...{ onFix: nothing, onNotNow: nothing, onReopen: nothing, onOpenCloud: went }}

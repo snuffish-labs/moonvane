@@ -32,7 +32,7 @@ export function scopeOf(
   cloudReview = false,
 ): ShortcutScope {
   if (route.view === "needs-you") return "Needs you";
-  if (route.view === "devops") return "DevOps";
+  if (route.view === "devops") return "Work";
   if (pull) return "Review";
   if (route.view === "pulls") return route.pulls.open ? "Review" : "PRs";
   if (route.view === "cloud" && cloudReview) return "Review";
@@ -290,7 +290,7 @@ const VIEW_NAMES: Record<View, string> = {
   home: "Home",
   "needs-you": "Needs you",
   pulls: "Pull requests",
-  devops: "DevOps",
+  devops: "Work",
   history: "History",
   cloud: "Cloud session",
   settings: "Settings",

@@ -4047,6 +4047,30 @@ describe("your stand-up", () => {
     expect(existsSync(cwd)).toBe(false);
   });
 
+  it("has what is elsewhere too, and is written from that alone without a sign-in", async () => {
+    const issue = {
+      ...{ organization: "example-labs/atlas", project: "atlas", id: 187, type: "Feature", title: "Coordinates" },
+      ...{ state: "In progress", category: "inProgress" as const, sprint: "atlas", changed: "2026-12-21T08:00:00Z" },
+      url: "https://github.com/example-labs/atlas/issues/187",
+    };
+    const elsewhere = vi.fn(async () => ({ changed: [issue], open: [issue], pulls: [], gaps: ["Some are left out."] }));
+    const ask = async (d: AzureDevOps, hosts: Awaited<ReturnType<typeof syncedWith>>["hosts"]) => {
+      const writing = d.standUp(MONDAY, async () => [], undefined, elsewhere);
+      await vi.waitFor(() => expect(hosts[0]?.child.sent).toHaveLength(1));
+      const [{ prompt }] = (hosts[0]?.child.sent ?? []) as [{ prompt: string }];
+      hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: { did: "A.", next: "B.", inTheWay: "C." } });
+      expect((await writing).gaps).toContain("Some are left out.");
+      return prompt;
+    };
+    const signedIn = await syncedWith([yourPull(7)], changed([]));
+    const both = await ask(signedIn.d, signedIn.hosts);
+    expect(both).toContain('Feature #187 "Coordinates": In progress');
+    expect(both).toContain("!7 ");
+    expect(elsewhere).toHaveBeenCalledWith(new Date(2026, 11, 18, 9));
+    const out = devOps();
+    expect(await ask(out.d, out.hosts)).toContain('Feature #187 "Coordinates": In progress');
+  });
+
   it("says which pull requests are missing", async () => {
     const { d, child } = await syncedWith([], changed([]));
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });

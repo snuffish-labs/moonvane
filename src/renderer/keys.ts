@@ -3,7 +3,7 @@
 
 /** A view's scope, which the `?` sheet opens on; Space is a tab of its own that no view opens on. */
 export type ShortcutScope =
-  "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "DevOps";
+  "Everywhere" | "Needs you" | "PRs" | "Session" | "Coordinator" | "Surface" | "Review" | "Work";
 
 /** The key pressed with ⌘ on a Mac, or Ctrl elsewhere, "⇧" first with Shift ("⇧r"); null for anything else. */
 export function windowKey(e: KeyboardEvent, mac: boolean): string | null {

@@ -5,7 +5,7 @@ import { errorText } from "../error-text.js";
 import { sessionFor } from "./groups.js";
 import { useClaude, useStart } from "./with-claude.js";
 
-/** Builds the right-click context menu (`Open`, `Start with Claude`, `Move`, `Copy link`) for a DevOps list row. */
+/** Builds the right-click context menu (`Open`, `Start with Claude`, `Move`, `Copy link`) for a Work list row. */
 export function useRowMenu(onError: (message: string) => void) {
   const { sessions } = useClaude();
   const start = useStart();
@@ -13,7 +13,8 @@ export function useRowMenu(onError: (message: string) => void) {
   return (opts: {
     item: WorkItemKey & { state: string; url: string };
     onOpen: () => void;
-    onMove: () => void;
+    /** Null where it can't be moved. */
+    onMove: (() => void) | null;
   }): { top: MenuTop; groups: readonly (readonly MenuAction[])[] } => {
     const { item, onOpen, onMove } = opts;
     const openSession = sessionFor(item, sessions);
@@ -27,7 +28,7 @@ export function useRowMenu(onError: (message: string) => void) {
             keys: chips("devops.start"),
             onSelect: () => start(item),
           },
-          { label: "Move", keys: chips("devops.move"), onSelect: onMove },
+          ...(onMove ? [{ label: "Move", keys: chips("devops.move"), onSelect: onMove }] : []),
         ],
         [
           {

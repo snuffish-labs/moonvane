@@ -5,12 +5,25 @@
 import { isObject } from "@moonvane/core/json-file";
 import type { GroupedPull } from "@moonvane/pulls";
 import { RateLimited } from "./ask.js";
-import type { GitHubAccount } from "./protocol.js";
+import type { BuildsRead } from "./builds.js";
+import type { DiscussionsRead } from "./discussions.js";
+import type { GitHubAccount, IssueRow } from "./protocol.js";
 
 /** `tracked`: the repositories you ticked, their names by id. */
 export type SyncRequest = { token: string; tracked: Record<string, string> };
 /** `tracked`: the ids of those it read, since you may have ticked more meanwhile, and lost some. */
-type Read = { account: GitHubAccount; tracked: string[]; pulls: GroupedPull[]; missing: string[] };
+type Read = {
+  account: GitHubAccount;
+  tracked: string[];
+  pulls: GroupedPull[];
+  /** Null when they couldn't be read: `missingIssues` says why. */
+  issues: IssueRow[] | null;
+  missing: string[];
+  missingIssues: string[];
+  /** What waits for you, or why that couldn't be read. */
+  discussions: DiscussionsRead | { error: string };
+  builds: BuildsRead | { error: string };
+};
 export type SyncReply =
   | { type: "ready" }
   | ({ type: "read" } & Read)
@@ -38,7 +51,11 @@ function replyOf(data: unknown): SyncReply {
       isObject(data.account) &&
       Array.isArray(data.tracked) &&
       Array.isArray(data.pulls) &&
-      Array.isArray(data.missing)
+      (data.issues === null || Array.isArray(data.issues)) &&
+      Array.isArray(data.missing) &&
+      Array.isArray(data.missingIssues) &&
+      isObject(data.discussions) &&
+      isObject(data.builds)
     )
       return data as SyncReply;
     if (data.type === "failed" && typeof data.error === "string") return data as SyncReply;

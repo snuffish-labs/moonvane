@@ -256,7 +256,16 @@ it("says why the list can't tell whether it still has a pull request, by the pla
   expect(unread(azure({ failures: partial, pulls: [hub] }), hub)).toBeNull();
   expect(unread(azure({ failures: partial }), hub)).toContain("Couldn't read");
   expect(unread({ state: "signed-out" } as BothInbox, hub)).toContain("Let MoonVane use the GitHub CLI");
-  const read = { account: { id: 7, login: "me", name: "Sam" }, at: "", pulls: {}, open: [hub], missing: [] };
+  const read = {
+    account: { id: 7, login: "me", name: "Sam" },
+    at: "",
+    pulls: {},
+    open: [hub],
+    issues: [],
+    missing: [],
+    missingIssues: [],
+    ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
+  };
   const alone = bothInboxes({ state: "signed-out" } as BothInbox, { state: "on", read, error: null });
   expect(unread(alone, onAzure)).toContain("Sign in to Azure DevOps");
 });

@@ -2,6 +2,7 @@
 // and Claude's reads. The window gets only `./protocol`'s types. Claude's reads of code
 // are in `./code-reads` instead: they bring the host's Node code, which neither a sync process nor the window can load.
 
+export { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
 export {
   addedComments,
   allSeen,
@@ -15,6 +16,7 @@ export {
 } from "./comments.js";
 export { type DefinitionAsk, definitionAskOf, findDefinitions } from "./definitions.js";
 export { type Ended, endKey, isEnded, KeptEnds, type PullEnd } from "./ends.js";
+export { aroundFailure } from "./failed-log.js";
 export {
   type FirstRead,
   type FirstReadAsk,
@@ -37,6 +39,7 @@ export {
 } from "./inbox.js";
 export { KeptInbox } from "./kept-inbox.js";
 export { isShown, type Lines, landingOf, type Newer } from "./landing.js";
+export { MentionNotes } from "./mention-notes.js";
 export { hostOfKey, numberOfKey } from "./number.js";
 export { PostingReviews, type SentReview } from "./posting.js";
 export {
@@ -84,3 +87,4 @@ export {
   stepOf,
 } from "./review.js";
 export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./viewed.js";
+export { plainText, waiting } from "./waiting.js";

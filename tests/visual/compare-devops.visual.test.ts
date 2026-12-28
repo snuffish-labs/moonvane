@@ -43,7 +43,7 @@ import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 
 /**
- * The DevOps part of `npm run compare`: opens the built window as each board of the DevOps mockups shows it, at 1440×900
+ * The Work part of `npm run compare`: opens the built window as each board of the DevOps mockups shows it, at 1440×900
  * in Mocha and Latte, and writes it beside the board to dist/screenshots/compare. The boards are drawn from
  * docs/design/devops/mockups.html itself, so they have no render to keep. As in compare.visual.test.ts, only a page
  * error fails: how close they come is for the PR's author and reviewer to judge.
@@ -219,7 +219,7 @@ const toAll = async (p: Page, words = "", found?: RegExp) => {
   await p.getByRole("heading", { name: found }).waitFor();
 };
 
-/** Each board, what the window is given to show it, and the way there from DevOps. `as` tells two builds of one board apart. */
+/** Each board, what the window is given to show it, and the way there from Work. `as` tells two builds of one board apart. */
 const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page) => Promise<void> }[] = [
   {
     board: "my-empty",
@@ -295,7 +295,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
             messages: [
               {
                 ...{ id: "u1", role: "user", metadata: { mvTurn: { startedAt: now - 8_000 } } },
-                parts: [{ type: "text", content: messageWith(fix.words, fix.parts) }],
+                parts: [{ type: "text", content: messageWith(fix.words, fix.parts, fix.host) }],
               },
             ],
           },
@@ -625,7 +625,7 @@ async function boardOf(board: string, theme: Mode): Promise<Buffer> {
   return shot;
 }
 
-describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build in %s", (mode) => {
+describe.each(["mocha", "latte"] as const)("the Work boards beside the build in %s", (mode) => {
   const newPage = async (errors: string[]) => {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },

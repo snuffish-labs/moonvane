@@ -73,6 +73,8 @@ it("tells Claude what the item says, the tasks it has and how others were split,
   expect(request.prompt).toContain('How the team split #9012, "Retry":\n- Set the retries (4 h)');
   // It would suggest the tasks there are.
   const unread = { ...item, related: { error: "answered 429" } };
+  const long = { ...item, description: { format: "markdown" as const, text: "x".repeat(200_000) } };
+  expect(splitRequest("/empty", long, like).prompt).toContain("(the rest is cut)");
   expect(() => splitRequest("/empty", unread, like)).toThrow("Couldn't read the tasks of #9063: answered 429");
 });
 

@@ -102,7 +102,13 @@ export function GitHubAccount({ gitHub, tracked }: { gitHub: GitHubBridge; track
         </div>
       </div>
       {state.state === "on" && (
-        <TrackedRepositories gitHub={gitHub} tracked={tracked} pulls={state.read?.pulls ?? {}} now={now} />
+        <TrackedRepositories
+          gitHub={gitHub}
+          tracked={tracked}
+          pulls={state.read?.pulls ?? {}}
+          issues={state.read?.issues ?? []}
+          now={now}
+        />
       )}
     </>
   );
