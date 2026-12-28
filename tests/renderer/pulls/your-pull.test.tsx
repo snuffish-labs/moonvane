@@ -832,13 +832,13 @@ describe("Waiting for Reviewer on your own pull request (#2246)", () => {
     const setWaiting = vi.fn(() => Promise.resolve());
     const mine = pull({ id: 1801, tags: ["payments"] });
     const { own, sync } = await shown(synced([mine]), { setWaiting });
-    await button(own, /^Set Waiting for Reviewer/);
+    (await button(own, /^Set Waiting for Reviewer/)).focus();
     fireEvent.keyDown(own, { key: "R", shiftKey: true, ctrlKey: true });
     const key = { organization: mine.organization, repositoryId: mine.repositoryId, id: 1801 };
     expect(setWaiting).toHaveBeenLastCalledWith(key, true);
     expect(screen.queryByRole("dialog")).toBeNull();
-    // Before the next sync has it.
-    await button(own, /^Take off/);
+    // Before the next sync has it, with the focus where it was, so the view's keys still work.
+    expect(document.activeElement).toBe(await button(own, /^Take off/));
     expect(within(own).getByText("Waiting for Reviewer")).toBeTruthy();
     sync(synced([{ ...mine, tags: ["payments", "Waiting for Reviewer"] }]));
     fireEvent.click(await button(own, /^Take off/));
@@ -882,7 +882,7 @@ describe("Waiting for Reviewer on your own pull request (#2246)", () => {
     const { own } = await shown(synced([pull({ id: 1803 })]), { setWaiting });
     fireEvent.click(await button(own, /^Set Waiting for Reviewer/));
     expect((await within(own).findByRole("alert")).textContent).toContain("the tag wasn't set");
-    expect((await button(own, /^Set Waiting for Reviewer/)).hasAttribute("disabled")).toBe(false);
+    await button(own, /^Set Waiting for Reviewer/);
   });
 });
 

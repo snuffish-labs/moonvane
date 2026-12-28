@@ -51,20 +51,17 @@ export function ReviewersTurn(props: { turn: ReturnType<typeof useReviewersTurn>
   const { on, sending, error, toggle } = props.turn;
   return (
     <>
-      {on ? (
-        <div className="kd-yours-turn">
+      {/* One button in both states, and never disabled, so it keeps the focus and with it the view's keys. */}
+      <div className="kd-yours-turn">
+        {on && (
           <span className="kd-pulls-tag" data-tone="success">
             {WAITING_FOR_REVIEWER}
           </span>
-          <Button variant="quiet" kbd={props.kbd} disabled={sending} onClick={toggle}>
-            Take off
-          </Button>
-        </div>
-      ) : (
-        <Button variant="secondary" kbd={props.kbd} disabled={sending} onClick={toggle}>
-          Set {WAITING_FOR_REVIEWER}
+        )}
+        <Button variant={on ? "quiet" : "secondary"} kbd={props.kbd} aria-busy={sending} onClick={toggle}>
+          {on ? "Take off" : `Set ${WAITING_FOR_REVIEWER}`}
         </Button>
-      )}
+      </div>
       {error && (
         <p className="kd-yours-moved" role="alert">
           {error}
