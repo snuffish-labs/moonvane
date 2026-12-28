@@ -33,8 +33,6 @@ import type { AttachedNote } from "./notes.js";
 import { PastedImage } from "./PastedImage.js";
 import type { FilesInBox } from "./use-files.js";
 
-const MENU_MAX = 8;
-
 /**
  * The commands a `/token` typed at the start of the box could mean, matched fuzzily and best first (decision 0018),
  * so `/cr` finds code-review.
@@ -42,13 +40,13 @@ const MENU_MAX = 8;
 export function matchCommands(value: string, commands: readonly SlashCommandInfo[]): SlashCommandInfo[] {
   const query = /^\/(\S*)$/.exec(value)?.[1];
   if (query === undefined) return [];
-  return ranked(commands, query, (c) => c.name).slice(0, MENU_MAX);
+  return ranked(commands, query, (c) => c.name);
 }
 
 /**
  * The `/` trigger: at the start of the box. It lists no items of its own, so ↑ and ↓ step through the rows the menu
- * draws (`matchCommands`), in their order; with items, they stepped through its own matches, which the menu never
- * drew past its eighth row (issue 377). Those rows are already the fuzzy matches, so it filters none of them out.
+ * draws (`matchCommands`), in their order; with items, they stepped through its own matches, in another order and past
+ * the rows the menu drew (issue 377). Those rows are already the fuzzy matches, so it filters none of them out.
  */
 const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "start", pattern: /\S/, maxLength: 200, filter: false }];
 
@@ -162,6 +160,40 @@ function Hint({ shell, bare, files }: { shell: boolean; bare: boolean; files: bo
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The `/` menu: the names, and beside them the highlighted command in full (board `CT-slash`). A row says all of it too,
+ * for a menu too narrow for both (`CT-slash-narrow`) and for screen readers, so what stands beside the names is hidden
+ * from them.
+ */
+function SlashMenu(props: { query: string; commands: readonly SlashCommandInfo[]; highlighted: string | null }) {
+  const matches = matchCommands(`/${props.query}`, props.commands);
+  // The menu highlights its first row, and says so only once the rows are drawn.
+  const picked = matches.find((c) => c.name === props.highlighted) ?? matches[0];
+  return (
+    <>
+      <TriggerMenuList className="kd-menu-list" aria-label="Slash commands">
+        {matches.map((c) => (
+          <TriggerMenuItem key={c.name} value={c.name} label={c.name} className="kd-menu-item">
+            <span className="kd-menu-name">/{c.name}</span>
+            {c.argumentHint && <span className="kd-menu-hint">{c.argumentHint}</span>}
+            {c.description && <span className="kd-menu-desc">{c.description}</span>}
+          </TriggerMenuItem>
+        ))}
+      </TriggerMenuList>
+      {/* Every match is here and only the highlighted one shows, so the menu's height doesn't follow the highlight. */}
+      <div className="kd-menu-picked" aria-hidden="true">
+        {matches.map((c) => (
+          <div key={c.name} className="kd-menu-whole" data-picked={c === picked || undefined}>
+            <p className="kd-menu-picked-name">/{c.name}</p>
+            {c.argumentHint && <p className="kd-menu-picked-hint">{c.argumentHint}</p>}
+            {c.description && <p className="kd-menu-picked-desc">{c.description}</p>}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -367,6 +399,7 @@ export function Composer(props: ComposerProps) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
   const menuOpen = useRef(false);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const recall = useRecall(history, value, (text) => {
     onChange(text);
     // Once React has written the value: the caret at the end, like a shell.
@@ -469,7 +502,12 @@ export function Composer(props: ComposerProps) {
         <TriggerMenu
           triggers={triggersFor(commands)}
           onSelect={onSelect}
-          onOpenChange={(open) => (menuOpen.current = open)}
+          onHighlight={setHighlighted}
+          onOpenChange={(open) => {
+            menuOpen.current = open;
+            // It drops its highlight as it closes without saying so, and opens on the first row again.
+            if (!open) setHighlighted(null);
+          }}
         >
           <div className="kd-composer-row">
             <TriggerMenuInput
@@ -495,17 +533,7 @@ export function Composer(props: ComposerProps) {
             <TriggerMenuStatus />
           </div>
           <TriggerMenuContent className="kd-menu" anchor={frame} side="top" align="start" sideOffset={8}>
-            <TriggerMenuList aria-label="Slash commands">
-              {(state) =>
-                matchCommands(`/${state.query}`, commands).map((c) => (
-                  <TriggerMenuItem key={c.name} value={c.name} label={c.name} className="kd-menu-item">
-                    <span className="kd-menu-name">/{c.name}</span>
-                    {c.argumentHint && <span className="kd-menu-hint">{c.argumentHint}</span>}
-                    {c.description && <span className="kd-menu-desc">{c.description}</span>}
-                  </TriggerMenuItem>
-                ))
-              }
-            </TriggerMenuList>
+            {(state) => <SlashMenu query={state.query} commands={commands} highlighted={highlighted} />}
           </TriggerMenuContent>
         </TriggerMenu>
         {!bare && <Attachments {...props} />}

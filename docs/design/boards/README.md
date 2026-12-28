@@ -12,6 +12,11 @@ The `CT-*` boards come from the [chat canvas](https://claude.ai/artifact/2DCvcgv
 one state each, Mocha beside Latte in one file. `CT-yours`
 is the close-up *Everything on your side*, drawn in Mocha only.
 
+`CT-slash` is the `/` menu in the message box, scrolled to its fourteenth command, and `CT-slash-narrow` the same in a window 900 wide,
+where the menu is under 560px. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *2 · Names left,
+the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
+are made up.
+
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
 elements, Mocha beside Latte in one file. `TL-top` and `TL-end` are the top and the end of a whole surface, and

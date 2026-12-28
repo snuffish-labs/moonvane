@@ -15,7 +15,13 @@ const changed = execFileSync("git", ["status", "--porcelain"], { cwd: root, enco
 if (changed.length === 0) process.exit(0);
 
 try {
-  execSync("npm run typecheck --silent && npm run lint --silent", { cwd: root, stdio: "pipe", encoding: "utf8" });
+  // Biome's warnings alone can pass execSync's 1 MB default, and an overflow throws as if lint had failed (issue 2140).
+  execSync("npm run typecheck --silent && npm run lint --silent", {
+    cwd: root,
+    stdio: "pipe",
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
 } catch (e) {
   process.stderr.write(
     `npm run typecheck and lint fail on your changes. Fix them before you stop:\n${e.stdout ?? ""}${e.stderr ?? ""}`,
