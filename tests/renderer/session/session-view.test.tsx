@@ -251,6 +251,30 @@ describe("a session view's message box", () => {
     expect(screen.getByText("And the changelog")).toBeTruthy();
   });
 
+  it("denies an approval and closes a surface with what you write instead", async () => {
+    const { hub, agent } = await mount();
+    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
+    send("Fix the cart");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    let run: unknown;
+    act(() => void hub.cards.canUseTool("Bash", { command: "rm -rf .next" }, opts).then((r) => (run = r)));
+    await screen.findByRole("region", { name: "Approve Bash?" });
+    await act(async () => send("Keep .next"));
+    expect(agent.steer).toHaveBeenLastCalledWith("Keep .next", [], expect.any(String));
+    expect(run).toMatchObject({ behavior: "deny" });
+
+    const { broker } = hub.surfaces;
+    act(() => void broker.open({ dsl: 'surface "receipt" wait=true { text "x" }' }));
+    await screen.findByText("Send closes the surface without an answer.");
+    act(() => hold(new Set(["receipt"])));
+    await act(async () => send("And the changelog"));
+    expect(broker.waitingSurfaces()).toHaveLength(1);
+    act(() => hold(new Set()));
+    await act(async () => send("Show it for a refund"));
+    expect(agent.steer).toHaveBeenLastCalledWith("Show it for a refund", [], expect.any(String));
+    expect(broker.waitingSurfaces()).toEqual([]);
+  });
+
   it("stops a question of a coordinator's own with what you write instead", async () => {
     const { hub, sent } = await mount();
     const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };

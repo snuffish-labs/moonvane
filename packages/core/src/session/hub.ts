@@ -800,9 +800,12 @@ export class SessionHub {
     }
     const now = msg.now === true;
     this.submitSent(checked.value, runId, images.value, now);
-    // Claude Code reads the message at its next step, and an open question holds the step under way open.
-    // `answered`: the cards whose answers Needs you holds while they can be undone.
-    if (now) this.cards.cancelQuestions(WROTE_INSTEAD, Array.isArray(msg.answered) ? msg.answered : []);
+    if (!now) return;
+    // Claude Code reads the message at its next step, and what waits for the user holds the step under way open.
+    // `answered`: the cards and surfaces whose answers Needs you holds while they can be undone.
+    const answered: readonly unknown[] = Array.isArray(msg.answered) ? msg.answered : [];
+    this.cards.cancelOwn(WROTE_INSTEAD, answered);
+    this.surfaces.broker.closeOwn(WROTE_INSTEAD, answered);
   }
 
   /**

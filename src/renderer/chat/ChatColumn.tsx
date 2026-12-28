@@ -55,6 +55,24 @@ function isOneLine(card: Card | undefined, after: string, missed: boolean): bool
   return card ? !isIts : after !== "" || missed;
 }
 
+/** Its second word is only read out where the text has no room beside it (composer.css). */
+const SEND_INSTEAD = (
+  <>
+    Send <span className="kd-composer-instead">instead</span>
+  </>
+);
+
+/** Whether what waits is answered in Needs you, which `answers` holds, and else what the message box says of closing it. */
+function writtenInstead(props: ChatSlotProps, answers: ReadonlySet<string>) {
+  const [card] = props.cards;
+  const surfaces = props.waitingSurfaces ?? [];
+  const waiting = card ? [card.id] : surfaces;
+  const held = waiting.length > 0 && waiting.every((id) => answers.has(id));
+  if (held || !closesWithWords(card, surfaces) || isCommand(props.draft, props.commands)) return { held };
+  // A card says over the box what it closes.
+  return { held, send: SEND_INSTEAD, hint: card ? undefined : "Send closes the surface without an answer." };
+}
+
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
 function afterCards(
   phase: PhaseDone | null,
@@ -240,7 +258,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const [stageSession, setStageSession] = useState<string | null>(null);
   // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
   const [sent, setSent] = useState(0);
-  const held = oldest !== undefined && waits.held.has(oldest.id);
+  const { held, send: sendName, hint } = writtenInstead(props, waits.held);
   const counted = (go: ChatSlotProps["send"]) => (text: string) => {
     if (!busy) setSent((n) => n + 1);
     if (held) go(text, true);
@@ -397,7 +415,8 @@ export function ChatColumn(props: ChatColumnProps) {
         }}
         disabled={!props.live}
         placeholder={props.placeholder}
-        send={closesWithWords(oldest) && !held && !isCommand(props.draft, props.commands) ? "Send instead" : undefined}
+        send={sendName}
+        hint={hint}
         errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}

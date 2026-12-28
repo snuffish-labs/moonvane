@@ -16,10 +16,16 @@ export function waitsFor(card: Card | undefined): string {
   return card.tool === "Bash" ? "to run a command" : `to use ${shortName(card.tool)}`;
 }
 
-/** Whether the card is a question of Claude's own, which what you write in the message box closes unanswered. */
-export const closesWithWords = (card: Card | undefined): boolean =>
-  card?.kind === "question" && !card.coordinator && card.agent === undefined;
+/**
+ * Whether what you write in the message box closes what waits unanswered: an approval or a question of Claude's own, or
+ * with no card one of its `surfaces`.
+ */
+export function closesWithWords(card: Card | undefined, surfaces: readonly string[] = []): boolean {
+  if (!card) return surfaces.length > 0;
+  if (card.kind === "question") return !card.coordinator && card.agent === undefined;
+  return card.kind === "approval" && card.agent === undefined;
+}
 
-/** Whether a message runs one of the session's commands: those say nothing about a question, so they wait their turn. */
+/** Whether a message runs one of the session's commands: those say nothing about what waits, so they wait their turn. */
 export const isCommand = (text: string, commands: readonly SlashCommandInfo[]): boolean =>
   commands.some((c) => c.name === /^\/(\S+)/.exec(text)?.[1]);
