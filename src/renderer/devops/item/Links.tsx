@@ -6,6 +6,7 @@ import {
   type LinkAsk,
   type Linkable,
   type Mention,
+  outsideCode,
   type Reference,
   referencesIn,
   type WorkItemKey,
@@ -15,6 +16,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../error-text.js";
 import { ranked } from "../../fuzzy.js";
 import { onGitHub } from "../host.js";
+import { outsideGitHubCode } from "./Mention.js";
 
 /** As many as are worth going through with the arrows. */
 const LISTED = 20;
@@ -86,7 +88,7 @@ const nameOf = ({ sign, id }: Pick<Reference, "sign" | "id">) => `${sign}${id}`;
 export function useLinks(item: WorkItemKey, text: string, mentions: readonly Mention[], items: Items) {
   const { organization, id } = item;
   const [read, setRead] = useState<ReadonlyMap<string, Read>>(new Map());
-  const references = referencesIn(text, mentions);
+  const references = referencesIn(onGitHub(item) ? outsideGitHubCode(text) : outsideCode(text), mentions);
   const asked = [...new Set(references.map(nameOf))].filter((name) => !read.has(name)).join(" ");
   useEffect(() => {
     if (!asked) return;

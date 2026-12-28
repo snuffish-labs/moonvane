@@ -27,6 +27,20 @@ export type {
 } from "./item.js";
 export type { ReplyDraft, Summary } from "./item-words.js";
 export type { KnownItem } from "./known-items.js";
+export {
+  escaped,
+  IN_LINK,
+  type Line,
+  linesTyped,
+  outsideCode,
+  PLAIN,
+  type Run,
+  shapeOfLines,
+  trimmed,
+  typedHtml,
+  typedLines,
+  typedPlain,
+} from "./lines.js";
 export type { Link, LinkAsk, Linkable } from "./links.js";
 export {
   ambiguousMentionsIn,

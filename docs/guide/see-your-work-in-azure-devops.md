@@ -114,6 +114,8 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
    name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
    or the project's own team for an item of another project. You can also write the whole name yourself.
    To link a work item, type `#`, and for a pull request `!`, then its number or words from its title.
+   The comment looks as it will be read, and you give it lists, bold words or a link [as in an item's
+   text](#edit-a-work-item).
 2. Press ⌘↵. A sheet shows the item with its project, the comment and who gets an email, and what each number links. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 

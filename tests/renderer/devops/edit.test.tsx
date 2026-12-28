@@ -10,6 +10,7 @@ import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { ONLINE } from "./no-outbox.js";
 import { html, details as itemOf } from "./work-item-details.js";
+import { writingField } from "./writing.js";
 
 afterEach(cleanup);
 
@@ -85,12 +86,7 @@ async function open(item: WorkItemDetails, ...answers: (() => Promise<Moved>)[])
 }
 
 const key = (k: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k });
-/** The field as markdown: jsdom can't type in its preview, which markdown-field.visual.test.ts does. */
-const field = (name: string) => {
-  const markdown = screen.queryByRole("button", { name: "Markdown", pressed: false });
-  if (markdown) fireEvent.click(markdown);
-  return screen.getByRole<HTMLTextAreaElement>("textbox", { name });
-};
+const field = writingField;
 const write = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const send = () => fireEvent.click(screen.getByRole("button", { name: /^Send 1 change/ }));
 const DESCRIPTION = "The description of #9012";

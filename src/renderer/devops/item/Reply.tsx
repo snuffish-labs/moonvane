@@ -1,8 +1,18 @@
 // Writing in an item's discussion (plan DO11, decision 0059): the box, and the sheet that shows all that is sent. Only
 // the sheet's Send sends it.
 
-import type { ItemComment, Link, Mention, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  escaped,
+  type ItemComment,
+  type Link,
+  type Mention,
+  type Sent,
+  typedHtml,
+  typedPlain,
+  type WorkItemDetails,
+  type WorkItemKey,
+} from "@moonvane/azure-devops/protocol";
+import { type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ShortcutId } from "../../../shared/default-keys.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
@@ -12,13 +22,16 @@ import { Spark } from "../../../ui/components/Spark.js";
 import { actOf, useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
+import { useRestingField } from "../../markdown/Resting.js";
 import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
+import { WrittenOn } from "../../written.js";
 import { hostOf, isClosedToYou, onGitHub, whereOf } from "../host.js";
 import { pressedIn } from "../ours.js";
 import { Claude } from "../with-claude.js";
 import { Linked, type LinkSearch, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
-import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
+import { Named, namedIn, type People, signsOf, UnreadTeam, usePeople } from "./Mention.js";
+import { RichText } from "./RichText.js";
 import "./reply.css";
 
 /** Claude's part in a draft: what it goes by, or why nothing waits for you, and the last comment it knew. */
@@ -127,7 +140,7 @@ function draftWithClaude(items: ItemsBridge, item: WorkItemDetails, onDraft: Dra
     (draft) =>
       draft.text === null
         ? come({ text: "", claude: { state: "nothing", after: draft.after, why: draft.why } })
-        : come({ text: draft.text, claude: { state: "drafted", after: draft.after, from: draft.from } }),
+        : come({ text: typedPlain(draft.text), claude: { state: "drafted", after: draft.after, from: draft.from } }),
     (err: unknown) => come({ text: "", claude: { state: "failed", error: errorText(err) } }),
   );
 }
@@ -154,15 +167,15 @@ function claudeAsks(p: {
 type Shows = "empty" | "yours" | "draft" | "edited";
 
 /** What there is to post, and whose it is. */
-function standing(draft: Draft | undefined, editing: boolean): { written: string; empty: boolean; shows: Shows } {
-  const written = draft?.text ?? "";
-  const empty = written.trim() === "";
-  if (isDrafted(draft)) return { written, empty, shows: editing ? "edited" : "draft" };
-  return { written, empty, shows: empty ? "empty" : "yours" };
+function standing(draft: Draft | undefined, editing: boolean): { text: string; empty: boolean; shows: Shows } {
+  const text = draft?.text ?? "";
+  const empty = text.trim() === "";
+  if (isDrafted(draft)) return { text, empty, shows: editing ? "edited" : "draft" };
+  return { text, empty, shows: empty ? "empty" : "yours" };
 }
 
 /** The sheet of the draft that was posted, and where the focus goes as it closes. */
-function useSheet(field: RefObject<HTMLTextAreaElement | null>, onLeave: () => void) {
+function useSheet(field: RefObject<HTMLElement | null>, onLeave: () => void) {
   const [asking, setAsking] = useState<Draft | null>(null);
   const closed = useRef<"sent" | "unsent" | null>(null);
   // Post may have opened the sheet, and is off once the comment is sent, so the focus can't go back to it.
@@ -179,56 +192,6 @@ function useSheet(field: RefObject<HTMLTextAreaElement | null>, onLeave: () => v
   return { asking, setAsking, onClose };
 }
 
-function Field(props: {
-  id: number;
-  field: RefObject<HTMLTextAreaElement | null>;
-  written: string;
-  placeholder: string;
-  readOnly: boolean;
-  people: People;
-  links: LinkSearch;
-  /** Null while there is nothing to post, or no way to. */
-  post: (() => void) | null;
-  onText: (text: string) => void;
-  /** A draft of Claude's that comes, or goes as you empty it, never takes the field away from you. */
-  onEditing: (editing: boolean) => void;
-  onLeave: () => void;
-}) {
-  const { id, field, written, placeholder, readOnly, people, links, post, onText, onEditing, onLeave } = props;
-  const chips = useKeys();
-  const onKeyDown = (e: KeyboardEvent) => {
-    // Esc and ↵ belong to an input method's suggestions while they show.
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "Escape") onLeave();
-    else if (sendKey(e) && !e.repeat) post?.();
-    else return;
-    e.preventDefault();
-  };
-  return (
-    <>
-      <div className="kd-write-line">
-        <MentionField
-          ref={field}
-          people={people}
-          links={links}
-          rows={1}
-          aria-label={`Write to the team on #${id}`}
-          placeholder={placeholder}
-          value={written}
-          disabled={readOnly}
-          onFocus={() => onEditing(true)}
-          onBlur={() => written.trim() === "" && onEditing(false)}
-          onChange={(e) => onText(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        {!written && !readOnly && <Kbd keys={chips("devops.reply")} />}
-      </div>
-      <UnreadTeam text={written} people={people} />
-      <UnreadLinks error={links.error} />
-    </>
-  );
-}
-
 /** The buttons under the field, or under Claude's draft. */
 function Actions(props: {
   id: number;
@@ -239,12 +202,14 @@ function Actions(props: {
   askClaude: (() => void) | null;
   draftKey: boolean;
   notNow: (() => void) | undefined;
+  /** How the text shows, while you write. */
+  markdownSwitch: ReactNode;
   onEdit: () => void;
   onDone: () => void;
 }) {
-  const { id, shows, onPost, postShown, askClaude, draftKey, notNow, onEdit, onDone } = props;
+  const { id, shows, onPost, postShown, askClaude, draftKey, notNow, markdownSwitch, onEdit, onDone } = props;
   const chips = useKeys();
-  if (!postShown && !askClaude) return null;
+  if (!postShown && !askClaude && !markdownSwitch) return null;
   return (
     <div className="kd-write-actions">
       {askClaude && (
@@ -273,16 +238,47 @@ function Actions(props: {
           Not now
         </Button>
       )}
+      {shows !== "draft" && markdownSwitch}
     </div>
   );
 }
 
+/** The field you write in, with its lists for people, items and pull requests. */
+function useWriting(props: {
+  to: WorkItemKey;
+  field: RefObject<HTMLElement | null>;
+  text: string;
+  placeholder: string;
+  disabled: boolean;
+  people: People;
+  links: LinkSearch;
+  onDraft: Drafting["onDraft"];
+  onWriting: (writing: boolean) => void;
+  onSend: () => void;
+  onLeave: () => void;
+}) {
+  const { to, text, placeholder, people, links, onDraft, ...rest } = props;
+  const chips = useKeys();
+  return useRestingField({
+    ...{ ...rest, value: text, hint: placeholder, lines: !onGitHub(to) },
+    label: `Write to the team on #${to.id}`,
+    aside: <Kbd keys={chips("devops.reply")} />,
+    signs: signsOf({ people, links }, text),
+    onChange: (next) =>
+      onDraft((was) => ({
+        id: was?.id ?? crypto.randomUUID(),
+        text: next,
+        ...(isDrafted(was) && next.trim() !== "" && was?.claude && { claude: was.claude }),
+      })),
+  });
+}
+
 /** What an empty field asks for: on GitHub `#` links pull requests too. */
-const asksFor = (item: WorkItemDetails | null) =>
-  `Write to the team, @ to name someone, ${item && onGitHub(item) ? "#" : "# or !"} to link`;
+const asksFor = (to: WorkItemKey) => `Write to the team, @ to name someone, ${onGitHub(to) ? "#" : "# or !"} to link`;
 
 export function Reply(
   props: Drafting & {
+    organization: string;
     id: number;
     /** Null until it is read, which writing to it needs. */
     item: WorkItemDetails | null;
@@ -305,14 +301,15 @@ export function Reply(
     onLeave: () => void;
   },
 ) {
-  const { id, item, comments, draft, onDraft, onLate, items, root, onChanged, onLeave, notNow } = props;
-  const { placeholder = asksFor(item), postShown = false, draftKey = false } = props;
+  const { organization, id, item, comments, draft, onDraft, onLate, items, root, onChanged, onLeave, notNow } = props;
+  const to = { organization, id };
+  const { placeholder = asksFor(to), postShown = false, draftKey = false } = props;
   const claude = useContext(Claude);
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState(false);
   const { asking, setAsking, onClose } = useSheet(field, onLeave);
-  const { written, empty, shows } = standing(draft, editing);
-  const people = usePeople(item, comments, written, items);
+  const { text, empty, shows } = standing(draft, editing);
+  const people = usePeople(item, comments, text, items);
   const links = useLinkSearch(item, items);
   const closed = item !== null && isClosedToYou(item);
   const off = !item || closed;
@@ -344,31 +341,31 @@ export function Reply(
     "devops.draft": draftKey ? askClaude : null,
   };
   useReplyKeys(root, acts, reads ? post : null);
+  const { written, markdownSwitch, around } = useWriting({
+    ...{ to, field, text, placeholder, people, links, onDraft },
+    disabled: closed,
+    onWriting: setEditing,
+    onSend: () => post?.(),
+    onLeave: leave,
+  });
   return (
-    <div className="kd-write" data-claude={reads || shows === "edited" || undefined}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the field's keys and focus, and those of its switch
+    <div className="kd-write" data-claude={reads || shows === "edited" || undefined} {...around}>
       {draft?.claude && shows !== "yours" && (
         <ClaudeSays claude={draft.claude} comments={comments} onDraftAnyway={draftAnyway} />
       )}
       {reads ? (
-        <p className="kd-write-text">{written}</p>
+        <CommentText item={to} text={text} />
       ) : (
-        <Field
-          {...{ id, field, written, placeholder, people, links, post }}
-          readOnly={closed}
-          onEditing={setEditing}
-          onLeave={leave}
-          onText={(text) =>
-            onDraft((was) => ({
-              id: was?.id ?? crypto.randomUUID(),
-              text,
-              ...(isDrafted(was) && text.trim() !== "" && was?.claude && { claude: was.claude }),
-            }))
-          }
-        />
+        <>
+          {written}
+          <UnreadTeam text={text} people={people} />
+          <UnreadLinks error={links.error} />
+        </>
       )}
       {shows === "edited" && <p className="kd-write-by">#{id} gets exactly this text, as you.</p>}
       <Actions
-        {...{ id, shows, askClaude, draftKey, notNow }}
+        {...{ id, shows, askClaude, draftKey, notNow, markdownSwitch }}
         onPost={post}
         postShown={postShown || !empty}
         onEdit={edit}
@@ -407,22 +404,22 @@ function saidOf(answer: Answer, host: string): string {
   }
 }
 
-/** The text with whom it names and what it links marked, as it is sent. */
-function Marked({ text, mentions, links }: { text: string; mentions: Mention[]; links: Link[] }) {
+/** A comment as it will look, with whom it names and what it links marked. */
+export function CommentText(props: { item: WorkItemKey; text: string; mentions?: Mention[]; links?: Link[] }) {
+  const { item, text, mentions = [], links = [] } = props;
   const marks = [
-    ...mentions.map(({ at, name }) => ({ at, end: at + 1 + name.length })),
-    ...links.map(({ at, id }) => ({ at, end: at + 1 + String(id).length })),
+    ...mentions.map(({ at, name }) => ({ at, words: text.slice(at, at + 1 + name.length) })),
+    ...links.map(({ at, id }) => ({ at, words: text.slice(at, at + 1 + String(id).length) })),
   ].sort((a, b) => a.at - b.at);
+  const html = () =>
+    typedHtml(
+      text,
+      marks.map((mark) => ({ ...mark, html: `<b>${escaped(mark.words)}</b>` })),
+    );
   return (
-    <p className="kd-send-text">
-      {marks.map(({ at, end }, i) => (
-        <span key={at}>
-          {text.slice(marks[i - 1]?.end ?? 0, at)}
-          <b>{text.slice(at, end)}</b>
-        </span>
-      ))}
-      {text.slice(marks.at(-1)?.end ?? 0)}
-    </p>
+    <WrittenOn on={null}>
+      <RichText text={onGitHub(item) ? { format: "markdown", text } : { format: "html", text: html() }} />
+    </WrittenOn>
   );
 }
 
@@ -496,8 +493,8 @@ function SendSheet(
           #{item.id} {item.title}
         </dd>
         <dt>Comment</dt>
-        <dd>
-          <Marked {...{ text, mentions, links }} />
+        <dd className="kd-send-comment">
+          <CommentText {...{ item, text, mentions, links }} />
         </dd>
         <dt>Mentions</dt>
         <dd>

@@ -34,7 +34,7 @@ TanStack Markdown can't write markdown, and doesn't say where in the source a pa
   [three](https://claude.ai/artifact/AR4U1vqG8oucdE2vLAW5Se) on 2026-12-28, and asked for a switch between Preview and
   Markdown. Both hold the same text.
 - **A text Azure DevOps keeps as HTML gets a smaller editor:** headings, lists, bold, italic, code and links. The rest can't
-  be sent there without changing it.
+  be sent there without changing it. A comment there is sent as the same HTML, so its marks are looks and not signs.
 - **TanStack Markdown still draws what you read,** and the editor's own code loads when you start to write.
 
 ## Consequences

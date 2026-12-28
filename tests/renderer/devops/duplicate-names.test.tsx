@@ -2,7 +2,7 @@
 
 import type { ReplyTo, Teammate } from "@moonvane/azure-devops/protocol";
 import { ambiguousMentionsIn, mentionsIn } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
@@ -12,6 +12,7 @@ import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js"
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { ONLINE } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
+import { writingField } from "./writing.js";
 
 afterEach(cleanup);
 
@@ -98,8 +99,9 @@ describe("duplicate display names in @ mentions and Split", () => {
       history: vi.fn(),
     };
     render(<Page items={items} />);
-    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Write to the team on #9012" });
-    box.focus();
+    const rest = await screen.findByRole("textbox", { name: "Write to the team on #9012" });
+    act(() => rest.focus());
+    const box = writingField();
     fireEvent.compositionStart(box);
     fireEvent.change(box, { target: { value: "@Anna" } });
     await waitFor(() => expect(items.people).toHaveBeenCalled());
@@ -148,7 +150,7 @@ describe("duplicate display names in @ mentions and Split", () => {
     render(<Page items={items} />);
     const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Write to the team on #9012" });
     fireEvent.change(box, { target: { value: "Ask @Anna Lind" } });
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(writingField(), { key: "Enter", ctrlKey: true });
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(dialog.textContent).toContain("@Anna Lind matches 2 people — pick one from the @ list"));
   });

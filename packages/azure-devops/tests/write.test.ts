@@ -54,7 +54,7 @@ it("sends the text as it was typed, once, with nobody's HTML in it", async () =>
   expect(posts).toEqual([
     {
       url: "https://dev.azure.com/shop/Pay%20ments/_apis/wit/workItems/9012/comments?format=html&api-version=7.1-preview.4",
-      body: { text: "<div>Is 1 &lt; 2 &amp; &quot;so&quot;?<br><br>&lt;b&gt;Yes&lt;/b&gt;</div>" },
+      body: { text: "<div>Is 1 &lt; 2 &amp; &quot;so&quot;?</div><div><br></div><div>&lt;b&gt;Yes&lt;/b&gt;</div>" },
     },
   ]);
 });
@@ -63,7 +63,19 @@ it("keeps indents and spaces, which HTML would drop", async () => {
   const { get, posts } = discussion();
   await send(get, "retry:\n  max:  3\n\tor");
   expect(posts[0]?.body).toEqual({
-    text: "<div>retry:<br>&nbsp;&nbsp;max: &nbsp;3<br>&nbsp;&nbsp;&nbsp;&nbsp;or</div>",
+    text: "<div>retry:</div><div>&nbsp;&nbsp;max: &nbsp;3</div><div>&nbsp;&nbsp;&nbsp;&nbsp;or</div>",
+  });
+});
+
+it("sends the looks its marks give the words, around whom it names", async () => {
+  const { get, posts } = discussion();
+  const text = "Is **@Anna L.** in?\n- `retry` *twice*, see [the log](https://e.com/a_(b))\n- 2 \\* 3";
+  const mentions = mentionsIn(text, [{ id: ANNA, name: "Anna L." }]);
+  await postComment(ITEM, { draft: "d", text, mentions }, null, YOU, "Basic x", get);
+  expect(posts[0]?.body).toEqual({
+    text:
+      `<div>Is <b><a href="#" data-vss-mention="version:2.0,${ANNA}">@Anna L.</a></b> in?</div>` +
+      '<ul><li><code>retry</code> <i>twice</i>, see <a href="https://e.com/a_(b)">the log</a></li><li>2 * 3</li></ul>',
   });
 });
 
