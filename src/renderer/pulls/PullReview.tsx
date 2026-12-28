@@ -85,6 +85,7 @@ import { useGoesOn } from "./linked-place.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
+import { keyOf } from "./next.js";
 import { OverviewTab } from "./Overview.js";
 import { isOpen } from "./open-threads.js";
 import { usePeek } from "./Peek.js";
@@ -1084,6 +1085,7 @@ export function PullReview({
   const totalSeen = progressOf(files, null, viewed, false).seen;
   const finishDrafts = sendable.length + settling.settles.length;
   useReport(onReviewing, {
+    key: keyOf(pull),
     id,
     host: hostOfKey(pull),
     title: pull.title,
@@ -1741,11 +1743,11 @@ function useReport(
   onReviewing: (r: Reviewing | null) => void,
   r: Omit<Reviewing, "files"> & { viewed: number; all: number | null },
 ): void {
-  const { id, host, title, drafts, comments, viewed, all, landed, zen } = r;
+  const { key, id, host, title, drafts, comments, viewed, all, landed, zen } = r;
   useEffect(() => {
     const files = all === null ? null : { viewed, all };
-    onReviewing({ id, ...(host && { host }), title, drafts, comments, files, landed, zen });
-  }, [onReviewing, id, host, title, drafts, comments, viewed, all, landed, zen]);
+    onReviewing({ key, id, ...(host && { host }), title, drafts, comments, files, landed, zen });
+  }, [onReviewing, key, id, host, title, drafts, comments, viewed, all, landed, zen]);
   useEffect(() => () => onReviewing(null), [onReviewing]);
 }
 

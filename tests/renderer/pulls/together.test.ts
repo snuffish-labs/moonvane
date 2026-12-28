@@ -3,31 +3,34 @@ import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/proto
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { keyOf } from "../../../src/renderer/pulls/next.js";
+import type { Vote } from "../../../src/renderer/pulls/PostSheet.js";
 import { useTogether } from "../../../src/renderer/pulls/together.js";
 
 afterEach(cleanup);
 
 const pull = (id: number) => ({ organization: "contoso", repositoryId: "web", id, group: "waiting" }) as InboxPull;
-const updates = [pull(1), pull(2), pull(3)];
 const POSTED: PostOutcome = { posted: 0, settled: 0, error: null, unsure: false };
 
 /** A run through `updates`, in a window that shows each review as it opens. */
-function run() {
+function run(updates = [pull(1), pull(2), pull(3)]) {
   const opened: string[] = [];
   const says = vi.fn();
   const post = vi.fn(async (..._: unknown[]) => POSTED);
   let inbox = { state: "synced", pulls: updates } as unknown as Inbox;
-  const props = (showing: number | null) => ({
+  const props = (showing: InboxPull | null) => ({
     inbox,
-    showing: showing === null ? null : { id: showing },
+    showing: showing && { key: keyOf(showing) },
     post,
     open: (next: InboxPull | null) => opened.push(next ? keyOf(next) : "list"),
     onNotice: says,
   });
-  const hook = renderHook((id: number | null) => useTogether(props(id)), { initialProps: null as number | null });
-  const show = (id: number | null) => hook.rerender(id);
-  const vote = async (id: number) => {
-    await act(() => hook.result.current.post(pull(id), [], [], "approve", {}));
+  const hook = renderHook((shown: InboxPull | null) => useTogether(props(shown)), {
+    initialProps: null as InboxPull | null,
+  });
+  const show = (id: number | null, repositoryId = "web") =>
+    hook.rerender(id === null ? null : { ...pull(id), repositoryId });
+  const vote = async (id: number, repositoryId = "web", said: Vote = "approve") => {
+    await act(() => hook.result.current.post({ ...pull(id), repositoryId }, [], [], said, {}));
     await act(() => new Promise((done) => setTimeout(done)));
   };
   act(() => hook.result.current.start(updates));
@@ -89,7 +92,39 @@ it("stays when the vote didn't go through, or was on another one", async () => {
   const newer = { head: "b", by: "Anna", commits: [], range: { from: 1, to: 2 }, landings: [] };
   post.mockResolvedValueOnce({ ...POSTED, newer });
   await vote(1);
+  // A comment for GitHub had to go in the review's text, so it asks first.
+  post.mockResolvedValueOnce({ ...POSTED, aside: { head: "b", quoted: 1 } });
+  await vote(1);
   expect(opened).toEqual(["contoso/web/1"]);
+});
+
+it("waits for your verdict on GitHub, which a comment isn't", async () => {
+  const { opened, vote } = run();
+  await vote(1, "web", "comment");
+  expect(opened).toEqual(["contoso/web/1"]);
+  await vote(1, "web", "approve");
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/2"]);
+});
+
+it("goes on once the rest of a review went after its verdict", async () => {
+  const { opened, post, vote } = run();
+  post.mockResolvedValueOnce({ ...POSTED, error: "GitHub answered 502", voted: true });
+  await vote(1);
+  expect(opened).toEqual(["contoso/web/1"]);
+  // The sheet sends what is left without the verdict, which GitHub has.
+  await vote(1, "web", "comment");
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/2"]);
+  // The next one needs a verdict of its own.
+  await vote(2, "web", "comment");
+  expect(opened).toEqual(["contoso/web/1", "contoso/web/2"]);
+});
+
+it("goes on between two repositories whose pull requests have the same number", async () => {
+  const { opened, show, vote } = run([pull(1), { ...pull(1), repositoryId: "atlas" }, pull(3)]);
+  await vote(1);
+  show(1, "atlas");
+  await vote(1, "atlas");
+  expect(opened).toEqual(["contoso/web/1", "contoso/atlas/1", "contoso/web/3"]);
 });
 
 it("passes over one that was merged or voted on meanwhile", async () => {

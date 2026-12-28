@@ -216,7 +216,7 @@ export const PULLS: FeatureGroup = {
       does: "Review those that passed in one go: each opens when you have voted on the one before.",
       wayIn: "Review n together, on Dependency updates.",
       keys: "↵",
-      needs: "An Azure DevOps sign-in.",
+      needs: EITHER,
       place: "pulls",
       demonstration: {
         from: "updates",

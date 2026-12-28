@@ -59,7 +59,6 @@ MoonVane: a session on your own pull request commits in a clone without a remote
 ## What isn't there
 
 - GitHub Enterprise Server. MoonVane reads github.com only.
-- Reviewing several dependency updates in one go. Open each on its own.
 - Sprints. An issue has its milestone instead, and with GitHub alone Work has no **Sprint** tab.
 - Changing an issue's milestone, who is assigned, or its sub-issues.
 - Projects on GitHub, and checking acceptance criteria.
