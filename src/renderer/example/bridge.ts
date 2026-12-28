@@ -3,6 +3,7 @@ import type {
   CriteriaCheck,
   Definitions,
   Discussions,
+  Dropped,
   FoundWork,
   Inbox,
   ItemHistory,
@@ -95,6 +96,8 @@ export type BridgeData = {
   sprintOffline?: KnownSprint;
   /** That the sign-in has no access to the followed team. */
   sprintNoAccess?: string;
+  /** What Azure DevOps says to a task dropped in another column of the board. */
+  dropped?: Dropped;
   /** What the team's other sprints hold, by their ids. */
   sprintSizes?: Record<string, SprintSize>;
   sprintLooks?: Settings["sprintLooks"];
@@ -647,6 +650,11 @@ export function installBridge(data: BridgeData): void {
       },
       known: async () => data.sprintOffline ?? null,
       sizes: async () => data.sprintSizes ?? {},
+      drop: async () => {
+        // Azure DevOps takes a moment, in which the card stands in its new column.
+        await new Promise((done) => setTimeout(done, 100));
+        return data.dropped ?? refused();
+      },
       read: async () => {
         if (data.sprintFails === null) return new Promise(() => undefined);
         if (data.sprintOffline) return { offline: "MoonVane can't reach Azure DevOps" };

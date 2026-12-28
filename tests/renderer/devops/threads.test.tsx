@@ -151,6 +151,7 @@ function View(props: {
         read: never,
         known: never,
         sizes: never,
+        drop: never,
         teams: never,
         follow: never,
         onLooks: () => () => {},

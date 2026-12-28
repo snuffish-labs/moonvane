@@ -14,6 +14,7 @@ import {
   type Vote,
 } from "@moonvane/pulls/protocol";
 import { ask, type Json } from "./ask.js";
+import { latePushes } from "./late-push.js";
 import { commit, count, inside, loginOf, nodes, personOf, text } from "./parts.js";
 import { pagesOf } from "./rest.js";
 
@@ -58,7 +59,7 @@ const PULLS = `query ($ids: [ID!]!) {
         nodes { asCodeOwner requestedReviewer { ... on User { login name } ... on Team { combinedSlug name } } }
       }
       latestReviews(first: 100) { nodes { state commit { oid } author { __typename login ... on User { name } } } }
-      latestOpinionatedReviews(first: 100) { nodes { state author { login } } }
+      latestOpinionatedReviews(first: 100) { nodes { state submittedAt commit { oid } author { login } } }
       reviewThreads(first: 100) {
         pageInfo { hasNextPage }
         nodes {
@@ -408,9 +409,11 @@ export async function readPulls(
     const answer = await ask(PULLS, { ids: ids.slice(i, i + DETAILS) }, token, get);
     missing.push(...answer.missing);
     // The search lags: it still finds a pull request that was merged a moment ago.
-    for (const node of nodes(answer.data).filter((p) => p.state === "OPEN")) {
+    const open = nodes(answer.data).filter((p) => p.state === "OPEN");
+    const late = await latePushes(open, me, token, get);
+    for (const node of open) {
       const { pull, note } = readOne(node, you);
-      if (pull) pulls.push(pull);
+      if (pull) pulls.push({ ...pull, ...late.get(node.id) });
       if (note !== null) missing.push(note);
     }
   }

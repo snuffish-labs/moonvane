@@ -46,6 +46,11 @@ boards on those three. They were taken again on 2026-12-26 with underlined tabs
 `PL-reading-second` is the list while Claude reads the second review, drawn over the build on 2026-12-28 after direction A,
 *How far Claude is*, that Snuffish picked from three for [#2038](https://github.com/snuffish-labs/moonvane/issues/2038).
 
+`PL-pushed` is the list with one of yours that a teammate pushed to after the approval, drawn over the build on 2026-12-28
+after direction B, *Goes to Needs you until you have seen it*, that Snuffish picked from three for
+[#1859](https://github.com/snuffish-labs/moonvane/issues/1859). It stands last in its group in the build, after comments to
+answer.
+
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
@@ -335,11 +340,12 @@ and `GH-work` on the head of Work, where only *Sprint* names the team, and on th
 
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and
-tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over the list, `GH-one-repository` the same
-after one press on a repository, whose rows then leave its name out (Snuffish, 2026-12-28; drawn over the build again), `GH-work` My work, `GH-needs-you` Needs you, `GH-track` the repositories you track in
+tick*. `GH-pulls` is Pull requests with two-line rows, `GH-one-repository` the same
+with one repository picked in the title bar, whose rows then leave its name out (Snuffish, 2026-12-28), `GH-work` My work, `GH-needs-you` Needs you, `GH-track` the repositories you track in
 Settings › Accounts, and `GH-sub-issues` adding sub-issues to an issue, after directions B and C together that Snuffish
 picked for [#2052](https://github.com/snuffish-labs/moonvane/issues/2052). `GH-pulls` and `GH-one-repository` win over `PL-*` and `F-Author` on the rows of the
-list, the repositories over it and the panel's head. `GH-work` wins over the DevOps mockups on the rows of *My work* and *All items*.
+list and the panel's head. These two and `GH-work` were taken from the build again on 2026-12-28, without the pills for each
+repository that stood over the list ([decision 2243](../../decisions/2243-only-the-title-bar-picks-the-place.md)); `GH-merge` and `GH-queue` still have them behind the dialog. `GH-work` wins over the DevOps mockups on the rows of *My work* and *All items*.
 `GH-yours` is your own pull request on GitHub with the comments on the whole of it, drawn the same way after direction A
 that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047). `GH-merge` is the merge dialog for
 one on GitHub with its ways to merge open, after direction B that Snuffish picked for

@@ -130,6 +130,7 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .qu{font-size:14.5px}.olds{padding:14px 16px;display:flex;flex-direction:column;gap:14px}.olds.flat{padding:0}.cb{padding:14px 16px}.cb pre{margin:8px 0 0;padding:10px 12px;border-radius:6px;background:var(--surface-sunken);font:400 12px/1.6 'JetBrains Mono',monospace;overflow:hidden}
 .bw,.bi,.ci{display:flex;flex:1;min-height:0}
 .slim{display:flex;align-items:center;gap:8px;color:var(--error);flex:none;white-space:nowrap}
+.bk{position:relative}.bk.away{background:none;box-shadow:none;outline:1px dashed var(--line-control);outline-offset:-1px}.bk.away>*{opacity:.5}.slot{height:59px;border:1px dashed var(--pick);border-radius:6px;box-sizing:border-box;flex:none}.board>.no{opacity:.45}.board>.can{outline:1px dashed var(--line-control);outline-offset:-1px}.board>.over{outline:2px solid var(--pick);outline-offset:-2px;background:var(--pick-surface)}.nomove{border-top:1px solid var(--line-control);margin-top:8px;padding:8px 0 4px;color:var(--error);font-size:12px}.nomove p{margin:0 0 8px}.toast.nt{padding-left:16px;gap:16px;font-size:14px;bottom:44px}.fly{position:absolute;left:560px;top:430px;width:330px;z-index:4}.fly .bk{outline:2px solid var(--pick);outline-offset:-2px}
 .board{flex:1;display:flex;gap:12px;min-height:0;overflow-x:auto}.mv .gi{color:var(--fg-2);font-size:11px;padding:0 8px 2px}
 .bc2{flex:1 0 240px;box-sizing:border-box;min-width:0;padding:8px;display:flex;flex-direction:column;gap:8px}.bc2 .ch{padding:4px 4px 0;font-size:14.5px;line-height:1.5}.bs{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 .fold{flex:none;width:44px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;font-size:14.5px}.fold b{writing-mode:vertical-rl}
@@ -443,16 +444,19 @@ function sprintPrev(){const R=(k,done)=>{const [ty,no,t,p]=PREV[k];return sfRow(
 function sprintNext(){const R=([ty,no,t,p,hh])=>sfRow(no,ty,t,hh?'':no===9063?'No tasks yet':'No acceptance criteria',p?av(p):'',no===9063?`<button type="button" class="b q tks" data-a="ov:split" aria-label="Suggest tasks for #9063">${spark(12)}Tasks${kbd('T')}</button>`:stateC('t','New'),'','5d');
  return bar(vMenu())+sumS('Sprint 52 has two items that aren’t ready.','')+sfList(['Not ready, 2','Ready, 3'].map((t,k)=>fgrp(t,NEXT.filter(x=>(x[4]===0)===(k===0)).map(R).join(''))).join(''))}
 /* the board (BD): the sprint's tasks in the team's columns, side by side. A card ends in its number and its item's title; its column says its state. */
-const bcard=(t,sel)=>`<div class="bk${sel?' sel':''}" data-a="bt:${t.n}"><div>${esc(t.t)}</div><div class="met">${mono('#'+t.n)}<span class="ell of1">${esc(t.item.t)}</span>${t===stopT?spark(12):''}${t.item.n===9040&&t.s!=='x'?'<span class="sti">still 5d</span>':''}${t.bl?'<span class="bl">✗ Blocked</span>':''}<span class="grow"></span>${av(t.p)}</div></div>`;
+const bcard=(t,sel,cls='',more='')=>`<div class="bk${sel?' sel':''}${cls}" data-a="bt:${t.n}"><div>${esc(t.t)}</div><div class="met">${mono('#'+t.n)}<span class="ell of1">${esc(t.item.t)}</span>${t===stopT?spark(12):''}${t.item.n===9040&&t.s!=='x'?'<span class="sti">still 5d</span>':''}${t.bl?'<span class="bl">✗ Blocked</span>':''}<span class="grow"></span>${av(t.p)}</div>${more}</div>`;
 function board(){
- const st=STATES[S.tpl],mine=t=>S.who!=='Mine'||t.p==='SN',map=t=>S.tpl==='scrum'&&t.s==='r'?'d':t.s;
+ const st=STATES[S.tpl],mine=t=>S.who!=='Mine'||t.p==='SN',dr=S.dr&&TASKS.find(t=>t.t.startsWith('Settings for how long')),map=t=>S.tpl==='scrum'&&t.s==='r'||t===dr&&S.dr==='sent'?'d':t.s;
+ /* A card is dragged (BD2): To do doesn't take one from In review, Doing is under it, and the card stands there until Azure DevOps said no. */
+ const lit=s=>S.dr!=='drag'?'':s==='t'?' no':s==='d'?' over':s==='x'?' can':'',refused=`<div class="nomove"><p>Not moved. Azure DevOps wants <b>Tested by</b> filled in to go to Done.</p>${btn('sec','Fill it in','M','menu:move')}</div>`;
+ const cards=(s,a)=>(S.dr==='drag'&&s==='d'?TASKS.filter(t=>map(t)==='d'||t===dr):a).map(t=>t===dr&&s==='d'&&S.dr==='drag'?'<div class="slot"></div>':bcard(t,S.bt===t.n&&S.dr!=='drag',t===dr&&S.dr==='drag'?' away':'',t===dr&&S.dr==='refused'?refused:'')).join('');
  const of=s=>TASKS.filter(t=>map(t)===s&&mine(t)),open=u()||S.sit==='doneopen';
  /* An empty column is a strip with its name and a 0. Items without tasks are one line at the foot of their state's column. */
- const c=([s,nm],k)=>{const a=of(s),foot=k||S.who==='Mine'?'':`<p class="row f2 bf1">${ico('chev')}<b>3 items without tasks</b><span class="ell">all New</span></p>`;return !a.length&&!foot?`<section class="tile fold"><b>${nm}</b>${mono(0)}</section>`:`<section class="tile bc2"><div class="ch"><b>${nm}</b>${mono(a.length)}</div><div class="bs scr" data-k="b${s}">${a.map(t=>bcard(t,S.bt===t.n)).join('')}</div>${foot}</section>`};
- const done=`<button type="button" class="tile fold" style="border:0;color:inherit" data-a="sit:doneopen" aria-label="Show done tasks"><b>${st.at(-1)[1]}</b>${mono(T.done)}</button>`;
+ const c=([s,nm],k)=>{const a=of(s),foot=k||S.who==='Mine'?'':`<p class="row f2 bf1">${ico('chev')}<b>3 items without tasks</b><span class="ell">all New</span></p>`;return !a.length&&!foot?`<section class="tile fold"><b>${nm}</b>${mono(0)}</section>`:`<section class="tile bc2${lit(s)}"><div class="ch"><b>${nm}</b>${mono(a.length)}${lit(s)===' no'?'<span class="grow"></span><span class="f2" style="font-size:12px">Not from In review</span>':''}</div><div class="bs scr" data-k="b${s}">${cards(s,a)}</div>${foot}</section>`};
+ const done=`<button type="button" class="tile fold${lit('x')}" style="border:0;color:inherit" data-a="sit:doneopen" aria-label="Show done tasks"><b>${st.at(-1)[1]}</b>${mono(T.done)}</button>`;
  const t=TASKS.find(x=>x.n===S.bt)||mail,by=S.bp&&S.w>=1440,far=S.w<1440||(by&&!u())?'':`<span class="far"><i class="pb"><u style="width:${pc(T.done,T.n)}%"></u></i>${T.done} of ${T.n} done, 5 of 10 days gone</span>`;
  return `<div class="bw"><div class="pad g16 fill" style="flex:1;min-width:0;min-height:0">${bar(n()?'':btn('sec','Group by item '+ico('down'),'V','menu:view'),far)}
- <div class="board">${(open?st:st.slice(0,-1)).map(c).join('')}${open?'':done}</div></div>${by?panel(t,'bp:0'):''}${S.menu==='move'&&!by?moveMenu('left:40px;top:120px'):''}</div>`}
+ <div class="board">${(open?st:st.slice(0,-1)).map(c).join('')}${open?'':done}</div></div>${by?panel(t,'bp:0'):''}${S.menu==='move'&&!by?moveMenu('left:40px;top:120px'):''}${S.dr==='sent'?`<div class="toast nt" role="status"><span>#${dr.n} is now in Doing</span>${btn('sec','Undo','⌘Z','dr:0')}</div>`:''}${S.dr==='drag'?`<div class="fly">${bcard(dr,0)}</div>`:''}</div>`}
 const TDESC={[mail.n]:'One email when the third try is declined: the order could not be paid, with a link to pay again. Not when the order was cancelled meanwhile.',[stopT.n]:'Take the order’s retry out of the queue when the order is cancelled, also when the worker already holds it.'};
 /** The picked item beside its list (DV3): the same panel in every tab, 400 px wide from a 1280 px window, 480 px from 2200 px. */
 const room=()=>S.w>=1280;
@@ -697,7 +701,10 @@ const BOARDS=[
  ['sprint-mine','Sprint: mine','',{view:'sprint',who:'Mine',sel:9012}],
  ['sprint-board','Sprint: board','Click a task to see it beside the board, M to move it, S to start with Claude.',{view:'sprint',mode:'Board',bt:mail.n}],
  ['sprint-board-move','Board: move a task','Every move shows what is sent first.',{view:'sprint',mode:'Board',bt:mail.n,bp:1,menu:'move'}],
- ['sprint-board-scrum','Board: Scrum process','To Do, In Progress and Done.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'scrum'}],
+ ['sprint-board-drag','Board: drag a card','A column that takes it has a dashed edge, one that doesn’t fades and says why.',{view:'sprint',mode:'Board',bt:mail.n,dr:'drag'}],
+['sprint-board-dropped','Board: dropped','A drop is sent at once. ⌘Z sends it back.',{view:'sprint',mode:'Board',bt:TASKS.find(t=>t.t.startsWith('Settings for how long')).n,dr:'sent'}],
+['sprint-board-refused','Board: not moved','The card is back, and says what Azure DevOps wants.',{view:'sprint',mode:'Board',bt:TASKS.find(t=>t.t.startsWith('Settings for how long')).n,dr:'refused'}],
+['sprint-board-scrum','Board: Scrum process','To Do, In Progress and Done.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'scrum'}],
  ['sprint-board-custom','Board: own states','Five states of a team’s own.',{view:'sprint',mode:'Board',bt:mail.n,tpl:'custom'}],
  ['sprint-no-hours','Sprint: an item that stands still','Its tasks by state in the panel.',{view:'sprint',sel:9055}],
  ['sprint-previous','Previous sprint','What was finished.',{view:'sprint',sp:50,sel:8934}],
@@ -753,7 +760,7 @@ const BOARDS=[
  ['loading','First read','Waiting never moves.',{view:'sprint',cond:'loading'}]]],
 ['System',[['parts','Shared parts','Hover, focus, picked and off.',{view:'parts'}]]]];
 const FLAT=BOARDS.flatMap(g=>g[1]),CONDS=[['','As usual'],['loading','First read'],['offline','Offline'],['error','No answer'],['failed','No answer, nothing read'],['expired','Sign-in ran out'],['readonly','Only read'],['noaccess','No access']];
-const base=()=>({...D0,open:{...D0.open},sent:{},off:{},toast:'',nohours:0,bt:0,bp:0,item:0,start:0,pq:undefined,d_mail:'',d_alert:'',d_mask:'',hist2:[]});
+const base=()=>({...D0,open:{...D0.open},sent:{},off:{},toast:'',nohours:0,bt:0,bp:0,dr:'',item:0,start:0,pq:undefined,d_mail:'',d_alert:'',d_mask:'',hist2:[]});
 const MOVED=[];
 function show(id){while(MOVED.length){const [x,a,b]=MOVED.pop();x.s=a;x.h=b}const b=FLAT.find(x=>x[0]===id)||FLAT[0];const k={theme:S.theme,w:S.w,fit:S.fit};S={...base(),...structuredClone(b[3]),...k,board:b[0]};if(b[0]==='all-items'&&!u())S.sel=9063;document.querySelectorAll('[data-k]').forEach(e=>e.scrollTop=0);document.getElementById('app').innerHTML='';render()}
 const $=i=>document.getElementById(i);
@@ -774,6 +781,7 @@ function doA(a){const i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1
  else if(k==='mode'){S.mode=v;S.bt=S.bt||mail.n;S.menu=S.sit=''} else if(k==='who'){S.who=S.menu&&S.who==='Mine'?'Everyone':v;S.menu=''}
  else if(k==='bt'){S.bt=+v;S.bp=1}
  else if(k==='bp')S.bp=0
+ else if(k==='dr')S.dr=''
  else if(k==='menu')S.menu=S.menu===v?'':v
  else if(k==='ov'){S.ov=v;S.menu=''}
  else if(k==='sit')S.sit=v
