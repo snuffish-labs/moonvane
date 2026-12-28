@@ -3,7 +3,7 @@
 // picked one (plan DO12, board sprint-board-move), which stays where it is until Azure DevOps has taken it.
 
 import type { Sprint, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, useCallback, useEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef } from "react";
 import type { BoardGroup } from "../../../shared/settings.js";
 import { isKey } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
@@ -11,6 +11,7 @@ import { Chevron } from "../../list/ListGroup.js";
 import { useWindow } from "../../list/room.js";
 import { ItemPanel } from "../ItemPanel.js";
 import { type Sending, useMoves } from "../moves.js";
+import { pressedIn } from "../ours.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { boardOf, type Card, type Column } from "./board-columns.js";
@@ -30,7 +31,7 @@ type Shown = {
   onPick: (id: number) => void;
   onOpen: (task: SprintWork) => void;
   /** Shows a task beside the columns, where the window has room. */
-  onBeside: ((id: number) => void) | undefined;
+  onBeside: ((task: SprintWork) => void) | undefined;
   stillOf: (task: SprintWork) => number | null;
   bareShown: boolean;
   onBare: (column: Column) => void;
@@ -55,7 +56,7 @@ function ColumnTile(props: Column & Shown) {
       still={stillOf(task)}
       picked={String(task.id) === picked}
       onFocus={() => onPick(task.id)}
-      onPick={onBeside && (() => onBeside(task.id))}
+      onPick={onBeside && (() => onBeside(task))}
       onOpen={() => {
         onPick(task.id);
         onOpen(task);
@@ -154,6 +155,71 @@ function Has({ task: { assigned, blocked } }: { task: SprintWork }) {
   );
 }
 
+/** The column that has the picked task's card. */
+const columnOf = (columns: Column[], picked: string | undefined) =>
+  columns.find((c) =>
+    [...c.groups.flatMap((g) => g.cards.map((card) => card.task)), ...c.bare].some((t) => String(t.id) === picked),
+  )?.name;
+
+/** Keeps the picked task's column in sight as the task moves to another one and as the board gets narrower. */
+function useColumnInSight(board: RefObject<HTMLElement | null>, column: string | undefined) {
+  const toColumn = useCallback(() => {
+    const at = board.current?.querySelector(".kd-board-column:has(.kd-sprint-task[data-picked])");
+    at?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [board]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the task went to this column.
+  useEffect(toColumn, [column]);
+  useEffect(() => {
+    if (!board.current) return;
+    const resized = new ResizeObserver(toColumn);
+    resized.observe(board.current);
+    return () => resized.disconnect();
+  }, [board, toColumn]);
+}
+
+/** The move key with the focus nowhere, as after a click beside the cards: the picked task still has its outline. */
+function useMoveKey(board: RefObject<HTMLElement | null>, onMove: () => void) {
+  const move = useRef(onMove);
+  move.current = onMove;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.repeat || !isKey(e, "devops.move") || !pressedIn(e, board.current)) return;
+      e.preventDefault();
+      move.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [board]);
+}
+
+/**
+ * A click that opens the panel moves the columns, so the second click of a double-click lands on something else. It is
+ * still for the task that the first was on, which the ref holds.
+ */
+function useSecondClick(onOpen: (task: SprintWork) => void) {
+  const first = useRef<SprintWork | null>(null);
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.detail < 2) first.current = null;
+      else if (first.current) e.stopPropagation();
+    };
+    const onDouble = (e: MouseEvent) => {
+      if (!first.current) return;
+      e.stopPropagation();
+      open.current(first.current);
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("dblclick", onDouble, true);
+    return () => {
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("dblclick", onDouble, true);
+    };
+  }, []);
+  return first;
+}
+
 export function Board(props: {
   organization: string;
   sprint: Sprint;
@@ -216,7 +282,14 @@ export function Board(props: {
       picked={picked}
       onPick={(id) => onPlace(() => ({ picked: String(id) }))}
       onOpen={onOpen}
-      onBeside={room ? (id) => onPlace(() => ({ picked: String(id), besideShown: true })) : undefined}
+      onBeside={
+        room
+          ? (task) => {
+              if (!beside) opened.current = task;
+              onPlace(() => ({ picked: String(task.id), besideShown: true }));
+            }
+          : undefined
+      }
       stillOf={(task) => taskStill(task, sprint.stillBefore, now)}
       bareShown={place.bareShown}
       onBare={onBare}
@@ -242,13 +315,9 @@ export function Board(props: {
     // The items stand under the tasks of their column, so the column scrolls to the first.
     if (place.bareShown && !bare) board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [place.doneShown, place.bareShown, toPicked]);
-  // Coming back to the board, or a panel that takes its room, can leave the picked task's column out of sight.
-  const besideShown = beside !== undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the panel is what narrows the board.
-  useEffect(() => {
-    const at = board.current?.querySelector(".kd-board-column:has(.kd-sprint-task[data-picked])");
-    at?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [besideShown]);
+  useColumnInSight(board, columnOf(shown, picked));
+  useMoveKey(board, onMove);
+  const opened = useSecondClick(onOpen);
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: H, L and M act on the task that has focus. */}

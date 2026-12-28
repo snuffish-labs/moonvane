@@ -345,6 +345,22 @@ describe("a full sprint", () => {
     await page.close();
   });
 
+  it.concurrent("keeps a card's last line inside the narrowest column, with every label on it", async () => {
+    const page = await sprintAt(1000, "board");
+    const card = page.locator(".kd-sprint-task", { has: page.locator(".kd-sprint-still") }).first();
+    const over = await card.evaluate((c) => {
+      const blocked = document.createElement("span");
+      blocked.className = "kd-sprint-blocked";
+      blocked.textContent = "✗ Blocked";
+      c.querySelector(".kd-sprint-still")?.after(blocked);
+      const inside = c.getBoundingClientRect().right;
+      return [...c.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > inside).length;
+    });
+    expect((await card.boundingBox())?.width).toBe(224);
+    expect(over).toBe(0);
+    await page.close();
+  });
+
   it.concurrent("has room for every column beside the panel in the widest window", async () => {
     const page = await sprintAt(2200, "board");
     const board = page.locator(".kd-board");

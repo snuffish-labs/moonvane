@@ -30,6 +30,7 @@ import { useRowMenu } from "../row-menu.js";
 import { StateRing } from "../StateRing.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
 import { Board } from "./Board.js";
+import { type Card, cardsOn } from "./board-columns.js";
 import { arranged, daysStill, isBare, isYours, type Outlook, outlookOf, paceOf, peopleOf } from "./progress.js";
 import { Blocked, Person } from "./TaskCard.js";
 import { ViewMenu } from "./ViewMenu.js";
@@ -175,13 +176,14 @@ function Sum({ lead, pace }: { lead: string; pace: ReturnType<typeof paceOf> }) 
   );
 }
 
-/** How far the sprint is, beside its dates over the board. It goes where the row has no room for all of it. */
-function Far({ pace: { work, days } }: { pace: NonNullable<ReturnType<typeof paceOf>> }) {
+/** How far the board's cards are, beside the sprint's dates. It goes where the row has no room for all of it. */
+function Far({ cards, days }: { cards: Card[]; days: Sprint["days"] }) {
+  const work = { done: cards.filter((c) => c.task.category === "finished").length, all: cards.length };
   return (
     <p className="kd-sprint-over">
       <span>
         <Bar {...work} />
-        {work.done} of {work.all} done{days && `, ${days.done} of ${days.all} days gone`}
+        {work.done} of {work.all} done{days && `, ${days.gone} of ${days.all} days gone`}
       </span>
     </p>
   );
@@ -452,12 +454,12 @@ export function SprintView(
   const items = (sprint?.items ?? []).filter((i) => !mine || isYours(i));
   const whole = sprint && outlookOf(sprint, items, mine, now);
   const board = current && look.mode === "board";
-  const pace = board && items.length > 0 && paceOf(sprint, items);
+  const cards = board ? cardsOn(items, mine) : [];
   return (
     <div className="kd-work-page kd-sprint">
       <div className="kd-sprint-head">
         {nav}
-        {pace && <Far pace={pace} />}
+        {sprint && cards.length > 0 && <Far cards={cards} days={sprint.days} />}
         {whole && sprint.items.length > 0 && (
           <>
             {current && <Choices look={look} onLook={onLook} />}

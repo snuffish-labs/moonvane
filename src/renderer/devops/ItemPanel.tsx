@@ -221,8 +221,9 @@ function Close({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [root]);
   return (
-    <Button variant="quiet" kbd="Esc" aria-label="Close" onClick={() => close.current()}>
-      ×
+    <Button variant="quiet" kbd="Esc" onClick={() => close.current()}>
+      <span aria-hidden="true">×</span>
+      <span className="kd-sr-only">Close</span>
     </Button>
   );
 }

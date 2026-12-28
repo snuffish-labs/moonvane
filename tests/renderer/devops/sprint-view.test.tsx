@@ -1082,7 +1082,7 @@ it("closes the task beside the board with Esc or its button, back on its card, a
   await press("h");
   expect(screen.queryByRole("complementary")).toBeNull();
   fireEvent.click(task31, { detail: 1 });
-  const close = within(screen.getByRole("complementary", { name: "#31" })).getByRole("button", { name: "Close" });
+  const close = within(screen.getByRole("complementary", { name: "#31" })).getByRole("button", { name: /^Close/ });
   act(() => close.focus());
   fireEvent.click(close);
   expect(screen.queryByRole("complementary")).toBeNull();
@@ -1109,10 +1109,52 @@ it("says on its card how long a task has stood still, unless it is done", async 
 it("says how far the sprint is beside its dates over the board", async () => {
   await show(readOf(boardSprint()));
   await press("b");
-  expect(screen.getByText("0 of 4 done, 6 of 10 days gone")).toBeTruthy();
+  // What it counts is the board's cards.
+  expect(screen.getByText("1 of 6 done, 6 of 10 days gone")).toBeTruthy();
   expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   await press("b");
-  expect(screen.queryByText("0 of 4 done, 6 of 10 days gone")).toBeNull();
+  expect(screen.queryByText(/ done, 6 of 10 days gone$/)).toBeNull();
+});
+
+it("opens the double-clicked task, though the panel that its first click opened puts another under the pointer", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  await show(readOf(boardSprint()));
+  await press("b");
+  const other = () => screen.getByRole("button", { name: "Task 31" });
+  fireEvent.click(task11(), { detail: 1 });
+  fireEvent.click(other(), { detail: 2 });
+  fireEvent.doubleClick(other());
+  expect(screen.getByRole("heading", { name: "Task 11" })).toBeTruthy();
+  await press("Escape");
+  // With the panel there nothing moves, so each double-click is for what is under it.
+  fireEvent.click(other(), { detail: 1 });
+  fireEvent.click(other(), { detail: 2 });
+  fireEvent.doubleClick(other());
+  expect(screen.getByRole("heading", { name: "Task 31" })).toBeTruthy();
+});
+
+it("moves the picked task with M after a click beside the cards", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const { items } = await show(readOf(boardSprint()));
+  items.read.mockResolvedValue(details(11));
+  items.states.mockResolvedValue([{ name: "In test", category: "inProgress" }]);
+  await press("b");
+  act(() => task11().blur());
+  expect(document.activeElement).toBe(document.body);
+  await press("m");
+  expect(await screen.findByRole("menuitem", { name: /In test/, hidden: true })).toBeTruthy();
+});
+
+it("brings the column of the picked task into sight when the task goes to another", async () => {
+  const seen = vi.spyOn(Element.prototype, "scrollIntoView");
+  const after = boardSprint();
+  const [first] = after.items;
+  if (first?.tasks[0]) first.tasks[0].column = "Test";
+  await toTest({ state: "sent" }, after);
+  seen.mockClear();
+  await waitFor(() => expect(tasksIn("Test")).toContain("Task 11"));
+  await waitFor(() => expect(seen.mock.contexts).toContain(column("Test")));
+  seen.mockRestore();
 });
 
 it("has Claude suggest the tasks of an item that has none, with T or its button, and comes back to it", async () => {

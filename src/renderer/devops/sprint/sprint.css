@@ -230,8 +230,9 @@
 }
 .kd-sprint-task-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   width: 100%;
   min-height: var(--control-sm);
 }
@@ -256,8 +257,10 @@
   background: var(--waiting-surface);
   color: var(--waiting);
 }
-/* The item a task belongs to, after its number: one line, cut before who has it. */
+/* The item a task belongs to, after its number: one line, cut before who has it. It asks for no width of its own, so
+   only a card with every label takes a second line. */
 .kd-sprint-task-of {
+  flex: 1 1 0;
   position: relative;
   min-width: 0;
   overflow: hidden;
