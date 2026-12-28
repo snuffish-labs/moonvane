@@ -17,6 +17,7 @@ import {
   briefedSessions,
   clockAt,
   decidedAlone,
+  draftOf,
   endDate,
   itsNotes,
   itsRules,
@@ -116,8 +117,8 @@ const lands = (): Pick<Start, "data" | "at" | "answers"> => {
           const at = Date.now();
           change((order) => ({
             ...order,
-            rows: order.rows.map((r) =>
-              r.session === session ? { ...r, pushed: { at }, pull: { open: true, at } } : r,
+            rows: order.rows.map((r, i) =>
+              r.session === session ? { ...r, pushed: { at }, pull: { ...draftOf(i), at } } : r,
             ),
           }));
         }

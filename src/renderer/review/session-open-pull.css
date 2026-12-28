@@ -2,7 +2,7 @@
 .kd-session-pull {
   grid-template-columns: max-content minmax(0, 1fr);
 }
-.kd-session-pull > dt:has(+ dd > .kd-session-pull-field) {
+.kd-session-pull > dt:has(+ dd > :is(.kd-session-pull-field, .kd-prose-described)) {
   padding-top: var(--space-2);
 }
 .kd-session-pull-field {
@@ -19,9 +19,4 @@
 .kd-session-pull-field:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
-}
-.kd-session-pull textarea.kd-session-pull-field {
-  min-height: calc(5lh + 2 * var(--space-2));
-  max-height: calc(14lh + 2 * var(--space-2));
-  resize: vertical;
 }

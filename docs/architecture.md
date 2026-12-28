@@ -98,7 +98,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
-- **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
+- **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `PullDescription.tsx` is the description in the two sheets that open a pull request, and `src/renderer/handoff/Outline.tsx` the sections of a handoff, which turn together. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
 
 - **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
@@ -512,10 +512,11 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   conflict is open, and runs no hooks. `SessionInfo.finished` tells the page that Claude's work is over and only files that
   aren't committed keep the session from being done. Such a session holds no place in the queue (`openOf`).
 
-- `landing-pulls.ts` is its way to Azure DevOps. It tells whether `origin` is a repository there that your sign-in may reach,
-  which pull requests of yours are open, as the inbox has them, and opens a draft after the push. `briefIn` (`coordinator.ts`)
-  takes its description from the session's stored conversation. After each sync main calls `Landings.pullsChanged`, which asks
-  how those it opened ended, and notes on each session whether its pull request is open (`SessionInfo.pullOpen`).
+- `landing-pulls.ts` is its way to GitHub and Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)).
+  It tells by the address on which host `origin` is, whether your sign-in may open pull requests there and which of yours are
+  open, as the last read has them, and opens a draft after the push. `briefIn` (`coordinator.ts`) takes its description from the
+  session's stored conversation. After each read of a host main calls `Landings.pullsChanged` for it, which asks how those it
+  opened there ended, and notes on each session whether its pull request is open (`SessionInfo.pullOpen`).
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -1775,7 +1776,13 @@ first reads when they change. An answer about a worktree that moved to another c
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
   changed file once, the order to read the files in, suggested comments, and a walkthrough: a lead and at most 8 steps, each a few
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
-  the lines and never quotes them, so the window can show the real code. Reads are kept per pull request and head
+  the lines and never quotes them, so the window can show the real code. The prompt holds the changed lines (`changes.ts`),
+  since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, without
+  generated files. When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says. A
+  big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
+  [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
+  chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails says so in its
+  note and leaves the others, and `pulls:read-again` asks only for what is missing (its button there comes with BR4). Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart. The reads go in about the order of the list (`placeOf` in `first-reads.ts`): a push

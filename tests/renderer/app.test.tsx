@@ -1405,9 +1405,9 @@ describe("the Tour", () => {
     await heading();
     writeIn(await screen.findByRole("searchbox", { name: "Find a feature" }), "undo");
     await press("k", { ctrlKey: true });
-    writeIn(await screen.findByRole("combobox"), "push in this order");
-    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Push in this order/ })));
-    expect((await heading()).textContent).toBe("Push in this order");
+    writeIn(await screen.findByRole("combobox"), "push and open");
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Push and open drafts/ })));
+    expect((await heading()).textContent).toBe("Push and open drafts");
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Find a feature" }).value).toBe("");
     await says("Esc goes back to Session a");
   });
@@ -1582,7 +1582,9 @@ describe("a coordinator's tabs", () => {
     const rows = [{ session: "a", branch: "lanes/a", tip: "a1", why: { is: "clean" as const, after: [] } }];
     const w = await open({
       sessions: [done, coordinator],
-      landing: { b: [{ folder: "/work/b", onto: "main", to: "/srv/web.git", pulls: false, yours: false, rows }] },
+      landing: {
+        b: [{ folder: "/work/b", onto: "main", to: "/srv/web.git", host: null, pulls: false, yours: false, rows }],
+      },
     });
     await act(async () => void fireEvent.click(row("Session b")));
     const turn = { startedAt: 1, endedAt: 2, end: "done" };

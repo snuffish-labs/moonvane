@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { RateLimited } from "../../src/api/ask.js";
-import { openDraft } from "../../src/pulls/open-pull.js";
+import { NoDrafts, openDraft } from "../../src/pulls/open-pull.js";
 
 const ASK = {
   ...{ organization: "harbor", repository: "web", source: "lanes/4211-date-filter", target: "main" },
@@ -101,9 +101,15 @@ it("finds the one it opened when the answer was lost, and says when it can't tel
 it("says that the repository doesn't allow drafts, and opens nothing in its place", async () => {
   const { get, posts } = repository(no("Draft pull requests are not supported in this repository."));
   await expect(openDraft(ASK, "good", get)).rejects.toThrow(
-    "harbor/web doesn't allow draft pull requests, so none was opened.",
+    new NoDrafts("harbor/web doesn't allow draft pull requests, so none was opened."),
   );
   expect(posts).toHaveLength(1);
+});
+
+it("opens one ready for review when that was asked for", async () => {
+  const { get, posts } = repository();
+  await openDraft({ ...ASK, ready: true }, "good", get);
+  expect(posts[0]?.body).toMatchObject({ draft: false });
 });
 
 it("names the branch GitHub doesn't have, of which GitHub says only that it is invalid", async () => {

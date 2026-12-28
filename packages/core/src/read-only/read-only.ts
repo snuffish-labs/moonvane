@@ -26,9 +26,17 @@ export type ReadOnlyRequest = {
   token?: string;
 };
 
+/**
+ * A file Claude opened with Read, by the path it gave, and the lines it got: `from` to `to` of `total`. One without
+ * lines, such as a picture, is 1 to 1 of 1.
+ */
+export type OpenedFile = { path: string; from: number; to: number; total: number };
+
+/** What a query came to. `opened` comes from its tool calls, not from what Claude says; absent when it opened none. */
+export type ReadOnlyResult = { result: string; structuredOutput?: unknown; opened?: OpenedFile[] };
+
 /** The read-only host process's one answer. */
-export type ReadOnlyReply =
-  { type: "done"; result: string; structuredOutput?: unknown } | { type: "failed"; error: string };
+export type ReadOnlyReply = ({ type: "done" } & ReadOnlyResult) | { type: "failed"; error: string };
 
 /** Where Claude Code is, its environment and the SDK's query. */
 export type ReadOnlyConfig = {
@@ -76,10 +84,32 @@ function optionsFor(request: ReadOnlyRequest, cfg: ReadOnlyConfig, abortControll
   };
 }
 
-function resultOf(
-  msg: Extract<SDKMessage, { type: "result" }>,
-  what: string,
-): { result: string; structuredOutput?: unknown } {
+/** The files Claude opens, gathered from a query's messages: each Read it asks for that then worked. */
+function openedFiles() {
+  const asked = new Map<string, string>();
+  const files: OpenedFile[] = [];
+  const answered = (block: Record<string, unknown>, output: unknown) => {
+    const path = asked.get(String(block.tool_use_id));
+    if (path === undefined || block.is_error) return;
+    const file = isObject(output) ? output.file : undefined;
+    if (!isObject(file) || typeof file.numLines !== "number")
+      return void files.push({ path, from: 1, to: 1, total: 1 });
+    const from = Number(file.startLine);
+    files.push({ path, from, to: from + file.numLines - 1, total: Number(file.totalLines) });
+  };
+  const note = (msg: SDKMessage) => {
+    if (msg.type !== "assistant" && msg.type !== "user") return;
+    const content: unknown = msg.message.content;
+    for (const block of Array.isArray(content) ? content.filter(isObject) : []) {
+      if (msg.type === "user") answered(block, msg.tool_use_result);
+      else if (block.name === "Read" && isObject(block.input))
+        asked.set(String(block.id), String(block.input.file_path));
+    }
+  };
+  return { files, note };
+}
+
+function resultOf(msg: Extract<SDKMessage, { type: "result" }>, what: string): ReadOnlyResult {
   if (msg.subtype !== "success") throw new Error(`${what} stopped: ${msg.subtype}`);
   const result = typeof msg.result === "string" ? msg.result : "";
   return msg.structured_output === undefined ? { result } : { result, structuredOutput: msg.structured_output };
@@ -94,14 +124,17 @@ export async function runReadOnly(
   request: ReadOnlyRequest,
   cfg: ReadOnlyConfig,
   abortController = new AbortController(),
-): Promise<{ result: string; structuredOutput?: unknown }> {
+): Promise<ReadOnlyResult> {
   const timer = setTimeout(() => abortController.abort(), request.timeoutMs);
   const timeoutError = () =>
     new Error(`${request.what} took longer than ${request.timeoutMs / 60_000} minutes and was stopped`);
+  const opened = openedFiles();
   try {
     for await (const msg of cfg.query({ prompt: request.prompt, options: optionsFor(request, cfg, abortController) })) {
       if (msg.type === "system" && msg.subtype === "init") assertSubscription(msg);
-      if (msg.type === "result") return resultOf(msg, request.what);
+      opened.note(msg);
+      if (msg.type === "result")
+        return { ...resultOf(msg, request.what), ...(opened.files.length > 0 && { opened: opened.files }) };
     }
   } catch (err) {
     if (abortController.signal.aborted) throw timeoutError();
@@ -113,13 +146,21 @@ export async function runReadOnly(
   throw new Error(`${request.what} ended without a result`);
 }
 
+const isOpened = (v: unknown): v is OpenedFile =>
+  isObject(v) && typeof v.path === "string" && [v.from, v.to, v.total].every(Number.isInteger);
+
 /** A read-only host's one answer, checked where it enters main: the result, or its error thrown. */
-export function readOnlyReplyOf(value: unknown): { result: string; structuredOutput?: unknown } {
+export function readOnlyReplyOf(value: unknown): ReadOnlyResult {
   if (!isObject(value)) throw new Error("Claude's read-only host answered with something unreadable");
   if (value.type === "failed" && typeof value.error === "string") throw new Error(value.error);
-  if (value.type !== "done" || typeof value.result !== "string")
+  const { result, structuredOutput, opened } = value;
+  if (value.type !== "done" || typeof result !== "string")
     throw new Error("Claude's read-only host answered with an unexpected reply");
-  return value.structuredOutput === undefined
-    ? { result: value.result }
-    : { result: value.result, structuredOutput: value.structuredOutput };
+  if (opened !== undefined && !(Array.isArray(opened) && opened.every(isOpened)))
+    throw new Error("Claude's read-only host named the files it opened in a way MoonVane can't read");
+  return {
+    result,
+    ...(structuredOutput === undefined ? {} : { structuredOutput }),
+    ...(opened === undefined ? {} : { opened }),
+  };
 }

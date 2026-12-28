@@ -42,7 +42,7 @@ do.
 | History | The view of past sessions (⌘Y), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
-| Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests in Azure DevOps ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). |
+| Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests on GitHub or in Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |
 | Lands on | The branch a branch's work goes into, which the merge forecast compares with: the repository's default branch until you pick another, or none, in a session row's right-click menu ([decision 2101](decisions/2101-you-say-where-a-branch-lands.md)). |

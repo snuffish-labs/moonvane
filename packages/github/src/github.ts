@@ -56,6 +56,7 @@ import {
   askThreads,
   CodeReads,
   NO_READING,
+  type Progress,
   type PullCode,
   type PullSession,
   type ReadPush,
@@ -203,8 +204,8 @@ export class GitHub {
     this.reads = new CodeReads({ forkHost: deps.forkHost, log: deps.log, mayRead: (pull) => this.mayRead(pull) });
     this.firstReads = new FirstReads(
       join(folder, "first-reads.json"),
-      (pull) =>
-        this.firstRead(pull).catch((err: unknown) => {
+      (pull, progress) =>
+        this.firstRead(pull, progress).catch((err: unknown) => {
           deps.log.error(`Claude's first read of pull request #${pull.id}`, err);
           throw err;
         }),
@@ -777,7 +778,7 @@ export class GitHub {
   // A write to GitHub: only your press on a button that says it opens a draft may lead here (decision 0088).
   async openDraft(ask: DraftPull): Promise<OpenedPull> {
     const opened = await this.whileOn((token) => openDraft(ask, token, this.deps.fetch));
-    const how = opened.already ? "found" : "opened draft";
+    const how = opened.already ? "found" : ask.ready ? "opened" : "opened draft";
     this.deps.log.info(`github: ${how} pull request ${opened.pull.id} from ${ask.source}`);
     this.readNow();
     return opened;
@@ -1011,9 +1012,9 @@ export class GitHub {
     };
   }
 
-  private firstRead(pull: GroupedPull) {
+  private firstRead(pull: GroupedPull, progress: Progress) {
     return this.sync.unlessHeld(async () =>
-      this.reads.firstRead(pull, this.codeOf(pull, null, await this.deps.token())),
+      this.reads.firstRead(pull, this.codeOf(pull, null, await this.deps.token()), progress),
     );
   }
 
@@ -1130,17 +1131,24 @@ export class GitHub {
    * read can't say, and the next one is asked.
    */
   async endOf(pull: PullKey & { repository: string }): Promise<PullEnd | "unsure" | null> {
-    if (!this.read || this.error || this.read.missing.length > 0) return "unsure";
+    if (!this.read || this.error) return "unsure";
+    const { missing } = this.read;
     try {
       const end = this.find(pull)
         ? null
         : await this.sync.unlessHeld(async () => askEnd(pull, await this.deps.token(), this.deps.fetch));
       // Open, whatever was kept of it.
       await this.ends.keep(pull, end === "left" ? null : end);
-      return end;
+      // It is open, and may be among what this read left out.
+      return end === "left" && missing.length > 0 ? "unsure" : end;
     } catch (err) {
       this.deps.log.error(`asking how pull request #${pull.id} ended`, err);
       return "unsure";
     }
+  }
+
+  /** Asks GitHub now whether a pull request was merged or closed, whatever the last read had. */
+  async isOver(pull: PullKey & { repository: string }): Promise<boolean> {
+    return (await this.whileOn((token) => askEnd(pull, token, this.deps.fetch))) !== "left";
   }
 }

@@ -1,15 +1,18 @@
 // Claude's reads of a pull request's code, wherever it lives (decisions 0012 and 0057): in MoonVane's worktree of its
 // branch, read-only, and none where Settings says no. The source says how its branch is checked out and what it changes.
 
-import type { FileDiff } from "@moonvane/core/diff";
+import { realpath } from "node:fs/promises";
+import { relative } from "node:path";
+import { type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { askHost, type HostProcess } from "@moonvane/core/host-ask";
-import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
+import { type OpenedFile, type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { headOf } from "../clones/pull-clones.js";
 import type { PullKey } from "../inbox/inbox.js";
 import { type Numbered, numberOf } from "../number.js";
 import type { InboxPull, Pull } from "../protocol.js";
 import type { PushRange } from "../review/pushes.js";
 import type { PullThread } from "../review/threads.js";
+import { isBig, type Parts, readBig } from "./big-read.js";
 import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
 import {
   type AskThread,
@@ -33,11 +36,33 @@ export type PullCode = { checkout: () => Promise<string>; files: () => Promise<F
 /** A pull request to open in a session: the folder its worktree has, and what puts its branch there. */
 export type PullSession = { pull: InboxPull; cwd: string; checkout: () => Promise<string> };
 
-/** A pull request's branch in MoonVane's worktree: the folder, the commit it is at and the files it changes. */
-export type CheckedOut = { cwd: string; head: string; files: FirstReadAsk["files"] };
+/**
+ * A pull request's branch in MoonVane's worktree: the folder, the commit it is at, the files it changes, and `still`,
+ * which rejects once a read may not go on: Settings says no by now, or the branch moved.
+ */
+export type CheckedOut = {
+  cwd: string;
+  head: string;
+  files: FirstReadAsk["files"];
+  diffs: FileDiff[];
+  still: () => Promise<void>;
+};
+
+/** Where a big first read goes on from, and who is told how far it has come. */
+export type Progress = { from: Parts | null; keep: (parts: Parts) => void };
 
 /** Claude's read of a push, and the open threads it was asked about. */
 export type ReadPush = { read: PushRead; threads: AskThread[] };
+
+/**
+ * Whether `diffs` are of the code in `cwd`: both hosts give the newest push, which can be a later one than the last sync
+ * saw and the worktree is at.
+ */
+async function ofThisCode(cwd: string, diffs: readonly FileDiff[]): Promise<boolean> {
+  const listed = (await git(cwd, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"])).split("\0");
+  const blobs = new Map(listed.map((l) => [l.slice(l.indexOf("\t") + 1), l.split(/[ \t]/, 3)[2]]));
+  return diffs.every((d) => d.status === "deleted" || d.blob === null || blobs.get(d.path) === d.blob);
+}
 
 /** The worktree moved on to newer commits while Claude read it, so the answer may mix the two. */
 class BranchMoved extends Error {}
@@ -68,10 +93,18 @@ export class CodeReads {
   ) {}
 
   /** Runs one read-only Claude query in its own process (decision 0007): it answers once and ends. */
-  ask<T>(request: ReadOnlyRequest, parse: (output: unknown) => T): Promise<T> {
+  ask<T>(
+    request: ReadOnlyRequest,
+    parse: (output: unknown, opened: OpenedFile[]) => T,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const { log, forkHost } = this.deps;
     const host = { name: request.what, fork: forkHost, log };
-    return askHost(host, request, (value) => parse(readOnlyReplyOf(value).structuredOutput));
+    const answer = (value: unknown) => {
+      const { structuredOutput, opened = [] } = readOnlyReplyOf(value);
+      return parse(structuredOutput, opened);
+    };
+    return askHost(host, request, answer, signal);
   }
 
   /** Every read of a pull request's code goes through here, so none starts, or is answered, where Settings says no by then. */
@@ -87,11 +120,14 @@ export class CodeReads {
     // The clone may have taken minutes, and Settings can say no meanwhile.
     this.allowed(pull);
     const changed = files.map(({ path, status, added, removed }) => ({ path, status, added, removed }));
-    const answer = await ask({ cwd, head, files: changed });
-    this.allowed(pull);
-    // Reads of one pull request share its worktree, and the next one moves it to what was pushed since.
-    if ((await headOf(cwd)) !== head)
-      throw new BranchMoved(`${numberOf(pull)} got new commits while Claude read it. Ask Claude again.`);
+    const still = async () => {
+      this.allowed(pull);
+      // Reads of one pull request share its worktree, and the next one moves it to what was pushed since.
+      if ((await headOf(cwd)) !== head)
+        throw new BranchMoved(`${numberOf(pull)} got new commits while Claude read it. Ask Claude again.`);
+    };
+    const answer = await ask({ cwd, head, files: changed, diffs: files, still });
+    await still();
     return answer;
   }
 
@@ -99,11 +135,35 @@ export class CodeReads {
     if (!this.deps.mayRead(pull)) throw new Error(NO_READING);
   }
 
-  firstRead(pull: Pull, code: PullCode): Promise<FirstRead> {
+  /** Claude's first read, of a big pull request in parts. */
+  firstRead(pull: Pull, code: PullCode, progress: Progress): Promise<FirstRead> {
     const { title, author, source, target } = pull;
-    return this.read(pull, code, ({ cwd, files }) => {
-      const ask: FirstReadAsk = { title, author: author.name, source, target, files };
-      return this.ask(firstReadRequest(cwd, ask), (output) => firstReadOf(output, ask));
+    return this.read(pull, code, async ({ cwd, files, diffs: changed, still }) => {
+      if (!(await ofThisCode(cwd, changed)))
+        throw new BranchMoved(
+          `${numberOf(pull)} got new commits since the last sync. Claude reads them after the next.`,
+        );
+      const diffs = await withGenerated(cwd, changed);
+      const ask: FirstReadAsk = { title, author: author.name, source, target, files, diffs };
+      const roots = [...new Set([cwd, await realpath(cwd)])];
+      // Claude names files by their whole path, which can be that of the folder a link leads to.
+      const inChange = (opened: OpenedFile[]) =>
+        opened.flatMap((o) => roots.map((root) => ({ ...o, path: relative(root, o.path).replaceAll("\\", "/") })));
+      if (!isBig(diffs))
+        return this.ask(firstReadRequest(cwd, ask), (output, opened) => firstReadOf(output, ask, inChange(opened)));
+      // Chapters are read side by side: once the read has failed, those still running are of no use.
+      const failed = new AbortController();
+      const run = <T>(request: ReadOnlyRequest, parse: (output: unknown, opened: OpenedFile[]) => T) =>
+        this.ask(request, (output, opened) => parse(output, inChange(opened)), failed.signal);
+      try {
+        const read = await readBig(ask, { cwd, run, still, ...progress });
+        for (const { chapter, why } of read.missed ?? [])
+          this.deps.log.warn(`Claude's first read of ${numberOf(pull)} missed chapter ${chapter + 1}: ${why}`);
+        return read;
+      } catch (err) {
+        failed.abort();
+        throw err;
+      }
     });
   }
 

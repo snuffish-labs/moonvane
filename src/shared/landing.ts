@@ -1,6 +1,11 @@
 // The order to push a coordinator's sessions in, one for each repository it works in, as main works it out from git and
 // gives it to its Landing page.
 
+import type { Pull } from "@moonvane/pulls/protocol";
+
+/** Where MoonVane can open pull requests. */
+export type LandingHost = "github" | "azure";
+
 /** Why a session stands where it does. A session is named by its id. */
 export type Why =
   /** It merges cleanly on the branch the work lands on, after the sessions in `after`. */
@@ -36,12 +41,14 @@ export type LandingRow = {
   /** `origin` has `tip` on the branch, as last fetched or pushed; `at` when MoonVane pushed it, else null. */
   pushed?: { at: number | null };
   /**
-   * Its pull request in Azure DevOps: `open`, or completed or abandoned with nothing new on the branch since. `at` when
-   * MoonVane opened it, else null.
+   * Its pull request: `open`, as a `draft` as far as MoonVane knows, or completed or abandoned with nothing new on the
+   * branch since. `at` when MoonVane opened it, else null.
    */
-  pull?: { open: boolean; at: number | null };
-  /** The last push stopped here, and what git or Azure DevOps said; with `pushed`, something after its push failed. */
+  pull?: { key: Pick<Pull, "organization" | "repositoryId" | "id">; open: boolean; draft: boolean; at: number | null };
+  /** The last push stopped here, and what git or the host said; with `pushed`, something after its push failed. */
   failed?: string;
+  /** With `failed`: only because the repository allows no drafts, so one can be opened ready for review. */
+  noDrafts?: true;
 };
 
 export type Landing = {
@@ -53,8 +60,12 @@ export type Landing = {
   yours: boolean;
   /** The address `origin` pushes to, without a sign-in; null when there is none. */
   to: string | null;
-  /** That is in Azure DevOps and you are signed in, so a push opens a draft pull request for each too. */
+  /** Where that is; null for a host on which MoonVane opens no pull requests. */
+  host: LandingHost | null;
+  /** You are signed in there, so a push opens a draft pull request for each too. */
   pulls: boolean;
+  /** The repository on GitHub, `owner/name`, while you don't track it: its pull requests are in no list here. */
+  untracked?: string;
   /** In the order to push in. */
   rows: LandingRow[];
   /** The session whose branch is being pushed now. */
@@ -67,6 +78,8 @@ export type Landing = {
 export type Shown = Pick<Landing, "folder" | "onto" | "to" | "pulls"> & {
   /** The sessions this push leaves out: their work isn't committed, or their branch holds commits of one whose isn't. */
   leaves: string[];
+  /** You pressed the button that opens them ready for review, where the repository allows no drafts. */
+  ready?: true;
   /** `opens`: a pull request is opened for it. */
   rows: (Pick<LandingRow, "session" | "branch" | "tip"> & { opens: boolean })[];
 };

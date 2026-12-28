@@ -6,11 +6,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { isObject } from "@moonvane/core/json-file";
+import { NoDrafts } from "@moonvane/github";
+import type { PullKey } from "@moonvane/pulls";
 import { foldersOf, startedInOf } from "../../shared/folders.js";
 import {
   goesOnIn,
   isCommitted,
   type Landing,
+  type LandingHost,
   type LandingRow,
   leftOf,
   type Shown,
@@ -43,7 +46,7 @@ type LandingsDeps = {
   changed: (id: string, landings: Landing[]) => void;
   /** Git couldn't work out the order of coordinator `id`; the page says so too. */
   failed: (id: string, err: unknown) => void;
-  /** The pull requests in Azure DevOps. */
+  /** The pull requests on GitHub and in Azure DevOps. */
   pulls: LandingPulls;
   /** What session `id` was told to do, for its pull request. */
   brief: (id: string) => Promise<string>;
@@ -69,17 +72,29 @@ type Known = {
   /** The session whose branch is being pushed; "" as a push begins, null when none runs. */
   pushing: string | null;
   /** Where the last push stopped, for the commit it had, why, and `at` what: pushing, opening, or keeping what was done. */
-  stopped: { session: string; tip: string | null; why: string; at: "push" | "open" | "keep" } | null;
+  stopped: {
+    session: string;
+    tip: string | null;
+    why: string;
+    at: "push" | "open" | "keep";
+    noDrafts?: true;
+  } | null;
 };
 
 /** What a push builds on, and the address you saw. */
-type Where = Pick<Read, "onto"> & { to: string; pulls: boolean };
+type Where = Pick<Read, "onto"> & { to: string; pulls: boolean; ready?: true };
 
 /** An order as it was worked out, before what was pushed is put on it. */
 type Order = Pick<Landing, "onto" | "to" | "yours" | "rows" | "problem">;
 
 /** What no other coordinator's folder has: a session's id is a number. */
 const keyOf = (id: string, folder: string) => `${id} ${folder}`;
+
+/** As `landed.json` keeps it: when it was open `already`, MoonVane didn't open it, and can't say whether it is a draft. */
+const openedNow = (pull: PullKey, already: boolean, ready: true | undefined): LandedPull =>
+  already ? { ...pull, at: null } : { ...pull, at: Date.now(), ...(!ready && { draft: true }) };
+
+const keyOfPull = ({ organization, repositoryId, id }: LandedPull) => ({ organization, repositoryId, id });
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((one, i) => one === b[i]);
@@ -102,8 +117,8 @@ export class Landings {
   #waiting = new Map<string, Promise<void>>();
   /** One order at a time, and so one git. */
   #last: Promise<void> = Promise.resolve();
-  /** The sync after which it was asked which pull requests are over. */
-  #syncedAt: string | null = null;
+  /** The sync of each host after which it was asked which pull requests are over. */
+  #syncedAt: Partial<Record<LandingHost, string>> = {};
   readonly landed: LandedFile;
 
   constructor(deps: LandingsDeps) {
@@ -199,17 +214,18 @@ export class Landings {
   }
 
   /**
-   * Your pull requests were read from Azure DevOps, last at `syncedAt` (null before the first time), or your sign-in
-   * changed: says which are open now. Rejects when it can't be kept that one is over.
+   * Your pull requests were read from `host`, last at `syncedAt` (null before the first time), or your sign-in or what
+   * you track there changed: says which are open now. Rejects when it can't be kept that one is over.
    */
-  async pullsChanged(syncedAt: string | null): Promise<void> {
-    for (const known of this.#known.values()) if (known.landing) this.#tell(known, known.landing);
-    if (syncedAt === null || syncedAt === this.#syncedAt) return;
-    this.#syncedAt = syncedAt;
-    for (const known of [...this.#known.values()])
+  async pullsChanged(host: LandingHost, syncedAt: string | null): Promise<void> {
+    const its = [...this.#known.values()].filter(({ landing }) => landing?.host === host);
+    for (const known of its) if (known.landing) this.#tell(known, known.landing);
+    if (syncedAt === null || syncedAt === this.#syncedAt[host]) return;
+    this.#syncedAt[host] = syncedAt;
+    for (const known of its)
       for (const { session } of known.landing?.rows ?? []) {
         this.#noteListed(known, session);
-        await this.#lookIfOver(known, session, (pull) => this.#deps.pulls.hasEnded(pull));
+        await this.#lookIfOver(known, session, this.#deps.pulls.hasEnded);
       }
   }
 
@@ -225,18 +241,18 @@ export class Landings {
     const listed = this.#deps.pulls.listed({ to, source: branch, target: onto });
     if (!listed || link === undefined || its === undefined) return;
     const before = this.landed.of(link, its);
-    const same = before?.to === to && before.pull?.id === listed.id && !before.pull.ended;
+    const same = before?.to === to && before.pull?.id === listed.key.id && !before.pull.ended;
     if (same && before.tip === tip) return;
-    const pull = same && before.pull ? before.pull : { ...listed, at: null };
+    const pull = same && before.pull ? before.pull : { ...listed.key, at: null };
     this.landed.note(link, its, { tip, to, at: pushed.at, pull }, this.#links());
   }
 
   /** Keeps that the pull request of `session` is over, once `over` says so. */
-  async #lookIfOver(known: Known, session: string, over: (pull: LandedPull) => Promise<boolean>): Promise<void> {
+  async #lookIfOver(known: Known, session: string, over: LandingPulls["isOver"]): Promise<void> {
     const [link, its] = [this.#linkOf(known.id), this.#linkOf(session)];
     if (link === undefined || its === undefined) return;
-    const pull = this.landed.of(link, its)?.pull;
-    if (!pull || pull.ended || !(await over(pull))) return;
+    const { pull, to } = this.landed.of(link, its) ?? {};
+    if (!pull || pull.ended || to === undefined || !(await over(pull, to))) return;
     const now = this.landed.of(link, its);
     // You can have pressed the button meanwhile.
     if (now?.pull?.id !== pull.id) return;
@@ -256,7 +272,7 @@ export class Landings {
   /**
    * You pressed Push in this order at the order of one folder of coordinator `id`, as `shown`: pushes the branch of each
    * of that folder's sessions, and of no other's, to `origin`, in that order, and with `shown.pulls` opens a
-   * draft pull request from it. Stops at the first that fails, whose row then says why. What is there already, and a
+   * draft pull request from it, or with `shown.ready` one that is ready for review. Stops at the first that fails, whose row then says why. What is there already, and a
    * session with nothing to push, is passed over, so pressing again goes on where it stopped. Rejects with why, with
    * nothing pushed, unless each of them is done with all of it committed, none conflicts, and the order, the branches,
    * their commits and the address are still what the page had. Those in `shown.leaves` stay out of all this, but
@@ -267,9 +283,12 @@ export class Landings {
       throw new Error(`This coordinator doesn't work in ${shown.folder}.`);
     const known = this.#of(id, shown.folder);
     if (known.pushing !== null) throw new Error("MoonVane is pushing already.");
+    if (shown.ready && !known.landing?.rows.some((row) => row.noDrafts))
+      throw new Error("MoonVane opens drafts, unless the repository was seen to allow none.");
     known.pushing = "";
     try {
-      const { rows, ...where } = await this.#checked(known, shown);
+      const { rows, ...checked } = await this.#checked(known, shown);
+      const where = { ...checked, ...(shown.ready && { ready: shown.ready }) };
       known.stopped = null;
       for (const row of rows) if (isToSend(row, where) && !(await this.#pushOne(known, row, where))) break;
     } finally {
@@ -300,11 +319,12 @@ export class Landings {
     // New commits go into a pull request only while it is open, and the last sync can be minutes old.
     for (const row of landing.rows)
       if (landing.pulls && leftOf(row, landing).push)
-        await this.#lookIfOver(known, row.session, (pull) => this.#deps.pulls.isOver(pull));
+        await this.#lookIfOver(known, row.session, this.#deps.pulls.isOver);
     const now = known.landing ?? landing;
     const rows = now.rows.filter((row) => !isLeft(row.session));
     for (const row of rows) this.#checkRow(row, now, isLeft);
-    if (JSON.stringify(shownIn(now, shown.leaves)) !== JSON.stringify(shown))
+    const { ready: _, ...page } = shown;
+    if (JSON.stringify(shownIn(now, shown.leaves)) !== JSON.stringify(page))
       throw new Error("Something moved since the page had this order. Look at it again, then press once more.");
     // One can have started to work while git was asked.
     for (const s of its()) this.#checkDone(s);
@@ -396,17 +416,20 @@ export class Landings {
       }
       if (left.open) {
         at = "open";
-        const said = { title: this.#deps.titleOf(session), description: await this.#deps.brief(session) };
-        const pull = await this.#deps.pulls.open({ to, source: branch, target: onto.branch }, said);
+        const said = {
+          ...{ title: this.#deps.titleOf(session), description: await this.#deps.brief(session) },
+          ...(where.ready && { ready: where.ready }),
+        };
+        const { pull, already } = await this.#deps.pulls.open({ to, source: branch, target: onto.branch }, said);
         at = "keep";
         const now = this.landed.of(link, its);
         const pushedAt = now?.tip === tip && now.to === to ? now.at : null;
-        note({ tip, to, at: pushedAt, pull: { ...pull, at: Date.now() } });
+        note({ tip, to, at: pushedAt, pull: openedNow(pull, already, where.ready) });
       }
       return true;
     } catch (err) {
       this.#deps.pushed(session, known.id, { err });
-      known.stopped = { session, tip, at, why: errorOf(err) };
+      known.stopped = { session, tip, at, why: errorOf(err), ...(err instanceof NoDrafts && { noDrafts: true }) };
       return false;
     } finally {
       await this.#again(known);
@@ -495,10 +518,12 @@ export class Landings {
   #tell(known: Known, now: Order): void {
     const { onto, to, yours, problem } = now;
     const pulls = this.#deps.pulls.canOpen(to);
+    const untracked = this.#deps.pulls.untracked(to);
     const rows = now.rows.map((row) => this.#withPush(known, row, { ...now, pulls }));
     for (const { session, pull } of rows) this.#deps.pullOpen(session, pull?.open === true);
     const landing: Landing = {
-      ...{ folder: known.folder, onto, to, pulls, yours, rows },
+      ...{ folder: known.folder, onto, to, host: this.#deps.pulls.hostOf(to), pulls, yours, rows },
+      ...(untracked !== null && { untracked }),
       ...(known.pushing !== null && { pushing: known.pushing }),
       ...(problem !== undefined && { problem }),
     };
@@ -509,7 +534,7 @@ export class Landings {
 
   #withPush({ id, stopped }: Known, row: LandingRow, where: Order & { pulls: boolean }): LandingRow {
     const { to } = where;
-    const { pushed: there, pull: _, failed: __, ...rest } = row;
+    const { pushed: there, pull: _, failed: __, noDrafts: ___, ...rest } = row;
     const landed = this.landed.of(this.#linkOf(id), this.#linkOf(row.session));
     const kept = landed?.to === to ? landed : null;
     // Also once its branch is gone from `origin`, as after its pull request was completed. When that was another address,
@@ -522,23 +547,22 @@ export class Landings {
     // What you did yourself since has nothing left to say.
     const left = leftOf(now, where);
     const stands = { push: left.push, open: left.open, keep: true }[here.at];
-    return stands ? { ...now, failed: here.why } : now;
+    return stands ? { ...now, failed: here.why, ...(here.noDrafts && { noDrafts: true }) } : now;
   }
 
   /** Its pull request: open as of the last sync or since MoonVane opened it, or over, for the commit it had. */
   #pullOf(row: LandingRow, kept: Landed | null, { to, onto }: Pick<Order, "to" | "onto">): LandingRow["pull"] {
     const { branch, tip } = row;
     const { pull } = kept ?? {};
-    if (pull && !pull.ended) return { open: true, at: pull.at };
-    if (
-      to !== null &&
-      branch !== null &&
-      onto !== null &&
-      this.#deps.pulls.listed({ to, source: branch, target: onto })
-    )
-      return { open: true, at: null };
+    const known = to !== null && branch !== null && onto !== null;
+    const listed = known ? this.#deps.pulls.listed({ to, source: branch, target: onto }) : null;
+    const its = pull && { key: keyOfPull(pull), at: pull.at };
+    // The list's key: it has the organization's name as it is written there, which `origin` may not.
+    if (its && !pull.ended && listed?.key.id === pull.id) return { ...listed, open: true, at: pull.at };
+    if (its && !pull.ended) return { ...its, open: true, draft: pull.draft === true };
+    if (listed) return { ...listed, open: true, at: null };
     // With new commits it needs another one.
-    return pull && kept?.tip === tip ? { open: false, at: pull.at } : undefined;
+    return its && kept?.tip === tip ? { ...its, open: false, draft: false } : undefined;
   }
 
   #list(): SessionInfo[] {

@@ -11,6 +11,7 @@ import {
   handoffReplyOf,
   midPhase,
   modifiedSinceBaseline,
+  namesAsCode,
   revertSinceBaseline,
   saveHandoff,
   snapshotWorkingTree,
@@ -157,6 +158,24 @@ describe("saveHandoff", () => {
   });
 });
 
+describe("namesAsCode", () => {
+  it.each([
+    ["src/shop/__init__.py", "`src/shop/__init__.py`"],
+    ["Moved src/*.ts and tests/*/a.ts.", "Moved `src/*.ts` and `tests/*/a.ts`."],
+    ["Kept `__all__` in (shop/__init__.py), as asked", "Kept `__all__` in (`shop/__init__.py`), as asked"],
+    ["snake_case, **bold** and _why_ stay", "snake_case, **bold** and _why_ stay"],
+    ["[the file](src/__init__.py) stays", "[the file](src/__init__.py) stays"],
+    ["src/payments/gateway.ts", "src/payments/gateway.ts"],
+  ])("writes %s so that markdown keeps its signs", (text, kept) => expect(namesAsCode(text)).toBe(kept));
+
+  it("is how a handoff is saved", async () => {
+    const checks = { branch: "main", commit: null, uncommitted: 0, tokens: null, tests: null, pull: null };
+    const readFirst = ["src/shop/__init__.py"];
+    const saved = await saveHandoff(repo(), "Checkout rewrite", { ...outline, readFirst }, checks);
+    expect(saved.outline.readFirst).toEqual(["`src/shop/__init__.py`"]);
+  });
+});
+
 describe("editHandoff", () => {
   it("saves the edited outline over the file and keeps its title, phases and MoonVane's checks", async () => {
     const checks = { branch: "main", commit: "a41c9e2", uncommitted: 2, tokens: 612_000, tests: null, pull: null };
@@ -265,6 +284,17 @@ describe("userEditsOf and startFromHandoff", () => {
     expect(edited.message).toContain("user edited");
     expect(edited.message).toContain(`- Next steps: ${note}`);
     expect(edited.message).toContain("override both");
+
+    // What was done keeps its lines.
+    await editHandoff(saved.file, { ...saved.outline, done: "Payments are in.\n\n- The first call is slow" });
+    const lines = await startFromHandoff(
+      fakeSessions,
+      saved.file,
+      { cwd, from: "1", original: saved.outline },
+      null,
+      null,
+    );
+    expect(lines.message).toContain("- Done in this phase: Payments are in.\n  \n  - The first call is slow");
 
     // Removal-only edit omits "The user added or changed:" and names what was removed.
     await editHandoff(saved.file, { ...saved.outline, next: [] });

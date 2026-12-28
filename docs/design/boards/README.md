@@ -135,6 +135,11 @@ from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 `CO-pictures` was drawn over the build on 2026-12-28, after direction *A · On the session's row* that Snuffish picked from
 three for [#2158](https://github.com/snuffish-labs/moonvane/issues/2158).
 
+`CO-landing`, `CO-pushed`, `CO-landing-failed`, `CO-landed` and `CO-uncommitted` were drawn over the build on 2026-12-28, after
+direction *A · Landing opens them* that Snuffish picked from three for
+[#2254](https://github.com/snuffish-labs/moonvane/issues/2254). `CO-pushed` and `CO-landing-failed` are on GitHub, and the
+others in Azure DevOps.
+
 `CO-session-done` and `CO-session-report` were drawn over the build on 2026-12-27, after direction *A · A message of its own*
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
@@ -390,6 +395,8 @@ over the build in Mocha and Latte on 2026-12-28 after direction A, *The text and
 for. They win over *item-edit* for the field and what is under it. `ME-comment` is a comment being written on the same item,
 after the same direction, drawn the same day. `ME-review` is a comment being written on a line of a pull request, drawn that
 way too. It wins over the other boards that show such a box, for the field and the switch.
+The same field and switch stand in the description on `CL-azure-open` and in the sections of `I-Handoff`, whose boards are older;
+the rest of those two holds.
 
 `LO-menu` shows *Lands on* open in a session row's right-click menu, 562×502, cut from the drawing in Mocha and Latte of
 direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/snuffish-labs/moonvane/issues/1320).

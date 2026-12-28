@@ -3,9 +3,10 @@
 
 import { useState } from "react";
 import type { SessionPullTarget } from "../../main/pulls/session-pull.js";
-import { DESCRIPTION_MAX, TITLE_MAX } from "../../shared/cloud-pull-text.js";
+import { TITLE_MAX } from "../../shared/cloud-pull-text.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
+import { isTooLong, PullDescription } from "../markdown/PullDescription.js";
 import { SendFrame } from "../parts/SendFrame.js";
 import "./session-open-pull.css";
 
@@ -41,7 +42,7 @@ export function SessionOpenPullSheet(props: {
       over={false}
       note="Opens as a draft on Azure DevOps, as you."
       send={sending ? "Opening…" : "Open pull request"}
-      disabled={title.trim() === ""}
+      disabled={title.trim() === "" || isTooLong(description)}
       onSend={() => void send()}
       onClose={onClose}
     >
@@ -59,14 +60,7 @@ export function SessionOpenPullSheet(props: {
         </dd>
         <dt>Description</dt>
         <dd>
-          <textarea
-            className="kd-session-pull-field"
-            aria-label="Description"
-            maxLength={DESCRIPTION_MAX}
-            readOnly={sending}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
+          <PullDescription value={description} onChange={setDescription} disabled={sending} />
         </dd>
         <dt>Branches</dt>
         <dd>

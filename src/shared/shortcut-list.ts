@@ -26,6 +26,7 @@ type Place =
   | "subagents"
   | "mcp"
   | "handoff"
+  | "open pull"
   | "plan"
   | "archive"
   | "coordinator"
@@ -108,6 +109,8 @@ const WRITES = [
   "overview",
   "threads",
   "own pull",
+  "open pull",
+  "handoff",
 ] as const;
 /** Work's lists, with the panel of the picked item beside them. */
 const ITEMS = ["my work", "sprint", "all items"] as const;

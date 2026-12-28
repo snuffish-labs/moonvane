@@ -7,4 +7,5 @@ export { GitHub } from "./github.js";
 export { NotThere } from "./issues/issue.js";
 export type { Changed } from "./issues/issue-write.js";
 export { gitHubMergeOf } from "./pulls/merge.js";
+export { NoDrafts } from "./pulls/open-pull.js";
 export { gitHubLeftOf, gitHubReviewOf } from "./pulls/post.js";

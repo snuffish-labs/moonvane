@@ -162,7 +162,8 @@ through with a network secret is not yet checked.
 - **Claude opens no pull request by itself.** Ask for one in the task or in its chat on claude.ai, as for comments and
   anything else on Azure DevOps. Once there is one, the row names it.
 - **Open a pull request…** in the open session does it from MoonVane. Claude drafts the title and the description from
-  the commits, which uses a little of your plan. Edit them, or write what to change and press **Change it**. Nothing is
+  the commits, which uses a little of your plan. Edit them (the description looks as it will be read, and **Markdown**
+  under it shows its marks), or write what to change and press **Change it**. Nothing is
   sent until you press **Open pull request**, which opens a draft on Azure DevOps under your name.
 - **Asks you** and **Done** come from Claude's newest commit instead of a comment, so you don't need `gh`. When there is
   nothing to commit, that commit is empty.

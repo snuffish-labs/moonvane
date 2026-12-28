@@ -3,6 +3,7 @@ import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import {
   allFourDone,
   allFourLanded,
+  allFourPushed,
   asksWhichFirst,
   backAfterQuit,
   beforeCoordinator,
@@ -29,6 +30,7 @@ import {
   takenBack,
   takingBack,
   toldUnderWord,
+  twoOpened,
   twoRepositories,
   twoUncommitted,
   windowFull,
@@ -493,6 +495,18 @@ const BOARDS: Board[] = [
     },
     data: allFourLanded(),
   },
+  ...[
+    { board: "CO-pushed", data: allFourPushed() },
+    { board: "CO-landing-failed", data: twoOpened() },
+  ].map((one) => ({
+    ...one,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("built on 2, so it goes after it").waitFor();
+    },
+  })),
   {
     board: "CO-notes",
     keys: ["Meta+1"],

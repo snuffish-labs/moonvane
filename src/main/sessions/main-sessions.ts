@@ -258,17 +258,24 @@ function itsFolderOf(folder: unknown): string {
 
 /** What the Landing page had as the button was pressed. */
 function shownOf(arg: unknown): Shown {
-  const { folder, onto, to, pulls, leaves, rows } = recordOf(arg);
+  const { folder, onto, to, pulls, leaves, ready, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
     const { session, branch, tip, opens } = recordOf(row);
     return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
   };
   const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
   const isIds = (all: unknown): all is string[] => Array.isArray(all) && all.every((one) => typeof one === "string");
-  if (!isWhere || !isIds(leaves) || !Array.isArray(rows) || !rows.every(isRow))
+  if (
+    !isWhere ||
+    (ready !== undefined && ready !== true) ||
+    !isIds(leaves) ||
+    !Array.isArray(rows) ||
+    !rows.every(isRow)
+  )
     throw new Error("A push takes the order the page had");
   return {
     ...{ folder: itsFolderOf(folder), onto, to, pulls, leaves },
+    ...(ready && { ready }),
     rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })),
   };
 }

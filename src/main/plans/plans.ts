@@ -9,10 +9,10 @@ import type { Pull } from "@moonvane/azure-devops/protocol";
 import { findTranscript, PROJECTS_ROOT, sessionCwd } from "@moonvane/core/cwd";
 import {
   askSessionReadRequest,
+  editedOutlineOf,
   type HandoffChecks,
   type HandoffOutline,
   handoffReadRequest,
-  outlineOf,
   readHandoff,
 } from "@moonvane/core/handoff";
 import { SESSION_ID } from "@moonvane/core/history";
@@ -1108,7 +1108,7 @@ export class Plans {
   async saveHandoff(file: unknown, outline: unknown): Promise<WrittenHandoff> {
     // The page names the file, so it can only be one main wrote: never any other path on disk.
     if (typeof file !== "string" || !this.#files.has(file)) throw new Error("MoonVane saves only handoffs it wrote.");
-    return editHandoff(file, outlineOf(outline));
+    return editHandoff(file, editedOutlineOf(outline));
   }
 
   /**

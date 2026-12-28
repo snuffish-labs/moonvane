@@ -65,6 +65,7 @@ export type {
 export {
   askAnswerOf,
   askSessionReadRequest,
+  editedOutlineOf,
   HANDOFF_TIMEOUT_MS,
   handoffMarkdown,
   handoffReadRequest,
@@ -117,7 +118,7 @@ export {
   surfaceReplyMsgOf,
 } from "./protocol.js";
 export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./read-only/host-ask.js";
-export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only/read-only.js";
+export type { OpenedFile, ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only/read-only.js";
 export { readOnlyReplyOf, runReadOnly } from "./read-only/read-only.js";
 export {
   blobBase64,

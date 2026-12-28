@@ -65,7 +65,7 @@ function watchdogFor(
 /**
  * Forks `host` in `request.cwd`, sends it `request` and resolves with its one answer, which `parse` checks. Rejects
  * when the answer doesn't parse, or the process ends or runs out of time first. Aborting `signal` stops the process and
- * rejects too.
+ * rejects too; aborted already, none is forked.
  */
 export function askHost<R extends { cwd: string; timeoutMs?: number | undefined }, T>(
   host: Host,
@@ -74,6 +74,7 @@ export function askHost<R extends { cwd: string; timeoutMs?: number | undefined 
   signal?: AbortSignal,
 ): Promise<T> {
   const { name, log } = host;
+  if (signal?.aborted) return Promise.reject(new Error(`${name} was cancelled`));
   const watchdog = watchdogFor(host.timeoutMs, request.timeoutMs);
   const child = host.fork(request.cwd);
   log.info(`${name} started in ${request.cwd} (pid ${child.pid})`);

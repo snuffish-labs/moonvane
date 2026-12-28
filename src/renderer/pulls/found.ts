@@ -15,6 +15,11 @@ function foundIn(read: FirstRead): Found {
   if (bugs > 0) return { text: `${bugs} likely ${bugs === 1 ? "bug" : "bugs"}`, kind: "bug" };
   const asks = remarks(read, "ask").length;
   if (asks > 0) return { text: `${asks} to ask`, kind: "ask" };
+  const missed = read.missed?.length ?? 0;
+  if (missed > 0) {
+    const part = missed === 1 ? "a chapter" : `${missed} chapters`;
+    return { text: "read in part", kind: null, title: `Claude found nothing, but couldn't read ${part}` };
+  }
   // A read from before the walkthroughs says nothing about questions.
   if (!read.walk) return { text: read.signals ? "no likely bug" : "read", kind: null };
   return { text: "nothing", kind: null };
@@ -42,7 +47,7 @@ export function riskOf(read: InboxPull["firstRead"]): string | null {
   const { kind, text } = foundIn(read.read);
   const asks = remarks(read.read, "ask").length;
   const worth = `${asks} ${asks === 1 ? "thing" : "things"} worth asking`;
-  const bugs = kind === "bug" ? text : "No likely bug";
+  const bugs = kind === "bug" ? text : read.read.missed ? "No likely bug in what Claude read" : "No likely bug";
   return asks > 0 ? `${bugs}, ${worth}` : bugs;
 }
 

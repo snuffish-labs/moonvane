@@ -84,6 +84,36 @@ describe("runReadOnly", () => {
     });
   });
 
+  it("says which files Claude opened and how much of each, from the calls that worked", async () => {
+    const asks = (id: string, name: string, input: unknown) =>
+      ({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } }) as unknown as SDKMessage;
+    const gets = (id: string, tool_use_result: unknown, is_error = false) =>
+      ({
+        ...{ type: "user", tool_use_result },
+        message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error }] },
+      }) as unknown as SDKMessage;
+    const { query } = fake([
+      init,
+      asks("1", "Read", { file_path: "/work/a.ts", offset: 11 }),
+      gets("1", { type: "text", file: { filePath: "/work/a.ts", startLine: 11, numLines: 20, totalLines: 90 } }),
+      asks("2", "Read", { file_path: "/work/gone.ts" }),
+      gets("2", "Error: no such file", true),
+      asks("3", "Grep", { pattern: "pay", path: "/work/b.ts" }),
+      gets("3", { mode: "content", numFiles: 1 }),
+      asks("4", "Read", { file_path: "/work/logo.png" }),
+      gets("4", { type: "image", file: { base64: "" } }),
+      asks("5", "Read", { file_path: "/work/never-answered.ts" }),
+      result({ result: "Read." }),
+    ]);
+    const done = await runReadOnly(baseRequest, cfg(query));
+    expect(done.opened).toEqual([
+      { path: "/work/a.ts", from: 11, to: 30, total: 90 },
+      { path: "/work/logo.png", from: 1, to: 1, total: 1 },
+    ]);
+    expect(readOnlyReplyOf({ type: "done", ...done })).toEqual(done);
+    expect(() => readOnlyReplyOf({ type: "done", result: "", opened: [{ path: "a" }] })).toThrow("files it opened");
+  });
+
   it("refuses to run when Claude Code is billing an API key instead of the subscription", async () => {
     const apiKeyInit = { type: "system", subtype: "init", apiKeySource: "user" } as unknown as SDKMessage;
     const { query } = fake([apiKeyInit, result({ result: "Paid" })]);

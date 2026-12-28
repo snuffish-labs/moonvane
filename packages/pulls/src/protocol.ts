@@ -7,6 +7,7 @@ export type { FixState, Unpushed } from "./clones/pull-clones.js";
 export type { NewComment } from "./inbox/comments.js";
 export type { PullEnd } from "./inbox/ends.js";
 export { hostOfKey, numberOf, numberOfKey } from "./number.js";
+export type { Seen } from "./reads/changes.js";
 export type {
   Chapter,
   FirstRead,

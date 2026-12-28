@@ -438,7 +438,13 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
       nameOf: (id) => id,
       titleOf: (id) => id,
       cardWaits: () => false,
-      pulls: landingPulls(devOps),
+      pulls: landingPulls(
+        devOps,
+        () => {
+          throw new Error("Nothing asks GitHub");
+        },
+        () => [],
+      ),
       brief: async () => "",
     },
   });

@@ -192,7 +192,7 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
     }
     view.dispatch(tr.scrollIntoView());
     if (focus.current) view.focus();
-    focus.current = true;
+    focus.current = quiet !== "always";
     return () => {
       if (!view.isDestroyed) caret.current = offsetOf(view.state, shown.current.write);
     };

@@ -1,42 +1,103 @@
-// The pull requests of a coordinator's sessions in Azure DevOps (plan CO14, decision 0088): whether MoonVane can open
-// them where `origin` pushes to, which are open, and opening one. `Landings` opens them, on your press alone.
+// The pull requests of a coordinator's sessions, on GitHub and in Azure DevOps (plan CO14 and OP5): whether MoonVane can
+// open them where `origin` pushes to, which are open, and opening one. `Landings` opens them, on your press alone.
 
-import type { AzureDevOps, DraftPull } from "@moonvane/azure-devops";
+import type { AzureDevOps } from "@moonvane/azure-devops";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { GitHub } from "@moonvane/github";
+import type { PullKey } from "@moonvane/pulls";
+import type { LandingHost } from "../../shared/landing.js";
 import { azureRepoOf, pullsFrom } from "../plans/phase-checks.js";
 import { yourPulls } from "../pulls/main-pulls.js";
+import { gitHubName } from "../sessions/repository.js";
 
 /** From which branch into which, at the address `to`. */
 type Between = { to: string; source: string; target: string };
 
-type PullKey = Parameters<AzureDevOps["endOf"]>[0];
+/** `ready`: not as a draft, where the repository allows none. */
+type Said = { title: string; description: string; ready?: true };
 
 export type LandingPulls = ReturnType<typeof landingPulls>;
 
-export function landingPulls(devOps: () => Pick<AzureDevOps, "state" | "reaches" | "openDraft" | "endOf" | "isOver">) {
+const keyOf = ({ organization, repositoryId, id }: PullKey): PullKey => ({ organization, repositoryId, id });
+const isOver = (end: string | null) => end === "completed" || end === "abandoned";
+
+function azurePulls(devOps: () => Pick<AzureDevOps, "state" | "reaches" | "openDraft" | "endOf" | "isOver">) {
+  const repoAt = (to: string) => {
+    const repo = azureRepoOf(to);
+    if (!repo) throw new Error(`${to} is no repository in Azure DevOps.`);
+    return repo;
+  };
   return {
-    /** Whether `to` is a repository in Azure DevOps that your sign-in may reach. */
-    canOpen(to: string | null): boolean {
-      const repo = to === null ? null : azureRepoOf(to);
-      return repo !== null && devOps().reaches(repo.organization);
+    canOpen: (to: string) => devOps().reaches(repoAt(to).organization),
+    from({ to, source }: Between): InboxPull[] {
+      return pullsFrom(repoAt(to), source, yourPulls(devOps().state()) ?? []);
     },
-    /** The one of yours that is open there, as of the last sync; also one you opened yourself. */
-    listed({ to, source, target }: Between): PullKey | null {
-      const repo = azureRepoOf(to);
-      const yours = repo && yourPulls(devOps().state());
-      const pull = yours && pullsFrom(repo, source, yours).find((p) => p.target === target);
-      return pull ? { organization: pull.organization, repositoryId: pull.repositoryId, id: pull.id } : null;
+    open: ({ to, ...between }: Between, { title, description }: Said) =>
+      devOps().openDraft({ ...repoAt(to), ...between, title, description }),
+    isOver: (pull: PullKey) => devOps().isOver(pull),
+    endOf: (pull: PullKey) => devOps().endOf(pull),
+  };
+}
+
+function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endOf" | "isOver">) {
+  const repoAt = (to: string) => {
+    const [organization, repository] = gitHubName(to)?.split("/") ?? [];
+    if (!organization || !repository) throw new Error(`${to} is no repository on GitHub.`);
+    return { organization, repository };
+  };
+  return {
+    canOpen: (_to: string) => gitHub().state().state === "on",
+    from({ to, source }: Between): InboxPull[] {
+      const name = gitHubName(to);
+      const now = gitHub().state();
+      const open = (now.state === "on" && now.read?.open) || [];
+      const isIts = (p: InboxPull) => `${p.organization}/${p.repository}`.toLowerCase() === name;
+      return open.filter((p) => p.group === "yours" && p.source === source && p.fork === undefined && isIts(p));
     },
-    async open({ to, ...between }: Between, said: Pick<DraftPull, "title" | "description">) {
-      const repo = azureRepoOf(to);
-      if (!repo) throw new Error(`${to} is no repository in Azure DevOps.`);
-      return (await devOps().openDraft({ ...repo, ...between, ...said })).pull;
+    open: ({ to, ...between }: Between, said: Said) => gitHub().openDraft({ ...repoAt(to), ...between, ...said }),
+    isOver: (pull: PullKey, to: string) => gitHub().isOver({ ...repoAt(to), ...pull }),
+    endOf: (pull: PullKey, to: string) => gitHub().endOf({ ...repoAt(to), ...pull }),
+  };
+}
+
+/** `tracked`: the names, `owner/name`, of the repositories on GitHub whose pull requests MoonVane lists. */
+export function landingPulls(
+  devOps: Parameters<typeof azurePulls>[0],
+  gitHub: Parameters<typeof gitHubPulls>[0],
+  tracked: () => readonly string[],
+) {
+  const hosts = { azure: azurePulls(devOps), github: gitHubPulls(gitHub) };
+  const hostOf = (to: string | null): LandingHost | null => {
+    if (to === null) return null;
+    if (azureRepoOf(to)) return "azure";
+    return gitHubName(to) ? "github" : null;
+  };
+  /** What is asked of a pull request MoonVane knows, or of a page that said it could open them. */
+  const at = (to: string) => {
+    const host = hostOf(to);
+    if (host === null) throw new Error(`MoonVane opens no pull requests at ${to}.`);
+    return hosts[host];
+  };
+  return {
+    hostOf,
+    /** Whether your sign-in may open one there. */
+    canOpen: (to: string | null): boolean => to !== null && hostOf(to) !== null && at(to).canOpen(to),
+    /** The repository's name when it is on GitHub and its pull requests are in no list, as you don't track it. */
+    untracked(to: string | null): string | null {
+      const name = to === null || hostOf(to) !== "github" ? null : gitHubName(to);
+      return tracked().some((one) => one.toLowerCase() === name) ? null : name;
     },
-    /** Whether it was completed or abandoned, asked now. Rejects when Azure DevOps can't say. */
-    isOver: (pull: PullKey): Promise<boolean> => devOps().isOver(pull),
+    /** The one of yours that is open from the branch, as of the last sync; also one you opened yourself, into any branch. */
+    listed(between: Between): { key: PullKey; draft: boolean } | null {
+      if (hostOf(between.to) === null) return null;
+      const from = at(between.to).from(between);
+      const pull = from.find((p) => p.target === between.target) ?? from[0];
+      return pull ? { key: keyOf(pull), draft: pull.draft } : null;
+    },
+    open: (between: Between, said: Said) => at(between.to).open(between, said),
+    /** Whether it was completed or abandoned, asked now. Rejects when the host can't say. */
+    isOver: (pull: PullKey, to: string): Promise<boolean> => at(to).isOver(pull, to),
     /** The same as of the last sync; false when that can't say. */
-    async hasEnded(pull: PullKey): Promise<boolean> {
-      const end = await devOps().endOf(pull);
-      return end === "completed" || end === "abandoned";
-    },
+    hasEnded: async (pull: PullKey, to: string): Promise<boolean> => isOver(await at(to).endOf(pull, to)),
   };
 }

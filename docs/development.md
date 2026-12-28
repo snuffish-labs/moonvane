@@ -224,7 +224,8 @@ CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--sha
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). It deals out whole files by their paths, not by how long they
 take. When one job runs much longer than the others, first give its longest file
 `it.concurrent` for tests that each open a page of their own, as `compare-boards.ts` does, and then split it by area, as
-the `compare-*` files are. A new name can put a file in any of the four jobs, and a new file can move its neighbours, so
+the `compare-*` files are. Vitest starts the files with the most text first, so a short file whose tests take long starts
+last and the job waits for it: the demonstrations play two at a time for that reason. A new name can put a file in any of the four jobs, and a new file can move its neighbours, so
 look at how long each job took afterwards. To run one job's files:
 
 ```sh
