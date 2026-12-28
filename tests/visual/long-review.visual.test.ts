@@ -159,6 +159,25 @@ describe("A review of 40 files and 12,000 lines", () => {
     ({ now, whole } = await heights());
     expect(whole).toBeGreaterThan(wide);
     expect(Math.abs(now - whole)).toBeLessThanOrEqual(1);
+    // Drawn again while the review was hidden, as when Claude edits files and you are in the chat.
+    await page.locator(".kd-review-diffs").evaluate((pane) => {
+      (pane as HTMLElement).style.display = "none";
+    });
+    await page.evaluate(() => {
+      for (const wrap of document.querySelectorAll<HTMLElement>(".kd-review-file-head button")) {
+        if (!wrap.textContent?.startsWith("Wrap")) continue;
+        wrap.click();
+        wrap.click();
+      }
+    });
+    await frames();
+    expect(await page.locator("[data-far]").count()).toBe(0);
+    await page.locator(".kd-review-diffs").evaluate((pane) => {
+      (pane as HTMLElement).style.display = "";
+    });
+    await frames();
+    await frames();
+    expect(await kept()).toBeLessThan(3000);
     // To a line in the middle of a file that is left out.
     const line = page.locator('.kd-review-file[data-far] .kd-review-row[data-side="new"][data-at="100"]').first();
     const row = await line.elementHandle();

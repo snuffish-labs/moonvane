@@ -711,7 +711,7 @@ export function FileDiffView(props: FileDiffProps) {
       />
       {note}
       <BinaryDiff file={file} shown={!folded && drawn} />
-      {!folded && drawn && <FarFile article={article} />}
+      <FarFile article={article} rows={field} />
       {!folded && large && (
         <p className="kd-review-note">
           {foldedAs}{" "}

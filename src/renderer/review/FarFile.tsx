@@ -7,13 +7,13 @@ import { DiffsSizes } from "./LaterRows.js";
 /**
  * Marks `article` with `data-far` and its height in `--tall` while it is a few screens away. Only then: what is left out
  * is also clipped, and a menu may reach past its file. Each time the file draws or the diffs' sizes change it is
- * measured again.
+ * measured again. A file without `rows`, such as a picture that may still be read, is never marked.
  */
-export function FarFile({ article }: { article: RefObject<HTMLElement | null> }) {
+export function FarFile({ article, rows }: { article: RefObject<HTMLElement | null>; rows: boolean }) {
   useContext(DiffsSizes);
   useLayoutEffect(() => {
     const el = article.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el || !rows || typeof IntersectionObserver === "undefined") return;
     const near = () => {
       delete el.dataset.far;
       el.style.removeProperty("--tall");
@@ -30,9 +30,16 @@ export function FarFile({ article }: { article: RefObject<HTMLElement | null> })
       },
       { root: el.closest(".kd-review-diffs"), rootMargin: "3000px 0px" },
     );
-    seen.observe(el);
+    // It says nothing when a far file that was hidden shows again, so it looks anew as the file gets a size.
+    const sized = new ResizeObserver(() => {
+      if (el.dataset.far !== undefined) return;
+      seen.unobserve(el);
+      seen.observe(el);
+    });
+    sized.observe(el);
     return () => {
       seen.disconnect();
+      sized.disconnect();
       near();
     };
   });
