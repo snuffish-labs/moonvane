@@ -130,6 +130,12 @@ export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | Compact
 export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
 
 /**
+ * What runs beside a session's turns now: `kind` is `shell`, `agent` or `workflow`, or Claude Code's name for another.
+ * `server`: a command that runs until it is stopped, such as a dev server, so Claude doesn't wait for its end.
+ */
+export type RunningTask = { id: string; kind: string; description: string; startedAt: number; server?: true };
+
+/**
  * What a session host tells MoonVane's main process over its port (plan 0d2): the open cards as they change,
  * `ready` once it listens and takes the window's tabs (plan 0d5a), and the Claude Code session it runs once that has
  * an id, so main can resume it after the process dies (plan 7b), and `turn` when Claude starts a turn, so main can
@@ -149,8 +155,8 @@ export type HostMsg =
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
-  /** Whether a shell, subagent or workflow runs beside the turns, whenever that changes: it can outlive its turn. */
-  | { type: "background"; running: boolean }
+  /** The shells, subagents and workflows that run beside the turns, whenever they change: one can outlive its turn. */
+  | { type: "background"; tasks: RunningTask[] }
   | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean }
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
@@ -644,8 +650,18 @@ function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
   return report && { type: "report", ...report };
 }
 
-const backgroundOf = (running: unknown): HostMsg | null =>
-  typeof running === "boolean" ? { type: "background", running } : null;
+function runningTaskOf(task: unknown): RunningTask[] {
+  if (typeof task !== "object" || task === null) return [];
+  const { id, kind, description, startedAt, server } = task as Record<string, unknown>;
+  if (!isText(id) || !isText(kind) || typeof description !== "string" || typeof startedAt !== "number") return [];
+  return [{ id, kind, description, startedAt, ...(server === true && { server }) }];
+}
+
+function backgroundOf(sent: unknown): HostMsg | null {
+  if (!Array.isArray(sent)) return null;
+  const tasks = sent.flatMap(runningTaskOf);
+  return tasks.length === sent.length ? { type: "background", tasks } : null;
+}
 
 function doingOf(call: unknown): HostMsg | null {
   if (call === null) return { type: "doing", call };
@@ -698,7 +714,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
   ["asked", askedOf],
-  ["background", (m) => backgroundOf(m.running)],
+  ["background", (m) => backgroundOf(m.tasks)],
   ["doing", (m) => doingOf(m.call)],
   ["latest", (m) => latestOf(m.turn)],
   ["phase-done", (m) => phaseDoneOf(m.ask)],

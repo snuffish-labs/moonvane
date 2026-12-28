@@ -199,15 +199,21 @@ export function foldedTurn(
 }
 
 /**
- * What the newest turn says to a reader who is among the older ones: how it ended, or what it waits for you with. Null
+ * What the newest turn says to a reader who is among the older ones: how it ended, what it waits for you with, or what it started
+ * that still `runs`. Null
  * while neither is known, as before it starts.
  */
-export function newsOf(turn: Turn, waits: string | undefined, surfaces: ReadonlyMap<string, string>): News | null {
+export function newsOf(
+  turn: Turn,
+  { waits, runs }: { waits: string | undefined; runs: string | undefined },
+  surfaces: ReadonlyMap<string, string>,
+): News | null {
   if (waits !== undefined) return { ring: "waiting", what: "Waiting for you", detail: waits };
   const { user, info } = turn;
   if (!user) return null;
   const { ring, title, facts, when } = foldedTurn({ ...turn, user }, surfaces.get(user.id), Date.now());
   if (ring === null) return null;
+  if (info?.end === "done" && runs !== undefined) return { ring: "working", what: "Still running", detail: runs };
   // Only a command of yours ends without a turn of Claude's.
   if (!info?.end) return { ring, what: title, detail: facts };
   const ended = { stopped: stoppedWords(info), error: "Ended with an error", done: "Done" }[info.end];

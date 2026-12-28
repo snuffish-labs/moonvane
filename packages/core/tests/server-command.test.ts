@@ -1,0 +1,40 @@
+import { expect, it } from "vitest";
+import { isServer } from "../src/server-command.js";
+
+it.each([
+  "npm run dev",
+  "npm start",
+  "npm --prefix web run dev:api -- --port 4000",
+  "npm -w web run dev",
+  "pnpm dev",
+  "cd web && PORT=3000 npx vite --port 3000",
+  "npm run build && npm run preview > /tmp/log 2>&1",
+  "vite",
+  "next dev",
+  "npx vitest --watch",
+  "tsc -p . --watch",
+  "dotnet watch run",
+  "python3 -m http.server 8000",
+  "docker compose -f dev.yml up",
+  "tail -f server.log",
+])("knows that %s runs until it is stopped", (command) => {
+  expect(isServer(command)).toBe(true);
+});
+
+it.each([
+  "npm test",
+  "npm run check",
+  "npm run build",
+  "npm run start-checks",
+  "vite build",
+  "npx vitest run --config vite.dev.config.ts",
+  "jest --watch=false",
+  "gh pr checks 12 --watch",
+  "timeout 20 npm run dev",
+  'grep -rn "npm run dev" docs',
+  "docker compose up -d && npm test",
+  "until curl -s localhost:3000; do sleep 1; done",
+  "tail -n 20 server.log",
+])("takes %s for one that ends", (command) => {
+  expect(isServer(command)).toBe(false);
+});

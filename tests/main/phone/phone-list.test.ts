@@ -4,6 +4,9 @@ import { phoneListOf, phoneShownOf } from "../../../src/main/phone/phone-list.js
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import type { Entry, Waiting } from "../../../src/shared/cards.js";
 
+const TESTS = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
+const SERVER = { ...TESTS, id: "b2", description: "Start the dev server", server: true as const };
+
 const session = (id: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
   link: `link-${id}`,
@@ -61,6 +64,18 @@ it("says which sessions MoonVane cut off, and leaves a coordinator's to the coor
   ];
   const lines = from(all).sessions.map((s) => [s.id, s.line]);
   expect(Object.fromEntries(lines)).toEqual({ a: "Stopped by quit", b: "Stopped with MoonVane", c: "Idle" });
+});
+
+it("says that a session works while what it started does, unless that is a server", () => {
+  const lines = [[TESTS], [{ ...TESTS, kind: "agent" }, TESTS], [SERVER]].map((background) => {
+    const [row] = from([session("1", { background, done: true })]).sessions;
+    return [row?.ring, row?.line];
+  });
+  expect(lines).toEqual([
+    ["working", "Run the tests"],
+    ["working", "1 subagent works"],
+    ["done", "Done"],
+  ]);
 });
 
 it("says what each session does, the latest first", () => {

@@ -227,6 +227,16 @@ describe("waking a coordinator", () => {
     expect((await s.wokenTimes(3))[2]?.text).toMatch(/: “a{499}…”$/);
   });
 
+  it("says what a session started and goes on after that still runs once its turn is over", async () => {
+    const s = await setup();
+    const tests = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 1 };
+    const server = { ...tests, description: "Start the dev server", server: true as const };
+    s.say(s.upgrade, { type: "background", tasks: [tests, server] });
+    s.turn(s.upgrade);
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(1))[0]?.text).toContain("ended a turn. What it started still runs: “Run the tests”.");
+  });
+
   it("says a session is done with what MoonVane's check found and what isn't pushed", async () => {
     const s = await setup();
     git(s.web, "init", "-q", "-b", "main");

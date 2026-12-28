@@ -13,6 +13,7 @@ import {
   wordsOf,
 } from "../../shared/cards.js";
 import type { PhoneAt, PhoneCard, PhoneList, PhoneRow, PhoneSession, PhoneShown } from "../../shared/phone.js";
+import { awaited, commandsIn, subagentWords, tasksWords } from "../../shared/still-runs.js";
 import type { Answered } from "../needs-you/needs-you.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 
@@ -55,6 +56,10 @@ function stateOf(s: SessionInfo, { working, doing }: Sources): Pick<PhoneRow, "r
   if (s.state === "starting") return { ring: "idle", line: "Starting" };
   if (s.readingPush || working(s.id)) return { ring: "working", line: doingWords(doing.get(s.id)) };
   if (asksYou(s)) return { ring: "waiting", line: "Asked you" };
+  const agents = awaited(s.background).filter((t) => t.kind === "agent").length;
+  if (agents > 0) return { ring: "working", line: subagentWords(agents) };
+  const commands = commandsIn(s.background);
+  if (commands.length > 0) return { ring: "working", line: tasksWords(commands) };
   if (s.done) return { ring: "done", line: doneWords(s) };
   // As the sidebar's row says it, which leaves those of a coordinator to the coordinator.
   if (s.cut && s.startedBy === undefined && s.coordinator === undefined)

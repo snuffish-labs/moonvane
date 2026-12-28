@@ -31,6 +31,9 @@ import {
 } from "../../../src/shared/entries.js";
 import { allCount } from "../../helpers/all-count.js";
 
+const TESTS = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
+const SERVER = { ...TESTS, id: "b2", description: "Start the dev server", server: true as const };
+
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 
 const proposal: Card = {
@@ -1043,15 +1046,27 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.alerts.busySessions).toBe(0);
   });
 
+  it("shows a session at work, and not done, until what it started ends and Claude has read it", () => {
+    const h = harness({ finishNotices: true });
+    h.alerts.onTurn("1", true);
+    h.alerts.onBackground("1", [TESTS, SERVER]);
+    h.alerts.onTurn("1", false);
+    expect([h.dockIcons.at(-1), h.notices.length]).toEqual(["dock-working.png", 0]);
+    h.alerts.onBackground("1", [SERVER]);
+    h.alerts.onTurn("1", true);
+    h.alerts.onTurn("1", false);
+    expect([h.dockIcons.at(-1), h.notices.length]).toEqual(["dock-done.png", 1]);
+  });
+
   it("counts a session as busy while background work outlives its turn, until it ends or the session stops", () => {
     const h = harness();
     h.alerts.onTurn("1", true);
-    h.alerts.onBackground("1", true);
+    h.alerts.onBackground("1", [SERVER]);
     h.alerts.onTurn("1", false);
     expect(h.alerts.busySessions).toBe(1);
-    h.alerts.onBackground("1", false);
+    h.alerts.onBackground("1", []);
     expect(h.alerts.busySessions).toBe(0);
-    h.alerts.onBackground("1", true);
+    h.alerts.onBackground("1", [SERVER]);
     h.alerts.onSessionsChanged([{ id: "1", state: "stopped" }]);
     expect(h.alerts.busySessions).toBe(0);
   });
