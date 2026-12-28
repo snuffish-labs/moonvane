@@ -98,7 +98,12 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
       },
     );
     setView(made);
-    return () => made.destroy();
+    return () => {
+      // The field stands on, without its view, while another of the window's views shows.
+      caret.current = offsetOf(made.state, shown.current.write);
+      made.destroy();
+      setView(null);
+    };
   }, []);
 
   // Another text than the one written here, such as theirs once it changed, or what was typed as markdown.

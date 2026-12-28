@@ -8,6 +8,8 @@ import { issuePage } from "../../src/renderer/example/issue-page.js";
 import { browser, builtWindow, url } from "./compare-boards.js";
 import { inboxOf, now } from "./compare-data.js";
 import { azurePulls, gitHubRead } from "./github-data.js";
+import { pickMore } from "./more.js";
+import { settingsStub } from "./settings-bridge.js";
 import { windowReady } from "./window-ready.js";
 
 /**
@@ -238,6 +240,20 @@ it.concurrent("keeps the caret where it was as you switch, and goes on from ther
   await p.keyboard.press("Meta+/");
   await p.keyboard.type(" and back");
   expect(await markdown(p)).toBe("First\n\nSecond in markdown and back\n\nThird");
+}, 60_000);
+
+it.concurrent("keeps what you wrote, and where, while Settings shows", async () => {
+  const { p, field } = await write("First\n\nSecond");
+  await field.getByText("First").click();
+  await p.keyboard.press("End");
+  await p.keyboard.type(" one");
+  await p.evaluate(settingsStub);
+  await pickMore(p, "Settings");
+  await field.waitFor({ state: "hidden" });
+  await p.locator(".kd-settings-section[aria-current]").press("Escape");
+  await field.waitFor();
+  await p.keyboard.type(" more");
+  expect(await markdown(p)).toBe("First one more\n\nSecond");
 }, 60_000);
 
 it.concurrent("writes a text in HTML as lines, with only what those hold", async () => {
