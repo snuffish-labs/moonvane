@@ -8,6 +8,7 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { useKeys } from "../../bound-keys.js";
 import { isMac, modKey } from "../../keys.js";
 import { sendKey } from "../../parts/SendFrame.js";
+import { hostOf, onGitHub, there } from "../host.js";
 import { fromEdit, toEdit } from "./editable.js";
 import { useChangeSheet } from "./Move.js";
 import "./edit.css";
@@ -44,9 +45,9 @@ export const CALLED: Record<Part, string> = {
   criteria: "acceptance criteria",
 };
 
-/** Whether the item can have a description: a bug has its steps in its place. */
-export const canDescribe = ({ description, steps, type }: WorkItemDetails) =>
-  description !== null || (steps === null && type !== "Bug");
+/** Whether the item can have a description: a bug in Azure DevOps has its steps in its place. */
+export const canDescribe = (item: WorkItemDetails) =>
+  onGitHub(item) || item.description !== null || (item.steps === null && item.type !== "Bug");
 
 /** What I edits: the first of the item's texts, or its title when it has none to edit. */
 export function firstPart(item: WorkItemDetails): Part {
@@ -76,7 +77,7 @@ export function EditButton({ what, keyed, edits }: { what: Part; keyed: boolean;
         rel="noreferrer noopener"
         title={`The ${CALLED[what]} has something in it that can't be edited here, such as a table or a picture`}
       >
-        Edit in Azure DevOps ↗{keyed && <Kbd keys={chip} />}
+        Edit {there(item)} ↗{keyed && <Kbd keys={chip} />}
       </a>
     );
   return (
@@ -99,7 +100,7 @@ function changeOf({ what, item, typed }: Editing) {
     return to === "" || to === item.title ? null : { what, name, from: item.title, to, markdown: false };
   }
   const was: RichText | null = item[what];
-  const format = was?.format ?? "html";
+  const format = was?.format ?? (onGitHub(item) ? "markdown" : "html");
   const to = fromEdit(typed, format);
   if (toEdit({ format, text: to }) === toEdit(was)) return null;
   return { what, name, from: was?.text ?? "", to, markdown: format === "markdown" };
@@ -199,10 +200,12 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
         </Button>
         {asked ? (
           <p className="kd-item-note" role="alert">
-            The {CALLED[what]} changed in Azure DevOps, so nothing was sent.
+            The {CALLED[what]} changed {there(item)}, so nothing was sent.
           </p>
         ) : (
-          <p className="kd-item-note">Everyone on the item sees it. Azure DevOps keeps the old text in its history.</p>
+          <p className="kd-item-note">
+            Everyone on the item sees it. {hostOf(item)} keeps the old text in its history.
+          </p>
         )}
       </div>
     </div>

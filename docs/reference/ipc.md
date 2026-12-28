@@ -19,7 +19,7 @@ sending to the page, which listens with `on`.
 | `session:start` | ask | `start(cwd, mode, model, item, coordinate, worktree)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one, and the sessions that starts from then on, its queued ones too, get the mode and model. It starts none for a teammate's pull request. With `worktree`, the first message, the session starts in a new worktree of the folder, on a branch named after that ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)); refused with why when there can't be one, and together with `coordinate`. |
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
-| `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it; empty for one without a conversation. |
+| `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it, with its checklist and why that can't be shown, if it can't; empty for one without a conversation. |
 | `session:unsent` | ask | `unsentOf(id)` | What you wrote to a session that it hadn't been sent when MoonVane last closed, oldest first. |
 | `session:keep-unsent` | ask | `keepUnsent(id, messages)` | What a session hasn't been sent now, for main to keep: the messages that wait for its turn to end, and what is left of those that came back as a draft. |
 | `session:make-folder` | ask | `makeFolder(id)` | You pressed Make the folder again: puts back the worktree that was removed outside MoonVane, from its branch, and starts the session there. Rejects with why it can't. Only the window may ask it; no coordinator has a tool for it. |
@@ -145,10 +145,10 @@ sending to the page, which listens with `on`.
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `discussions:read` | ask | `discussions.readNow()` | Reads them now, GitHub's too, unless a read is on its way. |
 | `discussions:set-aside` | ask | `discussions.setAside(what)` | Not now to the mention that waits in a discussion, or that taken back. Kept in the profile; nothing goes to Azure DevOps or GitHub. |
-| `outbox:get` | ask | `outbox.onChange(fn, onError)` | The changes to work items you approved while offline, once, in the order they go out. |
+| `outbox:get` | ask | `outbox.onChange(fn, onError)` | The changes to work items and issues you approved while offline, once, in the order they go out. |
 | `outbox:changed` | push | `outbox.onChange(fn, onError)` | Them again each time one waits, goes out, is held or is dropped. |
 | `outbox:drop` | ask | `outbox.drop(key)` | Drops one that waits, by its key. |
-| `outbox:send` | ask | `outbox.send(key)` | Sends one that was held since someone changed its item, if nobody has again. A write to Azure DevOps: only after you were told what changed. |
+| `outbox:send` | ask | `outbox.send(key)` | Sends one that was held since someone changed its item, if nobody has again. A write to Azure DevOps or GitHub: only after you were told what changed. |
 | `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches in Azure DevOps, with why each failed, once. Those on GitHub come with `github:get`. |
 | `builds:changed` | push | `builds.onChange(fn, onError)` | Them again after each read and each cause Claude finds, or why the read failed. |
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
@@ -164,15 +164,15 @@ sending to the page, which listens with `on`.
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |
 | `item:start` | ask | `items.start(project)` | What a session from a work item of the project, or a build of one of its repositories, starts with: the repository's local checkout in Settings for a build, the folder the last one started in for an item, or null, and whether Claude may read discussions. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
-| `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived, or that it waits for a connection. A write to Azure DevOps: only Send on the sheet that shows it. |
-| `item:states` | ask | `items.states(item)` | The states an item read before can go to, and the one it is in, in the order the team's process has them. |
-| `item:sprints` | ask | `items.sprints(item)` | Where an item read before can go among the sprints of the team you follow: the one after the current sprint, or the current one when it isn't in that, and the backlog. Empty for an item of another project. |
-| `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state or sprint, as you, and says whether Azure DevOps took it or which fields it wants. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived, or that it waits for a connection. A write to Azure DevOps or GitHub: only Send on the sheet that shows it. |
+| `item:states` | ask | `items.states(item)` | The states an item read before can go to, and the one it is in, in the order the team's process or GitHub has them. |
+| `item:sprints` | ask | `items.sprints(item)` | Where an item read before can go among the sprints of the team you follow: the one after the current sprint, or the current one when it isn't in that, and the backlog. Empty for an item of another project and for an issue. |
+| `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state or sprint, as you, and says whether it was taken or which fields it wants. A write to Azure DevOps or GitHub: only Send on the sheet that shows it. |
 | `item:teammates` | ask | `items.teammates(item)` | The people in the team you follow, who can get the tasks of an item read before. Empty for an item of another project. |
-| `item:people` | ask | `items.people(item)` | The people a comment on an item can name, beside those on it: the team you follow, or the project's default team for an item of another project. |
-| `item:linkables` | ask | `items.linkables(item, ask)` | What a comment on an item can link: the item (`#`) or pull request (`!`) with a number, in the whole organization. For words, up to 20 items of the item's project that have them, or its 100 newest pull requests. |
+| `item:people` | ask | `items.people(item)` | The people a comment on an item can name, beside those on it: the team you follow, or the project's default team for an item of another project. For an issue, those GitHub lets you name in its repository. |
+| `item:linkables` | ask | `items.linkables(item, ask)` | What a comment on an item can link: the item (`#`) or pull request (`!`) with a number, in the whole organization. For words, up to 20 items of the item's project that have them, or its 100 newest pull requests. For an issue, the issues and pull requests of its repository. |
 | `item:create-tasks` | ask | `items.createTasks(item, tasks)` | Makes tasks under an item read before, as you, one after the other, and says which were made and why the next wasn't. A write to Azure DevOps: only Create on the sheet that shows them. |
-| `item:edit` | ask | `items.edit(item, edit)` | Changes the title, description or acceptance criteria of an item read before, as you, and says whether Azure DevOps took it or someone changed the same text. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:edit` | ask | `items.edit(item, edit)` | Changes the title, description or acceptance criteria of an item read before, as you, and says whether it was taken or someone changed the same text. A write to Azure DevOps or GitHub: only Send on the sheet that shows it. |
 | `item:link` | ask | `items.link(item, pull)` | Links a pull request to an item read before, as you, and says whether Azure DevOps took it. A write to Azure DevOps: only Send on the card that shows it. |
 | `follows:get` | ask | `follows.onChange(fn)` | What the sessions started from work items offer to do to them, now that their pull requests opened or were merged, once. |
 | `follows:changed` | push | `follows.onChange(fn)` | The same, after each change. |

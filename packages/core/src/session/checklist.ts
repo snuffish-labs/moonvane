@@ -2,12 +2,9 @@
 // with two tools of MoonVane's own, and MoonVane keeps it by session id, since a compact takes calls out of Claude Code's
 // transcript and a fork or a rewind starts Claude Code's own task list over.
 
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { SESSION_ID } from "../history.js";
+import { atRest } from "../checklist-store.js";
 import type { ChecklistItem, Choice, Noted } from "../protocol.js";
 import { extractToolUseId } from "../surfaces/feature.js";
 import type { PendingAsker } from "./pending-work.js";
@@ -32,13 +29,6 @@ const choice = {
   over: text.describe("What you chose it over, as it would go on after “Instead of”: “one row per item”"),
   why: text.describe("Why, in one short sentence that goes on after a colon"),
 };
-const kept = z.array(
-  z.object({ message: z.string(), items: items.exactOptional(), choices: z.array(z.object(choice)) }),
-);
-
-/** Nothing is under way once Claude isn't at work, whatever it last said. */
-const settled = (list: readonly ChecklistItem[]): ChecklistItem[] =>
-  list.map((item) => (item.status === "doing" ? { ...item, status: "waiting" } : item));
 
 /** One session's checklist, under the message Claude had read last when it said each thing. */
 export class Checklist {
@@ -84,7 +74,7 @@ export class Checklist {
   /** The turn ended, however it did. */
   turnEnded(): void {
     if (!this.noted.some((n) => n.items?.some((i) => i.status === "doing"))) return;
-    this.noted = this.noted.map((n) => (n.items ? { ...n, items: settled(n.items) } : n));
+    this.noted = atRest(this.noted);
     this.onChange(this.noted);
   }
 
@@ -96,7 +86,7 @@ export class Checklist {
 
   /** Goes on with what was kept: of the session that is resumed or copied, or from before a rewind. */
   goOnWith(noted: readonly Noted[]): void {
-    this.noted = noted.map((n) => (n.items ? { ...n, items: settled(n.items) } : n));
+    this.noted = atRest(noted);
     this.at = noted.at(-1)?.message ?? "";
   }
 }
@@ -138,32 +128,3 @@ export const checklistServer = (...of: Parameters<typeof checklistTools>): McpSd
     // Behind tool search Claude never looks them up, so there would be no list.
     alwaysLoad: true,
   });
-
-const fileOf = (sessionId: string) => {
-  if (!SESSION_ID.test(sessionId)) throw new Error(`"${sessionId}" is not a session id`);
-  return join(homedir(), ".moonvane", "checklists", `${sessionId}.json`);
-};
-
-/** Throws when it can't be written. Readable by this user only, as it says what they work on. */
-export function keepChecklist(sessionId: string, noted: readonly Noted[]): void {
-  const file = fileOf(sessionId);
-  mkdirSync(join(file, ".."), { recursive: true });
-  // Written beside it and renamed over it, so a crash mid-write leaves the old one.
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(noted), { mode: 0o600 });
-  // One left from a crash keeps the mode it had.
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, file);
-}
-
-/** What was kept for the session; empty when nothing was. Throws when that can't be read. */
-export function readChecklist(sessionId: string): Noted[] {
-  let json: string;
-  try {
-    json = readFileSync(fileOf(sessionId), "utf8");
-  } catch (err) {
-    if (err instanceof Error && "code" in err && err.code === "ENOENT") return [];
-    throw err;
-  }
-  return kept.parse(JSON.parse(json));
-}

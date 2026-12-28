@@ -81,6 +81,22 @@ const details = parts<IssueDetails>({
   ),
   morePulls: count,
   attachments: listOf(() => false),
+  goes: listOf(
+    parts<IssueDetails["goes"][number]>({
+      name: text,
+      category: text,
+      asks: (v) =>
+        v === undefined ||
+        listOf(
+          parts<NonNullable<IssueDetails["goes"][number]["asks"]>[number]>({
+            field: text,
+            name: text,
+            values: listOf(text),
+          }),
+        )(v),
+    }),
+  ),
+  readOnly: (v) => v === undefined || v === "changes" || v === "text",
   url: text,
 });
 const copy = parts<Copy>({
@@ -111,6 +127,10 @@ export class KeptIssues {
   /** What was read last, before GitHub has answered in this launch. */
   issues(): { at: string; issues: IssueRow[] } | null {
     return this.copy && { at: this.copy.at, issues: this.copy.issues };
+  }
+
+  login(): string | null {
+    return this.copy?.login ?? null;
   }
 
   known(key: IssueKey): KnownIssue | null {

@@ -1,6 +1,7 @@
 // One issue as its page shows it (plan GH8): its text, discussion, sub-issues and pull requests. Read when it is opened.
 
 import { ask, type Json } from "./ask.js";
+import { CAN, goesOf, STATUSES } from "./issue-statuses.js";
 import { count, inside, listIn, NEAR, nearOf, personOf, repositoryOf, sprintOf, text } from "./issues.js";
 import type { IssueDetails, IssueKey, IssueText } from "./protocol.js";
 
@@ -12,8 +13,8 @@ const COMMENTS = `pageInfo { hasNextPage endCursor }
 
 const READ = `query ($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { issue(number: $number) {
-    ${NEAR}
+  repository(owner: $owner, name: $name) { ${STATUSES} issue(number: $number) {
+    ${NEAR} ${CAN}
     body url createdAt updatedAt
     author { login ... on User { name } }
     milestone { title }
@@ -39,7 +40,8 @@ const MORE = `query ($owner: String!, $name: String!, $number: Int!, $after: Str
   } }
 }`;
 
-const markdown = (written: string): IssueText => ({ format: "markdown", text: written });
+// What is written on github.com has Windows' line ends, and a field you edit it in has not.
+const markdown = (written: string): IssueText => ({ format: "markdown", text: written.replace(/\r\n/g, "\n") });
 
 const STATUS = { OPEN: "active", MERGED: "merged", CLOSED: "closed" } as const;
 
@@ -72,6 +74,9 @@ const commentOf = (comment: Json, me: string): IssueDetails["comments"][number] 
   edited: typeof comment.lastEditedAt === "string",
 });
 
+/** GitHub answered that there is no such issue, or none you may see. */
+export class NotThere extends Error {}
+
 /** The issue with everything its page shows; it rejects with GitHub's own words when it can't be read. */
 export async function readIssue(
   { organization, id }: IssueKey,
@@ -81,8 +86,10 @@ export async function readIssue(
   const [owner, name] = organization.split("/");
   const at = { owner, name, number: id };
   const { data, missing } = await ask(READ, at, token, get);
-  const { issue } = inside(data.repository);
-  if (typeof issue !== "object" || issue === null) throw new Error(missing.join(" ") || `GitHub has no issue #${id}`);
+  const repository = inside(data.repository);
+  const { issue } = repository;
+  if (typeof issue !== "object" || issue === null)
+    throw new NotThere(missing.join(" ") || `GitHub has no issue #${id}`);
   const its = inside(issue);
   const me = text(inside(data.viewer).login, "who you are");
   const said = listIn(its.comments);
@@ -97,6 +104,7 @@ export async function readIssue(
   }
   const body = text(its.body, "its text");
   const pulls = listIn(its.pulls).map(pullOf);
+  const goes = goesOf(repository, its, me).map(({ send: _, ...status }) => status);
   return {
     ...nearOf(its, me),
     ...repositoryOf(its),
@@ -118,6 +126,9 @@ export async function readIssue(
     morePulls: count(inside(its.pulls).totalCount, "how many pull requests it has") - pulls.length,
     attachments: [],
     failed: null,
+    goes,
+    // Someone who sorts issues can close one they may not edit.
+    ...(its.viewerCanUpdate !== true && { readOnly: goes.length > 1 ? "text" : "changes" }),
     url: text(its.url, "an address"),
   };
 }

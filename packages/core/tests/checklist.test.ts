@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { EventType, type StreamChunk } from "@tanstack/ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { STOPPED_CODE } from "../src/agui.js";
+import { keepChecklist, readChecklist } from "../src/checklist-store.js";
 import type { Noted } from "../src/protocol.js";
 import { CHECKLIST_TOOL, CHOICE_TOOL } from "../src/protocol.js";
 import { CHECKLIST_SERVER, checklistServer, checklistTools } from "../src/session/checklist.js";
@@ -141,6 +145,42 @@ describe("the checklist of a running session", () => {
     expect(await s.list("Mine", "doing", "t2")).toMatchObject({ isError: true });
     expect(await s.choose("Mine", "t2")).toMatchObject({ isError: true });
     expect(s.hub.checklist.current()).toBe(before);
+  });
+});
+
+describe("the checklist's file", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const ownHome = () => {
+    const home = mkdtempSync(join(tmpdir(), "moonvane-checklist-"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    });
+    return home;
+  };
+
+  it("has nothing under way when it is read after the session was cut off", () => {
+    ownHome();
+    const choices = [{ choice: "Round once", over: "each row", why: "it adds up" }];
+    keepChecklist(id, [{ message: "m", items: [{ text: "Read", status: "doing" }], choices }]);
+    expect(readChecklist(id)).toEqual([{ message: "m", items: [{ text: "Read", status: "waiting" }], choices }]);
+  });
+
+  it("is refused when it holds something else", () => {
+    const folder = join(ownHome(), ".moonvane", "checklists");
+    mkdirSync(folder, { recursive: true });
+    const wrong = [
+      {},
+      [{ choices: [] }],
+      [{ message: "m", items: [{ text: "Read", status: "begun" }], choices: [] }],
+      [{ message: "m", choices: [{ choice: "Round once" }] }],
+    ];
+    for (const held of wrong) {
+      writeFileSync(join(folder, `${id}.json`), JSON.stringify(held));
+      expect(() => readChecklist(id)).toThrow("isn't a checklist");
+    }
   });
 });
 

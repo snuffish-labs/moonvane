@@ -455,13 +455,11 @@ export function MyWork(
                   menu={rowMenu({
                     item: i,
                     onOpen: () => openItem(i),
-                    onMove: onGitHub(i)
-                      ? null
-                      : () => {
-                          const anchor = document.querySelector(".kd-list-row[data-open]");
-                          onPick(keyOf(i));
-                          onMove(key, anchor);
-                        },
+                    onMove: () => {
+                      const anchor = document.querySelector(".kd-list-row[data-open]");
+                      onPick(keyOf(i));
+                      onMove(key, anchor);
+                    },
                   })}
                 />
               );

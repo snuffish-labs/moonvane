@@ -7,6 +7,7 @@ import type {
   Kept,
   SyncFailure,
   Work,
+  WorkItemDetails,
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
@@ -18,6 +19,20 @@ type Key = Pick<WorkItemKey, "organization">;
 export const onGitHub = isIssue;
 
 export const hostOf = (item: Key) => (onGitHub(item) ? "GitHub" : "Azure DevOps");
+
+export const there = (item: Key) => `${onGitHub(item) ? "on" : "in"} ${hostOf(item)}`;
+
+/** What the items under it are called where it lives. */
+export const childrenOf = (item: Key) => (onGitHub(item) ? "sub-issues" : "tasks");
+
+type Written = Pick<WorkItemDetails, "readOnly">;
+/** Whether a comment can't be written to it. One you may only comment on takes yours. */
+export const isClosedToYou = ({ readOnly }: Written) => readOnly === "item" || readOnly === "any";
+/** Whether you can neither move nor edit it. */
+export const isFixedForYou = ({ readOnly }: Written) => readOnly === "any" || readOnly === "changes";
+
+/** Whether you may not edit its title and text, though you may be able to move it. */
+export const isTextFixedForYou = (item: Written) => isFixedForYou(item) || item.readOnly === "text";
 
 /** The repository of an issue, or the project of a work item, as the places over the list tell them apart. */
 export const placeKey = ({ organization, project }: Key & Pick<WorkItemRow, "project">) =>

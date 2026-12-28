@@ -301,7 +301,7 @@ from again before anything in History goes on in it. Both wait their turn behind
 work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
 forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
 the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
-it with `session:conversation`.
+it with `session:conversation`, and the checklist that was kept with it.
 
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
@@ -915,9 +915,9 @@ MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checkl
 [decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
 since behind tool search Claude never looks them up, and a call from a subagent is refused. `SessionHub` holds each
 under the message Claude had read last when it said it, sends all of it as `checklist`, and writes it at each change to
-`~/.moonvane/checklists/<sessionId>.json`, which only the user can read. A resumed or copied session goes on with what
-was kept, a rewind takes away what was said after the message, and `/clear` starts an empty one. A coordinator and a
-read-only session have neither tool. When a turn ends, however it does, nothing is under
+`~/.moonvane/checklists/<sessionId>.json` (`packages/core/src/checklist-store.ts`), which only the user can read. A
+resumed or copied session goes on with what was kept, a rewind takes away what was said after the message, and
+`/clear` starts an empty one. A coordinator and a read-only session have neither tool. When a turn ends, however it does, nothing is under
 way any more. `src/renderer/chat/noted.ts` decides in which turn each part stands. Claude Code's own task list isn't
 shown: it starts over in a copy and after a rewind.
 
@@ -1797,7 +1797,7 @@ Claude, and each class gives it the checkout and the changed files. Claude reads
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
 
-Only what you press sends anything to GitHub (`post.ts`, `merge.ts`). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
+Only what you press sends anything to GitHub (`post.ts` and `merge.ts` for pull requests). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
 of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when
 someone pushed since. After a force push GitHub no longer takes that commit: the review goes on the latest one, each
 comment on the line it moved to. GitHub refuses a review for one comment on a line outside the changes it shows, so
@@ -1824,6 +1824,15 @@ and merges after that (`merge-async`), so main looks for up to ten seconds how i
 names when it says no. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
 target has a merge queue the same request puts it there. Each read brings its place in the queue, or why it was thrown
 out while that is the last thing that happened to it.
+
+**Writing to an issue.** Only `issue-write.ts` in `packages/github` does, for what you approved on the sheet that shows
+it ([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). `IssueWrites` in `src/main/github/issue-writes.ts`
+sends one change to an issue at a time. GitHub refuses no change to an issue that is newer than the one you saw, so the
+issue is read right before: when what you change was changed, nothing is sent and you are asked. A comment or a change
+that got no answer is looked for before it is sent again. A change goes out before the comment that comes with it, so
+when only the comment fails you are told that the change is made. Without network it waits in `github/outbox.json`, under
+the rules of [changes that wait](#azure-devops) and with the same `Outbox`, but it is never dropped for you: while the
+CLI is signed in as someone else, or you don't use GitHub, it stays and nothing goes out.
 
 ## Logs and feedback
 
@@ -1859,7 +1868,8 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 (`@moonvane/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
-and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
+and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths
+(`checklist-store`, `cwd`, `default-model`, `diff`, `env`,
 `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `plan-draft`, `process`,
 `protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).

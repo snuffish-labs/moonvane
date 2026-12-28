@@ -209,7 +209,6 @@ function Picked(props: {
   const read = useItem(thread, items, SETTLE_MS, props.readAt);
   const { item, again } = read;
   const waits = waitsForYou(thread);
-  // Nothing is sent to GitHub yet.
   const hub = onGitHub(thread);
   const drafted = isDrafted(props.drafting.draft);
   const { comments } = thread;
@@ -288,24 +287,22 @@ function Picked(props: {
           ),
         )}
         {/* Always the last row, so what you write stays as the discussion moves to another group. */}
-        {!hub && (
-          <li key="reply">
-            <Reply
-              {...props.drafting}
-              item={item}
-              id={thread.id}
-              root={props.root}
-              items={items}
-              draftKey
-              {...(waits && drafted && { notNow: onSetAside })}
-              comments={thread.comments}
-              {...(thread.comments.at(-1)?.author.you && { placeholder: "Write more" })}
-              postShown
-              onChanged={again}
-              onLeave={onRest}
-            />
-          </li>
-        )}
+        <li key="reply">
+          <Reply
+            {...props.drafting}
+            item={item}
+            id={thread.id}
+            root={props.root}
+            items={items}
+            draftKey
+            {...(waits && drafted && { notNow: onSetAside })}
+            comments={thread.comments}
+            {...(thread.comments.at(-1)?.author.you && { placeholder: "Write more" })}
+            postShown
+            onChanged={again}
+            onLeave={onRest}
+          />
+        </li>
       </ul>
     </section>
   );

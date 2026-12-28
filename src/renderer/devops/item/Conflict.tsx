@@ -3,6 +3,7 @@
 import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { useKeys } from "../../bound-keys.js";
+import { there } from "../host.js";
 import { bothOf, type Part, versionsOf } from "./both.js";
 import { CALLED, type Edits, typedOf } from "./Edit.js";
 import { wordsOf } from "./RichText.js";
@@ -39,11 +40,13 @@ export function Conflict({ edits }: { edits: Edits }) {
     <section className="kd-conflict" aria-label="It changed while you wrote">
       <p className="kd-conflict-head" role="alert">
         <StatusRing state="error" size={14} />
-        <b>The {CALLED[what]} changed in Azure DevOps while you wrote</b>
+        <b>
+          The {CALLED[what]} changed {there(item)} while you wrote
+        </b>
       </p>
       <div className="kd-conflict-versions">
         <Version title="Yours, not saved" parts={versions.mine} />
-        <Version title="Theirs, in Azure DevOps" parts={versions.theirs} />
+        <Version title={`Theirs, ${there(item)}`} parts={versions.theirs} />
       </div>
       <div className="kd-edit-actions">
         <Button variant="primary" kbd="↵" onClick={() => onEditing(() => undefined)}>

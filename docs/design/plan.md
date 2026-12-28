@@ -2273,7 +2273,8 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
   ([#2051](https://github.com/snuffish-labs/moonvane/issues/2051)).
 
 - [ ] **GH11.** Comment on, move and edit a GitHub issue
-  ([#2052](https://github.com/snuffish-labs/moonvane/issues/2052)).
+  ([#2052](https://github.com/snuffish-labs/moonvane/issues/2052)). In two parts: what is sent to an issue you have, and
+  adding sub-issues.
 
 - [ ] **GH12.** The guide, its pictures and the Tour for GitHub
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
@@ -2314,7 +2315,7 @@ tracking issue, with what was tried first, is [#2151](https://github.com/snuffis
 - [ ] **CK5.** Try it for real on a Mac
   ([#2156](https://github.com/snuffish-labs/moonvane/issues/2156)).
 
-- [ ] **CK6.** Show it in a session whose folder is gone, which can only be read
+- ✓ **CK6.** Show it in a session whose folder is gone, which can only be read
   ([#2162](https://github.com/snuffish-labs/moonvane/issues/2162)).
 
 ## Docs

@@ -71,6 +71,7 @@ import type {
   AnswerMsg,
   EffortLevel,
   ImageInput,
+  Noted,
   PermissionMode,
   RecentFolder,
   SessionMatch,
@@ -216,6 +217,9 @@ export type PastSession = StoredSession & {
   repository: string;
   review?: { where: string };
 };
+
+/** What was said in a session, and the checklist Claude kept in it. `problem` is why part of that can't be shown. */
+export type PastConversation = { messages: UIMessage[]; checklist: Noted[]; problem: string | null };
 
 /** A screen or DSL surface shown in a past session: its name/title, timestamp (ms), and optional replay snapshot. */
 export type PastScreen = {
@@ -660,8 +664,8 @@ export type MoonVaneBridge = {
   stop(id: string): Promise<void>;
   /** Stops a session if it runs and starts it again in the same folder, under the same id. */
   restart(id: string): Promise<void>;
-  /** What was said in a session that can't start, as Claude Code kept it: its process, which would tell, never ran. */
-  conversationOf(id: string): Promise<UIMessage[]>;
+  /** What a session that can't start was about, as it was kept: its process, which would tell, never ran. */
+  conversationOf(id: string): Promise<PastConversation>;
   /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
   unsentOf(id: string): Promise<UnsentMessage[]>;
   /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */

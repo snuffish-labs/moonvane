@@ -1,6 +1,5 @@
 // The page of an issue on GitHub, atlas 187 of the GH-* boards. All made up.
 
-import type { WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import type { IssueDetails } from "@moonvane/github/protocol";
 
 const DAY = 24 * 60 * 60_000;
@@ -16,7 +15,7 @@ const near = (id: number, title: string, state: string, category: IssueDetails["
   ...{ organization: ATLAS, id, type: "Task", title, state, category, assigned: category === "proposed" ? tove : me },
 });
 
-export const issuePage = (now: number): WorkItemDetails =>
+export const issuePage = (now: number): IssueDetails =>
   ({
     ...{ organization: ATLAS, project: "atlas", id: 187, type: "Feature", title: "Paste coordinates into search" },
     ...{ state: "In progress", category: "inProgress", assigned: me, rev: now, sprint: "atlas\\v2.4", createdBy: tove },
@@ -48,5 +47,17 @@ export const issuePage = (now: number): WorkItemDetails =>
       },
     ],
     morePulls: 0,
+    goes: [
+      { name: "Backlog", category: "proposed" },
+      { name: "Todo", category: "proposed" },
+      { name: "In progress", category: "inProgress" },
+      { name: "In review", category: "resolved" },
+      { name: "Done", category: "finished" },
+      { name: "Not planned", category: "finished" },
+      {
+        ...{ name: "Duplicate", category: "finished" },
+        asks: [{ field: "GitHub.DuplicateOf", name: "Duplicate of", values: [] }],
+      },
+    ],
     ...{ attachments: [], failed: null, url: `${URL}/issues/187` },
   }) satisfies IssueDetails;
