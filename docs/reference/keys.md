@@ -80,6 +80,7 @@ more than one press.
 | ⌘J | Go to the next card that waits | `window.nextCard` |
 | ⌥⌘J | Go to the next card that waits, from any app | `window.nextCardAnywhere` |
 | ⌘Y | Show History | `window.history` |
+| ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⌘↵ | Continue a past session or handoff, in History | |
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it | `window.sidebar` |

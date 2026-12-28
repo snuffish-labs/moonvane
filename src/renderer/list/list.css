@@ -304,7 +304,7 @@
   font: var(--text-xs) / var(--leading-sm) var(--font-mono);
   cursor: pointer;
 }
-.kd-place-chip:has([aria-checked="true"]) {
+.kd-place-chip[data-shown] {
   border-color: var(--pick);
   background: var(--pick-surface);
   color: var(--fg);

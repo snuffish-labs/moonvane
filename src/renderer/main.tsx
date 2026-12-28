@@ -103,7 +103,7 @@ import { useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import type { CoordinatorTab } from "./coordinator/place.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
-import { bothBuilds, bothDiscussions, bothWork, hostOf } from "./devops/host.js";
+import { bothBuilds, bothDiscussions, bothWork, hostOf, readInPlace } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
@@ -123,6 +123,8 @@ import { opening } from "./needs-you/place.js";
 import { nextAt } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
+import { useNarrowedPlace } from "./places/narrowed.js";
+import { type Choice, placesAmong } from "./places/places.js";
 import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
@@ -2156,6 +2158,13 @@ const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
   (discussions.state === "failed" && discussions.offline) ||
   (work.state === "synced" && work.offline && discussions.state !== "synced");
 
+/** The places when what shows is a list that one of them can stand alone in, else null. A team's sprint is in one project already. */
+const placesOver = ({ view, devops, pulls }: Route, places: readonly Choice[]) =>
+  (view === "devops" && devops.open.length === 0 && devops.tab !== "sprint") ||
+  (view === "pulls" && pulls.open === null)
+    ? places
+    : null;
+
 /** The repository of the pull request that a push or comments wait on, as the list or its review has it. */
 function repositoryIn(item: Counted, inbox: Inbox, sessions: readonly SessionSnapshot[]): string | null {
   if ("comments" in item) {
@@ -2250,7 +2259,8 @@ function App({ views }: { views: SessionViews }) {
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
   const azureDiscussions = useDiscussions(setNotice);
   const discussions = useMemo(() => bothDiscussions(azureDiscussions, gitHub), [azureDiscussions, gitHub]);
-  const workSays = workWords(work, route.devops.open, tabWords);
+  const onlyIn = useNarrowedPlace();
+  const workSays = workWords(readInPlace(work, onlyIn), route.devops.open, tabWords);
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
@@ -2273,6 +2283,14 @@ function App({ views }: { views: SessionViews }) {
   const azureBuilds = useBuilds(setNotice);
   const buildsRead = useMemo(() => bothBuilds(azureBuilds, gitHub), [azureBuilds, gitHub]);
   const builds = waitingBuilds(buildsRead);
+  const places = useMemo(
+    () =>
+      placesAmong({
+        ...{ work, discussions, inbox, builds: waitingBuilds(buildsRead) },
+        others: sessions.flatMap(({ info }) => info.place ?? []),
+      }),
+    [work, discussions, inbox, buildsRead, sessions],
+  );
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
     void bridge()
       .discussions.setAside({ organization, id, comment: comment.id, aside })
@@ -2774,6 +2792,7 @@ function App({ views }: { views: SessionViews }) {
       workStatus={workSays.status}
       homeStatus={homeDraft.status}
       workCrumb={workSays.crumb}
+      places={placesOver(behind, places)}
       pullsStatus={pullWords.status}
       pullsCrumb={opened.crumb}
       pullsHost={opened.host}

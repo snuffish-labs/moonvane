@@ -4,6 +4,7 @@
 import type { FoundItem, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { Search as Loupe } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Place } from "../../../shared/place.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
@@ -15,6 +16,8 @@ import { typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Avatar } from "../../parts/Avatar.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
+import { Nowhere } from "../../places/Nowhere.js";
+import { narrowTo } from "../../places/narrowed.js";
 import { useNear } from "../../review/near.js";
 import { keyOf, type TabWords } from "../groups.js";
 import { ItemPanel, useBeside } from "../ItemPanel.js";
@@ -141,6 +144,8 @@ function More({ more, onMore }: { more: Extract<Search, { state: "found" }>["mor
 function List(props: {
   asked: WorkSearch;
   work: Found;
+  /** Whether each row says which project or repository it is in. */
+  named: boolean;
   more: Extract<Search, { state: "found" }>["more"];
   now: number;
   picked: string | null;
@@ -150,7 +155,7 @@ function List(props: {
   /** When the items were read, so the picked one is as new as its row. */
   readAt: string;
 }) {
-  const { asked, work, more, now, picked, onPick, onMore, onOpen, readAt } = props;
+  const { asked, work, named, more, now, picked, onPick, onMore, onOpen, readAt } = props;
   const startKey = useStartKey();
   const room = useBeside();
   const list = useRef<HTMLDivElement>(null);
@@ -174,7 +179,7 @@ function List(props: {
                 title={i.title}
                 marked={asked.words && <Marked title={i.title} words={asked.words} />}
                 number={`#${i.id}`}
-                under={{ place: i.project, note: <Standing item={i}>{i.state}</Standing> }}
+                under={{ place: named ? i.project : null, note: <Standing item={i}>{i.state}</Standing> }}
                 onOpen={() => {
                   onPick(keyOf(i));
                   onOpen({ organization: i.organization, id: i.id, title: i.title });
@@ -222,7 +227,7 @@ export function allWords(search: Search): TabWords {
   if (search.state !== "found")
     return { crumb, status: search.state === "reading" ? "Reading all items…" : "Not read" };
   const found = bothFound(search, search.asked.order);
-  if (!found) return { crumb, status: "No team followed" };
+  if (!found) return { crumb, status: "Nothing to look in" };
   return { crumb, status: searchLead({ ...found, old: null }, search.asked) };
 }
 
@@ -236,13 +241,23 @@ function pressedHere(e: globalThis.KeyboardEvent, page: HTMLElement | null): boo
 }
 
 /** An empty list: what was looked for isn't there, or nothing is. */
-function NothingFound(props: { search: Extract<Search, { state: "found" }>; onClear: () => void; onDone: () => void }) {
+function NothingFound(props: {
+  search: Extract<Search, { state: "found" }>;
+  place: Place | null;
+  onClear: () => void;
+  onDone: () => void;
+}) {
   const { asked, work, issues } = props.search;
+  const everywhere = props.place && (
+    <Button variant="secondary" onClick={() => narrowTo(null)}>
+      Show everywhere
+    </Button>
+  );
   if (asked.words)
     return (
       <EmptyState
         scene="calm"
-        line={`Nothing matches.${work ? " Azure DevOps can also look in descriptions and comments." : ""}`}
+        line={`Nothing${props.place ? ` in ${props.place.name}` : ""} matches.${work ? " Azure DevOps can also look in descriptions and comments." : ""}`}
       >
         <div className="kd-search-fixes">
           {work && (
@@ -259,6 +274,25 @@ function NothingFound(props: { search: Extract<Search, { state: "found" }>; onCl
           <Button variant="secondary" kbd="Esc" onClick={props.onClear}>
             Clear
           </Button>
+          {everywhere}
+        </div>
+      </EmptyState>
+    );
+  if (props.place)
+    return (
+      <EmptyState
+        scene="calm"
+        line={
+          asked.done ? `${props.place.name} has no items yet.` : `Nothing is open in ${props.place.name} right now.`
+        }
+      >
+        <div className="kd-search-fixes">
+          {!asked.done && (
+            <Button variant="secondary" onClick={props.onDone}>
+              Show done items
+            </Button>
+          )}
+          {everywhere}
         </div>
       </EmptyState>
     );
@@ -275,6 +309,8 @@ function NothingFound(props: { search: Extract<Search, { state: "found" }>; onCl
 
 export function AllItems(props: {
   search: Search;
+  /** The one place it looks in, null for all of them. */
+  place: Place | null;
   at: AllAt;
   now: number;
   onAt: (change: Partial<AllAt>) => void;
@@ -283,7 +319,7 @@ export function AllItems(props: {
   onSettings: () => void;
   onOpen: (...items: OpenItem[]) => void;
 }) {
-  const { search, at, now, onAt, onMore, onReadNow, onSettings, onOpen } = props;
+  const { search, place, at, now, onAt, onMore, onReadNow, onSettings, onOpen } = props;
   const chips = useKeys(mac);
   const { words } = at;
   // Another search starts from its first row.
@@ -325,6 +361,12 @@ export function AllItems(props: {
   };
 
   const found = useMemo(() => (search.state === "found" ? bothFound(search, search.asked.order) : null), [search]);
+  if (search.state === "found" && !found && place)
+    return (
+      <Nowhere
+        line={`${place.name} isn't looked in here. All items has the project of the team you follow and the repositories you track.`}
+      />
+    );
   if (search.state === "found" && !found)
     return (
       <EmptyState scene="sessions" line="Pick the team you follow, and its project's items show here.">
@@ -375,6 +417,7 @@ export function AllItems(props: {
             <List
               asked={search.asked}
               work={found}
+              named={place === null}
               more={search.more}
               now={now}
               picked={at.picked}
@@ -384,7 +427,7 @@ export function AllItems(props: {
               readAt={search.at}
             />
           ) : (
-            <NothingFound search={search} onClear={clear} onDone={() => look({ done: true })} />
+            <NothingFound search={search} place={place} onClear={clear} onDone={() => look({ done: true })} />
           )}
         </>
       )}

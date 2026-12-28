@@ -26,8 +26,8 @@
   background: var(--pick-surface);
   color: var(--fg);
 }
-/* What isn't yours never stands on your colour: the coordinator's words, or MoonVane's. */
-.kd-turn-mine[data-said] {
+/* What isn't yours never stands on your colour: the coordinator's words, or MoonVane's, as where it was compacted. */
+.kd-turn-mine:is([data-said], [data-compact]) {
   background: var(--surface-high);
 }
 .kd-said-by {

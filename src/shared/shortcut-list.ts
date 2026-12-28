@@ -136,6 +136,12 @@ const everywhere: Row[] = [
   change("window.nextCard", "Go to the next card that waits", EVERYWHERE),
   change("window.nextCardAnywhere", "Go to the next card that waits, from any app", EVERYWHERE),
   change("window.history", "Show History", EVERYWHERE),
+  change("window.place", "Show one repository or project in the lists, or all of them", [
+    "my work",
+    "discussions",
+    "all items",
+    "pulls",
+  ]),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),
   change("window.sidebar", "Fold the sidebar to a rail of icons, or unfold it", EVERYWHERE),

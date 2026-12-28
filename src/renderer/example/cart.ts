@@ -1,4 +1,4 @@
-import type { McpServerInfo, McpToolInfo, Noted, TurnInfo } from "@moonvane/core/protocol";
+import { COMPACT_FLAG, type McpServerInfo, type McpToolInfo, type Noted, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { contextOf } from "./context-data.js";
@@ -470,3 +470,45 @@ export const mcpServers = (signedIn = false): McpServerInfo[] => [
   { name: "Linear", status: "connected", from: "claudeai", tools: some(31) },
   { name: "figma", status: "disabled", from: "user", tools: [] },
 ];
+
+const SUMMARY = `**1. Primary Request and Intent**
+
+You asked why the cart total is one öre off on some orders, then for a failing test, then for a proper fix: round once, on the order, keep the VAT per line on the receipt, and leave the Stripe amounts alone.
+
+**2. Files and Code Sections**
+
+- \`src/cart/total.ts\` rounds the order's VAT once.
+- \`src/cart/vat.ts\` has a new \`splitVat\` that shares it between the lines.
+- \`src/mail/email.tsx\` and \`RefundSummary.tsx\` read those lines.
+
+**3. Errors and Fixes**
+
+Two tests failed because the refund screen added up its own rounded lines. It reads the shared lines now.
+
+**4. Pending Tasks**
+
+None that you asked for.
+
+**5. Current Work**
+
+The fix is done. All 212 tests pass, and nothing is committed.`;
+
+/** The cart session an hour on: Claude Code compacted it, and Claude has done one more thing since. */
+export function compactedHello(now: number) {
+  const cart = cartHello(now - 60 * MIN, false);
+  const compact: UIMessage = {
+    ...{ id: "c1", role: "system", parts: [said(SUMMARY)] },
+    metadata: { [COMPACT_FLAG]: { at: now - 26 * MIN, before: 142_000, after: 18_000 } },
+  };
+  const answer =
+    "The refund email now reads the same lines as the receipt, so both add up to what was charged.\n\nI added a test with order 10482, and all 214 tests pass.";
+  return {
+    ...cart,
+    messages: [
+      ...cart.messages,
+      compact,
+      asked("u4", "The refund email has the same problem. Use the shared lines there too.", now - 9 * MIN, 6),
+      { id: "a4", role: "assistant" as const, parts: [said(answer)] },
+    ],
+  };
+}

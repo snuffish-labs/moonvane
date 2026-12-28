@@ -357,6 +357,9 @@ export class GitHub {
   async createSubIssues(key: IssueKey, children: number[], wanted: NewSubIssue[]): Promise<SubIssuesMade> {
     if (!this.knownIssue(key)) throw new Error(`#${key.id} isn't open`);
     const sent = await this.whileOn((token) => makeSubIssues(key, children, wanted, token, this.deps.fetch));
+    const says = `github: sub-issues of ${key.organization}#${key.id} are ${sent.state}, ${sent.made.length} made`;
+    if (sent.state === "sent") this.deps.log.info(says);
+    else this.deps.log.warn(`${says}: ${sent.error}`);
     if (sent.made.length > 0) this.readNow();
     return sent;
   }
@@ -386,10 +389,15 @@ export class GitHub {
     return this.keptIssues.known(key);
   }
 
-  /** What there is to find in the repositories you track; null when MoonVane doesn't use GitHub. */
-  async findIssues(search: IssueSearch, after: string | null): Promise<FoundIssues | null> {
+  /**
+   * What there is to find in the repositories you track, or `within` one of them by its full name; null when MoonVane
+   * doesn't use GitHub, or you don't track that one.
+   */
+  async findIssues(search: IssueSearch, after: string | null, within: string | null): Promise<FoundIssues | null> {
     if (!this.on) return null;
-    const names = Object.values(this.deps.settings().tracked);
+    const tracked = Object.values(this.deps.settings().tracked);
+    const names = within === null ? tracked : tracked.filter((name) => name.toLowerCase() === within.toLowerCase());
+    if (within !== null && names.length === 0) return null;
     return this.sync.unlessHeld(async () =>
       searchIssues(names, search, after, await this.deps.token(), this.deps.fetch),
     );

@@ -15,6 +15,7 @@ import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
 import { myWork } from "../../src/renderer/example/devops-data.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { ItemLink, Linked, PullLink } from "../../src/renderer/linked.js";
+import { narrowTo } from "../../src/renderer/places/narrowed.js";
 import { Details } from "../../src/renderer/pulls/About.js";
 import { PullsView } from "../../src/renderer/pulls/PullsView.js";
 import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
@@ -142,6 +143,7 @@ beforeEach(() => {
   // Room for the panel beside the list.
   vi.stubGlobal("matchMedia", windowAt(2560));
 });
+afterEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   writeView(PLAIN);
@@ -221,12 +223,16 @@ describe("a work item's pull request", () => {
   });
 
   it("names its repository when the list shows only another", async () => {
-    writeView({ ...PLAIN, repository: { id: "contoso/r-docs", name: "docs" } });
+    narrowTo({ id: "dev.azure.com/contoso/web", name: "web" }, { id: "r-docs", name: "docs" });
     show({ view: "devops", open: [item] });
     await onItem();
     fireEvent.click(button(/^!1482 Checkout/));
     const under = button("Checkout: retry failed card payments").getAttribute("aria-describedby")?.split(" ")[0];
     expect(document.getElementById(under ?? "")?.textContent).toMatch(/^shop-api !1482/);
+    // It leaves once you pick another place, also in the title bar.
+    act(() => narrowTo({ id: "dev.azure.com/contoso/docs", name: "Docs" }));
+    expect(screen.queryByRole("button", { name: "Checkout: retry failed card payments" })).toBeNull();
+    expect(screen.getByText("No pull request is open in Docs right now.")).toBeTruthy();
   });
 
   it("clears what you look for before Esc goes back", async () => {

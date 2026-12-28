@@ -438,6 +438,33 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "compacted-row",
+      name: "What Claude goes on from",
+      does: "Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it.",
+      wayIn: "Click Compacted in a session you opened again.",
+      place: "session",
+      demonstration: {
+        from: "it was compacted",
+        steps: [
+          {
+            says: "Claude Code summed the conversation up here. Your earlier turns are still above.",
+            does: [],
+            shows: "142k tokens became 18k",
+          },
+          {
+            says: "Click the row to read the summary.",
+            does: [{ click: "Compacted" }],
+            shows: "What Claude goes on from",
+          },
+          {
+            says: "Click it again to fold it.",
+            does: [{ click: "Fold the summary" }],
+            shows: "Claude goes on from a summary",
+          },
+        ],
+      },
+    },
+    {
       id: "rename-done-archive",
       name: "Rename, mark done, archive",
       does: "Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it.",

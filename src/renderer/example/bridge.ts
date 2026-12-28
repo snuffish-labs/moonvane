@@ -32,7 +32,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { Noted, SessionPreview } from "@moonvane/core/protocol";
-import type { GitHubState } from "@moonvane/github/protocol";
+import type { FoundIssues, GitHubState } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../../main/app/error-banner.js";
 import type { HomeAsk } from "../../main/cloud/cloud-home.js";
@@ -126,6 +126,8 @@ export type BridgeData = {
   tasksMade?: Made;
   /** What All items shows of the followed team's project; no team without it. */
   found?: FoundWork;
+  /** The same of the repositories on GitHub; without, none is asked. */
+  foundIssues?: FoundIssues;
   /** Who can get them. */
   teammates?: Teammate[];
   linkables?: Linkable[];
@@ -760,7 +762,12 @@ export function installBridge(data: BridgeData): void {
         const items = found.items.filter((i) => i.title.toLowerCase().includes(words.toLowerCase()));
         return { ...found, items, total: items.length, old: null, rest: [] };
       },
-      issues: async () => null,
+      issues: async (_asked, _after, within) => {
+        const all = data.foundIssues;
+        if (!all || within === null) return all ?? null;
+        const items = all.items.filter((i) => i.organization.toLowerCase() === within);
+        return { ...all, items };
+      },
       more: refused,
     },
     pulls: {

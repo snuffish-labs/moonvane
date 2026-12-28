@@ -43,6 +43,7 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
   const children: (EventEmitter & { sent: unknown[] })[] = [];
   const searches: string[] = [];
   const errors: string[] = [];
+  const said: string[] = [];
   const settings = { gitHub, tracked: { "501": "harbor/web" } as Record<string, string> };
   const hub = new GitHub({
     ...{ profile, settings: () => settings, token: async () => "made-up" },
@@ -84,11 +85,15 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
         });
       }) as unknown as typeof fetch),
     onChange: () => undefined,
-    log: { info: () => undefined, warn: () => undefined, error: (what, err) => (errors.push(what), String(err)) },
+    log: {
+      info: (text) => said.push(text),
+      warn: () => undefined,
+      error: (what, err) => (errors.push(what), String(err)),
+    },
   });
   running.push(hub);
   hub.follow();
-  return { hub, settings, children, searches, errors, profile };
+  return { hub, settings, children, searches, said, errors, profile };
 }
 
 it("keeps your issues and one you opened for the next launch, but not those of a repository you don't track", async () => {
@@ -109,15 +114,25 @@ it("keeps your issues and one you opened for the next launch, but not those of a
 
 it("finds issues in the repositories you track alone", async () => {
   const { hub, searches } = started();
-  const found = await hub.findIssues({ words: "paste", order: "changed", done: false }, null);
+  const found = await hub.findIssues({ words: "paste", order: "changed", done: false }, null, null);
   expect(found?.items.map((i) => i.id)).toEqual([187]);
   expect(searches[0]).toContain("(repo:harbor/web)");
+});
+
+it("finds issues in one repository when asked for it, never in one you don't track", async () => {
+  const { hub, settings, searches } = started();
+  settings.tracked = { ...settings.tracked, "502": "harbor/api" };
+  const any = { words: "", order: "changed", done: false } as const;
+  await hub.findIssues(any, null, "Harbor/API");
+  expect(searches[0]).toContain("(repo:harbor/api)");
+  expect(await hub.findIssues(any, null, "other/secret")).toBeNull();
+  expect(searches).toHaveLength(1);
 });
 
 it("asks GitHub for no issue while you don't use it", async () => {
   const { hub, children } = started(folder(), false);
   await expect(hub.issue(KEY)).rejects.toThrow("Turn it on in Settings › Accounts");
-  expect(await hub.findIssues({ words: "", order: "changed", done: false }, null)).toBeNull();
+  expect(await hub.findIssues({ words: "", order: "changed", done: false }, null, null)).toBeNull();
   hub.readNow();
   expect(children).toEqual([]);
 });
@@ -170,7 +185,7 @@ it("writes to an issue with the sign-in you have, and to none while you don't us
 
 it("suggests sub-issues, and makes them only under an issue you have open, then reads again", async () => {
   const site = issueOnGitHub();
-  const { hub, children } = started(folder(), true, site.get, [{ title: "Take a comma", text: "As in 59,33." }]);
+  const { hub, children, said } = started(folder(), true, site.get, [{ title: "Take a comma", text: "As in 59,33." }]);
   children[0]?.emit("message", { type: "ready" });
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
   children[0]?.emit("message", READ);
@@ -181,5 +196,6 @@ it("suggests sub-issues, and makes them only under an issue you have open, then 
   expect(site.sent).toEqual([]);
   expect((await hub.people(KEY)).map((p) => p.id)).toEqual(["mira", "sam-l"]);
   expect(await hub.createSubIssues(KEY, [], wanted)).toEqual({ state: "sent", made: [188] });
+  expect(said.at(-1)).toMatch(/^github: sub-issues of .+#187 are sent, 1 made$/);
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(2));
 });

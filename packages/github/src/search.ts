@@ -10,14 +10,15 @@ const YEAR = 365 * 24 * 60 * 60_000;
 
 const FOUND = `${NEAR} url createdAt updatedAt milestone { title } parent { number title }`;
 
+// Only the advanced search reads brackets and OR; the plain one then finds nothing, and says no error.
 const SEARCH = `query ($search: String!, $old: String!, $after: String) {
   viewer { login }
-  search(type: ISSUE, query: $search, first: ${PAGE}, after: $after) {
+  search(type: ISSUE_ADVANCED, query: $search, first: ${PAGE}, after: $after) {
     issueCount
     pageInfo { hasNextPage endCursor }
     nodes { ... on Issue { ${FOUND} } }
   }
-  old: search(type: ISSUE, query: $old, first: 1) { issueCount }
+  old: search(type: ISSUE_ADVANCED, query: $old, first: 1) { issueCount }
 }`;
 
 function foundOf(issue: Json, me: string): FoundIssue {
@@ -48,7 +49,7 @@ async function numbered(number: number, names: readonly string[], token: string,
   });
 }
 
-/** `names`: the repositories you track, by their full names. `after`: where the page before ended. */
+/** `names`: the repositories to look in, by their full names. `after`: where the page before ended. */
 export async function searchIssues(
   names: readonly string[],
   { words, order, done }: IssueSearch,

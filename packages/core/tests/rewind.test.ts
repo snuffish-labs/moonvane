@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,7 @@ import type { HostPort } from "../src/pool.js";
 import { type HostMsg, type Noted, SAID_FLAG, type SubagentInfo } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
 import { readStage, summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
+import { TranscriptFile } from "./fixtures/transcript.js";
 
 // Before the imports above run: core reads the home folder as it loads.
 const before = vi.hoisted(() => {
@@ -449,6 +451,53 @@ describe("a coordinator's rewind", () => {
     const [left] = s.posted.flatMap((m) => (m.type === "rewound" ? [m.left] : []));
     expect(left).toContain("#4211 goes first.");
     expect(left).not.toContain("And again.");
+    // One that starts after the stop would count as the next test's.
+    await s.started(2);
+    await s.stop();
+  }, 30_000);
+
+  it("goes to a message from before a compact, whose summary is then gone too", async () => {
+    const t = new TranscriptFile(project);
+    t.you("one");
+    t.claude("Answer to one");
+    t.you("two");
+    t.claude("Looking at two");
+    // In the turn of "two", so it stands before it in the chat.
+    t.compact("What came before");
+    t.claude("Answer to two");
+    const s = session(["--resume", t.save(home)]);
+    await s.wait(() => expect(s.words()).toContain("What came before"));
+    await s.started(1);
+    s.rewind("two");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    const rewoundTo = expect.stringMatching(/^Rewound to before “two”\./);
+    expect(s.words()).toEqual(["one", "Answer to one", rewoundTo]);
+    await s.turn("instead");
+    await s.stop();
+
+    const again = session(["--resume", String(s.ids().at(-1))]);
+    await again.wait(() => expect(again.words()).toEqual(["one", "Answer to one", "instead", "Answer to instead"]));
+    await again.started(3);
+    await again.stop();
+  }, 30_000);
+
+  it("goes to a message after a compact, and keeps the summary and what came before it", async () => {
+    const t = new TranscriptFile(project);
+    t.you("one");
+    t.claude("Answer to one");
+    t.compact("What came before");
+    t.you("two");
+    t.claude("Answer to two");
+    const s = session(["--resume", t.save(home)]);
+    await s.started(1);
+    s.rewind("two");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    const kept = ["one", "Answer to one", "What came before"];
+    expect(s.words()).toEqual([...kept, expect.stringMatching(/^Rewound to before “two”\./)]);
+    // The copy's messages have ids of their own by now, and are still found.
+    s.rewind("one");
+    await s.wait(() => expect(starts()).toHaveLength(3));
+    expect(s.words()).toEqual([expect.stringMatching(/^Rewound to before “one”\./)]);
     await s.stop();
   }, 30_000);
 });
@@ -512,6 +561,27 @@ describe("what MoonVane said to a session", () => {
 });
 
 describe("a resumed session", () => {
+  it("still shows what came after a compact when what came before can't be read, and says so", async () => {
+    const t = new TranscriptFile(project);
+    t.you("one");
+    t.claude("Answer to one");
+    t.compact("What came before");
+    t.you("two");
+    t.claude("Answer to two");
+    // Kept twice, so which of the two it goes on with isn't known.
+    const id = t.save(home);
+    t.save(home, { folder: `${project}-copy` });
+    const s = session(["--resume", id]);
+    await s.wait(() =>
+      expect(s.words().slice(0, 4)).toEqual([
+        ...["What came before", "two", "Answer to two"],
+        expect.stringMatching(/^The session's earlier messages can't be shown: Session .* has 2 transcripts/),
+      ]),
+    );
+    await s.started(1);
+    await s.stop();
+  }, 30_000);
+
   it("keeps the stage after each turn, so a crash doesn't lose it", async () => {
     const s = session();
     await s.turn('surface "plan" wait=false { text "Plan" }');
@@ -704,7 +774,7 @@ describe("the checklist", () => {
     return s;
   };
 
-  it("is the one from before when the session is resumed, also once a compact took the calls out of its transcript", async () => {
+  it("is the one from before when the session is resumed, also once Claude goes on from a summary", async () => {
     const s = await three();
     const id = String(s.ids().at(-1));
     await s.stop();
@@ -716,14 +786,17 @@ describe("the checklist", () => {
     await resumed.stop();
 
     const transcript = join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"), `${id}.jsonl`);
-    const summary = { type: "user", uuid: randomUUID(), parentUuid: null, isCompactSummary: true, isSidechain: false };
+    const entry = { isSidechain: false, sessionId: id, cwd: project };
+    const boundary = { ...entry, type: "system", subtype: "compact_boundary", uuid: randomUUID(), parentUuid: null };
     const message = { role: "user", content: "This session is being continued." };
-    writeFileSync(transcript, `${JSON.stringify({ ...summary, sessionId: id, cwd: project, message })}\n`);
+    const links = { type: "user", uuid: randomUUID(), parentUuid: boundary.uuid, isCompactSummary: true };
+    appendFileSync(transcript, `${JSON.stringify(boundary)}\n${JSON.stringify({ ...entry, ...links, message })}\n`);
     const compacted = session(["--resume", id]);
     await compacted.started(3);
-    expect(compacted.checklist()).toEqual(kept.map((n) => ({ ...n, after: undefined })));
+    expect(compacted.words().at(-1)).toBe("This session is being continued.");
+    expect(compacted.checklist()).toEqual(kept);
     // Nothing is left of the conversation before the first message, nor of what was said in it.
-    compacted.rewind("This session is being continued.");
+    compacted.rewind(PLANNED);
     await compacted.started(4);
     expect(compacted.checklist()).toEqual([]);
     await compacted.stop();

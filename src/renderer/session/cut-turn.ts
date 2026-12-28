@@ -1,7 +1,7 @@
 // The turn MoonVane closed in the middle of. Claude Code stores it as one you stopped after a quit, and as one that is
 // done after a crash, so the window says how it ended.
 
-import { type CutBy, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { COMPACT_FLAG, type CutBy, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 
 /** The message that started the newest turn. */
@@ -13,7 +13,9 @@ export function gotToItsEnd(messages: readonly UIMessage[]): boolean {
   const from = newestTurn(messages);
   const end = (from?.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.end;
   // A turn ends on Claude's words, and one that was cut off nearly always on a call.
-  return end === "done" && messages.at(-1)?.role === "assistant" && messages.at(-1)?.parts.at(-1)?.type === "text";
+  // It can be compacted once it is over.
+  const last = messages.findLast((m) => m.metadata?.[COMPACT_FLAG] === undefined);
+  return end === "done" && last?.role === "assistant" && last.parts.at(-1)?.type === "text";
 }
 
 /** `messages` with the turn that message `id` started ended by how MoonVane closed. */

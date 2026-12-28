@@ -17,6 +17,10 @@ where the menu is under 560px. Both are drawn over the build in Mocha and Latte 
 the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
 are made up.
 
+`CT-compact` is a session opened again after Claude Code compacted its conversation, and `CT-compact-open` the same with
+the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
+compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.
+
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
 elements, Mocha beside Latte in one file. `TL-top` and `TL-end` are the top and the end of a whole surface, and
@@ -312,6 +316,11 @@ direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/mo
 `ZM-first`, `ZM-change` and `ZM-end` show zen mode in a teammate's review: a chapter's first change with its story, a
 change with what is said about it under the code, and the page after the last one. They are drawn in Mocha and Latte
 after direction A that Snuffish picked for [#2024](https://github.com/snuffish-labs/moonvane/issues/2024).
+
+`PW-switch` and `PW-one-place` show one place for the whole window: the switch in the title bar with its menu open over
+*Threads*, and *All items* narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
+that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206). They win over the DevOps mockups
+and `GH-work` on the head of Work, where only *Sprint* names the team, and on the rows of *Threads*.
 
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and
