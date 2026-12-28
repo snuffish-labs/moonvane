@@ -296,7 +296,8 @@ tokens, and look at the sheet before you show it.
 
 It can't draw on the boards of zen mode, the notes on a conversation and the Needs you list in
 `tests/visual/compare-needs-you.visual.test.ts`: their tests compare on a page of its own, and `npm run draw` says so.
-Why directions are drawn this way is in decision DECISION.
+Why directions are drawn this way is in
+[decision 2285](decisions/2285-directions-are-drawn-on-the-running-app.md).
 
 ### The list of features
 

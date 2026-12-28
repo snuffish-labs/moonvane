@@ -121,10 +121,10 @@ in this session, Snuffish or anyone else ([decision 1614](docs/decisions/1614-an
 - **Draw all three.** Each is a real alternative, not the same idea in three colours. Draw them with the same example
   data, only in Mocha ([decision 2103](docs/decisions/2103-directions-are-drawn-in-mocha.md)), and say in a line or two
   what each is good at and what it costs. Say which you recommend and why.
-- **Draw from the running app.** When the view exists, draw each direction by changing the built app's page and taking a
-  screenshot, never from reading the code, and show today's view beside the three. For a new view, start from the
-  closest existing one. `npm run draw -- <board> <file>` does this:
-  [*Draw three directions*](docs/development.md#draw-three-directions).
+- **Draw from the running app** ([decision 2285](docs/decisions/2285-directions-are-drawn-on-the-running-app.md)). When
+  the view exists, draw each direction by changing the built app's page and taking a screenshot, never from reading the
+  code, and show today's view beside the three. For a new view, start from the closest existing one.
+  `npm run draw -- <board> <file>` does this: [*Draw three directions*](docs/development.md#draw-three-directions).
 - **Ask once, where the user will see it.** Show the drawings with the question in the session, and link them from the
   step's issue. A lane that can't ask the user itself hands the drawings to the session that planned it.
 - **Carry on meanwhile.** Do the parts that don't depend on the pick, then the next step. Never build your
