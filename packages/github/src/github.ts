@@ -357,6 +357,9 @@ export class GitHub {
   async createSubIssues(key: IssueKey, children: number[], wanted: NewSubIssue[]): Promise<SubIssuesMade> {
     if (!this.knownIssue(key)) throw new Error(`#${key.id} isn't open`);
     const sent = await this.whileOn((token) => makeSubIssues(key, children, wanted, token, this.deps.fetch));
+    const says = `github: sub-issues of ${key.organization}#${key.id} are ${sent.state}, ${sent.made.length} made`;
+    if (sent.state === "sent") this.deps.log.info(says);
+    else this.deps.log.warn(`${says}: ${sent.error}`);
     if (sent.made.length > 0) this.readNow();
     return sent;
   }

@@ -36,6 +36,8 @@ it("finds every open issue of the repositories you track, the newest first", asy
   const { asked, get } = github([issue(9), issue(4, "api")]);
   const found = await searchIssues(["harbor/web", "harbor/api"], ANY, null, "made-up", get);
   expect(asked[0]?.variables.search).toBe("is:issue (repo:harbor/web OR repo:harbor/api) is:open sort:created-desc");
+  // GitHub answers a plain search with brackets in it with nothing, and no error.
+  expect(asked[0]?.query.match(/type: \w+/g)).toEqual(["type: ISSUE_ADVANCED", "type: ISSUE_ADVANCED"]);
   expect(found).toMatchObject({ total: 31, old: 4, next: "p2", missing: [] });
   expect(found.items.map((i) => [i.organization, i.id])).toEqual([
     ["harbor/web", 9],

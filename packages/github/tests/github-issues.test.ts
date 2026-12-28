@@ -43,6 +43,7 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
   const children: (EventEmitter & { sent: unknown[] })[] = [];
   const searches: string[] = [];
   const errors: string[] = [];
+  const said: string[] = [];
   const settings = { gitHub, tracked: { "501": "harbor/web" } as Record<string, string> };
   const hub = new GitHub({
     ...{ profile, settings: () => settings, token: async () => "made-up" },
@@ -84,11 +85,15 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
         });
       }) as unknown as typeof fetch),
     onChange: () => undefined,
-    log: { info: () => undefined, warn: () => undefined, error: (what, err) => (errors.push(what), String(err)) },
+    log: {
+      info: (text) => said.push(text),
+      warn: () => undefined,
+      error: (what, err) => (errors.push(what), String(err)),
+    },
   });
   running.push(hub);
   hub.follow();
-  return { hub, settings, children, searches, errors, profile };
+  return { hub, settings, children, searches, said, errors, profile };
 }
 
 it("keeps your issues and one you opened for the next launch, but not those of a repository you don't track", async () => {
@@ -170,7 +175,7 @@ it("writes to an issue with the sign-in you have, and to none while you don't us
 
 it("suggests sub-issues, and makes them only under an issue you have open, then reads again", async () => {
   const site = issueOnGitHub();
-  const { hub, children } = started(folder(), true, site.get, [{ title: "Take a comma", text: "As in 59,33." }]);
+  const { hub, children, said } = started(folder(), true, site.get, [{ title: "Take a comma", text: "As in 59,33." }]);
   children[0]?.emit("message", { type: "ready" });
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
   children[0]?.emit("message", READ);
@@ -181,5 +186,6 @@ it("suggests sub-issues, and makes them only under an issue you have open, then 
   expect(site.sent).toEqual([]);
   expect((await hub.people(KEY)).map((p) => p.id)).toEqual(["mira", "sam-l"]);
   expect(await hub.createSubIssues(KEY, [], wanted)).toEqual({ state: "sent", made: [188] });
+  expect(said.at(-1)).toMatch(/^github: sub-issues of .+#187 are sent, 1 made$/);
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(2));
 });
