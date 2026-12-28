@@ -811,7 +811,8 @@ finds it. When the transcript can't be read, the chat shows what came since the 
 order with the turn's chunks, and `SessionHub` puts it in the chat as a session opened again has it (`addCompact` in
 `transcript.ts`): the summary has the id it has in the transcript, so it never stands there twice. While it runs, the
 turn's `TurnInfo` says so (`compacting`). Claude Code ends a `/compact` that failed or that you stopped as a turn that is
-done; `Agent` ends it as those turns do, so everything that follows a turn hears of it.
+done; `Agent` ends it as those turns do, so everything that follows a turn hears of it
+([decision 2232](decisions/2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md)).
 
 **Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
 transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
