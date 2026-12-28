@@ -81,7 +81,7 @@ const OPENED_AT: Record<string, number> = {
     "CL-home-asks": clockAt(9, 20),
     "CL-home-apart": clockAt(10, 10),
   },
-  ...{ "CO-back": REOPENED_AT },
+  ...{ "CO-back": REOPENED_AT, "CO-still-runs": clockAt(8, 58) },
   ...{
     "CO-done": clockAt(9, 11),
     "CO-landing": clockAt(9, 11),

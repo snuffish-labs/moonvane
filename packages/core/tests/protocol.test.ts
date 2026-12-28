@@ -24,7 +24,9 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "told", id: "c2" })).toEqual({ type: "told", id: "c2" });
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
-    expect(hostMsgOf({ type: "background", running: true })).toEqual({ type: "background", running: true });
+    const shell = { id: "b1", kind: "shell", description: "", startedAt: 1 };
+    const background = { type: "background", tasks: [shell, { ...shell, server: true }] };
+    expect(hostMsgOf(background)).toEqual(background);
     expect(hostMsgOf({ type: "doing", call: null })).toEqual({ type: "doing", call: null });
     const call = { name: "Bash", description: "Run the tests" };
     expect(hostMsgOf({ type: "doing", call })).toEqual({ type: "doing", call });
@@ -98,6 +100,7 @@ describe("protocol edge parsers", () => {
       { type: "sent", text: "See", images: [{ mimeType: "text/html", data: "aGk=" }] },
       { type: "asked" },
       { type: "background" },
+      { type: "background", tasks: [{ id: "b1", kind: "shell", description: "Run the tests" }] },
       { type: "doing" },
       { type: "doing", call: { description: "No tool" } },
       { type: "asked", asked: { question: "Which?" } },

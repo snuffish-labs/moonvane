@@ -570,9 +570,10 @@ async function answerPullChecks(all: Sessions, id: string, ask: number): Promise
 /** What the Dock icon and closing the window need to know of a session: whether it works. */
 function tellAlerts(id: string, msg: HostMsg): void {
   if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
-  if (msg.type === "background") alerts.onBackground(id, msg.running);
+  if (msg.type === "failed") alerts.onFailed(id);
+  if (msg.type === "background") alerts.onBackground(id, msg.tasks);
   keepAwake.look();
-  quitAsk.look(msg.type === "background" && !msg.running ? READS_MS : undefined);
+  quitAsk.look(msg.type === "background" && msg.tasks.length === 0 ? READS_MS : undefined);
 }
 
 /**

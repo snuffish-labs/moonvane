@@ -133,7 +133,7 @@ function TopBanner(props: {
 export type ChatColumnProps = ChatSlotProps &
   Pick<
     ChatLogProps,
-    "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
+    "rest" | "stillRuns" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
   > & {
     onReview: () => void;
     /** What stands over the message box. */
@@ -319,6 +319,7 @@ export function ChatColumn(props: ChatColumnProps) {
                 waiting={waitOf(props, since, held)}
                 checklist={props.checklist}
                 rest={props.rest}
+                stillRuns={props.stillRuns}
                 did={props.did}
                 lookAt={props.lookAt}
                 land={props.land}

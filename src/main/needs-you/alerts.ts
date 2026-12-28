@@ -1,7 +1,7 @@
 // MoonVane: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for what Needs you lists.
 // No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
-import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
+import type { AnswerMsg, RunningTask, SurfaceReplyMsg } from "@moonvane/core/protocol";
 import {
   type Ask,
   aboutOf,
@@ -14,6 +14,7 @@ import {
 } from "../../shared/cards.js";
 import { type EntriesChange, entryKey } from "../../shared/entries.js";
 import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
+import { awaited } from "../../shared/still-runs.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 
 /** macOS shows at most a handful of buttons before it folds them away; past this, the window answers. */
@@ -186,6 +187,10 @@ export class Alerts {
   private working = new Set<string>();
   /** The sessions with a shell, subagent or workflow running beside their turns. */
   private background = new Set<string>();
+  /** Those of them that Claude goes on after, so not for a server alone. */
+  private awaiting = new Set<string>();
+  /** Those whose turn failed, until it ends. */
+  private failed = new Set<string>();
   private doneUnseen = false;
   private dockShown = "";
 
@@ -221,11 +226,23 @@ export class Alerts {
       this.closeNotice(finishKey(sessionId));
     }
     // Green until any MoonVane window is looked at; a turn that ends in front of the user needs no signal.
-    else if (this.working.delete(sessionId) && !own && !this.host.isAnyWindowFocused()) {
+    // What it started and goes on after ends in a turn of its own, which is the news then; a failure is news now.
+    else if (
+      this.working.delete(sessionId) &&
+      !own &&
+      (this.failed.has(sessionId) || !this.awaiting.has(sessionId)) &&
+      !this.host.isAnyWindowFocused()
+    ) {
       this.doneUnseen = true;
       this.notifyFinish(sessionId);
     }
+    this.failed.delete(sessionId);
     this.applyDock();
+  }
+
+  /** A session's turn failed, which its host says before the turn's end. */
+  onFailed(sessionId: string): void {
+    this.failed.add(sessionId);
   }
 
   /** Says that a session is done with its turn, when Settings › Needs you & alerts asks for it. */
@@ -244,15 +261,18 @@ export class Alerts {
     });
   }
 
-  /** A session's background work started, or the last of it ended. */
-  onBackground(sessionId: string, running: boolean): void {
-    if (running) this.background.add(sessionId);
-    else this.background.delete(sessionId);
+  /** What runs beside a session's turns changed. */
+  onBackground(sessionId: string, tasks: readonly RunningTask[]): void {
+    this.background.delete(sessionId);
+    this.awaiting.delete(sessionId);
+    if (tasks.length > 0) this.background.add(sessionId);
+    if (awaited(tasks).length > 0) this.awaiting.add(sessionId);
+    this.applyDock();
   }
 
   /** Drops sessions that no longer run from those at work, and names each by its name of now in the menu bar. */
   onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
-    for (const ids of [this.working, this.background]) {
+    for (const ids of [this.working, this.background, this.awaiting, this.failed]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
     for (const key of [...this.notices.keys()]) {
@@ -388,7 +408,7 @@ export class Alerts {
   }
 
   private applyDock(): void {
-    const state = dockState(this.entries.length, this.doneUnseen, this.working.size);
+    const state = dockState(this.entries.length, this.doneUnseen, this.working.size + this.awaiting.size);
     const file = dockIconFile(state, this.host.readSettings().dockIcon, this.host.isDark());
     if (file === this.dockShown) return;
     this.dockShown = file;

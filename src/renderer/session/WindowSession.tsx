@@ -214,6 +214,7 @@ export const WindowSession = memo(function WindowSession(props: {
               ? bridge().handoff.ask(handoff.from, question)
               : Promise.reject(new Error("This session has no handoff")),
           onItsOwn: views.isOnItsOwn(id),
+          stillRuns: info.background,
           archiving: archiving && (
             <ArchiveAsk
               what={archiving}

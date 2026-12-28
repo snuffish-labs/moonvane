@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 
 // SessionClient dials a host over a port; the fake records what the store does with it.
+const TESTS = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
+const SERVER = { ...TESTS, id: "b2", description: "Start the dev server", server: true as const };
+
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
 const sent = vi.hoisted(() => [] as unknown[]);
 /** The sessions that are in the middle of a turn. */
@@ -115,6 +118,22 @@ describe("SessionViews", () => {
     helped.clear();
     expect(["a", "b", "stopped"].map((id) => views.asksToArchive(id))).toEqual([true, false, false]);
     expect(views.archivingOf("a")).toBe("asks");
+  });
+
+  it("says what a session started that still runs since that started, and asks before it archives that", () => {
+    online.add("a").add("b");
+    const views = new SessionViews();
+    const [a, b] = [info("a", "running"), info("b", "running")];
+    views.sync([
+      { ...a, background: [SERVER, TESTS] },
+      { ...b, background: [SERVER] },
+    ]);
+    const [tests, server] = views.getSnapshot();
+    expect(tests).toMatchObject({ ring: "working", status: "Run the tests", since: 5 });
+    expect(server).toMatchObject({ ring: "idle", status: "Idle · server runs" });
+    expect(["a", "b"].map((id) => views.asksToArchive(id))).toEqual([true, false]);
+    views.sync([a, b]);
+    expect(views.getSnapshot().map((s) => s.status)).toEqual(["Idle", "Idle"]);
   });
 
   it("dials a session only once main reports it running, and again after a restart", () => {
