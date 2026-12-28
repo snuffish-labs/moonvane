@@ -225,6 +225,7 @@ describe("RunningHandoffDialog (PL1)", () => {
           }),
         );
       },
+      needsYou: { onQueue: () => () => undefined },
     };
     try {
       const views = new SessionViews();
