@@ -1320,6 +1320,10 @@ it("closes the panel with the column of the task it shows", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Task 11" }), { detail: 1 });
   fireEvent.click(heading("Test 1"));
   expect(screen.getByRole("complementary", { name: "#11" })).toBeTruthy();
+  // The mouse opens a column without taking the pick, or the panel, from the task you read.
+  fireEvent.click(strip("Test 1"), { detail: 1 });
+  expect(screen.getByRole("complementary", { name: "#11" })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 11" }));
   fireEvent.click(heading("Ready 3"));
   expect(screen.queryByRole("complementary")).toBeNull();
 });

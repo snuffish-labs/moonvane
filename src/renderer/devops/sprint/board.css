@@ -128,17 +128,15 @@
   gap: var(--space-2);
   width: var(--rail);
   padding: var(--space-3) 0;
-}
-.kd-board-fold > .kd-list-chevron + span {
-  writing-mode: vertical-rl;
-}
-.kd-board-fold {
   border: 0;
   border-radius: var(--radius-3);
   background: var(--surface-raised);
   color: var(--fg);
   font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
   cursor: pointer;
+}
+.kd-board-fold > .kd-list-chevron + span {
+  writing-mode: vertical-rl;
 }
 .kd-board-fold:hover {
   background: var(--surface-high);

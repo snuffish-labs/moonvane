@@ -42,7 +42,7 @@ type Shown = {
   stillOf: (task: SprintWork) => number | null;
   bareShown: boolean;
   onBare: (column: Column) => void;
-  onFold: (column: Column) => void;
+  onFold: (column: Column, byKeys: boolean) => void;
   drag: ReturnType<typeof useDrag>;
   /** Whether a task can be dragged now. */
   canDrag: (task: SprintWork) => boolean;
@@ -134,7 +134,7 @@ function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }
           className="kd-board-name"
           data-column={name}
           aria-expanded="true"
-          onClick={() => props.onFold(props)}
+          onClick={(e) => props.onFold(props, e.detail === 0)}
         >
           <Chevron open />
           <span>{name}</span> <span className="kd-list-number">{count}</span>
@@ -306,8 +306,8 @@ function useDropInSight(
   }, [board, over]);
 }
 
-/** A folded column: a strip with its name, and how many tasks and items without any are behind it. */
-function Fold(props: { column: Column; done: boolean; onShow: () => void } & Lighted) {
+/** A folded column: a strip with its name and how many tasks it has, or items without any when it has none. */
+function Fold(props: { column: Column; done: boolean; onShow: (byKeys: boolean) => void } & Lighted) {
   const { column, done, onShow, lit, on } = props;
   return (
     <button
@@ -315,12 +315,12 @@ function Fold(props: { column: Column; done: boolean; onShow: () => void } & Lig
       className="kd-board-fold"
       data-column={column.name}
       aria-expanded="false"
-      onClick={onShow}
+      onClick={(e) => onShow(e.detail === 0)}
       data-lit={lit?.as}
       {...on}
     >
       <Chevron open={false} />
-      <span>{column.name}</span> <span className="kd-list-number">{column.count + column.bare.length}</span>
+      <span>{column.name}</span> <span className="kd-list-number">{column.count || column.bare.length}</span>
       {done && lit?.as === "over" && <span className="kd-board-why">Drop to close it</span>}
     </button>
   );
@@ -347,20 +347,21 @@ function useFolds(
   const all = [...open, ...done];
   const isFolded = (c: Column) => place.folds[c.name] ?? (firstOf(c) === undefined || (!wide && done.includes(c)));
   const shown = all.filter((c) => !isFolded(c));
-  // The button that was pressed is gone once the column has turned: the focus goes on from this one's.
-  const turned = useRef<Column | null>(null);
-  const onOpen = (c: Column) => {
-    turned.current = c;
+  // The button that was pressed is gone once its column has turned, so the focus goes on.
+  const turned = useRef<{ column: Column; byKeys: boolean } | null>(null);
+  /** With the keys you go on in the column you opened; the mouse leaves the pick, and the panel, as they are. */
+  const onOpen = (c: Column, byKeys: boolean) => {
+    turned.current = { column: c, byKeys };
     const first = firstOf(c);
     onPlace((was) => ({
       folds: { ...was.folds, [c.name]: false },
-      ...(first && { picked: String(first.id) }),
+      ...(byKeys && first && { picked: String(first.id) }),
       // One without a single task opens on its items.
       ...(c.count === 0 && first && { bareShown: true }),
     }));
   };
-  const onFold = (c: Column) => {
-    turned.current = c;
+  const onFold = (c: Column, byKeys: boolean) => {
+    turned.current = { column: c, byKeys };
     const at = shown.findIndex((of) => of.name === c.name);
     const next = [...shown.slice(at + 1), ...shown.slice(0, at).reverse()].find((of) => of.count > 0);
     const holds = columnOf(shown, place.picked ?? undefined) === c.name;
@@ -372,13 +373,16 @@ function useFolds(
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the columns have turned.
   useEffect(() => {
-    const column = turned.current;
+    const { column, byKeys } = turned.current ?? {};
     turned.current = null;
     // ⌘F opened it, and goes on.
     if (!column || document.activeElement?.closest(".kd-find")) return;
-    if (!place.folds[column.name] && firstOf(column)) return toPicked();
     const names = board.current?.querySelectorAll<HTMLElement>("[data-column]") ?? [];
-    [...names].find((n) => n.dataset.column === column.name && !n.closest("[hidden]"))?.focus();
+    const button = [...names].find((n) => n.dataset.column === column.name && !n.closest("[hidden]"));
+    // The board can be wider than its room, and a strip at its edge opens past it.
+    button?.closest(".kd-board > *")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    button?.focus({ preventScroll: true });
+    if (!byKeys || (!place.folds[column.name] && firstOf(column))) toPicked();
   }, [place.folds]);
   return { all, shown, isFolded, onOpen, onFold };
 }
@@ -544,11 +548,11 @@ export function Board(props: {
       <div ref={board} className="kd-board" onKeyDown={(e) => onBoardKey(e, onMove)}>
         {all.map((c) => {
           if (!isFolded(c)) return tile(c);
-          const onShow = () => folds.onOpen(c);
+          const onShow = (byKeys: boolean) => folds.onOpen(c, byKeys);
           return (
             <Fragment key={c.name}>
               <Fold column={c} done={columns.done.includes(c)} onShow={onShow} {...drag.target(c.name)} />
-              <Folded open={false} onUnfold={onShow}>
+              <Folded open={false} onUnfold={() => onShow(true)}>
                 {() => tile(c)}
               </Folded>
             </Fragment>
