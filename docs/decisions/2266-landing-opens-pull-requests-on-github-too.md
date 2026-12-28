@@ -1,4 +1,4 @@
-# 9999. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps
+# 2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
@@ -32,3 +32,4 @@ from three directions on 2026-12-28 ([#2254](https://github.com/snuffish-labs/mo
 - GitHub is asked once per read how a pull request ended that no list has, such as one in a repository you don't track.
 - A repository that has another owner or name now is found by the address `origin` still has. MoonVane then can't tell that
   you track it, and offers to.
+- When `origin` is your fork, the pull requests are opened in the fork, since that is the repository the branches go to.

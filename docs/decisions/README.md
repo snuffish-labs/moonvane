@@ -89,7 +89,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0091. An archived session's worktree goes when nothing in it would be lost, and comes back with the session](0091-an-archived-sessions-worktree-goes.md) | Accepted | 2026-12-24 |
 | [0086. A coordinator hears of a conflict, asks you which gives way, and your answer is a word](0086-a-coordinator-asks-and-your-answer-is-a-word.md) | Accepted | 2026-12-24 |
 | [0089. After a quit the coordinator hears what was cut off, and only your rule sends it on](0089-a-cut-session-goes-on-only-under-your-rule.md) | Accepted | 2026-12-24 |
-| [0088. MoonVane pushes a coordinator's sessions and opens their pull requests on your press, and on nothing else](0088-moonvane-pushes-on-your-press.md) | Accepted; other remotes than Azure DevOps amended by 9999 | 2026-12-24 |
+| [0088. MoonVane pushes a coordinator's sessions and opens their pull requests on your press, and on nothing else](0088-moonvane-pushes-on-your-press.md) | Accepted; other remotes than Azure DevOps amended by 2266 | 2026-12-24 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted; the shortest quote amended by 2260 | 2026-12-23 |
@@ -166,7 +166,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
 | [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted | 2026-12-28 |
-| [9999. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](9999-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
+| [2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](2266-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 
 ## Adding a record

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted. A session with files that aren't committed no longer holds the others back, and Landing
   can commit them ([1817](1817-landing-commits-and-a-gone-folder-comes-back.md)). GitHub gets pull requests too
-  ([9999](9999-landing-opens-pull-requests-on-github-too.md)).
+  ([2266](2266-landing-opens-pull-requests-on-github-too.md)).
 - **Date:** 2026-12-24
 
 ## Context

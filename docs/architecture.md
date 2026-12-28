@@ -509,7 +509,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   conflict is open, and runs no hooks. `SessionInfo.finished` tells the page that Claude's work is over and only files that
   aren't committed keep the session from being done. Such a session holds no place in the queue (`openOf`).
 
-- `landing-pulls.ts` is its way to GitHub and Azure DevOps ([decision 9999](decisions/9999-landing-opens-pull-requests-on-github-too.md)).
+- `landing-pulls.ts` is its way to GitHub and Azure DevOps ([decision 2266](decisions/2266-landing-opens-pull-requests-on-github-too.md)).
   It tells by the address on which host `origin` is, whether your sign-in may open pull requests there and which of yours are
   open, as the last read has them, and opens a draft after the push. `briefIn` (`coordinator.ts`) takes its description from the
   session's stored conversation. After each read of a host main calls `Landings.pullsChanged` for it, which asks how those it
