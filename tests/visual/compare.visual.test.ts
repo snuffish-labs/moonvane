@@ -131,6 +131,7 @@ import {
 } from "../../src/renderer/example/pull-review-data.js";
 import { backAfterQuitNow, QUITTING, quitWhileBusy, WAITED } from "../../src/renderer/example/quit-data.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
+import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
 import {
   commandsWait,
   deletedFile,
@@ -2373,6 +2374,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       said: { "1": [cartHello(now, false), receipts] },
     },
   },
+  {
+    board: "CT-slash",
+    keys: ["Meta+1"],
+    // Past the rows that fit, to the command with the most to say.
+    open: async (p) => {
+      await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      const box = p.getByRole("textbox", { name: "Message Claude" });
+      await box.fill("/");
+      const picked = p.getByRole("option", { selected: true });
+      while (!(await picked.textContent())?.startsWith("/find-rounding")) await box.press("ArrowDown");
+    },
+    data: {
+      ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+      said: { "1": [{ ...cartHello(now, false), commands: SLASH_COMMANDS }, receipts] },
+    },
+  },
   ...(
     [
       ["CK-working", cartHello(now, true), cartChecklist(4), "4 of 8"],
@@ -3041,6 +3058,8 @@ describe("a narrow window beside its board", () => {
   it.each([
     { board: "CT-narrow", from: "CT-open", mode: "mocha", colorScheme: "dark" },
     { board: "CT-narrow", from: "CT-open", mode: "latte", colorScheme: "light" },
+    { board: "CT-slash-narrow", from: "CT-slash", mode: "mocha", colorScheme: "dark" },
+    { board: "CT-slash-narrow", from: "CT-slash", mode: "latte", colorScheme: "light" },
     { board: "PN-narrow", from: "PN-draft", mode: "mocha", colorScheme: "dark" },
     { board: "PN-narrow", from: "PN-draft", mode: "latte", colorScheme: "light" },
   ] as const)(
