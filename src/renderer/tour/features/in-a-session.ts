@@ -418,7 +418,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "compact-context",
       name: "Compact context",
-      does: "Has Claude Code sum up the conversation, so there is room to go on.",
+      does: "Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs.",
       wayIn: "The session menu.",
       place: "session",
       demonstration: {
@@ -430,7 +430,7 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Compact context",
           },
           {
-            says: "Compact context has Claude Code sum it up. Now it fills 2%.",
+            says: "Compact context has Claude Code sum it up. Now it fills 2%, and a row in the chat has the summary.",
             does: [{ click: "Compact context" }, { happens: "Claude Code sums it up" }],
             shows: "24k · 2%",
           },
@@ -441,7 +441,7 @@ export const IN_A_SESSION: FeatureGroup = {
       id: "compacted-row",
       name: "What Claude goes on from",
       does: "Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it.",
-      wayIn: "Click Compacted in a session you opened again.",
+      wayIn: "Click Compacted in a session's chat.",
       place: "session",
       demonstration: {
         from: "it was compacted",
