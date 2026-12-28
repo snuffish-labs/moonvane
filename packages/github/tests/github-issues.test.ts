@@ -114,15 +114,25 @@ it("keeps your issues and one you opened for the next launch, but not those of a
 
 it("finds issues in the repositories you track alone", async () => {
   const { hub, searches } = started();
-  const found = await hub.findIssues({ words: "paste", order: "changed", done: false }, null);
+  const found = await hub.findIssues({ words: "paste", order: "changed", done: false }, null, null);
   expect(found?.items.map((i) => i.id)).toEqual([187]);
   expect(searches[0]).toContain("(repo:harbor/web)");
+});
+
+it("finds issues in one repository when asked for it, never in one you don't track", async () => {
+  const { hub, settings, searches } = started();
+  settings.tracked = { ...settings.tracked, "502": "harbor/api" };
+  const any = { words: "", order: "changed", done: false } as const;
+  await hub.findIssues(any, null, "Harbor/API");
+  expect(searches[0]).toContain("(repo:harbor/api)");
+  expect(await hub.findIssues(any, null, "other/secret")).toBeNull();
+  expect(searches).toHaveLength(1);
 });
 
 it("asks GitHub for no issue while you don't use it", async () => {
   const { hub, children } = started(folder(), false);
   await expect(hub.issue(KEY)).rejects.toThrow("Turn it on in Settings › Accounts");
-  expect(await hub.findIssues({ words: "", order: "changed", done: false }, null)).toBeNull();
+  expect(await hub.findIssues({ words: "", order: "changed", done: false }, null, null)).toBeNull();
   hub.readNow();
   expect(children).toEqual([]);
 });

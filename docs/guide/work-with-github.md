@@ -38,6 +38,9 @@ Everything stands where the same thing from Azure DevOps does:
 Each row names its repository. Click one over the list to see only that, and **All** for the rest. A pull request on
 GitHub is written `#214`, and one on Azure DevOps `!1482`. To open one there, press **GitHub ↗** on it.
 
+To see only one repository or project, press ⇧F and pick it. Work and Pull requests then show only what is there, also
+after a restart. **Everywhere**, in the same menu, brings the rest back.
+
 ## Do the work
 
 - **Review a teammate's pull request.** As [the guide to reviews](review-a-teammates-pr.md) says. **Finish review** has

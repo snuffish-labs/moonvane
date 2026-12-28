@@ -106,13 +106,14 @@ it("leaves out updates, drafts, and all but one repository or person, and says e
 });
 
 it("keeps the view, and takes what it doesn't know as never chosen", () => {
-  expect(readView()).toEqual(PLAIN);
-  const view: View = { ...PLAIN, group: "person", sort: "oldest", drafts: false, person: { id: "a", name: "Anna" } };
+  const { place: _, repository: __, ...plain } = PLAIN;
+  expect(readView()).toEqual(plain);
+  const view = { ...plain, group: "person", sort: "oldest", drafts: false, person: { id: "a", name: "Anna" } } as const;
   writeView(view);
   expect(readView()).toEqual(view);
   localStorage.setItem(
     "moonvane.pullView",
     JSON.stringify({ group: "sprint", sort: 3, person: "Anna", updates: false }),
   );
-  expect(readView()).toEqual({ ...PLAIN, updates: false });
+  expect(readView()).toEqual({ ...plain, updates: false });
 });

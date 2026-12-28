@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { inAzure, onGitHub, type Place } from "../../shared/place.js";
 
 /** What `<folder>/.git` says the repository's root is, or null when `folder` is no checkout. */
 function rootAt(folder: string): string | null {
@@ -64,9 +65,18 @@ function urlMatchesAdo(raw: string, org: string, repo: string): boolean {
   return false;
 }
 
-/** The addresses of a repository's remotes; none when git's settings can't be read. */
+/** Where a repository's settings are: a bare one is its own git folder, and a submodule's `.git` is a file that names it. */
+function configOf(repoRoot: string): string {
+  const dotGit = join(repoRoot, ".git");
+  if (!existsSync(dotGit)) return join(repoRoot, "config");
+  if (statSync(dotGit).isDirectory()) return join(dotGit, "config");
+  const gitDir = /^gitdir: (.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1] ?? "";
+  return join(resolve(repoRoot, gitDir.trim()), "config");
+}
+
+/** The addresses of a repository's remotes, `origin` first; none when git's settings can't be read. */
 function remotesOf(repoRoot: string): string[] {
-  const cfg = join(repoRoot, ".git", "config");
+  const cfg = configOf(repoRoot);
   if (!existsSync(cfg)) return [];
   let text: string;
   try {
@@ -76,7 +86,47 @@ function remotesOf(repoRoot: string): string[] {
   }
   // A submodule has its address there too, and is another repository.
   const remotes = text.split(/^(?=\s*\[)/m).filter((section) => /^\s*\[remote\s/i.test(section));
-  return remotes.flatMap((r) => [...r.matchAll(/^\s*url\s*=\s*(.+)$/gim)].map((m) => (m[1] ?? "").trim()));
+  const isOrigin = (section: string) => /^\s*\[remote "origin"\]/i.test(section);
+  const sorted = [...remotes.filter(isOrigin), ...remotes.filter((r) => !isOrigin(r))];
+  return sorted.flatMap((r) => [...r.matchAll(/^\s*url\s*=\s*(.+)$/gim)].map((m) => (m[1] ?? "").trim()));
+}
+
+const AZURE_PROJECTS = [
+  // A project's first repository has its name, and the address then may say it once.
+  /dev\.azure\.com\/([^/]+)\/(?:([^/]+)\/)?_git\/([^/\s]+)$/i,
+  /([^/@.]+)\.visualstudio\.com\/(?:DefaultCollection\/)?(?:([^/]+)\/)?_git\/([^/\s]+)$/i,
+  /(?:ssh\.dev\.azure|vs-ssh\.visualstudio)\.com:v3\/([^/]+)\/([^/]+)\/[^/\s]+$/i,
+];
+
+/** Where a remote's address leads: a repository on GitHub or a project in Azure DevOps; null for anywhere else. */
+function placeAt(url: string): Place | null {
+  const [, owner, repository] = GITHUB.exec(url) ?? [];
+  if (owner && repository) return onGitHub(owner, repository);
+  for (const pattern of AZURE_PROJECTS) {
+    const [, organization, project, only] = pattern.exec(url.replace(/\/+$/, "")) ?? [];
+    const name = project ?? only;
+    if (organization && name) return inAzure(decoded(organization), decoded(name));
+  }
+  return null;
+}
+
+/** An address's part as it reads; as it stands when a stray % makes it no such part, which is no reason to stop. */
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+/** The place `cwd` is in: where its repository is pushed, or the repository itself when that is on neither host. */
+export function placeOfFolder(cwd: string): Place {
+  const root = repositoryOf(cwd);
+  for (const url of remotesOf(root)) {
+    const place = placeAt(url);
+    if (place) return place;
+  }
+  return { id: root, name: basename(root).replace(/\.git$/, "") };
 }
 
 const remoteMatchesAdo = (repoRoot: string, organization: string, repository: string): boolean =>
@@ -95,12 +145,12 @@ export function folderOnGitHub(
   return null;
 }
 
+const GITHUB =
+  /^(?:[\w+]+:\/\/)?(?:[^@/\s]+@)?(?:www\.|ssh\.)?github\.com(?::443)?[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/*$/i;
+
 /** `owner/repository` in lower case, as its names ignore case; null when the address isn't on GitHub. */
 function gitHubName(url: string): string | null {
-  const [, owner, name] =
-    /^(?:[\w+]+:\/\/)?(?:[^@/\s]+@)?(?:www\.|ssh\.)?github\.com(?::443)?[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/*$/i.exec(
-      url,
-    ) ?? [];
+  const [, owner, name] = GITHUB.exec(url) ?? [];
   return owner && name ? `${owner}/${name}`.toLowerCase() : null;
 }
 

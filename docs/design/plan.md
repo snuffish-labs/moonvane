@@ -2282,6 +2282,25 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH12.** The guide, its pictures and the Tour for GitHub
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
 
+## RP · One repository or project in every list
+
+A filter by repository or project wherever a list mixes several. Snuffish asked for it on 2026-12-28 and picked one switch
+for the whole window from [three directions](https://claude.ai/artifact/E25zKfdwGCWbCXRR87nuWB). The boards are `PW-*`, and why
+is in [decision 2218](../decisions/2218-one-place-for-the-whole-window.md). The tracking issue is
+[#2206](https://github.com/snuffish-labs/moonvane/issues/2206).
+
+- ✓ **RP1.** The switch, with *My work*, *Threads* and Pull requests
+  ([#2207](https://github.com/snuffish-labs/moonvane/issues/2207)).
+
+- ✓ **RP2.** *All items*, where only that place is asked
+  ([#2208](https://github.com/snuffish-labs/moonvane/issues/2208)).
+
+- **RP3.** Needs you, which says how many wait in other places
+  ([#2209](https://github.com/snuffish-labs/moonvane/issues/2209)).
+
+- **RP4.** History, in place of *This project*
+  ([#2210](https://github.com/snuffish-labs/moonvane/issues/2210)).
+
 ## MC · MCP servers and their tools
 
 Which MCP servers a session has, whether each works, and which tools it gives Claude. Snuffish asked for it on

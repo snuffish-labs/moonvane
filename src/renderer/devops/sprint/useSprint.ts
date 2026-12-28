@@ -99,5 +99,9 @@ export function useSprint(props: {
     if (refused.current && work.state === "synced" && !work.signInRefused) readNow();
   }, [work, readNow]);
   // What was read knows better: a team in an organization the sign-in doesn't reach is none.
-  return { state, team: state.read ? state.read.team : (team ?? null), readNow, signed, goTo };
+  return {
+    ...{ state, team: state.read ? state.read.team : (team ?? null), readNow, signed, goTo },
+    /** Whether it is known which team you follow, if any. */
+    knowsTeam: state.read !== null || team !== undefined,
+  };
 }

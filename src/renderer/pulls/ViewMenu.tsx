@@ -132,7 +132,7 @@ export function ViewMenu(props: {
             ask="Only one repository…"
             one={view.repository}
             all={repositories}
-            onPick={(repository) => set({ repository })}
+            onPick={(repository) => set({ repository, ...(!repository && { place: null }) })}
           />
           <OnlyOne ask="Only one person…" one={view.person} all={people} onPick={(person) => set({ person })} />
         </MenuGroup>

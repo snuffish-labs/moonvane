@@ -142,7 +142,7 @@ describe("the Tour's list of features", () => {
       keys.split(" · ").flatMap((k) => k.replace(/\{leader\} W.*|[\][ZGW] \S+/g, "").split(/[ ,]+/));
     const old = said.flatMap(({ f, texts, keys }) =>
       [
-        ...texts.flatMap((t) => (t.match(/[⌥⇧⌘]+[^\s,.)]/g) ?? []).filter(isOld)),
+        ...texts.flatMap((t) => (t.match(/[⌥⇧⌘]+(F\d+|[^\s,.)])/g) ?? []).filter(isOld)),
         ...keys.flatMap((k) => alone(k).filter((one) => isOld(one) || claimed(f).includes(one))),
       ].map((key) => `${f.id}: ${key}`),
     );

@@ -20,13 +20,14 @@ import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { isCommitted } from "../../shared/landing.js";
+import type { Place } from "../../shared/place.js";
 import { pullTrustKey } from "../../shared/pull-trust.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
-import { checkoutOf, onDisk } from "./repository.js";
+import { checkoutOf, onDisk, placeOfFolder } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -280,6 +281,8 @@ export type SessionInfo = {
   sameName?: number;
   /** What the worktree it works in is of, when MoonVane made that; absent for any other session. */
   worktreeOf?: WorktreeOf;
+  /** The place its folder is in, as of its last start; absent until it starts. */
+  place?: Place;
   /** Which of that one's folders it is for, kept as long; absent for the coordinator's `cwd`. */
   startedIn?: string;
   /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
@@ -1657,9 +1660,11 @@ export class Sessions {
     this.send(id, { ...brief, ...(images.length > 0 ? { images } : {}) });
   }
 
-  /** What worktree `cwd` is in, and the way back to that once it is gone. */
-  private noteWorktree(entry: Entry): void {
+  /** Which place `cwd` is in, and what worktree, with the way back to that once it is gone. */
+  private noteFolder(entry: Entry): void {
     const of = this.events.worktreeOf?.(entry.info.cwd);
+    // A pull request's clone has no remote: the window knows its place from the pull request.
+    if (!(entry.info.pull ?? entry.info.own)) entry.info.place = placeOfFolder(of?.checkout ?? entry.info.cwd);
     if (!of) return;
     entry.info.worktreeOf = of;
     entry.checkout = of.checkout;
@@ -1679,7 +1684,7 @@ export class Sessions {
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
-      this.noteWorktree(entry);
+      this.noteFolder(entry);
       // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
       if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
       this.refuse(cwd, entry.info.readOnly === true);

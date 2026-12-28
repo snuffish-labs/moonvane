@@ -691,6 +691,41 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "one-place",
+      name: "One repository or project",
+      does: "Shows one repository or project in Work and Pull requests, until you pick everywhere again.",
+      wayIn: "The first button in the title bar, once your work is in more than one place.",
+      keys: "{window.place}",
+      needs: EITHER,
+      shortcuts: ["Everywhere: Show one repository or project in the lists, or all of them"],
+      place: "devops",
+      demonstration: {
+        from: "two places",
+        steps: [
+          {
+            says: "Work has what is yours in every project and repository you follow.",
+            does: [{ press: "{window.devops}" }],
+            shows: "Everywhere",
+          },
+          {
+            says: "{window.place} lists them. Pick one, and only what is there shows.",
+            does: [{ press: "{window.place}" }, { click: "atlas", in: "Show" }],
+            shows: { gone: "Everywhere" },
+          },
+          {
+            says: "Pull requests shows the same place, and so does every list, also after a restart.",
+            does: [{ press: "{window.pulls}" }],
+            shows: "Show everywhere",
+          },
+          {
+            says: "Everywhere brings the rest back.",
+            does: [{ press: "{window.place}" }, { click: "Everywhere" }],
+            shows: "Everywhere",
+          },
+        ],
+      },
+    },
+    {
       id: "stand-up",
       name: "Stand-up",
       does: "Claude writes what you did, what you do today and what is in the way, for you to change and copy.",

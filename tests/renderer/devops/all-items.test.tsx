@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
 import type { FoundItem, FoundWork, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
+import { inAzure, onGitHub, type Place } from "../../../src/shared/place.js";
 import "../../helpers/setup-ui-sdk.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { AllItems, newOnes, searchLead } from "../../../src/renderer/devops/search/AllItems.js";
@@ -16,6 +18,7 @@ import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -68,6 +71,8 @@ function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; 
     shown: true,
     azure: true,
     gitHub: false,
+    place: null,
+    team: null,
     from: "",
     asked: at,
   });
@@ -77,7 +82,7 @@ function Tab(props: { bridge: SearchBridge; work: Work; onSettings: () => void; 
       <section>
         <Claude value={{ sessions: [], onStart: vi.fn(), onSession: vi.fn() }}>
           <AllItems
-            {...{ search, at, now: NOW }}
+            {...{ search, place: null, at, now: NOW }}
             onAt={(change) => setAt((was) => ({ ...was, ...change }))}
             onMore={readMore}
             onReadNow={readNow}
@@ -352,5 +357,65 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     bindKeys({ "devops.refresh": key });
     show(async () => Promise.reject(new Error("Azure DevOps answered 503.")));
     expect((await screen.findByRole("button", { name: /^Try again/ })).textContent).toBe(`Try again${chip}`);
+  });
+});
+
+describe("narrowed to one place", () => {
+  const atlas = onGitHub("example-labs", "atlas");
+  const payments = inAzure("shop", "Payments");
+  const asked = DEVOPS_START.all;
+  const look = async (place: Place | null, next: string | null = null) => {
+    const find = vi.fn(async () => ({ items: [], rest: [], total: 0, old: null, team }) as unknown as FoundWork);
+    const issues = vi.fn(async () => ({ items: [item(7) as never], total: 60, old: null, next, missing: [] }));
+    const bridge = { find, issues, more: vi.fn() };
+    const { result } = renderHook(() =>
+      useSearch({ bridge, shown: true, azure: true, gitHub: true, place, team, from: "", work: SYNCED, asked }),
+    );
+    await waitFor(() => expect(result.current.search.state).toBe("found"));
+    return { find, issues, result };
+  };
+
+  it("asks only where that place is, and there for it alone, also for the next page", async () => {
+    const hub = await look(atlas, "p2");
+    expect(hub.find).not.toHaveBeenCalled();
+    act(() => hub.result.current.readMore());
+    expect(hub.issues.mock.calls.map((c: unknown[]) => c.slice(1))).toEqual([
+      [null, "example-labs/atlas"],
+      ["p2", "example-labs/atlas"],
+    ]);
+    const azure = await look(payments);
+    expect(azure.find).toHaveBeenCalledOnce();
+    expect(azure.issues).not.toHaveBeenCalled();
+    const all = await look(null);
+    expect(all.issues).toHaveBeenCalledWith(expect.anything(), null, null);
+    expect(all.find).toHaveBeenCalledOnce();
+  });
+
+  it("waits until it knows which team you follow", async () => {
+    const bridge = { find: vi.fn(async () => null), issues: vi.fn(async () => null), more: vi.fn() };
+    const given = { bridge, shown: true, azure: true, gitHub: true, place: payments, from: "", work: SYNCED, asked };
+    const { result, rerender } = renderHook(
+      (over: { team: typeof team | undefined }) => useSearch({ ...given, ...over }),
+      {
+        initialProps: { team: undefined } as { team: typeof team | undefined },
+      },
+    );
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(result.current.search.state).toBe("reading");
+    rerender({ team });
+    await waitFor(() => expect(bridge.find).toHaveBeenCalledOnce());
+  });
+
+  it("says so for a place that isn't looked in, and has the others back", async () => {
+    const { find, issues, result } = await look(inAzure("shop", "Checkout"));
+    expect([find.mock.calls, issues.mock.calls]).toEqual([[], []]);
+    act(() => narrowTo(inAzure("shop", "Checkout")));
+    const nothing = { onAt: vi.fn(), onMore: vi.fn(), onReadNow: vi.fn(), onSettings: vi.fn(), onOpen: vi.fn() };
+    render(
+      <AllItems search={result.current.search} place={inAzure("shop", "Checkout")} at={asked} now={NOW} {...nothing} />,
+    );
+    expect(screen.getByText(/^Checkout isn't looked in here/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
+    expect(localStorage.length).toBe(0);
   });
 });

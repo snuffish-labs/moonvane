@@ -287,6 +287,14 @@ const gitHubOff = (): Start => ({
   },
 });
 
+/** Work of a project on Azure DevOps beside issues of a repository on GitHub. */
+const twoPlaces = (): Start => ({
+  data: team({
+    gitHub: gitHubState(),
+    settings: { ...settings, gitHub: true, trackedRepositories: { "501": "example-labs/atlas" } },
+  }),
+});
+
 /** A teammate asks you something on a task of yours. */
 const asks = (): Start => {
   const happens: Start["happens"] = {};
@@ -493,6 +501,7 @@ export const starts: Record<string, () => Start> = {
   "other sprints": otherSprints,
   "a sprint to come": toSplit,
   "all items": allItems,
+  "two places": twoPlaces,
   "a failed build": failed,
   "old items": oldItems,
   "a network that goes": offline,

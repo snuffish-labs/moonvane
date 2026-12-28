@@ -3,6 +3,7 @@
 
 import type {
   Builds,
+  Discussion,
   Discussions,
   Kept,
   SyncFailure,
@@ -13,6 +14,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { type GitHubState, isIssue } from "@moonvane/github/protocol";
 import { waitsOnGitHub } from "../../shared/github-waits.js";
+import { type Place, placeOfItem } from "../../shared/place.js";
 
 type Key = Pick<WorkItemKey, "organization">;
 
@@ -33,10 +35,6 @@ export const isFixedForYou = ({ readOnly }: Written) => readOnly === "any" || re
 
 /** Whether you may not edit its title and text, though you may be able to move it. */
 export const isTextFixedForYou = (item: Written) => isFixedForYou(item) || item.readOnly === "text";
-
-/** The repository of an issue, or the project of a work item, as the places over the list tell them apart. */
-export const placeKey = ({ organization, project }: Key & Pick<WorkItemRow, "project">) =>
-  onGitHub({ organization }) ? organization : `${organization}/${project}`;
 
 /** Your work in both places. */
 export type BothWork = Work & {
@@ -59,20 +57,29 @@ function failuresOf({ read, error }: Extract<GitHubState, { state: "on" }>): Syn
   ];
 }
 
-/** The places your items are in, the one with the most of them first. */
-export function placesOf(items: readonly WorkItemRow[]): { id: string; name: string; count: number }[] {
-  const places = new Map<string, { id: string; name: string; count: number }>();
+/**
+ * The places your items are in, the one with the most of them first. The one that shows alone (`narrowed`) stays among
+ * them with none.
+ */
+export function placesOf(items: readonly WorkItemRow[], narrowed: Place | null): (Place & { count: number })[] {
+  const places = new Map<string, Place & { count: number }>();
+  if (narrowed) places.set(narrowed.id, { ...narrowed, count: 0 });
   for (const i of items) {
-    const id = placeKey(i);
-    const place = places.get(id) ?? { id, name: i.project, count: 0 };
-    places.set(id, { ...place, count: place.count + 1 });
+    const at = placeOfItem(i);
+    places.set(at.id, { ...at, count: (places.get(at.id)?.count ?? 0) + 1 });
   }
   return [...places.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/** Those of `some` in the place that shows alone. */
-export const inPlace = <T extends Parameters<typeof placeKey>[0]>(some: readonly T[], only: string | null) =>
-  only === null ? some : some.filter((s) => placeKey(s) === only);
+/** Those of `some` in the place that shows alone; null shows them all. */
+export const inPlace = <T extends Parameters<typeof placeOfItem>[0]>(some: readonly T[], place: Place | null) =>
+  place === null ? [...some] : some.filter((s) => placeOfItem(s).id === place.id);
+
+/** What a tab's sync read, less what is in other places. */
+export const readInPlace = <T extends BothWork | Discussions>(read: T, place: Place | null): T =>
+  place !== null && read.state === "synced"
+    ? { ...read, items: inPlace<WorkItemRow | Discussion>(read.items, place) }
+    : read;
 
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 

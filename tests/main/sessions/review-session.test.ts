@@ -203,6 +203,8 @@ describe("a review session", () => {
     checkedOut();
     await ready;
     await expectReadOnlyStart(1);
+    // Its clone says nothing of where the pull request is, so it adds no place to the lists' switch.
+    expect(sessions.list()[0]).not.toHaveProperty("place");
     expect(sessions.review(tree, pull, () => Promise.reject(new Error("again"))).id).toBe(id);
     expect(sessions.list()).toHaveLength(1);
     await quit();

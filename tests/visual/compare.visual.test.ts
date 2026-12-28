@@ -84,7 +84,7 @@ import {
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
-import { myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
+import { foundWork, myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { historyPast } from "../../src/renderer/example/history-data.js";
 import { CAN_GET_ONE, issuePage, SUB_ISSUES } from "../../src/renderer/example/issue-page.js";
@@ -154,6 +154,7 @@ import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
 import { azurePulls, gitHubRead, mergingOnGitHub, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
+import { issuesOfAtlas, pagesOf, threadsInPlaces } from "./place-data.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
@@ -855,6 +856,26 @@ const bothWork: BridgeData = {
   discussions: waits,
   sprint: sprint51(now),
   items: { 187: issuePage(now) },
+};
+
+/** Your work, discussions and the open items in a project and two repositories. */
+const inPlaces: BridgeData = {
+  ...bothWork,
+  past: [],
+  sessions: [],
+  // One project has the work items and the repositories.
+  ...(bothData.inbox.state === "synced" && {
+    inbox: {
+      ...bothData.inbox,
+      pulls: bothData.inbox.pulls.map((p) =>
+        p.host === "github" ? p : { ...p, organization: "shop", project: "Payments" },
+      ),
+    },
+  }),
+  discussions: discussions(threadsInPlaces(now)),
+  found: foundWork(now),
+  foundIssues: { items: issuesOfAtlas(now), total: 38, old: 6, next: null, missing: [] },
+  items: { ...pagesOf(threadsInPlaces(now)), ...pagesOf(issuesOfAtlas(now)), ...bothWork.items },
 };
 
 /** What waits in both places: a review's push, and comments on a pull request of yours in each. */
@@ -2095,6 +2116,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("in any common format").waitFor();
     },
     data: bothWork,
+  },
+  {
+    board: "PW-switch",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: /^Threads/ }).click();
+      await p.getByRole("button", { name: /^Draft with Claude/ }).waitFor();
+      await p.keyboard.press("Shift+F");
+      await p.getByRole("menu", { name: "Show" }).waitFor();
+    },
+    data: inPlaces,
+  },
+  {
+    board: "PW-one-place",
+    keys: ["Meta+Shift+d", "Shift+F"],
+    open: async (p) => {
+      await p.getByRole("menuitemradio", { name: "atlas" }).click();
+      await p.getByRole("tab", { name: "All items" }).click();
+      await p.getByRole("heading", { name: "Scale bar shows miles after a restart" }).waitFor();
+      await p.getByText("No description.").waitFor();
+    },
+    data: inPlaces,
   },
   {
     board: "GH-sub-issues",

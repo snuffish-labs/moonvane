@@ -15,6 +15,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pointAt } from "../../../src/renderer/code/code-field.js";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { readDrafts, readSettles } from "../../../src/renderer/pulls/drafts.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
@@ -26,6 +27,7 @@ import { CodeLooks } from "../../../src/renderer/review/code-look.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { DEFAULT_KEYS, type ShortcutId } from "../../../src/shared/default-keys.js";
 import { keyText } from "../../../src/shared/key-map.js";
+import { placeOfPull } from "../../../src/shared/place.js";
 import { codeLookOf, DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import {
@@ -708,6 +710,23 @@ describe("the pull request inbox", () => {
     expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
   });
 
+  it("shows all of a project's repositories when the window is narrowed to it, and one with a press", () => {
+    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
+    const hub = { host: "github", organization: "example-labs", repository: "atlas", repositoryId: "501" } as const;
+    const lit = () => [...document.querySelectorAll(".kd-place-chip[data-shown]")].map((c) => c.textContent);
+    const row = (name: string) => screen.queryByRole("button", { name }) !== null;
+    view(synced([pull(1, "waiting"), pull(2, "waiting", api), pull(3, "waiting", hub)]));
+    act(() => narrowTo(placeOfPull(pull(1, "waiting"))));
+    expect(lit()).toEqual(["shop-api 1", "web-shop 1"]);
+    expect([row("Change 1"), row("Change 2"), row("Change 3")]).toEqual([true, true, false]);
+    fireEvent.click(screen.getByRole("radio", { name: "shop-api 1" }));
+    expect(lit()).toEqual(["shop-api 1"]);
+    expect([row("Change 1"), row("Change 2"), row("Change 3")]).toEqual([false, true, false]);
+    act(() => narrowTo(placeOfPull(pull(3, "waiting", { ...hub, repository: "docs" }))));
+    fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
+    expect(lit()).toEqual(["All 3"]);
+  });
+
   it("names the repository on the rows of all of them, and not on those of the one that shows", async () => {
     const api = { repository: "shop-api", repositoryId: "r-shop-api" };
     view(synced([pull(1, "waiting"), pull(2, "waiting", api)]));
@@ -787,8 +806,11 @@ describe("the pull request inbox", () => {
 
   it("says so when the view leaves out everything, as when the one repository has none open now", () => {
     localStorage.setItem(
-      "moonvane.pullView",
-      JSON.stringify({ repository: { id: "contoso/r-old", name: "old-shop" } }),
+      "moonvane.place",
+      JSON.stringify({
+        place: { id: "dev.azure.com/contoso/shop", name: "Shop" },
+        repository: { id: "contoso/r-old", name: "old-shop" },
+      }),
     );
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
     expect(screen.getByRole("radio", { name: "old-shop 0" }).getAttribute("aria-checked")).toBe("true");

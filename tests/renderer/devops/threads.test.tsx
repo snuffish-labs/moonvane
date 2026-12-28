@@ -19,6 +19,8 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
+import { onGitHub } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { findWord } from "../../helpers/find.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
@@ -32,6 +34,7 @@ import { details } from "./work-item-details.js";
 beforeAll(keepFocus);
 
 afterEach(cleanup);
+afterEach(() => localStorage.clear());
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const HOUR = 60 * 60_000;
@@ -483,6 +486,28 @@ it("says why you can't reply where you may only read, or where the item can't be
   expect(field().disabled).toBe(true);
   goTo("Item 4");
   expect((await screen.findByRole("alert")).textContent).toContain("Couldn't read it from Azure DevOps: answered 503");
+});
+
+it("shows only what is in the place the window is narrowed to, and keeps what you write to the others", () => {
+  const atlas = { ...discussion(187, "you", [comment(1, anna, "Both?", 3)]), organization: "example-labs/atlas" };
+  const becomes = showReplies();
+  becomes([...ALL, { ...atlas, project: "atlas" }]);
+  // Each row says where it is while there is more than one place.
+  expect(row("Item 1").closest("li")?.textContent).toContain("PaymentsIn which language?");
+  fireEvent.change(field(), { target: { value: "In Swedish" } });
+  act(() => narrowTo(onGitHub("example-labs", "atlas")));
+  expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
+  expect(row("Item 187").closest("li")?.textContent).not.toContain("atlas");
+  expect(screen.getByRole("tab", { name: "Threads · 1" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "1 waits for your answer." })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Item 187" }).textContent).not.toContain("No longer among");
+  expect(field().value).toBe("");
+  act(() => narrowTo(null));
+  goTo("Item 1");
+  expect(field().value).toBe("In Swedish");
+  act(() => narrowTo(onGitHub("example-labs", "docs")));
+  fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
+  expect(row("Item 1")).toBeTruthy();
 });
 
 it("stays on the discussion you write to when a read no longer has it, until you leave the field", () => {
