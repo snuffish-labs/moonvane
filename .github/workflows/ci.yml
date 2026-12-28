@@ -61,6 +61,7 @@ jobs:
       - name: Markdown lint, links and npm scripts named in the docs
         run: npm run lint:docs
 
+  # Builds the app, launches it, and holds its size, start and memory to their budgets.
   kladler:
     name: MoonVane
     needs: scope
@@ -72,7 +73,7 @@ jobs:
       contents: read
       actions: read
     env:
-      # Typecheck, build and tests need Electron's types, not its binary.
+      # The build needs Electron's types, not its binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v7
@@ -80,28 +81,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # One install for MoonVane and vc (npm workspaces). MoonVane's card-watcher tests start vc's real server.
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
       - run: npm run build
       # The renderer's first paint and largest chunk against perf-budgets.json (decision 0021), sizes in the job summary.
       - name: Bundle budget
         # An explicit bash adds pipefail, so the script's exit code fails the step through tee.
         shell: bash
         run: node --experimental-strip-types --no-warnings scripts/bundle-budget.ts | tee -a "$GITHUB_STEP_SUMMARY"
-      # Each suite runs with coverage and fails under its floors in its vitest config (decision 0036).
-      - run: npm test -- --coverage
-      - name: DSL typecheck and tests
-        run: npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl -- --coverage
-      - name: Core typecheck, tests and build
-        run: npm run typecheck -w @moonvane/core && npm test -w @moonvane/core -- --coverage && npm run core:build
-      - name: Pull requests typecheck and tests
-        run: npm run typecheck -w @moonvane/pulls && npm test -w @moonvane/pulls -- --coverage
-      - name: Azure DevOps typecheck and tests
-        run: npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops -- --coverage
-      - name: GitHub typecheck and tests
-        run: npm run typecheck -w @moonvane/github && npm test -w @moonvane/github -- --coverage
       # The job skips Electron's binary for speed; the smoke test is the one step that launches the real app.
       - name: Launch the built app (smoke test)
         run: |
@@ -142,6 +128,39 @@ jobs:
           name: perf
           path: dist/perf
           if-no-files-found: ignore
+
+  # Beside the job above and not in it: the smoke tests run one at a time, and made this the job every run waited for.
+  tests:
+    name: Unit tests
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Typecheck, build and tests need Electron's types, not its binary.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      # Each suite runs with coverage and fails under its floors in its vitest config (decision 0036).
+      - run: npm test -- --coverage
+      - name: DSL typecheck and tests
+        run: npm run typecheck -w @moonvane/dsl && npm test -w @moonvane/dsl -- --coverage
+      - name: Core typecheck, tests and build
+        run: npm run typecheck -w @moonvane/core && npm test -w @moonvane/core -- --coverage && npm run core:build
+      - name: Pull requests typecheck and tests
+        run: npm run typecheck -w @moonvane/pulls && npm test -w @moonvane/pulls -- --coverage
+      - name: Azure DevOps typecheck and tests
+        run: npm run typecheck -w @moonvane/azure-devops && npm test -w @moonvane/azure-devops -- --coverage
+      - name: GitHub typecheck and tests
+        run: npm run typecheck -w @moonvane/github && npm test -w @moonvane/github -- --coverage
 
   # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
   # over them: serious or critical issues fail. They take more than 10 minutes on one machine, so four share the files.
@@ -195,7 +214,7 @@ jobs:
   # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
   # and it fails when any job failed or was cancelled, or was skipped although the change needed it.
   check:
-    needs: [scope, docs, kladler, visual]
+    needs: [scope, docs, kladler, tests, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

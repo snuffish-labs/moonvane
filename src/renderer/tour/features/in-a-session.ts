@@ -247,7 +247,8 @@ export const IN_A_SESSION: FeatureGroup = {
       demonstration: {
         from: "Claude works",
         steps: [
-          { says: "Claude is at work in this session.", does: [], shows: "Working" },
+          // The sidebar says Working before the chat is there to hear the next step's key.
+          { says: "Claude is at work in this session.", does: [], shows: "Message Claude" },
           {
             says: "What you send now waits over the message box, until Claude is done.",
             does: [{ press: "{session.message}" }, { write: "Keep the refund test as it is." }, { press: "↵" }],
@@ -272,7 +273,8 @@ export const IN_A_SESSION: FeatureGroup = {
       demonstration: {
         from: "Claude works",
         steps: [
-          { says: "Claude is at work. Stop stands under your words.", does: [], shows: "Working" },
+          // The sidebar says Working before the chat is there to hear the next step's key.
+          { says: "Claude is at work. Stop stands under your words.", does: [], shows: "Stop" },
           {
             says: "{session.stop} ends the turn. What Claude did so far stays.",
             does: [{ press: "{session.stop}" }, { happens: "The turn ends" }],
