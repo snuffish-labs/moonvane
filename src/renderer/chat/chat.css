@@ -453,11 +453,10 @@
 
 /* The slash command menu (DESIGN.md "Message box"): one column of rows, and two from a dialog's width. */
 .kd-menu {
-  --menu-max: min(var(--menu-h), var(--available-height));
   display: flex;
   box-sizing: border-box;
   width: var(--anchor-width);
-  max-height: var(--menu-max);
+  max-height: min(var(--menu-h), var(--available-height));
   padding: 0;
   border: var(--rule) solid var(--line-pop);
   border-radius: var(--radius-2);
@@ -515,15 +514,23 @@
 .kd-menu-picked {
   display: none;
   flex: 1;
-  box-sizing: border-box;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
   border-left: var(--rule) solid var(--line);
+}
+/* All in one place, so the longest sets the height: the menu stands on the box, and its rows would move with it. */
+.kd-menu-whole {
+  grid-area: 1 / 1;
+  padding: var(--space-3) var(--space-4);
   line-height: var(--leading-base);
   overflow-y: auto;
   overflow-wrap: anywhere;
+  visibility: hidden;
 }
-.kd-menu-picked > p {
+.kd-menu-whole[data-picked] {
+  visibility: visible;
+}
+.kd-menu-whole > p {
   margin: 0;
 }
 .kd-menu-picked-name {
@@ -533,19 +540,17 @@
   color: var(--fg-2);
   font-family: var(--font-mono);
 }
-.kd-menu-picked > .kd-menu-picked-desc {
+.kd-menu-whole > .kd-menu-picked-desc {
   margin-top: var(--space-2);
 }
 /* A container query can't read a token, so --dialog's 560px is written out. */
 @container kd-menu (min-width: 560px) {
-  /* One height, whatever the picked command has to say: the menu stands on the box, so its rows would move with it. */
   .kd-menu-list {
     flex: none;
     width: 40%;
-    height: calc(var(--menu-max) - 2 * var(--rule));
   }
   .kd-menu-picked {
-    display: block;
+    display: grid;
   }
   /* Beside the names already, so only screen readers get them from the row (as .kd-sr-only). */
   .kd-menu-hint,

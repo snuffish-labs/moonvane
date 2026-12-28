@@ -59,7 +59,7 @@ describe("the component gallery", () => {
       const box = page.locator(`[data-theme="${mode}"] .kd-composer-box:not(.kd-home *)`).first();
       await box.fill("/");
       const menu = page.getByRole("listbox", { name: "Slash commands" });
-      const picked = page.locator(".kd-menu-picked");
+      const picked = page.locator(".kd-menu-whole[data-picked]");
       const names = await menu.locator(".kd-menu-name").allTextContents();
       expect(names).toHaveLength(13);
       const height = (await page.locator(".kd-menu").boundingBox())?.height;
@@ -87,6 +87,40 @@ describe("the component gallery", () => {
       await box.fill("");
     },
   );
+
+  // The menu stands on the box, so a height that followed the highlight would move the rows under the pointer.
+  it.each(["mocha", "latte"])("shrinks for a short list and holds still as ↓ moves through it, in %s", async (mode) => {
+    const box = page.locator(`[data-theme="${mode}"] .kd-composer-box:not(.kd-home *)`).first();
+    const menu = page.locator(".kd-menu");
+    const place = async () => {
+      const [at, under] = [await menu.boundingBox(), await box.boundingBox()];
+      if (!at || !under) throw new Error("no menu over the box");
+      return { height: Math.round(at.height), over: Math.round(under.y - at.y - at.height) };
+    };
+    await box.fill("/");
+    const all = await place();
+    expect(all.height).toBe(260);
+    // Three short names, and among them the command with the most to say.
+    await box.fill("/r");
+    const picked = page.locator(".kd-menu-whole[data-picked]");
+    const names = await menu.locator(".kd-menu-name").allTextContents();
+    expect(names).toEqual(["/review", "/code-review", "/find-rounding"]);
+    await expect.poll(async () => (await place()).height).toBeLessThan(200);
+    const some = await place();
+    expect(some.over).toBe(all.over);
+    for (const name of names) {
+      await expect.poll(() => picked.locator(".kd-menu-picked-name").textContent()).toBe(name);
+      expect(await cut(picked)).toBe(false);
+      expect(await place()).toEqual(some);
+      await box.press("ArrowDown");
+    }
+    await page.screenshot({ path: resolve(shots, `slash-menu-short-${mode}.png`) });
+    await box.fill("/doctor");
+    await expect.poll(async () => (await place()).height).toBeLessThan(some.height);
+    expect((await place()).over).toBe(all.over);
+    await box.press("Escape");
+    await box.fill("");
+  });
 
   it.each(["mocha", "latte"])("lists every slash command in one column in a narrow chat, in %s", async (mode) => {
     const composer = page.locator(`[data-theme="${mode}"] .kd-composer:not(.kd-home *)`).first();

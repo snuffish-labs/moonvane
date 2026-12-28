@@ -183,14 +183,16 @@ function SlashMenu(props: { query: string; commands: readonly SlashCommandInfo[]
           </TriggerMenuItem>
         ))}
       </TriggerMenuList>
-      {picked && (
-        // The key starts each command at its top, wherever the one before it was scrolled.
-        <div key={picked.name} className="kd-menu-picked" aria-hidden="true">
-          <p className="kd-menu-picked-name">/{picked.name}</p>
-          {picked.argumentHint && <p className="kd-menu-picked-hint">{picked.argumentHint}</p>}
-          {picked.description && <p className="kd-menu-picked-desc">{picked.description}</p>}
-        </div>
-      )}
+      {/* Every match is here and only the highlighted one shows, so the menu's height doesn't follow the highlight. */}
+      <div className="kd-menu-picked" aria-hidden="true">
+        {matches.map((c) => (
+          <div key={c.name} className="kd-menu-whole" data-picked={c === picked || undefined}>
+            <p className="kd-menu-picked-name">/{c.name}</p>
+            {c.argumentHint && <p className="kd-menu-picked-hint">{c.argumentHint}</p>}
+            {c.description && <p className="kd-menu-picked-desc">{c.description}</p>}
+          </div>
+        ))}
+      </div>
     </>
   );
 }
