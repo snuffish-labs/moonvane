@@ -121,6 +121,22 @@ it("edits the description on I, shows how it was and will be, and sends it only 
   expect(document.activeElement?.className).toBe("kd-item-main");
 });
 
+it("shows the text as markdown, and as it will look, on the changed key too", async () => {
+  bindKeys({ "write.markdown": "Mod+Shift+U" });
+  await open(STORY);
+  key("i");
+  const pressNew = () =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "U", ctrlKey: true, shiftKey: true });
+  const picked = () => screen.getByRole("group", { name: "How the text shows" }).querySelector("[aria-pressed=true]");
+  expect(screen.getByText("Ctrl⇧U")).toBeTruthy();
+  pressNew();
+  expect(picked()?.textContent).toBe("Markdown");
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "/", ctrlKey: true });
+  expect(picked()?.textContent).toBe("Markdown");
+  pressNew();
+  expect(picked()?.textContent).toBe("Preview");
+});
+
 it("sends a Markdown text as it was typed", async () => {
   const { sent } = await open({ ...STORY, description: { format: "markdown", text: "Try *again*" } });
   key("i");

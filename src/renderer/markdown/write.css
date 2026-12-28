@@ -179,7 +179,7 @@
 /* What floats over the text: the menu over a selection, and the one / opens. */
 :is(.kd-prose-tools, .kd-prose-menu) {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-raised);
   box-sizing: border-box;
   padding: var(--space-1);
   border: var(--rule) solid var(--line-pop);

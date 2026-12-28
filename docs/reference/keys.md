@@ -49,7 +49,8 @@ shortcut at a time.
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
 - **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
-  shortcut works outside one. You press `handoff.save`, `plan.save` and `review.suggest` while you type, so they can't
+  shortcut works outside one. You press `handoff.save`, `plan.save`, `review.suggest` and
+  `write.markdown` while you type, so they can't
   have such a key.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a

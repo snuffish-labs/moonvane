@@ -67,7 +67,7 @@
   /* In sight under a text higher than the window, with its switch. */
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   max-width: var(--item-text);
   padding-block: var(--space-2);
   background: var(--surface);
