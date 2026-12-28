@@ -2,10 +2,8 @@
 // what it needs with its own tools: the file stays where it is, so a PDF or a long log goes as well as a text file,
 // and reading one outside the session's folder asks you first, as any other read there does. Pure.
 
+import { FILES } from "../../shared/copied.js";
 import { closed, openAfterEach } from "./fences.js";
-
-/** Stands over the paths of the files a message carries, a `- ` line each. */
-export const FILES = "Files I attached, by their full paths; read them as you need them:";
 
 /** The most files one message carries, and the largest file: Claude reads at most 32 MB of a PDF. */
 export const FILE_CAPS = { files: 10, bytes: 32 * 1024 * 1024 } as const;

@@ -22,6 +22,7 @@ import { Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { withFiles } from "../../../src/renderer/chat/files.js";
 import { messageWith } from "../../../src/renderer/devops/start/message.js";
 import { NOTES, pickedFor } from "../../../src/shared/copied.js";
 import type { DecidedBy } from "../../../src/shared/decided.js";
@@ -1589,4 +1590,15 @@ describe("coordinators.json", () => {
     m.type(by, GOAL);
     expect(m.failed).toHaveBeenCalledOnce();
   });
+});
+
+it("knows the files you attached after the work they came with is over and MoonVane opened again", () => {
+  const path = "/Users/me/at 10\u202fPM.mov";
+  const words = new Words(file, vi.fn(), vi.fn());
+  words.typed("c", withFiles("Fix this.", [path]));
+  words.follow(new Map([["c", 1]]), new Set());
+  words.follow(new Map([["c", 0]]), new Set());
+  const again = new Words(file, vi.fn(), vi.fn());
+  again.load();
+  expect(again.withPaths("c", "See /Users/me/at 10 PM.mov")).toBe(`See ${path}`);
 });
