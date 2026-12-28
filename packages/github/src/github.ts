@@ -79,6 +79,7 @@ import { linkablesFor, peopleOf } from "./issue-names.js";
 import { type Changed, type Commented, changeIssue, commentOn } from "./issue-write.js";
 import { KeptIssues } from "./kept-issues.js";
 import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./merge.js";
+import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
 import { type Placement, placeOnGitHub } from "./place.js";
 import { askReReview, type GitHubLeft, type GitHubReview, postReply, postToGitHub, stepOnGitHub } from "./post.js";
 import type {
@@ -760,6 +761,15 @@ export class GitHub {
     const ask = (pull: ReadPull & InboxPull, token: string) => askReReview(pull, words, token, this.deps.fetch);
     await this.write(key, "asking for a new look", ask);
     this.readNow();
+  }
+
+  // A write to GitHub: only your press on a button that says it opens a draft may lead here (decision 0088).
+  async openDraft(ask: DraftPull): Promise<OpenedPull> {
+    const opened = await this.whileOn((token) => openDraft(ask, token, this.deps.fetch));
+    const how = opened.already ? "found" : "opened draft";
+    this.deps.log.info(`github: ${how} pull request ${opened.pull.id} from ${ask.source}`);
+    this.readNow();
+    return opened;
   }
 
   // A write to GitHub: only the button of the merge dialog sends it, for your own pull request (decision 0061).

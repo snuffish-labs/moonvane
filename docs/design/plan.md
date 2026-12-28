@@ -2362,7 +2362,7 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - **OP2.** Three directions for where it is opened, and Snuffish's pick
   ([#2254](https://github.com/snuffish-labs/moonvane/issues/2254)).
 
-- **OP3.** Open a draft pull request on GitHub
+- ✓ **OP3.** Open a draft pull request on GitHub
   ([#2255](https://github.com/snuffish-labs/moonvane/issues/2255)).
 
 - ✓ **OP4.** A session knows that its branch was pushed from Landing

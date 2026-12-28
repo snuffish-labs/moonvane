@@ -135,6 +135,35 @@ it("reads the repositories you track, then again every few minutes with a token 
   expect(asked).toHaveBeenCalledTimes(2);
 });
 
+it("opens a draft in a repository you don't track, reads again, and does neither while GitHub is off", async () => {
+  const { gitHub, settings, child, say, fetched } = made({ gitHub: true, tracked: web });
+  gitHub.follow();
+  await say({ type: "ready" });
+  await say(read("501"));
+  const docs = { id: 777, name: "docs", owner: { login: "harbor" } };
+  fetched.mockImplementation(async (url, init) => {
+    if (url.endsWith("/docs")) return Response.json(docs);
+    return Response.json(init?.method === "POST" ? { number: 518 } : []);
+  });
+  const ask = {
+    organization: "harbor",
+    repository: "docs",
+    source: "typo",
+    target: "main",
+    title: "Typo",
+    description: "",
+  };
+  const opened = { pull: { organization: "harbor", repositoryId: "777", id: 518 }, already: false };
+  expect(await gitHub.openDraft(ask)).toEqual(opened);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(child().sent).toHaveLength(2);
+  settings.gitHub = false;
+  gitHub.follow();
+  fetched.mockClear();
+  await expect(gitHub.openDraft(ask)).rejects.toThrow("Turn it on in Settings");
+  expect(fetched).not.toHaveBeenCalled();
+});
+
 it("drops a repository you stop tracking at once, and reads one you add after the read on its way", async () => {
   const { gitHub, settings, child, say } = made({ gitHub: true, tracked: web });
   gitHub.follow();
