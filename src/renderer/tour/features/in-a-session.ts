@@ -50,6 +50,38 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "checklist",
+      name: "Checklist and choices",
+      does: "Work in several steps has a list on top of the turn that follows it. Beside it are the choices Claude made for you.",
+      wayIn: "On top of a turn, by itself, when the work takes three steps or more.",
+      place: "session",
+      demonstration: {
+        from: "Claude keeps a checklist",
+        steps: [
+          {
+            says: "When the work takes several steps, Claude lists them on top of the turn: what is done, under way and left.",
+            does: [],
+            shows: "4 of 8",
+          },
+          {
+            says: "The list follows the work.",
+            does: [{ happens: "The refund screen is done" }],
+            shows: "5 of 8",
+          },
+          {
+            says: "Beside it is what Claude chose for you, and what it chose that over. Write to it if you want the other.",
+            does: [],
+            shows: "Orders already paid keep their old receipts",
+          },
+          {
+            says: "Once all of it is done the list folds. Show all 8 opens it.",
+            does: [{ happens: "All of it is done" }, { click: "Show all 8" }],
+            shows: "Fold the list",
+          },
+        ],
+      },
+    },
+    {
       id: "message-box",
       name: "Message box",
       does: "Write to Claude, and bring back what you sent before with the arrow up.",

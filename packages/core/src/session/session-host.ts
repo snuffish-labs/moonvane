@@ -30,6 +30,7 @@ import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../p
 import {
   type ContextMsg,
   type HostMsg,
+  type Noted,
   PERMISSION_MODES,
   type PermissionMode,
   type PhaseDoneReplyMsg,
@@ -49,6 +50,7 @@ import {
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
+import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer, keepChecklist, readChecklist } from "./checklist.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
@@ -264,6 +266,7 @@ function buildCombinedFeature(
   onPhaseDone: () => Promise<PhaseDoneResult>,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
+  checklist: ReturnType<typeof checklistServer>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
   started: { tools: ReturnType<typeof startedTools>; hooks: ReturnType<typeof askBeforeSending> } | null,
 ): Feature {
@@ -317,10 +320,13 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(started ? [STARTED_PROMPT] : [])].join("\n\n"),
+    prompt: [surfaceFeature.prompt, CHECKLIST_PROMPT, WORK_DONE_PROMPT, ...(started ? [STARTED_PROMPT] : [])].join(
+      "\n\n",
+    ),
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
+      [CHECKLIST_SERVER]: checklist,
     },
     hooks,
   };
@@ -627,6 +633,23 @@ function keepSaidBefore(hub: SessionHub, idOf: ReadonlyMap<string, string>): voi
   }
 }
 
+/** Goes on with the checklist of the session `from`, which this one resumes or copies. */
+function reopenChecklist(hub: SessionHub, from: string): void {
+  try {
+    hub.reopenChecklist(readChecklist(from));
+  } catch (err) {
+    hub.notice(`The session's checklist can't be shown: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** The checklist as it was before a message, for the conversation `next` that a rewind to it goes on with. */
+function checklistBefore(hub: SessionHub, messageId: string, next: Awaited<ReturnType<typeof rewound>>): Noted[] {
+  // Without a saved conversation it starts over, also where a compact left messages of the list out of the chat.
+  if (!next.sessionId) return [];
+  const before = hub.checklist.before(hub.rewindTarget(messageId).cut);
+  return before.map((n) => ({ ...n, message: next.idOf.get(n.message) ?? n.message }));
+}
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -642,6 +665,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
     const { mode, model: shown, effort } = hub.sessionSettings();
+    const checklist = checklistBefore(hub, messageId, next);
     // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
     const model = next.sessionId ? hub.pickedModel() : shown;
     // Claude Code says its mode in its first turn: before that, it is the one it was started in.
@@ -651,6 +675,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     l.phaseDone.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
     hub.surfaces.broker.rewindTo(messageId, next.idOf);
+    hub.reopenChecklist(checklist);
     keepShown(hub, next.sessionId);
     keepSaidBefore(hub, next.idOf);
     l.host.postMessage({ type: "session", id: next.sessionId });
@@ -705,6 +730,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   let stopping = false;
   let agent: Agent | null = null;
   let rewind: ((messageId: string) => Promise<void>) | null = null;
+  let checklistKept = true;
   let resolveDone!: () => void;
   const donePromise = new Promise<void>((r) => {
     resolveDone = r;
@@ -732,6 +758,17 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
         hub.notice(
           `After a restart, the next message will show as yours: ${err instanceof Error ? err.message : String(err)}`,
         );
+      }
+    },
+    onChecklist: (sessionId, noted) => {
+      try {
+        keepChecklist(sessionId, noted);
+        checklistKept = true;
+      } catch (err) {
+        // It changes many times in a turn, and each would say the same.
+        if (!checklistKept) return;
+        checklistKept = false;
+        hub.notice(`A resumed session won't have this checklist: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
     onStage: (sessionId, stage) => {
@@ -832,6 +869,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => phaseDone.check(),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
+          checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
           args.startedByCoordinator
             ? {
                 tools: startedTools(
@@ -869,6 +907,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   // for Claude Code would be sent with an empty stage to rewind to.
   const from = args.fork ?? args.resume;
   if (from) hub.reopenStage(readStage(from));
+  if (from) reopenChecklist(hub, from);
 
   await launch({
     forkOf: args.fork,

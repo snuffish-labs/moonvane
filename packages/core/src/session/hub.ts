@@ -13,11 +13,14 @@ import {
   answerMsgOf,
   type Card,
   type CardOutcome,
+  CHECKLIST_TOOL,
+  CHOICE_TOOL,
   type ChatQuestion,
   type Doing,
   type HostMsg,
   type ImageInput,
   type McpServerInfo,
+  type Noted,
   type ProposedMsg,
   READ_NOTES_TOOL,
   READ_ONLY_REASON,
@@ -43,6 +46,7 @@ import { Transcript } from "../transcript.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
+import { Checklist } from "./checklist.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 import { handleMcp, mcpMsgOf } from "./mcp-controller.js";
 import { type PendingAsker, settle } from "./pending-work.js";
@@ -83,7 +87,11 @@ export type SessionServerMsg =
       stopped: boolean;
       resumable: boolean;
       settings: SessionSettings;
+      /** Not there while Claude has said nothing of its work. */
+      checklist?: readonly Noted[];
     }
+  /** What Claude says of its work, all of it, whenever that changed. */
+  | { type: "checklist"; checklist: readonly Noted[] }
   | { type: "context"; context: SessionContext }
   | { type: "auth"; auth: AuthState; error?: string }
   | { type: "project-settings"; loaded: boolean }
@@ -116,6 +124,8 @@ export type SessionHubOptions = {
   onRewind?: (messageId: string) => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
+  /** Keeps the session's checklist whenever it changed. */
+  onChecklist?: (sessionId: string, noted: readonly Noted[]) => void;
   /** Keeps who wrote a message that isn't the user's, by its id, before Claude Code gets it. */
   onSaid?: (messageId: string, by: SaidBy) => void;
   /** Persists closed/answered surface records once `context.sessionId` is known. */
@@ -130,6 +140,8 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   WORK_DONE_TOOL,
   REPORT_TOOL,
   READ_NOTES_TOOL,
+  CHECKLIST_TOOL,
+  CHOICE_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -180,6 +192,10 @@ export class SessionHub {
   readonly mainFeeds: MainFeeds;
   /** What a coordinator's tools ask Electron main. */
   readonly coordinatorCalls: CoordinatorCalls;
+  readonly checklist = new Checklist((noted) => {
+    this.keepChecklist();
+    this.broadcast({ type: "checklist", checklist: noted });
+  });
   threadId: string;
   private tabs: Tabs<SessionServerMsg>;
   private transcript = new Transcript();
@@ -338,6 +354,7 @@ export class SessionHub {
   }
 
   private hello(): SessionServerMsg {
+    const checklist = this.checklist.current();
     return {
       type: "hello",
       context: this.opts.context,
@@ -349,6 +366,7 @@ export class SessionHub {
       stopped: this.stopped,
       resumable: false,
       settings: this.settings.current(),
+      ...(checklist.length > 0 && { checklist }),
     };
   }
 
@@ -369,7 +387,11 @@ export class SessionHub {
   }
 
   setSessionId(sessionId: string): void {
+    const before = this.opts.context.sessionId;
     this.opts.context = { ...this.opts.context, sessionId };
+    // A copy starts with the list of the session it copies, and has a file of its own from its first turn.
+    if (before === null && this.checklist.current().length > 0) this.keepChecklist();
+    if (before !== null && before !== sessionId) this.checklist.startOver();
     const sink = this.opts.onSurfaceRecord;
     if (sink && this.pendingSurfaceRecords.length > 0) {
       for (const rec of this.pendingSurfaceRecords.splice(0)) sink(sessionId, rec);
@@ -396,6 +418,19 @@ export class SessionHub {
     if (key === this.keptStage || (stage.length === 0 && this.keptStage === null)) return;
     this.keptStage = key;
     this.opts.onStage(sid, stage);
+  }
+
+  private keepChecklist(): void {
+    const sid = this.opts.context.sessionId;
+    if (sid) this.opts.onChecklist?.(sid, this.checklist.current());
+  }
+
+  /** Goes on with a checklist from before: of the session that is resumed or copied, or what a rewind left. */
+  reopenChecklist(noted: readonly Noted[]): void {
+    if (noted.length === 0) return;
+    this.checklist.goOnWith(noted);
+    this.keepChecklist();
+    this.broadcast({ type: "checklist", checklist: this.checklist.current() });
   }
 
   /** Opens the stage kept before the session was resumed. */
@@ -482,7 +517,10 @@ export class SessionHub {
     else if (ended) this.openCalls.clear();
     else return;
     for (const id of this.steered) this.surfaces.broker.checkpoint(id);
-    if (this.openCalls.size === 0) this.steered = [];
+    if (this.openCalls.size > 0) return;
+    const read = this.steered.at(-1);
+    if (read !== undefined) this.checklist.read(read);
+    this.steered = [];
   }
 
   /** Tells main which call is under way: a phone's list shows it without the conversation. */
@@ -504,12 +542,15 @@ export class SessionHub {
       const resumed = this.transcript.resumeTurn(now);
       if (resumed === null) return false;
       this.openTurns.push(resumed);
+      // One sent too late for the turn before it is what Claude goes on with now.
+      this.checklist.read(this.transcript.lastFromUser() ?? resumed);
       this.opts.onHostMsg?.({ type: "work" });
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();
       if (ended === undefined) return false;
       kept = this.transcript.endTurn(ended, now, endOf(chunk), turnError(chunk), this.tries);
       this.tries = 1;
+      this.checklist.turnEnded();
       // Claude Code is gone, so the turns still waiting never run.
       if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
       this.startQueued(now);
@@ -524,6 +565,7 @@ export class SessionHub {
     if (next === undefined) return;
     // Claude reads a queued message only now, after what the turn before it did to the surfaces.
     this.surfaces.broker.checkpoint(next);
+    this.checklist.read(next);
     this.transcript.startTurn(next, now);
     // One result can answer both. Its `idle` went before this, so nothing would end the work said here.
     if (this.busy) this.opts.onHostMsg?.({ type: "work" });
@@ -558,6 +600,7 @@ export class SessionHub {
     const why = error?.message ?? this.status.hello().authError ?? "Claude Code ended.";
     if (!asked) this.opts.onHostMsg?.({ type: "failed", error: why, tries: 1, gone: true });
     this.keepStage();
+    this.checklist.turnEnded();
     this.stopped = true;
     this.setBusy(false);
     settle("stopped", this.cards, this.surfaces.broker);
@@ -583,6 +626,7 @@ export class SessionHub {
     this.opts.context = context;
     this.threadId = randomUUID();
     this.transcript = new Transcript(history);
+    this.checklist.goOnWith([]);
     this.openTurns = [];
     this.steered = [];
     this.openCalls.clear();
@@ -728,6 +772,7 @@ export class SessionHub {
       this.surfaces.broker.checkpoint(id);
       // While only a `! <cmd>` runs, Claude reads it at once.
       if (this.openTurns.length > 0) this.steered.push(id);
+      else this.checklist.read(id);
       this.agent.steer(text, images, id);
       this.opts.onHostMsg?.({ type: "work" });
       this.transcript.addSteered(text, images, id);
@@ -919,6 +964,7 @@ export class SessionHub {
     }
     if (this.openTurns.length === 0) {
       this.transcript.startTurn(id, this.clock.now());
+      this.checklist.read(id);
       this.opts.onHostMsg?.({ type: "work" });
     }
     this.openTurns.push(id);

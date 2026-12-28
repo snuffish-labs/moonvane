@@ -1,4 +1,4 @@
-import type { McpServerInfo, McpToolInfo, TurnInfo } from "@moonvane/core/protocol";
+import type { McpServerInfo, McpToolInfo, Noted, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { contextOf } from "./context-data.js";
@@ -146,6 +146,56 @@ export function cartHello(now: number, running: boolean) {
   ];
   return { ...hello(messages, running), subagents: [explorer(last, now, running)] };
 }
+
+const PLAN = [
+  "Find where the extra öre comes from",
+  "Round the VAT once, on the order",
+  "Share what's left over between the lines",
+  "Move the receipt email to the shared lines",
+  "Move the refund screen to the shared lines",
+  "Check the cart and the checkout",
+  "Try the three orders you reported",
+  "Run every test and the types",
+];
+const LONG_PLAN = [
+  ...PLAN.slice(0, 5),
+  "Add a test for each VAT rate",
+  "Add a test for an order with a discount",
+  "Split shipping over the rates",
+  "Show the VAT per rate on the receipt",
+  "Show the VAT per rate in the order email",
+  "Move the invoice to the shared lines",
+  "Move the credit note to the shared lines",
+  "Round the monthly report the same way",
+  "Check the export accounting reads",
+  "Remove the old rounding helper",
+  ...PLAN.slice(5, 7),
+  "Write down how rounding works",
+  "Run every test and the types",
+];
+
+/** The checklist of the long turn with so many of it done and the next one under way, and Claude's two choices. */
+export const cartChecklist = (done: number, long = false): Noted[] => [
+  {
+    message: "u3",
+    items: (long ? LONG_PLAN : PLAN).map((text, i) => ({
+      text,
+      status: i < done ? "done" : i === done ? "doing" : "waiting",
+    })),
+    choices: [
+      {
+        choice: "The öre left over go to the lines that lost the most",
+        over: "putting them all on the last line",
+        why: "no line is then more than one öre off.",
+      },
+      {
+        choice: "Orders already paid keep their old receipts",
+        over: "counting them again",
+        why: "accounting has booked those amounts.",
+      },
+    ],
+  },
+];
 
 /** The session's two short turns. */
 function earlier(now: number): UIMessage[] {
