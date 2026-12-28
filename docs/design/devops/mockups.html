@@ -132,8 +132,8 @@ a{color:inherit;text-decoration:none}a:hover{color:inherit}
 .slim{display:flex;align-items:center;gap:8px;color:var(--error);flex:none;white-space:nowrap}
 .bk{position:relative}.bk.away{background:none;box-shadow:none;outline:1px dashed var(--line-control);outline-offset:-1px}.bk.away>*{opacity:.5}.slot{height:59px;border:1px dashed var(--pick);border-radius:6px;box-sizing:border-box;flex:none}.board>.no{opacity:.45}.board>.can{outline:1px dashed var(--line-control);outline-offset:-1px}.board>.over{outline:2px solid var(--pick);outline-offset:-2px;background:var(--pick-surface)}.nomove{border-top:1px solid var(--line-control);margin-top:8px;padding:8px 0 4px;color:var(--error);font-size:12px}.nomove p{margin:0 0 8px}.toast.nt{padding-left:16px;gap:16px;font-size:14px;bottom:44px}.fly{position:absolute;left:560px;top:430px;width:330px;z-index:4}.fly .bk{outline:2px solid var(--pick);outline-offset:-2px}
 .board{flex:1;display:flex;gap:12px;min-height:0;overflow-x:auto}.mv .gi{color:var(--fg-2);font-size:11px;padding:0 8px 2px}
-.bc2{flex:1 0 240px;box-sizing:border-box;min-width:0;padding:8px;display:flex;flex-direction:column;gap:8px}.bc2 .ch{padding:4px 4px 0;font-size:14.5px;line-height:1.5}.bs{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
-.fold{flex:none;width:44px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;font-size:14.5px}.fold b{writing-mode:vertical-rl}
+.bc2{flex:1 0 240px;box-sizing:border-box;min-width:0;padding:8px;display:flex;flex-direction:column;gap:8px}.bc2 .ch{padding:0;font-size:14.5px;line-height:1.5;gap:4px}.cn{display:flex;flex:1 0 auto;align-items:center;gap:4px;padding:4px;border:0;border-radius:4px;background:none;color:inherit;font:inherit}.cn:hover{background:var(--surface-high)}.cn svg{transform:rotate(90deg)}.cn svg,.fold svg{color:var(--fg-2)}.bs{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.fold{flex:none;width:44px;border:0;color:inherit;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;font-size:14.5px}.fold b{writing-mode:vertical-rl}
 .bk{flex:none;display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:6px;background:var(--surface-high);font-size:14.5px;line-height:1.5;cursor:pointer}.bk:hover:not(.sel){outline:1px solid var(--line-control);outline-offset:-1px}.bk .met{display:flex;align-items:center;gap:8px;min-height:20px;color:var(--fg-2);font-size:11px;white-space:nowrap}.bk .sti{flex:none;padding:0 4px;border-radius:4px;background:var(--waiting-surface);color:var(--waiting)}.far{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--fg-2);font-size:12px;white-space:nowrap}.far .pb{width:64px}
 .bl1{width:290px;flex:none;border-right:1px solid var(--line);padding:16px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}.bl1 h3{padding:8px 8px 4px}.li{display:flex;gap:8px;padding:7px 8px;border-radius:4px;font-size:12px;line-height:1.35}.li b{font-weight:600;display:block}.li.on{background:var(--surface-high)}.li>span:first-child{margin-top:1px}
 .u .bl1{width:420px}.wrap{flex-wrap:wrap}.rd{font-size:13px;padding:3px 0}
@@ -370,7 +370,7 @@ const NEXT=[['story',9060,'Tell the customer when a saved card is about to expir
 const PREV=[['story',8921,'Pick a delivery day at checkout','ED',24,31,'Two more edge cases around holidays'],['story',8934,'Payment pending, from checkout to support','SN',26,28,'Moved to 51: the guide for support'],['bug',8940,'Discount is taken twice on returned orders','JB',6,14,'The bug was in the ledger, not in checkout']];
 
 // The mockup: one state, one render. Each board in BOARDS is a state you can also reach by clicking.
-const D0={view:'sprint',mode:'List',who:'Everyone',sp:51,open:{},sel:9040,cond:'',sit:'',ov:'',menu:'',th:'mail',sent:{},off:{},edit:'',more:0,from:'sprint',tpl:'',hist:0,q:''};
+const D0={view:'sprint',mode:'List',who:'Everyone',sp:51,open:{},sel:9040,cond:'',sit:'',ov:'',menu:'',th:'mail',sent:{},off:{},edit:'',more:0,from:'sprint',tpl:'',fd:'',hist:0,q:''};
 let S={theme:'mocha',w:1440,fit:1,board:'sprint',...D0};
 let tight=0;const n=()=>tight||S.w<960,u=()=>S.w>2000;
 
@@ -450,13 +450,12 @@ function board(){
  /* A card is dragged (BD2): To do doesn't take one from In review, Doing is under it, and the card stands there until Azure DevOps said no. */
  const lit=s=>S.dr!=='drag'?'':s==='t'?' no':s==='d'?' over':s==='x'?' can':'',refused=`<div class="nomove"><p>Not moved. Azure DevOps wants <b>Tested by</b> filled in to go to Done.</p>${btn('sec','Fill it in','M','menu:move')}</div>`;
  const cards=(s,a)=>(S.dr==='drag'&&s==='d'?TASKS.filter(t=>map(t)==='d'||t===dr):a).map(t=>t===dr&&s==='d'&&S.dr==='drag'?'<div class="slot"></div>':bcard(t,S.bt===t.n&&S.dr!=='drag',t===dr&&S.dr==='drag'?' away':'',t===dr&&S.dr==='refused'?refused:'')).join('');
- const of=s=>TASKS.filter(t=>map(t)===s&&mine(t)),open=u()||S.sit==='doneopen';
- /* An empty column is a strip with its name and a 0. Items without tasks are one line at the foot of their state's column. */
- const c=([s,nm],k)=>{const a=of(s),foot=k||S.who==='Mine'?'':`<p class="row f2 bf1">${ico('chev')}<b>3 items without tasks</b><span class="ell">all New</span></p>`;return !a.length&&!foot?`<section class="tile fold"><b>${nm}</b>${mono(0)}</section>`:`<section class="tile bc2${lit(s)}"><div class="ch"><b>${nm}</b>${mono(a.length)}${lit(s)===' no'?'<span class="grow"></span><span class="f2" style="font-size:12px">Not from In review</span>':''}</div><div class="bs scr" data-k="b${s}">${cards(s,a)}</div>${foot}</section>`};
- const done=`<button type="button" class="tile fold${lit('x')}" style="border:0;color:inherit" data-a="sit:doneopen" aria-label="Show done tasks"><b>${st.at(-1)[1]}</b>${mono(T.done)}</button>`;
+ const of=s=>TASKS.filter(t=>map(t)===s&&mine(t));
+ /* A column folds at its heading to a strip that opens it (BD3): S.fd has those turned from how they start, which is folded for an empty one and for what is done. Items without tasks are one line at the foot of their state's column. */
+ const c=([s,nm],k)=>{const a=of(s),dn=s==='x',foot=k||S.who==='Mine'?'':`<p class="row f2 bf1">${ico('chev')}<b>3 items without tasks</b><span class="ell">all New</span></p>`;const turn=`fd:${S.fd.includes(s)?S.fd.replace(s,''):S.fd+s}`;return ((!a.length&&!foot)||(dn&&!u()))!==S.fd.includes(s)?`<button type="button" class="tile fold${dn?lit('x'):''}" data-a="${turn}" aria-expanded="false">${ico('chev')}<b>${nm}</b>${mono(dn?T.done:a.length+(foot?3:0))}</button>`:`<section class="tile bc2${lit(s)}"><div class="ch"><button type="button" class="cn" data-a="${turn}" aria-expanded="true">${ico('chev')}<b>${nm}</b>${mono(a.length)}</button>${lit(s)===' no'?'<span class="grow"></span><span class="f2" style="font-size:12px">Not from In review</span>':''}</div><div class="bs scr" data-k="b${s}">${cards(s,a)}</div>${foot}</section>`};
  const t=TASKS.find(x=>x.n===S.bt)||mail,by=S.bp&&S.w>=1440,far=S.w<1440||(by&&!u())?'':`<span class="far"><i class="pb"><u style="width:${pc(T.done,T.n)}%"></u></i>${T.done} of ${T.n} done, 5 of 10 days gone</span>`;
  return `<div class="bw"><div class="pad g16 fill" style="flex:1;min-width:0;min-height:0">${bar(n()?'':btn('sec','Group by item '+ico('down'),'V','menu:view'),far)}
- <div class="board">${(open?st:st.slice(0,-1)).map(c).join('')}${open?'':done}</div></div>${by?panel(t,'bp:0'):''}${S.menu==='move'&&!by?moveMenu('left:40px;top:120px'):''}${S.dr==='sent'?`<div class="toast nt" role="status"><span>#${dr.n} is now in Doing</span>${btn('sec','Undo','⌘Z','dr:0')}</div>`:''}${S.dr==='drag'?`<div class="fly">${bcard(dr,0)}</div>`:''}</div>`}
+ <div class="board">${st.map(c).join('')}</div></div>${by?panel(t,'bp:0'):''}${S.menu==='move'&&!by?moveMenu('left:40px;top:120px'):''}${S.dr==='sent'?`<div class="toast nt" role="status"><span>#${dr.n} is now in Doing</span>${btn('sec','Undo','⌘Z','dr:0')}</div>`:''}${S.dr==='drag'?`<div class="fly">${bcard(dr,0)}</div>`:''}</div>`}
 const TDESC={[mail.n]:'One email when the third try is declined: the order could not be paid, with a link to pay again. Not when the order was cancelled meanwhile.',[stopT.n]:'Take the order’s retry out of the queue when the order is cancelled, also when the worker already holds it.'};
 /** The picked item beside its list (DV3): the same panel in every tab, 400 px wide from a 1280 px window, 480 px from 2200 px. */
 const room=()=>S.w>=1280;
@@ -700,6 +699,7 @@ const BOARDS=[
 ['Sprint',[['sprint','Sprint: list','B shows the board, [ and ] change sprint, V groups.',{view:'sprint'}],
  ['sprint-mine','Sprint: mine','',{view:'sprint',who:'Mine',sel:9012}],
  ['sprint-board','Sprint: board','Click a task to see it beside the board, M to move it, S to start with Claude.',{view:'sprint',mode:'Board',bt:mail.n}],
+ ['sprint-board-folded','Board: a folded column','A press on a column’s name folds it to a strip, and a press on the strip opens it.',{view:'sprint',mode:'Board',bt:mail.n,fd:'d'}],
  ['sprint-board-move','Board: move a task','Every move shows what is sent first.',{view:'sprint',mode:'Board',bt:mail.n,bp:1,menu:'move'}],
  ['sprint-board-drag','Board: drag a card','A column that takes it has a dashed edge, one that doesn’t fades and says why.',{view:'sprint',mode:'Board',bt:mail.n,dr:'drag'}],
 ['sprint-board-dropped','Board: dropped','A drop is sent at once. ⌘Z sends it back.',{view:'sprint',mode:'Board',bt:TASKS.find(t=>t.t.startsWith('Settings for how long')).n,dr:'sent'}],
@@ -782,6 +782,7 @@ function doA(a){const i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1
  else if(k==='bt'){S.bt=+v;S.bp=1}
  else if(k==='bp')S.bp=0
  else if(k==='dr')S.dr=''
+ else if(k==='fd')S.fd=v
  else if(k==='menu')S.menu=S.menu===v?'':v
  else if(k==='ov'){S.ov=v;S.menu=''}
  else if(k==='sit')S.sit=v

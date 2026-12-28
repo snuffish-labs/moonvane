@@ -86,25 +86,50 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
-/* A column with nothing in it, and what is done until you open it: a strip with its name on end and its count. */
-.kd-board-column[data-empty],
-.kd-board-fold {
-  flex: none;
-  width: var(--rail);
-}
-.kd-board-column[data-empty] {
+/* The whole heading folds its column. */
+.kd-board-column > .kd-sprint-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: 0;
 }
-.kd-board-column[data-empty] > .kd-sprint-stage,
+.kd-board-name {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-board-name:hover {
+  background: var(--surface-high);
+}
+.kd-board-name:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+:is(.kd-board-name, .kd-board-fold) > .kd-list-chevron {
+  flex: none;
+}
+/* A folded column: a strip with its name on end and its count. */
 .kd-board-fold {
   display: flex;
+  flex: none;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
+  width: var(--rail);
   padding: var(--space-3) 0;
 }
-.kd-board-column[data-empty] > .kd-sprint-stage > :first-child,
-.kd-board-fold > :first-child {
+.kd-board-fold > .kd-list-chevron + span {
   writing-mode: vertical-rl;
 }
 .kd-board-fold {
@@ -132,11 +157,6 @@
 .kd-board :is(.kd-board-column, .kd-board-fold)[data-lit="no"] {
   opacity: 0.45;
 }
-.kd-board-column > .kd-sprint-stage:has(> .kd-board-why) {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-}
 .kd-board-why {
   overflow: hidden;
   font-size: var(--text-sm);
@@ -145,13 +165,9 @@
   white-space: nowrap;
 }
 .kd-board-column > .kd-sprint-stage > .kd-board-why {
-  flex: 1;
+  min-width: 0;
+  padding-right: var(--space-1);
   color: var(--fg-2);
-  text-align: right;
-}
-/* A strip has no room for why. */
-.kd-board-column[data-empty] > .kd-sprint-stage > .kd-board-why {
-  display: none;
 }
 .kd-board-fold > .kd-board-why {
   writing-mode: vertical-rl;

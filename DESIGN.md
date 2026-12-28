@@ -716,8 +716,10 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
   Each column is a `--surface-raised` `--radius-3` tile with `--space-2` inside, `--space-3` apart, that scrolls by itself.
   The columns share the width, at least `--board-column` (240px) each, and the board scrolls sideways where they have no room.
-  A column's name is in `--text-base` weight 600 with its count in mono. An empty column, and what is done until it is
-  opened, is a `--rail`-wide tile with its name standing on end and its count under it.
+  A column's name is in `--text-base` weight 600 with its count in mono, after a 14px `--fg-2` chevron that points down:
+  the whole line is a button that folds the column, on `--surface-high` under the pointer. A folded column (board
+  *sprint-board-folded*) is a `--rail`-wide tile with the chevron pointing right, its name standing on end and its count
+  under it, and all of it opens the column.
   A task is a card on `--surface-high` with `--radius-2`, `--space-2` over and under and `--space-3` at the sides, and
   `--space-2` between cards: its whole title in `--text-base` on as many lines as it takes, and one last line with its
   number in mono, its item's title in `--text-xs` `--fg-2`, cut to the line, and the picture of who has it at the right.

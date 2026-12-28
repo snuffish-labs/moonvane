@@ -75,10 +75,11 @@ export function canFill(state: SprintState): boolean {
   return !!sprint && sprint.id === at?.id && sprint.when !== "past" && sprint.items.length === 0;
 }
 
-/** Another sprint starts from its first row. */
+/** Another sprint starts from its first row. The columns of the team's board stay folded as they were. */
 function placeIn(team: string, sprint: string, place: Place): Place {
   const at = `${team}/${sprint}`;
-  return place.sprint === at ? place : { ...START, sprint: at };
+  if (place.sprint === at) return place;
+  return { ...START, sprint: at, folds: place.sprint?.startsWith(`${team}/`) ? place.folds : {} };
 }
 
 export function SprintPage(props: {
