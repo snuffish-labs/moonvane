@@ -475,7 +475,7 @@ const BOARDS: Board[] = [
     board: "I-Handoff",
     keys: ["Meta+1", "Meta+Shift+h"],
     open: async (p) => {
-      await p.getByRole("textbox", { name: "Next steps" }).waitFor();
+      await p.getByRole("textbox", { name: "Next steps" }).and(p.locator(".kd-prose")).waitFor();
       await planShows(p);
     },
     data: {

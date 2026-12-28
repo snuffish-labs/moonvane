@@ -45,8 +45,11 @@ export type Signs = {
   marked: (text: string) => { from: number; to: number }[];
 };
 
-/** It shows without taking the focus; or, with `"while used"`, leaves it only where something else has it. */
-export type Quiet = boolean | "while used";
+/**
+ * It shows without taking the focus; or, with `"while used"`, leaves it only where something else has it. `"always"` is
+ * for one of several that turn to markdown together: what holds them says which goes on.
+ */
+export type Quiet = boolean | "while used" | "always";
 
 /** Whether nothing has the focus. */
 export const isFree = () => document.activeElement === document.body;
@@ -102,7 +105,7 @@ function Loading({ value, onChange, label, field, caret, focus, early, left, dis
 }
 
 function Markdown(props: FieldProps & Shared) {
-  const { value, onChange, label, field, caret, focus, hint, disabled, signs, selected } = props;
+  const { value, onChange, label, field, caret, focus, hint, disabled, signs, selected, quiet } = props;
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const { current } = ref;
@@ -110,13 +113,13 @@ function Markdown(props: FieldProps & Shared) {
     field.current = current;
     const at = caret.current ?? current.value.length;
     if (focus.current) current.focus();
-    focus.current = true;
+    focus.current = quiet !== "always";
     current.setSelectionRange(at, at);
     if (selected) selected.current = () => [current.selectionStart, current.selectionEnd];
     return () => {
       caret.current = current.selectionStart;
     };
-  }, [field, caret, focus, selected]);
+  }, [field, caret, focus, selected, quiet]);
   const input = {
     ...{ ref, className: "kd-prose-markdown", rows: 5, "aria-label": label, value },
     ...{ placeholder: hint ?? "", disabled: disabled === true },

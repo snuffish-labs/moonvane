@@ -3,11 +3,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
-import { DESCRIPTION_MAX, type PullText, TITLE_MAX } from "../../shared/cloud-pull-text.js";
+import { type PullText, TITLE_MAX } from "../../shared/cloud-pull-text.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
+import { isTooLong, PullDescription } from "../markdown/PullDescription.js";
 import { AskClaude } from "../new-plan/AskClaude.js";
 import { SendFrame } from "../parts/SendFrame.js";
 import { counted } from "../window/sessions.js";
@@ -197,7 +198,7 @@ export function OpenPullSheet(props: { session: CloudRow; sha: string; onClose: 
       over={wrong !== null && session.pull !== null}
       note="Opens as a draft on Azure DevOps, as you."
       send={sending ? "Opening…" : "Open pull request"}
-      disabled={waits || text.title.trim() === ""}
+      disabled={waits || text.title.trim() === "" || isTooLong(text.description)}
       onSend={() => void send()}
       onClose={props.onClose}
     >
@@ -216,13 +217,10 @@ export function OpenPullSheet(props: { session: CloudRow; sha: string; onClose: 
         </dd>
         <dt>Description</dt>
         <dd>
-          <textarea
-            className="kd-edit-field"
-            aria-label="Description"
-            maxLength={DESCRIPTION_MAX}
-            readOnly={locked}
+          <PullDescription
             value={text.description}
-            onChange={(e) => words.edit({ description: e.target.value })}
+            onChange={(description) => words.edit({ description })}
+            disabled={locked}
           />
         </dd>
         <dt>Branches</dt>

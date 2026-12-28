@@ -13,48 +13,9 @@ import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { modKey, windowKey } from "../keys.js";
 import type { News } from "../window/messages.js";
+import { type Draft, draftOf, Outline, outlineOfDraft } from "./Outline.js";
 import { type Next, StartsWith } from "./StartsWith.js";
 import { Working } from "./Working.js";
-
-/** The outline's sections, in the file's order and with plan or standalone headings; lists are edited one item per line. */
-const SECTIONS: { key: keyof HandoffOutline; plan: string; standalone: string }[] = [
-  { key: "goal", plan: "Goal of the plan", standalone: "Goal" },
-  { key: "done", plan: "Done in this phase", standalone: "Done" },
-  { key: "decisions", plan: "Decisions and why", standalone: "Decisions and why" },
-  { key: "didntWork", plan: "What didn't work", standalone: "What didn't work" },
-  { key: "next", plan: "Next steps", standalone: "Next steps" },
-  { key: "readFirst", plan: "Read first", standalone: "Read first" },
-  { key: "questions", plan: "Open questions", standalone: "Open questions" },
-];
-
-type Draft = Record<keyof HandoffOutline, string>;
-
-const draftOf = (o: HandoffOutline): Draft =>
-  Object.fromEntries(
-    SECTIONS.map(({ key }) => {
-      const v = o[key];
-      return [key, typeof v === "string" ? v : v.join("\n")];
-    }),
-  ) as Draft;
-
-const lines = (text: string) =>
-  text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-/** What the edited text saves as: one item per non-empty line in a list. */
-function outlineOfDraft(d: Draft): HandoffOutline {
-  return {
-    goal: d.goal.trim(),
-    done: d.done.trim(),
-    decisions: lines(d.decisions),
-    didntWork: lines(d.didntWork),
-    next: lines(d.next),
-    readFirst: lines(d.readFirst),
-    questions: lines(d.questions),
-  };
-}
 
 /** The working line while Claude writes: the working spinner, as a running turn in the chat has it, and the time so far. */
 function Writing() {
@@ -282,19 +243,7 @@ export function HandoffSheet(props: {
                   <span>{inRepo(handoff.file)} · git-ignored</span>
                   <span>{tokensAbout(draft)}</span>
                 </p>
-                <div className="kd-handoff-outline">
-                  {SECTIONS.map(({ key, plan, standalone }) => (
-                    <label key={key} className="kd-handoff-section">
-                      <span className="kd-handoff-caps">{handoff.from !== null ? plan : standalone}</span>
-                      <textarea
-                        className="kd-handoff-text"
-                        readOnly={readOnly}
-                        value={draft[key]}
-                        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                      />
-                    </label>
-                  ))}
-                </div>
+                <Outline draft={draft} inPlan={handoff.from !== null} onChange={readOnly ? undefined : setDraft} />
               </>
             ) : (
               !error && (readOnly ? <p className="kd-sheet-note">Reading the handoff…</p> : <Writing />)

@@ -6,6 +6,7 @@ import "../../helpers/setup-ui-sdk.js";
 import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
 import { OpenCloud } from "../../../src/renderer/cloud/OpenCloud.js";
 import type { PullText } from "../../../src/shared/cloud-pull-text.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 
 const DRAFT: PullText = { title: "Export the list as CSV", description: "- With tests" };
 
@@ -51,7 +52,7 @@ const view = (over: Partial<CloudRow> = {}) => (
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
 const press = (name: string | RegExp) => fireEvent.click(button(name));
-const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+const type = (name: string, value: string) => writeIn(field(name), value);
 const open = async () => {
   press("Open a pull request…");
   await screen.findByRole("dialog", { name: "Open a pull request" });
@@ -98,8 +99,19 @@ it("has Claude change the words you have now, and takes that back", async () => 
   const now = { title: DRAFT.title, description: "- With tests, and docs" };
   expect(cloud.draftPull).toHaveBeenLastCalledWith(id, { ...now, asked: "Shorter" });
   press("Undo the change");
-  expect(field("Description").value).toBe("- With tests, and docs");
+  expect(heldBy(field("Description"))).toBe("- With tests, and docs");
   expect(cloud.openPull).not.toHaveBeenCalled();
+});
+
+it("isn't sent while the description is longer than Azure DevOps takes, and says by how much", async () => {
+  render(view());
+  await open();
+  await drafted();
+  type("Description", "a".repeat(4003));
+  expect(screen.getByRole("alert").textContent).toBe("3 characters too long. Azure DevOps takes 4000.");
+  expect(button(/^Open pull request/).disabled).toBe(true);
+  type("Description", "a".repeat(4000));
+  expect(button(/^Open pull request/).disabled).toBe(false);
 });
 
 it("says why Claude couldn't draft it, and lets you write it yourself", async () => {
