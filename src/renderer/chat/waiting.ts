@@ -15,3 +15,7 @@ export function waitsFor(card: Card | undefined): string {
   if (card.kind === "proposal") return "with a proposal";
   return card.tool === "Bash" ? "to run a command" : `to use ${shortName(card.tool)}`;
 }
+
+/** Whether the card is a question of Claude's own, which what you write in the message box closes unanswered. */
+export const closesWithWords = (card: Card | undefined): boolean =>
+  card?.kind === "question" && !card.coordinator && card.agent === undefined;

@@ -278,6 +278,36 @@ const receiptsQuestion: Card = {
   ],
 };
 
+/** Four questions in one, of which the board shows the second. */
+const testsQuestion: Card = {
+  id: "c",
+  kind: "question",
+  questions: [
+    {
+      question: "Which part should I start with?",
+      header: "Start",
+      multiSelect: false,
+      options: [
+        { label: "Cart", description: "The totals first, then what reads them." },
+        { label: "Receipts", description: "What the customer sees first." },
+      ],
+    },
+    {
+      question: "Which of these tests should I fix along the way?",
+      header: "Tests",
+      multiSelect: true,
+      options: [
+        { label: "Rounding on gift cards", description: "Fails when a card covers part of the order." },
+        { label: "Receipt by email", description: "Times out now and then when the machine is busy." },
+        { label: "Discount codes", description: "Passes alone, fails after the cart's tests." },
+        { label: "Shipping to Norway", description: "Uses a rate that changed in May." },
+      ],
+    },
+    { question: "In which order?", header: "Order", multiSelect: false, options: [] },
+    { question: "When should it go out?", header: "Release", multiSelect: false, options: [] },
+  ],
+};
+
 const buildApproval: Card = {
   id: "c",
   kind: "approval",
@@ -536,6 +566,27 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [cartHello(now, false), receipts] },
+    },
+  },
+  {
+    board: "CT-question",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("The totals first, then what reads them.").waitFor();
+      // A card that just came takes no click (UNREAD_MS).
+      await p.waitForTimeout(600);
+      await p.getByText("The totals first, then what reads them.").click();
+      await p.getByRole("button", { name: /^Answer/ }).click();
+      await p.getByText("Which of these tests should I fix along the way?").waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("None of these. Show me the failing tests first.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 2 * 60_000, card: testsQuestion }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [testsQuestion] }] },
     },
   },
   {

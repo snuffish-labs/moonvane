@@ -6,7 +6,7 @@ import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, us
 import { UNREAD_MS } from "../answer-key.js";
 import { CardView } from "./Cards.js";
 import { slideBack, slideOut } from "./motion.js";
-import { waitedFor } from "./waiting.js";
+import { closesWithWords, waitedFor } from "./waiting.js";
 
 /** The minutes a card has waited, ticking on its own: nothing else renders the chat while Claude waits. */
 export function useWaited(since: number | undefined): string {
@@ -53,6 +53,7 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
         // The other cards' keys in the chat are the message box's too.
         keys={card.kind === "proposal" && on.keys === true}
         held={on.held}
+        closes={!on.held && closesWithWords(card)}
         {...(on.inPlan ? { inPlan: true } : {})}
       />
     </div>

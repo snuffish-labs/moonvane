@@ -542,6 +542,12 @@ export class SessionClient {
     this.dispatchChat(text, images);
   }
 
+  /** Sends what the user wrote instead of answering the question that waits: it closes that, and goes in at once. */
+  sendInstead(text: string, images: ImageInput[]): void {
+    this.clearError();
+    this.dispatchChat(text, images, true);
+  }
+
   /**
    * Sends a queued message into the running turn now, instead of after it; with no turn running, sends it as usual. It
    * closes a question of Claude's that waits, unless your answer to it is on its way.

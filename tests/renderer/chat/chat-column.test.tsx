@@ -314,6 +314,32 @@ describe("ChatColumn", () => {
     expect(screen.getByText("with a proposal", { exact: false }).closest(".kd-turn-mine")).not.toBeNull();
   });
 
+  it("says that what you write instead closes Claude's questions, but not once you answered in Needs you", () => {
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (held) => fn(new Map(), held);
+      return () => {};
+    };
+    const one = { question: "Which page first?", header: "Page", multiSelect: false, options: [] };
+    const asks = (...questions: (typeof one)[]) => ({ id: "q", kind: "question" as const, questions });
+    const says = (what: string) => screen.queryByText(`Or write what you want instead. That closes ${what}.`);
+    const send = (name: RegExp) => screen.queryByRole("button", { name });
+    column({ cards: [asks(one, { ...one, question: "And then?" })], watchWaits });
+    expect(says("all 2 questions")).toBeTruthy();
+    expect(send(/^Send instead/)).toBeTruthy();
+    act(() => hold(new Set(["q"])));
+    expect(says("all 2 questions")).toBeNull();
+    expect(send(/^Send instead/)).toBeNull();
+    cleanup();
+    column({ cards: [asks(one)] });
+    expect(says("the question")).toBeTruthy();
+    cleanup();
+    // A subagent asked: what you write goes to Claude, who isn't the one that waits.
+    column({ cards: [{ ...asks(one), agent: "a1" }] });
+    expect(says("the question")).toBeNull();
+    expect(send(/^Send instead/)).toBeNull();
+  });
+
   it("says with what you send that Needs you holds your answer to the card", () => {
     let hold: (held: ReadonlySet<string>) => void = () => {};
     const watchWaits: WatchWaits = (fn) => {
