@@ -1078,14 +1078,14 @@ export class Coordinators {
       throw new Error(
         "Every message needs a word: note_word makes one from what the person typed to you, ask_user from what they answer, or a standing rule's id from list_words.",
       );
-    const text = call.text.trim();
+    const { words } = this.#deps;
+    const own = this.#sessions().linkOf(id);
+    const text = words.withPaths(own, call.text.trim());
     const summary = call.summary.replace(/\s+/g, " ").trim();
     if (!text) throw new Error("The message is empty.");
     if (text.length > MESSAGE_CHARS)
       throw new Error(`The message is longer than the ${MESSAGE_CHARS} characters one may have.`);
     if (!summary) throw new Error("The message has no summary, which tells the person what you sent and why.");
-    const { words } = this.#deps;
-    const own = this.#sessions().linkOf(id);
     const where = {
       repository: repositoryIn(session.cwd),
       others: this.#coordinator(id).folders.map(repositoryIn),
@@ -1124,7 +1124,8 @@ export class Coordinators {
     // You may have answered since it was woken. It may quote the sentences before the question too.
     if (!saidIn(call.question).endsWith(saidIn(session.asked.question)))
       throw new Error(`${name} asks something else now: “${session.asked.question}”`);
-    const [why, rule] = [plainLine(call.why), plainLine(call.rule)];
+    const why = this.#deps.words.withPaths(this.#sessions().linkOf(id), plainLine(call.why));
+    const rule = plainLine(call.rule);
     if (!why) throw new Error("Say in `why` what no word and no rule covers.");
     for (const [what, text] of [
       ["why", why],

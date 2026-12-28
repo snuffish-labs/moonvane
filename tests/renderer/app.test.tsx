@@ -1598,11 +1598,12 @@ describe("a coordinator's tabs", () => {
   });
 
   describe("with a session that asks in its chat", () => {
-    const asked = { question: "Should I add it?", at: Date.now() - 120_000 };
-    const passedOn = { question: asked.question, why: "nothing covers it", rule: "Add a dependency" };
-    const lane = info("a", { startedBy: "b", asked: { ...asked, passedOn } });
     /** The coordinator's conversation, after a turn. */
     async function onAsking(changes: Changes = {}) {
+      // The time is taken here, not when the file loads: the tests before this one can take a minute.
+      const asked = { question: "Should I add it?", at: Date.now() - 120_000 };
+      const passedOn = { question: asked.question, why: "nothing covers it", rule: "Add a dependency" };
+      const lane = info("a", { startedBy: "b", asked: { ...asked, passedOn } });
       const w = await open({ sessions: [lane, coordinator] }, changes);
       await act(async () => void fireEvent.click(row("Session b")));
       const turn = { startedAt: 1, endedAt: 2, end: "done" };
