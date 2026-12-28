@@ -134,6 +134,7 @@ import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
 import { bothInboxes, hostOf as hostOfPull, numberOf, onGitHub } from "./pulls/host.js";
 import { keepPage } from "./pulls/keep-page.js";
+import { useUnseen } from "./pulls/late-push.js";
 import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, askedOf, type OpenAt } from "./pulls/place.js";
@@ -209,6 +210,7 @@ import {
   shortPath,
   stageOf,
   TRUST,
+  takes,
   underCloud,
   waitsAloud,
   withClashes,
@@ -1065,6 +1067,7 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
+        ...(s.info.startedBy !== undefined && { startedBy: s.info.startedBy }),
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.landsOn && { landsOn: s.info.landsOn }),
@@ -1664,6 +1667,7 @@ function StageArea(p: {
   stage: WorkspaceEntry | null;
   /** The shown session's workspace, which a dragged session can drop into even while the session shows alone. */
   row: WorkspaceEntry | undefined;
+  rows: readonly WorkspaceEntry[];
   session: string | null;
   drag: SessionDrag;
   onSelect: (id: string) => void;
@@ -1707,7 +1711,9 @@ function StageArea(p: {
           {...p.menu}
         />
       )}
-      {session && p.row && <Drops panes={(stage ?? p.row).panes} drag={p.drag} />}
+      {session && p.row && p.drag.session && takes(p.row, p.rows, p.drag.session) && (
+        <Drops panes={(stage ?? p.row).panes} drag={p.drag} />
+      )}
     </div>
   );
 }
@@ -2288,7 +2294,7 @@ function App({ views }: { views: SessionViews }) {
   );
   const { inbox: azure, syncNow: syncPulls } = useInbox(setNotice);
   const gitHub = useGitHub();
-  const inbox = useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]);
+  const inbox = useUnseen(useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]));
   const organizations = useOrganizations(azure, setNotice);
   const azureWork = useWork(setNotice);
   const work = useMemo(() => bothWork(azureWork, gitHub), [azureWork, gitHub]);
@@ -3246,6 +3252,7 @@ function App({ views }: { views: SessionViews }) {
           <StageArea
             stage={stage}
             row={rows.find((r) => r.sessions.some((s) => s.id === session))}
+            rows={rows}
             session={session}
             drag={drag}
             onSelect={goToSession}

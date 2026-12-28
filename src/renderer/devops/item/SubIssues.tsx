@@ -93,7 +93,7 @@ function Hint({ rows, repository }: { rows: readonly Row[]; repository: string }
 }
 
 export function SubIssues(props: {
-  /** The name of the one the issue is in. */
+  /** The one the issue is in, with its owner. */
   repository: string;
   found: Found;
   team: Teammate[] | { error: string };

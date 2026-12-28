@@ -102,14 +102,14 @@ describe("a pull request on GitHub in the list", () => {
     const list = [check("test", "failed"), check("lint", "passed"), check("e2e", "running"), check("docs", "running")];
     const failed = { ...ready, checks: { ...checks("failed"), list } };
     const [entry] = byNext([failed], NOW) as [NextPull];
-    expect(newsOf(entry)).toMatchObject({
+    expect(newsOf(entry, NOW)).toMatchObject({
       what: "Build failed",
       more: "test failed on your last push. GitHub decides whether it can be merged anyway.",
     });
-    expect(standingOf(entry).map((l) => l.text)).toContain("2 checks are running");
+    expect(standingOf(entry, NOW).map((l) => l.text)).toContain("2 checks are running");
     const [theirs] = byNext([{ ...review, checks: { ...checks("failed"), list } }], NOW) as [NextPull];
     expect(
-      standingOf(theirs)
+      standingOf(theirs, NOW)
         .slice(1)
         .map((l) => l.text),
     ).toEqual(["Tove approved, and you haven't reviewed", "test failed", "2 checks are running"]);
@@ -125,8 +125,8 @@ describe("a pull request on GitHub in the list", () => {
 
   it("says how it stands in GitHub's words", () => {
     const [entry] = byNext([review], NOW) as [NextPull];
-    expect(standingHeading(entry)).toBe("Checks and reviews");
-    expect(standingOf(entry).map((l) => l.text)).toEqual([
+    expect(standingHeading(entry, NOW)).toBe("Checks and reviews");
+    expect(standingOf(entry, NOW).map((l) => l.text)).toEqual([
       "Tove approved, and you haven't reviewed",
       "Every check passed",
     ]);

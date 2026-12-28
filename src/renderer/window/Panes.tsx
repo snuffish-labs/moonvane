@@ -6,6 +6,7 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
 import { MaximizeIcon } from "./MaximizeIcon.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
+import { canLeave } from "./sessions.js";
 import type { DividerEntry, PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** A box's place as the CSS that draws it reads it: shares of the stage in `--x`, `--y`, `--w` and `--h`. */
@@ -40,6 +41,7 @@ interface PanesProps {
 
 /** One pane's frame: its tab strip, a tab per session, and the button that gives its shown session a row of its own. */
 function Pane({
+  row,
   pane,
   focused,
   onSelect,
@@ -119,17 +121,19 @@ function Pane({
             <MaximizeIcon maximized={maximized} />
           </button>
         )}
-        <button
-          type="button"
-          className="kd-workspace-tool"
-          aria-label={`Move ${pane.active.name} to its own row`}
-          title={`Move ${pane.active.name} to its own row`}
-          onClick={() => onOwnRow(pane.active.id)}
-        >
-          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4" />
-          </svg>
-        </button>
+        {canLeave(row, pane.active.id) && (
+          <button
+            type="button"
+            className="kd-workspace-tool"
+            aria-label={`Move ${pane.active.name} to its own row`}
+            title={`Move ${pane.active.name} to its own row`}
+            onClick={() => onOwnRow(pane.active.id)}
+          >
+            <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4" />
+            </svg>
+          </button>
+        )}
       </div>
     </section>
   );

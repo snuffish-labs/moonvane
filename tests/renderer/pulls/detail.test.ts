@@ -238,7 +238,7 @@ describe("how a pull request stands", () => {
   });
 
   it("starts with what is in the way of your own, and says nothing twice", () => {
-    const lines = (p: InboxPull) => byNext([p], NOW).flatMap((e) => standingOf(e).map((l) => l.lead ?? l.text));
+    const lines = (p: InboxPull) => byNext([p], NOW).flatMap((e) => standingOf(e, NOW).map((l) => l.lead ?? l.text));
     const ci = checks("failed", check("CI", { state: "failed" }));
     expect(lines(mine({ checks: ci }))).toEqual(["Build failed", "Elif approved"]);
     expect(lines(mine({ reviewers: [vote("elif", "Elif D", 0)] }))).toEqual(["Elif hasn't voted"]);

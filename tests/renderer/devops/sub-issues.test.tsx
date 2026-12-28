@@ -49,7 +49,7 @@ function Page(props: Props) {
   return (
     <TasksSheet
       {...{ items, found, onFound, onLate: nothing, onChanged: nothing }}
-      item={{ organization: ISSUE.organization, id: ISSUE.id, title: ISSUE.title }}
+      item={{ organization: ISSUE.organization, project: ISSUE.project, id: ISSUE.id, title: ISSUE.title }}
       onClose={() => setOpen(false)}
     />
   );
@@ -68,6 +68,9 @@ it("makes the ticked ones with their texts and who gets them, and only when you 
   const createTasks = show();
   await screen.findByRole("button", { name: /^Create 2 sub-issues/ });
   expect(screen.getByText("Claude's suggestion, from the issue and its discussion")).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Sub-issues for example-labs/atlas #187" }).textContent).toContain(
+    "They go in example-labs/atlas,",
+  );
   // The first is open to show that there is a text, and the next opens.
   expect(text("Take a comma")?.value).toBe("As in 59,33. Ask @tove.");
   expect(text("Take N and S")).toBeNull();

@@ -134,6 +134,17 @@ describe("noticing what you use", () => {
     await vi.waitFor(() => expect(used).toHaveBeenCalledWith("undo-an-answer"));
   });
 
+  it("notices a slash command picked in the middle of a message", async () => {
+    takes = ["Tab"];
+    const field = '<div class="kd-composer"><textarea></textarea></div>';
+    const plain = draw(field, "textarea") as HTMLTextAreaElement;
+    plain.value = "test /code";
+    expect(await press("Tab", plain)).toEqual([]);
+    const box = draw(`${field}<ul aria-label="Slash commands"></ul>`, "textarea") as HTMLTextAreaElement;
+    box.value = "test /code";
+    expect(await press("Tab", box)).toEqual(["slash-commands"]);
+  });
+
   it("passes on ids alone, and nothing of what you type", async () => {
     takes = ["Enter"];
     const box = draw(

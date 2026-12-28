@@ -16,7 +16,7 @@ const move = (from: string, to: string, rev = 5): Approved => {
 const reply = (text: string): Approved => ({ comment: { draft: text, text, mentions: [] } });
 
 const waits = (key: string, approved: Approved, id = 9012, rev = 5): Omit<Unsent, "held"> => ({
-  ...{ key, organization: "shop", id, title: "Retry declined cards", rev, approved },
+  ...{ key, organization: "shop", project: "Payments", id, title: "Retry declined cards", rev, approved },
 });
 
 async function opened(file: string) {

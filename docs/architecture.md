@@ -344,8 +344,9 @@ the coordinator started it (`begunAt`), all in `open-sessions.json`.
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
-`WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
-isn't shown, and leaves it where you move it. `WorkLeft` reads the branch in such a session's folder, and whether a
+`WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
+`src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
+shown. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
@@ -1668,6 +1669,14 @@ lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/fi
 with someone else's word last (`comments` on `Pull`, the package's `comment-counts.ts`). That is one request for each
 pull request at every sync, six at a time: a new comment changes nothing in Azure DevOps' list of pull requests and the
 threads carry no ETag, so there is no telling which ones to skip. One that can't be read has no count and says why.
+
+**A push after the approval.** On your own pull request a sync also finds what someone else pushed since the newest
+approval that stands (`late` on `Pull`). Azure DevOps tells it from the vote notes in the threads and the pushes
+(`late-push.ts` in `@moonvane/azure-devops`), GitHub from the approved commits, the commits and the force pushes
+(`late-push.ts` in `@moonvane/github`), asked only when an approved one has moved. When it can't be told, `late` says why.
+The window keeps the last of those commits you have seen, as `moonvane.pushesSeen` in the page's `localStorage`, and leaves a
+seen one out of its inbox (`useUnseen` in `src/renderer/pulls/late-push.ts`), so the list, the counts and the palette agree
+([decision 2242](decisions/2242-a-push-after-the-approval-is-yours-to-see.md)).
 
 **Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
 file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change

@@ -37,7 +37,7 @@ claims.
 | What a turn did | Each turn says what it changed, ran, asked and read, with every step in order behind a click. | Under each turn. | | |
 | Checklist and choices | Work in several steps has a list on top of the turn that follows it. Beside it are the choices Claude made for you. | On top of a turn, by itself, when the work takes three steps or more. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
-| Slash commands | Lists Claude Code's commands and your skills as you type. | / at the start of the message box. | / | |
+| Slash commands | Lists Claude Code's commands and your skills as you type. | / anywhere in the message box. | / | |
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
@@ -206,6 +206,7 @@ claims.
 | Stacked pull requests | One that builds on another stands right after it, and says which to review first. | “Review !n first” on a row. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Dependency updates together | Review those that passed in one go: each opens when you have voted on the one before. | Review n together, on Dependency updates. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Merge your own | Says who approved and what will happen, and merges once you confirm it. | Merge…, on one that is ready. | M · ⌘↵ merges | An Azure DevOps sign-in, or repositories you track on GitHub. |
+| See a push after the approval | Says when someone else pushed to yours after it was approved, and shows only those changes. Then it is ready to merge again. | See the push, on your own under Yours, needs you. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Solve with Claude | Has Claude start on a conflict, a failed build or the comments on a pull request of yours. Nothing is pushed. | Solve with Claude, Find the cause or Draft answers, on your own. | S | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Start review | A teammate's pull request opens as a session of its own, where Claude can only read. | Start review, on a teammate's pull request. | ↵ | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Overview and walkthrough | Claude explains the change in at most eight steps, with the real lines and what is worth asking. | The review's Overview tab. | J K · ↵ · C · S · N | An Azure DevOps sign-in, or repositories you track on GitHub. |

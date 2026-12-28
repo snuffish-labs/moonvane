@@ -1,6 +1,7 @@
 // The pane keys (plan M8 WS5, board *Workspace · A*): Space w and a key acts on the shown session's workspace, and v,
 // s and t in the sidebar place a session beside the shown one. Each key becomes what to ask main for, or why not.
 import type { Side, Target } from "../../shared/workspaces.js";
+import { canLeave, STAYS_LED, takes } from "./sessions.js";
 import type { PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** What Maximize fills (TL14): the workspace with the shown session's pane, or the session with what is by its chat. */
@@ -87,7 +88,11 @@ function layoutKey(keys: string, row: WorkspaceEntry, pane: PaneEntry, shown: st
     if (pane.tabs.length < 2) return { say: "This pane has one session: add a tab first, or place one from the list" };
     return { move: shown, to: { pane: pane.id, zone: keys === "v" ? "right" : "bottom" } };
   }
-  if (keys === "x") return alone ? { say: "It has a row of its own already" } : { move: shown, to: "own" };
+  if (keys === "x") {
+    if (canLeave(row, shown)) return { move: shown, to: "own" };
+    const led = row.sessions.some((s) => s.id === shown && s.startedBy !== undefined);
+    return { say: led ? STAYS_LED : "It has a row of its own already" };
+  }
   if (keys === "=") return { even: row.id };
   return null;
 }
@@ -109,5 +114,6 @@ export function placeKey(
   if (!at) return { say: "Show a session first, then place another beside it" };
   if (session === shown || holds(at.tab, session))
     return { say: "That is the session shown: pick another to place beside it" };
+  if (!takes(at.row, rows, session)) return { say: STAYS_LED };
   return { move: session, to: { pane: at.pane.id, zone: PLACES[key] } };
 }
