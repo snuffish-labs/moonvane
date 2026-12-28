@@ -59,6 +59,14 @@ only what is there, also after a restart. **Everywhere**, in the same menu, brin
 Claude reads the code in the background only where Settings › Accounts lets it. It gets no access to GitHub from
 MoonVane: a session on your own pull request commits in a clone without a remote, and you push.
 
+### Open one from a session
+
+When a session you started has pushed its branch, the strip over its chat has **Open PR**. Read the title and the description in the
+sheet, change them if you want, and press **Open pull request** (⌘↵). It opens a draft on GitHub under your name. A repository
+that allows no drafts says so, and **Open ready for review** opens it as a pull request that asks for a review. The strip then has
+its number, its build and **Go to PR**. The sessions of a coordinator have theirs opened
+[from Landing](work-with-a-coordinator.md#push-the-work-and-open-its-pull-requests).
+
 ## What isn't there
 
 - GitHub Enterprise Server. MoonVane reads github.com only.

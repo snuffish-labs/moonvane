@@ -20,6 +20,7 @@ import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
+import type { LandingPulls } from "../coordinator/landing-pulls.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "../feedback/feedback-issue.js";
 import type { NeedsYou } from "../needs-you/needs-you.js";
 import type { ReviewPull } from "../sessions/sessions.js";
@@ -208,7 +209,6 @@ export interface ServePullsDeps {
     | "readPullsNow"
     | "viewedFiles"
     | "markViewed"
-    | "openDraft"
   >;
   /** Has the pull requests on GitHub, when MoonVane uses it. */
   gitHub: Pick<
@@ -258,6 +258,8 @@ export interface ServePullsDeps {
   keepPageStorage: () => void;
   repoFileLink: MainSettings["repoFileLink"];
   repoCheckouts: () => MainSettings["current"]["repoCheckouts"];
+  /** The pull requests of sessions' branches, on both hosts. */
+  branchPulls: LandingPulls;
   sessionFolder?: (id: string) => { cwd: string; title?: string } | null;
   openExternal: (url: string) => Promise<void>;
 }
@@ -276,6 +278,7 @@ export function servePulls(deps: ServePullsDeps): void {
     keepPageStorage,
     repoFileLink,
     repoCheckouts,
+    branchPulls,
     sessionFolder,
     openExternal,
   } = deps;
@@ -422,13 +425,13 @@ export function servePulls(deps: ServePullsDeps): void {
   handle("pulls:session-pull", async (sessionId) => {
     if (typeof sessionId !== "string" || !sessionFolder) return null;
     const found = sessionFolder(sessionId);
-    return found ? sessionPull(devOps, found.cwd, found.title) : null;
+    return found ? sessionPull(branchPulls, found.cwd, found.title) : null;
   });
   handle("pulls:session-open", async (sessionId, text) => {
     if (typeof sessionId !== "string" || !sessionFolder) throw new Error("No session to open a pull request from");
     const found = sessionFolder(sessionId);
     if (!found) throw new Error("This session doesn't have a branch to open a pull request from");
-    return openSessionPull(devOps, found.cwd, text);
+    return openSessionPull(branchPulls, found.cwd, text);
   });
 }
 

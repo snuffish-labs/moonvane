@@ -103,7 +103,7 @@ import type { PhaseDone } from "../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plans/plans.js";
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
-import type { SessionPull } from "../main/pulls/session-pull.js";
+import type { SessionPull, SessionPullOpened } from "../main/pulls/session-pull.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -1136,9 +1136,9 @@ export type PullsBridge = {
   onRepoCheckouts(fn: (checkouts: Record<string, string>) => void, onError: (err: Error) => void): () => void;
   /** Your open pull request from a local session's branch, or the pushed branch it can open a draft from; null for neither. */
   sessionPull(sessionId: string): Promise<SessionPull | null>;
-  /** Opens a draft pull request on Azure DevOps from a local session's pushed branch, as you. */
-  openSessionPull(
-    sessionId: string,
-    text: PullText,
-  ): Promise<{ id: number; organization: string; repositoryId: string }>;
+  /**
+   * Opens a draft pull request on GitHub or in Azure DevOps from a local session's pushed branch, as you. `ready`: not
+   * as a draft, once it said that the repository allows none.
+   */
+  openSessionPull(sessionId: string, text: PullText & { ready?: true }): Promise<SessionPullOpened>;
 };

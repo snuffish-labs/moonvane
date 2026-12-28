@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
+import type { WayOut } from "../../../src/shared/landing.js";
 
 afterEach(cleanup);
 
@@ -29,7 +30,10 @@ const PARTS: ContextParts = {
 const SESSION = { live: true, onCompact: vi.fn(), onReadAgain: vi.fn() };
 const meterOf = () => screen.getByRole("button", { name: /^Context / });
 const barOf = () => meterOf().querySelector(".kd-context-bar");
-const NO_PULL = { pull: null, onOpenPull: () => undefined, opened: null, onGoToPull: () => undefined };
+const NO_PULL = {
+  ...{ pull: null, onOpenPull: () => undefined, opened: null, onGoToPull: () => undefined },
+  ...{ onItsWay: null, onLanding: () => undefined },
+};
 
 describe("PlanStrip", () => {
   it("shows the session's context in thousands and percent, with a tick where it compacts", () => {
@@ -273,7 +277,7 @@ describe("PlanStrip", () => {
   });
 
   const pull = {
-    ...{ organization: "shop", project: "payments", repository: "billing", title: "Fix rounding", description: "" },
+    ...{ host: "azure" as const, repository: "billing", title: "Fix rounding", description: "" },
     ...{ source: "fix/rounding", target: "main", commits: 2 },
   };
 
@@ -328,23 +332,83 @@ describe("PlanStrip", () => {
       const line = screen.getByRole("button", { name: "Go to PR" }).parentElement;
       return [...(line?.querySelectorAll(":scope > b, :scope > span") ?? [])].map((e) => e.textContent);
     };
-    expect(words({ key: "contoso/r/482", id: 482, draft: true, build: "running", last: null })).toEqual([
+    expect(words({ key: "contoso/r/482", number: "!482", draft: true, build: "running", last: null })).toEqual([
       "!482",
       "Draft",
       "Build running",
     ]);
     const commented: Opened = {
-      ...{ key: "contoso/r/482", id: 482, draft: true, build: "passed" },
+      ...{ key: "contoso/r/482", number: "!482", draft: true, build: "passed" },
       last: { text: "2 comments to answer", state: "waiting" },
     };
     expect(words(commented)).toEqual(["!482", "Draft", "Build passed", "2 comments to answer"]);
     fireEvent.click(screen.getByRole("button", { name: "Go to PR" }));
     expect(onGoToPull).toHaveBeenCalledExactlyOnceWith("contoso/r/482");
     expect(words(commented, true)).toEqual(["!482", "2 comments to answer"]);
-    expect(words({ key: "contoso/r/482", id: 482, draft: true, build: "failed", last: null }, true)).toEqual([
+    expect(words({ key: "contoso/r/482", number: "!482", draft: true, build: "failed", last: null }, true)).toEqual([
       "!482",
       "Build failed",
     ]);
+  });
+});
+
+describe("The strip over a coordinator's session", () => {
+  const onLanding = vi.fn();
+  const way: WayOut = { next: null, others: 0, opens: true };
+  const words = (out: Partial<WayOut>, commits = 0, plan: ComponentProps<typeof PlanStrip>["plan"] = null) => {
+    cleanup();
+    render(
+      <PlanStrip
+        {...{
+          starting: false,
+          warnAt: null,
+          context: null,
+          pane: false,
+          onPane: vi.fn(),
+          plan,
+          ...SESSION,
+          ...NO_PULL,
+        }}
+        {...{ onLanding, onItsWay: { out: { ...way, ...out }, branch: "lanes/export", commits } }}
+      />,
+    );
+    const line = screen.getByRole("button", { name: "Open Landing" }).parentElement;
+    return [...(line?.querySelectorAll(":scope > span") ?? [])].map((e) => e.textContent).join(" ");
+  };
+
+  it("says where its work is on its way out, and leads to Landing", () => {
+    expect(words({ next: "push", others: 3 }, 5)).toBe(
+      "lanes/export · 5 commits not pushed · goes out from Landing with 3 others",
+    );
+    expect(words({ next: "push", others: 1 }, 1)).toBe(
+      "lanes/export · 1 commit not pushed · goes out from Landing with 1 other",
+    );
+    expect(words({ next: "push" }, 2)).toBe("lanes/export · 2 commits not pushed · goes out from Landing");
+    expect(words({ next: "open" })).toBe("lanes/export · pushed · its pull request is opened on Landing");
+    expect(words({ next: "open", opens: false, signIn: "GitHub" })).toBe(
+      "lanes/export · pushed · sign in to GitHub on Landing to open its pull request",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open Landing" }));
+    expect(onLanding).toHaveBeenCalledOnce();
+  });
+
+  it("says what stopped it, and names the repository you don't track", () => {
+    const failed = "GitHub didn't answer within 30 seconds.";
+    expect(words({ next: "open", failed })).toBe("lanes/export no pull request GitHub didn't answer within 30 seconds");
+    expect(words({ next: "push", failed: "The remote hung up" }, 2)).toBe("lanes/export not pushed The remote hung up");
+    const key = { organization: "shop", repositoryId: "501", id: 520 };
+    expect(words({ pull: { key, draft: true, untracked: "shop/web" } })).toBe(
+      "#520 · track shop/web on Landing to follow it here",
+    );
+  });
+
+  it("is only the branch and the button in a plan", () => {
+    const plan = {
+      ...{ file: "docs/plan.md", path: "/shop-web/docs/plan.md", title: "Checkout rewrite", current: 1 },
+      phases: [{ number: 1, name: "Payment API", done: false }],
+      ...{ handoffs: [], error: null },
+    };
+    expect(words({ next: "open" }, 0, plan)).toBe("lanes/export");
   });
 });
 

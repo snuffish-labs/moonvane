@@ -20,7 +20,7 @@ import {
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
-import { isCommitted } from "../../shared/landing.js";
+import { isCommitted, type WayOut } from "../../shared/landing.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey } from "../../shared/pull-trust.js";
 import { givenName } from "../../shared/session-name.js";
@@ -309,8 +309,8 @@ export type SessionInfo = {
   branch?: Branch;
   /** Another branch came to the folder it shares, and Claude has had no turn since. */
   switched?: Switched;
-  /** Its branch has a pull request that is open in Azure DevOps, on a session a coordinator started. */
-  pullOpen?: true;
+  /** Where its work is on its way out from its coordinator's Landing; absent for nowhere. */
+  wayOut?: WayOut;
   /** What it is told first, while it is queued. */
   brief?: string;
 };
@@ -1475,12 +1475,12 @@ export class Sessions {
     this.changed();
   }
 
-  /** Notes on a session whether the pull request of its branch is open; a gone session is left be. */
-  notePullOpen(id: string, open: boolean): void {
+  /** Notes on a session where its work is on its way out, or nowhere; a gone session is left be. */
+  noteWayOut(id: string, out: WayOut | undefined): void {
     const entry = this.entries.get(id);
-    if (!entry || (entry.info.pullOpen === true) === open) return;
-    const { pullOpen: _, ...info } = entry.info;
-    entry.info = open ? { ...info, pullOpen: true } : info;
+    if (!entry || JSON.stringify(entry.info.wayOut) === JSON.stringify(out)) return;
+    const { wayOut: _, ...info } = entry.info;
+    entry.info = out ? { ...info, wayOut: out } : info;
     this.changed();
   }
 

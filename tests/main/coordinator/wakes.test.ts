@@ -371,6 +371,7 @@ describe("waking a coordinator", () => {
     const s = await setup();
     s.say(s.upgrade, { type: "sent", text: "Take the new lockfile" });
     s.wakes.pushed(s.filter, s.coordinator);
+    s.wakes.openedPull(s.filter, s.coordinator, "#518", true);
     const typed = () => {
       s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" }, { type: "turn" });
       const told = s.wakes.catchUp(s.coordinator, 9000);
@@ -381,6 +382,7 @@ describe("waking a coordinator", () => {
     expect(news?.split("\n").map((line) => line.split(") ")[1])).toEqual([
       "got a message from the person: “Take the new lockfile”",
       "is pushed: the person pushed its branch from Landing",
+      "has a draft pull request, #518: the person opened it from Landing",
     ]);
     expect(typed()).toBeNull();
     await s.wait(2 * WAKE_MS);
@@ -390,7 +392,7 @@ describe("waking a coordinator", () => {
     s.turn(s.filter);
     await s.wait(WAKE_MS);
     const [first] = await s.wokenTimes(1);
-    expect(first?.by).toMatchObject({ wake: { headline: "#4211 ended a turn", more: 2 } });
+    expect(first?.by).toMatchObject({ wake: { headline: "#4211 ended a turn", more: 3 } });
     expect(first?.text).toContain("Take the new lockfile");
     s.wakeTurn();
 

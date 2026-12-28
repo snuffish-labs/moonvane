@@ -1,6 +1,7 @@
 // Opening a draft pull request from a branch that is on GitHub (plan OP3). Beside post.ts, merge.ts and issue-write.ts it
 // writes to GitHub; nothing may call it but your press on a button. No Electron import: callers pass `fetch` in.
 
+import { isObject } from "@moonvane/core/json-file";
 import type { PullKey } from "@moonvane/pulls";
 import type { Pull } from "@moonvane/pulls/protocol";
 import { inside } from "../api/parts.js";
@@ -26,8 +27,13 @@ const DESCRIPTION_CHARS = 65_536;
 const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
 
 /** Where the repository is now: `origin` can still say where it was, and GitHub finds a branch's by the owner it has. */
-async function placeOf(ask: DraftPull, token: string, get: typeof fetch) {
-  const { id, name: repository, owner } = inside(await send(urlOf(ask), null, token, get));
+export async function placeOf(ask: Pick<Pull, "organization" | "repository">, token: string, get: typeof fetch) {
+  const said = inside(await send(urlOf(ask), null, token, get));
+  // Only a fork has one: where its pull requests most often go.
+  return { ...placeIn(said), parent: isObject(said.parent) ? placeIn(said.parent) : null };
+}
+
+function placeIn({ id, name: repository, owner }: Record<string, unknown>) {
   const { login: organization } = inside(owner);
   if (typeof id !== "number" || typeof repository !== "string" || typeof organization !== "string")
     throw new Error("GitHub sent a repository that can't be read");

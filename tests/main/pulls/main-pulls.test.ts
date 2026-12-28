@@ -231,6 +231,7 @@ describe("servePulls IPC handlers", () => {
       keepPageStorage,
       repoFileLink,
       repoCheckouts,
+      branchPulls: {} as never,
       openExternal,
     });
 

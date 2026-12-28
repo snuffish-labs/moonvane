@@ -432,7 +432,8 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
       failed: c.failed,
       pushed: () => undefined,
       committed: () => undefined,
-      pullOpen: () => undefined,
+      wayOut: () => undefined,
+      opened: () => undefined,
     },
     ...{
       nameOf: (id) => id,

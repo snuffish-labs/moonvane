@@ -2398,7 +2398,7 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP4.** A session knows that its branch was pushed from Landing
   ([#2256](https://github.com/snuffish-labs/moonvane/issues/2256)).
 
-- **OP5.** The picked direction, on both hosts
+- ✓ **OP5.** The picked direction, on both hosts
   ([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
 
 ## BR · Big pull requests read whole

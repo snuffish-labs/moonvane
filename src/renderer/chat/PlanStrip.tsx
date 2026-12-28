@@ -1,13 +1,17 @@
 // The plan strip over the session view (board I · 1 A phase ends, plan HO1b): how full the session's context is, with a
 // tick where Claude Code compacts on its own, and what fills it on a click (board CX-open); for a session that runs a
 // plan's phase, where it is in the plan (HO2b, board I-Plan); and Open PR while its pushed branch has no pull request
-// (board OP-strip), or how that one is doing (board OP-status).
+// (board OP-strip), or how that one is doing (board OP-status). Of a session a coordinator started it says instead where
+// its work is on its way out from Landing (plan OP5, boards CO-out, CO-out-pushed, CO-out-opened and
+// CO-out-failed).
 
 import type { UsageInfo } from "@moonvane/core/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type CSSProperties, Suspense, useState } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionPullTarget } from "../../main/pulls/session-pull.js";
+import type { WayOut } from "../../shared/landing.js";
 import { BranchIcon } from "../../ui/components/BranchIcon.js";
 import { Button } from "../../ui/components/Button.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
@@ -22,7 +26,10 @@ const ContextDetails = lazyView(async () => (await import("./ContextDetails.js")
 /** "612k": tokens in thousands, as the board writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
-type OpenedPull = { key: string; id: number; draft: boolean } & Standing;
+type OpenedPull = { key: string; number: string; draft: boolean } & Standing;
+
+/** Where the work of a coordinator's session is, with its branch and how many commits of it no remote has. */
+export type OnItsWay = { out: WayOut; branch: string; commits: number };
 
 /**
  * The plan strip, named Plan as the board's is: where the session is in its plan when it runs one, and the
@@ -51,6 +58,9 @@ export function PlanStrip(props: {
   /** Your open pull request from the session's branch. */
   opened: OpenedPull | null;
   onGoToPull: (key: string) => void;
+  /** What is left to do on its coordinator's Landing. */
+  onItsWay: OnItsWay | null;
+  onLanding: () => void;
 }) {
   return (
     <section aria-label="Plan" className="kd-plan-strip" inert={props.starting}>
@@ -59,6 +69,9 @@ export function PlanStrip(props: {
       )}
       {props.pull && <NoPullYet pull={props.pull} inPlan={props.plan !== null} onOpen={props.onOpenPull} />}
       {props.opened && <Opened pull={props.opened} inPlan={props.plan !== null} onGo={props.onGoToPull} />}
+      {props.onItsWay && (
+        <OutFromLanding {...props.onItsWay} inPlan={props.plan !== null} onLanding={props.onLanding} />
+      )}
       {props.context && <ContextMeter {...props} context={props.context} />}
     </section>
   );
@@ -151,6 +164,47 @@ function NoPullYet({ pull, inPlan, onOpen }: { pull: SessionPullTarget; inPlan: 
   );
 }
 
+/** What stands after the branch, or the pull request of a repository that isn't tracked. */
+function wayWords({ out, commits }: OnItsWay): string {
+  const { next, others, pull, signIn } = out;
+  if (next === "push") {
+    const left = commits > 0 ? `${commits} ${commits === 1 ? "commit" : "commits"} not pushed` : "not pushed";
+    const rest = others > 0 ? ` with ${others} ${others === 1 ? "other" : "others"}` : "";
+    return `${left} · goes out from Landing${rest}`;
+  }
+  if (next === "open" && signIn !== undefined)
+    return `pushed · sign in to ${signIn} on Landing to open its pull request`;
+  if (next === "open") return "pushed · its pull request is opened on Landing";
+  return `track ${pull?.untracked} on Landing to follow it here`;
+}
+
+/** Where its work is on its way out, and Open Landing. In a plan it is only the branch or the number, as for the others. */
+function OutFromLanding(props: OnItsWay & { inPlan: boolean; onLanding: () => void }) {
+  const { out, branch, inPlan, onLanding } = props;
+  const { next, failed, pull } = out;
+  const name = next === null && pull ? numberOfKey(pull.key) : branch;
+  const stopped = failed !== undefined && (next === "push" ? "not pushed" : "no pull request");
+  const words = stopped ? failed?.replace(/\.$/, "") : wayWords(props);
+  return (
+    <div className="kd-strip-pull">
+      {next === null ? <PullIcon /> : <BranchIcon />}
+      <span className="kd-strip-pull-words" title={`${name} · ${stopped ? `${stopped} · ` : ""}${words}`}>
+        <b>{name}</b>
+        {!stopped && !inPlan && <span className="kd-strip-pull-more"> · {words}</span>}
+      </span>
+      {stopped && (
+        <span className="kd-strip-pull-pill" data-state="error">
+          {stopped}
+        </span>
+      )}
+      {stopped && !inPlan && <span className="kd-strip-pull-words kd-strip-pull-more">{words}</span>}
+      <Button variant="secondary" onClick={onLanding}>
+        Open Landing
+      </Button>
+    </div>
+  );
+}
+
 function Mark({ path }: { path: string }) {
   return (
     <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-plan-icon">
@@ -167,13 +221,13 @@ const BUILD = {
 
 /** How the pull request is doing, and Go to PR. In a plan it is only the last thing to say, as the branch is before it. */
 function Opened({ pull, inPlan, onGo }: { pull: OpenedPull; inPlan: boolean; onGo: (key: string) => void }) {
-  const { id, draft, build, last } = pull;
+  const { number, draft, build, last } = pull;
   // Where there is no room for more, the build is said only when nothing comes after it.
   const more = last ? "kd-strip-pull-more" : undefined;
   return (
     <div className="kd-strip-pull">
       <PullIcon />
-      <b>!{id}</b>
+      <b>{number}</b>
       {draft && !inPlan && <span className="kd-strip-pull-pill kd-strip-pull-more">Draft</span>}
       {build && !(inPlan && last) && (
         <span className={["kd-strip-pull-build", more].filter(Boolean).join(" ")} data-build={build}>

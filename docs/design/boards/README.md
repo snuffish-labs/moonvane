@@ -140,6 +140,10 @@ direction *A · Landing opens them* that Snuffish picked from three for
 [#2254](https://github.com/snuffish-labs/moonvane/issues/2254). `CO-pushed` and `CO-landing-failed` are on GitHub, and the
 others in Azure DevOps.
 
+`CO-done`, `CO-done-pushed`, `CO-done-opened` and `CO-done-failed`, and `CO-out`, `CO-out-pushed`, `CO-out-opened` and
+`CO-out-failed`, were drawn the same day after the same direction: what the coordinator's turn and the strip over one of its
+sessions say, from "all are done" to its open pull request.
+
 `CO-session-done` and `CO-session-report` were drawn over the build on 2026-12-27, after direction *A · A message of its own*
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.

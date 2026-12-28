@@ -18,6 +18,8 @@ import {
   leftOf,
   type Shown,
   shownIn,
+  type WayOut,
+  wayOutOf,
 } from "../../shared/landing.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
 import { type Landed, LandedFile, type LandedPull, writeWhole } from "./landed.js";
@@ -50,10 +52,12 @@ type LandingsDeps = {
   pulls: LandingPulls;
   /** What session `id` was told to do, for its pull request. */
   brief: (id: string) => Promise<string>;
-  /** Whether a pull request of session `id` is open. */
-  pullOpen: (id: string, open: boolean) => void;
+  /** Where the work of session `id` is on its way out; undefined for nowhere. */
+  wayOut: (id: string, out: WayOut | undefined) => void;
   /** The branch of session `id` was pushed for coordinator `by`, up to `tip`, or `err` says why that or its pull request failed. */
   pushed: (id: string, by: string, went: { tip: string } | { err: unknown }) => void;
+  /** `pull` was opened from the branch of session `id` for coordinator `by`, as a `draft` or not. */
+  opened: (id: string, by: string, pull: PullKey, draft: boolean) => void;
   /** What session `id` had left was committed, as you pressed Commit on its row. */
   committed: (id: string) => void;
 };
@@ -69,6 +73,8 @@ type Known = {
   at: string | null;
   read: Read | null;
   answers: Answers;
+  /** The sessions that were told where their work is on its way out. */
+  told: string[];
   /** The session whose branch is being pushed; "" as a push begins, null when none runs. */
   pushing: string | null;
   /** Where the last push stopped, for the commit it had, why, and `at` what: pushing, opening, or keeping what was done. */
@@ -143,7 +149,12 @@ export class Landings {
   /** The sessions' folders were read: works out each order again when something in it moved. Never rejects. */
   async look(): Promise<void> {
     const list = this.#list();
-    for (const [key, { id }] of this.#known) if (!list.some((s) => s.id === id)) this.#known.delete(key);
+    for (const [key, known] of this.#known) {
+      if (list.some((s) => s.id === known.id)) continue;
+      this.#known.delete(key);
+      // Those it started go on without a Landing.
+      this.#tellWaysOut(known, null);
+    }
     await Promise.all(list.map((s) => s.coordinator && this.#lookAll(s.id)));
   }
 
@@ -416,11 +427,12 @@ export class Landings {
       }
       if (left.open) {
         at = "open";
-        const said = {
-          ...{ title: this.#deps.titleOf(session), description: await this.#deps.brief(session) },
-          ...(where.ready && { ready: where.ready }),
-        };
-        const { pull, already } = await this.#deps.pulls.open({ to, source: branch, target: onto.branch }, said);
+        const { pull, already } = await this.#open(
+          known.id,
+          session,
+          { to, source: branch, target: onto.branch },
+          where.ready,
+        );
         at = "keep";
         const now = this.landed.of(link, its);
         const pushedAt = now?.tip === tip && now.to === to ? now.at : null;
@@ -436,9 +448,18 @@ export class Landings {
     }
   }
 
+  /** Opens the pull request of `session`, named after it, with its brief, and says so to coordinator `by`. */
+  async #open(by: string, session: string, between: Parameters<LandingPulls["open"]>[0], ready: true | undefined) {
+    const title = this.#deps.titleOf(session);
+    const description = await this.#deps.brief(session);
+    const opened = await this.#deps.pulls.open(between, { title, description, ...(ready && { ready }) });
+    if (!opened.already) this.#deps.opened(session, by, opened.pull, !ready);
+    return opened;
+  }
+
   #of(id: string, folder: string): Known {
     const known = this.#known.get(keyOf(id, folder)) ?? {
-      ...{ id, folder, landing: null, own: [], at: null, read: null, answers: new Answers() },
+      ...{ id, folder, landing: null, own: [], told: [], at: null, read: null, answers: new Answers() },
       ...{ pushing: null, stopped: null },
     };
     this.#known.set(keyOf(id, folder), known);
@@ -516,20 +537,36 @@ export class Landings {
 
   /** Tells the window of the order `now`, with what was pushed and opened, and where a push is or stopped. */
   #tell(known: Known, now: Order): void {
+    // It can be archived while git works or a push runs.
+    if (this.#known.get(keyOf(known.id, known.folder)) !== known) return;
     const { onto, to, yours, problem } = now;
     const pulls = this.#deps.pulls.canOpen(to);
     const untracked = this.#deps.pulls.untracked(to);
     const rows = now.rows.map((row) => this.#withPush(known, row, { ...now, pulls }));
-    for (const { session, pull } of rows) this.#deps.pullOpen(session, pull?.open === true);
     const landing: Landing = {
       ...{ folder: known.folder, onto, to, host: this.#deps.pulls.hostOf(to), pulls, yours, rows },
       ...(untracked !== null && { untracked }),
       ...(known.pushing !== null && { pushing: known.pushing }),
       ...(problem !== undefined && { problem }),
     };
+    this.#tellWaysOut(known, landing);
     if (JSON.stringify(known.landing) === JSON.stringify(landing)) return;
     known.landing = landing;
     this.#deps.changed(known.id, this.#landingsOf(known.id));
+  }
+
+  /** Tells each session of the order, and the one that goes on with its work, where that is, and those told before that it is nowhere. */
+  #tellWaysOut(known: Known, landing: Landing | null): void {
+    const list = this.#list();
+    const outs = new Map<string, WayOut>();
+    for (const row of landing?.rows ?? []) {
+      const session = list.find((s) => s.id === row.session);
+      const out = landing && wayOutOf(row, landing);
+      if (session && out) for (const { id } of [session, goesOnIn(session, list)]) outs.set(id, out);
+    }
+    for (const id of known.told) if (!outs.has(id)) this.#deps.wayOut(id, undefined);
+    for (const [id, out] of outs) this.#deps.wayOut(id, out);
+    known.told = [...outs.keys()];
   }
 
   #withPush({ id, stopped }: Known, row: LandingRow, where: Order & { pulls: boolean }): LandingRow {

@@ -10,6 +10,7 @@ import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
 import { isMac, modKey } from "../keys.js";
 import type { LimitNotice } from "./limit-words.js";
+import type { NextOut } from "./overview-words.js";
 import "./under-turn.css";
 
 /** `Last woken 08:58, when #42 ended a turn.`; null for one that never was. */
@@ -64,15 +65,32 @@ function StoppedActions(props: { one: StoppedOne; first: boolean; keys: boolean;
   );
 }
 
-/** Open Landing, once all its sessions are done and some of that waits to be pushed. */
-function ToLanding({ keys, onLanding }: { keys: boolean; onLanding: () => void }) {
-  useAnswerKey(keys, isMac(), onLanding);
+/** Where what its sessions did goes on, once all of them are done: Landing, or Pull requests when nothing is left there. */
+function Next({
+  next,
+  keys,
+  onLanding,
+  onPulls,
+}: { next: NextOut; keys: boolean } & Record<"onLanding" | "onPulls", () => void>) {
+  const chips = useKeys();
+  const toLanding = next.on === "landing";
+  // The window has a key of its own for Pull requests.
+  useAnswerKey(keys && toLanding, isMac(), onLanding);
   return (
-    <div className="kd-under-actions">
-      <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={onLanding}>
-        Open Landing
-      </Button>
-    </div>
+    <>
+      {next.says && <p className="kd-under-next">{next.says}</p>}
+      <div className="kd-under-actions">
+        {toLanding ? (
+          <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={onLanding}>
+            Open Landing
+          </Button>
+        ) : (
+          <Button variant="primary" kbd={chips("window.pulls")} onClick={onPulls}>
+            Go to Pull requests
+          </Button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -119,14 +137,18 @@ export function UnderTurn(props: {
   onNeedsYou: () => void;
   /** Lets new sessions start past the share of the 5-hour window, for today. */
   onRaise: () => void;
-  /** Shows its Landing; undefined while there is nothing to land. */
-  onLanding: (() => void) | undefined;
+  /** What is next once all its sessions are done; null for nothing, or while one isn't. */
+  next: NextOut | null;
+  /** Shows its Landing. */
+  onLanding: () => void;
+  onPulls: () => void;
 }) {
-  const { cards, question, drafted, stopped, limit, messages, decided, keys, onNeedsYou, onRaise, onLanding } = props;
+  const { cards, question, drafted, stopped, limit, messages, decided, keys, onNeedsYou, onRaise } = props;
+  const { next, onLanding, onPulls } = props;
   const chips = useKeys();
   const acts = cards || question !== undefined || stopped !== undefined;
   const caption = ruleWords(drafted, question) ?? (acts || decided || limit ? null : wokenWords(messages, Date.now()));
-  if (!acts && onLanding) return <ToLanding keys={keys} onLanding={onLanding} />;
+  if (!acts && next) return <Next {...{ next, keys, onLanding, onPulls }} />;
   return (
     <>
       {limit && <Limit notice={limit} keys={keys} onRaise={onRaise} />}

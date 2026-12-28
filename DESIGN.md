@@ -295,7 +295,8 @@ What MoonVane adds under the newest turn while none runs (boards `CO-working` an
 - While a session of it has stopped by itself, the same row has Start it again (primary, `R`) and Open #4215 (secondary, `↵`), after Answer in Needs you when a card waits too, which is then the only primary one (board `CO-session-stopped`).
 - While a session of it asks in its chat, the row has Reply to #4215 (`↵`) and Make it a rule (secondary, `⇧R`), after Answer in Needs you and before those of a stopped session, whose Open then has no key (board `CO-passes-on`). Only the first button is primary. A caption `--space-4` under the row says what became of the rule: "A draft rule is waiting in Rules." or "Saved as a standing rule. It covers the next time, not this one."
 - While the 5-hour window holds a queued session back, a notice comes first, in place of the caption (boards `CO-limit` and `CO-limit-raised`): the box a [taken back decision](#decided-without-you) has, `--waiting-surface` with a `--focus-width` `--waiting` left edge, with **Paused.** and why, and Raise for today (secondary, `⇧L`) under it. Once raised it says **Raised for today.** and has no button. For the day's dollars it is the same box with **Paused.** and no button.
-- Once all its sessions are done, nothing waits and commits are left to push, Open Landing (primary, `⌘↵`) stands there instead (board `CO-done`). The turn's state then has the done ring, "Done" and "nothing is pushed".
+- Once all its sessions are done and nothing waits, what you do next stands there instead: a sentence as the turn's text, such as "You open the 2 left on Landing.", and `--space-4` under it Open Landing (primary, `⌘↵`), or Go to Pull requests (`⇧⌘P`) alone once all are open (boards `CO-done`, `CO-done-pushed`, `CO-done-failed` and `CO-done-opened`). The turn's state then has the done ring, "Done" and how far the work is, such as "nothing is pushed".
+- Each row the turn has for a session then ends in a line of its own, mono `--text-xs` `--fg-2`: `↑ 5 commits`, `pushed · no pull request yet`, or `#518 · draft`, whose number is a link as the session's name is.
 
 ### A coordinator's strip and overview
 
@@ -411,7 +412,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   session's ring stands in a `--rule` `--pick` circle on `--pick-surface`. A strip
   under 800px and a plan of more than 12 phases have no rings, and what doesn't fit of the two texts is cut. A plan file that can't be read says why in `--error` `--text-xs` after
   the button, and the rest stays as last read.
-- A pushed branch on Azure DevOps with no pull request yet stands left of the meter, `--space-6` besides the gap (board `OP-strip`):
+- A pushed branch on GitHub or Azure DevOps with no pull request yet stands left of the meter, `--space-6` besides the gap (board `OP-strip`):
   a 14px branch icon, the branch in mono `--text-sm` weight 600 `--fg`, "into main · 2 commits pushed" in `--text-sm`
   `--fg-2`, and a primary **Open PR**. In a plan session (`OP-strip-plan`), and on a strip under 800px, it is only the
   branch and the button. A long branch name is cut, never the button.
@@ -423,6 +424,10 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
   `--done` on `--done-surface`, and what waits for others is plain text. These pills are `--pill-h` tall, mono `--text-xs` weight 600,
   `--radius-full`, padding `--space-2`, without a ring. In a plan session, and on a strip under 800px, only the number, the last of
   these and the button are left. Long words are cut, never the button.
+- The branch of a coordinator's session stands there in the same way until its pull request is open: what is left, "5 commits not
+  pushed · goes out from Landing with 3 others", and a secondary **Open Landing** (boards `CO-out` and `CO-out-pushed`). When the
+  last press stopped at it, `no pull request` or `not pushed` stands before the reason, as a pill in `--error` on
+  `--error-surface` (board `CO-out-failed`).
 - The **Plan pane** lists the phases: `--plan-pane` wide, beside the chat, a `--rule` `--line` hairline on its left. Its
   header is `--space-8` tall with inline padding `--space-4`: "Plan" `--text-sm` weight 600, `2 of 5 done` in mono
   `--text-xs` `--fg-2`, and at the right the stage's own actions, quiet: Hide plan, then Maximize with a 14px icon and a

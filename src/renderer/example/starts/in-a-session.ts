@@ -208,6 +208,21 @@ export const starts: Record<string, () => Start> = {
       },
     };
   },
+  "its branch is pushed": () => ({
+    data: {
+      ...withCart(done()),
+      gitHub: { state: "on", read: null, error: null },
+      sessionPull: {
+        target: {
+          ...{ host: "github", repository: "harbor/shop-web", source: "fix/cart-total", target: "main", commits: 2 },
+          ...{
+            title: "Round the cart total once",
+            description: "The lines were rounded one by one, so the total was off.",
+          },
+        },
+      },
+    },
+  }),
   "Claude works": () => {
     const says = working();
     const session = playedSession(CART, says.messages);

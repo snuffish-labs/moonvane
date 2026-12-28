@@ -516,7 +516,9 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   It tells by the address on which host `origin` is, whether your sign-in may open pull requests there and which of yours are
   open, as the last read has them, and opens a draft after the push. `briefIn` (`coordinator.ts`) takes its description from the
   session's stored conversation. After each read of a host main calls `Landings.pullsChanged` for it, which asks how those it
-  opened there ended, and notes on each session whether its pull request is open (`SessionInfo.pullOpen`).
+  opened there ended. With each new order `Landings` notes on each session where its work is on its way out
+  (`SessionInfo.wayOut`, from `wayOutOf` in `src/shared/landing.ts`), also on one that goes on in its worktree. The sidebar, the
+  coordinator's turn and the strip over the session all say what it has, so no two places can differ.
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -647,13 +649,14 @@ a coordinator's too: a turn that still ran is cut there, no card waits, and Star
 session eight random hex digits as it is first listed, its link, and `open-sessions.json` keeps them. The tools,
 the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
 `SessionInfo.link`. In a coordinator's chat `session-links.ts` (`src/renderer/chat/`) turns such a link into a button, and a
-list with lines that begin with one into rows with the sessions' rings. Any other chat drops the address.
+list with lines that begin with one into rows with the sessions' rings. In the newest turn, once all are done, each such row
+ends in where that session's work is on its way out (`WayOutLine.tsx`). Any other chat drops the address.
 
 **A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
 sessions and gives the chat three things: how its newest turn stands while none runs (`rest`), what each turn decided without you
 (`did`, drawn by `Decided.tsx`, an opened older turn's too), and what MoonVane draws under the newest one (`under`). The
 last is `UnderTurn.tsx`: the actions for what waits, for a question in a session's chat and for a session that stopped,
-Open Landing once all are done and something is left to push, or else the caption, which a turn that decided something
+what you do next and Open Landing or Go to Pull requests once all are done (`allDone` in `overview-words.ts`), or else the caption, which a turn that decided something
 doesn't have. It says instead what became of a rule you made of a question.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
@@ -1869,8 +1872,12 @@ its pull request leaves the list, GitHub is asked how it ended, but not while a 
 **Opening a draft.** `GitHub.openDraft` (`open-pull.ts`) opens a draft pull request from a branch that is on GitHub, or gives
 the one that is open from it into the same target already, so a branch never gets two. The repository needn't be one you
 track. When GitHub refuses, it says that the repository doesn't allow drafts, which branch isn't there, or GitHub's own
-reason. When no answer comes, it looks whether the pull request is there. Nothing in the window calls it yet
-([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
+reason. When no answer comes, it looks whether the pull request is there. A coordinator's Landing calls it, and Open PR.
+
+**Open PR.** `session-pull.ts` (`src/main/pulls/`) finds the pull request of a branch for the strip over a session you
+started yourself, and opens one from its sheet, on either host through `landing-pulls.ts`. The lists have only open ones of what
+you track, so without one there it asks the host (`pullFrom`), and for a fork also the repository it was forked from: a branch whose last one ended has Open PR again only once it has
+newer commits. The window asks again after each read of a host, each turn and each push (`use-session-pull.ts`).
 
 Only what you press sends anything to GitHub (`post.ts` and `merge.ts` for pull requests). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
 of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when

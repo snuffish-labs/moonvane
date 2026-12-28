@@ -2,7 +2,7 @@
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
 import { summaryOf } from "../../shared/cards.js";
-import { goesOnIn, isCommitted } from "../../shared/landing.js";
+import { goesOnIn, isCommitted, isToPush } from "../../shared/landing.js";
 import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
@@ -36,7 +36,7 @@ function groupOf({ ring, status, info }: SessionSnapshot): (typeof GROUPS)[numbe
   if (info.state === "queued") return info.error === undefined ? "Queued" : "Stopped";
   if (ring === "waiting") return "Needs you";
   if (status === "Stopped") return "Stopped";
-  if (ring === "done") return info.pullOpen ? "Pull request open" : "Ready for review";
+  if (ring === "done") return info.wayOut?.pull ? "Pull request open" : "Ready for review";
   return ring === "working" ? "Working" : "Idle";
 }
 
@@ -57,12 +57,57 @@ export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
 const isDone = ({ ring, status, info }: SessionSnapshot) =>
   ring === "done" && status !== "Stopped" && isCommitted(info);
 
-/** Once all of a coordinator's sessions are done: how much of that is pushed, and whether some still can be; else null. */
-export function allDone(its: readonly SessionSnapshot[]): { words: string; toPush: boolean } | null {
-  if (its.length === 0 || !its.every(isDone)) return null;
-  const toPush = its.some(({ info }) => (info.workLeft?.commits ?? 0) > 0);
-  if (its.every(({ info }) => info.branch?.pushed === false)) return { words: "nothing is pushed", toPush };
-  return { words: toPush ? "not all of it is pushed" : "all of it is pushed", toPush };
+/** What a press on Landing, or in Pull requests once nothing is left there, does next, in a sentence where that isn't plain. */
+export type NextOut = { on: "landing" | "pulls"; says: string | null };
+
+/** What of the sessions `its`, all done, is pushed and has a pull request. */
+function outWords(its: readonly SessionSnapshot[], left: number): string {
+  if (its.every(({ info }) => info.branch?.pushed === false)) return "nothing is pushed";
+  if (left > 0) return "not all of it is pushed";
+  const { toOpen, open } = pullsOf(its);
+  if (toOpen === its.length) return "no pull request yet";
+  if (toOpen > 0) return `${counted(toOpen, "pull request")} to open`;
+  return open.length > 0 ? `${counted(open.length, "pull request")} open` : "all of it is pushed";
+}
+
+/** How many of them lack a pull request MoonVane can open, and the open ones. */
+function pullsOf(its: readonly SessionSnapshot[]) {
+  const outs = its.flatMap(({ info }) => info.wayOut ?? []);
+  return { toOpen: outs.filter((o) => o.next === "open" && o.opens).length, open: outs.flatMap((o) => o.pull ?? []) };
+}
+
+const those = (n: number, all: number) => (n < all ? `the ${n} left` : all === 1 ? "it" : "them");
+
+function nextOut(its: readonly SessionSnapshot[], left: number): NextOut | null {
+  const { toOpen, open } = pullsOf(its);
+  const signIn = its.find(({ info: { wayOut: o } }) => o?.next === "open" && o.signIn)?.info.wayOut?.signIn;
+  const their = its.length === 1 ? "its pull request" : "their pull requests";
+  if (left > 0) {
+    const opens = toOpen > 0 || its.some(({ info: { wayOut: o } }) => o?.next === "push" && o.opens && !o.pull);
+    return {
+      on: "landing",
+      says: `You push ${those(left, its.length)}${opens ? ` and open ${their}` : ""} on Landing.`,
+    };
+  }
+  if (toOpen > 0)
+    return { on: "landing", says: `You open ${toOpen < its.length ? `the ${toOpen} left` : their} on Landing.` };
+  if (signIn !== undefined) return { on: "landing", says: `Sign in to ${signIn} on Landing to open ${their} there.` };
+  const untracked = open.find((pull) => pull.untracked !== undefined)?.untracked;
+  if (untracked !== undefined)
+    return { on: "landing", says: `Track ${untracked} on Landing to follow ${their} in MoonVane.` };
+  return open.length > 0 ? { on: "pulls", says: null } : null;
+}
+
+/** Once all that the coordinator's own sessions `its` began is done: how much of it is out, and what is next; else null. */
+export function allDone(
+  its: readonly SessionSnapshot[],
+  sessions: readonly SessionSnapshot[],
+): { words: string; next: NextOut | null } | null {
+  // The one that goes on with its work has its state, and main has said to both where that is on its way out.
+  const now = its.map((s) => nowIn(s, sessions));
+  if (its.length === 0 || !now.every(isDone)) return null;
+  const left = now.filter(({ info }) => isToPush(info)).length;
+  return { words: outWords(now, left), next: nextOut(now, left) };
 }
 
 function cut(text: string): string {

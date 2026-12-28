@@ -6,6 +6,7 @@ import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
+import type { OpenPull } from "../../shared/landing.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
 import type { ChatColumnProps } from "../chat/ChatColumn.js";
@@ -51,6 +52,8 @@ export interface SessionActs {
   /** Archives it without a question: you answered that in its chat. */
   archiveNow: (id: string) => void;
   go: Go;
+  /** Shows a pull request a coordinator's session has open. */
+  showPull: (pull: OpenPull) => void;
   /** The view did what it was to do once it had drawn. */
   landed: () => void;
 }
@@ -104,6 +107,8 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     onRaise: () => bridge().raiseForToday(),
     onDraft: (draft: string) => acts.current.go({ view: "session", id, page: { tab: "Rules", draft } }),
     onLanding: () => acts.current.go({ view: "session", id, page: { tab: "Landing" } }),
+    onPulls: () => acts.current.go({ view: "pulls" }),
+    onPull: (pull: OpenPull) => acts.current.showPull(pull),
   };
   return {
     chat,

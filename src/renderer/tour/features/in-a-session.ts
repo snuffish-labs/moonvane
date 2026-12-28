@@ -670,6 +670,29 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "open-pr-from-a-session",
+      name: "Open PR",
+      does: "Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing.",
+      wayIn: "Open PR over the session's conversation.",
+      needs: "A branch on GitHub or in Azure DevOps, and your sign-in there.",
+      place: "session",
+      demonstration: {
+        from: "its branch is pushed",
+        steps: [
+          {
+            says: "The session pushed its branch, which has no pull request yet. The strip over the conversation has Open PR.",
+            does: [],
+            shows: "Open PR",
+          },
+          {
+            says: "Open PR shows what will be sent. You can change the title and the description, and nothing goes out before ⌘↵.",
+            does: [{ click: "Open PR" }],
+            shows: "Opens as a draft on GitHub, as you.",
+          },
+        ],
+      },
+    },
+    {
       id: "a-turn-that-broke",
       name: "A turn that broke",
       does: "A band says what happened and what you can do. A session that stopped can be started again.",

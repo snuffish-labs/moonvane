@@ -2,10 +2,12 @@
 // and whether it is ready to be pushed.
 
 import {
+  HOSTS,
   isCommitted,
   type Landing,
   type LandingHost,
   type LandingRow,
+  lacksPull,
   leftOf,
   type Why,
 } from "../../shared/landing.js";
@@ -97,9 +99,6 @@ function blocksOf(row: LandingRow, session: SessionSnapshot, landing: Landing, p
   if (row.strayed) badges.push({ tone: "danger", text: "not its branch" });
   return badges;
 }
-
-/** Its branch is pushed and has had no pull request, also where MoonVane can't open one. */
-const lacksPull = (row: LandingRow) => row.pushed !== undefined && leftOf(row, { pulls: true }).open;
 
 /** Where the pull request of a pushed branch stands. */
 function pullBadge(row: LandingRow, landing: Landing): RowBadge {
@@ -246,12 +245,6 @@ function uncommittedWords(lines: readonly LandingLine[], { host }: Landing): str
   const ready = `the ${now.ready} that ${now.ready === 1 ? "is" : "are"} ready`;
   return `${has} work that isn't committed. Commit it here, or push ${ready}${opens > 0 ? `, which opens ${drafts(opens, host)}` : ""}.`;
 }
-
-/** What each host is called, and where in it a pull request is. */
-export const HOSTS: Record<LandingHost, { name: string; on: string }> = {
-  github: { name: "GitHub", on: "on GitHub" },
-  azure: { name: "Azure DevOps", on: "in Azure DevOps" },
-};
 
 const branches = (n: number) => (n === 1 ? "1 branch" : `${n} branches`);
 const onHost = (host: LandingHost | null) => (host === null ? "" : ` ${HOSTS[host].on}`);
