@@ -167,6 +167,7 @@ export function OwnPull({
             start={thread}
             asks={trust}
             place={calls.asked && "place" in calls.asked ? calls.asked.place : undefined}
+            asked={calls.asked}
             busy={busy}
             now={calls.now}
             onBack={back}

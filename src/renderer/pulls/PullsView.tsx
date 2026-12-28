@@ -43,7 +43,7 @@ import type { Vote } from "./PostSheet.js";
 import { type Acts, GroupPanel, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
 import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
-import { asEnter, askedOf, hasNews, hasToWorkThrough, type OpenAt, type PullsAt } from "./place.js";
+import { asEnter, askedOf, hasLatePush, hasNews, hasToWorkThrough, type OpenAt, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
 import { isReady, mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
@@ -82,13 +82,14 @@ const FIND_FOOT: readonly KeyHint[] = [
 
 /** What ↵ on a row does, in its menu's words. */
 function rowOpens(pull: InboxPull): string {
+  if (hasLatePush(pull)) return "See the push";
   if (pull.group === "yours") return hasToWorkThrough(pull) ? "Work through comments" : "Open";
   return hasNews(pull) ? "Review what's new" : "Start review";
 }
 
 /** The group of board B1 for a row: what the open row's primary button and its Start review beside it do. */
 function rowMenu(
-  pull: InboxPull,
+  { pull, reason }: NextPull,
   picked: boolean,
   chips: Chips,
   act: Pick<Acts, "onReview" | "onWhole" | "onSelfReview" | "step" | "linkedTo">,
@@ -110,7 +111,9 @@ function rowMenu(
     onSelect: act.onWhole,
   };
   if (hasNews(pull)) return [[...next, first, whole]];
-  return [[...next, first, ...(pull.group === "yours" ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
+  // What was pushed is looked at before a merge, but after what stops it.
+  const ways = reason?.why === "late" ? [first, ...next] : [...next, first];
+  return [[...ways, ...(pull.group === "yours" ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
 }
 
 /** What asks for Claude's first read of the review's pull request: a sync reads a teammate's, the review your own. */
@@ -455,7 +458,9 @@ function InboxList(props: {
       lines.pick(keyOf(e.pull));
       setMerging(ready);
     };
-    return { label: "Merge…", shortcut: "pulls.merge" as const, note: "Asks before it merges.", run };
+    const note =
+      e.reason?.why === "late" ? "Once you have seen it, it goes back to Ready to merge." : "Asks before it merges.";
+    return { label: "Merge…", shortcut: "pulls.merge" as const, note, run };
   };
   const acts = (e: NextPull) => ({
     onReview: () => onReview(e.pull),
@@ -523,9 +528,9 @@ function InboxList(props: {
             }}
             onReview={onReview}
             onTogether={onTogether}
-            body={(e) => <PullBody entry={e} picked={isPicked(e.pull)} {...acts(e)} />}
+            body={(e) => <PullBody entry={e} now={now} picked={isPicked(e.pull)} {...acts(e)} />}
             doing={doing}
-            menu={(e) => rowMenu(e.pull, isPicked(e.pull), chips, acts(e))}
+            menu={(e) => rowMenu(e, isPicked(e.pull), chips, acts(e))}
           >
             {leftOut}
           </PullList>
@@ -673,6 +678,7 @@ export function PullsView({
           start={open.thread}
           starts={{ onStart: () => startOwn(reviewed), wait: waitOf(reviewed) }}
           place={open.place}
+          asked={asked}
           now={now}
           onBack={onBack}
           wrap={wrap}

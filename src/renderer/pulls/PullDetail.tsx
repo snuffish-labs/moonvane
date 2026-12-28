@@ -31,13 +31,14 @@ import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
 import { LinkedBox, type LinkedTo } from "./linked-place.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
-import { hasNews, hasToWorkThrough } from "./place.js";
+import { hasLatePush, hasNews, hasToWorkThrough } from "./place.js";
 import { StepStory } from "./Steps.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {
+  if (hasLatePush(pull)) return "See the push";
   if (pull.group === "yours") return hasToWorkThrough(pull) ? "Work through comments" : "Open";
   if (hasNews(pull)) return "Review what's new";
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
@@ -97,29 +98,35 @@ function Does({ pull }: { pull: InboxPull }) {
   );
 }
 
-/** Its next step, where it has one, and ↵'s button. While the panel says what a link is to, the way on there is first. */
+/**
+ * Its next step, where it has one, and ↵'s button. While the panel says what a link is to, the way on there is first, and
+ * so is See the push before a merge.
+ */
 function Main(props: { entry: NextPull; picked: boolean } & Pick<Acts, "step" | "onReview" | "linkedTo">) {
   const { entry, picked, step, onReview, linkedTo } = props;
   const chips = useKeys(mac);
-  const first = typeof step === "string" ? null : step;
+  const next = typeof step === "string" ? null : step;
+  const looksFirst = entry.reason?.why === "late";
+  const nextButton = next && (
+    <Button
+      variant={linkedTo || looksFirst ? "secondary" : "primary"}
+      {...(picked ? { kbd: chips(next.shortcut) } : {})}
+      onClick={next.run}
+    >
+      {next.label}
+    </Button>
+  );
   return (
     <>
-      {first && (
-        <Button
-          variant={linkedTo ? "secondary" : "primary"}
-          {...(picked ? { kbd: chips(first.shortcut) } : {})}
-          onClick={first.run}
-        >
-          {first.label}
-        </Button>
-      )}
+      {!looksFirst && nextButton}
       <Button
-        variant={first || linkedTo ? "secondary" : "primary"}
+        variant={(next && !looksFirst) || linkedTo ? "secondary" : "primary"}
         {...(picked && !linkedTo ? { kbd: "↵" } : {})}
         onClick={onReview}
       >
         {opens(entry)}
       </Button>
+      {looksFirst && nextButton}
     </>
   );
 }
@@ -187,12 +194,12 @@ const Look = ({ kind, label, text }: { kind?: Remark["kind"]; label: string; tex
 const LABELS: Record<Remark["kind"], string> = { bug: "Likely bug:", ask: "Worth asking:" };
 
 /** How it stands, a line each. */
-function Stands({ entry, children }: { entry: NextPull; children?: ReactNode }) {
+function Stands({ entry, now, children }: { entry: NextPull; now: number; children?: ReactNode }) {
   const stopped = stoppedBy(entry.pull);
   return (
     <ul className="kd-pull-lines">
       {children}
-      {standingOf(entry).map(({ id, mark, lead, text, more }) => (
+      {standingOf(entry, now).map(({ id, mark, lead, text, more }) => (
         <li key={id} data-mark={mark} title={more}>
           <Line mark={MARKS[mark]} lead={lead && (text ? `${lead}.` : lead)}>
             {text}
@@ -229,16 +236,16 @@ function Tasks({ pull }: { pull: InboxPull }) {
 }
 
 /** The open row's body, where the list has the view to itself: what is new, how it stands and what to do about it. */
-export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
+export function PullBody({ entry, picked, now, ...acts }: { entry: NextPull; picked: boolean; now: number } & Acts) {
   const { pull } = entry;
-  const news = newsOf(entry);
+  const news = newsOf(entry, now);
   const look = closerLook(pull.firstRead);
   return (
     <div className="kd-pull-body">
       {acts.linkedTo && <LinkedBox {...acts.linkedTo} />}
       <Does pull={pull} />
       <Tasks pull={pull} />
-      <Stands entry={entry}>
+      <Stands entry={entry} now={now}>
         {/* The row says why it is yours already, but not what Claude's read or a push brings. */}
         {isToReview(entry) && news.more && (
           <li data-mark="open">
@@ -368,14 +375,14 @@ export function PullPanel(
   const parts = (
     <>
       {isToReview(entry) && (
-        <Part title={newsOf(entry).heading}>
+        <Part title={newsOf(entry, now).heading}>
           <p>
-            <News {...newsOf(entry)} />
+            <News {...newsOf(entry, now)} />
           </p>
         </Part>
       )}
-      <Part title={standingHeading(entry)}>
-        <Stands entry={entry} />
+      <Part title={standingHeading(entry, now)}>
+        <Stands entry={entry} now={now} />
       </Part>
       <Do entry={entry} picked={picked} {...acts} />
       {!wide && reading}
