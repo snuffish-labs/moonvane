@@ -83,14 +83,20 @@ export function isDraftComment(v: unknown): v is DraftComment {
   );
 }
 
+/** A fence for `text`, longer than any run of backticks in it, so none of them ends it. */
+const fenceFor = (text: string) => "`".repeat(Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+
 /**
  * A suggested change, as Azure DevOps writes one from its light bulb and offers the author to apply: the lines that
  * replace the commented ones, in a `suggestion` fence.
  */
-export const suggestionBlock = (lines: readonly string[]): string =>
-  `\`\`\`suggestion\n${lines.map((l) => `${l}\n`).join("")}\`\`\``;
+export function suggestionBlock(lines: readonly string[]): string {
+  const fence = fenceFor(lines.join("\n"));
+  return `${fence}suggestion\n${lines.map((l) => `${l}\n`).join("")}${fence}`;
+}
 
-const SUGGESTION = /^```suggestion[ \t]*\n([\s\S]*?)^```[ \t]*$/m;
+/** Its fence is longer than three where the lines hold one of their own. */
+const SUGGESTION = /^(`{3,})suggestion[ \t]*\n([\s\S]*?)^\1`*[ \t]*$/m;
 
 /** A comment's text without its suggestion block, and the block's lines; null when it holds no block. */
 export function suggestionOf(text: string): { prose: string; after: string[] } | null {
@@ -98,23 +104,22 @@ export function suggestionOf(text: string): { prose: string; after: string[] } |
   const plain = text.replace(/\r\n/g, "\n");
   const block = SUGGESTION.exec(plain);
   if (!block) return null;
-  const body = block[1] ?? "";
+  const body = block[2] ?? "";
   const prose = `${plain.slice(0, block.index)}${plain.slice(block.index + block[0].length)}`.trim();
   return { prose, after: body === "" ? [] : body.replace(/\n$/, "").split("\n") };
 }
 
 /** A suggested change for Claude, which can't apply Azure DevOps' block: the lines as they are and as they should be. */
 function beforeAndAfter(before: readonly string[], after: readonly string[]): string {
-  const fence = (lines: readonly string[]) => ["  ```", ...lines.map((l) => `  ${l}`), "  ```"].join("\n");
-  return `\n\n  Before:\n${fence(before)}\n  After:\n${fence(after)}`;
+  const fence = fenceFor([...before, ...after].join("\n"));
+  const fenced = (lines: readonly string[]) => [fence, ...lines, fence].map((l) => `  ${l}`).join("\n");
+  return `\n\n  Before:\n${fenced(before)}\n  After:\n${fenced(after)}`;
 }
 
 /** The code a comment is about, for Claude: on the comment's own line, or fenced under it when that can't hold it. */
 function aboutCode(text: string, said: string): string {
   if (!/[`\n]/.test(text)) return `, on \`${text}\`: ${said}`;
-  // Longer than any run of backticks in the code, so none of them ends it.
-  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((ticks) => ticks.length));
-  const fence = "`".repeat(longest + 1);
+  const fence = fenceFor(text);
   const code = [fence, ...text.split("\n"), fence].map((l) => `  ${l}`).join("\n");
   return `, on the code below: ${said}\n\n${code}`;
 }

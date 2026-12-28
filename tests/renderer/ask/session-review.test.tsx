@@ -13,6 +13,7 @@ import { clickInLine, codeLine, commentOnLine, cursorLine, selectLines } from ".
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { running } from "../../helpers/running-session.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 beforeAll(keepFocus);
 beforeEach(() => {
@@ -102,7 +103,7 @@ const under = (lines = "lines 2–3") => screen.getByRole("region", { name: `Ask
 const noBox = () => expect(screen.queryByRole("region", { name: /^Ask Claude about/ })).toBeNull();
 const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Ask about/ });
 const ask = (question: string) => {
-  fireEvent.change(box(), { target: { value: question } });
+  writeIn(box(), question);
   press("Enter");
 };
 const chipOf = (name: RegExp) => screen.getByRole("button", { name }).querySelector(".kd-kbd")?.textContent;
@@ -113,7 +114,7 @@ const lineOver = () =>
 const comment = (line: number, words: string) => {
   commentOnLine(line);
   const field = screen.getByRole("textbox", { name: /^Comment on/ });
-  fireEvent.change(field, { target: { value: words } });
+  writeIn(field, words);
   fireEvent.keyDown(field, { key: "Enter", metaKey: true });
 };
 
@@ -150,7 +151,7 @@ describe("⌘L in a session's Review", () => {
     comment(1, "Say what it adds up.");
     selectLines(2, 3);
     cmdL();
-    fireEvent.change(box(), { target: { value: "Why not round it?" } });
+    writeIn(box(), "Why not round it?");
     press("Enter", { metaKey: true, shiftKey: true });
     expect(session.agent.send).not.toHaveBeenCalled();
     press("Enter", { metaKey: true });
@@ -228,7 +229,7 @@ describe("⌘L in a session's Review", () => {
     cmdL();
     cmdL();
     expect(onChat).toHaveBeenCalledTimes(2);
-    fireEvent.change(box(), { target: { value: "Why" } });
+    writeIn(box(), "Why");
     cmdL();
     expect(onChat).toHaveBeenCalledTimes(2);
     expect(box().value).toBe("Why");

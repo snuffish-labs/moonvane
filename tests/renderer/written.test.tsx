@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import type {
   Discussion,
   Discussions,
@@ -25,6 +26,7 @@ import { type To, useRoute } from "../../src/renderer/window/route.js";
 import { SignedIn, targetOf } from "../../src/renderer/written.js";
 import { focusedFile } from "../helpers/code-lines.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
+import { heldBy, writeIn } from "../helpers/write-in.js";
 import { NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details, html } from "./devops/work-item-details.js";
 
@@ -403,11 +405,11 @@ describe("a link on a pull request", () => {
     await screen.findByRole("region", { name: "Thread 40" });
     fireEvent.keyDown(screen.getByRole("region", { name: "Threads tab" }), { key: "j" });
     fireEvent.click((await thread()).getByRole("button", { name: /^Reply/ }));
-    fireEvent.change((await thread()).getByRole("textbox"), { target: { value: "It is" } });
+    writeIn((await thread()).getByRole("textbox"), "It is");
     expect(await follow("an item")).toBe(true);
     await page(9012);
     esc();
-    expect((await thread()).getByDisplayValue("It is")).toBeTruthy();
+    expect(heldBy((await thread()).getByRole("textbox"))).toBe("It is");
     expect(screen.getByRole("tab", { name: /^Threads/ }).getAttribute("aria-selected")).toBe("true");
     const back = await link("an item");
     await waitFor(() => expect(document.activeElement).toBe(back));
@@ -417,7 +419,7 @@ describe("a link on a pull request", () => {
     show(review(own, false));
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
+    writeIn(await screen.findByRole("textbox"), "It is");
     fireEvent.click(screen.getByRole("button", { name: "Ways to reply" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Reply and resolve" }));
     expect(await follow("an item")).toBe(true);
@@ -432,21 +434,23 @@ describe("a link on a pull request", () => {
     const card = async (text: string) => (await screen.findByText(text)).closest("li") as HTMLElement;
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
+    writeIn(await screen.findByRole("textbox"), "It is");
     await follow("an item");
     await page(9012);
     const key = keyOf(own);
     act(() => go({ view: "pulls", row: key, open: { key, asReviewer: false, thread: 40 } }));
     expect((await card("Why a new endpoint?")).getAttribute("aria-current")).toBe("true");
     // What you had written isn't lost, nor does it take the focus.
-    expect(document.activeElement).not.toBe(screen.getByDisplayValue("It is"));
+    const field = screen.getByRole("textbox", { name: "Reply in thread 41" });
+    expect(heldBy(field)).toBe("It is");
+    expect(document.activeElement).not.toBe(field);
   });
 
   it("isn't followed while your reply is being posted, which would be lost or go out twice", async () => {
     show(review(own, false));
     fireEvent.click(await link("an item").then((a) => a.closest("li") as HTMLElement));
     fireEvent.keyDown(screen.getByRole("region", { name: `Your PR !${own.id}` }), { key: "r" });
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "It is" } });
+    writeIn(await screen.findByRole("textbox"), "It is");
     fireEvent.click(screen.getByRole("button", { name: /^Reply ?(⌘|Ctrl)/ }));
     expect(await follow("an item")).toBe(true);
     expect(screen.queryByRole("region", { name: /#9012$/ })).toBeNull();
@@ -525,7 +529,7 @@ describe("a link on a pull request", () => {
     const thread = async () => within(await screen.findByRole("region", { name: "Thread 41" }));
     fireEvent.click(await screen.findByRole("button", { name: /an item/ }));
     fireEvent.click((await thread()).getByRole("button", { name: /^Reply/ }));
-    fireEvent.change((await thread()).getByRole("textbox"), { target: { value: "It is" } });
+    writeIn((await thread()).getByRole("textbox"), "It is");
     await follow("an item");
     await page(9012);
     act(() => go({ view: "home" }));
@@ -535,7 +539,7 @@ describe("a link on a pull request", () => {
     expect(document.querySelector("a[data-view-focus]")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
     fireEvent.click(await screen.findByRole("button", { name: /an item/ }));
-    expect((await thread()).getByDisplayValue("It is")).toBeTruthy();
+    expect(heldBy((await thread()).getByRole("textbox"))).toBe("It is");
   });
 
   it.each(["Overview", "Threads"])("comes back to a link in %s of a review session", async (tab) => {
@@ -579,9 +583,9 @@ describe("a link on a pull request", () => {
   });
 
   it.each([
-    ["a comment", "<textarea data-writing>Half a thought</textarea>"],
+    ["a comment", "<div data-writing><div data-words><textarea>Half a thought</textarea></div></div>"],
     ["a question", '<input class="kd-ask-under-input" value="Half a question">'],
-    ["a suggestion", "<p data-suggestion><textarea>Half an edit</textarea></p>"],
+    ["a suggestion", "<div data-suggestion><div data-words><textarea>Half an edit</textarea></div></div>"],
   ])("isn't followed while it would lose %s you are writing, which has the focus again", async (_, html) => {
     show(review(the1482, true));
     await link("the item");

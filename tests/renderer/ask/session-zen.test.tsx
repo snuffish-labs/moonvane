@@ -11,6 +11,7 @@ import { BOX, cursorLine } from "../../helpers/code-lines.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { running } from "../../helpers/running-session.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", windowOf(false));
@@ -78,7 +79,7 @@ const shown = () =>
 const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const comment = (text: string) => {
   press("c");
-  fireEvent.change(screen.getByRole("textbox", BOX), { target: { value: text } });
+  writeIn(screen.getByRole("textbox", BOX), text);
   pressKey("Mod+Enter", screen.getByRole("textbox", BOX));
 };
 
@@ -187,7 +188,7 @@ describe("zen mode in a session's Review", () => {
   it("keeps a comment you are writing from Revert and from the verdict, and says so", async () => {
     const { send } = await open();
     press("Shift+Z", "c");
-    fireEvent.change(screen.getByRole("textbox", BOX), { target: { value: "Why three" } });
+    writeIn(screen.getByRole("textbox", BOX), "Why three");
     fireEvent.click(button(/^Next change/));
     expect(button(/^Revert$/).disabled).toBe(true);
     fireEvent.click(button(/^Next change/));

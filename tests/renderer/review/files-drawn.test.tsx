@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gutterOf } from "../../helpers/code-lines.js";
 import { openFiles } from "../../helpers/open-files.js";
+import { writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { BinaryDiff } from "../../../src/renderer/review/ImageDiff.js";
@@ -119,7 +121,7 @@ describe.each(["session", "pull"] as const)("the diffs of a %s's review", (kind)
   });
 
   it("draw no file again for a letter in the filter", () => {
-    fireEvent.change(screen.getByRole("searchbox", { name: "Filter files" }), { target: { value: "1" } });
+    writeIn(screen.getByRole("searchbox", { name: "Filter files" }), "1");
     expect(drawn()).toEqual(noted);
   });
 
@@ -130,7 +132,7 @@ describe.each(["session", "pull"] as const)("the diffs of a %s's review", (kind)
       fireEvent.mouseUp(window);
       expect(drawn()).toEqual([name, ...noted]);
       const box = within(file).getByRole("textbox", { name: /^Comment on/ });
-      fireEvent.change(box, { target: { value: text } });
+      writeIn(box, text);
       fireEvent.keyDown(box, { key: "Enter", metaKey: true });
       expect(drawn()).toEqual([name, ...noted]);
     };

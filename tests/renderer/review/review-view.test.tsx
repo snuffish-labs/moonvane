@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { codeLine, commentOnLine, cursorLine, gutterOf, selectLines } from "../../helpers/code-lines.js";
 import { markedCode, withHighlights } from "../../helpers/highlights.js";
+import { writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { AskedScope } from "../../../src/main/sessions/review.js";
 import { cursorRow, putCursor } from "../../../src/renderer/code/code-field.js";
@@ -128,9 +129,9 @@ describe("commenting on several lines (RX12)", () => {
       within(card)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Add to my review⌘↵", "Suggestion⌘G", "CancelEsc"]);
+    ).toEqual(["Add to my review⌘↵", "Suggestion⌘G", "CancelEsc", "Preview", "Markdown"]);
     expect(picked()).toHaveLength(3);
-    fireEvent.change(box, { target: { value: "Pull this out" } });
+    writeIn(box, "Pull this out");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(picked()).toEqual([]);
     expect(row("new three").parentElement?.textContent).toContain("You · draft lines 21–23");
@@ -152,7 +153,7 @@ describe("commenting on several lines (RX12)", () => {
     drag("new two", []);
     fireEvent.mouseUp(window);
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" });
-    fireEvent.change(box, { target: { value: "Half a thou" } });
+    writeIn(box, "Half a thou");
     file.focus();
     drag("new one", []);
     fireEvent.mouseUp(window);
@@ -237,7 +238,7 @@ describe("commenting on several lines (RX12)", () => {
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
     // Its message quotes the removed lines and those the diff hid, by the old side's numbers.
-    fireEvent.change(box, { target: { value: "Keep these" } });
+    writeIn(box, "Keep these");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
     expect(send.mock.calls[0]?.[0]).toContain("  old top\n  hidden one\n  hidden two\n  old foot\n");
@@ -307,7 +308,7 @@ describe("commenting on several lines (RX12)", () => {
     const quiet = () => markedCode().quiet.join("|");
     const box = () => screen.getByRole("textbox", { name: /^Comment on/ });
     const add = (text: string) => {
-      fireEvent.change(box(), { target: { value: text } });
+      writeIn(box(), text);
       fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
     };
     // Range has no layout in jsdom: what is selected is where the pane is.
@@ -521,12 +522,12 @@ describe("suggesting a change (RX17)", () => {
     fireEvent.mouseDown(gutterOf(at("    add(scan);")));
     fireEvent.mouseOver(gutterOf(at("    add(report);")));
     fireEvent.mouseUp(window);
-    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment on src/a.ts lines 21–22" });
-    fireEvent.change(box, { target: { value: "One loop:" } });
+    const field = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" });
+    const box = writeIn(field, "One loop:") as HTMLTextAreaElement;
     box.setSelectionRange(9, 9);
     fireEvent.keyDown(box, { key: "g", metaKey: true });
     expect(box.value).toBe("One loop:\n```suggestion\n    add(scan);\n    add(report);\n```\n");
-    fireEvent.change(box, { target: { value: "One loop:\n```suggestion\n    for (const v of all) add(v);\n```\n" } });
+    writeIn(box, "One loop:\n```suggestion\n    for (const v of all) add(v);\n```\n");
     const writing = within(box.closest(".kd-review-box") as HTMLElement).getByRole("figure", {
       name: "Suggested change",
     });
@@ -690,11 +691,11 @@ describe("ReviewView", () => {
         .getByRole("button", { name: /^Generated/ })
         .getAttribute("aria-expanded");
     fireEvent.click(within(files).getByRole("button", { name: /^Generated/ }));
-    fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "lock" } });
+    writeIn(within(files).getByRole("searchbox", { name: "Filter files" }), "lock");
     expect(generated()).toBe("true");
     // It stays open for the filter: a press on it now would only show once the filter is gone.
     fireEvent.click(within(files).getByRole("button", { name: /^Generated/ }));
-    fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } });
+    writeIn(within(files).getByRole("searchbox", { name: "Filter files" }), "");
     expect(generated()).toBe("false");
     // V walks the files to review first.
     fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "v" });
@@ -932,7 +933,7 @@ describe("ReviewView", () => {
     expect(document.querySelectorAll('.kd-review-row[contenteditable="false"]')).toHaveLength(0);
     commentOnLine(2, { removed: true });
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 2" });
-    fireEvent.change(box, { target: { value: "Still used?" } });
+    writeIn(box, "Still used?");
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     selectLines(1, undefined, { removed: true });
     const discard = screen.getByRole("button", { name: "Discard" });
@@ -1098,7 +1099,7 @@ describe("ReviewView", () => {
     expect((requestChanges as HTMLButtonElement).disabled).toBe(true);
     commentOnLine(5);
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
-    fireEvent.change(box, { target: { value: "Keep the old name." } });
+    writeIn(box, "Keep the old name.");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByText("Keep the old name.")).toBeTruthy();
@@ -1135,7 +1136,7 @@ describe("ReviewView", () => {
     await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
     commentOnLine(5, { removed: true });
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
-    fireEvent.change(box, { target: { value: "Fine to drop." } });
+    writeIn(box, "Fine to drop.");
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
     expect(send).toHaveBeenCalledWith(
@@ -1161,9 +1162,7 @@ describe("ReviewView", () => {
     );
     await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
     commentOnLine(5, { removed: true });
-    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
-      target: { value: "a".repeat(20_001) },
-    });
+    writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), "a".repeat(20_001));
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
     expect(send).not.toHaveBeenCalled();
@@ -1192,9 +1191,7 @@ describe("ReviewView", () => {
     );
     await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
     commentOnLine(5, { removed: true });
-    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
-      target: { value: "Fine to drop." },
-    });
+    writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), "Fine to drop.");
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: /Request changes/ }));
     expect(screen.getByRole("alert").textContent).toBe("The review wasn't sent: The session isn't running");
@@ -1839,15 +1836,15 @@ describe("ReviewView", () => {
     fireEvent.keyDown(review, { key: "p", ctrlKey: true });
     const filter = within(files).getByRole("searchbox", { name: "Filter files" });
     expect(document.activeElement).toBe(filter);
-    fireEvent.change(filter, { target: { value: "TEST" } });
+    writeIn(filter, "TEST");
     expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
-    fireEvent.change(filter, { target: { value: "" } });
+    writeIn(filter, "");
     // While it filters, a match shows in a folder you had folded too.
     fireEvent.click(within(files).getByRole("button", { name: /^tests/ }));
     expect(within(files).queryByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeNull();
-    fireEvent.change(filter, { target: { value: "test" } });
+    writeIn(filter, "test");
     expect(within(files).getByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeTruthy();
-    fireEvent.change(filter, { target: { value: "" } });
+    writeIn(filter, "");
     fireEvent.click(within(files).getByRole("button", { name: /^tests/ }));
 
     fireEvent.click(within(files).getByRole("checkbox", { name: "Viewed src/a.ts" }));
@@ -2006,9 +2003,7 @@ describe("ReviewView", () => {
     );
     await screen.findByRole("article", { name: "src/a.ts" });
     commentOnLine(5);
-    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
-      target: { value: "Keep the retry bounded." },
-    });
+    writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), "Keep the retry bounded.");
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText("Keep the retry bounded.")).toBeTruthy();
 
@@ -2073,9 +2068,7 @@ describe("ReviewView", () => {
 
     // Discarding a draft also removes it from storage.
     commentOnLine(5);
-    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
-      target: { value: "Drop me." },
-    });
+    writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), "Drop me.");
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     cleanup();
@@ -2116,9 +2109,7 @@ describe("ReviewView", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Couldn't read your drafts");
     await screen.findByRole("article", { name: "src/a.ts" });
     commentOnLine(5);
-    fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
-      target: { value: "Still on screen." },
-    });
+    writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), "Still on screen.");
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     expect(screen.getByText("Still on screen.")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Couldn't keep your drafts");
@@ -2160,7 +2151,7 @@ describe("newer changes while you read (SS2)", () => {
     const at = reading();
     await screen.findByRole("article", { name: "src/a.ts" });
     commentOnLine(5);
-    fireEvent.change(screen.getByRole("textbox", { name: /comment/i }), { target: { value: "Delete this line." } });
+    writeIn(screen.getByRole("textbox", { name: /comment/i }), "Delete this line.");
     fireEvent.click(screen.getByRole("button", { name: /^Add/ }));
     await later();
     expect(screen.queryByText(/changed since you opened this/)).toBeNull();

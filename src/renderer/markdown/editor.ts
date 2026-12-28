@@ -250,6 +250,12 @@ export const isEmpty = (doc: Node) =>
 export const offsetOf = (state: EditorState, write: (doc: Node) => string): number =>
   write(state.doc.cut(0, state.selection.from)).trimEnd().length;
 
+/** Where in the text the block the caret is in ends: another put there leaves the words around the caret as they are. */
+export function underCaret({ doc, selection: { $to } }: EditorState, write: (doc: Node) => string): [number, number] {
+  const at = write(doc.cut(0, $to.depth === 0 ? $to.pos : $to.after(1))).trimEnd().length;
+  return [at, at];
+}
+
 /** The caret at `offset` of the text, as near as its marks allow. */
 export function caretAt(doc: Node, text: string, { read }: Format, offset: number): TextSelection {
   const size = offset >= text.trimEnd().length ? doc.content.size : read(text.slice(0, offset)).doc.content.size;

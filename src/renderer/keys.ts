@@ -19,12 +19,16 @@ export function pressed(e: KeyboardEvent, key: string): boolean {
 /** Inputs that take no text: a key pressed on one is still a shortcut. */
 const PICKS = /^(radio|checkbox|button|submit|reset)$/;
 
+/** What you write in, whose letters aren't the view's keys: a field, and one that shows its text as it will look. */
+export const FIELDS = "input, textarea, .kd-prose";
+
 /** Whether a key went into a text field, where single keys are text, not shortcuts. A review's code takes no text. */
 export function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target instanceof HTMLInputElement) return !PICKS.test(target.type);
   return (
-    (target.isContentEditable && !target.closest('[aria-readonly="true"]')) ||
+    // A diff's code is one that takes no text; a comment's field between its lines does.
+    (target.isContentEditable && !target.closest('[contenteditable="true"]')?.matches('[aria-readonly="true"]')) ||
     /^(TEXTAREA|SELECT)$/.test(target.tagName)
   );
 }

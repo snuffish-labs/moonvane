@@ -23,6 +23,7 @@ import { commentPreview } from "../chat/markdown-profiles.js";
 import { ageOf } from "../clock.js";
 import { useColours } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
+import { FIELDS } from "../keys.js";
 import { linesOf } from "../review/comments.js";
 import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
@@ -247,7 +248,7 @@ function linesAround(files: FileDiff[], t: PullThread, isLost: (t: PullThread) =
 }
 
 /** What keeps a key for itself: a field does each, and a link or a button ↵. */
-const ownKeys = (key: string) => (key === "Enter" ? "input, textarea, a, button" : "input, textarea");
+const ownKeys = (key: string) => (key === "Enter" ? `${FIELDS}, a, button` : FIELDS);
 
 /**
  * The Threads tab of a pull request's review (board PRD-Threads, plan M3 TT1): every thread in one list, open and
@@ -388,7 +389,7 @@ export function ThreadsTab(props: {
     const target = e.target as Element;
     // [ and ] step the filter tabs, since ⇥ steps the review's tabs around them. ⌥ is let through: Swerty types [ and ]
     // with it.
-    if ((e.key === "[" || e.key === "]") && !target.closest("input, textarea") && !e.metaKey && !e.ctrlKey) {
+    if ((e.key === "[" || e.key === "]") && !target.closest(FIELDS) && !e.metaKey && !e.ctrlKey) {
       setFilter(nextTab(FILTERS, filter, e.key === "["));
       e.preventDefault();
       e.stopPropagation();

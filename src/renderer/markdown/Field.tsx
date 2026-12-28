@@ -32,6 +32,8 @@ export type FieldProps = {
   disabled?: boolean;
   /** What signs such as @ list, and what they mark. */
   signs?: Signs;
+  /** Answers which part of the text is selected, or where the caret is. */
+  selected?: RefObject<(() => [from: number, to: number]) | null>;
 };
 
 export type Signs = {
@@ -43,32 +45,43 @@ export type Signs = {
   marked: (text: string) => { from: number; to: number }[];
 };
 
+/** It shows without taking the focus; or, with `"while used"`, leaves it only where something else has it. */
+export type Quiet = boolean | "while used";
+
+/** Whether nothing has the focus. */
+export const isFree = () => document.activeElement === document.body;
+
+export const takesFocus = (quiet: Quiet) => (quiet === "while used" ? null : !quiet);
+
 /** What the ways a text shows share. */
 export type Shared = {
   caret: RefObject<number | null>;
-  /** The next to show takes the focus. */
-  focus: RefObject<boolean>;
+  /** The next to show takes the focus; null when it does only if nothing else has it by then. */
+  focus: RefObject<boolean | null>;
   /** You typed before the preview was there, which then lists what a sign you typed asks for. */
   early: RefObject<boolean>;
-  /** It shows without taking the focus. */
-  quiet: boolean;
+  /** Something else had the focus as the preview came, such as a menu you had opened, and keeps it. */
+  left: RefObject<boolean>;
+  quiet: Quiet;
 };
 
 const Preview = lazyView(async () => (await import("./Preview.js")).Preview);
 
 /** Stands in for the preview while its code loads: what you type is in the text, and isn't a shortcut. */
-function Loading({ value, onChange, label, field, caret, focus, early, disabled }: FieldProps & Shared) {
+function Loading({ value, onChange, label, field, caret, focus, early, left, disabled }: FieldProps & Shared) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const { current } = ref;
     if (!current) return;
     field.current = current;
+    focus.current ??= isFree();
     if (focus.current) current.focus({ preventScroll: true });
     current.setSelectionRange(current.value.length, current.value.length);
     return () => {
       caret.current = current.selectionStart;
+      left.current = document.activeElement !== current && !isFree();
     };
-  }, [field, caret, focus]);
+  }, [field, caret, focus, left]);
   return (
     <textarea
       ref={ref}
@@ -89,7 +102,7 @@ function Loading({ value, onChange, label, field, caret, focus, early, disabled 
 }
 
 function Markdown(props: FieldProps & Shared) {
-  const { value, onChange, label, field, caret, focus, hint, disabled, signs } = props;
+  const { value, onChange, label, field, caret, focus, hint, disabled, signs, selected } = props;
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const { current } = ref;
@@ -99,10 +112,11 @@ function Markdown(props: FieldProps & Shared) {
     if (focus.current) current.focus();
     focus.current = true;
     current.setSelectionRange(at, at);
+    if (selected) selected.current = () => [current.selectionStart, current.selectionEnd];
     return () => {
       caret.current = current.selectionStart;
     };
-  }, [field, caret, focus]);
+  }, [field, caret, focus, selected]);
   const input = {
     ...{ ref, className: "kd-prose-markdown", rows: 5, "aria-label": label, value },
     ...{ placeholder: hint ?? "", disabled: disabled === true },
@@ -115,10 +129,10 @@ export function MarkdownField({
   asMarkdown,
   quiet = false,
   ...props
-}: FieldProps & { asMarkdown: boolean; quiet?: boolean }) {
+}: FieldProps & { asMarkdown: boolean; quiet?: Quiet }) {
   const caret = useRef<number | null>(null);
-  const focus = useRef(!quiet);
-  const shared = { ...props, quiet, caret, focus, early: useRef(false) };
+  const focus = useRef(takesFocus(quiet));
+  const shared = { ...props, quiet, caret, focus, early: useRef(false), left: useRef(false) };
   return (
     <>
       <Suspense fallback={!asMarkdown && <Loading {...shared} />}>

@@ -17,6 +17,7 @@ const writing = () =>
     (review) =>
       !isAside(review) &&
       (review.hasAttribute("data-replying") ||
+        review.querySelector("[data-words]") !== null ||
         [...review.querySelectorAll("textarea")].some((box) => box.value.trim() !== "")),
   );
 

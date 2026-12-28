@@ -14,7 +14,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import type { KeyHint } from "../../ui/components/KeysFooter.js";
 import { actOf, type Chips, isKey, useKeys } from "../bound-keys.js";
-import { typing } from "../keys.js";
+import { FIELDS, typing } from "../keys.js";
 import type { useDiffs } from "./Diffs.js";
 import { isGenerated } from "./generated.js";
 import { ReviewBody } from "./panels.js";
@@ -43,7 +43,8 @@ export function useRoom(root: RefObject<HTMLElement | null>, onCross: (to: Room,
   const [small, setSmall] = useState(() => roomOf(null) === "narrow");
   const latest = useRef({ room, onCross });
   latest.current = { room, onCross };
-  const held = useRef<Element | null>(null);
+  // What had the focus, and the name of the field it was: once that is gone, nothing tells whether you wrote in it.
+  const held = useRef<{ at: Element; field: string | null } | null>(null);
   // Before the first paint, so a review in a pane doesn't show wide first.
   useLayoutEffect(() => {
     const el = root.current;
@@ -53,8 +54,9 @@ export function useRoom(root: RefObject<HTMLElement | null>, onCross: (to: Room,
       if (el.offsetWidth === 0) return;
       const next = roomOf(el.offsetWidth);
       if (next !== latest.current.room) {
-        held.current = el.contains(document.activeElement) ? document.activeElement : null;
-        latest.current.onCross(next, held.current);
+        const at = el.contains(document.activeElement) ? document.activeElement : null;
+        held.current = at && { at, field: typing(at) ? at.getAttribute("aria-label") : null };
+        latest.current.onCross(next, at);
       }
       setRoom(next);
       setSmall(roomOf(null) === "narrow");
@@ -68,9 +70,9 @@ export function useRoom(root: RefObject<HTMLElement | null>, onCross: (to: Room,
   useLayoutEffect(() => {
     const was = held.current;
     held.current = null;
-    if (!was || was.isConnected) return;
-    const boxes = [...(root.current?.querySelectorAll<HTMLElement>("input, textarea") ?? [])];
-    const again = typing(was) && boxes.find((b) => b.getAttribute("aria-label") === was.getAttribute("aria-label"));
+    if (!was || was.at.isConnected) return;
+    const boxes = [...(root.current?.querySelectorAll<HTMLElement>(FIELDS) ?? [])];
+    const again = was.field !== null && boxes.find((b) => b.getAttribute("aria-label") === was.field);
     (again || root.current)?.focus({ preventScroll: true });
   }, [root, room]);
   return { room, small };

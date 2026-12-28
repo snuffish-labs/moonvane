@@ -44,6 +44,7 @@ import { openFiles } from "../../helpers/open-files.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { PullsView } from "../../helpers/pulls-view.js";
 import { windowAt, windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 // As the window does for every view.
 beforeAll(keepFocus);
@@ -612,7 +613,7 @@ describe("the pull request inbox", () => {
     view(synced([...long(), pull(8, "reviewed", { title: "Mask card data" })]));
     const row = (name: string) => screen.queryByRole("button", { name });
     const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a pull request" });
-    const type = (value: string) => fireEvent.change(box, { target: { value } });
+    const type = (value: string) => writeIn(box, value);
     act(() => row("Change 7")?.focus());
     fireEvent.keyDown(row("Change 7") as Element, { key: "/" });
     expect(document.activeElement).toBe(box);
@@ -756,7 +757,7 @@ describe("the pull request inbox", () => {
     const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a pull request" });
     const row = (name: string) => screen.queryByRole("button", { name });
     act(() => row("Change 1")?.focus());
-    fireEvent.change(box, { target: { value: "change" } });
+    writeIn(box, "change");
     for (let i = 0; i < 3; i++) fireEvent.keyDown(box, { key: "ArrowDown" });
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Group by/ })));
     const menu = await screen.findByRole("menu", { name: "View" });
@@ -787,7 +788,7 @@ describe("the pull request inbox", () => {
     view(synced(long()));
     const box = screen.getByRole("textbox", { name: "Find a pull request" });
     act(() => box.focus());
-    fireEvent.change(box, { target: { value: "change" } });
+    writeIn(box, "change");
     const picked = () => screen.getAllByRole("button").find((b) => b.getAttribute("aria-current"))?.textContent;
     expect(picked()).toBe("Change 7");
     fireEvent.keyDown(box, { key: "ArrowDown" });
@@ -800,7 +801,7 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
     // From a row Esc clears it too, and N goes on among those found.
-    fireEvent.change(box, { target: { value: "!7" } });
+    writeIn(box, "!7");
     fireEvent.keyDown(screen.getByRole("button", { name: "Change 7" }), { key: "n" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 7" }));
     fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
@@ -810,7 +811,7 @@ describe("the pull request inbox", () => {
   it("says what it searched when nothing matches, and Clear brings the list back", () => {
     view(synced(long()));
     const box = screen.getByRole("textbox", { name: "Find a pull request" });
-    fireEvent.change(box, { target: { value: "refund policy" } });
+    writeIn(box, "refund policy");
     expect(screen.getByText(/^No open pull request matches “refund policy”\. Titles, numbers, people/)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /^To review/ }));
     expect(screen.getByText(/^No pull request under To review matches/)).toBeTruthy();
@@ -4390,7 +4391,7 @@ describe("the pull request inbox", () => {
     const file = await screen.findByRole("article", { name: "src/drafts.ts" });
     commentOnLine(3, { removed: true, within: file });
     const box = within(file).getByRole("textbox", { name: "Comment on src/drafts.ts line 3" });
-    fireEvent.change(box, { target: { value: "Why not retry here?" } });
+    writeIn(box, "Why not retry here?");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(within(file).getByText("Why not retry here?")).toBeTruthy();
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
@@ -4534,7 +4535,7 @@ describe("the pull request inbox", () => {
     const current = () => document.querySelector('[data-suggestion][data-current="true"]')?.textContent;
     press("n");
     press("e");
-    expect(document.activeElement?.tagName).toBe("TEXTAREA");
+    expect(document.activeElement).toBe(within(file).getByRole("textbox", BOX));
     press("Escape");
     expect(within(file).queryByRole("textbox", BOX)).toBeNull();
     expect(current()).toContain("Retry declined cards too?");
@@ -4690,7 +4691,7 @@ describe("the pull request inbox", () => {
     // E on the folded suggestion opens it to edit.
     fireEvent.keyDown(within(file).getByRole("button", { name: /^Suggested comment/ }), { key: "e" });
     const box = within(file).getByRole("textbox", { name: "Edit the suggestion on src/pay.ts line 3" });
-    fireEvent.change(box, { target: { value: "Should a declined card retry?" } });
+    writeIn(box, "Should a declined card retry?");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(within(file).getByText("Should a declined card retry?")).toBeTruthy();
     expect(within(file).queryByText("Retry?")).toBeNull();
@@ -4767,7 +4768,7 @@ describe("the pull request inbox", () => {
     openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
     commentOnLine(3, { within: file });
-    fireEvent.change(within(file).getByRole("textbox", BOX), { target: { value: "Log the retry" } });
+    writeIn(within(file).getByRole("textbox", BOX), "Log the retry");
     fireEvent.keyDown(within(file).getByRole("textbox", BOX), { key: "Enter", metaKey: true });
     first.unmount();
     // Signed, so it never goes out as someone else who signs in later (issue 1868).
@@ -4826,8 +4827,8 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     openFiles();
     const file = await screen.findByRole("article", { name: "src/pay.ts" });
-    expect(within(file).getByText("On one line").parentElement?.textContent).not.toContain("lines");
-    expect(within(file).getByText("On a range").parentElement?.textContent).toContain("lines 1–3");
+    expect(within(file).getByText("On one line").closest("article.kd-comment")?.textContent).not.toContain("lines");
+    expect(within(file).getByText("On a range").closest("article.kd-comment")?.textContent).toContain("lines 1–3");
     // The status bar says which lines a comment is being written on, while there are several.
     const landed = () => (onReviewing.mock.lastCall?.[0] as { landed: string | null } | undefined)?.landed;
     act(() => selectLines(2, 3, { within: file }));
@@ -4837,7 +4838,7 @@ describe("the pull request inbox", () => {
     expect(landed()).toBeNull();
     // A press on another number goes back to the comment being written, as in Review a change.
     commentOnLine(3, { within: file });
-    fireEvent.change(within(file).getByRole("textbox", BOX), { target: { value: "Half a thou" } });
+    writeIn(within(file).getByRole("textbox", BOX), "Half a thou");
     commentOnLine(2, { within: file });
     expect((within(file).getByRole("textbox", BOX) as HTMLTextAreaElement).value).toBe("Half a thou");
     fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
@@ -5141,7 +5142,7 @@ describe("posting a review", () => {
     const talk = await screen.findByRole("region", { name: "Thread 41" });
     fireEvent.click(within(talk).getByRole("button", { name: "Reply" }));
     const box = within(talk).getByRole("textbox", { name: "Reply in thread 41" });
-    fireEvent.change(box, { target: { value: "To keep the old one stable." } });
+    writeIn(box, "To keep the old one stable.");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(within(talk).getByText("To keep the old one stable.")).toBeTruthy();
     expect(within(talk).getByText(/draft reply/)).toBeTruthy();
@@ -5469,7 +5470,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
   };
   const type = (value: string) => {
     fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+    writeIn(screen.getByRole("combobox"), value);
   };
 
   it("opens a file of another chapter than the one read and closes; Ctrl↵ keeps the palette", async () => {
@@ -6010,8 +6011,7 @@ describe("peeking at a definition (RX18)", () => {
   it("closes on Esc alone, and keeps the comment being written", async () => {
     const { review, name, pay } = await open(() => found(STEP));
     commentOnLine(3, { within: pay });
-    const box = within(review).getByRole("textbox", { name: "Comment on src/pay.ts line 3" });
-    fireEvent.change(box, { target: { value: "Why twice?" } });
+    const box = writeIn(within(review).getByRole("textbox", { name: "Comment on src/pay.ts line 3" }), "Why twice?");
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
     await peekOf("retry");
     fireEvent.keyDown(box, { key: "Escape" });

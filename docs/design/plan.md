@@ -2371,7 +2371,7 @@ to the markdown. The boards are `ME-*`, and why it is built as it is stands in
 - ✓ **ME3.** Comments and sub-issues
   ([#2237](https://github.com/snuffish-labs/moonvane/issues/2237)).
 
-- **ME4.** Comments on pull requests
+- ✓ **ME4.** Comments on pull requests
   ([#2238](https://github.com/snuffish-labs/moonvane/issues/2238)).
 
 - **ME5.** Pull request descriptions and handoffs

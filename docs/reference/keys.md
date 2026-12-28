@@ -96,6 +96,10 @@ more than one press.
 | ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, Work, the pull requests and a pull request's review | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
+| ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
+| ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
+| ⌘K | Link the selected words, while you write | |
+| / | Add a table, a list, code or another block, while you write | |
 | J / K | Move through the list: the sidebar, History, pull requests, Work | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
@@ -299,10 +303,6 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | P | Show or hide the earlier messages of a long discussion, in Threads | `devops.earlier` |
 | E | Edit Claude's draft, on a work item's page and in Threads | `devops.editDraft` |
 | I | Edit the text of the work item, on its page | `devops.edit` |
-| ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
-| ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
-| ⌘K | Link the selected words, while you write | |
-| / | Add a table, a list, code or another block, while you write | |
 | → / ← | Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them | |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items | |
 | N | Go to the next discussion that waits for you, in Threads | `devops.nextDiscussion` |
