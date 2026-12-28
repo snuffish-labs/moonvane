@@ -1215,3 +1215,34 @@ describe("a session view's stage", () => {
     expect(interrupts()).toHaveLength(1);
   });
 });
+
+it("shows the checklist and the choices of a session that can only be read in the turns they belong to", () => {
+  const said = (id: string, role: "user" | "assistant", content: string) => ({
+    ...{ id, role },
+    parts: [{ type: "text" as const, content }],
+  });
+  const own = new SessionClient(() => {
+    throw new Error("It has no process to connect to");
+  });
+  client = own;
+  own.showPast({
+    messages: [
+      ...[said("u1", "user", "Plan the export"), said("a1", "assistant", "Here is the plan.")],
+      ...[said("u2", "user", "Build it"), said("a2", "assistant", "It is built.")],
+    ],
+    checklist: [
+      { message: "u1", choices: [{ choice: "One file per month", over: "one per order", why: "they open faster" }] },
+      { message: "u2", items: [{ text: "Write the export", status: "done" }], choices: [] },
+    ],
+    problem: null,
+  });
+  renderInApp(<SessionView {...{ sessionId: "s1", client: own, chat, starting, visible: true, onReview: vi.fn() }} />, {
+    onDrawingEnded: () => () => undefined,
+  });
+  click(/Plan the export/);
+  const turnOf = (words: string) => screen.getByText(words).closest(".kd-turn")?.textContent;
+  expect(turnOf("Plan the export")).toContain("One file per month");
+  expect(turnOf("Plan the export")).not.toContain("Checklist");
+  expect(turnOf("Build it")).toContain("Checklist1 done");
+  expect(turnOf("Build it")).not.toContain("One file per month");
+});

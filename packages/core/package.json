@@ -17,6 +17,10 @@
       "@moonvane/source": "./src/chat-question.ts",
       "default": "./dist/chat-question.js"
     },
+    "./checklist": {
+      "@moonvane/source": "./src/session/checklist.ts",
+      "default": "./dist/session/checklist.js"
+    },
     "./cwd": {
       "@moonvane/source": "./src/cwd.ts",
       "default": "./dist/cwd.js"

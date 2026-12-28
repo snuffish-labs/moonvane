@@ -1,9 +1,18 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { EventType, type StreamChunk } from "@tanstack/ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { STOPPED_CODE } from "../src/agui.js";
 import type { Noted } from "../src/protocol.js";
 import { CHECKLIST_TOOL, CHOICE_TOOL } from "../src/protocol.js";
-import { CHECKLIST_SERVER, checklistServer, checklistTools } from "../src/session/checklist.js";
+import {
+  CHECKLIST_SERVER,
+  checklistServer,
+  checklistTools,
+  keepChecklist,
+  readChecklist,
+} from "../src/session/checklist.js";
 import {
   MOONVANE_AUTO_ALLOWED_TOOLS,
   type SessionAgentLike,
@@ -113,6 +122,19 @@ describe("the checklist of a running session", () => {
     const s = running();
     s.hub.reopenChecklist([{ message: "m", items: [{ text: "Read", status: "doing" }], choices: [] }]);
     expect(s.hub.checklist.current()[0]?.items).toEqual([{ text: "Read", status: "waiting" }]);
+  });
+
+  it("has nothing under way in one that is only read after it was cut off", () => {
+    const home = mkdtempSync(join(tmpdir(), "moonvane-checklist-"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    });
+    const id = "11111111-1111-4111-8111-111111111111";
+    keepChecklist(id, [{ message: "m", items: [{ text: "Read", status: "doing" }], choices: [] }]);
+    expect(readChecklist(id)).toEqual([{ message: "m", items: [{ text: "Read", status: "waiting" }], choices: [] }]);
   });
 
   it("has nothing under way once the turn is over, however it ended", async () => {

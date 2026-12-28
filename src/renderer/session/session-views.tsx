@@ -172,7 +172,8 @@ export class SessionViews {
     try {
       session.showPast(await bridge().conversationOf(id));
     } catch (err) {
-      session.showPast([], `Couldn't read what was said here: ${errorText(err)}`);
+      const problem = `Couldn't read what was said here: ${errorText(err)}`;
+      session.showPast({ messages: [], checklist: [], problem });
     }
   }
 

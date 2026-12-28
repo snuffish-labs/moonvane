@@ -48,7 +48,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
       id,
       open: () => calls.open++,
       close: () => calls.close++,
-      showPast: (messages: unknown[], error: string | null = null) => sent.push({ id, type: "past", messages, error }),
+      showPast: (past: Record<string, unknown>) => sent.push({ id, type: "past", ...past }),
       sendChat: (text: string, _images: unknown[] = [], behind = false) =>
         sent.push({ id, type: "chat", text, ...(behind ? { behind } : {}) }),
       send: (m: Record<string, unknown>) => {
@@ -196,14 +196,14 @@ describe("SessionViews", () => {
   });
 
   it("shows the conversation of a session that can't start because its folder is gone, once, and why not", async () => {
-    const said = [{ id: "u", role: "user", parts: [] }];
+    const said = { messages: [{ id: "u", role: "user", parts: [] }], checklist: [], problem: null };
     const conversationOf = vi.fn(async (_id: string) => said);
     vi.stubGlobal("moonvane", { conversationOf });
     const views = new SessionViews();
     const gone = { ...info("1", "stopped"), folderGone: {} };
     views.sync([gone]);
     views.sync([{ ...gone, folderGone: { lost: null } }]);
-    await vi.waitFor(() => expect(sent).toEqual([{ id: "1", type: "past", messages: said, error: null }]));
+    await vi.waitFor(() => expect(sent).toEqual([{ id: "1", type: "past", ...said }]));
     expect(conversationOf).toHaveBeenCalledExactlyOnceWith("1");
     // This one's process told it all before it was stopped.
     online.add("2");
@@ -212,7 +212,7 @@ describe("SessionViews", () => {
     conversationOf.mockRejectedValueOnce(new Error("EACCES"));
     views.sync([gone, { ...info("3", "stopped"), folderGone: {} }]);
     await vi.waitFor(() =>
-      expect(sent.at(-1)).toMatchObject({ id: "3", messages: [], error: "Couldn't read what was said here: EACCES" }),
+      expect(sent.at(-1)).toMatchObject({ id: "3", messages: [], problem: "Couldn't read what was said here: EACCES" }),
     );
   });
 

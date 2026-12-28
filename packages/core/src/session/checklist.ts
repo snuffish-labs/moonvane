@@ -36,9 +36,12 @@ const kept = z.array(
   z.object({ message: z.string(), items: items.exactOptional(), choices: z.array(z.object(choice)) }),
 );
 
-/** Nothing is under way once Claude isn't at work, whatever it last said. */
 const settled = (list: readonly ChecklistItem[]): ChecklistItem[] =>
   list.map((item) => (item.status === "doing" ? { ...item, status: "waiting" } : item));
+
+/** Nothing is under way once Claude isn't at work, whatever it last said. */
+const atRest = (noted: readonly Noted[]): Noted[] =>
+  noted.map((n) => (n.items ? { ...n, items: settled(n.items) } : n));
 
 /** One session's checklist, under the message Claude had read last when it said each thing. */
 export class Checklist {
@@ -84,7 +87,7 @@ export class Checklist {
   /** The turn ended, however it did. */
   turnEnded(): void {
     if (!this.noted.some((n) => n.items?.some((i) => i.status === "doing"))) return;
-    this.noted = this.noted.map((n) => (n.items ? { ...n, items: settled(n.items) } : n));
+    this.noted = atRest(this.noted);
     this.onChange(this.noted);
   }
 
@@ -96,7 +99,7 @@ export class Checklist {
 
   /** Goes on with what was kept: of the session that is resumed or copied, or from before a rewind. */
   goOnWith(noted: readonly Noted[]): void {
-    this.noted = noted.map((n) => (n.items ? { ...n, items: settled(n.items) } : n));
+    this.noted = atRest(noted);
     this.at = noted.at(-1)?.message ?? "";
   }
 }
@@ -165,5 +168,5 @@ export function readChecklist(sessionId: string): Noted[] {
     if (err instanceof Error && "code" in err && err.code === "ENOENT") return [];
     throw err;
   }
-  return kept.parse(JSON.parse(json));
+  return atRest(kept.parse(JSON.parse(json)));
 }

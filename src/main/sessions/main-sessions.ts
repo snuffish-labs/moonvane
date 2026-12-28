@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
+import { readChecklist } from "@moonvane/core/checklist";
 import { claudeSources, defaultModel, type ProjectModelSettings } from "@moonvane/core/default-model";
 import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
@@ -22,7 +23,14 @@ import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
-import type { ItemStart, PastDecision, PastScreen, PastSession, WindowControlAction } from "../../shared/ipc.js";
+import type {
+  ItemStart,
+  PastConversation,
+  PastDecision,
+  PastScreen,
+  PastSession,
+  WindowControlAction,
+} from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
 import { QUIT_ANSWERS } from "../../shared/quitting.js";
 import type { OpenAt } from "../../shared/settings.js";
@@ -436,6 +444,7 @@ export interface MainSessionsDeps<
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
   historyMessages?: typeof historyMessages;
+  readChecklist?: typeof readChecklist;
   folderHistory?: typeof folderHistory;
   historySession?: typeof historySession;
   readDefaultModel?: (cwd?: string) => Promise<string | null>;
@@ -513,6 +522,7 @@ export function serveSessions<
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
   const readPast = deps.historyMessages ?? historyMessages;
+  const readNoted = deps.readChecklist ?? readChecklist;
   const readFolder = deps.folderHistory ?? folderHistory;
   const findPast = deps.historySession ?? historySession;
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
@@ -656,9 +666,16 @@ export function serveSessions<
     if (session?.folderGone) await worktrees.takeBack(session.cwd);
     await sessions.restart(id);
   });
-  handle(SESSION_CONVERSATION, async (id) => {
+  handle(SESSION_CONVERSATION, async (id): Promise<PastConversation> => {
     const claude = sessions.claudeSession(idOf(id));
-    return claude === null ? [] : readPast(claude);
+    if (claude === null) return { messages: [], checklist: [], problem: null };
+    const messages = await readPast(claude);
+    try {
+      return { messages, checklist: readNoted(claude), problem: null };
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      return { messages, checklist: [], problem: `The session's checklist can't be shown: ${why}` };
+    }
   });
   const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
   handle(SESSION_UNSENT, (arg) => {

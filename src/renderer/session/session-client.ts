@@ -16,7 +16,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
-import type { UnsentMessage } from "../../shared/ipc.js";
+import type { PastConversation, UnsentMessage } from "../../shared/ipc.js";
 import { splitFiles } from "../chat/files.js";
 import { attachmentProblem } from "../chat/images.js";
 import { splitNotes } from "../chat/notes.js";
@@ -466,10 +466,10 @@ export class SessionClient {
   }
 
   /** Shows what was said before in a session that has no process to tell: only to read, until it runs. */
-  showPast(messages: readonly UIMessage[], error: string | null = null): void {
+  showPast({ messages, checklist, problem }: PastConversation): void {
     if (this.snap.state.threadId !== "") return;
     this.show(messages);
-    this.patchState({ threadId: PAST_THREAD, started: true, stopped: true, error });
+    this.patchState({ threadId: PAST_THREAD, started: true, stopped: true, checklist, error: problem });
   }
 
   /** Sends what the user just did, which also puts away the error the view shows. */

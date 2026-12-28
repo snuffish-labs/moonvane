@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
-import type { StoredSession } from "@moonvane/core/protocol";
+import type { Noted, StoredSession } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
@@ -82,6 +82,7 @@ function createHarness(
     pickedFolder?: string | null;
     reviews?: Reviews;
     historyMessages?: () => Promise<UIMessage[]>;
+    readChecklist?: () => Noted[];
   } = {},
 ) {
   const root = tempDir("kladler-main-sessions-");
@@ -376,6 +377,7 @@ function createHarness(
     folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
     historyMessages: overrides.historyMessages ?? (async () => []),
+    readChecklist: overrides.readChecklist ?? (() => []),
     searchHistory,
     historyPreview,
     readDefaultModel,
@@ -1246,12 +1248,31 @@ describe("what the page asks of main", () => {
   });
 
   it("reads what was said in a session from Claude Code's own store, and nothing of one without a conversation", async () => {
-    const historyMessages = vi.fn(async () => [{ id: "u", role: "user" as const, parts: [] }]);
-    const h = createHarness({ historyMessages });
-    expect(await h.invoke("session:conversation", "1")).toHaveLength(1);
+    const messages = [{ id: "u", role: "user" as const, parts: [] }];
+    const historyMessages = vi.fn(async () => messages);
+    const checklist: Noted[] = [{ message: "u", items: [{ text: "Add the row", status: "done" }], choices: [] }];
+    const readChecklist = vi.fn(() => checklist);
+    const h = createHarness({ historyMessages, readChecklist });
+    expect(await h.invoke("session:conversation", "1")).toEqual({ messages, checklist, problem: null });
     expect(historyMessages).toHaveBeenCalledExactlyOnceWith(OPEN);
+    expect(readChecklist).toHaveBeenCalledExactlyOnceWith(OPEN);
     h.sessions.claudeSession.mockReturnValueOnce(null);
-    expect(await h.invoke("session:conversation", "1")).toEqual([]);
+    expect(await h.invoke("session:conversation", "1")).toEqual({ messages: [], checklist: [], problem: null });
+  });
+
+  it("still gives what was said in a session whose checklist can't be read, and says why", async () => {
+    const messages = [{ id: "u", role: "user" as const, parts: [] }];
+    const h = createHarness({
+      historyMessages: async () => messages,
+      readChecklist: () => {
+        throw new Error("EACCES");
+      },
+    });
+    expect(await h.invoke("session:conversation", "1")).toEqual({
+      messages,
+      checklist: [],
+      problem: "The session's checklist can't be shown: EACCES",
+    });
   });
 
   it("refuses an id that isn't one before anything is asked", () => {

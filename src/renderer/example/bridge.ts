@@ -31,7 +31,7 @@ import type {
 import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
-import type { SessionPreview } from "@moonvane/core/protocol";
+import type { Noted, SessionPreview } from "@moonvane/core/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../../main/app/error-banner.js";
@@ -316,8 +316,14 @@ export function installBridge(data: BridgeData): void {
     filePath: () => "",
     stop: refused,
     restart: refused,
-    conversationOf: async (id) =>
-      (data.said?.[id] ?? []).flatMap((msg) => (msg as { messages?: UIMessage[] }).messages ?? []),
+    conversationOf: async (id) => {
+      const said = (data.said?.[id] ?? []) as { messages?: UIMessage[]; checklist?: Noted[] }[];
+      return {
+        messages: said.flatMap((msg) => msg.messages ?? []),
+        checklist: said.flatMap((msg) => msg.checklist ?? []),
+        problem: null,
+      };
+    },
     unsentOf: async (id) => data.waited?.[id] ?? [],
     keepUnsent: async () => undefined,
     makeFolder: refused,
