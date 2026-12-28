@@ -21,6 +21,14 @@ worktree, and runs on Sonnet at low effort, which you can change from the sessio
 coordinator already, your message goes to that one. The mode and model then show what its sessions start with. Pick
 another, and the sessions it starts from then on use it, while those that run keep theirs.
 
+You can be vague. When a session could find out what you mean, the coordinator proposes one that looks first and goes on
+from there. It asks you only for what no session can find out, such as a choice that is yours.
+
+When a log, a PDF or a screen recording shows what you mean, [attach it](attach-files-to-a-message.md). The coordinator
+can't open it, so it puts the file's path and your words about it in the brief, and the session opens the file where it
+is. A picture you paste or drop is the other way round: the coordinator sees it, and its sessions get only what the brief
+says about it.
+
 ## Read its proposal and start
 
 The coordinator proposes sessions, each with a name, a brief, the paths it owns and a branch. Nothing has started yet.

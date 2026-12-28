@@ -1640,6 +1640,9 @@ the design of CT1, CT2, CT3, CT5, CT7 and CT15 on 2026-12-26.
 - ✓ **CT15.** Archiving a session in the middle of a turn asks first
   ([#1798](https://github.com/snuffish-labs/moonvane/issues/1798)).
 
+- ✓ **CT16.** The coordinator has a session find out what it doesn't know, instead of asking you
+  ([#2145](https://github.com/snuffish-labs/moonvane/issues/2145)).
+
 ## WL · The workspaces list
 
 Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
