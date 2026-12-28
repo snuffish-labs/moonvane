@@ -59,7 +59,7 @@ export const writeView = (view: View) => localStorage.setItem(STORE, JSON.string
 
 /** `full` tells apart two with the same name. */
 type Named = Only & { full: string };
-const repositoryOf = (p: InboxPull): Named => ({
+export const repositoryOf = (p: InboxPull): Named => ({
   id: `${p.organization}/${p.repositoryId}`,
   name: p.repository,
   full: `${p.project}/${p.repository}`,

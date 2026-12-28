@@ -220,6 +220,15 @@ describe("a work item's pull request", () => {
     expect(row(1482)).toBeTruthy();
   });
 
+  it("names its repository when the list shows only another", async () => {
+    writeView({ ...PLAIN, repository: { id: "contoso/r-docs", name: "docs" } });
+    show({ view: "devops", open: [item] });
+    await onItem();
+    fireEvent.click(button(/^!1482 Checkout/));
+    const under = button("Checkout: retry failed card payments").getAttribute("aria-describedby")?.split(" ")[0];
+    expect(document.getElementById(under ?? "")?.textContent).toMatch(/^shop-api !1482/);
+  });
+
   it("clears what you look for before Esc goes back", async () => {
     show({ view: "devops", open: [item] });
     await onItem();

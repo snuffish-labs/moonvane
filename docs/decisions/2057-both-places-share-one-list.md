@@ -16,6 +16,7 @@ an git repo", and "There could be an 'indication' where it lives, but it should 
   renamed Work. A switch between the two, and a place in the sidebar for each, were turned down.
 - **The repository stands on every row,** in bold under the whole title, so rows have two lines. A section for each
   repository, and a coloured mark, were turned down. A press on a repository over the list shows only that one.
+  Its rows then leave its name out, since the pressed one says it (Snuffish, 2026-12-28).
 - **Where it lives is one small word** on the open item, GitHub ↗ or Azure DevOps ↗, which opens it there.
 - **You choose which GitHub repositories are tracked,** by finding and ticking them in Settings › Accounts. Only those
   are read. Tracking all of an owner's, or what you were active in, was turned down.
