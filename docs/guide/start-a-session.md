@@ -54,8 +54,10 @@ MoonVane keeps a row for it. [Run work in the cloud](run-work-in-the-cloud.md) s
 
 Type in the message box under the chat (⌘L puts you in it) and press **Send** (↵). ⇧↵ adds a line.
 
-- Start with `/` for a command or skill, or with `!` to run a shell command in the session's folder. The box then says
-  so, and its button is **Run**. With an image attached, a `!` line goes to Claude as a message instead.
+- Type `/` for a command or skill, at the start or in the middle of your message, and pick it with ⇥ or ↵. Claude Code's
+  own commands, such as `/compact`, run only at the start.
+- Start with `!` to run a shell command in the session's folder. The box then says so, and its button is **Run**. With
+  an image attached, a `!` line goes to Claude as a message instead.
   While Claude works a command can't run: MoonVane says so and keeps it in the box.
 - Press ↑ in an empty box to bring back what you sent before.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the

@@ -52,6 +52,46 @@ describe("the component gallery", () => {
     await box.fill("");
   });
 
+  it("completes a slash command in the middle of a message, and leaves the words around it", async () => {
+    const box = page.locator('[data-theme="mocha"] .kd-composer-box:not(.kd-home *)').first();
+    const menu = page.getByRole("listbox", { name: "Slash commands" });
+    const names = menu.locator(".kd-menu-name");
+    await box.fill("");
+    await box.pressSequentially("test /cr");
+    expect(await names.allTextContents()).toEqual(["/code-review"]);
+    await page.screenshot({ path: resolve(shots, "slash-menu-mid-message.png") });
+    await box.press("Tab");
+    expect(await box.inputValue()).toBe("test /code-review ");
+
+    await box.fill("Run  on the cart");
+    for (let i = 0; i < " on the cart".length; i++) await box.press("ArrowLeft");
+    await box.pressSequentially("/cr");
+    await box.press("Enter");
+    expect(await box.inputValue()).toMatch(/^Run \/code-review +on the cart$/);
+
+    // A new line starts a word too; a slash inside one, and a path, don't list commands.
+    await box.fill("First\n/cr");
+    await expect.poll(() => names.allTextContents()).toEqual(["/code-review"]);
+    for (const text of ["and/cr", "src/code-review", "see /code/review"]) {
+      await box.fill("");
+      await box.pressSequentially(text);
+      await expect.poll(() => menu.count()).toBe(0);
+    }
+    await box.fill("");
+  });
+
+  it("lists no slash commands for a path in a shell line", async () => {
+    const box = page.locator('[data-theme="mocha"] .kd-composer-box:not(.kd-home *)').first();
+    const menu = page.getByRole("listbox", { name: "Slash commands" });
+    await box.fill("");
+    await box.pressSequentially("x /re");
+    await menu.waitFor();
+    await box.fill("");
+    await box.pressSequentially("!ls /re");
+    await expect.poll(() => menu.count()).toBe(0);
+    await box.fill("");
+  });
+
   // Issue 377: ↑ and ↓ past the rows that fit left the highlight off screen, or on a row the menu never drew.
   it.each(["mocha", "latte"])(
     "lists every slash command, and shows the highlighted one in full as ↓ and the pointer move, in %s",

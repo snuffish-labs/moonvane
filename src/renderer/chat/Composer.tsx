@@ -34,7 +34,7 @@ import { PastedImage } from "./PastedImage.js";
 import type { FilesInBox } from "./use-files.js";
 
 /**
- * The commands a `/token` typed at the start of the box could mean, matched fuzzily and best first (decision 0018),
+ * The commands a `/token` typed in the box could mean, matched fuzzily and best first (decision 0018),
  * so `/cr` finds code-review.
  */
 export function matchCommands(value: string, commands: readonly SlashCommandInfo[]): SlashCommandInfo[] {
@@ -44,15 +44,19 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
 }
 
 /**
- * The `/` trigger: at the start of the box. It lists no items of its own, so ↑ and ↓ step through the rows the menu
+ * The `/` trigger: wherever a word starts, so in the middle of a message too. It lists no items of its own, so ↑ and ↓ step through the rows the menu
  * draws (`matchCommands`), in their order; with items, they stepped through its own matches, in another order and past
  * the rows the menu drew (issue 377). Those rows are already the fuzzy matches, so it filters none of them out.
  */
-const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "start", pattern: /\S/, maxLength: 200, filter: false }];
+const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "word", pattern: /\S/, maxLength: 200, filter: false }];
 
-/** Before Claude Code has said which commands it has: a menu with nothing in it would keep Enter from sending. */
+/**
+ * In a shell line, where `/` starts a path, and before Claude Code has said which commands it has: a menu with nothing
+ * in it would keep Enter from sending.
+ */
 const NO_TRIGGERS: TriggerDefinition[] = [];
-const triggersFor = (commands: readonly SlashCommandInfo[]) => (commands.length > 0 ? SLASH : NO_TRIGGERS);
+const triggersFor = (commands: readonly SlashCommandInfo[], shell: boolean) =>
+  commands.length > 0 && !shell ? SLASH : NO_TRIGGERS;
 
 const plain = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey);
@@ -378,7 +382,7 @@ function Queued(props: {
 
 /**
  * The message box, in a band on your colour under the chat. Enter and Send send, Shift+Enter or ⌘/Ctrl+Enter adds a line, and so does Enter inside an open ```
- * block. `/` at the start opens the command menu; `!` at the start runs the line in the session's shell,
+ * block. `/` at the start of a word opens the command menu; `!` at the start runs the line in the session's shell,
  * unless an image or a note is attached.
  */
 export function Composer(props: ComposerProps) {
@@ -500,7 +504,7 @@ export function Composer(props: ComposerProps) {
         data-line={(props.oneLine && !shell && bare) || undefined}
       >
         <TriggerMenu
-          triggers={triggersFor(commands)}
+          triggers={triggersFor(commands, shell)}
           onSelect={onSelect}
           onHighlight={setHighlighted}
           onOpenChange={(open) => {
