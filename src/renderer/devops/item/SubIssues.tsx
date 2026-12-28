@@ -3,7 +3,7 @@
 
 import type { Teammate } from "@moonvane/azure-devops/protocol";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "../../../ui/components/Button.js";
 import { typing } from "../../keys.js";
 import { loginsIn } from "./Mention.js";
@@ -106,8 +106,8 @@ export function SubIssues(props: {
   const { repository, found, team, busy, failed, onRow, onOwn } = props;
   const { rows } = found;
   const people = "error" in team ? [] : team;
-  // On the window: the sheet opens with its focus on Close, outside this.
-  useEffect(() => {
+  // On the window: the sheet opens with its focus on Close, outside this. Before the paint, so N works once it shows.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (busy || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       if (e.key.toLowerCase() !== "n") return;
