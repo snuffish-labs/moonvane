@@ -15,7 +15,7 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
-export { isShown, type Newer } from "./landing.js";
+export { isShown, landingOf, type Newer } from "./landing.js";
 export { hostOfKey, numberOf, numberOfKey } from "./number.js";
 export type { SentReview } from "./posting.js";
 export type {

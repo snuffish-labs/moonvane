@@ -416,7 +416,7 @@ export const PULLS: FeatureGroup = {
     {
       id: "comment-in-a-review",
       name: "Comment on a pull request",
-      does: "Write on a line, several lines or a few words, or suggest the lines as they should be. Only you see drafts.",
+      does: "Write on a line, several lines or a few words, or suggest the lines as they should be. Only you see drafts, can edit them in place, and find them at their lines after a push.",
       wayIn: "+ beside a line, or select code and press Comment.",
       keys: "{review.comment} or ↵ · {review.suggest} suggests a change",
       needs: EITHER,
