@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, chromium } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { drawDirections } from "./draw-directions.js";
 
@@ -15,6 +15,12 @@ afterAll(() => browser?.close());
 const VIEW = '<main class="view"><p>One</p><p hidden="">Two</p><button>Send</button></main>';
 const FIELDS = `<input value="a"><input type="checkbox"><div id="list" style="height: 40px; overflow: auto">
   <p>One</p><p>Two</p><p>Three</p></div>`;
+
+/**
+ * What the third direction finds is told by the page, not by its picture: Chrome paints only what changed, and can leave
+ * a pixel's worth of a letter's edge different after that (#2298).
+ */
+const found = (page: Page) => page.evaluate(() => (window as unknown as { found: unknown }).found);
 
 /** Writes the file a session gives `npm run draw`, with these three `draw` bodies. */
 function directionsFile(...draws: string[]): { file: string; out: string } {
@@ -34,14 +40,13 @@ it("draws each direction on the view as it is today, and leaves the view as it w
     `const [one, two] = document.querySelectorAll("p");
      one.firstChild.data = "Changed"; two.removeAttribute("hidden"); one.className = "a"; two.after(one);`,
     `document.querySelector("main").innerHTML = "<h1>New</h1>"; document.head.append(document.createElement("style"));`,
-    "",
+    "window.found = [document.body.innerHTML, document.head.childElementCount];",
   );
   await drawDirections(page, file, out);
   const shot = (name: string) => readFileSync(join(out, `${name}.png`));
   expect(shot("A").equals(shot("today"))).toBe(false);
   expect(shot("B").equals(shot("today"))).toBe(false);
-  // The third changes nothing, so it shows whatever the first two left behind.
-  expect(shot("C").equals(shot("today"))).toBe(true);
+  expect(await found(page)).toEqual([VIEW, 0]);
   expect(await page.locator("body").innerHTML()).toBe(VIEW);
   expect(await page.locator("head style").count()).toBe(0);
   expect(shot("sheet").length).toBeGreaterThan(0);
@@ -56,10 +61,11 @@ it("takes back what was typed, ticked and scrolled, and the scroll of a part tha
     `const [text, box] = document.querySelectorAll("input");
      text.value = "typed"; box.checked = true; document.querySelector("#list").scrollTop = 0;`,
     `document.querySelector("#list").remove();`,
-    "",
+    `const [text, box] = document.querySelectorAll("input");
+     window.found = [text.value, box.checked, document.querySelector("#list").scrollTop];`,
   );
   await drawDirections(page, file, out);
-  expect(readFileSync(join(out, "C.png")).equals(readFileSync(join(out, "today.png")))).toBe(true);
+  expect(await found(page)).toEqual(["a", false, 30]);
   await page.close();
 });
 
