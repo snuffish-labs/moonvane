@@ -892,4 +892,17 @@ describe("what main hears that a session spent", () => {
     },
     30_000,
   );
+
+  it("is a whole turn's cost when a rewind right after a restart leaves the old totals behind", async () => {
+    const first = session();
+    for (const text of ["one", "two", "three"]) await first.turn(text);
+    await first.stop();
+    const again = session(["--resume", first.ids().at(-1) ?? ""]);
+    await again.started(2);
+    again.rewind("two");
+    await again.started(3);
+    for (const text of ["four", "five", "six", "seven"]) await again.turn(text);
+    expect(spent(again)).toEqual([TURN, TURN, TURN, TURN]);
+    await again.stop();
+  }, 30_000);
 });

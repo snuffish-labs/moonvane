@@ -879,7 +879,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   out(`MoonVane session host ready in ${cwd}\n`);
 
   const subagents = await hydrateHistory(hub, cwd, args);
-  await countOn(hub, args.fork ?? args.resume, countFrom);
+  const from = args.fork ?? args.resume;
+  await countOn(hub, from, countFrom);
 
   // These load none of the folder's settings, so there is nothing to trust, remembered or not.
   const trusted =
@@ -945,7 +946,6 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   // Just before there is a Claude Code to take an answer: earlier, one would be lost, and later, a message that waited
   // for Claude Code would be sent with an empty stage to rewind to.
-  const from = args.fork ?? args.resume;
   if (from) hub.reopenStage(readStage(from));
   if (from) reopenChecklist(hub, from);
 
