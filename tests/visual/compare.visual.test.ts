@@ -112,6 +112,7 @@ import {
   orderDiffs,
   pullList,
   readingList,
+  readingSecondList,
 } from "../../src/renderer/example/pull-list-data.js";
 import {
   boardPushes,
@@ -2137,6 +2138,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         error: null,
       },
     },
+  },
+  {
+    board: "PL-reading-second",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("heading", { name: /^Review Anna/ }).waitFor(),
+    data: { ...listData, inbox: inboxOf(readingSecondList(now)) },
   },
   { board: "PL-own", keys: ["Meta+Shift+p"], open: openOwn, data: listData },
   {

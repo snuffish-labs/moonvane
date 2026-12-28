@@ -75,6 +75,29 @@ describe("the sentence over the pull requests", () => {
     );
   });
 
+  it("says how many Claude has read once it reads a later one, of those it can read", () => {
+    const signals = { minutes: 6, likelyBugs: 0, testsAdded: true };
+    const read = { summary: "", order: [], comments: [], signals, chapters: null, walk: null };
+    const at = (id: number, firstRead: InboxPull["firstRead"]) => pull(id, { created: ago(9 - id), firstRead });
+    const done = { state: "read" as const, read };
+    const [reading, queued] = [{ state: "reading" as const }, { state: "queued" as const }];
+    const two = [at(1, done), at(2, reading)];
+    expect(lead(...two, at(3, queued), at(4, queued)).sub).toBe("Claude has read 1 of 4 and is reading the next.");
+    expect(lead(...two, mine(5, { conflicts: true })).sub).toBe(
+      "One of your own needs you. Claude has read 1 of 2 and is reading the next.",
+    );
+    // One you opened is read before those over it.
+    expect(lead(at(1, done), at(2, queued), at(3, reading)).sub).toBe(
+      "Claude has read 1 of 3 and is reading the next.",
+    );
+    // Claude never gets to one whose read failed, nor to one it isn't to read.
+    const failed = { state: "failed" as const, error: "no clone" };
+    expect(lead(...two, at(3, failed), at(4, null)).sub).toBe("Claude has read 1 of 2 and is reading the next.");
+    // It reads one that isn't here, or nothing.
+    expect(lead(at(1, done), at(2, queued)).sub).toBe("");
+    expect(lead(at(1, done), at(2, failed)).sub).toBe("About 6 min to read.");
+  });
+
   it("turns to your own when nothing waits for your review", () => {
     expect(lead(mine(1, { conflicts: true }), mine(2), mine(3, { draft: true }))).toEqual({
       lead: "One of your three needs you.",

@@ -377,6 +377,15 @@ export const readingList = (now: number): InboxPull[] =>
       firstRead: p.firstRead && { state: p.id === 1482 ? ("reading" as const) : ("queued" as const) },
     }));
 
+/** The same list once the first is read and Claude reads the second (board PL-reading-second). */
+export const readingSecondList = (now: number): InboxPull[] => {
+  const read = pullList(now).find((p) => p.id === 1482)?.firstRead ?? null;
+  return readingList(now).map((p) => {
+    if (p.id === 1482) return { ...p, firstRead: read };
+    return p.id === 1471 ? { ...p, firstRead: { state: "reading" } } : p;
+  });
+};
+
 /** The pull requests of the PL-* boards, as a sync at `now` hands them over. */
 export const pullList = (now: number): InboxPull[] =>
   ROWS.map(
