@@ -58,7 +58,7 @@ import {
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { SortMenu } from "./SortMenu.js";
-import { stageOf, waitsAloud } from "./sessions.js";
+import { canLeave, STAYS_LED, stageOf, takes, waitsAloud } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
@@ -105,6 +105,8 @@ export interface SessionEntry {
   readOnly?: boolean;
   /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
   coordinator?: boolean;
+  /** The coordinator that started it, whose row it stays in. */
+  startedBy?: string;
   /** It waits to start (plan CO10): with no folder yet it has no Review tab, and can't be marked done or run as phases. */
   queued?: boolean;
   /** The work item it was started from. */
@@ -718,7 +720,8 @@ function statusWords(shown: SessionEntry | undefined, count: number): string {
 
 /** While a session that shares its workspace is dragged (WS4), under the rows: a drop here gives it a row of its own. */
 function OwnRow({ drag, rows }: { drag: SessionDrag; rows: readonly WorkspaceEntry[] }) {
-  if (!drag.session || rows.some((r) => r.id === drag.row && r.sessions.length === 1)) return null;
+  const row = rows.find((r) => r.sessions.some((s) => s.id === drag.session));
+  if (!drag.session || !row || !canLeave(row, drag.session)) return null;
   return (
     <div
       className="kd-sidebar-own"
@@ -733,9 +736,11 @@ function OwnRow({ drag, rows }: { drag: SessionDrag; rows: readonly WorkspaceEnt
   );
 }
 
-/** While a session is dragged (WS4), the title bar says where it can go. */
-function DragHint({ drag }: { drag: SessionDrag }) {
+/** While a session is dragged (WS4), the title bar says where it can go, or why no pane of the `shown` one's row takes it. */
+function DragHint({ drag, rows, shown }: { drag: SessionDrag; rows: readonly WorkspaceEntry[]; shown: string | null }) {
   if (!drag.session) return null;
+  const row = rows.find((r) => r.sessions.some((s) => s.id === shown));
+  if (row && !takes(row, rows, drag.session)) return <span className="kd-titlebar-drag">{STAYS_LED}</span>;
   return <span className="kd-titlebar-drag">Drop on a pane's edge to split it, or in its middle to add a tab</span>;
 }
 
@@ -1304,7 +1309,7 @@ export function Window(props: WindowProps) {
           <Kbd keys={chips("window.palette")} />
         </button>
         <div className="kd-titlebar-end">
-          <DragHint drag={drag} />
+          <DragHint drag={drag} rows={rows} shown={paneSession} />
           {waiting > 0 && (
             <button type="button" className="kd-titlebar-waiting" onClick={() => go({ view: "needs-you" })}>
               <StatusRing state="waiting" size={12} />

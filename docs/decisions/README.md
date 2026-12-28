@@ -162,6 +162,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2233. What you write to is named before its number](2233-what-you-write-to-is-named-before-its-number.md) | Accepted | 2026-12-28 |
 | [2230. Drafts follow their lines only on screen](2230-drafts-follow-their-lines-only-on-screen.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
+| [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

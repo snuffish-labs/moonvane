@@ -230,6 +230,23 @@ export function join(rows: readonly Workspace[], session: string, beside: string
   return activate(activate(joined, at.pane.active), at.row.focus);
 }
 
+/**
+ * The rows with each session a coordinator started in its coordinator's row: one that stands elsewhere joins the
+ * coordinator's pane as a tab, which leaves what that row shows.
+ */
+export function gather(
+  rows: readonly Workspace[],
+  sessions: readonly { id: string; startedBy?: string }[],
+  newId: NewId,
+): Workspace[] {
+  let next = [...rows];
+  for (const { id, startedBy } of sessions) {
+    if (startedBy !== undefined && find(next, id)?.row !== find(next, startedBy)?.row)
+      next = join(next, id, startedBy, newId);
+  }
+  return next;
+}
+
 /** Shows `session` in its pane and makes it the one its row focuses. */
 export function activate(rows: readonly Workspace[], session: string): Workspace[] {
   const at = find(rows, session);

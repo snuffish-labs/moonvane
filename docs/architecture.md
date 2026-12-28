@@ -344,8 +344,9 @@ the coordinator started it (`begunAt`), all in `open-sessions.json`.
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
-`WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
-isn't shown, and leaves it where you move it. `WorkLeft` reads the branch in such a session's folder, and whether a
+`WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
+`src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
+shown. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
