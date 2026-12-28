@@ -102,7 +102,7 @@ describe("a big pull request", () => {
     const many = Array.from({ length: 12 }, (_, i) => diffOf(`f${i}.ts`, ["+x"]));
     const split = many.map((d, i) => ({ ...chapter(`Part ${i}`, [d.path]), note: i > 9 ? `Check ${i}.` : "" }));
     let asked = 0;
-    const run = async <T>(r: ReadOnlyRequest, parse: (output: unknown, opened: OpenedFile[]) => T): Promise<T> => {
+    const run = async <T>(_: ReadOnlyRequest, parse: (output: unknown, opened: OpenedFile[]) => T): Promise<T> => {
       asked++;
       return parse({ ...whole, order: [], chapters: split, found: "", across: "", comments: [] }, []);
     };
