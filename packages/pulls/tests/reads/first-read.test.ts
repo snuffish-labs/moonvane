@@ -8,6 +8,7 @@ import {
   firstReadRequest,
   READ_TIMEOUT_MS,
 } from "../../src/reads/first-read.js";
+import { diffOf } from "./diffs.js";
 
 type QueryParams = Parameters<ReadQuery>[0];
 type Msg = ReturnType<ReadQuery> extends AsyncIterable<infer M> ? M : never;
@@ -22,6 +23,7 @@ const ask: FirstReadAsk = {
     { path: "src/retry.ts", status: "added", added: 40, removed: 0 },
     { path: "README.md", status: "modified", added: 1, removed: 0 },
   ],
+  diffs: [diffOf("src/pay.ts", ["-charge()", "+retry()"]), diffOf("src/retry.ts", ["+wait()"])],
 };
 
 const CWD = "/clones/shop/r1-pr-7";
@@ -65,6 +67,7 @@ describe("Claude's first read", () => {
     expect(options.outputFormat?.type).toBe("json_schema");
     expect(prompt).toContain('"Retry failed card payments" by Ana');
     expect(prompt).toContain("- src/retry.ts (added, +40 −0)");
+    expect(prompt).toContain("\t-charge()");
   });
 
   it("keeps Claude's order of the changed files, drops paths that aren't changed, and adds the ones it left out", async () => {
@@ -86,6 +89,7 @@ describe("Claude's first read", () => {
       signals: null,
       chapters: null,
       walk: null,
+      seen: { "src/pay.ts": { changes: "all", file: "none" }, "src/retry.ts": { changes: "all", file: "none" } },
     });
   });
 
@@ -276,6 +280,18 @@ describe("Claude's first read", () => {
     expect(() => firstReadOf({ summary: "s", order: [], chapters: [{ title: "One", paths: ["a"] }] })).toThrow(
       /chapter/,
     );
+  });
+
+  it("comes back from disk with what Claude saw and missed, and refuses either malformed", () => {
+    const kept = {
+      summary: "s",
+      order: [],
+      seen: { a: { changes: "all", file: "part" } },
+      missed: [{ chapter: 0, why: "Late" }],
+    };
+    expect(firstReadOf(kept)).toMatchObject({ seen: kept.seen, missed: kept.missed });
+    expect(() => firstReadOf({ ...kept, seen: { a: "read" } })).toThrow(/saw of a file/);
+    expect(() => firstReadOf({ ...kept, missed: [1] })).toThrow(/missed chapter/);
   });
 
   it("refuses to run on an API key, and says why a read stopped", async () => {

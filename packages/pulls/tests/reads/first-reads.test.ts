@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { GroupedPull } from "../../src/inbox/inbox.js";
 import type { FirstRead, Pull } from "../../src/protocol.js";
+import type { Parts } from "../../src/reads/big-read.js";
+import type { Progress } from "../../src/reads/code-reads.js";
 import { FirstReads } from "../../src/reads/first-reads.js";
 
 const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
@@ -357,5 +359,44 @@ describe("Claude's first reads", () => {
       read: { summary: "New", order: [], comments: [], signals, chapters, walk },
     });
     expect(reads.stateOf(pull(3))).toEqual({ state: "read", read: { summary: "Drawn", order: [], ...none } });
+  });
+
+  it("keeps a big read that missed a chapter, and Read again asks for the rest, also after a restart", async () => {
+    const at = file();
+    const parts: Parts = { order: [], chapters: [], reads: [{ error: "Late" }] };
+    const missed = [{ chapter: 0, why: "Late" }];
+    const from: (Parts | null)[] = [];
+    let fails = false;
+    const read = async (p: Pull, progress: Progress) => {
+      from.push(progress.from);
+      if (fails) throw new Error("No network");
+      progress.keep(parts);
+      return { ...readOf(p), ...(from.length < 3 && { missed }) };
+    };
+    const settled = (reads: FirstReads, why: string | undefined) =>
+      vi.waitFor(() => {
+        const now = reads.stateOf(pull(1));
+        expect(now?.state === "read" && [now.read.missed?.[0]?.why]).toEqual([why]);
+      });
+    const first = new FirstReads(at, read, () => undefined);
+    first.want([pull(1)], []);
+    await settled(first, "Late");
+    // Another sync leaves it as it is.
+    first.want([pull(1)], []);
+    expect(from).toEqual([null]);
+
+    const reads = new FirstReads(at, read, () => undefined);
+    await vi.waitFor(async () => {
+      await reads.load();
+      expect(reads.stateOf(pull(1))?.state).toBe("read");
+    });
+    reads.want([pull(1)], []);
+    fails = true;
+    reads.again(pull(1));
+    await settled(reads, "No network");
+    fails = false;
+    reads.again(pull(1));
+    await settled(reads, undefined);
+    expect(from).toEqual([null, parts, parts]);
   });
 });

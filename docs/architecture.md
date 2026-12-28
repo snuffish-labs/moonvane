@@ -1775,7 +1775,13 @@ first reads when they change. An answer about a worktree that moved to another c
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
   changed file once, the order to read the files in, suggested comments, and a walkthrough: a lead and at most 8 steps, each a few
   sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
-  the lines and never quotes them, so the window can show the real code. Reads are kept per pull request and head
+  the lines and never quotes them, so the window can show the real code. The prompt holds the changed lines (`changes.ts`),
+  since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, and generated
+  files by name only. The read also keeps what Claude saw of each file, from its Read calls and not from what it says. A
+  big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
+  [decision NNNN](decisions/NNNN-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
+  chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails says so in its
+  note and leaves the others, and Read again asks only for what is missing. Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart. The reads go in about the order of the list (`placeOf` in `first-reads.ts`): a push

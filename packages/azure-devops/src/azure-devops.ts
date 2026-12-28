@@ -73,6 +73,7 @@ import {
   type CheckedOut,
   CodeReads,
   NO_READING,
+  type Progress,
   type PullCode,
   type PullSession,
   type ReadPush,
@@ -379,8 +380,8 @@ export class AzureDevOps {
     this.reads = new CodeReads({ forkHost: deps.forkHost, log: deps.log, mayRead: (pull) => this.mayRead(pull) });
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
-      (pull) =>
-        this.firstRead(pull).catch((err: unknown) => {
+      (pull, progress) =>
+        this.firstRead(pull, progress).catch((err: unknown) => {
           deps.log.error(`Claude's first read of pull request ${pull.id}`, err);
           throw err;
         }),
@@ -1946,9 +1947,9 @@ export class AzureDevOps {
   }
 
   /** Checks the pull request out in MoonVane's clone, lists its changed files, and asks Claude for a first read. */
-  private async firstRead(pull: GroupedPull): Promise<FirstRead> {
+  private async firstRead(pull: GroupedPull, progress: Progress): Promise<FirstRead> {
     const { auth } = await this.signed(pull);
-    return this.reads.firstRead(pull, this.codeOf(pull, null, auth));
+    return this.reads.firstRead(pull, this.codeOf(pull, null, auth), progress);
   }
 
   /** Asks Claude in an empty folder of its own: Claude Code starts in one, and the prompt holds all it needs. */

@@ -7,10 +7,15 @@ import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { GroupedPull as Grouped } from "../inbox/inbox.js";
 import { byBot, type FirstReadState, type Pull } from "../protocol.js";
+import { type Parts, partsOf } from "./big-read.js";
+import type { Progress } from "./code-reads.js";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 
-/** The reads kept, by pull request, with the head each one read. */
-type Kept = Record<string, { head: string; read: FirstRead }>;
+/**
+ * The reads kept, by pull request, with the head each one read, and what a big one that missed a chapter found, so Read
+ * again asks only for the rest.
+ */
+type Kept = Record<string, { head: string; read: FirstRead; parts?: Parts }>;
 
 const pullKey = (p: Pull) => `${p.organization}/${p.repositoryId}/${p.id}`;
 
@@ -49,23 +54,26 @@ async function readKept(file: string): Promise<Kept> {
     if (!isObject(value) || typeof value.head !== "string") {
       return quarantine(file, `${file}: ${key} is not a read`);
     }
-    let read: FirstRead;
     try {
-      read = firstReadOf(value.read);
+      const parts = partsOf(value.parts);
+      kept[key] = { head: value.head, read: firstReadOf(value.read), ...(parts && { parts }) };
     } catch {
       return quarantine(file, `${file}: ${key} is not a read`);
     }
-    kept[key] = { head: value.head, read };
   }
   return kept;
 }
 
 export class FirstReads {
   readonly #file: string;
-  readonly #read: (pull: Grouped) => Promise<FirstRead>;
+  readonly #read: (pull: Grouped, progress: Progress) => Promise<FirstRead>;
   readonly #changed: () => void;
   #kept: Kept = {};
   readonly #failed = new Map<string, { head: string; error: string }>();
+  /** How far the big reads that aren't whole yet have come, so Read again goes on from there. */
+  readonly #parts = new Map<string, { head: string; parts: Parts }>();
+  /** Those whose kept read missed a chapter, and whose rest you asked for. */
+  readonly #rest = new Set<string>();
   #queue: Grouped[] = [];
   #reading: { key: string; head: string } | null = null;
   /** The pull requests the last `want` named: a read that ends for one no longer named is not kept. */
@@ -79,7 +87,7 @@ export class FirstReads {
   #ahead: string[] = [];
 
   /** `read` reads one pull request at its head; `changed` is called whenever a pull request's state changes. */
-  constructor(file: string, read: (pull: Grouped) => Promise<FirstRead>, changed: () => void) {
+  constructor(file: string, read: (pull: Grouped, progress: Progress) => Promise<FirstRead>, changed: () => void) {
     this.#file = file;
     this.#read = read;
     this.#changed = changed;
@@ -87,6 +95,7 @@ export class FirstReads {
 
   async load(): Promise<void> {
     this.#kept = await readKept(this.#file);
+    for (const [key, { head, parts }] of Object.entries(this.#kept)) if (parts) this.#parts.set(key, { head, parts });
   }
 
   /** The state of a pull request's first read at its head, or null when none is kept or coming. */
@@ -108,9 +117,9 @@ export class FirstReads {
   want(pulls: Grouped[], failedOrgs: string[]): void {
     const open = new Set(pulls.map(pullKey));
     this.#named = open;
-    for (const key of Object.keys(this.#kept)) {
-      if (!open.has(key) && !failedOrgs.some((org) => key.startsWith(`${org}/`))) delete this.#kept[key];
-    }
+    const gone = (key: string) => !open.has(key) && !failedOrgs.some((org) => key.startsWith(`${org}/`));
+    for (const key of Object.keys(this.#kept)) if (gone(key)) delete this.#kept[key];
+    for (const key of this.#parts.keys()) if (gone(key)) this.#parts.delete(key);
     const due = (p: Grouped) => p.head !== null && !this.#settled(p);
     const asked = (p: Grouped) => this.#asked.has(pullKey(p));
     // Your own pull requests are read only once you open their review (issue 584). What you opened or asked for goes
@@ -150,11 +159,14 @@ export class FirstReads {
     if (this.#inLine(pull)) this.#readNext(pull);
   }
 
-  /** Read again, for a pull request whose read failed: it is read next. */
+  /** Read again, for a pull request whose read failed or missed a chapter: it is read next, from where it got. */
   again(pull: Grouped): void {
-    if (this.#failed.get(pullKey(pull))?.head !== pull.head) return;
-    this.#failed.delete(pullKey(pull));
-    this.#asked.add(pullKey(pull));
+    const key = pullKey(pull);
+    const kept = this.#kept[key];
+    if (kept?.head === pull.head && kept.read.missed) this.#rest.add(key);
+    else if (this.#failed.get(key)?.head !== pull.head) return;
+    this.#failed.delete(key);
+    this.#asked.add(key);
     this.#readNext(pull);
   }
 
@@ -169,11 +181,9 @@ export class FirstReads {
   /** Read, failed or being read at its head. */
   #settled(p: Pull): boolean {
     const key = pullKey(p);
-    return (
-      this.#kept[key]?.head === p.head ||
-      this.#failed.get(key)?.head === p.head ||
-      (this.#reading?.key === key && this.#reading.head === p.head)
-    );
+    if (this.#reading?.key === key && this.#reading.head === p.head) return true;
+    if (this.#kept[key]?.head === p.head) return !this.#rest.has(key);
+    return this.#failed.get(key)?.head === p.head;
   }
 
   #inLine(p: Pull): boolean {
@@ -195,23 +205,33 @@ export class FirstReads {
     if (!pull?.head) return;
     const reading = { key: pullKey(pull), head: pull.head };
     this.#ahead = this.#ahead.filter((key) => key !== reading.key);
+    this.#rest.delete(reading.key);
     this.#reading = reading;
     this.#changed();
-    this.#read(pull)
+    const came = this.#parts.get(reading.key);
+    const progress: Progress = {
+      from: came?.head === reading.head ? came.parts : null,
+      keep: (parts) => this.#parts.set(reading.key, { head: reading.head, parts }),
+    };
+    this.#read(pull, progress)
       .then(
         async (read) => {
           // Opted out (or Claude's reading turned off) while it ran.
           if (!this.#named.has(reading.key)) return;
-          this.#kept[reading.key] = { head: reading.head, read };
+          const parts = read.missed ? this.#parts.get(reading.key)?.parts : undefined;
+          if (!parts) this.#parts.delete(reading.key);
+          this.#kept[reading.key] = { head: reading.head, read, ...(parts && { parts }) };
           await writeJsonAtomic(this.#file, this.#kept);
         },
         (err: unknown) => {
           // Turned off while it was cloned: once on again, it is read as if it never was.
           if (!this.#named.has(reading.key)) return;
-          this.#failed.set(reading.key, {
-            head: reading.head,
-            error: err instanceof Error ? err.message : String(err),
-          });
+          const error = err instanceof Error ? err.message : String(err);
+          const kept = this.#kept[reading.key];
+          // The rest of a read that is kept: what it had stays, and its missed chapters say why now.
+          if (kept?.head === reading.head && kept.read.missed)
+            kept.read = { ...kept.read, missed: kept.read.missed.map((m) => ({ ...m, why: error })) };
+          else this.#failed.set(reading.key, { head: reading.head, error });
         },
       )
       .catch((err: unknown) => {
