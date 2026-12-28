@@ -10,9 +10,9 @@ import {
   type SurfaceReply,
   type SurfaceSlot,
 } from "@moonvane/dsl";
-import { SESSION_ID } from "../history.js";
+import { SESSION_ID } from "../conversation/history.js";
+import { readJsonl } from "../runtime/session-store.js";
 import type { PendingAsker } from "../session/pending-work.js";
-import { readJsonl } from "../session-store.js";
 import type { SurfaceCloseStatus } from "./agui-events.js";
 import { type DecisionDetails, decisionDetails } from "./decision-details.js";
 

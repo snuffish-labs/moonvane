@@ -1,4 +1,4 @@
-import { modelKey } from "../default-model.js";
+import { modelKey } from "../claude-code/default-model.js";
 import {
   COORDINATOR_REASON,
   EFFORT_LEVELS,
@@ -8,7 +8,7 @@ import {
   type PermissionMode,
   READ_ONLY_REASON,
 } from "../protocol.js";
-import { READ_ONLY_OPTIONS } from "../read-only.js";
+import { READ_ONLY_OPTIONS } from "../read-only/read-only.js";
 import {
   AGENT_STOPPED,
   type ErrorMsg,

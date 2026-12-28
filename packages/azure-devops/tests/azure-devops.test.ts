@@ -18,9 +18,9 @@ import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core";
 import type { PullKey } from "@moonvane/pulls";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { type Crypt, signInFile } from "../src/account.js";
+import { type Crypt, signInFile } from "../src/account/account.js";
+import { inboxRepos } from "../src/account/never-read.js";
 import { AzureDevOps } from "../src/azure-devops.js";
-import { inboxRepos } from "../src/never-read.js";
 import {
   type Builds,
   type Discussions,
