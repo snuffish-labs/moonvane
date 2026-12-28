@@ -4778,7 +4778,7 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("region", { name: "Review !5" })).toBeTruthy();
   });
 
-  it("keeps drafts across a reload, and lists one from an earlier push above the files", async () => {
+  it("keeps drafts across a reload, and lists one whose push isn't known above the files", async () => {
     const props = {
       now: NOW,
       onSignIn: vi.fn(),
@@ -4809,14 +4809,14 @@ describe("the pull request inbox", () => {
     // Signed, so it never goes out as someone else who signs in later (issue 1868).
     expect(readDrafts("contoso/r-web-shop/7").map((d) => d.me)).toEqual(["me"]);
 
-    // A reload, after the author pushed: the draft's line may hold other code now, so it waits above the files.
+    // A reload, after a push that hides the one the draft is on: its line may hold other code now, so it waits.
     render(
       <PullsView onReviewing={() => undefined} inbox={synced([pull(7, "waiting", { head: "pushed" })])} {...props} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     openFiles();
     const others = await screen.findByRole("region", { name: "Your other drafts" });
-    expect(others.textContent).toContain("src/pay.ts, line 3 · written before the latest push");
+    expect(others.textContent).toContain("src/pay.ts, line 3 · Azure DevOps doesn't list the push it was written on");
     expect(others.textContent).toContain("Log the retry");
     expect(within(await screen.findByRole("article", { name: "src/pay.ts" })).queryByText("Log the retry")).toBeNull();
     fireEvent.click(within(others).getByRole("button", { name: "Discard" }));

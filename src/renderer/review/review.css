@@ -679,6 +679,29 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* The code a draft was written on, where its line has changed since. */
+.kd-draft-was {
+  margin: 0;
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A quiet button's words start where the draft's do; a box's first button has an edge, which does. */
+.kd-draft-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: calc(-1 * var(--space-3));
+}
+.kd-draft-acts[data-box] {
+  margin-left: 0;
+}
+.kd-draft-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-self: stretch;
+}
 .kd-review-comment {
   margin: 0;
   font-size: var(--text-sm);
