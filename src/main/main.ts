@@ -36,6 +36,7 @@ import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } 
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
+import { isIssue } from "@moonvane/github/protocol";
 import type { PullSession } from "@moonvane/pulls/code-reads";
 import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import {
@@ -67,6 +68,7 @@ import {
 import { waitingBuilds } from "../shared/cards.js";
 import { Entries } from "../shared/entries.js";
 import { EXAMPLE_SCHEME } from "../shared/example.js";
+import { waitsOnGitHub } from "../shared/github-waits.js";
 import { costs } from "../shared/limits.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
@@ -113,6 +115,7 @@ import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktre
 import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
+import { bothItems, pageOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
@@ -325,6 +328,7 @@ const FOLLOWS_ANSWER = "follows:answer";
 /** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
 const SEARCH_FIND = "search:find";
 const SEARCH_MORE = "search:more";
+const SEARCH_ISSUES = "search:issues";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
@@ -1767,9 +1771,12 @@ const gitHub = new GitHub({
   readSettings: () => settingsStore.current,
   reviewFolders,
   fetch,
-  onChange: (state) => {
+  onChange: (state, added) => {
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
     tellReviews();
+    const { discussions, builds } = waitsOnGitHub(state);
+    entries.onDiscussions(discussions, added, "gitHub");
+    entries.onBuilds(builds, "gitHub");
     win?.webContents.send("github:changed", state);
   },
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
@@ -2142,22 +2149,32 @@ app.whenReady().then(async () => {
     handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));
     handle(TOUR_FORGET, () => tourMarks.forget());
     handle(WORK_GET, () => devOps.workState());
-    handle(WORK_READ, () => devOps.readMyWorkNow());
+    handle(WORK_READ, () => {
+      gitHub.readNow();
+      return devOps.readMyWorkNow();
+    });
     handle(WORK_STAND_UP, (since?: unknown) => {
       if (since !== undefined && (typeof since !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(since))) {
         throw new Error("A stand-up start date must be YYYY-MM-DD");
       }
-      return devOps.standUp(new Date(), sessionsApi.workedInSince, since);
+      return devOps.standUp(new Date(), sessionsApi.workedInSince, since, (day) => gitHub.standUp(day));
     });
     handle(DISCUSSIONS_GET, () => devOps.discussionsState());
     handle(BUILDS_GET, () => enrichBuilds(devOps.buildsState()));
-    handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
-    handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
+    handle(DISCUSSIONS_READ, () => {
+      gitHub.readNow();
+      return devOps.readDiscussionsNow();
+    });
+    handle(DISCUSSIONS_SET_ASIDE, (asked) => {
+      const what = setAsideOf(asked);
+      return isIssue(what) ? gitHub.setAside(what) : devOps.setAside(what);
+    });
     handle(OUTBOX_GET, () => devOps.waiting());
     handle(OUTBOX_DROP, (key) => devOps.dropWaiting(String(key)));
     handle(OUTBOX_SEND, (key) => devOps.sendHeld(String(key)));
-    handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
-    handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
+    const items = bothItems(devOps, gitHub);
+    handle(ITEM_KNOWN, (item) => items.known(workItemKeyOf(item)));
+    handle(ITEM_READ, (item) => items.read(workItemKeyOf(item)));
     handle(ITEM_SPLIT, (item) => devOps.suggestTasks(workItemKeyOf(item), settingsStore.current.team));
     handle(ITEM_CHECK, (check) => {
       const { pull, criteria } = criteriaToCheck(check);
@@ -2173,10 +2190,11 @@ app.whenReady().then(async () => {
     handle(ITEM_SUM_UP, (ask) => devOps.sumUp(workItemKeyOf(ask), upToOf(ask)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
+    handle(SEARCH_ISSUES, (search) => gitHub.findIssues(searchOf(search), pageOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));
     handle(ITEM_PICTURE, (picture) => {
       const { organization, src } = pictureOf(picture);
-      return devOps.itemPicture(organization, src);
+      return items.picture(organization, src);
     });
     handle(ITEM_COMMENT, (ask) => devOps.comment(workItemKeyOf(ask), replyToOf(ask)));
     handle(ITEM_STATES, (key) => devOps.itemStates(workItemKeyOf(key)));

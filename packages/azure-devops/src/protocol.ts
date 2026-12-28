@@ -2,9 +2,17 @@
 // window gets them. Browser-safe (no Node imports), so the sync process, main and the window can each import it without
 // pulling main-only or Node code.
 
-import type { InboxPull, SyncedPull, SyncFailure } from "@moonvane/pulls/protocol";
+import type {
+  Discussion,
+  ExplainedBuild,
+  FailedBuild,
+  InboxPull,
+  ReadDiscussion,
+  SyncedPull,
+  SyncFailure,
+} from "@moonvane/pulls/protocol";
 import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
-import type { ItemComment, NearItem, WorkItemPerson } from "./item.js";
+import type { NearItem } from "./item.js";
 
 export * from "@moonvane/pulls/protocol";
 export type { NewComment } from "./comments.js";
@@ -12,13 +20,10 @@ export type { CriteriaCheck, CriterionCheck } from "./criteria.js";
 export type { Follow, FollowChange } from "./follow.js";
 export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./history.js";
 export type {
-  ItemComment,
   ItemPull,
   NearItem,
-  RichText,
   WorkItemDetails,
   WorkItemKey,
-  WorkItemPerson,
 } from "./item.js";
 export type { ReplyDraft, Summary } from "./item-words.js";
 export type { KnownItem } from "./known-items.js";
@@ -116,7 +121,7 @@ export type WorkTrouble = {
 };
 
 /** Your open work items, or the discussions that concern you, as main keeps them. */
-type Kept<Item> =
+export type Kept<Item> =
   | { state: "signed-out" }
   /** Signed in, and no read has answered yet. */
   | { state: "syncing" }
@@ -135,73 +140,8 @@ type Kept<Item> =
 /** The ones changed last first. */
 export type Work = Kept<WorkItemRow>;
 
-/** A discussion on a work item that mentions you, or on an open one of yours (plan DO8), as the sync reads it. */
-export type ReadDiscussion = {
-  organization: string;
-  project: string;
-  id: number;
-  type: string;
-  title: string;
-  /** Oldest first. */
-  comments: ItemComment[];
-  /** Who it waits for: you, when you are mentioned and haven't written since; others, when you asked last. */
-  waits: "you" | "others" | "nobody";
-  /** Who it is with: who wrote that comment, or, when you did, who wrote before you; you, when nobody else has. */
-  with: WorkItemPerson;
-  /** The comment that says so, its words on one line. */
-  comment: { id: number; author: WorkItemPerson; text: string; created: string };
-  /** The item's page in Azure DevOps. */
-  url: string;
-};
-
-export type Discussion = ReadDiscussion & {
-  /**
-   * The mention that waits for you: `new` when it was written after MoonVane first read them, which Needs you lists until you
-   * answer, and `aside` when you said Not now to it. Null when none waits.
-   */
-  mention: "new" | "old" | "aside" | null;
-};
-
-/** Says Not now to the mention that waits in a discussion, or takes that back. */
-export type SetAside = { organization: string; id: number; comment: number; aside: boolean };
-
 /** The ones written in last first. */
 export type Discussions = Kept<Discussion>;
-
-/** The step a build failed in. `log`: the lines around its errors, and `cut` when there are more. `page`: what its address adds to the build's. */
-export type FailedStep = { name: string; log: string; cut: boolean; page: string };
-
-/** A failed build on a branch of your own (plan DO17), the latest of its pipeline there. */
-export type FailedBuild = {
-  organization: string;
-  project: string;
-  repositoryId: string;
-  repository: string;
-  id: number;
-  pipeline: string;
-  branch: string;
-  /** Your open pull request it ran for, or null. */
-  pull: number | null;
-  /** The work items it is for, by number. */
-  items: number[];
-  commit: string;
-  /** ISO time. */
-  finished: string;
-  /** The build's page in Azure DevOps. */
-  url: string;
-  /** Null when no step failed, such as for a pipeline that couldn't start; else why the step couldn't be read. */
-  step: FailedStep | { error: string } | null;
-};
-
-/** Why a build failed, as Claude reads its log. `title` follows "The build failed:". */
-export type BuildCause = { title: string; why: string };
-
-/** How far Claude's read of a failed build's log is. */
-export type CauseState =
-  { state: "reading" } | { state: "read"; cause: BuildCause } | { state: "failed"; error: string };
-
-/** A failed build with its cause: null when Claude isn't asked, as with no log or with its code kept from Claude. */
-export type ExplainedBuild = FailedBuild & { cause: CauseState | null };
 
 /** The last to fail first. */
 export type Builds = Kept<ExplainedBuild>;

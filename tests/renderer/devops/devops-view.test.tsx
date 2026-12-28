@@ -30,8 +30,11 @@ import {
   sessionsOf,
   workWords,
 } from "../../../src/renderer/devops/groups.js";
+import { bothWork } from "../../../src/renderer/devops/host.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import { gitHubIssues } from "../../../src/renderer/example/github-issues.js";
+import { issuePage } from "../../../src/renderer/example/issue-page.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
@@ -112,7 +115,7 @@ const OTHERS = {
     onLooks: () => () => {},
     look: never,
   },
-  search: { find: never, more: never },
+  search: { find: never, issues: async () => null, more: never },
   onWords: () => {},
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },
   onStandUp: never,
@@ -196,7 +199,7 @@ function show(
       builds={builds}
       onFix={onFix}
       claude={claude}
-      search={{ find, more: never }}
+      search={{ find, issues: async () => null, more: never }}
       onWords={onWords}
       onReadNow={onReadNow}
       onSignIn={onSignIn}
@@ -224,14 +227,12 @@ it("groups your items by what their state means, by its own name, with its type 
     ["Waiting for others, 1"],
     ["Untouched for over a month, 1"],
   ]);
-  expect(within(groups[2] as HTMLElement).getByRole("listitem").textContent).toBe("Item 3#3Klar för testSprint 513d");
+  expect(within(groups[2] as HTMLElement).getByRole("listitem").textContent).toBe(
+    "Item 3Payments #3 Klar för testSprint 513d",
+  );
   expect(within(groups[2] as HTMLElement).getByRole("img", { name: "Bug" })).toBeTruthy();
-  expect(within(groups[1] as HTMLElement).getByRole("listitem").textContent).toBe("Item 2#2Redo2d");
+  expect(within(groups[1] as HTMLElement).getByRole("listitem").textContent).toBe("Item 2Payments #2 Redo2d");
   expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next." })).toBeTruthy();
-  // The columns' names stand once, over the list, and not in any group's own heading.
-  const list = document.querySelector(".kd-list") as HTMLElement;
-  expect(list.firstElementChild?.textContent).toBe("StateSprintMoved");
-  expect(list.textContent?.match(/Moved/g)).toHaveLength(1);
 });
 
 it("says so when there is nothing to start", () => {
@@ -490,7 +491,7 @@ it("lists an item with a comment that waits for you under Needs you, by who asks
   expect(screen.getByRole("heading", { name: "1 needs you: a comment." })).toBeTruthy();
   expect(screen.getByText("Then 2 in progress.")).toBeTruthy();
   const needs = screen.getByRole("region", { name: /^Needs you, 1/ });
-  expect(within(needs).getByRole("listitem").textContent).toBe("Item 2#2Anna Lind asks youSprint 512d");
+  expect(within(needs).getByRole("listitem").textContent).toBe("Item 2Payments #2 Anna Lind asks youSprint 512d");
   // It stands there only, and is the row the view opens on.
   expect(screen.getAllByRole("button", { name: "Item 2" })).toHaveLength(1);
   expect(within(needs).getByRole("button", { name: "Item 2" }).getAttribute("aria-current")).toBe("true");
@@ -809,6 +810,8 @@ it("keeps the focus on a row that moves to another group as its session starts",
         onLate={vi.fn()}
         onMove={vi.fn()}
         mine={[item(1, 1), item(2, 2)]}
+        only={null}
+        onOnly={vi.fn()}
         readAt=""
         items={ITEMS}
         now={NOW}
@@ -1229,7 +1232,7 @@ it("gives My work from 30 to 70% beside an item with its divider, and has none w
 
 it("uses underlined tabs with middot counts, roving tabIndex, and Arrow/Home/End keys", () => {
   show(read([item(1, 1), item(2, 2)]));
-  const tablist = screen.getByRole("tablist", { name: "DevOps" });
+  const tablist = screen.getByRole("tablist", { name: "Work" });
   expect(tablist.className).toContain("kd-tab-strip");
   const workTab = screen.getByRole("tab", { name: "My work · 2" });
   const sprintTab = screen.getByRole("tab", { name: "Sprint" });
@@ -1342,7 +1345,7 @@ it("formats non-Error failures from onLooks and onKept with errorText", () => {
         },
         look: never,
       }}
-      search={{ find: never, more: never }}
+      search={{ find: never, issues: async () => null, more: never }}
       outbox={{ onChange: () => () => {}, drop: vi.fn(), send: vi.fn() }}
       onWords={() => {}}
       onError={onError}
@@ -1506,5 +1509,116 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     show(read([item(1, 1)]));
     fireEvent.contextMenu(button("Item 1"));
     expect((await screen.findByRole("menuitem", { name: /^Move/ })).textContent).toContain(chip);
+  });
+});
+
+describe("with issues on GitHub", () => {
+  const onGitHub = {
+    state: "on",
+    read: {
+      ...{ account: { id: 7, login: "sam-lind", name: "Sam Lind" }, at: new Date(NOW - 60_000).toISOString() },
+      ...{ pulls: {}, open: [], missing: [], issues: gitHubIssues(NOW), missingIssues: [] },
+      ...{ discussions: [], missingDiscussions: [], builds: [], missingBuilds: [] },
+    },
+    error: null,
+  } as const;
+  const both = bothWork(read([item(9106, 0.5)]), onGitHub);
+  const alone = bothWork({ state: "signed-out" }, onGitHub);
+  const rows = () => screen.getAllByRole("listitem").map((r) => r.textContent);
+
+  it("holds both places in one list, each row with its repository or project in it", () => {
+    show(both);
+    expect(rows()).toEqual([
+      expect.stringContaining("Paste coordinates into searchatlas #187 In progressv2.4"),
+      expect.stringContaining("Item 9106Payments #9106 DoingSprint 51"),
+      expect.stringContaining("atlas #205 Todov2.4"),
+      expect.stringContaining("tidy-cli #81 Backlog"),
+      expect.stringContaining("atlas #193 In reviewv2.4"),
+    ]);
+    expect(screen.getByRole("tab", { name: /^Sprint/ })).toBeTruthy();
+  });
+
+  it("shows one repository's alone with a press, and all again with the next", () => {
+    show(both);
+    const chips = within(screen.getByRole("radiogroup", { name: "Repository" }));
+    fireEvent.click(chips.getByRole("radio", { name: /^atlas/ }));
+    // Its name is over the list already.
+    expect(rows()).toEqual([
+      expect.stringContaining("Paste coordinates into search#187 In progressv2.4"),
+      expect.stringContaining("Compass points the wrong way after a turn#205 Todov2.4"),
+      expect.stringContaining("Route line is cut at the edge of a tile#193 In reviewv2.4"),
+    ]);
+    expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next." })).toBeTruthy();
+    fireEvent.click(chips.getByRole("radio", { name: /^All/ }));
+    expect(rows()).toHaveLength(5);
+  });
+
+  it("leaves the name of the one shown out of an old item's row and a failed build's too", () => {
+    const old = { ...item(8412, 24 * 47), project: "Payments" };
+    show(bothWork(read([item(9106, 0.5), old]), onGitHub), never, never, [], never, [failed({ items: [9106] })]);
+    expect(rows().filter((r) => r?.includes("Payments"))).toHaveLength(2);
+    fireEvent.click(screen.getByRole("radio", { name: /^Payments/ }));
+    expect(rows()).toEqual([expect.stringContaining("Item 9106#9106"), expect.stringContaining("Item 8412#8412")]);
+  });
+
+  it("puts an issue whose run failed first, with the pull request where it lives", () => {
+    const run = { ...failed({ items: [187], pull: 217 }), organization: "example-labs/atlas", repositoryId: "501" };
+    show(alone, never, never, [], never, [run]);
+    const [row] = rowsOf(/^Needs you, 1/) as [HTMLElement];
+    fireEvent.keyDown(within(row).getByRole("button", { name: "Paste coordinates into search" }), { key: "l" });
+    const link = within(row).getByRole("link", { name: /^Pull request #217/ });
+    expect(link.getAttribute("href")).toBe("https://github.com/example-labs/atlas/pull/217");
+  });
+
+  it("has no sprint for one who has only GitHub", () => {
+    show(alone);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My work · 4", "Threads", "All items"]);
+    expect(rows()).toHaveLength(4);
+    expect(screen.getByRole("button", { name: /^Stand-up/ })).toBeTruthy();
+  });
+
+  it("opens an issue in GitHub's words, and offers nothing that would be sent there", async () => {
+    const { items } = show(both, async () => issuePage(NOW));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByText("1 of 2 sub-issues is done.")).toBeTruthy();
+    expect(screen.getByText("Milestone")).toBeTruthy();
+    for (const link of screen.getAllByRole("link", { name: /^Open on GitHub/ }))
+      expect(link.getAttribute("href")).toBe("https://github.com/example-labs/atlas/issues/187");
+    for (const name of [/^Move/, /^Reply/, /^Post/, /^Edit/]) expect(screen.queryByRole("button", { name })).toBeNull();
+    pressKey("M");
+    pressKey("R");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /reply/i })).toBeNull();
+    expect(items.states).not.toHaveBeenCalled();
+  });
+
+  it("offers no reply beside the list either, where a comment waits for you", async () => {
+    vi.stubGlobal("matchMedia", windowAt(1440));
+    const waits = { ...asks(187), organization: "example-labs/atlas", project: "atlas" };
+    const items = { ...ITEMS, read: async () => issuePage(NOW) };
+    const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+    render(<View work={both} now={NOW} items={items} {...OTHERS} discussions={discussed([waits])} {...does} />);
+    const panel = await screen.findByRole("complementary", { name: "#187" });
+    expect(await within(panel).findByRole("region", { name: "Anna Lind asks you" })).toBeTruthy();
+    expect(within(panel).queryByRole("textbox")).toBeNull();
+  });
+
+  it("says that GitHub refused the sign-in, not Azure DevOps", async () => {
+    const error = "GitHub refused the sign-in. Run gh auth login, then try again.";
+    const known = async () => ({ at: new Date(NOW).toISOString(), item: issuePage(NOW) });
+    const items = { ...ITEMS, known, read: () => Promise.reject(new Error(error)) };
+    const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+    render(<View work={alone} now={NOW} items={items} {...OTHERS} {...does} />);
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByText(/Run gh auth login/)).toBeTruthy();
+    expect(screen.queryByText(/Azure DevOps sign-in has run out/)).toBeNull();
+  });
+
+  it("offers no sprint under empty Threads to one who has only GitHub", () => {
+    const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+    render(<View work={alone} now={NOW} items={ITEMS} {...OTHERS} discussions={discussed([])} {...does} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    expect(screen.getByText("No discussion mentions you, and none is on your items.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See the sprint" })).toBeNull();
   });
 });

@@ -202,7 +202,7 @@ export interface PaletteContext {
   startPull(key: string): void;
   /** Your open work items in Azure DevOps, listed once they are read. */
   work: Work;
-  /** Opens a work item's page in DevOps. */
+  /** Opens a work item's page in Work. */
   openItem(item: OpenItem): void;
   /** Prepares a session from a work item, on home. */
   startItem(item: WorkItemKey): void;
@@ -425,7 +425,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("pulls", "Show Pull requests", chips("window.pulls"), () => c.go({ view: "pulls" }), "pr inbox review"),
     command(
       "devops",
-      "Show DevOps",
+      "Show Work",
       chips("window.devops"),
       () => c.go({ view: "devops" }),
       "azure work items sprint board",

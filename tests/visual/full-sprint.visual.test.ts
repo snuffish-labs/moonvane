@@ -83,7 +83,7 @@ async function sprintAt(width: number, mode: "board" | "items", colorScheme: "da
 const rowsOf = async (of: Locator) =>
   new Set(await of.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))).size;
 
-describe("the head and the keys of DevOps", () => {
+describe("the head and the keys of Work", () => {
   it.concurrent.each([
     [712, "items"],
     [1000, "items"],
@@ -122,7 +122,7 @@ describe("the head and the keys of DevOps", () => {
   });
 });
 
-/** A tab of DevOps in a window this wide. */
+/** A tab of Work in a window this wide. */
 async function tabAt(
   width: number,
   tab: "My work" | "Sprint" | "All items",
@@ -141,7 +141,7 @@ async function tabAt(
   await page.goto(url);
   await windowReady(page);
   await page.keyboard.press("Meta+Shift+d");
-  // DevOps opens on My work, with the focus on its picked row.
+  // Work opens on My work, with the focus on its picked row.
   if (tab !== "My work") await page.getByRole("tab", { name: tab }).click();
   await page.getByRole("tabpanel", { name: tab }).locator(".kd-list-title").first().waitFor();
   return page;
@@ -421,6 +421,10 @@ describe("the sprint's list", () => {
   });
 });
 
+/** How high a row is: its title, and under it where it is and how it stands (board GH-work). */
+const TWO_LINES = 52;
+const whole = (heights: number[]) => new Set(heights.map(Math.floor));
+
 describe("My work's rows", () => {
   /** The heights of what `at` finds in My work. */
   const heights = (page: Page, at: string) =>
@@ -430,19 +434,19 @@ describe("My work's rows", () => {
       .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
 
   it.concurrent.each(["dark", "light"] as const)(
-    "are one line each beside the panel, with every group's name at the left edge of its rows, %s",
+    "are two lines each beside the panel, with every group's name at the left edge of its rows, %s",
     async (colorScheme) => {
       const page = await tabAt(1440, "My work", colorScheme);
       const main = page.getByRole("tabpanel", { name: "My work" });
       await page.getByRole("complementary").waitFor();
       await page.screenshot({ path: resolve(shots, `rows-my-work-${colorScheme}.png`) });
-      // However long its title is, a row is as high as one line.
+      // However long its title is, a row is as high as one line of it and what stands under it.
       const rows = await heights(page, ".kd-list-row");
       expect(rows.length).toBeGreaterThan(5);
-      expect(new Set(rows)).toEqual(new Set([32]));
+      expect(whole(rows)).toEqual(new Set([TWO_LINES]));
       // A group is its rows, the room around them and the rule over it.
       const group = main.getByRole("region", { name: /^Next/ });
-      expect((await group.boundingBox())?.height).toBe(2 * 32 + 2 * 4 + 1);
+      expect((await group.boundingBox())?.height).toBeCloseTo(2 * (rows[0] ?? 0) + 2 * 4 + 1, 0);
       // Its name starts at the list's own edge, and its row beside it.
       const [list, name, row] = await Promise.all(
         [main.locator(".kd-list"), group.getByRole("heading"), group.locator(".kd-list-row").first()].map((l) =>
@@ -493,15 +497,15 @@ describe("My work's rows", () => {
     },
   );
 
-  it.concurrent("wrap a long title to two lines where no panel shows it whole, with its number beside it", async () => {
+  it.concurrent("wrap a long title to two lines where no panel shows it whole, with its number under it", async () => {
     const page = await tabAt(1000, "My work");
     const main = page.getByRole("tabpanel", { name: "My work" });
     await page.screenshot({ path: resolve(shots, "rows-my-work-1000.png") });
-    // Each would take four lines or more: two show, and the rest is cut.
+    // Two lines show, and the rest is cut.
     expect(new Set(await heights(page, ".kd-list-title"))).toEqual(new Set([39]));
-    const row = main.getByRole("listitem").filter({ hasText: "#9170" });
+    const row = main.getByRole("listitem").filter({ hasText: "#9012" });
     expect(await row.locator(".kd-list-title").evaluate((t) => t.scrollHeight > t.clientHeight)).toBe(true);
-    const [box, number] = [await row.boundingBox(), await row.getByText("#9170").boundingBox()];
+    const [box, number] = [await row.boundingBox(), await row.getByText("#9012").boundingBox()];
     expect(number && box && number.y >= box.y && number.y + number.height <= box.y + box.height).toBe(true);
     expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
     await page.close();
@@ -517,11 +521,11 @@ describe("My work's rows", () => {
       .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().right));
     expect(ends.length).toBeGreaterThan(5);
     expect(Math.max(...ends)).toBeLessThanOrEqual((panel?.x ?? 0) - 16);
-    expect(new Set(await heights(page, ".kd-list-row"))).toEqual(new Set([32]));
+    expect(whole(await heights(page, ".kd-list-row"))).toEqual(new Set([TWO_LINES]));
     await page.close();
   });
 
-  it.concurrent("leave the branch of a build that is for none of your items half of its room", async () => {
+  it.concurrent("show the whole branch of a build that is for none of your items, however long its repository is", async () => {
     const builds = failedBuild(now);
     if (builds.state !== "synced") throw new Error("No failed build to show");
     const page = await tabAt(1440, "My work", "dark", {
@@ -531,19 +535,14 @@ describe("My work's rows", () => {
       },
     });
     const row = page.getByRole("tabpanel", { name: "My work" }).getByRole("listitem").first();
-    const [name, branch] = await Promise.all(
-      [row.locator(".kd-list-name"), row.getByRole("button", { name: "feature/9052-mask-logs", exact: true })].map(
-        (l) => l.boundingBox(),
-      ),
-    );
-    // The repository takes at most half, and the gap between them is the title's.
-    expect(branch && name && branch.width).toBeGreaterThanOrEqual((name?.width ?? 0) / 2 - 8);
+    const branch = row.getByRole("button", { name: "feature/9052-mask-logs", exact: true });
+    expect(await branch.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     await page.screenshot({ path: resolve(shots, "rows-my-work-build.png") });
     await page.close();
   });
 });
 
-describe("all items as a table of one-line rows", () => {
+describe("all items as a table of two-line rows", () => {
   const long = (words: string) => `${words} `.repeat(6).trim();
   const rowHeights = (main: Locator) =>
     main.locator(".kd-list-row").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
@@ -563,22 +562,22 @@ describe("all items as a table of one-line rows", () => {
   };
 
   it.concurrent.each([
-    [1000, "dark", ["Part of", "State", "Sprint", "Moved"]],
-    [1280, "dark", ["State", "Moved"]],
-    [1440, "light", ["Part of", "State", "Sprint", "Moved"]],
-    [2200, "dark", ["Part of", "State", "Sprint", "Moved"]],
-    [2560, "light", ["Part of", "State", "Sprint", "Moved"]],
+    [1000, "dark", ["Part of", "Moved"]],
+    [1280, "dark", ["Moved"]],
+    [1440, "light", ["Part of", "Moved"]],
+    [2200, "dark", ["Part of", "Moved"]],
+    [2560, "light", ["Part of", "Moved"]],
   ] as const)(
-    "keeps a row one line at %i px, %s, whatever its title, what it is part of and its sprint are",
+    "keeps a row two lines at %i px, %s, whatever its title, what it is part of and its sprint are",
     async (width, colorScheme, names) => {
       const page = await tabAt(width, "All items", colorScheme, { found: crowded });
       const main = page.getByRole("tabpanel", { name: "All items" });
       await page.screenshot({ path: resolve(shots, `rows-all-items-${width}-${colorScheme}.png`) });
-      expect(new Set(await rowHeights(main))).toEqual(new Set([32]));
+      expect(whole(await rowHeights(main))).toEqual(new Set([TWO_LINES]));
       // A narrow list leaves out what the panel beside it says; at 1000 px there is no panel, so nothing is left out.
       const heads = await main.locator(".kd-list > .kd-list-head > span").allTextContents();
       expect(heads.filter(Boolean)).toEqual(names);
-      // Nothing runs out of its row, and the long title is cut before its number.
+      // Nothing runs out of its row, and the long title is cut, with its number under it.
       expect(await main.evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
       const row = main.getByRole("listitem").nth(1);
       const [title, number, line] = await Promise.all(
@@ -588,7 +587,7 @@ describe("all items as a table of one-line rows", () => {
       );
       expect(await row.locator(".kd-list-title").evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
       if (!title || !number || !line) throw new Error("The row has no title, number or line");
-      expect(number.x).toBeGreaterThanOrEqual(title.x + title.width);
+      expect(number.y).toBeGreaterThanOrEqual(title.y + title.height);
       expect(number.x + number.width).toBeLessThanOrEqual(line.x + line.width);
       // Who has it is their picture, with the name beside it only in the widest list.
       const who = main.getByRole("listitem").first().locator(".kd-search-who > :last-child");
@@ -611,7 +610,7 @@ describe("all items as a table of one-line rows", () => {
     await page.keyboard.type("refund");
     await main.locator("mark").first().waitFor();
     expect(new Set(await main.locator("mark").allTextContents()).size).toBeGreaterThan(0);
-    expect(new Set(await rowHeights(main))).toEqual(new Set([32]));
+    expect(whole(await rowHeights(main))).toEqual(new Set([TWO_LINES]));
     await page.screenshot({ path: resolve(shots, "rows-all-items-found.png") });
     await page.close();
   });
@@ -622,7 +621,7 @@ describe("every tab with full data", () => {
   const out = (page: Page) =>
     page.evaluate(() => {
       const view = document.querySelector(".kd-work");
-      if (!view) return ["no DevOps view"];
+      if (!view) return ["no Work view"];
       const edge = Math.min(innerWidth, Math.ceil(view.getBoundingClientRect().right));
       const rows =
         ".kd-work-head, .kd-work-foot, .kd-list-head, .kd-list-group-name, .kd-list-row, .kd-thread-row, .kd-sprint-task";

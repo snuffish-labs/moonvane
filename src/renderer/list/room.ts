@@ -1,4 +1,4 @@
-// How much room a view has: by the window, and for a panel beside its list, as DevOps and the pull requests have one.
+// How much room a view has: by the window, and for a panel beside its list, as Work and the pull requests have one.
 
 import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 

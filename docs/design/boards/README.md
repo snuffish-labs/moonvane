@@ -307,7 +307,7 @@ over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One
 tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over the list, `GH-one-repository` the same
 after one press on a repository, whose rows then leave its name out (Snuffish, 2026-12-28; drawn over the build again), `GH-work` My work, `GH-needs-you` Needs you, and `GH-track` the repositories you track in
 Settings › Accounts. `GH-pulls` and `GH-one-repository` win over `PL-*` and `F-Author` on the rows of the
-list, the repositories over it and the panel's head. `GH-work` wins over the DevOps mockups' rows once GH8 builds it.
+list, the repositories over it and the panel's head. `GH-work` wins over the DevOps mockups on the rows of *My work* and *All items*.
 
 The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
 direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of

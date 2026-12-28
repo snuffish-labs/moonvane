@@ -1,9 +1,12 @@
 import type { FoundWork, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { FoundIssues } from "@moonvane/github/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SearchBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../error-text.js";
+import { saidBy } from "../WorkBand.js";
+import { nextOf } from "./both.js";
 
-/** How long typing rests before Azure DevOps is asked. */
+/** How long typing rests before the places are asked. */
 const REST = 250;
 /** Items read at once. */
 const PAGE = 200;
@@ -12,8 +15,8 @@ const PAGE = 200;
 type Trouble = { text: string; refused: boolean };
 
 /**
- * What was found for the search `asked`: `work` is null when you follow no team, and `error` says why the search after it
- * failed.
+ * What was found for the search `asked`: `work` is null when you follow no team, `issues` when MoonVane doesn't use
+ * GitHub, and `error` says why the search after it, or one of the places, failed.
  */
 export type Search =
   | { state: "reading" }
@@ -23,9 +26,33 @@ export type Search =
       asked: WorkSearch;
       at: string;
       work: FoundWork | null;
+      issues: FoundIssues | null;
       error: Trouble | null;
       more: "idle" | "reading" | { error: string };
     };
+
+type Asked<T> = { found: T | null; error: Trouble | null };
+const failed = (err: unknown): Asked<never> => ({ found: null, error: { text: errorText(err), refused: false } });
+
+/** `on`: whether the place is asked at all. */
+const askAzure = async (bridge: SearchBridge, on: boolean, asked: WorkSearch): Promise<Asked<FoundWork>> => {
+  const found = on ? await bridge.find(asked) : null;
+  if (found && "refused" in found) return { found: null, error: { text: found.refused, refused: true } };
+  return { found, error: null };
+};
+const askGitHub = async (bridge: SearchBridge, on: boolean, asked: WorkSearch): Promise<Asked<FoundIssues>> => {
+  const found = on ? await bridge.issues(asked, null) : null;
+  const left = found && found.missing.length > 0 ? { text: found.missing.join(" "), refused: false } : null;
+  return { found, error: left };
+};
+
+/** What one place said that keeps its items out of the list, or null. */
+function troubleIn(azure: Asked<FoundWork>, gitHub: Asked<FoundIssues>): Trouble | null {
+  if (azure.error?.refused) return azure.error;
+  if (azure.error) return { text: `Azure DevOps couldn't be read. ${saidBy(azure.error.text)}`, refused: false };
+  if (gitHub.error && !gitHub.found) return { text: `GitHub couldn't be read. ${gitHub.error.text}`, refused: false };
+  return gitHub.error;
+}
 
 /**
  * Searches while `shown`, for `words` once typing rests, the last ones only; what was found before stays until then.
@@ -34,38 +61,37 @@ export type Search =
 export function useSearch(props: {
   bridge: SearchBridge;
   shown: boolean;
+  /** Which places are asked. */
+  azure: boolean;
+  gitHub: boolean;
   from: string;
   work: Work;
   asked: WorkSearch;
 }) {
-  const { bridge, shown, from, work } = props;
+  const { bridge, shown, azure, gitHub, from, work } = props;
   const { words, order, done } = props.asked;
   const [search, setSearch] = useState<Search>({ state: "reading" });
   const latest = useRef(0);
   const read = useCallback(
-    (asked: WorkSearch) => {
+    async (asked: WorkSearch) => {
       latest.current += 1;
       const turn = latest.current;
-      const settle = (next: (was: Search) => Search) => turn === latest.current && setSearch(next);
-      const failed = (error: Trouble) =>
-        settle((was) => (was.state === "found" ? { ...was, error } : { state: "failed", error }));
-      bridge.find(asked).then(
-        (found) => {
-          if (found && "refused" in found) failed({ text: found.refused, refused: true });
-          else
-            settle(() => ({
-              state: "found",
-              asked,
-              at: new Date().toISOString(),
-              work: found,
-              error: null,
-              more: "idle",
-            }));
-        },
-        (err: unknown) => failed({ text: errorText(err), refused: false }),
-      );
+      const [work, issues] = await Promise.all([
+        askAzure(bridge, azure, asked).catch(failed),
+        askGitHub(bridge, gitHub, asked).catch(failed),
+      ]);
+      if (turn !== latest.current) return;
+      const places = [...(azure ? [work] : []), ...(gitHub ? [issues] : [])];
+      if (places.every((p) => p.found === null && p.error)) {
+        const error = work.error ?? issues.error ?? { text: "", refused: false };
+        setSearch((was) => (was.state === "found" ? { ...was, error } : { state: "failed", error }));
+      } else
+        setSearch({
+          ...{ state: "found", asked, at: new Date().toISOString(), work: work.found, issues: issues.found },
+          ...{ error: troubleIn(work, issues), more: "idle" },
+        });
     },
-    [bridge],
+    [bridge, azure, gitHub],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: another account or team makes what was found stale.
   useEffect(() => {
@@ -77,7 +103,10 @@ export function useSearch(props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another account or team has other items.
   useEffect(() => {
     if (!shown) return;
-    const rest = setTimeout(() => read({ words: typed, order, done }), typed === before.current || !typed ? 0 : REST);
+    const rest = setTimeout(
+      () => void read({ words: typed, order, done }),
+      typed === before.current || !typed ? 0 : REST,
+    );
     before.current = typed;
     return () => {
       clearTimeout(rest);
@@ -87,25 +116,32 @@ export function useSearch(props: {
   }, [shown, from, read, typed, order, done]);
 
   const readMore = useCallback(() => {
-    if (search.state !== "found" || !search.work || search.more === "reading") return;
-    const { work } = search;
+    if (search.state !== "found" || search.more === "reading") return;
+    const { work, issues, asked } = search;
     // Another search may have been answered since.
     const settle = (next: Partial<typeof search>) =>
-      setSearch((was) => (was.state === "found" && was.work === work ? { ...was, ...next } : was));
+      setSearch((was) =>
+        was.state === "found" && was.work === work && was.issues === issues ? { ...was, ...next } : was,
+      );
+    const next = async (): Promise<Partial<typeof search>> => {
+      if (issues && nextOf(search, asked.order) === "issues") {
+        const page = await bridge.issues(asked, issues.next);
+        return { issues: page && { ...page, items: [...issues.items, ...page.items] } };
+      }
+      if (!work) return {};
+      const items = await bridge.more(work.team, work.rest.slice(0, PAGE));
+      return { work: { ...work, items: [...work.items, ...items], rest: work.rest.slice(PAGE) } };
+    };
     settle({ more: "reading" });
-    bridge.more(work.team, work.rest.slice(0, PAGE)).then(
-      (items) =>
-        settle({
-          more: "idle",
-          work: { ...work, items: [...work.items, ...items], rest: work.rest.slice(PAGE) },
-        }),
+    next().then(
+      (page) => settle({ more: "idle", ...page }),
       (err: unknown) => settle({ more: { error: errorText(err) } }),
     );
   }, [bridge, search]);
 
   const readNow = useCallback(() => {
     setSearch((was) => (was.state === "failed" ? { state: "reading" } : was));
-    read({ words: typed, order, done });
+    void read({ words: typed, order, done });
   }, [read, typed, order, done]);
   // As for the sprint: a new token for the same person shows as their work read without trouble.
   const refused = useRef(false);

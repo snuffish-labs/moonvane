@@ -43,7 +43,7 @@ flowchart LR
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
-| GitHub sync | While MoonVane uses the GitHub CLI's sign-in | Lists the pull requests that concern you in the repositories you track, every 5 minutes. Reads only. |
+| GitHub sync | While MoonVane uses the GitHub CLI's sign-in | Lists the pull requests that concern you and the open issues assigned to you in the repositories you track, the discussions that name you and the failed runs on your branches, every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, writes a handoff or drafts a plan, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
@@ -105,9 +105,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `discussions.ts`, `builds.ts`, `waits.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `waiting.ts`, `mention-notes.ts`, `build-causes.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
@@ -339,7 +339,7 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, what the
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps or GitHub, the line that names the folder you picked, what the
   message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`), and the code a
   question about lines carries (core's `asked-lines.ts`).
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
@@ -1496,7 +1496,8 @@ so does signing in as someone else. A sign-in that has run out keeps it. When Az
 **Stand-up.** `AzureDevOps.standUp` (`stand-up.ts`) reads the items of yours that changed since 09:00 on the last
 working day, adds your open items, your pull requests and the titles of the sessions you worked in, and has Claude write
 three short parts from them in the read-only host, without any tool (`noTools`): the titles are other people's words, and
-what it writes is pasted in a chat. What couldn't be read is said below the stand-up. A pull request in a repository that Claude may not read is left out, and with nothing to tell Claude isn't asked.
+what it writes is pasted in a chat. What couldn't be read is said below the stand-up. A pull request in a repository that Claude may not read is left out, and with nothing to tell Claude isn't asked. `GitHub.standUp` gives
+yours there in the same shape (`changed.ts`), and is all it goes by without a sign-in to Azure DevOps.
 
 **Failed builds.** `builds.ts`, in the same process and on its own timer, finds the builds you asked for that failed in the
 last 14 days. It keeps one while it is the latest of its pipeline on a branch that is your own: one you made that isn't
@@ -1742,6 +1743,35 @@ pull requests you wrote, that ask you or a team of yours, or that you reviewed (
 repository you reach, so the ones you don't track are dropped before the details are read. GitHub says itself who is
 waited for: a request goes away once you review, and a review names its commit. So the group each pull request is in
 comes from GitHub, with no file of MoonVane's own.
+
+After them the read lists the open issues assigned to you (`issues.ts`). An issue stands in a group by its status on
+GitHub. Statuses are a public preview that not every repository has. Without one it goes by the open pull requests that
+close it, as GitHub moves a status by itself: none means next, a draft means in progress, and one that is ready means it
+waits for others.
+
+An issue has a work item's shape, with `owner/repository` for its organization
+([decision 2110](decisions/2110-an-issue-goes-through-works-own-code.md)), so it goes through the channels and views of
+Work. `bothItems` in `src/main/github/issues.ts` asks GitHub about an issue (`issue.ts`) and Azure DevOps about any other
+item. The window joins both lists (`bothWork` in `src/renderer/devops/host.ts`). *All items* asks each place for itself:
+`search:issues` pages through the repositories you track (`search.ts`), and `src/renderer/devops/search/both.ts` puts
+the two in one order, no further than both have been read. The last list and the issues you opened are kept in the
+profile's `github/issues.json` (`kept-issues.ts`) and shown until GitHub answers.
+
+A session from an issue starts as one from a work item does. Its folder is the one you started in last for the
+repository, else the first of the folders you have worked in with that repository among its remotes (`folderOnGitHub` in
+`src/main/sessions/repository.ts`). The issue's text stands inside one `<github>` element, and nothing in it can end it.
+
+The read ends with what else waits for you, and each part fails alone. `discussions.ts` lists the discussions on issues
+and pull requests that name you, and those on your own issues. GitHub's search finds more than that, so MoonVane reads the
+comments itself: a name in code, in a quote or in a team's handle isn't a mention. In a pull request each review thread
+is answered for itself. `builds.ts` lists the GitHub Actions runs you started in the last 14 days, and keeps the latest of
+each workflow and branch when it failed. GitHub's log has no step of its own, so the failed step's part is cut out by its
+times. A check that another service ran on your open pull request has only its link.
+
+`waits.ts` holds both as `packages/pulls` does for Azure DevOps: `MentionNotes` tells new mentions from old, in the
+profile's `github/mentions.json`, and `BuildCauses` asks Claude why each build failed, unless Claude may not read the
+repository. `waitsOnGitHub` in `src/shared/github-waits.ts` gives them the shape that Azure DevOps' have, so Needs you, its
+alerts, Work and *Threads* show both with one code.
 
 A pull request's files, pushes and threads are read when the window asks (`pulls:diff`, `pulls:iterations`,
 `pulls:threads`). `servePulls` asks the class of the place that the key says (`hostOfKey`): GitHub numbers its repositories, and Azure

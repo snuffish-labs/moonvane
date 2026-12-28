@@ -79,7 +79,7 @@ Under **Needs you & alerts**:
 ![Settings open on Needs you & alerts: Surfaces to review, Comments on your pull requests, Mentions, Failed builds and Order under What counts; the badge, Bounce the Dock, Notifications, Tell me when a session finishes and Sound under When something arrives](images/settings-alerts-latte.png#gh-light-mode-only)
 
 - **What counts.** Whether surfaces waiting for a pick join the queue, and which news from Azure DevOps does: comments
-  on your pull requests, mentions and failed builds. What you turn off is still in DevOps and Pull requests. Then the
+  on your pull requests, mentions and failed builds. What you turn off is still in Work and Pull requests. Then the
   queue's order: least sure first, then oldest, or oldest first.
 - **When something arrives.** The badge on the app icon, whether a Mac's Dock bounces once or until you look, system
   notifications, a chime, and quiet hours when only the badge changes. **Tell me when a session finishes** sends a
@@ -105,8 +105,8 @@ section turns off Claude's first read of pull requests, for every repository or 
 
 Under **Accounts**, press **Use the GitHub CLI**. MoonVane uses the account you signed in to with `gh auth login` and
 says what to run when it can't. Then type a part of a repository's name under **Repositories you track** and tick it
-(↑ and ↓, then ↵). MoonVane reads only those, and says how many open pull requests are yours in each. They stand among
-the others in [Pull requests](review-a-teammates-pr.md#pull-requests-on-github). **Stop using it** forgets what was
+(↑ and ↓, then ↵). MoonVane reads only those, and says how many open pull requests and issues are
+yours in each. The pull requests stand among the others in [Pull requests](review-a-teammates-pr.md#pull-requests-on-github). **Stop using it** forgets what was
 read and keeps your ticks for later.
 
 ## Pick your team

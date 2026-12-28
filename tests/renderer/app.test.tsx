@@ -3471,7 +3471,7 @@ it("reads work items and discussions again as soon as the network comes back", a
   await waitFor(() => expect(discussionsRead).toHaveBeenCalledOnce());
 });
 
-it("opens Settings at Accounts when pressing Open Settings in signed-out DevOps", async () => {
+it("opens Settings at Accounts when pressing Open Settings in signed-out Work", async () => {
   await open({ sessions: two, work: { state: "signed-out" } });
   await press("d", { ctrlKey: true, shiftKey: true });
   const btn = await screen.findByRole("button", { name: /^Open Settings/ });
@@ -3481,16 +3481,16 @@ it("opens Settings at Accounts when pressing Open Settings in signed-out DevOps"
   );
 });
 
-it("restores focus inside DevOps when ⇧⌘D or the sidebar opens it with a page already open", async () => {
+it("restores focus inside Work when ⇧⌘D or the sidebar opens it with a page already open", async () => {
   await open({ sessions: two, work: withTask }, { items: { read: vi.fn(async () => TASK) } });
-  // Go to DevOps and open the work item's page.
+  // Go to Work and open the work item's page.
   await press("d", { ctrlKey: true, shiftKey: true });
   const itemRow = await screen.findByText(TASK.title);
   await act(async () => void fireEvent.click(itemRow));
   await screen.findByRole("region", { name: `#${TASK.id}` });
 
-  // Move focus outside DevOps (to the sidebar), then press ⇧⌘D and Esc: Esc must close the page.
-  const devopsEntry = screen.getByRole("button", { name: /^DevOps/ });
+  // Move focus outside Work (to the sidebar), then press ⇧⌘D and Esc: Esc must close the page.
+  const devopsEntry = screen.getByRole("button", { name: /^Work/ });
   act(() => devopsEntry.focus());
   expect(document.activeElement).toBe(devopsEntry);
   await press("d", { ctrlKey: true, shiftKey: true });

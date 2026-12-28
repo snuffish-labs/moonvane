@@ -3,6 +3,7 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
+import { numberOf } from "@moonvane/pulls/protocol";
 import type { Inbox, Pull, StandUpText, SyncFailure, Work, WorkItemRow } from "./protocol.js";
 import type { AnyWorkItem } from "./work.js";
 
@@ -19,6 +20,9 @@ export type StandUpFacts = {
   pulls: readonly Pull[];
   sessions: readonly StandUpSession[];
 };
+
+/** What one place, Azure DevOps or GitHub, has of yours, and a sentence for each thing it lacks. */
+export type StandUpPlace = Pick<StandUpFacts, "changed" | "open" | "pulls"> & { gaps: readonly string[] };
 
 /** A stand-up is a few sentences from a list of names: it takes seconds. */
 const TIMEOUT_MS = 2 * 60_000;
@@ -74,7 +78,7 @@ function pullLine(p: Pull, since: Date): string {
     ...(p.conflicts ? ["has conflicts"] : []),
     ...("build" in p.checks && p.checks.build === "failed" ? ["its build failed"] : []),
   ];
-  return `!${p.id} "${p.title}": ${says.join(", ")}`;
+  return `${numberOf(p)} "${p.title}": ${says.join(", ")}`;
 }
 
 function listed(title: string, lines: string[]): string[] {
@@ -121,8 +125,8 @@ function promptFor(f: StandUpFacts): string {
     "Write my stand-up: what I say to my team in half a minute. Write as me, in plain spoken English, without lists,",
     `headings or greetings. "Since then" is ${f.since.toDateString()}, 09:00.`,
     "Use only what is listed below; nothing else can be read. Say what a piece of work is about rather than quoting",
-    "its title, name a pull request by its number, such as !12, and leave out what doesn't matter to the team. An item",
-    "that changed may only have had a comment on old work, or may have been moved by someone else: never say I finished",
+    "its title, name a pull request by its number as it is listed, such as !12, and leave out what doesn't matter to the",
+    "team. An item that changed may only have had a comment on old work, or may have been moved by someone else: never say I finished",
     "or closed an item marked finished earlier or whose state someone else changed, and say that I finished or did",
     "something only when the list or a session shows I did it since then. When a list doesn't say what is next or in",
     "the way, don't guess.",

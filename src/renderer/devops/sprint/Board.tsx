@@ -159,6 +159,7 @@ function Has({ task: { assigned, blocked } }: { task: SprintWork }) {
 
 export function Board(props: {
   organization: string;
+  project: string;
   sprint: Sprint;
   /** The items whose tasks show, in the backlog's order. */
   items: SprintItem[];
@@ -172,7 +173,7 @@ export function Board(props: {
   sending: Sending;
   readAt: string;
 }) {
-  const { organization, sprint, items, mine, group, sum, place, onPlace, onOpen, sending, readAt } = props;
+  const { organization, project, sprint, items, mine, group, sum, place, onPlace, onOpen, sending, readAt } = props;
   const beside = useWindow(BESIDE);
   const wide = useWindow(ULTRAWIDE);
   const board = useRef<HTMLDivElement>(null);
@@ -281,6 +282,7 @@ export function Board(props: {
           item={{ organization, id: task.id, title: task.title }}
           mark={<StateRing category={task.category} size={14} />}
           who={<Has task={task} />}
+          place={project}
           {...{ readAt, onOpen }}
         />
       )}

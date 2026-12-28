@@ -70,6 +70,7 @@ const DONE = "done";
 /** `change` goes on what is newest: a click and the focus it moves can come before the view draws again. */
 type At = {
   organization: string;
+  project: string;
   /** When the sprint was read. */
   readAt: string;
   place: Place;
@@ -169,7 +170,7 @@ function Sum({ lead, pace }: { lead: string; pace: ReturnType<typeof paceOf> }) 
 }
 
 function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlook; now: number; sending: Sending }) {
-  const { organization, sprint, items, outlook, now, place, onPlace, onOpen, sending, readAt } = props;
+  const { organization, project, sprint, items, outlook, now, place, onPlace, onOpen, sending, readAt } = props;
   const room = useBeside();
   const [splitting, setSplitting] = useState<SprintItem | null>(null);
   // What you made of each suggestion, for when its sheet opens again.
@@ -287,6 +288,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
           key={beside.id}
           item={{ organization, id: beside.id, title: beside.title }}
           mark={<TypeIcon type={beside.type} />}
+          place={project}
           {...{ readAt, onOpen }}
         />
       )}

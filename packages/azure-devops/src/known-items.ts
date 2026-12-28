@@ -2,8 +2,9 @@
 // since an item's page trusts every part of it.
 
 import { isObject } from "@moonvane/core/json-file";
+import type { ItemComment, RichText, WorkItemPerson } from "@moonvane/pulls/protocol";
 import { CRITERION_STATES, type CriteriaCheck, type CriterionCheck } from "./criteria.js";
-import type { ItemComment, ItemPull, NearItem, RichText, WorkItemDetails, WorkItemPerson } from "./item.js";
+import type { ItemPull, NearItem, WorkItemDetails } from "./item.js";
 
 /** A work item as last read, and when, ISO; `check` is what Claude last found of its criteria. */
 export type KnownItem = { at: string; item: WorkItemDetails; check?: CriteriaCheck };

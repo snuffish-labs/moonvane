@@ -12,7 +12,10 @@ import { isGenerated } from "@moonvane/core/generated";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import {
   type BranchNews,
+  BuildCauses,
   bringInFix,
+  causeOf,
+  causeRequest,
   checkoutFix,
   checkoutPull,
   type DefinitionAsk,
@@ -30,6 +33,7 @@ import {
   KeptEnds,
   KeptInbox,
   keepVote,
+  MentionNotes,
   type PullCheckout,
   type PullEnd,
   type PullKey,
@@ -65,7 +69,6 @@ import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
-import { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
 import {
   addedComments,
   allSeen,
@@ -104,7 +107,6 @@ import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
 import { placeReview } from "./landing.js";
 import { type LinkAsk, type Linkable, linkables } from "./links.js";
-import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import type { NamedRepo } from "./never-read.js";
@@ -169,7 +171,15 @@ import {
   sprintSizes,
   sprintsFrom,
 } from "./sprint.js";
-import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
+import {
+  gapsIn,
+  hasFacts,
+  lastWorkday,
+  type StandUpPlace,
+  type StandUpSession,
+  standUpOf,
+  standUpRequest,
+} from "./stand-up.js";
 import {
   type Asked,
   type Built,
@@ -725,13 +735,34 @@ export class AzureDevOps {
     now: Date,
     sessionsSince: (since: Date) => Promise<StandUpSession[]>,
     sinceDay?: string,
+    elsewhereSince: (since: Date) => Promise<StandUpPlace | null> = async () => null,
   ): Promise<StandUp> {
-    const { person } = this;
-    const { work, inbox } = person;
     const parsedSince = sinceDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(sinceDay);
     const since = parsedSince
       ? new Date(Number(parsedSince[1]), Number(parsedSince[2]) - 1, Number(parsedSince[3]), 9)
       : lastWorkday(now);
+    const elsewhere = await elsewhereSince(since);
+    // Without a sign-in here, what is elsewhere is all there is.
+    const alone = elsewhere !== null && this.person.work.state === "signed-out";
+    const [here, sessions] = await Promise.all([alone ? null : this.standUpHere(since), sessionsSince(since)]);
+    const both = [here, elsewhere].filter((place) => place !== null);
+    const facts = {
+      since,
+      changed: both.flatMap((place) => place.changed),
+      open: both.flatMap((place) => place.open),
+      pulls: both.flatMap((place) => place.pulls),
+      sessions,
+    };
+    const kept = { since: since.toISOString(), gaps: both.flatMap((place) => place.gaps) };
+    if (!hasFacts(facts)) return { ...kept, text: null };
+    const text = await this.askAlone("stand-up", (cwd) => this.reads.ask(standUpRequest(cwd, facts), standUpOf));
+    return { ...kept, text };
+  }
+
+  /** What a stand-up goes by in Azure DevOps. */
+  private async standUpHere(since: Date): Promise<StandUpPlace> {
+    const { person } = this;
+    const { work, inbox } = person;
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
@@ -740,28 +771,20 @@ export class AzureDevOps {
       void this.sync.sync("work");
       throw new Error("You are signed in to Azure DevOps as someone else now. Try again when their items are read.");
     }
-    const [{ items: changed, failures }, sessions] = await person.read(
+    const { items: changed, failures } = await person.read(
       () =>
-        Promise.all([
-          readChanged(since, organizations, auth, this.deps.fetch, person.known.states, (org) =>
-            yourId(org, auth, this.deps.fetch, person.known.you),
-          ),
-          sessionsSince(since),
-        ]),
+        readChanged(since, organizations, auth, this.deps.fetch, person.known.states, (org) =>
+          yourId(org, auth, this.deps.fetch, person.known.you),
+        ),
       "The Azure DevOps sign-in changed while the stand-up was written.",
     );
     const yours = inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : [];
-    const facts = {
-      since,
+    return {
       changed,
       open: work.state === "synced" ? work.items : [],
       pulls: readable(yours, this.deps.readSettings().neverRead),
-      sessions,
+      gaps: gapsIn(failures, work, inbox),
     };
-    const kept = { since: since.toISOString(), gaps: gapsIn(failures, work, inbox) };
-    if (!hasFacts(facts)) return { ...kept, text: null };
-    const text = await this.askAlone("stand-up", (cwd) => this.reads.ask(standUpRequest(cwd, facts), standUpOf));
-    return { ...kept, text };
   }
 
   discussionsState(): Discussions {

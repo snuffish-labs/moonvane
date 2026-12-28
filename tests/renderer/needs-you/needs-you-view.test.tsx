@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import {
   type AskedInChat,
+  type Counted,
   type Entry,
   type PastAsk,
   quickSurfaceReply,
@@ -90,6 +91,8 @@ function NeedsYou({
       onFix={() => undefined}
       onNotNow={() => undefined}
       onOpenComment={() => undefined}
+      repositoryOf={() => null}
+      onOpenMentioned={() => undefined}
       onOpenCloud={() => undefined}
       earlier={[]}
       onReopen={() => undefined}
@@ -646,6 +649,8 @@ function Queue(props: {
   onNotNow?: (d: Discussion) => void;
   go?: Go;
   onOpenComment?: (c: NewComment) => void;
+  onOpenMentioned?: (d: Discussion) => void;
+  repositoryOf?: (item: Counted) => string | null;
   onOpenCloud?: (id: string) => void;
   onHandOff?: (sessionId: string) => void;
 }) {
@@ -753,7 +758,7 @@ describe("mentions on work items (plan DO8)", () => {
   const first = mention(9012, "In which language?");
   const second = mention(9052, "Can I clean the logs?");
   const mentions = [first, second].map(mentionEntry);
-  /** Its thread in DevOps, with the item open. */
+  /** Its thread in Work, with the item open. */
   const thread = ({ organization, id, title }: Discussion) => ({
     ...{ view: "devops", tab: "threads", thread: `${organization}/${id}` },
     open: [{ organization, id, title }],
@@ -787,9 +792,24 @@ describe("mentions on work items (plan DO8)", () => {
     expect(onNotNow).toHaveBeenLastCalledWith(second);
   });
 
-  it("are what the DevOps chip shows", () => {
+  it("on GitHub open as the others do, and one on a pull request opens that", () => {
+    const [go, onOpenMentioned] = [vi.fn(), vi.fn()];
+    const issue = { ...first, organization: "example-labs/atlas", project: "atlas", id: 187 };
+    const pull = { ...second, organization: "example-labs/atlas", project: "atlas", id: 214, pull: true as const };
+    render(<Queue queue={[issue, pull].map(mentionEntry)} {...{ go, onOpenMentioned }} />);
+    expect(screen.getByText("atlas ·")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Open the item/ }));
+    expect(go).toHaveBeenCalledExactlyOnceWith(thread(issue));
+    fireEvent.keyDown(window, { key: "j" });
+    expect(foot()).toContain("↵open the pull request");
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onOpenMentioned).toHaveBeenCalledExactlyOnceWith(pull);
+    expect(go).toHaveBeenCalledOnce();
+  });
+
+  it("are what the Work chip shows", () => {
     render(<Queue queue={[question, ...mentions]} />);
-    fireEvent.click(screen.getByRole("radio", { name: "DevOps 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Work 2" }));
     expect(screen.queryByText("Which page first?")).toBeNull();
     expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
   });
@@ -898,7 +918,8 @@ describe("failed builds on your branches (plan DO17)", () => {
     ["Claude couldn't", { cause: { state: "failed", error: "out of usage" } }, /couldn't read the log: out of usage/],
     ["Claude may not", {}, /Claude may not read this repository's code/],
     ["the log didn't come", { step: { error: "404" } }, /log couldn't be read: 404/],
-    ["no step failed", { step: null }, /None of its steps failed/],
+    ["no step failed", { step: null }, /None of its steps failed.*in Azure DevOps/],
+    ["none did on GitHub", { step: null, organization: "a/b" }, /None of its steps failed.*on GitHub/],
   ])("say why there is no cause when %s", (_, over, why) => {
     render(<Queue queue={[buildEntry({ ...build, ...over })]} />);
     expect(screen.getByRole("heading", { name: "The build failed: web" })).toBeTruthy();
@@ -908,6 +929,23 @@ describe("failed builds on your branches (plan DO17)", () => {
     expect(screen.getByRole("link", { name: new RegExp(`^${way} ↗`) })).toBeTruthy();
     expect(foot()).toContain(`O${way.toLowerCase()}`);
   });
+});
+
+it("gives a failed check from elsewhere only a link to its own page", () => {
+  const check: ExplainedBuild = {
+    ...{ organization: "example-labs/atlas", project: "atlas", repositoryId: "501", repository: "atlas", id: 0 },
+    ...{ pipeline: "deploy/preview", branch: "coordinates", commit: "a".repeat(40), pull: 217, items: [] },
+    ...{ finished: new Date(NOW - 60_000).toISOString(), url: "https://preview.example/9", step: null },
+    ...{ elsewhere: true, cause: null },
+  };
+  render(<Queue queue={[buildEntry(check)]} />);
+  expect(screen.getByRole("heading", { name: "The check failed: deploy/preview" })).toBeTruthy();
+  expect(screen.getByText("Check · coordinates")).toBeTruthy();
+  expect(screen.getByText(/only its own page says why/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: /^Open the check ↗/ }).getAttribute("href")).toBe(check.url);
+  expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
+  // Two checks that GitHub gives no number may fail in the same second.
+  expect(buildEntry({ ...check, pipeline: "scan" }).card.id).not.toBe(buildEntry(check).card.id);
 });
 
 it("says why failed builds may be missing", () => {
@@ -929,6 +967,13 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     line: 48,
     published: new Date(NOW - 5 * 60_000).toISOString(),
   };
+
+  it("name their repository, and number the pull request as its host does", () => {
+    const hub = { ...comment, repositoryId: "501", pull: 217 };
+    const row = commentEntries([hub]);
+    render(<Queue queue={[question, ...row]} repositoryOf={(item) => ("comments" in item ? "atlas" : null)} />);
+    expect(screen.getByRole("button", { name: /atlas #217 AdminTable\.tsx:48/ })).toBeTruthy();
+  });
 
   it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", () => {
     const onOpenComment = vi.fn();

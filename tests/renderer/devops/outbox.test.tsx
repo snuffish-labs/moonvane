@@ -44,7 +44,7 @@ function View({
       keeping={{ onKept: () => () => {}, keep: vi.fn() }}
       now={NOW}
       onAt={setAt}
-      search={{ find: never, more: never }}
+      search={{ find: never, issues: async () => null, more: never }}
       sprint={{
         ...{ onTeam: () => () => {}, read: never, known: never, sizes: never, teams: never, follow: never },
         ...{ onLooks: () => () => {}, look: never },

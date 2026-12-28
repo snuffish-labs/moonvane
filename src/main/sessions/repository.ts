@@ -64,18 +64,44 @@ function urlMatchesAdo(raw: string, org: string, repo: string): boolean {
   return false;
 }
 
-function remoteMatchesAdo(repoRoot: string, organization: string, repository: string): boolean {
+/** The addresses of a repository's remotes; none when git's settings can't be read. */
+function remotesOf(repoRoot: string): string[] {
   const cfg = join(repoRoot, ".git", "config");
-  if (!existsSync(cfg)) return false;
+  if (!existsSync(cfg)) return [];
   let text: string;
   try {
     text = readFileSync(cfg, "utf8");
   } catch {
-    return false;
+    return [];
   }
-  const org = organization.toLowerCase();
-  const repo = repository.toLowerCase();
-  return [...text.matchAll(/^\s*url\s*=\s*(.+)$/gim)].some((m) => urlMatchesAdo(m[1] ?? "", org, repo));
+  // A submodule has its address there too, and is another repository.
+  const remotes = text.split(/^(?=\s*\[)/m).filter((section) => /^\s*\[remote\s/i.test(section));
+  return remotes.flatMap((r) => [...r.matchAll(/^\s*url\s*=\s*(.+)$/gim)].map((m) => (m[1] ?? "").trim()));
+}
+
+const remoteMatchesAdo = (repoRoot: string, organization: string, repository: string): boolean =>
+  remotesOf(repoRoot).some((url) => urlMatchesAdo(url, organization.toLowerCase(), repository.toLowerCase()));
+
+/** The first folder's repository that has `name`, as `owner/repository`, among its remotes on GitHub (plan GH9). */
+export function folderOnGitHub(
+  folders: readonly string[],
+  name: string,
+  isTeammates: (folder: string) => boolean,
+): string | null {
+  const wanted = name.toLowerCase();
+  for (const root of new Set(folders.map(repositoryOf))) {
+    if (!isTeammates(root) && remotesOf(root).some((url) => gitHubName(url) === wanted)) return root;
+  }
+  return null;
+}
+
+/** `owner/repository` in lower case, as its names ignore case; null when the address isn't on GitHub. */
+function gitHubName(url: string): string | null {
+  const [, owner, name] =
+    /^(?:[\w+]+:\/\/)?(?:[^@/\s]+@)?(?:www\.|ssh\.)?github\.com(?::443)?[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/*$/i.exec(
+      url,
+    ) ?? [];
+  return owner && name ? `${owner}/${name}`.toLowerCase() : null;
 }
 
 /**

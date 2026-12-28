@@ -243,7 +243,7 @@ export const THE_APP: FeatureGroup = {
               { click: "Settings", in: "More" },
               { click: "Needs you", in: "Settings sections" },
             ],
-            shows: "When a build fails on a branch of yours",
+            shows: "When a build, or a check on GitHub, fails on a branch of yours",
           },
           {
             says: "Turn Failed builds off. The count in the title bar goes from 2 to 1.",
@@ -572,7 +572,7 @@ export const THE_APP: FeatureGroup = {
             shows: "Nothing needs you. Questions, approvals and surfaces",
           },
           {
-            says: "DevOps has nothing of yours, and offers the sprint.",
+            says: "Work has nothing of yours, and offers the sprint.",
             does: [{ press: "{window.devops}" }],
             shows: "Nothing in Azure DevOps is yours right now",
           },

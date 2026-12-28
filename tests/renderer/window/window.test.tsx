@@ -254,7 +254,7 @@ describe("the window", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       "Needs you2⌘0",
       "Pull requests3⇧⌘P",
-      "DevOps⇧⌘D",
+      "Work⇧⌘D",
       // The list's sort, an icon.
       "",
       "New session⌘N",
@@ -407,11 +407,11 @@ describe("the window", () => {
     expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,"]);
   });
 
-  it("opens DevOps with ⇧⌘D or its entry", () => {
+  it("opens Work with ⇧⌘D or its entry", () => {
     const go = vi.fn();
     win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "D", metaKey: true, shiftKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /^DevOps/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Work/ }));
     expect(go.mock.calls).toEqual([[{ view: "devops" }], [{ view: "devops" }]]);
   });
 
@@ -536,11 +536,11 @@ describe("the window", () => {
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALReviewing !1482 · 3 comments drafted");
   });
 
-  it("names the open work item in the breadcrumb on DevOps", () => {
+  it("names the open work item in the breadcrumb on Work", () => {
     const over = { route: routeTo({ view: "devops" }), workCrumb: "#9012 Retry declined cards" };
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
-      "DevOps/#9012 Retry declined cards",
+      "Work/#9012 Retry declined cards",
     );
   });
 

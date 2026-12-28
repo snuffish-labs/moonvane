@@ -1,4 +1,4 @@
-/* DevOps (docs/design/README.md, "DevOps"; boards my-work, loading, error-first): one head row, then the page. */
+/* Work (docs/design/README.md, "Work"; boards my-work, loading, error-first): one head row, then the page. */
 .kd-work {
   display: flex;
   flex-direction: column;
@@ -209,7 +209,6 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
-/* Board my-build-failed: why and the log under the title, the build under the columns. */
 /* A comment that waits for you, in the row's state. */
 .kd-work-asks {
   color: var(--waiting);
@@ -224,23 +223,22 @@
   color: var(--error);
   font-weight: 600;
 }
-.kd-work-builds,
-.kd-work-failed {
-  grid-column: 1 / -1;
+/* Board my-build-failed: why and the log under the title, the build beside them. */
+.kd-work-builds {
   display: grid;
-  grid-template-columns: subgrid;
+  grid-column: 2 / -1;
   row-gap: var(--space-4);
+  padding-right: var(--space-4);
 }
-.kd-work-failed > :first-child {
-  grid-column: 2;
-}
-.kd-work-failed > :last-child {
-  grid-column: 3 / -1;
+.kd-work-failed {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-4);
 }
 /* Beside the panel there is no room for the build beside its log: it comes under it. */
 @container (max-width: 1100px) {
-  .kd-list .kd-work-failed > div {
-    grid-column: 2 / -1;
+  .kd-work-failed {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .kd-work-failed > div {
@@ -307,4 +305,20 @@
   .kd-work-page {
     padding: var(--page-top) var(--space-4) var(--space-4);
   }
+}
+/* How an item stands, then its sprint or milestone, which gives way first (board GH-work). */
+.kd-work-standing {
+  display: inline-flex;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+.kd-work-standing > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-work-standing > span:last-child:not(:first-child) {
+  flex-shrink: 4;
 }

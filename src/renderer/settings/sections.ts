@@ -375,13 +375,13 @@ export const SECTIONS: Section[] = [
           {
             key: "countMentions",
             label: "Mentions",
-            note: "When someone mentions you in a work item's discussion.",
+            note: "When someone mentions you in the discussion of a work item, or of an issue or pull request on GitHub.",
             options: ON_OFF,
           },
           {
             key: "countBuilds",
             label: "Failed builds",
-            note: "When a build fails on a branch of yours, until a later one passes.",
+            note: "When a build, or a check on GitHub, fails on a branch of yours, until a later one passes.",
             options: ON_OFF,
           },
           {

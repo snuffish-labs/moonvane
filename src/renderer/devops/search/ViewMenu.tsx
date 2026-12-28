@@ -1,4 +1,4 @@
-// The order of DevOps' All items and what it lists (board all-items, menu View), on V.
+// The order of Work's All items and what it lists (board all-items, menu View), on V.
 
 import type { WorkSearch } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";

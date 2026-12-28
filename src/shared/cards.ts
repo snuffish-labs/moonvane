@@ -1,13 +1,14 @@
 // MoonVane: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
-import type {
-  Builds,
-  Discussion,
-  ExplainedBuild,
-  FailedBuild,
-  NewComment,
-  ReviewPush,
+import {
+  type Builds,
+  type Discussion,
+  type ExplainedBuild,
+  type FailedBuild,
+  type NewComment,
+  numberOfKey,
+  type ReviewPush,
 } from "@moonvane/azure-devops/protocol";
 import type { ApprovalCard, Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
@@ -30,7 +31,7 @@ export type Waiting = {
   planTitle?: string;
 };
 
-/** A mention of you in a work item's discussion (plan DO8), until you answer it or set it aside. */
+/** A mention of you in a discussion on a work item, an issue or a pull request (plans DO8 and GH10), until you answer it or set it aside. */
 export type MentionEntry = { card: { id: string; kind: "mention" }; since: number; mention: Discussion };
 
 /** A failed build on a branch of yours (plan DO17), until a later one passes. */
@@ -255,10 +256,10 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     body: cut(text, 200),
   }),
   build: (build) => ({
-    kind: "Build",
+    kind: build.elsewhere ? "Check" : "Build",
     row: buildWords(build),
     menu: `${build.pipeline} failed`,
-    title: `The build on ${cut(build.branch, 60)} failed`,
+    title: `The ${build.elsewhere ? "check" : "build"} on ${cut(build.branch, 60)} failed`,
     body: build.step && "name" in build.step ? `${build.pipeline}: ${build.step.name}` : build.pipeline,
   }),
   push: ({ name, push }) => ({
@@ -269,7 +270,7 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     body: pushWords(push),
   }),
   comments: (all) => {
-    const [{ author, pull, text }] = all;
+    const [{ author, text }] = all;
     if (all.length > 1) {
       const from = new Intl.ListFormat("en").format(new Set(all.map((c) => c.author)));
       const says = `${all.length} new comments from ${from}`;
@@ -280,7 +281,7 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       kind: "Comment",
       row: `${author}: ${text}`,
       menu: `${author}: ${line(text)}`,
-      title: `${author} commented on !${pull}`,
+      title: `${author} commented on ${numbered(all[0])}`,
       body: cut(text, 200),
     };
   },
@@ -319,8 +320,10 @@ export const commentPlace = ({ path, line }: NewComment): string | null =>
 /** What new comments are on: the pull request by its title, or one comment's place in it. */
 function commentedOn([first, ...more]: NewComments): string {
   const at = more.length > 0 ? first.title : commentPlace(first);
-  return at === null ? `!${first.pull}` : `!${first.pull} ${at}`;
+  return at === null ? numbered(first) : `${numbered(first)} ${at}`;
 }
+
+const numbered = ({ repositoryId, pull }: NewComment) => numberOfKey({ repositoryId, id: pull });
 
 /** What an entry that waits outside the sessions is about: its plan, work item, branch, review, pull request or cloud session. */
 export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry): string {
@@ -330,6 +333,12 @@ export function itemOf(entry: PlanEntry | DevOpsEntry | CloudEntry): string {
   if ("build" in entry) return entry.build.branch;
   if ("push" in entry) return entry.push.name;
   return commentedOn(entry.comments);
+}
+
+/** Where what an entry is about lives, by the name its row begins with: its project or repository. */
+export function placeOf(entry: Entry): string | null {
+  if ("mention" in entry) return entry.mention.project;
+  return "build" in entry ? entry.build.repository : null;
 }
 
 /** What an entry is about, as its row says it: the session it waits in, or what it names in Azure DevOps. */
@@ -354,11 +363,16 @@ export function buildsTrouble(read: Builds): string | null {
 }
 
 /** A failed build's id among Needs you's cards; its failed jobs can run again under the same number. */
-export const buildId = (b: FailedBuild) => `build:${b.organization}/${b.project}/${b.id}/${b.finished}`;
+export const buildId = (b: FailedBuild) =>
+  `build:${b.organization}/${b.project}/${b.id}/${b.finished}${b.elsewhere ? `/${b.pipeline}` : ""}`;
 
 /** The build in one line: what went wrong once Claude has read its log. */
-export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
-  cause?.state === "read" ? `The build failed: ${cause.cause.title}` : `The build failed: ${pipeline}`;
+export const buildWords = ({ cause, pipeline, elsewhere }: ExplainedBuild): string =>
+  elsewhere
+    ? `The check failed: ${pipeline}`
+    : cause?.state === "read"
+      ? `The build failed: ${cause.cause.title}`
+      : `The build failed: ${pipeline}`;
 
 /**
  * What Claude last said of a cloud session: its newest comment on the pull request, for as long as that is the last

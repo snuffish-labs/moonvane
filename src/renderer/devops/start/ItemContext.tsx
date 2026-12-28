@@ -99,7 +99,7 @@ export function ItemContext(props: {
       )}
       <p className="kd-start-note">
         {parts.length > 0 ? "Claude reads these." : "Claude reads nothing of it but your message."} MoonVane itself
-        gives Claude no access to Azure DevOps.
+        gives Claude no access to {draft.host}.
       </p>
     </div>
   );

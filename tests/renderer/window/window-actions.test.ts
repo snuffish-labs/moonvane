@@ -363,7 +363,7 @@ describe("backToCli", () => {
 describe("scopeOf", () => {
   it.each<[string, Route, boolean, boolean, boolean, string]>([
     ["Needs you", routeTo({ view: "needs-you" }), false, false, false, "Needs you"],
-    ["DevOps", routeTo({ view: "devops" }), false, false, false, "DevOps"],
+    ["Work", routeTo({ view: "devops" }), false, false, false, "Work"],
     ["a pull request's review", routeTo({ view: "pulls" }), true, false, false, "Review"],
     ["Pull requests", routeTo({ view: "pulls" }), false, false, false, "PRs"],
     [
@@ -398,7 +398,7 @@ describe("viewName", () => {
     [routeTo({ view: "home" }), undefined, "Home"],
     [routeTo({ view: "needs-you" }), undefined, "Needs you"],
     [routeTo({ view: "pulls" }), undefined, "Pull requests"],
-    [routeTo({ view: "devops" }), undefined, "DevOps"],
+    [routeTo({ view: "devops" }), undefined, "Work"],
     [routeTo({ view: "history" }), undefined, "History"],
     [onSession("1"), session, "Session · Payments"],
     [onSession("1", "review"), session, "Review · Payments"],

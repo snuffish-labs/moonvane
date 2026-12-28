@@ -37,8 +37,11 @@ export type EntriesChange = {
   gone: readonly Entry[];
 };
 
-/** Which kinds from Azure DevOps Needs you lists, as Settings › What counts has them. */
+/** Which kinds from Azure DevOps and GitHub Needs you lists, as Settings › What counts has them. */
 export type Counts = { comments: boolean; mentions: boolean; builds: boolean };
+
+/** Where a mention or a build comes from: each is read on its own. */
+type Host = "devOps" | "gitHub";
 
 const isSame = (a: readonly Entry[], b: readonly Entry[]) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -124,10 +127,10 @@ export function commentEntries(comments: readonly NewComment[]): CommentsEntry[]
 export class Entries {
   private cards: readonly Waiting[] = [];
   private plans: readonly PlanEntry[] = [];
-  private mentions: readonly MentionEntry[] = [];
-  private builds: readonly BuildEntry[] = [];
+  private readonly mentions: Record<Host, readonly MentionEntry[]> = { devOps: [], gitHub: [] };
+  private readonly builds: Record<Host, readonly BuildEntry[]> = { devOps: [], gitHub: [] };
   /** When your builds were first read since MoonVane started or you signed in: what failed before is no news. */
-  private buildsFrom: string | null = null;
+  private readonly buildsFrom: Record<Host, string | null> = { devOps: null, gitHub: null };
   /** The failed builds told of, as one that couldn't be read once comes back in the next read. */
   private readonly toldBuilds = new Set<string>();
   private cloud: readonly CloudEntry[] = [];
@@ -162,8 +165,8 @@ export class Entries {
     });
     const { plans, cloud, pushes, decided } = this;
     const counts = this.counts();
-    const mentions = counts.mentions ? this.mentions : [];
-    const builds = counts.builds ? this.builds : [];
+    const mentions = counts.mentions ? [...this.mentions.devOps, ...this.mentions.gitHub] : [];
+    const builds = counts.builds ? [...this.builds.devOps, ...this.builds.gitHub] : [];
     const comments = counts.comments ? this.comments : [];
     return [...cards, ...plans, ...mentions, ...builds, ...cloud, ...asked, ...pushes, ...comments, ...decided];
   }
@@ -198,20 +201,20 @@ export class Entries {
   }
 
   /** A read of your discussions, and those it found you mentioned in. */
-  onDiscussions(read: Discussions, added: readonly Discussion[]): void {
+  onDiscussions(read: Discussions, added: readonly Discussion[], host: Host = "devOps"): void {
     const before = this.list;
-    this.mentions = newMentions(read).map(mentionEntry);
+    this.mentions[host] = newMentions(read).map(mentionEntry);
     this.tell(before, added.map(mentionEntry));
   }
 
   /** A read of the failed builds on your branches: those that failed since the first read are news, once. */
-  onBuilds(read: Builds): void {
-    if (read.state === "signed-out") this.buildsFrom = null;
-    else if (read.state === "synced") this.buildsFrom ??= read.at;
-    const from = Date.parse(this.buildsFrom ?? "");
+  onBuilds(read: Builds, host: Host = "devOps"): void {
+    if (read.state === "signed-out") this.buildsFrom[host] = null;
+    else if (read.state === "synced") this.buildsFrom[host] ??= read.at;
+    const from = Date.parse(this.buildsFrom[host] ?? "");
     const before = this.list;
-    this.builds = waitingBuilds(read).map(buildEntry);
-    const news = this.builds.filter((b) => b.since > from && !this.toldBuilds.has(b.card.id));
+    this.builds[host] = waitingBuilds(read).map(buildEntry);
+    const news = this.builds[host].filter((b) => b.since > from && !this.toldBuilds.has(b.card.id));
     for (const b of news) this.toldBuilds.add(b.card.id);
     this.tell(before, news);
   }

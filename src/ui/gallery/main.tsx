@@ -988,6 +988,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         buildsTrouble={null}
         onFix={() => undefined}
         onNotNow={() => undefined}
+        repositoryOf={() => null}
+        onOpenMentioned={() => undefined}
         onOpenComment={() => undefined}
         onOpenCloud={() => undefined}
         earlier={[]}

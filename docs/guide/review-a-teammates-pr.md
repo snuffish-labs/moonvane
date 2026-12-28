@@ -54,7 +54,7 @@ and your oldest comment without an answer is quoted. Click a row to look at anot
 review. In a wide window (from 2000 pixels) the steps show their lines too, and you can drag the edge between the two to
 give either more room; a double click on it puts it back.
 
-Click the work item to open its page in DevOps. **Esc** there comes back to the pull request.
+Click the work item to open its page in Work. **Esc** there comes back to the pull request.
 
 In a narrow window the first one is open under its row instead. Click another row, or press L on it, to open that one,
 and H to close it.

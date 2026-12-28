@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemPicture, pictureOf, readItem, workItemKeyOf } from "../src/item.js";
+import { itemPicture, pictureOf, readItem, setAsideOf, workItemKeyOf } from "../src/item.js";
 
 const G = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const KEY = { organization: "shop", id: 9012 };
@@ -413,4 +413,11 @@ it("takes only an organization and a number as a work item's key", () => {
   for (const bad of [null, { organization: "", id: 1 }, { organization: "shop", id: 1.5 }, { id: 1 }]) {
     expect(() => workItemKeyOf(bad)).toThrow();
   }
+});
+
+it("takes only a named mention from the window, and whether to set it aside", () => {
+  const what = { organization: "shop", id: 1, comment: 5, aside: true };
+  expect(setAsideOf({ ...what, more: 1 })).toEqual(what);
+  for (const wrong of [null, { ...what, id: "1" }, { ...what, comment: 1.5 }, { ...what, aside: "yes" }])
+    expect(() => setAsideOf(wrong)).toThrow();
 });

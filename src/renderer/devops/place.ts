@@ -15,8 +15,8 @@ export type Place = {
 };
 export const START: Place = { sprint: null, picked: null, doneShown: false, bareShown: false };
 
-/** What All items looks for, and the row last moved to by its item's number. */
-export type AllAt = WorkSearch & { picked: number | null };
+/** What All items looks for, and the row last moved to, by its item's key. */
+export type AllAt = WorkSearch & { picked: string | null };
 
 export const threadKey = (d: { organization: string; id: number }) => `${d.organization}/${d.id}`;
 
@@ -30,7 +30,7 @@ export const TAB_NAMES: Record<DevOpsTab, string> = {
 };
 
 /**
- * DevOps' tab and the item open over it, where you are in its sprint and in All items, and the discussion picked in
+ * Work's tab and the item open over it, where you are in its sprint and in All items, and the discussion picked in
  * Threads and what you are writing to each item and in its texts, by `threadKey`.
  */
 export type DevOpsAt = {
@@ -40,6 +40,8 @@ export type DevOpsAt = {
   /** The row picked in My work, and the failed build whose row is unfolded there, by key. */
   picked: string | null;
   unfolded: string | null;
+  /** The repository or project whose items alone My work shows, by `placeKey`; null for all of them. */
+  only: string | null;
   /** What the first of them was opened from, when that was a pull request; null for the tab. */
   from: CameFrom | null;
   /** The link that gets the focus, as you came back to it: a pull request by its number, or a written one's address. */
@@ -55,6 +57,7 @@ export const DEVOPS_START: DevOpsAt = {
   open: [],
   picked: null,
   unfolded: null,
+  only: null,
   from: null,
   linked: null,
   place: START,

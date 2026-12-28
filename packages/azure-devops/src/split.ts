@@ -3,10 +3,9 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
-import { plainText } from "./discussions.js";
+import { plainText } from "@moonvane/pulls";
 import { postJson } from "./get.js";
-import type { RichText } from "./item.js";
-import type { SprintItem, SprintWork, TaskSuggestion, WorkItemDetails } from "./protocol.js";
+import type { RichText, SprintItem, SprintWork, TaskSuggestion, WorkItemDetails } from "./protocol.js";
 import { listOf } from "./work.js";
 
 /** An item that was split before, with the hours of each task where the team fills them in. */

@@ -1,6 +1,7 @@
+import { plainText, waiting } from "@moonvane/pulls";
 import { expect, it } from "vitest";
-import { type KnownDiscussions, nothingKnown, plainText, readDiscussions, waiting } from "../src/discussions.js";
-import type { ItemComment } from "../src/item.js";
+import { type KnownDiscussions, nothingKnown, readDiscussions } from "../src/discussions.js";
+import type { ItemComment } from "../src/protocol.js";
 
 const YOU = "11111111-1111-1111-1111-111111111111";
 const ANNA = "22222222-2222-2222-2222-222222222222";

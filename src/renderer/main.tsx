@@ -77,6 +77,7 @@ import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sess
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import {
   buildsTrouble,
+  type Counted,
   cardsOf,
   cloudEnded,
   counted,
@@ -102,6 +103,7 @@ import { useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import type { CoordinatorTab } from "./coordinator/place.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
+import { bothBuilds, bothDiscussions, bothWork, hostOf } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
@@ -1917,7 +1919,7 @@ function yoursActions(
     fixBuild: (pull, build, step) =>
       toSession(pull, "failed build", async () => {
         const { fixParts } = await import("./devops/start/item-draft.js");
-        return messageWith(buildFixWords(pull, build), fixParts(build, step));
+        return messageWith(buildFixWords(pull, build), fixParts(build, step), "Azure DevOps");
       }),
     ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
     onOpenSession: showChat,
@@ -2154,6 +2156,17 @@ const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
   (discussions.state === "failed" && discussions.offline) ||
   (work.state === "synced" && work.offline && discussions.state !== "synced");
 
+/** The repository of the pull request that a push or comments wait on, as the list or its review has it. */
+function repositoryIn(item: Counted, inbox: Inbox, sessions: readonly SessionSnapshot[]): string | null {
+  if ("comments" in item) {
+    const [{ organization, repositoryId, pull }] = item.comments;
+    const key = keyOf({ organization, repositoryId, id: pull });
+    return (inbox.state === "synced" && inbox.pulls.find((p) => keyOf(p) === key)?.repository) || null;
+  }
+  if (!("push" in item)) return null;
+  return sessions.find((s) => s.info.id === item.push.sessionId)?.info.pull?.repository ?? null;
+}
+
 /** Whether the focused, uncovered window is currently showing `id` or another session of the same plan (PL14). */
 function isViewingPlanSession(
   session: string | null,
@@ -2231,10 +2244,12 @@ function App({ views }: { views: SessionViews }) {
   const gitHub = useGitHub();
   const inbox = useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]);
   const organizations = useOrganizations(azure, setNotice);
-  const work = useWork(setNotice);
-  useCloses(work, inbox, change);
+  const azureWork = useWork(setNotice);
+  const work = useMemo(() => bothWork(azureWork, gitHub), [azureWork, gitHub]);
+  useCloses(azureWork, inbox, change);
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
-  const discussions = useDiscussions(setNotice);
+  const azureDiscussions = useDiscussions(setNotice);
+  const discussions = useMemo(() => bothDiscussions(azureDiscussions, gitHub), [azureDiscussions, gitHub]);
   const workSays = workWords(work, route.devops.open, tabWords);
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
@@ -2254,7 +2269,8 @@ function App({ views }: { views: SessionViews }) {
   useLimits(views, setNotice);
   useWorkingSpinner(setNotice);
   const codeLook = useCodeLook(setNotice);
-  const buildsRead = useBuilds(setNotice);
+  const azureBuilds = useBuilds(setNotice);
+  const buildsRead = useMemo(() => bothBuilds(azureBuilds, gitHub), [azureBuilds, gitHub]);
   const builds = waitingBuilds(buildsRead);
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
     void bridge()
@@ -2324,7 +2340,7 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
-  // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
+  // From the palette: over what is open in Work, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
   const links = linksOf(behind, go, inbox, sessionName);
@@ -2381,7 +2397,7 @@ function App({ views }: { views: SessionViews }) {
         (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
       );
   };
-  // Another tab or item in DevOps is elsewhere too.
+  // Another tab or item in Work is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef(place);
   latest.current = place;
@@ -2413,7 +2429,7 @@ function App({ views }: { views: SessionViews }) {
       .then(
         (id) => {
           setNotice({ over: starting });
-          (stays() ? started : sendFirst)(id, messageWith(words, draft.parts));
+          (stays() ? started : sendFirst)(id, messageWith(words, draft.parts, draft.host));
         },
         (err: unknown) => {
           if (!stays()) return setNotice(`The session for ${draft.name} didn't start: ${errorText(err)}`);
@@ -2426,8 +2442,10 @@ function App({ views }: { views: SessionViews }) {
   });
   const startItem = useCallback(
     ({ organization, id }: WorkItemKey) =>
-      startFrom(`Reading #${id} from Azure DevOps…`, `Couldn't read #${id} to start from it`, ({ draftFrom }) =>
-        draftFrom({ organization, id }, bridge().items),
+      startFrom(
+        `Reading #${id} from ${hostOf({ organization })}…`,
+        `Couldn't read #${id} to start from it`,
+        ({ draftFrom }) => draftFrom({ organization, id }, bridge().items),
       ),
     [startFrom],
   );
@@ -2649,7 +2667,7 @@ function App({ views }: { views: SessionViews }) {
     showPullIn(id, pull, { asReviewer: false, thread });
   };
   const steps = useStartStep(views, showChat, showNew, setNotice);
-  const yours = refused.yours(yoursActions(views, sessions, buildsRead, showChat, showNew, setNotice));
+  const yours = refused.yours(yoursActions(views, sessions, azureBuilds, showChat, showNew, setNotice));
   /** The same, starting it if it has none; `before` runs right before it shows. */
   const showPullSession = (pull: InboxPull, at: OpenAt, before?: () => void) => {
     const show = (id: string) => {
@@ -2709,6 +2727,12 @@ function App({ views }: { views: SessionViews }) {
     if (sessionWith(sessions, pull)) return;
     if (isKept(inbox)) whenSynced.wait(pull, at);
     else steps.startOwn(pull);
+  };
+  /** The pull request on GitHub that mentions you: here while it is in the list, and there when it asks nothing of you. */
+  const openMentioned = ({ organization, repositoryId = "", id, url }: Discussion) => {
+    const key = keyOf({ organization: organization.split("/")[0] ?? "", repositoryId, id });
+    if (inbox.state === "synced" && inbox.pulls.some((p) => keyOf(p) === key)) openPullOf(key, null);
+    else window.open(url, "_blank", "noopener");
   };
   // A row that needs you for a reviewer's comment opens on it, not on its chat. A review you left there comes back as it
   // was, with what you were typing; it lists the comment too.
@@ -2893,7 +2917,7 @@ function App({ views }: { views: SessionViews }) {
           onError={setNotice}
         />
         {behind.view === "devops" && (
-          <ErrorBoundary view="DevOps">
+          <ErrorBoundary view="Work">
             <Suspense fallback={null}>
               <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
                 <DevOpsView
@@ -2956,7 +2980,9 @@ function App({ views }: { views: SessionViews }) {
               <NeedsYou
                 go={go}
                 buildsTrouble={buildsTrouble(buildsRead)}
-                devOpsOffline={isDevOpsOffline(work, discussions)}
+                devOpsOffline={isDevOpsOffline(azureWork, azureDiscussions)}
+                repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
+                onOpenMentioned={openMentioned}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}

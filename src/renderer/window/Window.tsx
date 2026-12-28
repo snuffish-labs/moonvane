@@ -183,7 +183,7 @@ interface WindowProps {
   workStatus: string;
   /** The status bar's words on home for a work item (board start): "from" and its number. */
   homeStatus?: string | null;
-  /** The breadcrumb's words while a work item is open in DevOps (board item): its number and title. */
+  /** The breadcrumb's words while a work item is open in Work (board item): its number and title. */
   workCrumb: string | null;
   /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
   pullsStatus: string | null;
@@ -624,7 +624,7 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
       keys: chips("window.pulls"),
       run: done(() => p.go({ view: "pulls" })),
     },
-    { name: "devops", detail: "Show DevOps", keys: chips("window.devops"), run: done(() => p.go({ view: "devops" })) },
+    { name: "devops", detail: "Show Work", keys: chips("window.devops"), run: done(() => p.go({ view: "devops" })) },
     { name: "home", detail: "Show home", keys: chips("window.home"), run: done(p.onNew) },
     ...maximizeCmds,
     ...surfaceCmds,
@@ -826,7 +826,7 @@ function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) 
   );
 }
 
-/** The breadcrumb's name for a view without a session. Pull requests and DevOps say what is open in them; home has none. */
+/** The breadcrumb's name for a view without a session. Pull requests and Work say what is open in them; home has none. */
 function ownView(view: View, pull: string | null, item: string | null): string | null {
   const names = {
     "needs-you": "Needs you",
@@ -839,7 +839,7 @@ function ownView(view: View, pull: string | null, item: string | null): string |
 
 /** Where the breadcrumb says the shown session or view is. */
 function placeOf(view: View, shown: SessionEntry | undefined, host: string | undefined): string {
-  if (view === "devops") return "DevOps";
+  if (view === "devops") return "Work";
   if (isCover(view)) return COVERS[view];
   if (view === "pulls") return host ?? "Azure DevOps";
   return shown?.host ?? shown?.project ?? shown?.path ?? "all projects";
@@ -910,7 +910,7 @@ function Breadcrumb(
     /** Where it is. */
     host: string | undefined;
     fromBoth: boolean | undefined;
-    /** The work item open in DevOps, named in its place. */
+    /** The work item open in Work, named in its place. */
     item: string | null;
     /** What a session's Review in zen mode shows, said after the session. */
     zen: string | null | undefined;
@@ -1047,7 +1047,7 @@ function ListHead(props: { moved: string | null | undefined; order: WindowProps[
   );
 }
 
-/** The sidebar's DevOps entry, with how many work items are yours. */
+/** The sidebar's Work entry, with how many work items are yours. */
 function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: boolean; go: Go }) {
   return (
     <button
@@ -1061,7 +1061,7 @@ function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: b
         <rect x="1.5" y="1.5" width="11" height="11" rx="1.5" fill="none" />
         <path d="M4.5 4v4M7 4v2.500M9.500 4v5.500" fill="none" />
       </svg>
-      <EntryWords name="DevOps" {...(work > 0 && { count: work })} keys={useKeys(mac)("window.devops")} />
+      <EntryWords name="Work" {...(work > 0 && { count: work })} keys={useKeys(mac)("window.devops")} />
     </button>
   );
 }

@@ -33,6 +33,19 @@ describe("reading a work item to start from", () => {
     expect(items.start).toHaveBeenCalledWith(draft.item);
   });
 
+  it("reads an issue and what it is under, which can be in another repository", async () => {
+    const above = details(150, { organization: "example-labs/plans", project: "plans" });
+    const issue = details(187, {
+      ...{ organization: "example-labs/atlas", project: "atlas", title: "Paste coordinates" },
+      related: { parent: { ...above, criteria: null }, children: [] },
+    });
+    const items = azure([issue, above]);
+    const draft = await draftFrom({ organization: "example-labs/atlas", id: 187 }, items);
+    expect(items.read).toHaveBeenLastCalledWith({ organization: "example-labs/plans", id: 150 });
+    expect(draft).toMatchObject({ host: "GitHub", words: "Do #187, Paste coordinates.", missing: [] });
+    expect(draft.item).toMatchObject({ organization: "example-labs/atlas", project: "atlas" });
+  });
+
   it("says what couldn't be read, and leaves discussions out when Settings do", async () => {
     const torn = details(9108, {
       related: CHILD.related,
@@ -90,6 +103,13 @@ describe("a failed build to fix", () => {
     expect(unread.words).toContain("Fix the cause, and");
     expect(unread.parts.map((p) => p.name)).toEqual(["The log", "Branch"]);
     expect(unread.parts[1]?.text).toContain(BUILD.commit);
+  });
+
+  it("calls a run on GitHub's pull request by its number there", async () => {
+    const run = { ...BUILD, organization: "example-labs/atlas", repositoryId: "501", pull: 217 };
+    const draft = await draftOfFix(run, STEP, azure([]), null);
+    expect(draft.host).toBe("GitHub");
+    expect(draft.parts.at(-1)).toMatchObject({ name: "Pull request", detail: "#217" });
   });
 
   it("is for the work item it was opened from", async () => {

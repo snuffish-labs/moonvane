@@ -3,10 +3,10 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
-import { READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
+import { plainText, READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
+import type { ItemComment } from "@moonvane/pulls/protocol";
 import { fileIn } from "./criteria.js";
-import { plainText } from "./discussions.js";
-import type { ItemComment, WorkItemDetails } from "./item.js";
+import type { WorkItemDetails } from "./item.js";
 
 /**
  * A draft of your reply, or why nothing waits for you (`text: null`, never put in the reply field).

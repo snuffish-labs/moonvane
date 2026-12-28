@@ -202,18 +202,16 @@ export const STARTING: FeatureGroup = {
       id: "start-from-a-work-item",
       name: "Start from a work item",
       does: "New session opens with the item's folder and task filled in, and says what Claude gets to read of it.",
-      wayIn: "{devops.start} on an item in DevOps or on its page, or ⌘↵ on an item in {window.palette}.",
+      wayIn: "{devops.start} on an item in Work or on its page, or ⌘↵ on an item in {window.palette}.",
       keys: "{devops.start} · ⌘↵ in {window.palette}",
       needs: "An Azure DevOps sign-in.",
-      shortcuts: [
-        "DevOps: Start a session from the work item, fix its failed build, or go to the session that is open",
-      ],
+      shortcuts: ["Work: Start a session from the work item, fix its failed build, or go to the session that is open"],
       place: "devops",
       demonstration: {
         from: "a work item",
         steps: [
           {
-            says: "DevOps lists the work items that are yours.",
+            says: "Work lists the work items that are yours.",
             does: [{ press: "{window.devops}" }],
             shows: "Retry declined card payments",
           },
