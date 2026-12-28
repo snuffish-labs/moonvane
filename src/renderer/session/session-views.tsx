@@ -1,4 +1,4 @@
-import type { Card, ImageInput, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, Noted, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
 import type { UnsentMessage } from "../../shared/ipc.js";
@@ -34,6 +34,8 @@ export interface SessionSnapshot extends SessionStatus {
   /** Several reconnects in a row failed: its process is likely gone. */
   unreachable: boolean;
   since: number;
+  /** How far its checklist is while Claude works on it, "4 of 8". */
+  steps?: string | undefined;
   /** For the footer's usage meters. */
   usage: UsageInfo;
   /** The tool of the session's first approval card waiting for an answer, or null. */
@@ -53,10 +55,21 @@ export interface SessionSnapshot extends SessionStatus {
 const startedFirst = (list: readonly SubagentInfo[]) =>
   Math.min(...list.filter((a) => a.status === "running").map((a) => a.startedAt));
 
+/**
+ * How far the newest checklist is, "4 of 8", while an item on it is under way. A turn's end leaves none under way, so a list
+ * from an earlier turn says nothing of what Claude does now.
+ */
+function stepsOf(noted: readonly Noted[]): string | undefined {
+  const items = noted.findLast((n) => n.items)?.items;
+  if (!items?.some((i) => i.status === "doing")) return undefined;
+  return `${items.filter((i) => i.status === "done").length} of ${items.length}`;
+}
+
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.info === b.info &&
   a.ring === b.ring &&
   a.status === b.status &&
+  a.steps === b.steps &&
   a.connected === b.connected &&
   a.unreachable === b.unreachable &&
   a.usage === b.usage &&
@@ -422,6 +435,7 @@ export class SessionViews {
       ring,
       status,
       since,
+      steps: stepsOf(state.checklist),
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
       card: state.cards[0] ?? null,

@@ -2302,7 +2302,7 @@ tracking issue, with what was tried first, is [#2151](https://github.com/snuffis
 - ✓ **CK2.** Both stand over the receipt, boards `CK-working`, `CK-long`, `CK-done`, `CK-stopped` and `CK-plan`
   ([#2153](https://github.com/snuffish-labs/moonvane/issues/2153)).
 
-- [ ] **CK3.** How far it is on the session's row in the sidebar
+- ✓ **CK3.** How far it is on the session's row in the sidebar
   ([#2154](https://github.com/snuffish-labs/moonvane/issues/2154)).
 
 - [ ] **CK4.** The guide's pictures

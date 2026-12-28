@@ -18,6 +18,8 @@ interface SessionRowProps {
   status: string;
   /** Absent where the status says all there is. */
   age?: string | undefined;
+  /** How far Claude's checklist is, "4 of 8", said before Working. */
+  steps?: string | undefined;
   path: string;
   /** The whole path, on hover, where `path` is not one. */
   folder?: string | undefined;
@@ -202,6 +204,7 @@ function checkedWords(checked: Checked): string {
 interface StatusLineProps {
   status: string;
   age: string | undefined;
+  steps?: string | undefined;
   /** A pull request's session: what it says shows whole, and a review's has no age. */
   pull?: boolean | undefined;
   own?: boolean | undefined;
@@ -209,11 +212,13 @@ interface StatusLineProps {
 }
 
 /** A row's second line: status and age, or how a done session's work was checked, after a tick or a cross. */
-export function StatusLine({ status, age, pull, own, checked }: StatusLineProps) {
+export function StatusLine({ status, age, steps, pull, own, checked }: StatusLineProps) {
   if (!checked) {
+    // Before any other words, such as a plan's phase or a coordinator's sessions, the count would read as theirs.
+    const far = status === "Working" ? steps : undefined;
     return (
       <span className="kd-session-status" data-wrap={pull || own || undefined}>
-        {pull || age === undefined ? status : `${status} · ${age}`}
+        {[far, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}
       </span>
     );
   }
@@ -267,7 +272,7 @@ export function SessionRow(props: SessionRowProps) {
           {name}
         </span>
         {kbd && <Kbd keys={kbd} />}
-        <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
+        <StatusLine status={status} age={age} steps={props.steps} pull={pull} own={own} checked={checked} />
         <SinceLine since={since} />
         <PushedLine pushed={pushed} />
         {props.home && <span className="kd-session-since">Brought home · {props.home}</span>}

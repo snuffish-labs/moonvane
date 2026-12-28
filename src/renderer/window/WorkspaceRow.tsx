@@ -173,6 +173,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: 
         state={session.ring}
         status={session.status}
         age={session.age}
+        steps={session.steps}
         path={session.path}
         folder={session.folder}
         checked={session.checked}
@@ -411,7 +412,7 @@ export function WorkspaceRow({
                 {s.pull && <PullIcon />}
                 {s.name}
               </span>
-              <StatusLine status={s.status} age={s.age} pull={s.pull} own={s.own} checked={s.checked} />
+              <StatusLine status={s.status} age={s.age} steps={s.steps} pull={s.pull} own={s.own} checked={s.checked} />
               <SinceLine since={s.since} />
               <ClashLines clashes={s.clashes} />
               <PathLine path={s.path} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />

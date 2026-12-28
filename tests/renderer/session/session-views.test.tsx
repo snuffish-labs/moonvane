@@ -9,6 +9,10 @@ const sent = vi.hoisted(() => [] as unknown[]);
 const busy = vi.hoisted(() => new Set<string>());
 /** The sessions with a subagent that works on beside their turns. */
 const helped = vi.hoisted(() => new Set<string>());
+/** What each session has on its checklist. */
+const lists = vi.hoisted(() => new Map<string, unknown[]>());
+/** Has a session report what it has now. */
+const report = vi.hoisted(() => new Map<string, () => void>());
 /** The sessions that have their process on the line. */
 const online = vi.hoisted(() => new Set<string>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
@@ -21,6 +25,9 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
     const calls = { open: 0, close: 0 };
     made.set(id, calls);
     const listeners = new Set<() => void>();
+    report.set(id, () => {
+      for (const fn of [...listeners]) fn();
+    });
     let state = {
       threadId: online.has(id) ? "t1" : "",
       connected: online.has(id),
@@ -57,7 +64,10 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
         return () => listeners.delete(fn);
       },
       cutOff: () => undefined,
-      getSnapshot: () => ({ state, cut: null, unsent: [], taken: null }),
+      getSnapshot: () => ({
+        state: { ...state, checklist: lists.get(id) ?? [] },
+        ...{ cut: null, unsent: [], taken: null },
+      }),
     };
   },
 }));
@@ -127,6 +137,23 @@ describe("SessionViews", () => {
     views.sync([info("a", "running")]);
     expect(views.getSnapshot()[0]).toMatchObject({ ring: "working", status: "1 subagent works", since: 5 });
     helped.clear();
+  });
+
+  it("says how far the checklist is while an item on it is under way, and again as soon as it changes", () => {
+    const item = (status: string) => ({ text: status, status });
+    const under = (...items: string[]) => ({ message: "m", items: items.map(item), choices: [] });
+    const older = under("doing", "waiting");
+    lists.set("works", [older, under("done", "doing", "waiting"), { message: "n", choices: [{ chose: "A" }] }]);
+    // Its last list is from an earlier turn, whose end left nothing under way.
+    lists.set("asked something else", [older, under("done", "waiting")]);
+    const views = new SessionViews();
+    views.sync(["works", "asked something else", "no list"].map((id) => info(id, "running")));
+    const steps = () => views.getSnapshot().map((s) => s.steps);
+    expect(steps()).toEqual(["1 of 3", undefined, undefined]);
+    lists.set("works", [under("done", "done", "doing")]);
+    report.get("works")?.();
+    expect(steps()).toEqual(["2 of 3", undefined, undefined]);
+    lists.clear();
   });
 
   it("says a session has been idle since its last turn, which may be before the window opened", () => {

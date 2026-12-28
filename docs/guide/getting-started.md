@@ -75,7 +75,8 @@ in order** opens every step.
 
 When the work takes several steps, Claude keeps a **Checklist** on top of the turn: what is done, what it is doing now and
 what is left. You don't have to ask for it. Beside it, **Choices Claude made** says what Claude settled for you and what
-it chose that over; write to it if you want the other. Both are still there when you resume the session.
+it chose that over; write to it if you want the other. Both are still there when you resume the session. While Claude
+works, the session's row in the sidebar says how far the list is, such as "4 of 8".
 
 When you send the next message, the turn before it folds to one row; click the row to open
 it again.

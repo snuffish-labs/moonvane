@@ -2553,6 +2553,32 @@ describe("one sidebar row per plan", () => {
     expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["1", "Phase 2/5 · Done"]]);
   });
 
+  it("says how far the checklist is before Working in the sidebar, and before nothing else a row says", () => {
+    const works = { ...shop("1", "Working"), steps: "4 of 8" };
+    const said = (row: SessionEntry | undefined) => {
+      cleanup();
+      win(true, row ? [row] : [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        route: onSession("1"),
+      });
+      return document.querySelector(".kd-sidebar .kd-session-status")?.textContent;
+    };
+    expect(said(works)).toBe("4 of 8 · Working · now");
+    // The bar at the foot is about the session you see, whose list is in its chat.
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWorking · now");
+    expect(said({ ...works, status: "Idle" })).toBe("Idle · now");
+    expect(said(planRows([works], new Map([["1", plan(3)]]))[0])).toBe("Phase 3/5 · Working · now");
+    const pull = { organization: "o", repositoryId: "r", id: 7, title: "Pay", repository: "web", source: "pay" };
+    expect(said(reviewRow(works, pull, undefined))).toBe("Reviewing");
+    const comment = { ...pull, pull: 7, thread: 3, comment: 1, author: "Jonas", text: "Why?", path: null, line: null };
+    expect(said(ownRow(works, pull, [{ ...comment, published: "2026-12-16T10:00:00Z" }]))).toBe(
+      "Needs you · 1 new comment · now",
+    );
+    // A coordinator's row counts its sessions.
+    expect(said({ ...works, coordinator: true, status: "3 sessions · 1 working" })).toBe(
+      "3 sessions · 1 working · now",
+    );
+  });
+
   it("knows a run by its plan file's full path, whatever folder a phase runs in", () => {
     const plans = new Map([
       ["1", plan(2)],
