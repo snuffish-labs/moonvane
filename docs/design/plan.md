@@ -2312,6 +2312,9 @@ issue for both steps is [#2231](https://github.com/snuffish-labs/moonvane/issues
 
 - ✓ **BD2.** Drag a card to another column.
 
+- ✓ **BD3.** Every column folds to a strip at its name and opens again
+  ([#2272](https://github.com/snuffish-labs/moonvane/issues/2272)).
+
 ## MC · MCP servers and their tools
 
 Which MCP servers a session has, whether each works, and which tools it gives Claude. Snuffish asked for it on

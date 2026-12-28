@@ -7,8 +7,8 @@ import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { firstReadContext } from "../../../packages/pulls/src/first-read.js";
-import { pushContext } from "../../../packages/pulls/src/pull-ask.js";
+import { firstReadContext } from "../../../packages/pulls/src/reads/first-read.js";
+import { pushContext } from "../../../packages/pulls/src/reads/pull-ask.js";
 import { Linked } from "../../../src/renderer/linked.js";
 import {
   draftsKey,

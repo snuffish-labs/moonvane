@@ -10,100 +10,100 @@
       "default": "./dist/index.js"
     },
     "./asked-lines": {
-      "@moonvane/source": "./src/asked-lines.ts",
-      "default": "./dist/asked-lines.js"
+      "@moonvane/source": "./src/conversation/asked-lines.ts",
+      "default": "./dist/conversation/asked-lines.js"
     },
     "./chat-question": {
-      "@moonvane/source": "./src/chat-question.ts",
-      "default": "./dist/chat-question.js"
+      "@moonvane/source": "./src/conversation/chat-question.ts",
+      "default": "./dist/conversation/chat-question.js"
     },
     "./checklist-store": {
-      "@moonvane/source": "./src/checklist-store.ts",
-      "default": "./dist/checklist-store.js"
+      "@moonvane/source": "./src/session/checklist-store.ts",
+      "default": "./dist/session/checklist-store.js"
     },
     "./cwd": {
-      "@moonvane/source": "./src/cwd.ts",
-      "default": "./dist/cwd.js"
+      "@moonvane/source": "./src/conversation/cwd.ts",
+      "default": "./dist/conversation/cwd.js"
     },
     "./default-model": {
-      "@moonvane/source": "./src/default-model.ts",
-      "default": "./dist/default-model.js"
+      "@moonvane/source": "./src/claude-code/default-model.ts",
+      "default": "./dist/claude-code/default-model.js"
     },
     "./diff": {
-      "@moonvane/source": "./src/diff.ts",
-      "default": "./dist/diff.js"
+      "@moonvane/source": "./src/review/diff.ts",
+      "default": "./dist/review/diff.js"
     },
     "./env": {
-      "@moonvane/source": "./src/env.ts",
-      "default": "./dist/env.js"
+      "@moonvane/source": "./src/claude-code/env.ts",
+      "default": "./dist/claude-code/env.js"
     },
     "./generated": {
-      "@moonvane/source": "./src/generated.ts",
-      "default": "./dist/generated.js"
+      "@moonvane/source": "./src/review/generated.ts",
+      "default": "./dist/review/generated.js"
     },
     "./git-feeds": {
       "@moonvane/source": "./src/surfaces/git-feeds.ts",
       "default": "./dist/surfaces/git-feeds.js"
     },
     "./handoff": {
-      "@moonvane/source": "./src/handoff.ts",
-      "default": "./dist/handoff.js"
+      "@moonvane/source": "./src/plans/handoff.ts",
+      "default": "./dist/plans/handoff.js"
     },
     "./history": {
-      "@moonvane/source": "./src/history.ts",
-      "default": "./dist/history.js"
+      "@moonvane/source": "./src/conversation/history.ts",
+      "default": "./dist/conversation/history.js"
     },
     "./host-ask": {
-      "@moonvane/source": "./src/host-ask.ts",
-      "default": "./dist/host-ask.js"
+      "@moonvane/source": "./src/read-only/host-ask.ts",
+      "default": "./dist/read-only/host-ask.js"
     },
     "./json-file": {
       "@moonvane/source": "./src/json-file.ts",
       "default": "./dist/json-file.js"
     },
     "./last-session": {
-      "@moonvane/source": "./src/last-session.ts",
-      "default": "./dist/last-session.js"
+      "@moonvane/source": "./src/runtime/last-session.ts",
+      "default": "./dist/runtime/last-session.js"
     },
     "./lifecycle": {
-      "@moonvane/source": "./src/lifecycle.ts",
-      "default": "./dist/lifecycle.js"
+      "@moonvane/source": "./src/runtime/lifecycle.ts",
+      "default": "./dist/runtime/lifecycle.js"
     },
     "./lock": {
-      "@moonvane/source": "./src/lock.ts",
-      "default": "./dist/lock.js"
+      "@moonvane/source": "./src/runtime/lock.ts",
+      "default": "./dist/runtime/lock.js"
     },
     "./plan": {
-      "@moonvane/source": "./src/plan.ts",
-      "default": "./dist/plan.js"
+      "@moonvane/source": "./src/plans/plan.ts",
+      "default": "./dist/plans/plan.js"
     },
     "./plan-draft": {
-      "@moonvane/source": "./src/plan-draft.ts",
-      "default": "./dist/plan-draft.js"
+      "@moonvane/source": "./src/plans/plan-draft.ts",
+      "default": "./dist/plans/plan-draft.js"
     },
     "./pool": {
-      "@moonvane/source": "./src/pool.ts",
-      "default": "./dist/pool.js"
+      "@moonvane/source": "./src/runtime/pool.ts",
+      "default": "./dist/runtime/pool.js"
     },
     "./process": {
-      "@moonvane/source": "./src/process.ts",
-      "default": "./dist/process.js"
+      "@moonvane/source": "./src/runtime/process.ts",
+      "default": "./dist/runtime/process.js"
     },
     "./protocol": {
       "@moonvane/source": "./src/protocol.ts",
       "default": "./dist/protocol.js"
     },
     "./read-only": {
-      "@moonvane/source": "./src/read-only.ts",
-      "default": "./dist/read-only.js"
+      "@moonvane/source": "./src/read-only/read-only.ts",
+      "default": "./dist/read-only/read-only.js"
     },
     "./session-runtime": {
-      "@moonvane/source": "./src/session-runtime.ts",
-      "default": "./dist/session-runtime.js"
+      "@moonvane/source": "./src/session/session-runtime.ts",
+      "default": "./dist/session/session-runtime.js"
     },
     "./session-store": {
-      "@moonvane/source": "./src/session-store.ts",
-      "default": "./dist/session-store.js"
+      "@moonvane/source": "./src/runtime/session-store.ts",
+      "default": "./dist/runtime/session-store.js"
     },
     "./surface-history": {
       "@moonvane/source": "./src/surfaces/history-store.ts",
@@ -114,12 +114,12 @@
       "default": "./dist/surfaces/kit.js"
     },
     "./shell-quote": {
-      "@moonvane/source": "./src/shell-quote.ts",
-      "default": "./dist/shell-quote.js"
+      "@moonvane/source": "./src/runtime/shell-quote.ts",
+      "default": "./dist/runtime/shell-quote.js"
     },
     "./tabs": {
-      "@moonvane/source": "./src/tabs.ts",
-      "default": "./dist/tabs.js"
+      "@moonvane/source": "./src/runtime/tabs.ts",
+      "default": "./dist/runtime/tabs.js"
     }
   },
   "scripts": {

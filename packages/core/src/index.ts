@@ -15,28 +15,11 @@ export {
   sumModelUsage,
   type UsageUpdate,
   userContent,
-} from "./agent.js";
-export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agui.js";
-export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
-export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
-export { claudeSources, type DefaultModelSources, defaultModel, modelName } from "./default-model.js";
-export {
-  blobBase64,
-  blobLines,
-  branchBase,
-  cacheRepo,
-  type DiffLine,
-  diffSince,
-  diffTrees,
-  type FileDiff,
-  type Hunk,
-  hunkOf,
-  missingBlobs,
-  revertHunk,
-  snapshot,
-  storeBlob,
-  treeOf,
-} from "./diff.js";
+} from "./agent/agent.js";
+export { Channel, normalizeResult, STOPPED_CODE, toAgentSdk } from "./agent/agui.js";
+export { SubagentTracker } from "./agent/subagents.js";
+export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards/cards.js";
+export { claudeSources, type DefaultModelSources, defaultModel, modelName } from "./claude-code/default-model.js";
 export {
   AuthError,
   assertAccount,
@@ -47,27 +30,9 @@ export {
   promptWithSubscription,
   STRIPPED_CREDENTIALS,
   type SubscriptionPromptOpts,
-} from "./env.js";
-export type { Feature } from "./feature.js";
-export { folderSettings, trustFingerprint } from "./folder-settings.js";
-export type {
-  AskRequest,
-  Handoff,
-  HandoffChecks,
-  HandoffOutline,
-  HandoffRequest,
-  OpenPull,
-  TestRun,
-} from "./handoff.js";
-export {
-  askAnswerOf,
-  askSessionReadRequest,
-  HANDOFF_TIMEOUT_MS,
-  handoffMarkdown,
-  handoffReadRequest,
-  outlineOf,
-  readHandoff,
-} from "./handoff.js";
+} from "./claude-code/env.js";
+export { folderSettings, trustFingerprint } from "./claude-code/folder-settings.js";
+export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./conversation/cwd.js";
 export {
   findInTranscript,
   historyMessages,
@@ -85,9 +50,28 @@ export {
   sessionTitle,
   storedMessages,
   toUIMessages,
-} from "./history.js";
-export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./host-ask.js";
-export { type Plan, type PlanPhase, readPlan } from "./plan.js";
+} from "./conversation/history.js";
+export { Transcript } from "./conversation/transcript.js";
+export type { Feature } from "./feature.js";
+export type {
+  AskRequest,
+  Handoff,
+  HandoffChecks,
+  HandoffOutline,
+  HandoffRequest,
+  OpenPull,
+  TestRun,
+} from "./plans/handoff.js";
+export {
+  askAnswerOf,
+  askSessionReadRequest,
+  HANDOFF_TIMEOUT_MS,
+  handoffMarkdown,
+  handoffReadRequest,
+  outlineOf,
+  readHandoff,
+} from "./plans/handoff.js";
+export { type Plan, type PlanPhase, readPlan } from "./plans/plan.js";
 export type {
   AnswerMsg,
   ApprovalAnswer,
@@ -132,8 +116,26 @@ export {
   surfaceActionMsgOf,
   surfaceReplyMsgOf,
 } from "./protocol.js";
-export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only.js";
-export { readOnlyReplyOf, runReadOnly } from "./read-only.js";
+export { askHost, type Host, type HostProcess, WATCHDOG_GRACE_MS } from "./read-only/host-ask.js";
+export type { ReadOnlyConfig, ReadOnlyReply, ReadOnlyRequest, ReadQuery } from "./read-only/read-only.js";
+export { readOnlyReplyOf, runReadOnly } from "./read-only/read-only.js";
+export {
+  blobBase64,
+  blobLines,
+  branchBase,
+  cacheRepo,
+  type DiffLine,
+  diffSince,
+  diffTrees,
+  type FileDiff,
+  type Hunk,
+  hunkOf,
+  missingBlobs,
+  revertHunk,
+  snapshot,
+  storeBlob,
+  treeOf,
+} from "./review/diff.js";
 export { connectHostPort, connectTab, rememberedTrustOf } from "./session/host-port.js";
 export {
   type AuthState,
@@ -145,7 +147,13 @@ export {
   type SessionHubOptions,
   type SessionServerMsg,
 } from "./session/hub.js";
-export { SubagentTracker } from "./subagents.js";
+export {
+  type LaunchSpec,
+  type NextSession,
+  nextSession,
+  type SwitchFacts,
+  type SwitchTarget,
+} from "./session/switch.js";
 export {
   isSurfaceChunk,
   SURFACE_EVENT,
@@ -195,5 +203,3 @@ export {
   summarizeSurfaceHistory,
 } from "./surfaces/history-store.js";
 export { CODE_DRAWING_PROMPT, SURFACE_PROMPT } from "./surfaces/prompt.js";
-export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
-export { Transcript } from "./transcript.js";

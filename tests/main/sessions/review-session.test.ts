@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BranchNews, PullEnd, Unpushed } from "../../../packages/azure-devops/src/protocol.js";
-import { attachPoolPort } from "../../../packages/core/src/pool.js";
+import { attachPoolPort } from "../../../packages/core/src/runtime/pool.js";
 import { markReadOnly } from "../../../packages/core/src/session/read-only-mark.js";
 import { runSession } from "../../../packages/core/src/session/session-host.js";
 import { sessionArgs } from "../../../src/main/app/shell.js";

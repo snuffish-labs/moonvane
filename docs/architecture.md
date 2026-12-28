@@ -53,7 +53,10 @@ and Electron ends them when the app quits.
 
 Each item is one concern, the files that own it, and the section below that explains it.
 `src/` is split by process: `main/` (a folder per domain), `preload/`, `renderer/` with its components in `ui/`, and
-`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)).
+`shared/` for what more than one of them runs ([decision 0056](decisions/0056-src-by-process.md)). In `packages/`, all but
+`dsl` have a folder per domain in `src/` too, and the same folders in `tests/`
+([decision 2250](decisions/2250-the-packages-have-a-folder-per-domain.md)). A package's entry points, its main class and
+what several domains share stay at the top.
 
 `shared/` holds the typed IPC contract (`ipc.ts`), the settings, cards, key map and marks both sides read, and other modules
 without Node or Electron. At run time the page imports only `renderer/`, `ui/`, `shared/` and packages; a type may come
@@ -95,7 +98,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
-- **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/lines.ts`, which main also uses to send a comment as HTML.
+- **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
 
 - **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
@@ -107,15 +110,15 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
-- **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
+- **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`packages/pulls/src/inbox/comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `merge.ts`, `open-pull.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `discussions.ts`, `builds.ts`, `waits.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `review.ts`, `landing.ts`, `posting.ts`, `waiting.ts`, `mention-notes.ts`, `build-causes.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
-- **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
+- **PR clones.** `packages/pulls/src/clones/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
-- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`); `packages/pulls` (`first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
+- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`); `packages/pulls` (`reads/`); core's `read-only/`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
@@ -127,9 +130,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
 
-- **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
+- **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
-- **MCP servers.** `packages/core/src/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
+- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -151,7 +154,7 @@ that says to run `npm run core:build`. Arguments after a second `--` on the comm
 
 **Stopping.** Stop, Archive and the ready timeout ask `SessionPool` to send `{ type: "stop", id }` over the typed pool
 control protocol (`PoolMainMsg` and `PoolHostMsg` in `@moonvane/core/protocol`). Inside the pool process, `runPool`
-(`packages/core/src/pool.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
+(`packages/core/src/runtime/pool.ts`) arms a 3.5 s force-finish timer so a stalled shutdown still closes the session
 port and reports `exit`. If a session still ignores `stop` past 5 s (`KILL_MS`), `SessionPool` sends `SIGKILL` to the
 pool process and its descendants only when no sibling session is active in that pool; when siblings remain active, it
 detaches the hung handle and warns in the log so sibling sessions stay alive
@@ -492,7 +495,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   land on and what isn't committed stand. Only when one of those moved, or a turn ended, does git work out the order again: one
   order at a time in all of MoonVane, stopped after 60 seconds.
 
-- `landing-order.ts` does that with core's `mergeTree` and `onBase` (`packages/core/src/diff.ts`), in the object store alone.
+- `landing-order.ts` does that with core's `mergeTree` and `onBase` (`packages/core/src/review/diff.ts`), in the object store alone.
   What git answered about two commits is kept for the next order, so one that moved a single branch asks little.
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
@@ -774,7 +777,7 @@ list.
 **Would conflict.** Each time a session ends a turn, when one joins or leaves a repository, and when a branch has moved since
 the last time (`Forecasts.look`, each time `WorkLeft` has read the folders), `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
-(`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
+(`mergeConflicts` in `packages/core/src/review/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session, the files and that merge
 base on the list for both rows, without the files Review calls generated
 ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
@@ -950,7 +953,7 @@ MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checkl
 [decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
 since behind tool search Claude never looks them up, and a call from a subagent is refused. `SessionHub` holds each
 under the message Claude had read last when it said it, sends all of it as `checklist`, and writes it at each change to
-`~/.moonvane/checklists/<sessionId>.json` (`packages/core/src/checklist-store.ts`), which only the user can read. A
+`~/.moonvane/checklists/<sessionId>.json` (`packages/core/src/session/checklist-store.ts`), which only the user can read. A
 resumed or copied session goes on with what was kept, a rewind takes away what was said after the message, and
 `/clear` starts an empty one. A coordinator and a read-only session have neither tool. When a turn ends, however it does, nothing is under
 way any more. `src/renderer/chat/noted.ts` decides in which turn each part stands. Claude Code's own task list isn't
@@ -1081,7 +1084,7 @@ has Claude end a commit's message with one of the brief's two lines: `readPushed
 `saidInCommit` in `src/main/cloud/cloud-pull.ts` finds the line, and the row saves what stood before it. `cloudSaid` takes a comment
 newer than the session's newest commit first, and else what that commit says. `readAzurePull` in `src/main/cloud/cloud-azure.ts`
 asks for the branch's pull request, the open one before a completed or abandoned one and none from before the session, with MoonVane's own sign-in (`pullFrom`
-in `packages/azure-devops/src/branch-pull.ts`). Completed counts as merged and abandoned as closed. It reads no comments, since the commits have Claude's word.
+in `packages/azure-devops/src/pulls/branch-pull.ts`). Completed counts as merged and abandoned as closed. It reads no comments, since the commits have Claude's word.
 
 **Opening its pull request.** On Azure DevOps, `src/renderer/cloud/OpenPullSheet.tsx` opens the pull request of a
 session's branch. As it opens it asks `cloud:pull-draft`: `draftPull` in `src/main/cloud/cloud-pull-draft.ts` reads the
@@ -1143,7 +1146,7 @@ MoonVane's marked *from the cloud*. It refuses while Claude works in that worktr
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, `PATH`, then Homebrew's folders, which an app started from the Dock doesn't have on its `PATH`;
-sessions find it the same way, by `claudePath` in `packages/core/src/env.ts`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
+sessions find it the same way, by `claudePath` in `packages/core/src/claude-code/env.ts`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert
 settings change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`,
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
@@ -1933,9 +1936,9 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 `packages/core` (`@moonvane/core`) is the Claude Code session host and shared runtime: the Agent SDK stream, the
 subagent tracker, cards and their broker, AG-UI DSL surface state and broker (`surfaces/`), `SessionHub` and
 `session-host.ts` (`session/`), the chat transcript, billing checks, past sessions from Claude Code's transcripts,
-plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the profile's JSON files
-(`@moonvane/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
-`session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
+plans and handoffs, the read-only host, the review's git diffs (`review/diff.ts`), the profile's JSON files
+(`@moonvane/core/json-file`), and the generic session-host runtime primitives in `runtime/` (`lifecycle.ts`, `lock.ts`,
+`process.ts`, `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
 and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths
 (`checklist-store`, `cwd`, `default-model`, `diff`, `env`,

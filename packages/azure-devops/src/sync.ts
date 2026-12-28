@@ -1,12 +1,12 @@
 // The Azure DevOps sync process (plan M3, R2; decision 0007): main forks it as a utilityProcess and asks for each
 // sync over its parent port, so a hung request stalls this process, never the window.
 
-import { type KnownSteps, readBuilds } from "./builds.js";
-import { nothingKnown, readDiscussions } from "./discussions.js";
+import { heeding } from "./api/retry-after.js";
 import type { PullStats, SyncReply } from "./protocol.js";
-import { requestOf, syncPulls } from "./pulls.js";
-import { heeding } from "./retry-after.js";
-import { readWork, type States } from "./work.js";
+import { requestOf, syncPulls } from "./pulls/pulls.js";
+import { type KnownSteps, readBuilds } from "./waits/builds.js";
+import { nothingKnown, readDiscussions } from "./waits/discussions.js";
+import { readWork, type States } from "./work/work.js";
 
 /** Electron's `process.parentPort` in a utilityProcess; Node's own types don't have it. */
 type ParentPort = {
