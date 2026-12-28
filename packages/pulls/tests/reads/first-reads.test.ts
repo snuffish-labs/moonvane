@@ -361,6 +361,36 @@ describe("Claude's first reads", () => {
     expect(reads.stateOf(pull(3))).toEqual({ state: "read", read: { summary: "Drawn", order: [], ...none } });
   });
 
+  it("says how far a big read has come, and where it is with the chapters a kept one missed", async () => {
+    const chapter = (title: string) => ({ title, story: "", note: "", paths: [title], minutes: 1 });
+    const comments = [{ path: "Api", line: 1, text: "Why?" }];
+    const parts: Parts = {
+      ...{ order: [], chapters: [chapter("Api"), chapter("Form")] },
+      reads: [{ found: "", across: "", comments, seen: {} }, { error: "Late" }],
+    };
+    let end = (_: FirstRead) => undefined as void;
+    let progress: Progress | undefined;
+    const read = (_: Pull, p: Progress) => {
+      progress = p;
+      return new Promise<FirstRead>((resolve) => {
+        end = resolve;
+      });
+    };
+    const reads = new FirstReads(file(), read, () => undefined);
+    reads.want([pull(1)], []);
+    expect(reads.stateOf(pull(1))).toEqual({ state: "reading" });
+    progress?.keep(parts, ["read", "reading"]);
+    const so = { order: [], chapters: parts.chapters, comments, at: ["read", "reading"] };
+    expect(reads.stateOf(pull(1))).toEqual({ state: "reading", so });
+    const kept = { ...readOf(pull(1)), chapters: parts.chapters, missed: [{ chapter: 1, why: "Late" }] };
+    end(kept);
+    await vi.waitFor(() => expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: kept }));
+    reads.again(pull(1));
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: kept, rest: ["read", "in line"] });
+    progress?.keep(parts, ["read", "reading"]);
+    expect(reads.stateOf(pull(1))).toEqual({ state: "read", read: kept, rest: ["read", "reading"] });
+  });
+
   it("keeps a big read that missed a chapter, and Read again asks for the rest, also after a restart", async () => {
     const at = file();
     const chapter = { title: "Api", story: "", note: "", paths: ["api.ts"], minutes: 1 };
@@ -372,21 +402,16 @@ describe("Claude's first reads", () => {
     const read = async (p: Pull, progress: Progress) => {
       from.push(progress.from);
       if (fails) {
-        progress.keep(got);
+        progress.keep(got, ["read"]);
         throw new Error("No network");
       }
-      progress.keep(parts);
+      progress.keep(parts, ["missed"]);
       return { ...readOf(p), chapters: [chapter], ...(from.length < 3 && { missed }) };
     };
     const settled = (reads: FirstReads, why: string | undefined) =>
       vi.waitFor(() => {
         const now = reads.stateOf(pull(1));
         expect(now?.state === "read" && [now.read.missed?.[0]?.why]).toEqual([why]);
-        // The first read's note is `readBig`'s; one tried again says why here.
-        if (why === "No network")
-          expect(now?.state === "read" && now.read.chapters?.[0]?.note).toBe(
-            "Claude couldn't read this chapter: No network",
-          );
       });
     const first = new FirstReads(at, read, () => undefined);
     first.want([pull(1)], []);

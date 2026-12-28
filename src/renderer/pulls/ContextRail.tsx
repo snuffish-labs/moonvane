@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
+import { hasSoFar } from "./by-claude.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { UsedIn } from "./UsedIn.js";
 import { usedIn } from "./used-in.js";
@@ -76,7 +77,7 @@ export function ContextRail({ file, files, narrowed, firstRead, threads, now, ch
   // The rail is drawn again on every scroll, and a large pull request has many lines to read.
   const names = useMemo(() => (file ? usedIn(file, files) : []), [file, files]);
   if (!file) return null;
-  const read = firstRead?.state === "read" ? firstRead.read : null;
+  const read = hasSoFar(firstRead);
   const why = read?.order.find((o) => o.path === file.path)?.why;
   const used = names.some((n) => n.uses.length > 0);
   const onFile = threads.filter((t) => t.path === file.path && t.comments.length > 0);

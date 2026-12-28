@@ -72,6 +72,7 @@ import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { isApplied, maybeApplied, saidKey } from "./applied.js";
 import { type Asked, tabFor, useAsked } from "./asked.js";
+import { hasSoFar } from "./by-claude.js";
 import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
@@ -164,11 +165,24 @@ const removedBetween = (pull: InboxPull) =>
 
 const NO_CHAPTERS: Chapter[] = [];
 /** What Files goes by in Claude's order; null without a read. One kept from before reads had chapters still orders them. */
-const suggestedOf = ({ firstRead }: InboxPull) =>
-  firstRead?.state === "read" ? (firstRead.read.chapters ?? NO_CHAPTERS) : null;
+const suggestedOf = ({ firstRead }: InboxPull) => {
+  const read = hasSoFar(firstRead);
+  return read && (read.chapters ?? NO_CHAPTERS);
+};
 
-const chaptersOf = (pull: InboxPull) => readOf(pull)?.chapters ?? null;
+const chaptersOf = (pull: InboxPull) => hasSoFar(pull.firstRead)?.chapters ?? null;
 const readOf = ({ firstRead }: InboxPull) => (firstRead?.state === "read" ? firstRead.read : null);
+
+/** The key of Read again for a chapter Claude couldn't read, while Files shows that button. */
+function readAgainKey(mac: boolean, tab: ReviewTab, root: RefObject<HTMLElement | null>) {
+  const button = () =>
+    root.current?.querySelector<HTMLButtonElement>(".kd-pull-rail-chapter [data-read-again]") ?? null;
+  return {
+    is: (e: KeyboardEvent) =>
+      tab === "files" && isKey(e.nativeEvent, "pull.reply", mac) && !typing(e.target) && button() !== null,
+    act: () => button()?.click(),
+  };
+}
 
 /** The head each review first opened at in this window: what was pushed after it is new to you. */
 const openedAt = new Map<string, string | null>();
@@ -1173,6 +1187,7 @@ export function PullReview({
         refocus();
       },
     },
+    readAgainKey(mac, tab, root),
     { is: isPostKey, act: () => finish(null) },
     { is: (e: KeyboardEvent) => isRailKey(e, mac), act: asks.toggleRail },
     ...asks.keys,
@@ -1266,6 +1281,8 @@ export function PullReview({
       inList={order.chapters !== null}
       file={current}
       isViewed={(f) => isViewed(viewed, f)}
+      firstRead={pull.firstRead}
+      onReadAgain={readAgain?.bind(null, { organization, repositoryId, id })}
       onRead={(at) => {
         reading.narrow(at);
         if (!narrow.walkOpen) return;

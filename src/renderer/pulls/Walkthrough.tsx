@@ -12,6 +12,7 @@ import { FileTree } from "../review/FileTree.js";
 import { fileMenu } from "../review/menus.js";
 import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 import type { Asked } from "../review/tree-focus.js";
+import { hasSoFar, listChapters } from "./by-claude.js";
 import { openThere } from "./host.js";
 
 type Props = {
@@ -67,10 +68,11 @@ export function Walkthrough(props: Props) {
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, narrowed, onPick, chapter, asked, ask, openFile } = props;
-  const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
+  const read = hasSoFar(pull.firstRead);
   // While it filters every row is open, so a match shows wherever it is.
   const folds = filter.query === "" ? { turned, at } : null;
-  const rows = rowsOf(filter.matches, chapters, folds, hideViewed ? isViewed : undefined);
+  const listed = listChapters(pull.firstRead, chapters, files);
+  const rows = rowsOf(filter.matches, listed, folds, hideViewed ? isViewed : undefined);
   const first = rows.find((row) => row.kind === "file");
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">

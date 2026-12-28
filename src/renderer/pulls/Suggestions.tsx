@@ -11,6 +11,7 @@ import { useWritingBox } from "../markdown/Box.js";
 import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
 import { lineWords, Said } from "../review/Said.js";
+import { hasSoFar } from "./by-claude.js";
 import { type AskedComment, discardedKey, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
 const KEYS = {
@@ -122,7 +123,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     review?.querySelector('[data-suggestion][data-current="true"]')?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
-  const read = pull.firstRead?.state === "read" ? pull.firstRead.read.comments : [];
+  const read = hasSoFar(pull.firstRead)?.comments ?? [];
   const known = new Set(read.map(suggestionKey));
   const fromChat = asked.filter((c) => !known.has(suggestionKey(c)));
   const offered: Offered[] = [...ofRead.left(read), ...ofChat.left(fromChat)];

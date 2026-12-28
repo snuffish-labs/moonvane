@@ -1780,8 +1780,9 @@ first reads when they change. An answer about a worktree that moved to another c
   generated files. When the diff is of a newer push than the worktree is at, the read waits for the next sync. The read also keeps what Claude saw of each file, from its Read calls and not from what it says. A
   big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
   [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
-  chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails says so in its
-  note and leaves the others, and `pulls:read-again` asks only for what is missing (its button there comes with BR4). Reads are kept per pull request and head
+  chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails
+  leaves the others and is kept as missed, with why, and `pulls:read-again` asks only for what is missing. While it reads, the inbox
+  carries what it has so far: the split, the comments, and where it is with each chapter. Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart. The reads go in about the order of the list (`placeOf` in `first-reads.ts`): a push

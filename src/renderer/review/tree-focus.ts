@@ -76,8 +76,9 @@ export function useTreeFocus(
     if (last.here !== here || document.activeElement !== document.body) return;
     // By the rows themselves: a folder that is empty now goes too, so the places have changed.
     const after = new Set(last.rows.slice(last.held + 1).map((row) => row.id));
-    const left = rows.flatMap((row, i) => (after.has(row.id) ? [i] : []));
-    if (rows.length > 0) go(left.find((i) => rows[i]?.kind === "file") ?? left[0] ?? rows.length - 1);
+    const left = rows.flatMap((row, i) => (after.has(row.id) && row.kind !== "said" ? [i] : []));
+    if (rows.length > 0)
+      go(left.find((i) => rows[i]?.kind === "file") ?? left[0] ?? rows.findLastIndex((row) => row.kind !== "said"));
     else list.current?.closest("nav")?.querySelector<HTMLElement>(".kd-review-files-foot button")?.focus();
   });
   // Once drawn: the chapter's row can come with what asked for it.

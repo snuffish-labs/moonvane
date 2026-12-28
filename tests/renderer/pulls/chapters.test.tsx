@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { Chapter, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Chapter, FirstRead, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,22 +49,26 @@ const pull: InboxPull = {
   firstRead: null,
 };
 
+const readOf = (chapters: Chapter[] | null, over: Partial<FirstRead> = {}): FirstRead => ({
+  ...{ summary: "", comments: [], signals: null, walk: null, chapters },
+  order: [{ path: "src/Room.cs", why: "The others build on it." }],
+  ...over,
+});
+
 let id = 200;
 /** Opens the review on Files with Claude's `chapters`; null for a read without any. */
-async function open(chapters: Chapter[] | null = CHAPTERS, diffs = files.map(file)) {
+async function open(
+  chapters: Chapter[] | null = CHAPTERS,
+  diffs = files.map(file),
+  claude: { firstRead?: InboxPull["firstRead"]; readAgain?: () => Promise<void> } = {},
+) {
   const landed = vi.fn();
   id += 1;
   render(
     <PullReview
       pull={{
         ...{ ...pull, id },
-        firstRead: {
-          state: "read",
-          read: {
-            ...{ summary: "", comments: [], signals: null, walk: null, chapters },
-            order: [{ path: "src/Room.cs", why: "The others build on it." }],
-          },
-        },
+        firstRead: claude.firstRead ?? { state: "read", read: readOf(chapters) },
       }}
       now={Date.parse("2026-12-22T12:00:00Z")}
       syncedAt="2026-12-22T12:00:00Z"
@@ -76,6 +80,7 @@ async function open(chapters: Chapter[] | null = CHAPTERS, diffs = files.map(fil
       post={() => Promise.reject(new Error("No post"))}
       onReviewing={(at) => landed(at?.landed)}
       readYours={undefined}
+      readAgain={claude.readAgain}
       onBack={() => undefined}
     />,
   );
@@ -308,5 +313,66 @@ describe("the keys to the chapters", () => {
     press("]", "]");
     await waitFor(() => expect(landed).toHaveBeenLastCalledWith("The chapters are in Suggested"));
     expect(shown()).toHaveLength(files.length);
+  });
+});
+
+describe("what Claude read of each chapter", () => {
+  const said = () => [...document.querySelectorAll('.kd-tree-row[data-kind="said"]')].map((r) => r.textContent);
+  const missed = [{ chapter: 0, why: "it took longer than 10 minutes" }];
+
+  it("is said under a chapter it couldn't read, whose rail says why and has R read it again", async () => {
+    const readAgain = vi.fn(() => Promise.reject(new Error("You are signed out")));
+    await open(CHAPTERS, files.map(file), {
+      firstRead: { state: "read", read: readOf(CHAPTERS, { missed }) },
+      readAgain,
+    });
+    expect(said()).toEqual(["Claude couldn't read these 2 files"]);
+    expect(list().getAllByRole("treeitem")[0]?.getAttribute("aria-description")).toContain(
+      "Claude couldn't read these",
+    );
+    expect(block()?.textContent).toContain("Claude couldn't read this chapter: it took longer than 10 minutes.");
+    press("r");
+    expect(readAgain).toHaveBeenCalledWith({ organization: "contoso", repositoryId: "r", id });
+    expect((await rail().findByRole("alert")).textContent).toContain("You are signed out");
+    // The keys pass the words by.
+    row("1 · Rooms count").focus();
+    press("ArrowDown");
+    expect(focused()).toContain("src");
+    press("ArrowUp");
+    expect(focused()).toContain("1 · Rooms count");
+  });
+
+  it("counts the files it saw only in part, and says nothing where it read them all or nobody noted it", async () => {
+    const seen = {
+      "src/Room.cs": { changes: "some", file: "part" },
+      "src/RoomList.cs": { changes: "all", file: "none" },
+      "src/Harvest.cs": { changes: "none", file: "none" },
+    } as const;
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "read", read: readOf(CHAPTERS, { seen }) } });
+    expect(said()).toEqual(["Claude read 1 file only in part", "Claude didn't read 1 file"]);
+    expect(block()?.textContent).not.toContain("Claude couldn't");
+    cleanup();
+    await open();
+    expect(said()).toEqual([]);
+  });
+
+  it("is on the chapters' rows while it reads, with the chapters and comments it has so far", async () => {
+    const comments = [{ path: "docs/rooms.md", line: 1, text: "Which rooms?" }];
+    const at = ["reading", "in line", "in line", "read"] as const;
+    const so = { ...readOf(CHAPTERS), chapters: CHAPTERS, comments, at: [...at] };
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "reading", so } });
+    expect(row("1 · Rooms count").textContent).toContain("reading6 min");
+    expect(row("2 · Harvests book").textContent).toContain("in line4 min");
+    expect(row("4 · Docs").textContent).not.toContain("in line");
+    expect(block()?.textContent).toContain("Claude is reading this chapter.");
+    expect(screen.getByText("Which rooms?")).toBeTruthy();
+    cleanup();
+    // The rest of a read that missed a chapter.
+    const rest = ["in line", "read", "read", "read"] as const;
+    const read = readOf(CHAPTERS, { missed });
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "read", read, rest: [...rest] }, readAgain: vi.fn() });
+    expect(said()).toEqual([]);
+    expect(row("1 · Rooms count").textContent).toContain("in line");
+    expect(screen.queryByRole("button", { name: /Read again/ })).toBeNull();
   });
 });

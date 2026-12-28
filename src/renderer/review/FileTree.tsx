@@ -3,10 +3,11 @@ import { type CSSProperties, memo, type ReactNode, useId, useMemo, useRef } from
 import { CutName } from "../../ui/components/CutName.js";
 import { FileMarks, FileRow, marksInWords, ViewedRing } from "../../ui/components/Diff.js";
 import { FileCounts } from "../../ui/components/FileCounts.js";
+import { Spark } from "../../ui/components/Spark.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import { ScrolledPath } from "./ScrolledPath.js";
-import { branchOf, chapterName, type Holder, type Row } from "./tree.js";
+import { branchOf, chapterName, type Holder, isHolder, type Row } from "./tree.js";
 import { useDrawn } from "./tree-drawn.js";
 import { type Asked, useTreeFocus } from "./tree-focus.js";
 import { placesOf } from "./tree-keys.js";
@@ -53,6 +54,10 @@ const say = (checked: boolean | "mixed", ...words: string[]) => ({
   "aria-description": words.filter(Boolean).join(". "),
 });
 
+/** What a chapter's row says about Claude's read of it. */
+const byClaude = (row: Holder): string[] =>
+  row.kind === "chapter" ? [row.chapter.at ? `Claude: ${row.chapter.at}` : "", row.chapter.said?.text ?? ""] : [];
+
 type Props = {
   rows: Row[];
   /** What the list is filtered by, "" for nothing: its letters are marked in the names. */
@@ -92,7 +97,7 @@ function markAll({ filesIn, isViewed, onMarkAll }: Pick<Props, "filesIn" | "isVi
 }
 
 type RowProps = Omit<Props, "rows" | "here" | "asked"> & {
-  row: Row;
+  row: Exclude<Row, { kind: "said" }>;
   /** Its place in the whole list, which has more rows than are drawn. */
   at: number;
   /** The id of what the row says, which names it. */
@@ -185,13 +190,19 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
           <Chevron open={row.open} />
           {says}
           {!row.open && row.kind !== "generated" && held(row)}
+          {row.kind === "chapter" && row.chapter.at && (
+            <span className="kd-tree-at">
+              <Spark size={12} />
+              {row.chapter.at}
+            </span>
+          )}
           {end && <span className="kd-tree-end">{end}</span>}
         </button>
         {row.kind !== "generated" && row.kind !== "whose" && ring(row)}
       </>
     );
   };
-  const saidOf = (row: Row) => {
+  const saidOf = (row: RowProps["row"]) => {
     if (row.kind === "generated") return {};
     if (row.kind === "file") {
       const { status } = row.file;
@@ -203,7 +214,12 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
     const files = filesIn(row);
     const seen = files.filter(isViewed).length;
     const checked = seen === files.length || (seen > 0 && "mixed");
-    return say(checked, row.open ? "" : marksInWords(marksOf(files)), `${seen} of ${files.length} viewed`);
+    return say(
+      checked,
+      row.open ? "" : marksInWords(marksOf(files)),
+      `${seen} of ${files.length} viewed`,
+      ...byClaude(row),
+    );
   };
   return (
     <div
@@ -228,6 +244,23 @@ const TreeRow = memo(function TreeRow(props: RowProps) {
   );
 });
 
+/** What Claude didn't read in the chapter over it. The chapter's own row says it to a screen reader. */
+function SaidRow({ row, at }: { row: Extract<Row, { kind: "said" }>; at: number }) {
+  return (
+    <div
+      className="kd-tree-row"
+      data-kind="said"
+      data-at={at}
+      aria-hidden="true"
+      title={row.files.join("\n")}
+      style={{ "--at": at, "--depth": row.depth } as CSSProperties}
+    >
+      <Spark size={12} />
+      <span className="kd-tree-name">{row.text}</span>
+    </div>
+  );
+}
+
 /**
  * A review's files as a file explorer shows them (boards FT-session and FT-folders), the same in a session's review and
  * a pull request's: one flat list of rows of one height, each as far in as its depth says. The list follows the file
@@ -245,9 +278,9 @@ export function FileTree(props: Props) {
   const named = useId();
   const { stop, keys } = useTreeFocus({ list, rows, at, here, folds: each.query === "", asked }, (step, row) => {
     if (row.kind === "file") (step === "mark" ? each.onToggleViewed : each.onPick)(row.file);
-    else if (step === "turn") each.onTurn(row);
+    else if (step === "turn" && isHolder(row)) each.onTurn(row);
     // The generated files aren't counted, so they have no mark of their own.
-    else if (row.kind !== "generated") markAll(each, row);
+    else if (isHolder(row) && row.kind !== "generated") markAll(each, row);
   });
   const firstFile = rows.findIndex((row) => row.kind === "file");
   return (
@@ -265,7 +298,10 @@ export function FileTree(props: Props) {
       >
         {rows.map(
           (row, i) =>
-            ((i >= part.from && i < part.to) || i === stop || i === firstFile) && (
+            ((i >= part.from && i < part.to) || i === stop || i === firstFile) &&
+            (row.kind === "said" ? (
+              <SaidRow key={row.id} row={row} at={i} />
+            ) : (
               <TreeRow
                 key={row.id}
                 {...each}
@@ -278,7 +314,7 @@ export function FileTree(props: Props) {
                 stop={i === stop}
                 branch={branch && i >= branch.from && i <= branch.to ? branch.depth : undefined}
               />
-            ),
+            )),
         )}
       </div>
     </>

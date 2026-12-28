@@ -7,8 +7,10 @@ import { type BridgeData, installBridge } from "../../src/renderer/example/bridg
 import {
   CHANGED,
   DRAFTS,
+  missed,
   names,
   orchard,
+  reading,
   SPACED,
   states,
   tall,
@@ -193,6 +195,24 @@ describe("the file tree beside its boards", () => {
         .locator(".kd-file-go")
         .click();
       await compare(folders, "pull", "FT-folders", mode);
+    }, 60_000);
+
+    it(`shoots FT-missed and FT-reading in ${mode}`, async () => {
+      for (const [board, data] of [
+        ["FT-missed", missed],
+        ["FT-reading", reading],
+      ] as const) {
+        const page = await open("pull", mode, { data });
+        const list = page.getByRole("navigation", { name: "Changed files" });
+        await list.getByText("The room screens").click();
+        await list
+          .locator(".kd-tree-row", { hasText: /^HarvestRow\.tsx/ })
+          .locator(".kd-file-go")
+          .click();
+        await list.locator(".kd-tree-row[data-here]", { hasText: "HarvestRow.tsx" }).waitFor();
+        expect(await measured(page)).toMatchObject({ heights: [22] });
+        await compare(page, "pull", board, mode);
+      }
     }, 60_000);
 
     it(`shoots FT-states in ${mode}`, async () => {

@@ -12,7 +12,7 @@ export function rowOf(rows: readonly Row[], path: string | undefined): number {
   if (path === undefined) return -1;
   return rows.findIndex((row) => {
     if (row.kind === "file") return row.file.path === path;
-    if (row.open) return false;
+    if (row.kind === "said" || row.open) return false;
     return row.kind === "folder" ? inFolder(row.folder, path) : row.files.some((f) => f.path === path);
   });
 }

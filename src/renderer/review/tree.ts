@@ -36,8 +36,17 @@ function folderTree(files: FileDiff[], given: boolean, path = "", name = ""): Fo
   return { path, name, inside };
 }
 
-/** A chapter of Claude's first read, as far as the list shows it. */
-export type ListChapter = { title: string; minutes: number; paths: string[] };
+/**
+ * A chapter of Claude's first read, as far as the list shows it. `at` says where Claude is with one it hasn't read yet,
+ * and `said` what it didn't read in it, on a line of its own under the chapter's row, with the files on hover.
+ */
+export type ListChapter = {
+  title: string;
+  minutes: number;
+  paths: string[];
+  at?: string | undefined;
+  said?: { text: string; files: string[] } | undefined;
+};
 
 /** A row of the list. `id` names it while the files change; `depth` is how many rows hold it. */
 export type Row = { id: string; depth: number } & (
@@ -45,11 +54,14 @@ export type Row = { id: string; depth: number } & (
   | { kind: "folder"; folder: Folder; open: boolean }
   /** One of Claude's chapters, `at` its place among them, with the files shown of it. */
   | { kind: "chapter"; at: number; chapter: ListChapter; files: FileDiff[]; open: boolean }
+  /** What Claude didn't read in the chapter over it: words and no more, so no key stops at it. */
+  | { kind: "said"; text: string; files: string[] }
   | { kind: "generated"; files: FileDiff[]; open: boolean }
   /** The files of this session, or of the others in its folder. */
   | { kind: "whose"; title: string; files: FileDiff[]; open: boolean }
 );
-export type Holder = Exclude<Row, { kind: "file" }>;
+export type Holder = Exclude<Row, { kind: "file" } | { kind: "said" }>;
+export const isHolder = (row: Row): row is Holder => row.kind !== "file" && row.kind !== "said";
 
 export const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
 
@@ -154,6 +166,8 @@ function rowsIn(
     const id = `chapter ${c.at}`;
     const open = folds === null || c === current;
     rows.push({ kind: "chapter", id, depth: 0, ...c, open });
+    // Not in a list that is filtered, which has only some of the files it speaks of.
+    if (c.chapter.said && folds) rows.push({ kind: "said", id: `${id} said`, depth: 1, ...c.chapter.said });
     if (open) add(folderTree(c.files, true), `${id}: `, 1);
   }
   const inChapters = new Set(every.flatMap((c) => c.files));
@@ -171,7 +185,7 @@ function rowsIn(
 /** What each row holds of all the `files`, also of those a filter keeps out of the list. */
 export function filesUnder(files: FileDiff[], chapters: readonly ListChapter[] | null): (row: Holder) => FileDiff[] {
   const held = new Map(
-    rowsOf(files, chapters, null).flatMap((row) => (row.kind === "file" ? [] : [[row.id, inRow(row)] as const])),
+    rowsOf(files, chapters, null).flatMap((row) => (isHolder(row) ? [[row.id, inRow(row)] as const] : [])),
   );
   return (row) => held.get(row.id) ?? inRow(row);
 }

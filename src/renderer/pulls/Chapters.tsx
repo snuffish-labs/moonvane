@@ -1,9 +1,12 @@
-import type { Chapter } from "@moonvane/azure-devops/protocol";
+import type { Chapter, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { useKeys } from "../bound-keys.js";
 import { isGenerated } from "../review/generated.js";
+import { chapterAt, whyMissed } from "./by-claude.js";
+import { ReadAgain } from "./ReadAgain.js";
 
 /** A chapter's note as items to tick: one per line or sentence, a leading "- " dropped. */
 const checksOf = (note: string) =>
@@ -137,14 +140,20 @@ export function ChapterBlock(props: {
   ticked: string[];
   onTick: (check: string) => void;
   onRead: (at: number | null) => void;
+  firstRead: InboxPull["firstRead"];
+  /** Has Claude read what it missed; undefined where nothing can. */
+  onReadAgain: (() => Promise<void>) | undefined;
 }) {
   const { chapters, openAt, inList, reading, file, files, isViewed, ticked, onTick, onRead } = props;
+  const { firstRead, onReadAgain } = props;
+  const chips = useKeys();
   const at =
     reading ?? (inList ? openAt : null) ?? chapters?.findIndex((c) => file && c.paths.includes(file.path)) ?? -1;
   const chapter = chapters?.[at];
   if (!chapter) return null;
   const toRead = inChapter(chapter, files);
   if (toRead.length === 0) return null;
+  const [claudeAt, missed] = [chapterAt(firstRead, at), whyMissed(firstRead, at)];
   const checks = checksOf(chapter.note).map((item) => ({ item, id: `${chapter.title}\n${item}` }));
   return (
     <section className="kd-pull-rail-chapter" aria-label="This chapter">
@@ -155,6 +164,18 @@ export function ChapterBlock(props: {
       </h4>
       <p className="kd-pull-rail-title">{chapter.title}</p>
       {chapter.story && <p className="kd-pull-rail-text">{chapter.story}</p>}
+      {claudeAt === "reading" && <p className="kd-pull-rail-text">Claude is reading this chapter.</p>}
+      {claudeAt === "in line" && <p className="kd-pull-rail-text">Claude reads this chapter soon.</p>}
+      {missed !== null && (
+        <>
+          <p className="kd-pull-rail-text">Claude couldn't read this chapter: {missed.replace(/\.?$/, ".")}</p>
+          {onReadAgain && (
+            <span>
+              <ReadAgain kbd={chips("pull.reply")} onReadAgain={onReadAgain} />
+            </span>
+          )}
+        </>
+      )}
       {checks.length > 0 && (
         <ul className="kd-pull-rail-list" aria-label="What to check">
           {checks.map(({ item, id }) => (

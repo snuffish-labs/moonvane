@@ -7,7 +7,7 @@ import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { GroupedPull as Grouped } from "../inbox/inbox.js";
 import { byBot, type FirstReadState, type Pull } from "../protocol.js";
-import { couldntRead, type Parts, partsOf } from "./big-read.js";
+import { type ChapterAt, type Parts, partsOf } from "./big-read.js";
 import type { Progress } from "./code-reads.js";
 import { type FirstRead, firstReadOf } from "./first-read.js";
 
@@ -65,18 +65,13 @@ async function readKept(file: string): Promise<Kept> {
 }
 
 /** A kept read whose missed chapters were tried again, and failed again or with the whole ask: they say why now. */
-function missedAgain(read: FirstRead, parts: Parts | undefined, error: string): FirstRead {
-  const missed = (read.missed ?? []).map(({ chapter }) => {
+const missedAgain = (read: FirstRead, parts: Parts | undefined, error: string): FirstRead => ({
+  ...read,
+  missed: (read.missed ?? []).map(({ chapter }) => {
     const part = parts?.reads[chapter];
     return { chapter, why: part && "error" in part ? part.error : error };
-  });
-  const why = new Map(missed.map((m) => [m.chapter, m.why]));
-  const chapters = (read.chapters ?? []).map((c, i) => ({
-    ...c,
-    note: why.has(i) ? couldntRead(why.get(i) ?? "") : c.note,
-  }));
-  return { ...read, missed, chapters };
-}
+  }),
+});
 
 export class FirstReads {
   readonly #file: string;
@@ -89,7 +84,8 @@ export class FirstReads {
   /** Those whose kept read missed a chapter, and whose rest you asked for. */
   readonly #rest = new Set<string>();
   #queue: Grouped[] = [];
-  #reading: { key: string; head: string } | null = null;
+  /** The one read now; `at` is where a big one is with each chapter, null before it is split. */
+  #reading: { key: string; head: string; at: ChapterAt[] | null } | null = null;
   /** The pull requests the last `want` named: a read that ends for one no longer named is not kept. */
   #named = new Set<string>();
   /**
@@ -116,11 +112,34 @@ export class FirstReads {
   stateOf(p: Pull): FirstReadState | null {
     const key = pullKey(p);
     const kept = this.#kept[key];
-    if (kept && kept.head === p.head) return { state: "read", read: kept.read };
+    if (kept?.head === p.head) return this.#keptState(p, kept.read);
     const failed = this.#failed.get(key);
     if (failed && failed.head === p.head) return { state: "failed", error: failed.error };
-    if (this.#reading?.key === key && this.#reading.head === p.head) return { state: "reading" };
-    return this.#queue.some((q) => pullKey(q) === key) ? { state: "queued" } : null;
+    if (this.#isRead(p)) return this.#readingState(key);
+    return this.#inLine(p) ? { state: "queued" } : null;
+  }
+
+  #isRead(p: Pull): boolean {
+    return this.#reading?.key === pullKey(p) && this.#reading.head === p.head;
+  }
+
+  /** A kept read, with where Claude is with the chapters it missed while those are read or in line. */
+  #keptState(p: Pull, read: FirstRead): FirstReadState {
+    const isRead = this.#isRead(p);
+    if (!isRead && !this.#inLine(p)) return { state: "read", read };
+    const missed = new Set(read.missed?.map((m) => m.chapter));
+    const waits = (read.chapters ?? []).map((_, i): ChapterAt => (missed.has(i) ? "in line" : "read"));
+    return { state: "read", read, rest: (isRead && this.#reading?.at) || waits };
+  }
+
+  /** The read that runs, with what a big one has once it is split. */
+  #readingState(key: string): FirstReadState {
+    const at = this.#reading?.at;
+    const parts = this.#parts.get(key)?.parts;
+    if (!at || !parts) return { state: "reading" };
+    const { order, chapters, reads } = parts;
+    const comments = reads.flatMap((r) => ("error" in r ? [] : r.comments));
+    return { state: "reading", so: { order, chapters, comments, at } };
   }
 
   /**
@@ -196,7 +215,7 @@ export class FirstReads {
   /** Read, failed or being read at its head. */
   #settled(p: Pull): boolean {
     const key = pullKey(p);
-    if (this.#reading?.key === key && this.#reading.head === p.head) return true;
+    if (this.#isRead(p)) return true;
     if (this.#kept[key]?.head === p.head) return !this.#rest.has(key);
     return this.#failed.get(key)?.head === p.head;
   }
@@ -218,7 +237,11 @@ export class FirstReads {
     if (this.#reading) return;
     const pull = this.#queue.shift();
     if (!pull?.head) return;
-    const reading = { key: pullKey(pull), head: pull.head };
+    const reading: { key: string; head: string; at: ChapterAt[] | null } = {
+      key: pullKey(pull),
+      head: pull.head,
+      at: null,
+    };
     this.#ahead = this.#ahead.filter((key) => key !== reading.key);
     this.#rest.delete(reading.key);
     this.#reading = reading;
@@ -226,7 +249,11 @@ export class FirstReads {
     const came = this.#parts.get(reading.key);
     const progress: Progress = {
       from: came?.head === reading.head ? came.parts : null,
-      keep: (parts) => this.#parts.set(reading.key, { head: reading.head, parts }),
+      keep: (parts, at) => {
+        this.#parts.set(reading.key, { head: reading.head, parts });
+        reading.at = at;
+        this.#changed();
+      },
     };
     this.#read(pull, progress)
       .then(
