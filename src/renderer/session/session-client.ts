@@ -528,14 +528,17 @@ export class SessionClient {
     this.dispatchChat(text, images);
   }
 
-  /** Sends a queued message into the running turn now, instead of after it; with no turn running, sends it as usual. */
-  sendQueuedNow(id: string): void {
+  /**
+   * Sends a queued message into the running turn now, instead of after it; with no turn running, sends it as usual. It
+   * closes a question of Claude's that waits, unless your answer to it is on its way (`answered`).
+   */
+  sendQueuedNow(id: string, answered = false): void {
     const queued = this.snap.queue.find((q) => q.id === id);
     if (!queued) return;
     this.clearError();
     this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
     // Send before lowering the queued count so main sees the new turn before the queue drops to 0.
-    this.dispatchChat(queued.text, queued.images, this.running);
+    this.dispatchChat(queued.text, queued.images, { now: this.running, answered });
     this.postQueued();
   }
 
@@ -755,7 +758,7 @@ export class SessionClient {
     }
   }
 
-  private dispatchChat(text: string, images: ImageInput[], now = false): void {
+  private dispatchChat(text: string, images: ImageInput[], { now = false, answered = false } = {}): void {
     const parts: MessagePart[] = images.map((img) => ({
       type: "image",
       source: { type: "data", value: img.data, mimeType: img.mimeType },
@@ -765,7 +768,13 @@ export class SessionClient {
     this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
     this.emit();
     // Not `send`: a queued message goes out by itself when a turn ends, and may do so before an error is read.
-    this.post({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
+    this.post({
+      type: "send",
+      text,
+      ...(images.length > 0 ? { images } : {}),
+      ...(now ? { now: true } : {}),
+      ...(now && answered ? { answered: true } : {}),
+    });
   }
 
   private patchState(patch: Partial<SessionClientState>): void {

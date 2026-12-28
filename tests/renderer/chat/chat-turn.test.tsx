@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { CHECKLIST_TOOL, CHOICE_TOOL, REPORT_TOOL, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import {
+  CHECKLIST_TOOL,
+  CHOICE_TOOL,
+  REPORT_TOOL,
+  STEERED_FLAG,
+  TURN_FLAG,
+  WROTE_INSTEAD,
+} from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -351,6 +358,10 @@ describe("a question of a coordinator's own", () => {
     const { steps, shown } = turnOf(answered("You stopped the turn.", "error"));
     expect(steps).toMatchObject([{ kind: "call" }]);
     expect(shown.map((s) => s.kind)).toEqual(["text"]);
+  });
+
+  it("is no failed step when you closed it to write instead", () => {
+    expect(turnOf(answered(WROTE_INSTEAD, "error")).steps).toEqual([]);
   });
 
   it("has its own words while it runs", () => {

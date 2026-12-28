@@ -69,7 +69,8 @@ export interface ChatSlotProps {
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
   queued: readonly { id: string; text: string; held?: true | undefined }[];
-  sendQueuedNow: (id: string) => void;
+  /** `answered`: a question that waits has its answer from Needs you, held there while it can be undone. */
+  sendQueuedNow: (id: string, answered: boolean) => void;
   deleteQueued: (id: string) => void;
   /** Why an image, a request or a proposal's Start didn't go through, shown until the user does something else. */
   errors: readonly string[];

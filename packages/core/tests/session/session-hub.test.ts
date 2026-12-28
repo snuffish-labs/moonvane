@@ -11,6 +11,7 @@ import {
   STEERED_FLAG,
   type SubagentInfo,
   TURN_FLAG,
+  WROTE_INSTEAD,
 } from "../../src/protocol.js";
 import type { Clock } from "../../src/runtime/lifecycle.js";
 import type { HostPort, TabPort } from "../../src/runtime/pool.js";
@@ -1102,6 +1103,36 @@ describe("SessionHub control messages", () => {
 
     expect(calls.sent).toEqual(["first"]);
     expect(calls.steered).toEqual(["also this"]);
+  });
+
+  it("closes Claude's open question when a message goes in now, unless its answer is on its way", async () => {
+    const question = { question: "Which?", header: "Pick", multiSelect: true, options: [] };
+    const ask = (hub: SessionHub) =>
+      hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, {
+        signal: new AbortController().signal,
+        toolUseID: "t",
+      } as never) as Promise<PermissionResult>;
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "first" });
+    const closed = ask(hub);
+    const approval = hub.cards.confirm("WebFetch", "https://example.com");
+
+    hub.handle(tab, { type: "send", text: "None of these", now: true });
+    expect(calls.steered).toEqual(["None of these"]);
+    expect(await closed).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
+    // What asks for a yes is no question: only Allow or Deny answers it.
+    expect(hub.cards.cards().map((c) => c.kind)).toEqual(["approval"]);
+
+    const kept = ask(hub);
+    hub.handle(tab, { type: "send", text: "And this", now: true, answered: true });
+    expect(calls.steered).toEqual(["None of these", "And this"]);
+    const [, card] = hub.cards.cards();
+    hub.handle(tab, { type: "answer", id: card?.id, answer: { answers: { "Which?": "This one" } } });
+    expect(await kept).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which?": "This one" } } });
+    hub.cards.cancelAll("over");
+    await approval;
   });
 
   it("keeps a turn's calls in it when a message is sent before the window hears that it runs", () => {
