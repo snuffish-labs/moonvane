@@ -78,7 +78,7 @@ reason, with the ways to merge open.
 
 `F-Author-waiting` is that page once the tag *Waiting for Reviewer* is set. It and *When you are done* on `F-Author` were drawn over
 the build on 2026-12-28, after direction *A · Its own button* that Snuffish picked from three for
-[#2246](https://github.com/snuffish-labs/moonvane/issues/2246); the other `F-Author-*` boards with the reviewers on them were
+[#2246](https://github.com/snuffish-labs/moonvane/issues/2246); `GH-yours` and the other `F-Author-*` boards with the reviewers were
 taken from the build again with it.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
