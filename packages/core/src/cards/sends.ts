@@ -3,8 +3,8 @@
 // else goes on; one that can't be read plainly and names a push, `gh`, `az` or a write to one of their hosts counts as
 // sending. What a script does that a command starts can't be seen here.
 
-import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk";
-import type { CardBroker } from "./cards.js";
+import type { HookCallback, HookCallbackMatcher, HookInput, Options } from "@anthropic-ai/claude-agent-sdk";
+import { type CardBroker, SENDS_REASON } from "./cards.js";
 import { commandsIn, type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
 /** Git's own commands that send nothing. An alias can't replace one, so any other name may be an alias that pushes. */
@@ -40,7 +40,7 @@ const AZ_READS = /^(checkout|list|list-[a-z-]+|query|show|version)$/;
 
 const HOSTS = /github\.com|ghcr\.io|dev\.azure\.com|visualstudio\.com/i;
 const ELSEWHERE = new RegExp(
-  String.raw`^(https?://[\w.-]+|localhost|127\.0\.0\.1|\[::1\])(:(\d+|${UNKNOWN}))?([/?#]|$)`,
+  String.raw`^(https?://[\w.-]+|localhost|127\.0\.0\.1|\[::1\])(:(\d+|${UNKNOWN}(\$\w+)?))?([/?#]|$)`,
   "i",
 );
 const WRITES = /\b(delete|merge|patch|post|publish|push|put|upload)\b|\b(body|data|json)\s*[=:]/i;
@@ -157,7 +157,8 @@ function plainly(words: string[], text: string): boolean | undefined {
   return inner ? plainly(inner, text) : undefined;
 }
 
-function sends(command: ShellCommand, source: string): boolean {
+/** Whether one command of the command line `source` sends. */
+export function sends(command: ShellCommand, source: string): boolean {
   const from = command.words.findIndex((word) => !/^\w+\+?=/.test(word));
   if (from < 0) return false;
   const words = command.words.slice(from);
@@ -196,16 +197,20 @@ const TOOL_READS =
 /** What isn't an area, or does something more. */
 const TOOL_WRITES = /^(add|change|create|delete|edit|mark|remove|set|update|write)_|_(and|or|then)_/;
 
+const plainName = (name: string): string =>
+  name
+    .replace(/([a-z\d])([A-Z])/g, "$1_$2")
+    .replace(/[^A-Za-z\d]+/g, "_")
+    .toLowerCase();
+
+/** Whether an MCP tool's own name points to GitHub or Azure DevOps. */
+export const toolNamesHost = (tool: string): boolean => TOOL_NAMES.test(plainName(tool));
+
 /** A tool of an MCP server: only its name and what it is given say where it sends. */
 function toolSends(tool: string, input: unknown): boolean {
-  const plain = (name: string) =>
-    name
-      .replace(/([a-z\d])([A-Z])/g, "$1_$2")
-      .replace(/[^A-Za-z\d]+/g, "_")
-      .toLowerCase();
   const given = JSON.stringify(input) ?? "";
-  if (!TOOL_NAMES.test(plain(tool)) && !HOSTS.test(given)) return false;
-  const own = plain(tool.split("__").slice(2).join("__"));
+  if (!toolNamesHost(tool) && !HOSTS.test(given)) return false;
+  const own = plainName(tool.split("__").slice(2).join("__"));
   return !TOOL_READS.test(own) || TOOL_WRITES.test(own) || /"method":"(?!get"|head")/i.test(given);
 }
 
@@ -216,7 +221,7 @@ function commandOf(input: unknown): string | null {
 }
 
 /** Whether a tool call sends, by the tool's name and input as Claude Code gives them. */
-function callSends(tool: string, input: unknown): boolean {
+export function callSends(tool: string, input: unknown): boolean {
   try {
     const command = commandOf(input);
     // PowerShell isn't read as a command line, so naming a push is enough.
@@ -231,24 +236,39 @@ function callSends(tool: string, input: unknown): boolean {
 /** How long a card may wait, in seconds: Claude Code blocks the call after that, by default after ten minutes. */
 const ASK_SECONDS = 7 * 24 * 60 * 60;
 
+function noteCall(cards: Pick<CardBroker, "note">, input: HookInput): void {
+  if (input.hook_event_name !== "PreToolUse") return;
+  cards.note(input.tool_use_id, { cwd: input.cwd, mode: input.permission_mode });
+}
+
+/** Tells the cards where each call runs and in which mode. It decides nothing. */
+export function seeCalls(cards: Pick<CardBroker, "note">): HookCallbackMatcher[] {
+  const see: HookCallback = async (input) => {
+    noteCall(cards, input);
+    return {};
+  };
+  return [{ hooks: [see] }];
+}
+
 /**
  * The hooks of a session a coordinator started. MoonVane opens the card itself rather than answer "ask", since a
  * `PermissionRequest` hook in the user's or the folder's settings may answer that in their place.
  */
-export function askBeforeSending(cards: Pick<CardBroker, "askFirst">): NonNullable<Options["hooks"]> {
+export function askBeforeSending(cards: Pick<CardBroker, "askFirst" | "note">): NonNullable<Options["hooks"]> {
   const beforeTool: HookCallback = async (input, _id, { signal }) => {
     if (input.hook_event_name !== "PreToolUse") return {};
-    const { tool_name: tool, tool_use_id: id, agent_id: agent } = input;
+    noteCall(cards, input);
+    const { tool_name: tool, tool_use_id: id, agent_id: agent, cwd } = input;
     // MoonVane's own tools, which only this process can serve.
     if (input.mcp_server?.source === "sdk" || !callSends(tool, input.tool_input)) return {};
     const given = (input.tool_input ?? {}) as Record<string, unknown>;
-    const refused = await cards.askFirst(id, tool, given, signal, agent === undefined ? {} : { agent });
+    const refused = await cards.askFirst(id, tool, given, signal, { cwd, ...(agent === undefined ? {} : { agent }) });
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         // Not "allow", which Claude Code ignores in plan mode: "ask" comes to `canUseTool`, which knows the answer.
         ...(refused === null
-          ? { permissionDecision: "ask", permissionDecisionReason: "It sends something to a remote." }
+          ? { permissionDecision: "ask", permissionDecisionReason: SENDS_REASON }
           : { permissionDecision: "deny", permissionDecisionReason: refused }),
       },
     };
