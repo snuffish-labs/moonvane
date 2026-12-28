@@ -267,7 +267,10 @@ function sessionOn(
   mkdirSync(join(project, ".claude"), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(project, name), text);
   process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
-  if (cli !== null) writeFileSync(process.env.MOONVANE_CLAUDE, cli);
+  // It says which process it is, so that `stop` can wait for its end.
+  const pidFile = join(dir, "pid");
+  const saysPid = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n`;
+  if (cli !== null) writeFileSync(process.env.MOONVANE_CLAUDE, saysPid + cli);
   const main = new EventEmitter();
   const tab = new EventEmitter();
   const posted: HostMsg[] = [];
@@ -324,9 +327,15 @@ function sessionOn(
     stop: async () => {
       stopped.abort();
       await done;
+      // It may still write what it was told last, in the folder that goes after the test.
+      if (existsSync(pidFile)) await ended(Number(readFileSync(pidFile, "utf8")));
     },
   };
 }
+
+/** Waits until the process `pid` is gone. */
+const ended = (pid: number) =>
+  vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), { timeout: 10_000 });
 
 describe("a plan session's automatic compact", () => {
   it("pauses Claude in PreCompact until the user picks Compact & continue or Write handoff (PL12)", async () => {
