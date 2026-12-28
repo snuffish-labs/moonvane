@@ -185,6 +185,7 @@ export function ReviewSession({
   onDiscard,
   leftCalls,
   onStart,
+  onReadNext,
   onReviewing,
   onBack,
   ...calls
@@ -203,6 +204,8 @@ export function ReviewSession({
   leftCalls: LeftCalls;
   /** Start review again, which starts the stopped session. */
   onStart: (pull: InboxPull) => void;
+  /** Has Claude read the pull request next: it is shown, and its first read is in line. */
+  onReadNext: (pull: InboxPull) => void;
   /** What the review says of itself, for the session's row, the breadcrumb and the status bar. */
   onReviewing: (id: string, r: Reviewing | null) => void;
   onBack: (pull: ReviewPull) => void;
@@ -214,6 +217,11 @@ export function ReviewSession({
   const why = unread(inbox, pull);
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
+  const queued = read?.pull.firstRead?.state === "queued";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time it shows or gets in line, not at each sync.
+  useEffect(() => {
+    if (read && shown && queued) onReadNext(read.pull);
+  }, [shown, queued]);
   if (!read && ended === "left")
     return (
       <StillOpen

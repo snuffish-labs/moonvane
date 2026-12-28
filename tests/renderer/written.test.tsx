@@ -166,7 +166,7 @@ function Views() {
             <div hidden={view !== "session"}>
               <ReviewSession
                 {...{ ...calls, inbox, now: NOW, id: "7", pull: the1482, shown: true, stopped: null, ended: undefined }}
-                {...{ onDiscard: () => {}, onStart: () => {}, onBack: () => {} }}
+                {...{ onDiscard: () => {}, onStart: () => {}, onReadNext: () => {}, onBack: () => {} }}
                 leftCalls={{ post: never, threads: async () => [], say: () => {} }}
               />
             </div>

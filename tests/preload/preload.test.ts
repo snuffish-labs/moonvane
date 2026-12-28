@@ -435,6 +435,7 @@ describe("preload pullKey unpacking", () => {
       ["pulls:seen", () => env.bridge.pulls.seen(fullPull as never)],
       ["pulls:read", () => env.bridge.pulls.read(fullPull as never)],
       ["pulls:read-again", () => env.bridge.pulls.readAgain(fullPull as never)],
+      ["pulls:read-next", () => env.bridge.pulls.readNext(fullPull as never)],
       ["pulls:own", () => env.bridge.pulls.own(fullPull as never)],
       ["pulls:threads", () => env.bridge.pulls.threads(fullPull as never)],
       ["pulls:viewed", () => env.bridge.pulls.viewed(fullPull as never)],

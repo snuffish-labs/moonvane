@@ -1950,6 +1950,15 @@ async function startReview(
   }
 }
 
+/** Has Claude's first read of the pull request, which is in line, come next. */
+async function readNext({ organization, repositoryId, id }: InboxPull, notice: (text: string) => void): Promise<void> {
+  try {
+    await bridge().pulls.readNext({ organization, repositoryId, id });
+  } catch (err) {
+    notice(`Claude couldn't read !${id} next: ${errorText(err)}`);
+  }
+}
+
 /** A review session's view: the review of `pull`. */
 function ReviewOf({
   views,
@@ -1970,6 +1979,7 @@ function ReviewOf({
   | "onReviewing"
   | "onBack"
   | "onStart"
+  | "onReadNext"
   | "onDiscard"
   | "leftCalls"
   | "wrap"
@@ -3187,6 +3197,7 @@ function App({ views }: { views: SessionViews }) {
                   onDiscard={discardReview}
                   leftCalls={{ post: postLeft, threads: leftThreads, say: setNotice }}
                   onStart={(pull) => void startReview(pull, sessions, goToSession, setNotice)}
+                  onReadNext={(pull) => void readNext(pull, setNotice)}
                   wrap={vim.listWrap}
                 />
               )}

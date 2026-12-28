@@ -1712,7 +1712,8 @@ first reads when they change. An answer about a worktree that moved to another c
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart. The reads go in about the order of the list (`placeOf` in `first-reads.ts`): a push
   since your review, the others that ask you, those that ask your team, drafts, then dependency updates, each the
-  oldest first. Start review (`pulls:review`) moves a teammate's that is in line to the front.
+  oldest first. Start review (`pulls:review`) moves a teammate's that is in line to the front, and so does showing its
+  review again (`pulls:read-next`), such as after a push or a restart.
 
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
   you could post. Kept in memory per pull request and range.
