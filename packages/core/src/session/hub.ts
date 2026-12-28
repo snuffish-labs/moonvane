@@ -550,15 +550,12 @@ export class SessionHub {
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();
       if (ended === undefined) return false;
-      const quit = (chunk as { code?: string }).code === "agent_stopped";
-      // Claude Code can quit on the user's stop, before it says how the turn ended.
-      const end = quit && ended === this.stopping ? "stopped" : endOf(chunk);
-      kept = this.transcript.endTurn(ended, now, end, turnError(chunk), this.tries);
+      kept = this.transcript.endTurn(ended, now, this.howEnded(ended, chunk), turnError(chunk), this.tries);
       this.stopping = null;
       this.tries = 1;
       this.checklist.turnEnded();
       // Claude Code is gone, so the turns still waiting never run.
-      if (quit) this.openTurns = [];
+      if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
       this.startQueued(now);
     } else return false;
     this.broadcastSnapshot();
@@ -828,6 +825,12 @@ export class SessionHub {
       return;
     }
     this.stopTurn();
+  }
+
+  /** Claude Code can quit on the user's stop, before it says how the turn ended. */
+  private howEnded(turn: string, chunk: StreamChunk) {
+    const quit = (chunk as { code?: string }).code === "agent_stopped";
+    return quit && turn === this.stopping ? "stopped" : endOf(chunk);
   }
 
   /** Ends Claude's turn, and no `! <cmd>` that runs beside it. */
