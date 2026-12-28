@@ -194,6 +194,8 @@ export class SessionHub {
   private ending = false;
   /** The user messages whose turns haven't ended, oldest first: the agent runs them in this order. */
   private openTurns: string[] = [];
+  /** The turn the user stopped, until it ends. */
+  private stopping: string | null = null;
   /** How often the request was sent that breaks the turn now ending. */
   private tries = 1;
   /** The messages sent into the running turn that Claude hasn't read. */
@@ -508,10 +510,14 @@ export class SessionHub {
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();
       if (ended === undefined) return false;
-      kept = this.transcript.endTurn(ended, now, endOf(chunk), turnError(chunk), this.tries);
+      const quit = (chunk as { code?: string }).code === "agent_stopped";
+      // Claude Code can quit on the user's stop, before it says how the turn ended.
+      const end = quit && ended === this.stopping ? "stopped" : endOf(chunk);
+      kept = this.transcript.endTurn(ended, now, end, turnError(chunk), this.tries);
+      this.stopping = null;
       this.tries = 1;
       // Claude Code is gone, so the turns still waiting never run.
-      if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
+      if (quit) this.openTurns = [];
       this.startQueued(now);
     } else return false;
     this.broadcastSnapshot();
@@ -584,6 +590,7 @@ export class SessionHub {
     this.threadId = randomUUID();
     this.transcript = new Transcript(history);
     this.openTurns = [];
+    this.stopping = null;
     this.steered = [];
     this.openCalls.clear();
     this.doing.clear();
@@ -780,7 +787,8 @@ export class SessionHub {
 
   /** Ends Claude's turn, and no `! <cmd>` that runs beside it. */
   private stopTurn(): void {
-    if (this.openTurns.length > 0) this.opts.onHostMsg?.({ type: "interrupted" });
+    this.stopping = this.openTurns[0] ?? null;
+    if (this.stopping !== null) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);

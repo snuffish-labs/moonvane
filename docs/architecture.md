@@ -776,7 +776,8 @@ path is refused, even one that exists, so a compromised page can't point Claude 
 
 **Turns.** `SessionHub` writes when a turn started and how it ended (done, stopped or an error) on the user's message
 that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a rewind and a window opened later read the
-same. When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
+same. A turn you stopped says so, also when Claude Code quits on the stop.
+When Claude Code goes on by itself, the last turn runs again and the time it lay still isn't counted. A resumed
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
 

@@ -28,6 +28,12 @@ export const STOPPED_CODE = "error_during_execution";
 /** Code for an is_error result that the SDK reports as subtype success (e.g. a rejected token). */
 export const FAILED_CODE = "error_result";
 
+/** Whether the user's stop ended the turn. An older Claude Code gives no `terminal_reason`, only the subtype. */
+export const isStopped = (msg: ResultMsg): boolean =>
+  msg.subtype === STOPPED_CODE ||
+  msg.terminal_reason === "aborted_streaming" ||
+  msg.terminal_reason === "aborted_tools";
+
 /** What Claude Code says when it can't sign in: the session's error, not the turn's. */
 export const TOKEN_REJECTED =
   /Not logged in|Login expired|Please run \/login|Failed to authenticate|OAuth access token is invalid|OAuth token (revoked|has (been revoked|expired))/i;
@@ -35,10 +41,12 @@ export const TOKEN_REJECTED =
 /**
  * The translator ends a `success` or `error_max_turns` result with RUN_FINISHED, but the SDK also
  * reports failures under those subtypes with `is_error`. Turn those into a result the translator
- * reports as RUN_ERROR, carrying the error text. An interrupt keeps its subtype.
+ * reports as RUN_ERROR, carrying the error text. An interrupt gets the one subtype it has, whichever it came with.
  */
 export function normalizeResult(msg: SDKMessage): SDKMessage {
-  if (msg.type !== "result" || !msg.is_error || msg.subtype === STOPPED_CODE) return msg;
+  if (msg.type !== "result") return msg;
+  if (isStopped(msg)) return { ...msg, subtype: STOPPED_CODE } as unknown as SDKMessage;
+  if (!msg.is_error) return msg;
   const text = resultErrorText(msg) || msg.subtype;
   return { ...msg, subtype: FAILED_CODE, errors: [text] } as unknown as SDKMessage;
 }
