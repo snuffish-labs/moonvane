@@ -11,6 +11,8 @@ export type ShellCommand = {
   text: string;
   /** What it is redirected to or from: a file, or `&1` for another output. */
   files: string[];
+  /** Whether the shell can make several words of one of its words: an expansion without quotes, a pattern or braces. */
+  splits: boolean;
 };
 
 type Heredoc = { end: string; tabs: boolean; quoted: boolean; to: ShellCommand | null };
@@ -20,6 +22,7 @@ type Line = {
   word: string | null;
   dropNext: "" | "file" | "output";
   files: string[];
+  splits: boolean;
   heredocs: Heredoc[];
 };
 
@@ -41,7 +44,7 @@ class Reader {
 
   /** Reads up to `close`, or to the end for null. */
   script(close: ")" | "`" | null): void {
-    const line: Line = { words: [], word: null, dropNext: "", files: [], heredocs: [] };
+    const line: Line = { words: [], word: null, dropNext: "", files: [], splits: false, heredocs: [] };
     while (this.at < this.source.length) {
       const c = this.source[this.at] ?? "";
       if (c === close) {
@@ -90,6 +93,7 @@ class Reader {
   private inWord(c: string, line: Line): void {
     this.at += 1;
     line.word ??= "";
+    if ("$`{*?[".includes(c)) line.splits = true;
     if (c === "\\") {
       const next = this.afterBackslash();
       // A line that goes on in the next one.
@@ -246,12 +250,12 @@ class Reader {
 
   private endCommand(line: Line): void {
     this.endWord(line);
-    const { words, files, heredocs } = line;
+    const { words, files, splits, heredocs } = line;
     while (LEADING.has(words[0] ?? "")) words.shift();
-    const command = { words, text: words.join(" "), files };
+    const command = { words, text: words.join(" "), files, splits };
     if (words.length > 0 || files.length > 0) this.commands.push(command);
     for (const heredoc of heredocs) this.heredocs.push({ ...heredoc, to: command });
-    Object.assign(line, { words: [], dropNext: "", files: [], heredocs: [] });
+    Object.assign(line, { words: [], dropNext: "", files: [], splits: false, heredocs: [] });
   }
 }
 

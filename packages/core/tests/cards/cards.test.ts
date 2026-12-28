@@ -170,10 +170,22 @@ describe("cards.ts CardBroker approvals", () => {
     const { b, cards } = broker();
     void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
     b.answer("id-1", { decision: "always" });
-    expect(await callIn(b, "Write", { file_path: "/repo/src/b.ts", content: "" })).toMatchObject({ behavior: "allow" });
+    const write = { file_path: "/repo/src/b.ts", content: "" };
+    expect(await callIn(b, "Write", write, { suggestions: acceptEdits })).toMatchObject({ behavior: "allow" });
     const others = ["/other/a.ts", "/repo-2/a.ts", "/repo/../x.ts", "/repo/.claude/settings.json", "/repo/.git/config"];
     for (const file of [...others, "/repo/.mcp.json"]) void callIn(b, "Edit", edit(file), { suggestions: acceptEdits });
     expect(cards).toHaveLength(7);
+  });
+
+  it("asks when a hook of the user's says to, whatever was allowed before", async () => {
+    const { b, cards } = broker(["Task"]);
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
+    b.answer("id-1", { decision: "always" });
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: undefined, decisionReason: "A migration" });
+    expect((cards[1] as { rule: string }).rule).toMatch(/^Edit \{/);
+    // `Task` is what Agent was called.
+    void callIn(b, "Agent", { prompt: "Look" }, { suggestions: undefined, decisionReason: undefined });
+    expect((cards[2] as { rule: string | null }).rule).toBeNull();
   });
 
   it("still asks in plan mode", async () => {

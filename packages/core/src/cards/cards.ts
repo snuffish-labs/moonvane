@@ -197,6 +197,8 @@ export class CardBroker {
     const kinds = kindsOf({
       ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
       odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
+      // It comes so from a hook of the user's as well, which asks about more than an earlier Always knew.
+      alone: !plans && opts.suggestions === undefined,
     });
     // Whoever plans hasn't asked for a change yet.
     return { kinds, passes: !plans };
@@ -382,9 +384,13 @@ export class CardBroker {
   }
 }
 
+/** Names that Claude Code's settings may still use for a tool. */
+const RENAMED: Record<string, string> = { Task: "Agent", KillShell: "TaskStop", BashOutput: "TaskOutput" };
+
 /** Whether a rule such as `Bash(git push *)` can be about `tool`: one for Read or Edit holds for whatever opens the file. */
 function rulesOn(rule: string, tool: string): boolean {
-  const on = rule.replace(/\(.*$/s, "").replace(/\*$/, "");
+  const named = rule.replace(/\(.*$/s, "").replace(/\*$/, "");
+  const on = RENAMED[named] ?? named;
   return tool.startsWith(on) || (/^(Read|Edit)$/.test(on) && !tool.startsWith("mcp__"));
 }
 

@@ -31,7 +31,8 @@ and a push to `main` too. For `gh pr merge` it is `gh pr *`.
   folder's remotes name. Any other option can send elsewhere, post a file or skip what protects a branch.
 - **A command line passes only when each part of it does.** Beside what sends, only a commit and commands that just look
   are known. Any other could change what is sent after it was read.
-- **What can't be told is remembered as itself:** the same text, on the same branch.
+- **What can't be told is remembered as itself:** the same text, in the same folder, and on the same branch when it sends. So
+  is a call that a hook of yours asks about, since that hook may have a reason an earlier Always didn't know.
 - **An edit covers the session's folder,** but not `.git`, `.claude`, `.mcp.json` and such, which decide what may run.
 - **An "ask" rule of yours stands.** Claude Code mostly doesn't say that one made it ask, and says as little of a long
   command line. So the host reads those rules itself before each turn, to tell the two apart.

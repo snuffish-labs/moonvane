@@ -71,17 +71,22 @@ function sentBy(spec: string, own: string | null, does: Set<"force" | "delete">,
   if (more !== undefined || /[*^~?[\\]/.test(spec)) return null;
   const isHead = from === "HEAD" || from === "@";
   const named = to ?? (isHead ? own : from);
-  const branch = named?.replace(/^refs\/heads\//, "");
-  if (!branch || branch.startsWith("refs/") || branch === "HEAD") return null;
+  const branch = named?.replace(/^refs\/heads\//, "") ?? "";
+  if (/^(refs\/.*|HEAD|)$/.test(branch)) return null;
   if (does.has("delete") || (from === "" && to !== undefined)) return { to: branch, does: "delete" };
-  if (to === undefined && !isHead && !isBranch(branch, cwd)) return null;
+  if (to === undefined && !goesToItsName(isHead ? null : branch, cwd)) return null;
   return { to: branch, does: forced || does.has("force") ? "force" : "push" };
 }
 
-/** Whether git takes the bare name `name` for a branch: it can be a tag too. */
-const isBranch = (name: string, cwd: string): boolean =>
-  git(cwd, "show-ref", "--verify", `refs/heads/${name}`) !== null &&
-  git(cwd, "show-ref", "--verify", `refs/tags/${name}`) === null;
+/**
+ * Whether `name`, given alone, or HEAD for null, goes to the branch of that name: it can be a tag too, and
+ * `push.default` can send it to its upstream, whatever that is called.
+ */
+const goesToItsName = (name: string | null, cwd: string): boolean =>
+  !/^(upstream|tracking)$/i.test(git(cwd, "config", "push.default") ?? "") &&
+  (name === null ||
+    (git(cwd, "show-ref", "--verify", `refs/heads/${name}`) !== null &&
+      git(cwd, "show-ref", "--verify", `refs/tags/${name}`) === null));
 
 type Follows = {
   own: string;

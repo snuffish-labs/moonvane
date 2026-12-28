@@ -512,7 +512,12 @@ describe("a push", () => {
     for (const [i, decision] of (["allow", "deny"] as const).entries()) {
       const told = s.turn("run git push");
       await vi.waitFor(() => expect(cards(s)).toHaveLength(i + 1), { timeout: 10_000 });
-      expect(cards(s)[i]).toMatchObject({ kind: "approval", tool: "Bash", detail: "git push", rule: "git push" });
+      expect(cards(s)[i]).toMatchObject({
+        kind: "approval",
+        tool: "Bash",
+        detail: "git push",
+        rule: expect.stringMatching(/^git push \(in /),
+      });
       s.fromMain({ type: "answer", id: cards(s)[i]?.id, answer: { decision } });
       expect(await told).toMatchObject({ hookSpecificOutput: { permissionDecision: i === 0 ? "ask" : "deny" } });
     }

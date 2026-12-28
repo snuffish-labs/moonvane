@@ -20,22 +20,14 @@ export type Asked = {
   suggestions?: PermissionUpdate[] | undefined;
   /** Claude Code says that it isn't only this kind of call: a path outside the folder, or a rule too wide to remember. */
   odd?: boolean;
+  /** Remember it as itself alone: something other than the kind of call it is made Claude Code ask. */
+  alone?: boolean;
 };
 
 const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 /** Folders and files that decide what runs or is allowed, so an edit there is never just an edit. */
 const GUARDED =
   /(^|\/)(\.git|\.claude|\.husky|\.vscode|\.idea)(\/|$)|(^|\/)\.(mcp\.json|claude\.json|git(config|modules)|envrc|npmrc|profile|(ba|z)sh(rc|env|_profile|_login)|zprofile|zlogin)$/i;
-
-/** A call as itself alone. One that sends also depends on the branch it stands on. */
-function itself({ tool, input, cwd }: Asked, sending: boolean): Kind {
-  const { description: _said, timeout: _long, ...ran } = input;
-  // Only a command's own are a remark and a time limit.
-  const given = tool === "Bash" || tool === "PowerShell" ? ran : input;
-  const branch = sending ? branchIn(cwd) : null;
-  const text = typeof input.command === "string" ? input.command : `${tool} ${JSON.stringify(given)}`;
-  return { key: JSON.stringify(["itself", tool, given, branch]), text: branch ? `${text} (on ${branch})` : text };
-}
 
 /** More links than the system itself follows. */
 const MOST_LINKS = 40;
@@ -63,6 +55,24 @@ function linkOf(file: string): string | null {
   }
 }
 
+/** A call as itself alone, in the folder it runs in. One that sends also depends on the branch and the remotes there. */
+function itself({ tool, input, cwd, folder }: Asked, sending: boolean): Kind {
+  const { description: _said, timeout: _long, ...ran } = input;
+  // Only a command's own are a remark and a time limit.
+  const given = tool === "Bash" || tool === "PowerShell" ? ran : input;
+  const branch = sending ? branchIn(cwd) : null;
+  const remotes = sending ? remotesIn(cwd)?.key : null;
+  // From the session's folder, since the next session can have another worktree.
+  const inside = relative(realOf(folder), realOf(cwd));
+  const place = /^\.\.(\/|$)/.test(inside) ? realOf(cwd) : inside;
+  const text = typeof input.command === "string" ? input.command : `${tool} ${JSON.stringify(given)}`;
+  const where = [branch && `on ${branch}`, place && `in ${place}`].filter(Boolean).join(" ");
+  return {
+    key: JSON.stringify(["itself", tool, given, place, branch, remotes]),
+    text: where ? `${text} (${where})` : text,
+  };
+}
+
 function editKind(asked: Asked): Kind {
   const { input, cwd, folder, odd } = asked;
   const given = input.file_path ?? input.notebook_path;
@@ -82,8 +92,11 @@ const ruleKind = ({ toolName, ruleContent }: Rule): Kind => {
   const text = ruleContent ? `${toolName}(${ruleContent})` : toolName;
   return { key: JSON.stringify(["rule", text]), text };
 };
-const rulesOf = (suggestions: PermissionUpdate[] | undefined): Rule[] =>
-  (suggestions ?? []).flatMap((s) => (s.type === "addRules" && s.behavior === "allow" ? s.rules : []));
+/** The rules Claude Code suggests; none when it wants a folder or another mode too, which they don't cover. */
+const wholeRules = (suggestions: PermissionUpdate[] = []): Rule[] =>
+  suggestions.every((one) => one.type === "addRules" && one.behavior === "allow")
+    ? suggestions.flatMap((one) => (one.type === "addRules" ? one.rules : []))
+    : [];
 
 /**
  * What a command of `gh` or `az` can be given and still be the same kind of call. Any other option may send elsewhere,
@@ -150,22 +163,22 @@ const LINES: Record<string, Line> = {
   },
 };
 
-/** `--title=x` as two words, and short options that stand together, as in `-sd`, as one each. */
-function apart(arg: string): string[] {
-  if (/^-\w{2,}$/.test(arg)) return [...arg.slice(1)].map((letter) => `-${letter}`);
-  const [, name, value] = /^(--[\w-]+)=([\s\S]*)$/.exec(arg) ?? [];
-  return name === undefined || value === undefined ? [arg] : [name, value];
+/** What is left to tell of one word: nothing of `--title=x`, and each of the short options that stand together in `-sd`. */
+function apart(word: string, { text, value = [] }: Line): string[] {
+  if (/^-\w{2,}$/.test(word)) return [...word.slice(1)].map((letter) => `-${letter}`);
+  const [, name = ""] = /^(--[\w-]+)=/.exec(word) ?? [];
+  return text.includes(name) || (value.includes(name) && !word.includes(UNKNOWN)) ? [] : [word];
 }
 
 /** `args` without the options that take a value; null when a value that counts can't be told. */
-function bareOf(args: string[], { text, value = [], numbered }: Line): string[] | null {
+function bareOf(args: string[], line: Line): string[] | null {
   const bare: string[] = [];
-  const words = args.flatMap(apart).values();
+  const words = args.values();
   for (const word of words) {
-    if (text.includes(word)) words.next();
-    else if (value.includes(word)) {
+    if (line.text.includes(word)) words.next();
+    else if (line.value?.includes(word)) {
       if (words.next().value?.includes(UNKNOWN)) return null;
-    } else if (!numbered || !/^#?\d+$/.test(word)) bare.push(word);
+    } else if (!line.numbered || !/^#?\d+$/.test(word)) bare.push(...apart(word, line));
   }
   return bare;
 }
@@ -191,7 +204,8 @@ function toolLine(words: string[], cwd: string): Kind | null {
   return { key: JSON.stringify([text, at.key]), text: `${text} on ${at.text}` };
 }
 
-function sendKinds({ words }: ShellCommand, cwd: string): Kind[] | null {
+function sendKinds({ words, splits }: ShellCommand, cwd: string): Kind[] | null {
+  if (splits) return null;
   if (words[0] === "git" && words[1] === "push") return pushKinds(words.slice(2), cwd);
   const kind = toolLine(words, cwd);
   return kind && [kind];
@@ -202,21 +216,22 @@ const noFiles = ({ files }: ShellCommand): boolean => files.every((file) => /^&[
 
 const LOOKS = /^git (diff|log|rev-parse|show|status)$/;
 const COMMITS = /^git (add|commit)$/;
+/** What one that looks can be given: no file outside the repository, nor one to write to. Git takes options cut short. */
+const LOOKS_AT = /^(?!--(ou|no-i))(?!.*\.\.\/)[\w.@:^-][\w.@:^~=,%/ -]*$/;
 
 /**
  * What a command beside the one that sends is: nothing for one that only looks, null for any that could change what is
  * sent or where, since that is read before the line runs.
  */
-function besides({ words }: ShellCommand): Kind[] | null {
+function besides({ words, splits }: ShellCommand): Kind[] | null {
   const [program = "", ...args] = words;
   const named = words.slice(0, 2).join(" ");
   if (/^(echo|true|pwd)$/.test(program)) return [];
   if (COMMITS.test(named)) return [ruleKind({ toolName: "Bash", ruleContent: `${named} *` })];
-  if (words.some((word) => word.includes(UNKNOWN))) return null;
+  if (splits || words.some((word) => word.includes(UNKNOWN))) return null;
   // At the end of a pipe, where they read no file.
-  if (/^(cat|head|tail|wc)$/.test(program)) return args.every((arg) => /^-|^\d+$/.test(arg)) ? [] : null;
-  // Git takes `--output` cut short too.
-  return LOOKS.test(named) && !args.some((arg) => /^--ou/.test(arg)) ? [] : null;
+  if (/^(cat|head|tail|wc)$/.test(program)) return args.every((arg) => /^-[a-z]?\d*$|^\d+$/.test(arg)) ? [] : null;
+  return LOOKS.test(named) && args.every((arg) => LOOKS_AT.test(arg)) ? [] : null;
 }
 
 const staysIn = ({ words }: ShellCommand, cwd: string): boolean =>
@@ -238,10 +253,13 @@ function lineKinds({ input, cwd }: Asked): Kind[] | null {
 const SAYS =
   /^(title|body|description|comment|message|commit_?(title|message)|(pull|issue)?_?number|(pullRequest|workItem)Id)$/i;
 
+/** What a tool is given that can send any request at all: what it does is then in the text too. */
+const ANY_REQUEST = /^(url|uri|path|endpoint|route|query|api.*)$/i;
+
 function mcpKind(asked: Asked): Kind {
   const { tool, input } = asked;
-  if (!toolNamesHost(tool)) return itself(asked, true);
-  const told = Object.entries(input).filter(([name]) => !SAYS.test(name));
+  if (!toolNamesHost(tool) || Object.keys(input).some((name) => ANY_REQUEST.test(name))) return itself(asked, true);
+  const told = Object.entries(input).filter(([name, value]) => !SAYS.test(name) || typeof value === "object");
   told.sort(([a], [b]) => (a < b ? -1 : 1));
   const where = told.map(([name, value]) => `${name} ${JSON.stringify(value)}`).join(", ");
   return { key: JSON.stringify(["mcp", tool, told]), text: where ? `${tool} (${where})` : tool };
@@ -249,16 +267,15 @@ function mcpKind(asked: Asked): Kind {
 
 /** The kinds of call `asked` is, each once. */
 export function kindsOf(asked: Asked): Kind[] {
-  const { tool, input, suggestions, odd } = asked;
+  const { tool, input, suggestions, odd, alone } = asked;
   const kinds = (): Kind[] => {
+    if (alone) return [itself(asked, callSends(tool, input))];
     if (EDITS.has(tool)) return [editKind(asked)];
     if (callSends(tool, input)) {
       if (tool.startsWith("mcp__")) return [mcpKind(asked)];
       return (tool === "Bash" && !odd && lineKinds(asked)) || [itself(asked, true)];
     }
-    // Beside a rule it can want a folder or another mode, which the rule doesn't cover.
-    const whole = !odd && suggestions?.every((one) => one.type === "addRules");
-    const rules = whole ? rulesOf(suggestions) : [];
+    const rules = odd ? [] : wholeRules(suggestions);
     return rules.length > 0 ? rules.map(ruleKind) : [itself(asked, false)];
   };
   return [...new Map(kinds().map((kind) => [kind.key, kind])).values()];
