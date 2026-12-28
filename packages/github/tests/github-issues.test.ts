@@ -58,7 +58,11 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch) {
     forkHost: () => {
       throw new Error("Claude isn't asked here");
     },
-    ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
+    ...{
+      readSettings: () => ({ readCode: false, neverRead: {} }),
+      reviewFolders: () => [],
+      onComments: () => undefined,
+    },
     fetch:
       get ??
       ((async (_url: string, init: RequestInit) => {

@@ -6,6 +6,7 @@ import {
   readDrafts,
   readSettles,
   readUnsure,
+  readVoted,
   writeDrafts,
   writeSettles,
 } from "../../../src/renderer/pulls/drafts.js";
@@ -38,6 +39,18 @@ describe("the drafts kept in the page's storage", () => {
       expect(localStorage.getItem("kladler.pullDrafts")).toBe(held);
     },
   );
+});
+
+it("knows that a post on GitHub which was cut off sent the verdict with its first comments", () => {
+  const pull = { organization: "harbor", repositoryId: "501", id: 7 };
+  const review = { pull, settles: [], unsure: "Your next reply may have been posted." };
+  putAway([{ ...review, comments: [] }]);
+  expect(readVoted("harbor/501/7")).toBe(false);
+  const comments = [{ path: "cart.ts", line: 3, removed: false, text: "Why?" }];
+  putAway([{ ...review, comments, voteless: true }]);
+  expect(readVoted("harbor/501/7")).toBe(false);
+  putAway([{ ...review, comments }]);
+  expect(readVoted("harbor/501/7")).toBe(true);
 });
 
 it("puts away what a post sent before MoonVane closed, each once, and keeps the rest with what is unsure", () => {

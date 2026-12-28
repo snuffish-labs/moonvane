@@ -1655,7 +1655,7 @@ describe("the session of your own pull request", () => {
           inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
           comments: [
             {
-              ...{ organization, repositoryId, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
+              ...{ organization, repositoryId, repository, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
               ...{ text: "Could support roles see this?", path: "src/admin/AdminTable.tsx", line: 12 },
               published: new Date(now).toISOString(),
             },

@@ -116,3 +116,90 @@ export const gitHubRead = (now: number): GitHubState => ({
   },
   error: null,
 });
+
+/** The boards GH-merge and GH-queue: one of yours that can be merged, whose target has a merge queue or not. */
+export const mergingOnGitHub = (now: number, hasQueue: boolean): GitHubState => {
+  const state = gitHubRead(now);
+  if (state.state === "off" || !state.read) return state;
+  const merging = { ways: ["squash", "merge", "rebase"], first: "squash", deletesBranch: false } as const;
+  const ready = {
+    ...{ author: me, group: "yours", reviewers: [asked(tove, 10), asked(mira, 10)] },
+    checks: {
+      ...{ build: "passed", policies: { passed: 1, required: 1 } },
+      list: [{ id: "review", name: "The review it needs", about: "votes", state: "passed", blocking: true }],
+    },
+  } satisfies Partial<InboxPull>;
+  const how = (queue: NonNullable<InboxPull["merging"]>["queue"]) => ({
+    merging: { ...merging, ways: [...merging.ways], queue },
+  });
+  const more = [
+    on("atlas", now, DAY, {
+      ...{ ...ready, id: 221, title: "Tiles: load the next ring before you pan to it", source: "next-ring" },
+      ...how(hasQueue ? { state: "out" } : null),
+    }),
+    on("atlas", now, DAY, {
+      ...{ ...ready, id: 219, title: "Labels: draw street names along their street", source: "street-names" },
+      ...how({ state: "in", place: 2 }),
+    }),
+    on("atlas", now, DAY, {
+      ...{ ...ready, id: 212, title: "Offline: pause a download and go on later", source: "pause-download" },
+      ...how({ state: "thrown", why: "checks failed" }),
+    }),
+  ];
+  return { ...state, read: { ...state.read, open: [...state.read.open, ...more] } };
+};
+
+/** The board GH-yours: your own pull request with threads to work through, and comments on the whole of it. */
+export const yoursOnGitHub = (now: number) => {
+  const own = pulls(now).find((p) => p.id === 217);
+  if (!own) throw new Error("GH-pulls has no #217");
+  const said = (id: number, by: { id: string; name: string }, minutes: number, text: string, over = {}) => ({
+    ...{ id, status: "active" as const, path: null, line: null, removed: false, iteration: null },
+    comments: [
+      { id, author: by.name, authorId: by.id, text, published: new Date(now - minutes * 60_000).toISOString() },
+    ],
+    ...over,
+  });
+  const at = (line: number) => ({ path: "src/search/parse-place.ts", line });
+  const whole = { status: "comment" as const };
+  const bot = { id: "size-bot", name: "size-bot" };
+  return {
+    own: {
+      ...{
+        id: "own",
+        cwd: "/Users/me/pull-clones/example-labs/501-fix-217",
+        state: "running" as const,
+        startedAt: now,
+      },
+      own,
+    },
+    threads: [
+      said(12, bot, 180, "Bundle size: 412.6 kB, 1.8 kB more than `main`.", whole),
+      said(
+        11,
+        mira,
+        40,
+        "Nice. Does it also work with the format the old app exported, degrees and minutes? If not, can we say that in the help text?",
+        whole,
+      ),
+      said(3, tove, 30, "Typo: longitute.", { ...at(12), status: "fixed" as const }),
+      said(2, tove, 9, "A latitude over 90 should say so, not find nothing.", at(44)),
+      said(1, tove, 8, "Does this take a comma as the decimal sign? People here write `59,33 18,06`.", at(31)),
+    ],
+    suggestions: [
+      {
+        thread: 1,
+        step: "fix" as const,
+        why: "The parser splits on a comma, so 59,33 becomes two numbers.",
+        reply: "",
+      },
+      { thread: 2, step: "one-line" as const, why: "Say “Latitude goes from −90 to 90”.", reply: "" },
+      {
+        thread: 11,
+        step: "answer" as const,
+        why: "The help text doesn't say it.",
+        reply: "Not yet: it reads decimal degrees only. I'll say so in the help text.",
+      },
+    ],
+  };
+};

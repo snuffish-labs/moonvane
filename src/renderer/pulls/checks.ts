@@ -23,17 +23,25 @@ export function checksOf(pull: InboxPull, builds: readonly ExplainedBuild[]): Ch
     .map((policy) => ({ policy, build: buildOf(policy) ?? null }));
 }
 
-/** The tab's headline: how many checks stop the merge. */
-export function stopsLine(checks: readonly Check[]): string {
+/**
+ * The tab's headline: how many checks stop the merge. `saysMust`: whether the host says which checks must pass; GitHub
+ * doesn't, so a failed one there may stop it.
+ */
+export function stopsLine(checks: readonly Check[], saysMust = true): string {
   const n = checks.filter((c) => isStop(c.policy)).length;
+  const failed = saysMust ? 0 : checks.filter(({ policy: p }) => !p.blocking && p.state === "failed").length;
+  if (failed > 0) {
+    const also = failed === 1 ? "1 check failed" : `${failed} checks failed`;
+    return n === 0 ? also : `${stopsLine(checks)}, and ${also}`;
+  }
   if (n === 0) return "No check stops the merge";
   return n === 1 ? "1 check stops the merge" : `${n} checks stop the merge`;
 }
 
 const names = new Intl.ListFormat("en");
 
-/** Whose vote is missing or against: "Jonas B. waits for you, and Anna L. has not voted yet." */
-export function votesLine(reviewers: readonly Reviewer[]): string {
+/** Whose vote is missing or against: "Jonas B. waits for you, and Anna L. has not voted yet." `gave`: the host's word. */
+export function votesLine(reviewers: readonly Reviewer[], gave: "voted" | "reviewed" = "voted"): string {
   const asked = reviewers.filter((r) => !r.declined);
   if (asked.length === 0) return "No one is asked to review yet.";
   const say = (vote: Reviewer["vote"], one: string, more: string) => {
@@ -43,7 +51,7 @@ export function votesLine(reviewers: readonly Reviewer[]): string {
   const said = [
     ...say(-10, "rejected it", "rejected it"),
     ...say(-5, "waits for you", "wait for you"),
-    ...say(0, "has not voted yet", "have not voted yet"),
+    ...say(0, `has not ${gave} yet`, `have not ${gave} yet`),
   ];
   const last = said.pop();
   if (last === undefined) return "Everyone asked has approved, and it needs more approvals.";

@@ -633,6 +633,12 @@ describe("your pull request's files (#537)", () => {
   });
 });
 
+/** Picks Reply and resolve behind the arrow of the card's reply box. */
+const pickResolve = (card: HTMLElement) => {
+  fireEvent.click(within(card).getByRole("button", { name: "Ways to reply" }));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Reply and resolve" }));
+};
+
 describe("replying in a reviewer's thread (plan M6, YP2)", () => {
   it("posts a reply only when you press it, then reads the threads again", async () => {
     const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
@@ -666,16 +672,59 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     fireEvent.click(first);
     fireEvent.keyDown(view, { key: "r" });
     fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
-    fireEvent.click(within(first).getByRole("button", { name: "Reply and resolve" }));
+    pickResolve(first);
+    expect(within(first).queryByRole("button", { name: /^Reply ?⌘|^Reply ?Ctrl/ })).toBeNull();
+    fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true, repeat: true });
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true });
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
 
     const second = await within(view).findByRole("listitem", { name: "Anna L on AdminTable.tsx:12" });
     fireEvent.click(within(second).getByRole("button", { name: /^Push back/ }));
     const box = within(second).getByRole("textbox", { name: "Push back in thread 2" });
-    expect(within(second).queryByRole("button", { name: "Reply and resolve" })).toBeNull();
+    expect(within(second).queryByRole("button", { name: "Ways to reply" })).toBeNull();
     fireEvent.change(box, { target: { value: "Support needs it." } });
     fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 2, text: "Support needs it.", resolve: false });
+  });
+
+  it("lets you pick Reply and resolve before you write, and sends nothing without words", async () => {
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
+    open(synced([pull({ id: 1604 })]), undefined, { reply });
+    const view = await screen.findByRole("region", { name: "Your PR !1604" });
+    const first = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(first);
+    fireEvent.keyDown(view, { key: "r" });
+    pickResolve(first);
+    const send = within(first).getByRole("button", { name: /^Reply and resolve/ }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true });
+    expect(reply).not.toHaveBeenCalled();
+    fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
+    fireEvent.click(send);
+    expect(reply).toHaveBeenCalledExactlyOnceWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
+  });
+
+  it("doesn't resolve a thread you push back on, though you had picked Reply and resolve in its box", async () => {
+    const reply = vi.fn((_p: unknown, _r: PostReply) => Promise.resolve());
+    const suggest = () =>
+      Promise.resolve<ThreadSuggestion[]>([{ thread: 1, step: "push back", why: "Support needs it.", reply: "" }]);
+    open(synced([pull({ id: 1605 })]), undefined, { reply, suggest });
+    const view = await screen.findByRole("region", { name: "Your PR !1605" });
+    await within(view).findByText("suggest: push back");
+    const first = within(view).getByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
+    fireEvent.click(first);
+    fireEvent.keyDown(view, { key: "r" });
+    pickResolve(first);
+    fireEvent.click(within(first).getByRole("button", { name: /^Push back/ }));
+    const box = within(first).getByRole("textbox", { name: "Push back in thread 1" });
+    fireEvent.change(box, { target: { value: "Support needs it." } });
+    fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
+    expect(reply).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      thread: 1,
+      text: "Support needs it.",
+      resolve: false,
+    });
   });
 
   it("keeps what you write in another thread when a reply goes out meanwhile", async () => {
@@ -801,6 +850,109 @@ describe("asking for re-review (plan M6, YP7)", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
     expect((await within(sheet).findByRole("alert")).textContent).toContain("the ask wasn't posted");
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("Your PR on GitHub (plan GH6)", () => {
+  const person = (id: string, name: string, vote: Reviewer["vote"], extra: Partial<Reviewer> = {}): Reviewer => ({
+    ...{ id, name, vote, required: false },
+    ...extra,
+  });
+  const hub = pull({
+    ...{ host: "github", organization: "harbor", repositoryId: "501", repository: "web", id: 87 },
+    url: "https://github.com/harbor/web/pull/87",
+    reviewers: [
+      person("jonas", "Jonas B", -5),
+      person("anna", "Anna L", 0),
+      person("mira", "Mira K", 0, { declined: true }),
+      person("review-bot", "review-bot", 0, { declined: true, bot: true }),
+    ],
+    checks: {
+      ...{ build: "passed", policies: { passed: 0, required: 1 } },
+      list: [{ id: "r", name: "The review it needs", about: "votes", state: "running", blocking: true }],
+    },
+  });
+  const summary = thread(8, "review-bot", "Two things to look at.", { status: "comment", path: null, line: null });
+  const show = async (actions: Partial<YoursActions> = {}) => {
+    const all = vi.fn(() => Promise.resolve([...THREADS, summary]));
+    open(synced([hub]), all, actions);
+    const view = await screen.findByRole("region", { name: "Your PR #87" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    within(view).getByText(/Nothing goes to GitHub before you press\.$/);
+    return view;
+  };
+
+  it("says its number, its reviews and where it opens in GitHub's words", async () => {
+    const view = await show();
+    const link = within(view).getByRole("link", { name: /^Open on GitHub/ });
+    expect(link.getAttribute("href")).toBe(hub.url);
+    const side = within(view).getByRole("complementary", { name: "Reviewers" });
+    const said = [...side.querySelectorAll(".kd-yours-vote")].map((v) => v.textContent);
+    expect(said).toEqual(["requested changes", "no review yet", "commented", "commented"]);
+    fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ }));
+    expect(view.textContent).toContain("Jonas B waits for you, and Anna L has not reviewed yet.");
+    expect(view.textContent).not.toContain("Azure DevOps");
+  });
+
+  it("counts what was said on the whole pull request for no thread that is resolved", async () => {
+    const view = await show();
+    expect(within(view).getByText("1 of 4 resolved")).toBeTruthy();
+    expect(reReviewDraft("me", [summary])).toBe("Ready for another look.");
+  });
+
+  it("lists what was said on the whole pull request under the threads, to answer with one more comment", async () => {
+    const mine = thread(9, "Sam K", "Look at the table first.", { status: "comment", path: null, line: null });
+    mine.comments = mine.comments.map((c) => ({ ...c, authorId: "me" }));
+    const reply = vi.fn(() => Promise.resolve());
+    const all = vi.fn(() => Promise.resolve([...THREADS, summary, mine]));
+    open(synced([hub]), all, { reply });
+    const view = await screen.findByRole("region", { name: "Your PR #87" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    const heading = within(view).getByRole("heading", { name: "Comments on the whole pull request" });
+    const [yours, theirs] = within(heading.nextElementSibling as HTMLElement).getAllByRole("listitem");
+    expect(within(yours as HTMLElement).queryByRole("button")).toBeNull();
+    // After the three threads, J comes to it.
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(view, { key: "j" });
+    expect(theirs?.getAttribute("aria-current")).toBe("true");
+    fireEvent.keyDown(view, { key: "Enter" });
+    fireEvent.change(await within(view).findByRole("textbox"), { target: { value: "Both are fixed." } });
+    expect(within(view).queryByRole("button", { name: "Ways to reply" })).toBeNull();
+    fireEvent.keyDown(within(view).getByRole("textbox"), { key: "Enter", metaKey: true });
+    const sent = { thread: 8, text: "Both are fixed.", resolve: false, onWhole: true };
+    await waitFor(() => expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 87 }), sent));
+  });
+
+  it("doesn't call a failed check optional, nor give Azure DevOps' trouble as why it can't be read", async () => {
+    const failed = { id: "t", name: "test", about: "build", state: "failed", blocking: false } as const;
+    const checks = { build: "failed", policies: { passed: 0, required: 0 }, list: [failed] } as const;
+    open(
+      synced([{ ...hub, checks: { ...checks, list: [failed] } }]),
+      vi.fn(() => Promise.resolve(THREADS)),
+      { buildsTrouble: "the sign-in ran out" },
+    );
+    const view = await screen.findByRole("region", { name: "Your PR #87" });
+    fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ }));
+    within(view).getByRole("heading", { name: "1 check failed" });
+    expect(within(view).getByRole("listitem", { name: "test" }).textContent).toBe("testfailed");
+  });
+
+  it("says before you ask for re-review whom GitHub asks, which is no bot", async () => {
+    const askReReview = vi.fn(() => Promise.resolve());
+    const view = await show({ askReReview });
+    fireEvent.click(within(view).getByRole("button", { name: /Ask for re-review/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Ask for re-review of #87" });
+    expect(sheet.textContent).toContain("GitHub asks Jonas B, Anna L, Mira K for a new review");
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
+    await waitFor(() => expect(askReReview).toHaveBeenCalledTimes(1));
+  });
+
+  it("tells Claude its number, and to write nothing on GitHub", () => {
+    const [asked] = THREADS;
+    const build = { pipeline: "test", cause: null };
+    for (const said of [fixMessage(hub, asked as PullThread), buildFixWords(hub, build)]) {
+      expect(said).toContain('my pull request #87 "Show retry status');
+      expect(said).toMatch(/Don't push and don't (write|reply) on GitHub/);
+    }
   });
 });
 

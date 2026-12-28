@@ -1,7 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PullThread } from "@moonvane/pulls/protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   addedComments,
@@ -11,7 +10,7 @@ import {
   toWorkThrough,
   writeSeenComments,
 } from "../src/comments.js";
-import type { Pull } from "../src/protocol.js";
+import type { Pull, PullThread } from "../src/protocol.js";
 
 const pull = {
   organization: "contoso",

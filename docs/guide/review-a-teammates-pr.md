@@ -91,8 +91,12 @@ for one.
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), their pull requests stand in the
 same list, in the same order and with the same keys. The number says where one is: `#214` on GitHub, `!1482` on Azure
 DevOps. You review a teammate's as this page says. The Iterations tab lists the pushes GitHub
-tells of, and the Threads tab puts what people said on the whole pull request under *Comments*. MoonVane can't send
-anything to GitHub yet, so **Finish review** leads there and keeps your drafts. Your own open on GitHub in your browser.
+tells of, and the Threads tab puts what people said on the whole pull request under *Comments*. **Finish review**
+has GitHub's three verdicts: *Approve*, *Request changes* and *Comment*. Your comments on the code and the verdict go as
+one review, then your replies and the threads you resolved. *Request changes* needs at least one comment on the
+code. GitHub takes comments only on lines it shows among the changes, so one on another line goes in the review's text,
+with its file and line. You [work through the comments on your own](work-through-comments-on-your-pr.md) and
+[merge them](#merge-your-own) here too.
 
 ## Have Claude start on your own
 
@@ -110,12 +114,20 @@ you, as [work through comments on your pull request](work-through-comments-on-yo
 ## Merge your own
 
 Press M on a pull request under *Yours, ready to merge*, or **Merge…** in the panel. MoonVane asks first: the dialog says who
-approved, that the build passed and that it merges cleanly, and what will happen. *Squash into one commit* and *Delete
-the branch* are ticked; closing its tasks is not. **Merge into main** (⌘↵) merges it in Azure DevOps, and Esc leaves it
-as it is.
+approved, that the build passed and that it merges cleanly, and what will happen. *Delete the branch* is
+ticked; closing its tasks is not. **Squash and merge** (⌘↵) merges it in Azure DevOps, and Esc leaves it as it is. To
+keep each commit, pick **Merge with a merge commit** behind the arrow beside the button, then press the button. Picking
+it merges nothing.
 
 If someone pushed since the list was read, or a policy says no, nothing is merged and the dialog says why. While the list
 is an old one, as when you are offline, the panel says *Merge when synced*.
+
+On GitHub the arrow has the ways the repository allows. MoonVane starts with the way you used last. The dialog asks
+about the branch only where GitHub doesn't delete it itself, and never touches one in a fork.
+
+Where the branch you target has a merge queue, the button is **Put in the queue**. GitHub then tests the pull request
+with those ahead of it and merges it. Its row says *In the merge queue, 2nd in line* under *Waiting for others* until it
+is merged. If GitHub throws it out, it moves to *Yours, needs you* with the reason, and **Merge…** puts it back.
 
 ## Find your way in
 
@@ -321,9 +333,10 @@ History keeps its conversation. If you still have drafts that never went out, th
 **Discard 2 drafts and archive** drops them.
 
 When the pull request is still open and only stopped asking you, you can also send them: **Post 2 comments** (⌘↵) posts
-them as comments, without a vote, and then archives the session. Threads you settled go too. The button counts only what
+them as comments, without a vote or a verdict, and then archives the session. Threads you settled go too. The button counts only what
 will be sent. A reply whose thread is gone stays, and so does a comment that doesn't say which push it was written on,
 or a draft you wrote signed in as someone else than when you began the review; a line says so. If someone pushed since you wrote them, the first press posts nothing and shows where each comment goes
-now, as in Finish review. MoonVane asks Azure DevOps first whether the pull request is still open and whether you are
+now, as in Finish review. It does so too when GitHub takes some of them on no line, and says that they go in the review's
+own text. MoonVane asks Azure DevOps or GitHub first whether the pull request is still open and whether you are
 signed in as who began the review; if not, nothing is sent, and it says why. A review or a draft from before
 MoonVane kept who wrote it can't be posted this way.

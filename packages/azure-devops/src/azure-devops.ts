@@ -11,6 +11,8 @@ import { blobBase64, blobLines, cacheRepo, withGenerated } from "@moonvane/core/
 import { isGenerated } from "@moonvane/core/generated";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import {
+  addedComments,
+  allSeen,
   type BranchNews,
   BuildCauses,
   bringInFix,
@@ -18,6 +20,7 @@ import {
   causeRequest,
   checkoutFix,
   checkoutPull,
+  commentsKey,
   type DefinitionAsk,
   type Ended,
   endKey,
@@ -34,6 +37,11 @@ import {
   KeptInbox,
   keepVote,
   MentionNotes,
+  newComments,
+  type PostComment,
+  PostingReviews,
+  type PostOutcome,
+  type PostReply,
   type PullCheckout,
   type PullEnd,
   type PullKey,
@@ -42,11 +50,15 @@ import {
   pullOfWorktree,
   pushFix,
   readSeen,
+  readSeenComments,
   readyToSolve,
   reopenedContext,
   repairCheckouts,
   reviewedHead,
+  type SeenComments,
+  type SentReview,
   type ThreadSuggestion,
+  toWorkThrough,
   type Unpushed,
   unpushed,
   type ViewedFile,
@@ -54,6 +66,7 @@ import {
   viewedKey,
   worktreeDir,
   writeSeen,
+  writeSeenComments,
 } from "@moonvane/pulls";
 import {
   askThreads,
@@ -69,16 +82,6 @@ import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
-import {
-  addedComments,
-  allSeen,
-  commentsKey,
-  newComments,
-  readSeenComments,
-  type SeenComments,
-  toWorkThrough,
-  writeSeenComments,
-} from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
 import { pullDiff } from "./diff.js";
 import { askEnd, openPull } from "./ends.js";
@@ -113,11 +116,8 @@ import type { NamedRepo } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
 import { type Approved, meaningOf, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
-  type PostComment,
   PostError,
   type PostLeft,
-  type PostOutcome,
-  type PostReply,
   type PostReview,
   type PostVote,
   postReply,
@@ -125,7 +125,6 @@ import {
   postReview,
   VOTES,
 } from "./post.js";
-import { PostingReviews, type SentReview } from "./posting.js";
 import type {
   BuildCause,
   Builds,

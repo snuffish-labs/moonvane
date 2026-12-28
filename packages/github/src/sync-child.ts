@@ -119,9 +119,14 @@ export class GitHubSync {
     try {
       return await question();
     } catch (err) {
-      if (err instanceof RateLimited) this.heldUntil = err.until;
+      if (err instanceof RateLimited) this.hold(err.until);
       throw err;
     }
+  }
+
+  /** GitHub said to wait until then, in milliseconds. */
+  hold(until: number): void {
+    this.heldUntil = until;
   }
 
   /** Reads now, once more after the answer on its way, or as soon as GitHub takes questions again. */

@@ -1,7 +1,7 @@
 // Your draft comments on teammates' pull requests (plan M3 T2), kept in the page's own storage (../review/kept.ts).
 // Only you see them until Post sends them.
 
-import type { PostComment, PostSettle, SentReview } from "@moonvane/azure-devops/protocol";
+import { hostOfKey, type PostComment, type PostSettle, type SentReview } from "@moonvane/azure-devops/protocol";
 import { type DraftComment, isDraftComment } from "../review/comments.js";
 import { readLists, writeList } from "../review/kept.js";
 
@@ -103,6 +103,19 @@ export function writeUnsure(key: string, text: string | null): void {
   write(UNSURE, isText, key, text === null ? [] : [text]);
 }
 
+/** The pull requests whose verdict went out before the rest of the review did: GitHub takes it apart from replies. */
+const VOTED = "moonvane.pullVoted";
+
+/** Whether your verdict is sent and what is left isn't; throws when it can't be read. */
+export function readVoted(key: string): boolean {
+  return readLists(VOTED, isText)[key] !== undefined;
+}
+
+/** Keeps whether your verdict is sent already. Throws when the page's storage refuses it. */
+export function writeVoted(key: string, voted: boolean): void {
+  write(VOTED, isText, key, voted ? ["sent"] : []);
+}
+
 const isSame = (d: PullDraft, c: PostComment) =>
   d.path === c.path &&
   d.line === c.line &&
@@ -115,7 +128,7 @@ const isSame = (d: PullDraft, c: PostComment) =>
 
 /** Drops the drafts and thread states that a post sent before MoonVane closed. Throws when they can't be kept without. */
 export function putAway(reviews: readonly SentReview[]): void {
-  for (const { pull, comments, settles, unsure } of reviews) {
+  for (const { pull, comments, settles, unsure, voteless } of reviews) {
     const key = draftsKey(pull);
     const drafts = readDrafts(key);
     for (const c of comments) {
@@ -128,5 +141,7 @@ export function putAway(reviews: readonly SentReview[]): void {
       readSettles(key).filter((s) => !settles.some((gone) => gone.thread === s.thread)),
     );
     writeUnsure(key, unsure);
+    // The verdict goes with the first comments there, so what a cut-off post left comes after it.
+    if (hostOfKey(pull) === "github" && !voteless && unsure !== null && comments.length > 0) writeVoted(key, true);
   }
 }

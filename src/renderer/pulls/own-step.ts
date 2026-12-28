@@ -3,7 +3,8 @@
 
 import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import { shellWord } from "../cli-command.js";
-import { saidIn } from "./fix-message.js";
+import { inHost, saidIn } from "./fix-message.js";
+import { numberOf } from "./host.js";
 import type { NextPull } from "./next.js";
 import { isOpen } from "./open-threads.js";
 
@@ -31,9 +32,9 @@ export function stepOf({ pull, group, reason }: NextPull): OwnStep | null {
   }
 }
 
-type Told = Pick<InboxPull, "id" | "title" | "source" | "target" | "url" | "checks" | "author">;
+type Told = Pick<InboxPull, "repositoryId" | "id" | "title" | "source" | "target" | "url" | "checks" | "author">;
 
-const STAYS = "Don't push and don't write in Azure DevOps: I do both myself from MoonVane.";
+const staysOf = (pull: Told) => `Don't push and don't write ${inHost(pull)}: I do both myself from MoonVane.`;
 
 /**
  * `ref`: where the clone has the target branch, just fetched. The worktree has no remote to fetch it from. The merge's
@@ -42,10 +43,10 @@ const STAYS = "Don't push and don't write in Azure DevOps: I do both myself from
 const solveMessage = (pull: Told, ref: string) => {
   const message = shellWord(`Merge branch '${pull.target}' into ${pull.source}`);
   return [
-    `My pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}) conflicts with ${pull.target}. Solve it on this branch.`,
+    `My pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}) conflicts with ${pull.target}. Solve it on this branch.`,
     `${pull.target} was just fetched to \`${ref}\`. Merge it into this branch with \`git merge -m ${message} ${ref}\`; there is no remote to fetch from, and don't rebase. ` +
       "Keep what both sides meant. Where they want different things and the code doesn't say which is right, ask me.",
-    `Run the tests that cover what clashed, then commit the merge with \`git commit --no-edit --cleanup=strip\`, which keeps that message, and say what you did with each conflict. ${STAYS}`,
+    `Run the tests that cover what clashed, then commit the merge with \`git commit --no-edit --cleanup=strip\`, which keeps that message, and say what you did with each conflict. ${staysOf(pull)}`,
   ].join("\n\n");
 };
 
@@ -54,9 +55,9 @@ function causeMessage(pull: Told): string {
     "error" in pull.checks ? [] : pull.checks.list.filter((c) => c.about === "build" && c.state === "failed");
   const names = failed.map((c) => `"${c.name}"`).join(" and ");
   return [
-    `The build ${names ? `${names} ` : ""}failed on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}). Find the cause.`,
+    `The build ${names ? `${names} ` : ""}failed on my pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}). Find the cause.`,
     `You don't have its log; I can read it at ${pull.url}. Find what the build runs in this repository, run the same here, and look at what this branch changed.`,
-    `Say what fails and why, and how you would fix it, before you change anything. If it doesn't fail here, say so and ask me for the part of the log you need. ${STAYS}`,
+    `Say what fails and why, and how you would fix it, before you change anything. If it doesn't fail here, say so and ask me for the part of the log you need. ${staysOf(pull)}`,
   ].join("\n\n");
 }
 
@@ -69,15 +70,15 @@ function answersMessage(pull: Told, threads: PullThread[]): string {
   // Someone settled them since the list was read.
   if (open.length === 0) throw new Error("no comment on it waits for an answer any more");
   return [
-    `Draft my answers to the comments on my pull request !${pull.id} "${pull.title}" (${pull.source} → ${pull.target}).`,
+    `Draft my answers to the comments on my pull request ${numberOf(pull)} "${pull.title}" (${pull.source} → ${pull.target}).`,
     ...open.flatMap((t, i) => [`${i + 1}.`, ...saidIn(t)]),
     "For each, read the code it is about and write a short answer I can send as it is, in the language of the comment. " +
       "Where the comment asks for a change, say so and what you would change, but don't change it yet.",
-    STAYS,
+    staysOf(pull),
   ].join("\n\n");
 }
 
-/** What Claude is told, with what it can't get by itself: its session holds no sign-in to Azure DevOps. */
+/** What Claude is told, with what it can't get by itself: its session holds no sign-in to the host. */
 export async function stepMessage(
   pull: InboxPull,
   step: OwnStep,

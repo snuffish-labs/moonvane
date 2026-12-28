@@ -1,24 +1,35 @@
-// Ask for re-review (plan M6, YP7): a note to every reviewer of your own pull request, sent to Azure DevOps only on Post.
+// Ask for re-review (plan M6, YP7): a note to every reviewer of your own pull request, sent only on Post.
 
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { numberOf, onGitHub } from "./host.js";
 import { useLate } from "./refused.js";
 
+/** Who is told, and how. A bot on GitHub reviews by itself, and nobody can ask it. */
+function whoHears(pull: Pick<InboxPull, "repositoryId" | "reviewers">): string {
+  const names = pull.reviewers.filter((r) => !r.bot).map((r) => r.name);
+  if (names.length === 0)
+    return "No one is asked to review yet, so this goes on the pull request without naming anyone.";
+  return onGitHub(pull)
+    ? `GitHub asks ${names.join(", ")} for a new review, and the note goes on the pull request as one new comment.`
+    : `Azure DevOps tells ${names.join(", ")}: the note mentions each of them, as one new comment on the pull request.`;
+}
+
 /**
- * Mounted while open. `draft` is MoonVane's first take on the note; Azure DevOps mentions every one of `reviewers` ahead
- * of it, so each is told. ⌘↵ or Post sends it once; a failure keeps the text and says whether it went out.
+ * Mounted while open. `draft` is MoonVane's first take on the note; Azure DevOps mentions every reviewer ahead
+ * of it, and GitHub asks each of them for a new review, so each is told. ⌘↵ or Post sends it once; a failure keeps the text and says whether it went out.
  */
 export function ReReviewSheet(props: {
-  pull: { id: number; title: string };
-  reviewers: string[];
+  pull: Pick<InboxPull, "repositoryId" | "id" | "title" | "reviewers">;
   draft: string;
   post: (text: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const { pull, reviewers, draft, post, onClose } = props;
+  const { pull, draft, post, onClose } = props;
   const [text, setText] = useState(draft);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,22 +62,18 @@ export function ReReviewSheet(props: {
   return (
     <Dialog open onOpenChange={(next) => !next && !posting && onClose()}>
       <DialogBackdrop className="kd-scrim" />
-      <DialogContent className="kd-sheet" aria-label={`Ask for re-review of !${pull.id}`} onKeyDown={onKeyDown}>
+      <DialogContent className="kd-sheet" aria-label={`Ask for re-review of ${numberOf(pull)}`} onKeyDown={onKeyDown}>
         <form onSubmit={submit}>
           <header className="kd-sheet-bar">
             <h2 className="kd-sheet-title">
-              Ask for re-review of !{pull.id} {pull.title}
+              Ask for re-review of {numberOf(pull)} {pull.title}
             </h2>
             <Button variant="quiet" kbd="Esc" disabled={posting} onClick={onClose}>
               Cancel
             </Button>
           </header>
           <div className="kd-sheet-body">
-            <p className="kd-sheet-note">
-              {reviewers.length === 0
-                ? "No one is asked to review yet, so this goes on the pull request without naming anyone."
-                : `Azure DevOps tells ${reviewers.join(", ")}: the note mentions each of them, as one new comment on the pull request.`}
-            </p>
+            <p className="kd-sheet-note">{whoHears(pull)}</p>
             <textarea
               className="kd-sheet-message"
               aria-label="The note to the reviewers"

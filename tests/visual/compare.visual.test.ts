@@ -150,7 +150,7 @@ import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
-import { azurePulls, gitHubRead } from "./github-data.js";
+import { azurePulls, gitHubRead, mergingOnGitHub, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -2090,6 +2090,27 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: (p) => p.getByRole("heading", { name: /^Should the email/ }).waitFor(),
     data: withEntries(needsBoth),
   },
+  ...([false, true] as const).map((hasQueue) => ({
+    board: hasQueue ? "GH-queue" : "GH-merge",
+    keys: ["Meta+Shift+p"],
+    open: async (p: Page) => {
+      await p.getByRole("button", { name: /^Tiles: load the next ring/ }).click();
+      await p.getByRole("button", { name: /^Merge…/ }).click();
+      if (!hasQueue) await p.getByRole("button", { name: "Ways to merge" }).click();
+    },
+    data: { ...bothData, sessions: [], gitHub: mergingOnGitHub(now, hasQueue) },
+  })),
+  {
+    board: "GH-yours",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Search: find a place/ }).click();
+      await p.getByRole("button", { name: /^Work through comments/ }).click();
+      await p.getByRole("heading", { name: "Comments on the whole pull request" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...bothData, sessions: [], ...yoursOnGitHub(now) },
+  },
   {
     board: "PL-reading",
     keys: ["Meta+Shift+p"],
@@ -2112,6 +2133,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.getByRole("button", { name: "Receipt email: show VAT per line" }).click();
       await p.getByRole("button", { name: /^Merge…/ }).click();
+      await p.getByRole("button", { name: "Ways to merge" }).click();
     },
     data: listData,
   },
@@ -2662,6 +2684,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: async (p) => {
       await p.locator(".kd-palette-find").fill("!");
       await p.getByText("start with Claude").waitFor();
+    },
+    data: authorData,
+  },
+  {
+    board: "F-Author-reply",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      await p.keyboard.press("r");
+      await p
+        .getByRole("textbox", { name: /^Reply in thread/ })
+        .fill("Pinned Amount, and Retry shrinks to an icon now.");
+      await p.getByRole("button", { name: "Ways to reply" }).click();
+      await p.getByRole("menuitemradio", { name: "Reply and resolve" }).click();
+      await p.getByRole("button", { name: "Ways to reply" }).click();
     },
     data: authorData,
   },

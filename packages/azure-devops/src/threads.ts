@@ -34,13 +34,18 @@ function fromOf(context: Json | null, right: number | null): { from?: number } {
   return right !== null && from !== null && from < right ? { from } : {};
 }
 
+/** Its state. One a program posted on the whole pull request can have none, so there is nothing to resolve. */
+function statusOf(status: unknown, path: string | null): ThreadStatus {
+  if (typeof status === "string" && STATUSES.has(status)) return status as ThreadStatus;
+  return path === null && (status === undefined || status === "unknown") ? "comment" : "unknown";
+}
+
 function threadOf(organization: string, t: Json): PullThread | null {
   if (t.isDeleted === true || typeof t.id !== "number") return null;
   const comments = (Array.isArray(t.comments) ? t.comments.filter(isObject) : [])
     .map((c) => commentOf(organization, c))
     .filter((c) => c !== null);
   if (comments.length === 0) return null;
-  const status = typeof t.status === "string" && STATUSES.has(t.status) ? (t.status as ThreadStatus) : "unknown";
   const context = isObject(t.threadContext) ? t.threadContext : null;
   const path = context && typeof context.filePath === "string" ? context.filePath.replace(/^\//, "") : null;
   // Azure DevOps shows a thread under the last line it covers; a thread on removed lines has only the left side.
@@ -49,7 +54,7 @@ function threadOf(organization: string, t: Json): PullThread | null {
   const iteration = iterationOf(t);
   return {
     id: t.id,
-    status,
+    status: statusOf(t.status, path),
     path,
     line: right ?? left,
     removed: right === null && left !== null,

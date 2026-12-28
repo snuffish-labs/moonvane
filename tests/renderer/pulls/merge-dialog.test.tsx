@@ -3,7 +3,8 @@ import type { MergeState } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { MergeDialog, type MergePull } from "../../../src/renderer/pulls/MergeDialog.js";
+import { MergeDialog } from "../../../src/renderer/pulls/MergeDialog.js";
+import type { MergePull } from "../../../src/renderer/pulls/MergeFrame.js";
 
 afterEach(cleanup);
 
@@ -34,7 +35,7 @@ async function open(shown = pull(), answer: () => Promise<MergeState> = () => Pr
   return { merge, onClose, again, dialog: await screen.findByRole("dialog", { name: "Merge !1477 into main?" }) };
 }
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
-const mergeButton = () => screen.getByRole("button", { name: /^Merge into main/ }) as HTMLButtonElement;
+const mergeButton = () => screen.getByRole("button", { name: /^Squash and merge/ }) as HTMLButtonElement;
 const focused = () => document.activeElement as HTMLElement;
 const press = (el: HTMLElement) => {
   el.focus();
@@ -49,7 +50,6 @@ describe("the merge dialog", () => {
     expect(dialog.textContent).not.toContain("Jonas B");
     expect(dialog.textContent).toContain("Build passed");
     expect(dialog.textContent).toContain("This changes main in Azure DevOps, and everyone sees it.");
-    expect(box("Squash into one commit").checked).toBe(true);
     expect(box("Delete the branch feature/9047-vat-lines").checked).toBe(true);
     expect(box("Also close task #9047").checked).toBe(false);
     expect(merge).not.toHaveBeenCalled();
@@ -64,18 +64,41 @@ describe("the merge dialog", () => {
 
   it("merges with what is ticked, and closes once it is merged", async () => {
     const { merge, onClose } = await open();
-    fireEvent.click(box("Squash into one commit"));
+    fireEvent.click(box("Delete the branch feature/9047-vat-lines"));
     fireEvent.click(box("Also close task #9047"));
     await press(mergeButton());
-    expect(merge).toHaveBeenCalledExactlyOnceWith({ head: HEAD, squash: false, deleteBranch: true, closeTasks: true });
+    expect(merge).toHaveBeenCalledExactlyOnceWith({ head: HEAD, squash: true, deleteBranch: false, closeTasks: true });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("says on its button that it makes a merge commit once you pick that, and merges so only when pressed", async () => {
+    const { merge, dialog } = await open();
+    fireEvent.click(screen.getByRole("button", { name: "Ways to merge" }));
+    expect(screen.getAllByRole("menuitemradio").map((way) => [way.textContent, way.ariaChecked])).toEqual([
+      ["Squash and merge", "true"],
+      ["Merge with a merge commit", "false"],
+    ]);
+    await press(screen.getByRole("menuitemradio", { name: "Merge with a merge commit" }));
+    // Out of the way, so that ⌘↵ is for the button again.
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Squash and merge/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Merge with a merge commit/ })).toBeTruthy();
+    expect(merge).not.toHaveBeenCalled();
+    // ⌘↵ held on the way in the menu goes on to the dialog once the menu has closed.
+    await act(async () => void fireEvent.keyDown(focused(), { key: "Enter", metaKey: true, repeat: true }));
+    expect(merge).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.keyDown(dialog, { key: "Enter", metaKey: true }));
+    expect(merge).toHaveBeenCalledExactlyOnceWith({ head: HEAD, squash: false, deleteBranch: true, closeTasks: false });
   });
 
   it("merges on ⌘↵ and never on ↵ alone, wherever the focus is", async () => {
     const { merge } = await open();
-    fireEvent.keyDown(box("Squash into one commit"), { key: "Enter" });
+    fireEvent.keyDown(box("Delete the branch feature/9047-vat-lines"), { key: "Enter" });
     expect(merge).not.toHaveBeenCalled();
-    await act(async () => void fireEvent.keyDown(box("Squash into one commit"), { key: "Enter", metaKey: true }));
+    await act(
+      async () =>
+        void fireEvent.keyDown(box("Delete the branch feature/9047-vat-lines"), { key: "Enter", metaKey: true }),
+    );
     expect(merge).toHaveBeenCalledOnce();
   });
 
@@ -100,7 +123,8 @@ describe("the merge dialog", () => {
     await press(mergeButton());
     const busy = screen.getByRole("button", { name: /^Merging…/ }) as HTMLButtonElement;
     expect(busy.disabled).toBe(true);
-    expect(box("Squash into one commit").disabled).toBe(true);
+    expect(box("Delete the branch feature/9047-vat-lines").disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Ways to merge" }) as HTMLButtonElement).disabled).toBe(true);
     // The pressed button can't hold the focus any more; outside the dialog, the window's keys would act behind it.
     expect(dialog.contains(focused()) && !focused().matches(":disabled")).toBe(true);
     fireEvent.keyDown(dialog, { key: "Enter", metaKey: true });
@@ -149,7 +173,7 @@ describe("the merge dialog", () => {
     expect(box("Also close tasks #9047 and #9050").checked).toBe(false);
     cleanup();
     const { merge } = await open(pull({ about: { error: "no access" } }));
-    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     await press(mergeButton());
     expect(merge).toHaveBeenCalledWith(expect.objectContaining({ closeTasks: false }));
   });

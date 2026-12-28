@@ -80,7 +80,15 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
-import type { FoundIssues, GitHubState, Repositories, Repository } from "@moonvane/github/protocol";
+import type {
+  FoundIssues,
+  GitHubMergeAsk,
+  GitHubMergeState,
+  GitHubState,
+  Repositories,
+  Repository,
+  Verdict,
+} from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -1013,11 +1021,14 @@ export type PullsBridge = {
    */
   askReReview(pull: Pick<Pull, "organization" | "repositoryId" | "id">, text: string): Promise<void>;
   /**
-   * Merges your own pull request in Azure DevOps at the commit you saw (plan PL12, decision 0061); sent only when you
-   * press Merge in its dialog. `merging` when Azure DevOps is still at it; rejects with why it wasn't merged, or that
-   * it may have been.
+   * Merges your own pull request at the commit you saw, in the words of its host (plans PL12 and GH7, decision 0061), or
+   * puts it in GitHub's merge queue (`queued`); sent only when you press the button of its dialog. `merging` when the
+   * host is still at it; rejects with why it wasn't merged, or that it may have been.
    */
-  merge(pull: Pick<Pull, "organization" | "repositoryId" | "id">, ask: MergeAsk): Promise<MergeState>;
+  merge(
+    pull: Pick<Pull, "organization" | "repositoryId" | "id">,
+    ask: MergeAsk | GitHubMergeAsk,
+  ): Promise<MergeState | GitHubMergeState>;
   /**
    * Claude's next step for each reviewer's open thread on your own pull request (plan M6, YP5): fix, one-line, answer or
    * push back, why, and a draft reply. Read-only; rejects when Settings has Claude read no code there.
@@ -1064,7 +1075,8 @@ export type PullsBridge = {
   pushRead(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range: PushRange): Promise<PushRead>;
   /**
    * Posts your review of a pull request in the inbox (slice 3, T3): each comment as a thread on its line, then the
-   * threads you resolved or marked won't fix (TT2), then the vote. Resolves with how many comments and states went out
+   * threads you resolved or marked won't fix (TT2), then the vote; on GitHub the comments on lines and the verdict as
+   * one review, then the rest (GH5). Resolves with how many comments and states went out
    * and why it stopped if it did; rejects when nothing was tried. `at.read` is the push the window shows. When there is
    * a newer one, nothing goes out and the outcome tells of it (`newer`), until `at.seen` names that one.
    */
@@ -1072,7 +1084,7 @@ export type PullsBridge = {
     pull: Pick<Pull, "organization" | "repositoryId" | "id">,
     comments: PostComment[],
     settles: PostSettle[],
-    vote: PostVote,
+    vote: PostVote | Verdict,
     at: PostAt,
   ): Promise<PostOutcome>;
   /**
@@ -1089,7 +1101,7 @@ export type PullsBridge = {
   /** The threads on such a pull request, which your replies and thread states there need. */
   leftThreads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
   /**
-   * What of the reviews you posted is in Azure DevOps while the window may still have it as drafts: a quit or a crash
+   * What of the reviews you posted is sent while the window may still have it as drafts: a quit or a crash
    * came before it had the answer. Asked before the window first shows.
    */
   posted(): Promise<SentReview[]>;

@@ -922,13 +922,13 @@ export const PULLS: FeatureGroup = {
             shows: "4 comments to work through",
           },
           {
-            says: "J goes to the next. {ownPull.reply} answers it, and Claude has a reply ready.",
-            does: [{ press: "J {ownPull.reply}" }],
+            says: "J goes to the next. {ownPull.reply} answers it, with Claude's reply ready. The arrow can resolve it too.",
+            does: [{ press: "J {ownPull.reply}" }, { click: "Ways to reply" }],
             shows: "Reply and resolve",
           },
           {
             says: "Esc closes it. Fix in a session has Claude do what the first one asks for.",
-            does: [{ press: "Esc" }, { click: "Fix in a session" }],
+            does: [{ press: "Esc Esc" }, { click: "Fix in a session" }],
             shows: "Chat",
           },
           {

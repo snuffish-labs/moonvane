@@ -14,6 +14,6 @@ export { mergeOf } from "./merge.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export type { DraftPull } from "./open-pull.js";
 export { type Approved, Outbox, seenOf } from "./outbox.js";
-export { postLeftOf, postOf, readReply } from "./post.js";
+export { postLeftOf, postOf } from "./post.js";
 export { moreOf, searchOf } from "./search.js";
 export { editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./write.js";

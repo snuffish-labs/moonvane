@@ -2251,14 +2251,17 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH4.** Review a GitHub pull request, read only
   ([#2045](https://github.com/snuffish-labs/moonvane/issues/2045)).
 
-- [ ] **GH5.** Post a review on a GitHub pull request
+- ✓ **GH5.** Post a review on a GitHub pull request
   ([#2046](https://github.com/snuffish-labs/moonvane/issues/2046)).
 
-- [ ] **GH6.** Work through comments on your own GitHub pull request
+- ✓ **GH6.** Work through comments on your own GitHub pull request
   ([#2047](https://github.com/snuffish-labs/moonvane/issues/2047)).
 
-- [ ] **GH7.** Merge your own GitHub pull request
+- ✓ **GH7.** Merge your own GitHub pull request
   ([#2048](https://github.com/snuffish-labs/moonvane/issues/2048)).
+
+- ✓ **GH7's button in two more places.** Merging in Azure DevOps, and replying on your own pull request
+  ([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)).
 
 - ✓ **GH8.** Show your GitHub issues and an issue's page
   ([#2049](https://github.com/snuffish-labs/moonvane/issues/2049)).

@@ -79,6 +79,10 @@ Each open thread from a reviewer is a card: who wrote it, the file and line, and
 many comments there are to work through and how many are resolved. Press N, J or ↓ for the next card, K or ↑ to go
 back, and gg/G (or Home/End) for the ends. The footer lists the active shortcuts and ends with `?` for all keys.
 
+A comment that a program posted on the whole pull request can come without a state, so nobody can resolve it. Those
+stand under the threads, as **Comments on the whole pull request**, and don't count as comments to work through. **Reply**
+(R) answers one.
+
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr.png#gh-dark-mode-only)
 ![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr-latte.png#gh-light-mode-only)
 
@@ -113,8 +117,8 @@ Archive the session (⌘⌫) when you no longer need it: History keeps its conve
 ## Reply
 
 1. Edit the reply in the box under the comment.
-2. Press **Reply** (⌘↵) to post it into the thread, or **Reply and resolve** to post it and mark the thread resolved.
-   **Push back** posts it and leaves the thread active.
+2. Press **Reply** (⌘↵) to post it into the thread. To mark the thread resolved too, pick **Reply and resolve** behind
+   the arrow beside the button first, then press the button. **Push back** posts it and leaves the thread active.
 
 If posting fails, the box keeps your text and says whether the reply went out.
 
@@ -132,3 +136,17 @@ Under the reviewers, *When you are done* lists the commits the session made.
 In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and
 which your replies answered. Edit it, then press **Post** (⌘↵). MoonVane posts it as one comment that mentions every
 reviewer, so Azure DevOps tells them.
+
+## Your pull requests on GitHub
+
+Once you [track the repository](change-settings.md#track-github-repositories), your own pull request there opens in the
+same view, with the same keys. What differs:
+
+- The reviewers' line says *approved*, *requested changes* or *commented*, where Azure DevOps has votes.
+- **Push *n* commits** pushes to the branch you opened the pull request from, also when it is in a fork.
+- **Ask for re-review** asks each reviewer for a new review, as the button on GitHub does, and posts your note as a
+  comment. Bots aren't asked.
+- Comments on the whole pull request stand under the threads, with yours among them. Nobody can resolve one on GitHub,
+  so they don't count as comments to work through. **Reply** (R) posts your answer as one more comment.
+- **Checks** doesn't say why a check failed, nor which must pass: GitHub doesn't tell. **Open on GitHub** has their logs.
+- You merge it on GitHub.
