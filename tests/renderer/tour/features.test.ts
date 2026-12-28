@@ -22,7 +22,16 @@ function paletteCommands(): string[] {
   const context: PaletteContext = {
     ...{ mac: true, queue: [], sessions: [], numbered: [], visited: [], records: [], session: "s1", reviewable: true },
     ...{ inbox: { state: "signed-out" }, work: { state: "signed-out" }, sessionName: String },
-    ...{ openPull: act, openItem: act, startItem: act, reopen: act, openDecision: act, openCard: act, go: act },
+    ...{
+      openPull: act,
+      startPull: act,
+      openItem: act,
+      startItem: act,
+      reopen: act,
+      openDecision: act,
+      openCard: act,
+      go: act,
+    },
     ...{
       maximize: act,
       newSession: act,

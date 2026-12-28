@@ -2520,6 +2520,28 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: authorData,
   },
   {
+    board: "F-Author-session",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      await p.keyboard.press("Meta+Enter");
+      await p.getByRole("button", { name: "Pull request", exact: true }).waitFor();
+      await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: authorData,
+  },
+  {
+    board: "F-Author-palette",
+    keys: ["Meta+k"],
+    open: async (p) => {
+      await p.locator(".kd-palette-find").fill("!");
+      await p.getByText("start with Claude").waitFor();
+    },
+    data: authorData,
+  },
+  {
     board: "F-Author-files",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

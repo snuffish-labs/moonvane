@@ -62,7 +62,7 @@ const decided: Decisions = {
 };
 
 /** What session `id`'s view is handed, made once for its life: the chat subscribes to some of it, and links to others. */
-function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
+function linksOf(id: string, cwd: string, named: string | undefined, acts: RefObject<SessionActs>) {
   const review = (ask: ReviewAsk) => acts.current.go(reviewOf(id, ask));
   const watchWaits: WatchWaits = (fn) =>
     bridge().needsYou.onQueue((waiting, sending) => {
@@ -77,6 +77,7 @@ function linksOf(id: string, cwd: string, acts: RefObject<SessionActs>) {
   };
   const empty: EmptyActions = {
     cwd,
+    named,
     read: () => bridge().folderOf(id),
     onReview: () => review("uncommitted"),
     onContinue: (past) => acts.current.goOnWith(past),
@@ -144,7 +145,8 @@ export const WindowSession = memo(function WindowSession(props: {
 }) {
   const { views, info, plan, visible, acts, land } = props;
   const { id, cwd, handoff } = info;
-  const links = useMemo(() => linksOf(id, cwd, acts), [id, cwd, acts]);
+  const named = info.own?.repository;
+  const links = useMemo(() => linksOf(id, cwd, named, acts), [id, cwd, named, acts]);
   const [stoppedFiles, setStoppedFiles] = useState<(StoppedPhaseFiles & { busy: boolean }) | null>(null);
   const stoppingRef = useRef(false);
   const wasStoppedRef = useRef(false);

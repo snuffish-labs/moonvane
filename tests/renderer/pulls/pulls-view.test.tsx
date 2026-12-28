@@ -148,6 +148,7 @@ const view = (inbox: BothInbox, onSignIn = vi.fn(), onTogether = vi.fn(), diff: 
       merge={noMerge}
       onMergeFailed={() => undefined}
       startStep={() => undefined}
+      startOwn={() => undefined}
       starting={[]}
       onReviewing={() => undefined}
       inbox={inbox}
@@ -210,6 +211,7 @@ describe("the pull request inbox", () => {
     merge: noMerge,
     onMergeFailed: () => undefined,
     startStep: () => undefined,
+    startOwn: () => undefined,
     starting: [],
   });
 
@@ -1290,7 +1292,8 @@ describe("the pull request inbox", () => {
     ]);
     expect(buttons("Change 3")).toEqual([
       ["Solve with ClaudeS", "primary"],
-      ["Start review↵", "secondary"],
+      ["Open↵", "secondary"],
+      ["Start review", "secondary"],
     ]);
   });
 
@@ -1772,6 +1775,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={inbox}
@@ -1811,6 +1815,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting")])}
@@ -1832,6 +1837,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting"), pull(2, "waiting", { head: "def" })])}
@@ -1876,6 +1882,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={inbox(null)}
@@ -1903,6 +1910,7 @@ describe("the pull request inbox", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={() => undefined}
           inbox={inbox(firstRead)}
@@ -1954,6 +1962,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
@@ -2003,6 +2012,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -2069,6 +2079,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(id, "waiting", { firstRead: read })])}
@@ -2123,6 +2134,7 @@ describe("the pull request inbox", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(43, "waiting"), pull(44, "waiting")])}
@@ -2201,6 +2213,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(43, "updated", { firstRead })])}
@@ -2266,6 +2279,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
@@ -2350,6 +2364,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
@@ -2441,6 +2456,7 @@ describe("the pull request inbox", () => {
     const asked = { ...thread(4, "src/link.ts", 2, "Still needed?"), removed: true };
     render(
       <PullsView
+        startOwn={() => undefined}
         {...{ merge: noMerge, onMergeFailed: () => undefined, startStep: () => undefined, starting: [] }}
         {...{ onReviewing: () => undefined, inbox: synced([pull(7, "waiting")]), now: NOW }}
         {...{ onSignIn: vi.fn(), onSyncNow: vi.fn(), diff: () => Promise.resolve(became), iterations: noIterations }}
@@ -2553,6 +2569,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(7, "waiting", { firstRead })])}
@@ -2650,6 +2667,7 @@ describe("the pull request inbox", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(7, "waiting")])}
@@ -2709,6 +2727,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(759, "waiting", { firstRead })])}
@@ -2790,6 +2809,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={onBack}
         inbox={synced([pull(760, "waiting")])}
@@ -2830,6 +2850,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead })])}
@@ -2883,6 +2904,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         // Asked through a team, so you aren't among its reviewers yourself.
@@ -2960,6 +2982,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -3034,6 +3057,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1201, "waiting")])}
@@ -3074,6 +3098,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1, "waiting")])}
@@ -3138,6 +3163,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -3220,6 +3246,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
@@ -3311,6 +3338,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "updated")])}
@@ -3387,6 +3415,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead, about })])}
@@ -3447,6 +3476,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(21, "waiting", { firstRead })])}
@@ -3518,6 +3548,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(99, "waiting", { firstRead })])}
@@ -3570,6 +3601,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting", { firstRead: { state: "read", read } })])}
@@ -3625,6 +3657,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1, "waiting", { firstRead })])}
@@ -3700,6 +3733,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -3793,6 +3827,7 @@ describe("the pull request inbox", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(1, "waiting")])}
@@ -3871,6 +3906,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -3895,6 +3931,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(3, "waiting")])}
@@ -3927,6 +3964,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -3969,6 +4007,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -4030,6 +4069,7 @@ describe("the pull request inbox", () => {
       merge: noMerge,
       onMergeFailed: () => undefined,
       startStep: () => undefined,
+      startOwn: () => undefined,
       starting: [],
       yours: noYours,
       open: null,
@@ -4073,6 +4113,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(17, "waiting")])}
@@ -4115,6 +4156,7 @@ describe("the pull request inbox", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(id, "waiting")])}
@@ -4192,6 +4234,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")], { at })}
@@ -4226,6 +4269,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -4255,6 +4299,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -4318,6 +4363,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={inbox}
@@ -4393,6 +4439,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
@@ -4472,6 +4519,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(33, "waiting", { firstRead: { state: "read", read } })])}
@@ -4550,6 +4598,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(32, "waiting", { firstRead: { state: "read", read } })])}
@@ -4598,6 +4647,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(5, "waiting")])}
@@ -4636,6 +4686,7 @@ describe("the pull request inbox", () => {
       merge: noMerge,
       onMergeFailed: () => undefined,
       startStep: () => undefined,
+      startOwn: () => undefined,
       starting: [],
       yours: noYours,
       open: null,
@@ -4686,6 +4737,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1201, "waiting")])}
@@ -4729,6 +4781,7 @@ describe("the pull request inbox", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -4762,6 +4815,7 @@ describe("posting a review", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -4996,6 +5050,7 @@ describe("posting a review", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -5055,6 +5110,7 @@ describe("posting a review", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1, "waiting")])}
@@ -5127,6 +5183,7 @@ describe("posting a review", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(8, "waiting")])}
@@ -5231,6 +5288,7 @@ describe("a pull request row's menu", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={() => undefined}
           inbox={synced([pull(10, "waiting")])}
@@ -5318,6 +5376,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(801, "waiting", { firstRead })])}
@@ -5468,6 +5527,7 @@ describe("moving through a review by motions (RX13)", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={onReviewing}
         inbox={synced([pull(1301, "waiting", { firstRead })])}
@@ -5642,6 +5702,7 @@ describe("peeking at a definition (RX18)", () => {
           merge={noMerge}
           onMergeFailed={() => undefined}
           startStep={() => undefined}
+          startOwn={() => undefined}
           starting={[]}
           onReviewing={onReviewing}
           inbox={synced([pull(1801, "waiting")])}
@@ -6129,6 +6190,7 @@ describe("the review's keys, menus and counts (#1741)", () => {
         merge={noMerge}
         onMergeFailed={() => undefined}
         startStep={() => undefined}
+        startOwn={() => undefined}
         starting={[]}
         onReviewing={() => undefined}
         inbox={synced([pull(1741, "waiting", about)])}

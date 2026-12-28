@@ -51,7 +51,14 @@ function openPull() {
     <PullsView
       inbox={{ state: "synced", at: "2026-12-23T12:00:00Z", pulls: [pull], failures: [], error: null }}
       now={Date.parse("2026-12-23T12:00:00Z")}
-      {...{ merge: refused, startStep: () => undefined, starting: [], post: refused, pushRead: refused }}
+      {...{
+        merge: refused,
+        startStep: () => undefined,
+        startOwn: () => undefined,
+        starting: [],
+        post: refused,
+        pushRead: refused,
+      }}
       {...{ onMergeFailed: () => undefined, onReviewing: () => undefined }}
       {...{ onSignIn: () => undefined, onSyncNow: () => undefined }}
       {...{ iterations: nothing, lines: nothing, diff, threads: () => Promise.resolve([thread]) }}

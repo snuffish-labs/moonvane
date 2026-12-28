@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-22
 - **Amends:** [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md)
+- **Amended by:** [2139. Your own pull request opens without a session](2139-your-own-pull-request-opens-without-a-session.md)
 
 ## Context
 

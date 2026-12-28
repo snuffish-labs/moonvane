@@ -817,11 +817,13 @@ describe("going from one view to another", () => {
   /** Claude may read no code there, so there is no session for a pull request. */
   const noSession = { review: async () => null, own: async () => null };
   /** Runs what the palette finds for `words`. */
-  const run = async (words: string) => {
+  /** Picks what `words` finds in ⌘K: with a click, or with ↵ held with a modifier. */
+  const run = async (words: string, held?: object) => {
     await press("k", { ctrlKey: true });
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: words } });
+    const find = await screen.findByRole("combobox");
+    fireEvent.change(find, { target: { value: words } });
     const option = await screen.findByRole("option", { name: new RegExp(words) });
-    await act(async () => void fireEvent.click(option));
+    await act(async () => void (held ? fireEvent.keyDown(find, { key: "Enter", ...held }) : fireEvent.click(option)));
   };
 
   it("shows a session in its workspace too, and says when that couldn't be", async () => {
@@ -907,6 +909,130 @@ describe("going from one view to another", () => {
     await screen.findByRole("region", { name: "Review !7" });
   });
 
+  it("comes back to the review of your own pull request, from a chat named for its repository", async () => {
+    const own = pullOf("yours");
+    const onChange = (fn: (inbox: Inbox) => void) => {
+      fn({ ...inbox("yours"), pulls: [{ ...own, toWorkThrough: 0 }] } as Inbox);
+      return () => undefined;
+    };
+    const its = info("c", { own, cwd: "/profile/pull-clones/contoso/2c3e59ac-fix-7" });
+    await open({ sessions: [...two, its] }, { pulls: { own: async () => "c", onChange } });
+    await show(/^Pull requests/);
+    await clickLate(/^Start review/);
+    await screen.findByRole("region", { name: "Review !7" });
+    await show(/^Needs you/);
+    await act(async () => void fireEvent.click(row("Session c")));
+    await screen.findByRole("region", { name: "Review !7" });
+    await click("Chat");
+    await screen.findByRole("heading", { name: `What’s next in ${own.repository}?` });
+    await click("Pull request");
+    await screen.findByRole("region", { name: "Review !7" });
+    expect(screen.queryByRole("region", { name: "Your PR !7" })).toBeNull();
+  });
+
+  describe("your own pull request without a session", () => {
+    const launch = async (own: () => Promise<string | null>, sessions = two) => {
+      const onChange = (fn: (inbox: Inbox) => void) => {
+        fn(inbox("yours"));
+        return () => undefined;
+      };
+      const start = vi.fn(own);
+      const fixes = { threads: async () => [question] };
+      const w = await open({ sessions }, { pulls: { own: start, onChange, ...fixes } });
+      const comes = () => w.list([...two, info("c", { own: { ...pullOf("yours") } })]);
+      return { start, comes };
+    };
+    const page = () => screen.findByRole("region", { name: "Your PR !7" });
+
+    it("opens to read, and Start with Claude puts its session under the page", async () => {
+      const { start, comes } = await launch(async () => "c");
+      await run("Retry the payment");
+      await page();
+      expect(start).not.toHaveBeenCalled();
+      expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
+        "Azure DevOps/!7 Retry the payment",
+      );
+      await click(/^Start with Claude/);
+      expect(start).toHaveBeenCalledOnce();
+      await comes();
+      await page();
+      expect(row("Session c").getAttribute("aria-current")).toBe("true");
+      expect(screen.queryByRole("button", { name: /^Start with Claude/ })).toBeNull();
+      // Its row goes back to the page, and to the chat once that is what you had open.
+      await act(async () => void fireEvent.click(row("Session b")));
+      await act(async () => void fireEvent.click(row("Session c")));
+      await page();
+      await click("Chat");
+      await act(async () => void fireEvent.click(row("Session b")));
+      await act(async () => void fireEvent.click(row("Session c")));
+      expect(screen.queryByRole("region", { name: "Your PR !7" })).toBeNull();
+    });
+
+    it("starts at once on ⌘↵ in the palette", async () => {
+      const { start, comes } = await launch(async () => "c");
+      await run("Retry the payment", { ctrlKey: true });
+      expect(start).toHaveBeenCalledOnce();
+      await comes();
+      await page();
+      expect(row("Session c").getAttribute("aria-current")).toBe("true");
+    });
+
+    it("keeps the page when a first fix starts the session", async () => {
+      const { start, comes } = await launch(async () => "c");
+      await run("Retry the payment");
+      await page();
+      await clickLate(/^Fix in a session/);
+      expect(start).toHaveBeenCalledOnce();
+      await comes();
+      await page();
+      expect(row("Session c").getAttribute("aria-current")).toBe("true");
+    });
+
+    it("keeps your tab and the reply you write as the session comes under the page", async () => {
+      const { comes } = await launch(async () => "c");
+      await run("Retry the payment");
+      const view = await page();
+      await within(view).findByText("Why retry?");
+      fireEvent.keyDown(view, { key: "r" });
+      fireEvent.change(within(view).getByRole("textbox"), { target: { value: "It times out" } });
+      await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ })));
+      await click(/^Start with Claude/);
+      await comes();
+      const after = await page();
+      expect(after).not.toBe(view);
+      await within(after).findByRole("tab", { name: /^Checks/, selected: true });
+      await act(async () => void fireEvent.click(within(after).getByRole("tab", { name: /^Comments/ })));
+      expect((await within(after).findByRole<HTMLTextAreaElement>("textbox")).value).toBe("It times out");
+    });
+
+    it("offers to start it again when its session stopped, and says why it did", async () => {
+      const { start } = await launch(
+        async () => "c",
+        [...two, info("c", { own: { ...pullOf("yours") }, state: "stopped", error: "Couldn't fetch the branch" })],
+      );
+      await run("Retry the payment");
+      const view = await page();
+      const banner = (await screen.findByText("Claude isn't running on this pull request.")).parentElement;
+      expect(banner?.textContent).toContain("Couldn't fetch the branch");
+      expect(view).toBeTruthy();
+      start.mockClear();
+      await click("Start again");
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+    it("stays, and says why, when there can be none or it doesn't start", async () => {
+      const { start } = await launch(async () => null);
+      await run("Retry the payment");
+      await page();
+      await click(/^Start with Claude/);
+      await waitFor(() => expect(status()).toMatch(/Claude read no code in .*, so no session started/));
+      start.mockRejectedValue(new Error("no disk"));
+      await click(/^Start with Claude/);
+      await says("Couldn't start a session for !7: no disk");
+      await page();
+    });
+  });
+
   describe("before the first sync, from the list of the last run", () => {
     const NOT_YET = "Azure DevOps hasn't synced your pull requests yet. Try again in a moment.";
     const draft = { path: "a.ts", line: 1, removed: false, text: "Cap it", head: "abc" };
@@ -963,13 +1089,13 @@ describe("going from one view to another", () => {
     }, 20_000);
 
     it.each([
-      ["waiting", "Review !7"],
-      ["yours", "Your PR !7"],
+      ["waiting", "Review !7", undefined],
+      ["yours", "Your PR !7", { ctrlKey: true }],
     ] as const)(
       "opens one without a session at once, and moves it to its session after the sync: %s",
-      async (group, name) => {
+      async (group, name, how) => {
         const { w, start, sync } = await launch(two, group);
-        await run("Retry the payment");
+        await run("Retry the payment", how);
         await screen.findByRole("region", { name });
         expect(start).not.toHaveBeenCalled();
         expect(status()).not.toContain("Couldn't start");
@@ -985,9 +1111,35 @@ describe("going from one view to another", () => {
       },
     );
 
+    it("opens your own to read, and starts nothing after the sync", async () => {
+      const { start, sync } = await launch(two, "yours");
+      await run("Retry the payment");
+      await screen.findByRole("region", { name: "Your PR !7" });
+      await sync();
+      expect(start).not.toHaveBeenCalled();
+      expect(screen.getByRole("region", { name: "Your PR !7" })).toBeTruthy();
+    });
+
+    it("has Start with Claude wait for the sync on your own page", async () => {
+      const { start, sync } = await launch(two, "yours");
+      await run("Retry the payment");
+      expect((await screen.findByRole<HTMLButtonElement>("button", { name: /^When synced/ })).disabled).toBe(true);
+      await sync();
+      await click(/^Start with Claude/);
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+    it("says so after the sync when your own can have no session", async () => {
+      const { start, sync } = await launch(two, "yours");
+      await run("Retry the payment", { ctrlKey: true });
+      start.mockResolvedValue(null);
+      await sync();
+      await waitFor(() => expect(status()).toMatch(/Claude read no code in .*, so no session started/));
+    });
+
     it("waits with moving it while you write a comment", async () => {
       const { start, sync } = await launch(two, "yours", { threads: async () => [question] });
-      await run("Retry the payment");
+      await run("Retry the payment", { ctrlKey: true });
       const view = await screen.findByRole("region", { name: "Your PR !7" });
       await within(view).findByText("Why retry?");
       fireEvent.keyDown(view, { key: "r" });
