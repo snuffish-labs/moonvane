@@ -2,6 +2,7 @@
 
 Give Claude a log, a PDF or any other file on your computer with your message, on Home, in a session or in a
 coordinator's chat. Claude gets each file by its full path and reads it as it needs it, so the file stays where it is.
+A coordinator can't open a file itself: it [gives the path to the session](work-with-a-coordinator.md) that needs it.
 
 1. Press **Attach files** under the message box (the paperclip icon on Home) and pick one file or several, or drop files
    on the box, or paste a file you copied in Finder. Each waits in the box as a chip with its name and size; × removes it.
