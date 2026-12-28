@@ -18,6 +18,9 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { folderOf, Worktrees, worktreeOf, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
 
+// A test here runs git up to some two hundred times, which passes vitest's own five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 let top: string;
 let root: string;
 let web: string;
