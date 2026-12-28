@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import type { InboxPull, PullIteration, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -7,6 +8,7 @@ import { writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { pushedSince, stepsInLines } from "../../../src/renderer/pulls/pushed.js";
 import { cursorLine, focusedFile } from "../../helpers/code-lines.js";
+import { writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -518,7 +520,7 @@ describe("Overview's states", () => {
   it("lists your comments once every file is viewed, and leads to Finish review", async () => {
     await open({ diff: [pay] });
     press("c");
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Read the order first?" } });
+    writeIn(await screen.findByRole("textbox"), "Read the order first?");
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", metaKey: true, ctrlKey: true });
     expect(screen.queryByRole("region", { name: "Your comment" })).toBeNull();
     press("s");
@@ -611,7 +613,7 @@ describe("the walkthrough in Overview", () => {
     press("c");
     // The step runs past the end of the file; the comment doesn't.
     const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts lines 4–7" });
-    fireEvent.change(box, { target: { value: "How long does it wait?" } });
+    writeIn(box, "How long does it wait?");
     // J is a letter in the box.
     fireEvent.keyDown(box, { key: "j" });
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
@@ -641,7 +643,7 @@ describe("the walkthrough in Overview", () => {
     await open();
     press("c");
     const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts line 3" });
-    fireEvent.change(box, { target: { value: "Half a thought" } });
+    writeIn(box, "Half a thought");
     fireEvent.click(screen.getByRole("button", { name: "It waits" }));
     expect(step(1).contains(document.activeElement)).toBe(true);
     expect(screen.getByDisplayValue("Half a thought")).toBe(document.activeElement);

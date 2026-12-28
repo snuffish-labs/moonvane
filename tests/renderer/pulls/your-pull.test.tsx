@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findWord } from "../../helpers/find.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 import type {
   Checks,
@@ -647,7 +649,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     await within(view).findByRole("heading", { name: "3 comments to work through" });
     fireEvent.keyDown(view, { key: "r" });
     const box = within(view).getByRole("textbox", { name: "Reply in thread 1" });
-    fireEvent.change(box, { target: { value: "Pinned Amount; Retry shrinks now." } });
+    writeIn(box, "Pinned Amount; Retry shrinks now.");
     expect(reply).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 1601 }), {
@@ -670,7 +672,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     await within(view).findByText("suggest: push back");
     fireEvent.click(first);
     fireEvent.keyDown(view, { key: "r" });
-    fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
+    writeIn(within(first).getByRole("textbox"), "Done");
     pickResolve(first);
     expect(within(first).queryByRole("button", { name: /^Reply ?⌘|^Reply ?Ctrl/ })).toBeNull();
     fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true, repeat: true });
@@ -682,7 +684,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     fireEvent.click(within(second).getByRole("button", { name: /^Push back/ }));
     const box = within(second).getByRole("textbox", { name: "Push back in thread 2" });
     expect(within(second).queryByRole("button", { name: "Ways to reply" })).toBeNull();
-    fireEvent.change(box, { target: { value: "Support needs it." } });
+    writeIn(box, "Support needs it.");
     fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 2, text: "Support needs it.", resolve: false });
   });
@@ -699,7 +701,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     expect(send.disabled).toBe(true);
     fireEvent.keyDown(within(first).getByRole("textbox"), { key: "Enter", metaKey: true });
     expect(reply).not.toHaveBeenCalled();
-    fireEvent.change(within(first).getByRole("textbox"), { target: { value: "Done" } });
+    writeIn(within(first).getByRole("textbox"), "Done");
     fireEvent.click(send);
     expect(reply).toHaveBeenCalledExactlyOnceWith(expect.anything(), { thread: 1, text: "Done", resolve: true });
   });
@@ -717,7 +719,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     pickResolve(first);
     fireEvent.click(within(first).getByRole("button", { name: /^Push back/ }));
     const box = within(first).getByRole("textbox", { name: "Push back in thread 1" });
-    fireEvent.change(box, { target: { value: "Support needs it." } });
+    writeIn(box, "Support needs it.");
     fireEvent.click(within(box.closest(".kd-review-box") as HTMLElement).getByRole("button", { name: /^Push back/ }));
     expect(reply).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
       thread: 1,
@@ -735,12 +737,12 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     await within(view).findByRole("heading", { name: "3 comments to work through" });
     fireEvent.keyDown(view, { key: "r" });
     const first = within(view).getByRole("textbox", { name: "Reply in thread 1" });
-    fireEvent.change(first, { target: { value: "Fixed" } });
+    writeIn(first, "Fixed");
     fireEvent.keyDown(first, { key: "Enter", metaKey: true });
     fireEvent.keyDown(view, { key: "n" });
     fireEvent.keyDown(view, { key: "r" });
     const second = within(view).getByRole("textbox", { name: "Reply in thread 2" });
-    fireEvent.change(second, { target: { value: "Support needs it." } });
+    writeIn(second, "Support needs it.");
     out();
     await waitFor(() => expect(threads).toHaveBeenCalledTimes(2));
     expect(within(view).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Support needs it.");
@@ -753,7 +755,7 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     const card = await within(view).findByRole("listitem", { name: "Jonas B on AdminTable.tsx:48" });
     fireEvent.keyDown(view, { key: "r" });
     const box = within(card).getByRole("textbox");
-    fireEvent.change(box, { target: { value: "Fixed" } });
+    writeIn(box, "Fixed");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect((await within(card).findByRole("alert")).textContent).toContain("the reply wasn't posted");
     expect((within(card).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Fixed");
@@ -946,7 +948,7 @@ describe("Your PR on GitHub (plan GH6)", () => {
     for (let i = 0; i < 4; i++) fireEvent.keyDown(view, { key: "j" });
     expect(theirs?.getAttribute("aria-current")).toBe("true");
     fireEvent.keyDown(view, { key: "Enter" });
-    fireEvent.change(await within(view).findByRole("textbox"), { target: { value: "Both are fixed." } });
+    writeIn(await within(view).findByRole("textbox"), "Both are fixed.");
     expect(within(view).queryByRole("button", { name: "Ways to reply" })).toBeNull();
     fireEvent.keyDown(within(view).getByRole("textbox"), { key: "Enter", metaKey: true });
     const sent = { thread: 8, text: "Both are fixed.", resolve: false, onWhole: true };
@@ -1021,7 +1023,7 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
     const codes = () => [...view.querySelectorAll(".kd-yours-claude code")].map((c) => c.textContent);
     expect(codes()).toEqual(["Amount", "retry"]);
     fireEvent.click(within(view).getByRole("button", { name: /^Reply/ }));
-    expect((within(view).getByRole("textbox") as HTMLTextAreaElement).value).toBe("See `retry`.");
+    expect(within(view).getByRole("textbox").innerHTML).toContain("See <code>retry</code>.");
   });
 
   it("opens Reply with Claude's draft on ↵ for an answer, and posts only what you send", async () => {
@@ -1034,9 +1036,9 @@ describe("Claude's next step on each thread (plan M6, YP5)", () => {
     fireEvent.keyDown(view, { key: "Enter" });
     expect(fix).not.toHaveBeenCalled();
     const box = within(view).getByRole("textbox", { name: "Reply in thread 2" }) as HTMLTextAreaElement;
-    expect(box.value).toBe("Support needs it, that is the point of #9020.");
+    expect(heldBy(box)).toBe("Support needs it, that is the point of #9020.");
     expect(reply).not.toHaveBeenCalled();
-    fireEvent.change(box, { target: { value: "Support needs it; finance doesn't." } });
+    writeIn(box, "Support needs it; finance doesn't.");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(reply).toHaveBeenCalledWith(expect.anything(), {
       thread: 2,

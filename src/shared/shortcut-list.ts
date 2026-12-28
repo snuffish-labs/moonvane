@@ -98,6 +98,17 @@ const fixed = (
 ): Row => ({ keys, name, at, why, holds });
 
 const EVERYWHERE = ["everywhere"] as const;
+/** Where a text is written that looks as it will be read. */
+const WRITES = [
+  "discussions",
+  "work item",
+  "review",
+  "cloud review",
+  "files",
+  "overview",
+  "threads",
+  "own pull",
+] as const;
 /** Work's lists, with the panel of the picked item beside them. */
 const ITEMS = ["my work", "sprint", "all items"] as const;
 /** `old item`: the open row of one that nobody has touched for a month, which has keys of its own. */
@@ -164,6 +175,10 @@ const everywhere: Row[] = [
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
   fixed("app", "Esc", "Leave the text field", EVERYWHERE),
+  change("write.markdown", "Show the text you write as markdown, or as it will look", WRITES),
+  fixed("typed", "⌘B / ⌘I / ⌘E", "Make the selected words bold, italic or code, while you write", WRITES),
+  fixed("typed", "⌘K", "Link the selected words, while you write", WRITES),
+  fixed("typed", "/", "Add a table, a list, code or another block, while you write", WRITES),
   fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, Work", [...LISTS, "tour"]),
   fixed(
     "two",
@@ -443,10 +458,6 @@ const devops: Row[] = [
   change("devops.earlier", "Show or hide the earlier messages of a long discussion, in Threads", ["discussions"]),
   change("devops.editDraft", "Edit Claude's draft, on a work item's page and in Threads", ANSWERS),
   change("devops.edit", "Edit the text of the work item, on its page", ["work item"]),
-  change("write.markdown", "Show the text you write as markdown, or as it will look", ["work item"]),
-  fixed("typed", "⌘B / ⌘I / ⌘E", "Make the selected words bold, italic or code, while you write", ["work item"]),
-  fixed("typed", "⌘K", "Link the selected words, while you write", ["work item"]),
-  fixed("typed", "/", "Add a table, a list, code or another block, while you write", ["work item"]),
   fixed(
     "app",
     "→ / ←",

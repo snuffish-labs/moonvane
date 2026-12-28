@@ -33,6 +33,7 @@ import { articleOf } from "../code/file-at.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { isMac, modKey, typing } from "../keys.js";
+import { fieldIn, useWritingBox } from "../markdown/Box.js";
 import { Avatar } from "../parts/Avatar.js";
 import { useAskLines } from "../review/ask-lines.js";
 import { useSplit } from "../review/code-look.js";
@@ -50,6 +51,7 @@ import { Diffs, type Place, rowAt, useDiffs } from "../review/Diffs.js";
 import {
   CommentText,
   DraftEditing,
+  DraftLook,
   EditableDraft,
   type FileComments,
   Quote,
@@ -445,7 +447,7 @@ function Thread({
               </span>
             )}
           >
-            <p className="kd-review-comment">{d.text}</p>
+            <CommentMarkdown source={d.text} />
           </EditableDraft>
         </Comment>
       ))}
@@ -519,7 +521,7 @@ function SaidThread(props: {
               </p>
             )}
           >
-            <p className="kd-review-comment">{d.text}</p>
+            <CommentMarkdown source={d.text} />
           </EditableDraft>
         </Said>
       ))}
@@ -568,6 +570,8 @@ function SaidText(props: {
   );
 }
 
+const drawn = (words: string) => <CommentMarkdown source={words} />;
+
 /** Writing one reply: ⌘↵ adds it as a draft, Escape drops it. */
 function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
   const { text } = replies;
@@ -575,31 +579,14 @@ function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
   const add = () => {
     if (text.trim()) replies.onAdd(text);
   };
+  const { written, markdownSwitch, onKeyDown } = useWritingBox({
+    ...{ value: text, onChange: replies.onText, label: `Reply in thread ${thread}`, quiet: !replies.takesFocus },
+    ...{ onSend: add, onLeave: onCancel },
+  });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons inside the reply box.
-    <div
-      className="kd-comment kd-review-box"
-      onKeyDown={(e) => {
-        // The review's own keys (Esc back, V, ⌘↵ Post) must not fire while a reply is being written.
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onCancel();
-        }
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          add();
-        }
-      }}
-    >
-      <textarea
-        className="kd-review-input"
-        aria-label={`Reply in thread ${thread}`}
-        // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
-        autoFocus={replies.takesFocus}
-        value={text}
-        onChange={(e) => replies.onText(e.target.value)}
-      />
+    <div className="kd-comment kd-review-box" onKeyDown={onKeyDown}>
+      {written}
       <span className="kd-review-box-actions">
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
           Cancel
@@ -607,6 +594,7 @@ function ReplyBox({ thread, replies }: { thread: number; replies: Replies }) {
         <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!text.trim()} onClick={add}>
           Add reply
         </Button>
+        {markdownSwitch}
       </span>
     </div>
   );
@@ -1636,7 +1624,11 @@ export function PullReview({
       />
     </section>
   );
-  return <DraftEditing value={edits}>{review}</DraftEditing>;
+  return (
+    <DraftLook value={drawn}>
+      <DraftEditing value={edits}>{review}</DraftEditing>
+    </DraftLook>
+  );
 }
 
 /** What stands instead of the diffs, which have a find box of their own. */
@@ -2108,7 +2100,7 @@ function goToThread(root: HTMLElement | null, id: number) {
 
 /** Gives the reply being written in a thread the focus, wherever zen mode hides it; false where its box isn't drawn. */
 function backToReply(root: HTMLElement | null, thread: number | null): boolean {
-  const box = root?.querySelector<HTMLElement>(`[aria-label="Reply in thread ${thread}"]`);
+  const box = fieldIn(root, `[aria-label="Reply in thread ${thread}"]`);
   if (!box) return false;
   reveal(box);
   box.focus();

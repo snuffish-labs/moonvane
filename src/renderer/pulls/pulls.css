@@ -2142,9 +2142,6 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
 }
-.kd-pull-sheet .kd-review-comment {
-  margin: 0;
-}
 /* The thread in the sheet is the sheet's own content, not a card inside it. */
 .kd-pull-thread-sheet .kd-pull-thread {
   padding: 0;

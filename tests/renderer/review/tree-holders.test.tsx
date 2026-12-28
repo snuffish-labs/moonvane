@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -8,6 +9,7 @@ import { Walkthrough } from "../../../src/renderer/pulls/Walkthrough.js";
 import { FileTree } from "../../../src/renderer/review/FileTree.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { branchOf, filesUnder, type ListChapter, rowsOf, turn, turnAll } from "../../../src/renderer/review/tree.js";
+import { writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -250,7 +252,7 @@ describe("the foot of the list", () => {
     );
     const list = within(await screen.findByRole("navigation", { name: "Changed files" }));
     fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
-    fireEvent.change(list.getByRole("searchbox"), { target: { value: "refund" } });
+    writeIn(list.getByRole("searchbox"), "refund");
     // Every row is open for the match, so there is nothing to fold.
     fireEvent.click(list.getByRole("button", { name: "Fold all" }));
     const ring = list.getByRole("checkbox", { name: "All viewed in src/api/" });
@@ -261,7 +263,7 @@ describe("the foot of the list", () => {
     expect(list.getByText("Every match is viewed.")).toBeTruthy();
     expect(document.activeElement).toBe(list.getByRole("button", { name: "Hide viewed" }));
     // Fold all did nothing to come back to.
-    fireEvent.change(list.getByRole("searchbox"), { target: { value: "" } });
+    writeIn(list.getByRole("searchbox"), "");
     expect(list.getByRole("checkbox", { name: "Viewed src/web/cart.ts" })).toBeTruthy();
   });
 

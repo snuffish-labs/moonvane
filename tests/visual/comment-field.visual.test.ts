@@ -100,6 +100,27 @@ it.concurrent.each(["github", "devops"] as const)(
   60_000,
 );
 
+it.concurrent("leaves the focus where you went while the preview loads", async () => {
+  let load = () => {};
+  const loads = new Promise<void>((go) => {
+    load = go;
+  });
+  const p = await page("github", (window) =>
+    window.route(/Preview-.*\.js/, async (route) => {
+      await loads;
+      await route.continue();
+    }),
+  );
+  await p.keyboard.press("r");
+  await p.keyboard.type("Yes");
+  await p.keyboard.press("Tab");
+  const went = await p.evaluate(() => document.activeElement?.textContent);
+  expect(went).not.toBe("");
+  load();
+  await p.locator(".kd-prose").waitFor();
+  expect(await p.evaluate(() => document.activeElement?.textContent)).toBe(went);
+}, 60_000);
+
 it.concurrent("is one line until a click or a key goes to it, and again once it is left empty", async () => {
   const p = await page("github");
   const field = p.getByRole("textbox", { name: ISSUE.field });

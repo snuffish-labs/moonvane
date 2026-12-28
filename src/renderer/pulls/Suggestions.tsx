@@ -3,8 +3,11 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useStat
 import { DraftActs, DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { actOf } from "../bound-keys.js";
+import { CommentMarkdown } from "../chat/Markdown.js";
 import { lineOver, putCursor } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
+import { FIELDS } from "../keys.js";
+import { useWritingBox } from "../markdown/Box.js";
 import type { Spot } from "../review/comments.js";
 import { landOn } from "../review/move.js";
 import { lineWords, Said } from "../review/Said.js";
@@ -24,6 +27,28 @@ const isUp = (card: Element | undefined) => card?.matches(".kd-zen-said") === tr
 function isInView(card: Element | undefined): boolean {
   const [at, pane] = [card, card?.closest(".kd-review-diffs")].map((el) => el?.getBoundingClientRect());
   return at !== undefined && pane !== undefined && at.top >= pane.top && at.bottom <= pane.bottom;
+}
+
+/** Changing a suggestion's words before you add it. */
+function SuggestionBox(props: {
+  of: Offered;
+  text: string;
+  onText: (text: string) => void;
+  onAdd: () => void;
+  onLeave: () => void;
+}) {
+  const { of, text, onText, onAdd, onLeave } = props;
+  const { written, markdownSwitch, onKeyDown } = useWritingBox({
+    ...{ value: text, onChange: onText, label: `Edit the suggestion on ${of.path} line ${of.line}` },
+    ...{ onSend: onAdd, onLeave },
+  });
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the field and its switch
+    <div className="kd-draft-edit" onKeyDown={onKeyDown}>
+      {written}
+      {markdownSwitch}
+    </div>
+  );
 }
 
 /** Which suggestions of one source you handled, kept under `at`. */
@@ -138,17 +163,20 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     // One being edited stays open, so what you typed doesn't go out of sight.
     const folded = !where && !said && current !== key && text === null;
     const acts = { onAdd: () => add(c), onEdit: () => edit(c), onDiscard: () => discard(c) };
+    // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
+    const leave = () => {
+      document.activeElement?.closest<HTMLElement>("[data-suggestion]")?.focus();
+      setEditing(null);
+    };
     const words =
       text === null ? (
-        <p className="kd-review-comment">{c.text}</p>
+        <CommentMarkdown source={c.text} />
       ) : (
-        <textarea
-          className="kd-review-input"
-          aria-label={`Edit the suggestion on ${c.path} line ${c.line}`}
-          // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to edit in it.
-          autoFocus
-          value={text}
-          onChange={(e) => setEditing({ key, text: e.target.value })}
+        <SuggestionBox
+          {...{ of: c, text }}
+          onText={(next) => setEditing({ key, text: next })}
+          onAdd={() => add(c)}
+          onLeave={leave}
         />
       );
     return (
@@ -176,9 +204,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
               e.stopPropagation();
               if (e.key === "Escape") {
                 e.preventDefault();
-                // The box goes, so its suggestion takes the focus: A, E, X and N keep working on it.
-                e.currentTarget.closest<HTMLElement>("[data-suggestion]")?.focus();
-                setEditing(null);
+                leave();
               }
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
@@ -278,7 +304,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   const keys = (inner: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
     const target = e.target as Element;
     // In a box, such as your own comment or Post's sheet, a key is the box's.
-    const what = target.closest("input, textarea") ? undefined : actOf(e.nativeEvent, KEYS);
+    const what = target.closest(FIELDS) ? undefined : actOf(e.nativeEvent, KEYS);
     if (offered.length === 0 || !what) return inner(e);
     e.preventDefault();
     if (what === "next") next(target);

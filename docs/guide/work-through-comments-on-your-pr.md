@@ -117,7 +117,8 @@ Archive the session (⌘⌫) when you no longer need it: History keeps its conve
 
 ## Reply
 
-1. Edit the reply in the box under the comment.
+1. Edit the reply in the box under the comment. It looks as it will be read, and you give it lists, bold words or a link
+   [as in an item's text](see-your-work-in-azure-devops.md#edit-a-work-item).
 2. Press **Reply** (⌘↵) to post it into the thread. To mark the thread resolved too, pick **Reply and resolve** behind
    the arrow beside the button first, then press the button. **Push back** posts it and leaves the thread active.
 

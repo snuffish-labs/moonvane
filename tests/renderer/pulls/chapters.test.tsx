@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 // Wide enough for the context rail.
 beforeEach(() => vi.stubGlobal("matchMedia", windowOf(false)));
@@ -182,9 +183,9 @@ describe("the chapter at the rail's head", () => {
     expect(list().getByRole("region", { name: "This chapter" })).toBe(block());
     // Not in what scrolls with the rows: the list finds a row by how far it is scrolled.
     expect(list().getByRole("tree").parentElement?.contains(block())).toBe(false);
-    fireEvent.change(list().getByRole("searchbox"), { target: { value: "room" } });
+    writeIn(list().getByRole("searchbox"), "room");
     expect(block()).toBeNull();
-    fireEvent.change(list().getByRole("searchbox"), { target: { value: "" } });
+    writeIn(list().getByRole("searchbox"), "");
     fireEvent.click(list().getByRole("button", { name: "Read this chapter" }));
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
     expect(shown()).toEqual(["src/Room.cs", "src/RoomList.cs"]);
@@ -284,7 +285,7 @@ describe("the keys to the chapters", () => {
   it("goes to the open chapter's row while a filter has them all open", async () => {
     await open();
     press("]", "]");
-    fireEvent.change(list().getByRole("searchbox"), { target: { value: "s" } });
+    writeIn(list().getByRole("searchbox"), "s");
     press("C");
     expect(focused()).toContain("Harvests book");
   });

@@ -1,9 +1,10 @@
 // Your comments in a review: the drafts under a line, the box one is written in, and a suggested change.
 
-import { createContext, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
+import { useWritingBox } from "../markdown/Box.js";
 import { useMarked } from "./commented.js";
 import {
   type DraftComment,
@@ -47,6 +48,9 @@ export type DraftEdits = {
 };
 export const DraftEditing = createContext<DraftEdits | null>(null);
 
+/** How the view around it draws a draft's words: as they will be read, once it says so. */
+export const DraftLook = createContext<(words: string) => ReactNode>((words) => <p>{words}</p>);
+
 /** A draft's words with its buttons, Edit first; while it is edited, the box with its words in their place. */
 export function EditableDraft(props: {
   draft: DraftComment;
@@ -72,47 +76,27 @@ export function EditableDraft(props: {
 
 /** Changing a draft's words: ⌘↵ saves them, Escape leaves them as they were. */
 function EditBox({ text, edits }: { text: string; edits: DraftEdits }) {
-  const input = useRef<HTMLTextAreaElement>(null);
   // Edit went with the focus, and so does the box when a push moves its draft: the new one takes it, but not from
   // where you went on to.
-  useLayoutEffect(() => {
-    const box = input.current;
-    if (!box || document.activeElement !== document.body) return;
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-  }, []);
+  const save = () => {
+    if (text.trim()) edits.onSave();
+  };
+  const { written, markdownSwitch, onKeyDown } = useWritingBox({
+    ...{ value: text, onChange: edits.onText, label: "Edit your draft", quiet: "while used" },
+    ...{ onSend: save, onLeave: edits.onCancel },
+  });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across the box and its buttons.
-    <div
-      className="kd-draft-edit"
-      onKeyDown={(e) => {
-        // The review's own keys are letters typed here, and its ⌘↵ finishes the review.
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          edits.onCancel();
-        }
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          if (text.trim()) edits.onSave();
-        }
-      }}
-    >
-      <textarea
-        className="kd-review-input"
-        data-editing=""
-        aria-label="Edit your draft"
-        ref={input}
-        value={text}
-        onChange={(e) => edits.onText(e.target.value)}
-      />
+    <div className="kd-draft-edit" data-editing="" onKeyDown={onKeyDown}>
+      {written}
       <span className="kd-draft-acts" data-box="">
-        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!text.trim()} onClick={edits.onSave}>
+        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!text.trim()} onClick={save}>
           Save
         </Button>
         <Button variant="quiet" kbd="Esc" onClick={edits.onCancel}>
           Cancel
         </Button>
+        {markdownSwitch}
       </span>
     </div>
   );
@@ -301,11 +285,12 @@ export function CommentText({
   before: string[] | null;
   note?: string | undefined;
 }) {
+  const look = useContext(DraftLook);
   const suggested = suggestionOf(text);
-  if (!suggested) return <p className="kd-review-comment">{text}</p>;
+  if (!suggested) return look(text);
   return (
     <>
-      {suggested.prose && <p className="kd-review-comment">{suggested.prose}</p>}
+      {suggested.prose && look(suggested.prose)}
       <SuggestedChange before={before} after={suggested.after} note={note} />
     </>
   );
@@ -329,40 +314,37 @@ function CommentBox({
 }) {
   const chips = useKeys(mac);
   const [text, setText] = useState("");
-  const input = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const selected = useRef<(() => [number, number]) | null>(null);
   const suggested = suggestionOf(text);
   // A suggested change replaces its lines whole, so that is what its comment is on.
   const at = suggested ? wholeLines(spot) : spot;
-  useMarked(input, at, "held");
+  useMarked(box, at, "held");
   const add = () => {
     if (text.trim()) onAdd({ ...at, text, ...(picked ? { before: picked } : {}) });
   };
   // On its own lines where the caret is, so the words around it stay as they were.
   const suggest = () => {
-    const box = input.current;
-    if (!box || !picked) return;
-    const [from, to] = [box.selectionStart, box.selectionEnd];
+    if (!picked) return;
+    const [from, to] = selected.current?.() ?? [text.length, text.length];
     const head = text.slice(0, from);
     const tail = text.slice(to);
     const block = `${head && !head.endsWith("\n") ? "\n" : ""}${suggestionBlock(picked)}${tail.startsWith("\n") ? "" : "\n"}`;
     setText(`${head}${block}${tail}`);
-    box.focus();
+    field.current?.focus();
   };
+  const { written, markdownSwitch, onKeyDown, field } = useWritingBox({
+    ...{ value: text, onChange: setText, selected, onSend: add, onLeave: onCancel },
+    label: `Comment on ${spot.path} ${spot.end === undefined ? "line" : "lines"} ${linesOf(spot)}`,
+  });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: delegates Esc and Cmd+Enter for controls inside the draft box.
     <div
+      ref={box}
       className="kd-comment kd-review-draft kd-review-box"
+      data-writing=""
       onKeyDown={(e) => {
-        // The review's own ⌘↵ must not send while a comment is being written.
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onCancel();
-        }
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          add();
-        }
+        onKeyDown(e);
         if (isKey(e.nativeEvent, "review.suggest", mac) && !spot.removed) {
           e.preventDefault();
           suggest();
@@ -370,16 +352,7 @@ function CommentBox({
       }}
     >
       <DraftHead at={at} />
-      <textarea
-        className="kd-review-input"
-        data-writing=""
-        aria-label={`Comment on ${spot.path} ${spot.end === undefined ? "line" : "lines"} ${linesOf(spot)}`}
-        ref={input}
-        // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      {written}
       {suggested && <SuggestedChange before={picked} after={suggested.after} note={note} />}
       <span className="kd-review-box-actions">
         <Button variant="primary" kbd={modKey(mac, "↵")} disabled={!text.trim()} onClick={add}>
@@ -393,6 +366,7 @@ function CommentBox({
         <Button variant="quiet" kbd="Esc" onClick={onCancel}>
           Cancel
         </Button>
+        {markdownSwitch}
       </span>
     </div>
   );
