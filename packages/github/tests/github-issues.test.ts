@@ -57,7 +57,11 @@ function started(profile = folder(), gitHub = true) {
     forkHost: () => {
       throw new Error("Claude isn't asked here");
     },
-    ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
+    ...{
+      readSettings: () => ({ readCode: false, neverRead: {} }),
+      reviewFolders: () => [],
+      onComments: () => undefined,
+    },
     fetch: (async (_url: string, init: RequestInit) => {
       const { variables } = JSON.parse(String(init.body));
       const viewer = { login: "sam-l" };
