@@ -2,6 +2,7 @@
 // order.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { numberOf } from "./host.js";
 import { type NextPull, shortName } from "./next.js";
 
 /** The words to look for; none for an empty box. */
@@ -10,7 +11,7 @@ export const wordsOf = (query: string) => query.toLowerCase().split(/\s+/).filte
 /** What of a pull request is searched: its title, number, who opened it, repository, branches and tasks. */
 function textOf(p: InboxPull): string {
   const tasks = "error" in p.about ? [] : p.about.workItems.map((w) => `#${w.id} ${w.title ?? ""}`);
-  return [p.title, `!${p.id}`, p.author.name, p.repository, p.source, p.target, ...tasks].join("\n").toLowerCase();
+  return [p.title, numberOf(p), p.author.name, p.repository, p.source, p.target, ...tasks].join("\n").toLowerCase();
 }
 
 /** The entries that hold every word. */

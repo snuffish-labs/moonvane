@@ -45,14 +45,13 @@ function isWanted(want: string, { chip, key }: Pressed, keys: KeyMap): boolean {
   return want.endsWith("1–9") ? /[1-9]$/.test(chip) && chip.slice(0, -1) === want.slice(0, -3) : want === chip;
 }
 
-/** Whether `where` is in sight, and in the sheet on top when there is one. The leader's panel lists keys for what is under it. */
-function inSight(where: string): boolean {
+/** Whether one of `found` is in sight, and in the sheet on top when there is one. The leader's panel lists keys for what is under it. */
+function isInSight(found: Element[]): boolean {
+  if (found.length === 0) return false;
   const sheet = [...document.querySelectorAll('[role="dialog"]:not(.kd-leader)')]
     .filter((el) => el.checkVisibility())
     .at(-1);
-  return [...document.querySelectorAll(where)].some(
-    (el) => el.checkVisibility() && (!sheet || sheet.contains(el) || el.contains(sheet)),
-  );
+  return found.some((el) => el.checkVisibility() && (!sheet || sheet.contains(el) || el.contains(sheet)));
 }
 
 const startsWith = (field: Element, typed: string) =>
@@ -80,7 +79,7 @@ const isWhere = (use: Of<"press">, target: Element): boolean =>
   (!use.typed || startsWith(target, use.typed)) &&
   !(use.alone && typing(target)) &&
   !(use.press === "↵" && isEmpty(target)) &&
-  (!use.in || inSight(use.in));
+  (!use.in || isInSight([...document.querySelectorAll(use.in)]));
 
 /** Commands and settings are claims of their features, which are loaded once one is used. */
 type Claim = { kind: "commands" | "line" | "settings"; name: string };
@@ -130,18 +129,22 @@ export function notice(on: { mac: boolean; keys: () => KeyMap; used: (id: string
   };
   const tellClaimed = (claims: Claim[]) => void claimedBy(claims).then(tell);
   // The Tour's own keys and clicks are no use, also while the focus is nowhere in it.
+  // Asked at every key and click, so it is a list the browser keeps, not a search of the page.
+  const tours = document.getElementsByClassName("kd-tour-nav");
   const mine = (e: Event) =>
-    e.target instanceof Element && (e.target.closest('[role="dialog"]') !== null || !inSight(".kd-tour-nav"));
+    e.target instanceof Element && (e.target.closest('[role="dialog"]') !== null || !isInSight([...tours]));
 
   const onKey = (e: KeyboardEvent) => {
     if (!(e.target instanceof Element) || !mine(e) || ["Shift", "Meta", "Control", "Alt"].includes(e.key)) return;
     const { target } = e;
     pressed = [...pressed, { chip: chipOf(e, on.mac), key: keyOf(e, on.mac) }].slice(-MOST);
     const keys = on.keys();
+    const isText = typing(target) && e.key.length === 1 && !(e.metaKey || e.ctrlKey || e.altKey);
     // Looked for before the app answers, which may take away what the key was for.
     const meant = PRESSES.flatMap((use) => {
       const length = lengthOf(use.press.split(" "), pressed, keys);
-      return length > 0 && isWhere(use, target) ? [{ ...use, length }] : [];
+      // What is in sight takes a search of the page: in a big review, too slow for each letter you write.
+      return length > 0 && !(isText && length === 1 && use.in) && isWhere(use, target) ? [{ ...use, length }] : [];
     });
     const claims = e.key === "Enter" ? commandAt(target) : [];
     setTimeout(() => {

@@ -18,6 +18,7 @@ import { pointAt } from "../../../src/renderer/code/code-field.js";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { readDrafts, readSettles } from "../../../src/renderer/pulls/drafts.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
+import type { BothInbox } from "../../../src/renderer/pulls/host.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
@@ -140,7 +141,7 @@ const thread = (
   ...over,
 });
 
-const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn(), diff: () => Promise<FileDiff[]> = noDiff) => {
+const view = (inbox: BothInbox, onSignIn = vi.fn(), onTogether = vi.fn(), diff: () => Promise<FileDiff[]> = noDiff) => {
   const onSyncNow = vi.fn();
   render(
     <PullsView
@@ -228,9 +229,12 @@ describe("the pull request inbox", () => {
       return ids.map((id) => document.getElementById(id)?.textContent);
     };
     const { author, stats } = pull(1, "waiting");
-    expect(said("Change 1")).toEqual(["!1", `by ${author.name} Only your vote is missing`, "2 likely bugs, 28 min"]);
-    expect(said("Change 2")).toEqual(["!2", `by ${author.name} Only your vote is missing`, "couldn't read"]);
-    expect(said("Change 3")).toEqual(["!3", "Conflicts with main", ""]);
+    expect(said("Change 1")).toEqual([
+      `web-shop !1 by ${author.name} Only your vote is missing`,
+      "2 likely bugs, 28 min",
+    ]);
+    expect(said("Change 2")).toEqual([`web-shop !2 by ${author.name} Only your vote is missing`, "couldn't read"]);
+    expect(said("Change 3")).toEqual(["web-shop !3 Conflicts with main", ""]);
     const changed = "error" in stats ? "" : `${stats.files} files, +${stats.added} −${stats.removed}`;
     expect(screen.getByTitle(`Claude found: 2 likely bugs. ${changed}`)).toBeTruthy();
     expect(screen.getByTitle(`Claude couldn't read this push: The clone took too long. ${changed}`)).toBeTruthy();
@@ -662,6 +666,78 @@ describe("the pull request inbox", () => {
     expect(headings()[0]).toBe("Review now, 3");
   });
 
+  it("keeps the focus on the repository pressed when that empties the list, and when it fills it again", async () => {
+    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
+    const chip = (name: string) => screen.getByRole("radio", { name });
+    const press = (name: string) => act(async () => void fireEvent.click(chip(name)));
+    view(synced([pull(1, "waiting"), pull(3, "yours", api)]));
+    await press("Yours · 1");
+    await press("web-shop 0");
+    expect(document.activeElement).toBe(chip("web-shop 0"));
+    await press("shop-api 1");
+    expect(document.activeElement).toBe(chip("shop-api 1"));
+  });
+
+  it("shows only one repository with a press over the list, and all of them with another", async () => {
+    const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole("radio", { name })));
+    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
+    const chips = () =>
+      within(screen.getByRole("radiogroup", { name: "Repository" }))
+        .getAllByRole("radio")
+        .map((r) => `${r.closest("label")?.textContent}${r.getAttribute("aria-checked") === "true" ? " on" : ""}`);
+    const row = (name: string) => screen.queryByRole("button", { name });
+    const pulls = [pull(1, "waiting"), pull(2, "waiting", api), pull(3, "yours", { ...api, conflicts: true })];
+    view(synced(pulls));
+    expect(chips()).toEqual(["All 3 on", "shop-api 2", "web-shop 1"]);
+    await click("shop-api 2");
+    expect([row("Change 1"), row("Change 2") !== null, row("Change 3") !== null]).toEqual([null, true, true]);
+    // The others keep their counts, which are the shown tab's.
+    expect(chips()).toEqual(["All 3", "shop-api 2 on", "web-shop 1"]);
+    await click("Yours · 1");
+    expect(chips()).toEqual(["All 1", "shop-api 1 on", "web-shop 0"]);
+    // A tab with none in the chosen repository still has the way back over it.
+    await click("web-shop 0");
+    expect(row("Change 3")).toBeNull();
+    await click("All 1");
+    expect(row("Change 3")).toBeTruthy();
+    cleanup();
+    view(synced(pulls.slice(1)));
+    expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
+  });
+
+  it("says what is still being read, and claims nothing of it yet", () => {
+    view({ ...synced([]), gitHub: "too", reading: "GitHub" });
+    expect(screen.getByRole("heading", { name: "Reading your pull requests from GitHub" })).toBeTruthy();
+    expect(screen.queryByText(/No pull request waits on you/)).toBeNull();
+    cleanup();
+    view({ ...synced([pull(1, "reviewed")]), gitHub: "too", reading: "GitHub" });
+    expect(screen.getByText("reading GitHub")).toBeTruthy();
+    expect(screen.queryByText(/You're done/)).toBeNull();
+  });
+
+  it("says why neither place has a list", () => {
+    view({ state: "failed", error: "503", signInRefused: false, offline: false, gitHubError: "Run gh auth login" });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Azure DevOps said: 503. From GitHub neither: Run gh auth login.",
+    );
+  });
+
+  it("opens one on GitHub, with none of the buttons MoonVane has only for Azure DevOps", () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const url = "https://github.com/example-labs/atlas/pull/3";
+    const issue = { id: 9, title: "Cart is lost", url: "https://github.com/example-labs/atlas/issues/9" };
+    const about = { description: "", workItems: [issue], titlesError: null };
+    view(synced([pull(3, "yours", { host: "github", conflicts: true, url, about })]));
+    const row = screen.getByRole("button", { name: "Change 3" });
+    expect(row.closest("li")?.textContent).toContain("web-shop #3");
+    expect(screen.getByRole("link", { name: "#9 Cart is lost" }).getAttribute("href")).toBe(issue.url);
+    expect(screen.queryByRole("button", { name: /Solve with Claude|Start review|comments/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Open on GitHub/ }));
+    expect(opened).toHaveBeenCalledWith(url, "_blank", "noopener");
+    fireEvent.contextMenu(row);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Open on GitHub↵"]);
+  });
+
   it("leaves the menu its own keys, and goes back to where you were after a search that moved", async () => {
     view(synced(long()));
     const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a pull request" });
@@ -685,7 +761,7 @@ describe("the pull request inbox", () => {
       JSON.stringify({ repository: { id: "contoso/r-old", name: "old-shop" } }),
     );
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
-    expect(screen.getByRole("button", { name: "Only old-shop" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "old-shop 0" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("The view leaves out every pull request here, 2 in all.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show them" }));
     expect(screen.getByRole("button", { name: "Change 1" })).toBeTruthy();
@@ -2348,6 +2424,80 @@ describe("the pull request inbox", () => {
     const unread = await open(null);
     expect(diffs()).toEqual(inFolders);
     expect(unread.queryByRole("button", { name: "Suggested" })).toBeNull();
+  });
+
+  it("shows a comment on a line that was removed as its file became a link, under that line", async () => {
+    const half = (status: "deleted" | "added", lines: FileDiff["hunks"][number]["lines"]): FileDiff => ({
+      ...{ path: "src/link.ts", status, binary: false, added: 0, removed: 0, blob: status },
+      hunks: [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 1, section: "", lines }],
+    });
+    const became = [
+      half("deleted", [
+        { kind: "del", old: 1, text: "retry();" },
+        { kind: "del", old: 2, text: "wait();" },
+      ]),
+      half("added", [{ kind: "add", new: 1, text: "../shared/link.ts" }]),
+    ];
+    const asked = { ...thread(4, "src/link.ts", 2, "Still needed?"), removed: true };
+    render(
+      <PullsView
+        {...{ merge: noMerge, onMergeFailed: () => undefined, startStep: () => undefined, starting: [] }}
+        {...{ onReviewing: () => undefined, inbox: synced([pull(7, "waiting")]), now: NOW }}
+        {...{ onSignIn: vi.fn(), onSyncNow: vi.fn(), diff: () => Promise.resolve(became), iterations: noIterations }}
+        {...{ yours: noYours, pushRead: () => Promise.reject(new Error("No read")), lines: noLines, post: noPost }}
+        threads={() => Promise.resolve([asked])}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
+    const said = await screen.findByText("Still needed?");
+    expect(said.closest(".kd-review-hunk")).not.toBeNull();
+  });
+
+  it("doesn't read every line again each time you go to the next change", async () => {
+    let reads = 0;
+    const counted: FileDiff["hunks"][number]["lines"] = Array.from({ length: 3000 }, (_, i) => ({
+      get kind() {
+        reads++;
+        return "add" as const;
+      },
+      ...{ new: i + 1, text: `retry(${i});` },
+    }));
+    const long: FileDiff = {
+      ...{ path: "src/long.ts", status: "modified", binary: false, added: 3000, removed: 0, blob: "long" },
+      hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 3000, section: "", lines: counted }],
+    };
+    const change = (at: number) => ({
+      ...{ oldStart: at, oldLines: 0, newStart: at, newLines: 1, section: "" },
+      lines: [{ kind: "add" as const, new: at, text: at === 1 ? "function retry() {}" : `wait(${at});` }],
+    });
+    const short: FileDiff = {
+      ...{ path: "src/retry.ts", status: "modified", binary: false, added: 12, removed: 0, blob: "short" },
+      hunks: Array.from({ length: 12 }, (_, i) => change(i * 40 + 1)),
+    };
+    const jsdomWindow = window.matchMedia;
+    window.matchMedia = windowOf(false);
+    onTestFinished(() => {
+      window.matchMedia = jsdomWindow;
+    });
+    view(synced([pull(7, "waiting")]), vi.fn(), vi.fn(), () => Promise.resolve([short, long]));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    openFiles();
+    const review = await screen.findByRole("region", { name: "Review !7" });
+    await screen.findByRole("article", { name: "src/retry.ts" });
+    const next = () => {
+      fireEvent.keyDown(document.activeElement ?? review, { key: "]" });
+      fireEvent.keyDown(document.activeElement ?? review, { key: "c" });
+    };
+    // The first may go to another file, whose names are looked for in the rest once.
+    next();
+    next();
+    const first = cursorLine();
+    const before = reads;
+    expect(before).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) next();
+    expect(cursorLine()).not.toBe(first);
+    expect(reads - before).toBe(0);
   });
 
   it("shows a context rail beside the diffs that follows the file in view; ⌘\\ hides it; ticks survive a reload", async () => {

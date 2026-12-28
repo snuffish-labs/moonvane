@@ -32,12 +32,12 @@ const SEARCHES = ["author:@me", REQUESTED, "reviewed-by:@me"];
 const PULLS = `query ($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on PullRequest {
-      id number title body url createdAt isDraft mergeable state
+      id number title body url createdAt isDraft mergeable state reviewDecision
       headRefName headRefOid baseRefName additions deletions changedFiles
       author { login ... on User { name } }
       repository { databaseId name owner { login } }
       labels(first: 50) { nodes { name } }
-      closingIssuesReferences(first: 50) { nodes { number title } }
+      closingIssuesReferences(first: 50) { nodes { number title url } }
       reviewRequests(first: 100) {
         nodes { asCodeOwner requestedReviewer { ... on User { login name } ... on Team { combinedSlug name } } }
       }
@@ -120,7 +120,8 @@ function reviewersOf(pull: Json): Reviewer[] {
     .filter(({ author }) => loginOf(author) !== loginOf(pull.author))
     .map(({ author }): Reviewer => {
       const person = personOf(author);
-      return { ...person, vote: VOTES[String(stands.get(person.id))] ?? 0, required: false };
+      const vote = VOTES[String(stands.get(person.id))];
+      return { ...person, vote: vote ?? 0, required: false, ...(vote === undefined && { declined: true }) };
     })
     .filter((r) => !asked.some((a) => a.id === r.id));
   return [...asked, ...reviewed];
@@ -152,7 +153,14 @@ function checksOf(pull: Json): Checks {
     const name = text(check.name ?? check.context, "a check");
     return { id: text(check.id, "a check"), name, about: "build", state: stateOf(check), blocking: false };
   });
-  return { build: BUILDS[String(rollup.state)] ?? "none", policies: { passed: 0, required: 0 }, list };
+  // Null when the branch asks for no review.
+  if (typeof pull.reviewDecision === "string") {
+    const state = pull.reviewDecision === "APPROVED" ? "passed" : "running";
+    list.push({ id: "review", name: "The review it needs", about: "votes", state, blocking: true });
+  }
+  const needed = list.filter((p) => p.blocking);
+  const policies = { passed: needed.filter((p) => p.state === "passed").length, required: needed.length };
+  return { build: BUILDS[String(rollup.state)] ?? "none", policies, list };
 }
 
 function commentsOf(pull: Json, me: string): PullComments {
@@ -213,6 +221,7 @@ function pullOf(pull: Json, you: You): GroupedPull {
   const author = personOf(pull.author);
   const reviewers = reviewersOf(pull);
   return {
+    host: "github",
     organization,
     project: organization,
     projectId: organization,
@@ -241,6 +250,7 @@ function pullOf(pull: Json, you: You): GroupedPull {
       workItems: nodes(pull.closingIssuesReferences).map((i) => ({
         id: count(i.number, "an issue"),
         title: text(i.title, "an issue"),
+        url: text(i.url, "an issue"),
       })),
       titlesError: null,
     },

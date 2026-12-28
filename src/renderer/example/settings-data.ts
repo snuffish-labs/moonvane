@@ -66,6 +66,7 @@ export const gitHubState = (): GitHubState => ({
     account: { id: 7, login: "sam-lind", name: "Sam Lind" },
     at: new Date(Date.now() - 65_000).toISOString(),
     pulls: { "501": 3, "503": 0, "504": 2 },
+    open: [],
     missing: [],
   },
   error: null,

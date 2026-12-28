@@ -1,9 +1,9 @@
 // The pull requests by what to do next, as one list (plan PL2, boards PL-*): a sentence on top, then the groups of
-// next.ts, each row with why it stands there and how long it takes. Groups that need nothing from you are folded to a line.
+// next.ts, each row with its repository, why it stands there and how long it takes (board GH-pulls). Groups that need nothing from you are folded to a line.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { Check, X } from "lucide-react";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -11,6 +11,7 @@ import { markedRuns } from "../find/marked-runs.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow, ListTogether } from "../list/ListGroup.js";
 import { Avatar } from "../parts/Avatar.js";
 import { Read } from "./FoundCells.js";
+import { numberOf } from "./host.js";
 import { foldOf, type Lead } from "./lead.js";
 import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, together } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
@@ -18,10 +19,7 @@ import type { Section, View } from "./view.js";
 import "./pull-list.css";
 
 /** Their names aren't written over them: each says what it is. */
-const COLUMNS: readonly Column[] = [
-  { name: "Why", width: "minmax(0, var(--pull-why))", quiet: true },
-  { name: "To read", width: "88px", numeric: true, quiet: true },
-];
+const COLUMNS: readonly Column[] = [{ name: "To read", width: "88px", numeric: true, quiet: true }];
 
 /** The groups that need nothing from you, so they may be folded. */
 type Folding = "others" | "deps" | "drafts";
@@ -220,13 +218,12 @@ export function PullList(props: {
       />
     );
   };
-  const cells = (entry: NextPull): ReactNode[] => [
-    <Fragment key="why">
+  const note = (entry: NextPull) => (
+    <>
       {authored(entry.group) && <span className="kd-sr-only">by {entry.pull.author.name} </span>}
       {reasonOf(entry)}
-    </Fragment>,
-    <Read key="read" pull={entry.pull} />,
-  ];
+    </>
+  );
   const batch = room.mixed ? [] : together(entries);
   const row = (entry: NextPull) => {
     const p = entry.pull;
@@ -238,20 +235,21 @@ export function PullList(props: {
         icon={authored(entry.group) && <Author pull={p} />}
         title={p.title}
         marked={words.length > 0 && <Marked runs={markedRuns(p.title, words)} />}
-        number={`!${p.id}`}
+        number={numberOf(p)}
+        under={{ place: p.repository, note: note(entry) }}
         picked={key === picked}
         onFocus={() => onPick(key)}
         onOpen={() => (room.beside ? onReview(p) : onOpen(key))}
         onPick={room.beside ? () => onPick(key) : undefined}
         columns={COLUMNS}
-        cells={cells(entry)}
+        cells={[<Read key="read" pull={p} />]}
         {...(opened === undefined ? {} : { body: key === opened ? body(entry) : null })}
         menu={{
           top: {
             kind: "header",
             ring: MENU_RINGS[entry.group],
             name: p.title,
-            folder: `${p.repository} !${p.id}`,
+            folder: `${p.repository} ${numberOf(p)}`,
           },
           groups: menu(entry),
         }}

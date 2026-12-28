@@ -146,6 +146,7 @@ import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
+import { azurePulls, gitHubRead } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -824,6 +825,19 @@ const listData: BridgeData = {
   inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls: pullList(now), failures: [], error: null },
   diffs: [],
   pullDiffs: orderDiffs,
+};
+
+/** Both places in one list. */
+const bothData: BridgeData = {
+  ...listData,
+  inbox: {
+    state: "synced",
+    at: new Date(now - 60_000).toISOString(),
+    pulls: azurePulls(now),
+    failures: [],
+    error: null,
+  },
+  gitHub: gitHubRead(now),
 };
 
 /** The list as each state of the sync leaves it (the canvas' page "Waiting, empty and broken"). */
@@ -1995,6 +2009,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: (p) => p.getByRole("heading", { name: /^Review Mikael/ }).waitFor(),
     data: listData,
+  },
+  {
+    board: "GH-pulls",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("button", { name: /^Tiles: keep/ }).click(),
+    data: bothData,
+  },
+  {
+    board: "GH-one-repository",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p
+        .getByRole("radiogroup", { name: "Repository" })
+        .getByText(/^atlas/)
+        .click();
+      await p.getByRole("button", { name: /^Tiles: keep/ }).click();
+    },
+    data: bothData,
   },
   {
     board: "PL-reading",

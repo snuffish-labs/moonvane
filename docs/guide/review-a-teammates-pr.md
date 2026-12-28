@@ -62,9 +62,12 @@ and H to close it.
 To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
 among the matches, ↵ goes to one, and Esc brings the whole list back.
 
+Every row says which repository it is in. With more than one, they stand over the list with how many each holds: press
+one to see only that, and **All** to see them all again.
+
 **View** (V) lists them another way: grouped by person or repository, the oldest or the shortest first, without
-dependency updates or drafts, or only one repository or person. A chip over the list says what is left out; click it to
-have it back. MoonVane remembers your choices.
+dependency updates or drafts, or only one repository or person. A chip over the list says what else is left out; click it
+to have it back. MoonVane remembers your choices.
 
 A sync runs every five minutes, and R runs one now. When one fails you keep the last list, with a line over it that says
 why, how old the list is and what to do: you are offline, your sign-in has expired, or Azure DevOps answered with an
@@ -82,6 +85,12 @@ Claude reads each pull request that waits on you in the background, in a clone M
 read is done, the panel says so, and you can start without it. If the read fails, the panel says why it stopped, and
 **Read again** (R) has Claude try once more. Settings › Accounts can turn this off, for every repository or
 for one.
+
+## Pull requests on GitHub
+
+Once you [track repositories on GitHub](change-settings.md#track-github-repositories), their pull requests stand in the
+same list, in the same order and with the same keys. The number says where one is: `#214` on GitHub, `!1482` on Azure
+DevOps. For now you review, answer and merge GitHub's there: ↵ or **Open on GitHub** opens it in your browser.
 
 ## Have Claude start on your own
 
