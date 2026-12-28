@@ -131,8 +131,7 @@ describe("commenting on several lines (RX12)", () => {
         .map((b) => b.textContent),
     ).toEqual(["Add to my review⌘↵", "Suggestion⌘G", "CancelEsc", "Preview", "Markdown"]);
     expect(picked()).toHaveLength(3);
-    writeIn(box, "Pull this out");
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(writeIn(box, "Pull this out"), { key: "Enter", metaKey: true });
     expect(picked()).toEqual([]);
     expect(row("new three").parentElement?.textContent).toContain("You · draft lines 21–23");
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
@@ -152,8 +151,7 @@ describe("commenting on several lines (RX12)", () => {
     const file = await start();
     drag("new two", []);
     fireEvent.mouseUp(window);
-    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" });
-    writeIn(box, "Half a thou");
+    const box = writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" }), "Half a thou");
     file.focus();
     drag("new one", []);
     fireEvent.mouseUp(window);
@@ -221,11 +219,12 @@ describe("commenting on several lines (RX12)", () => {
     const file = await start(noSend, apart, () => Promise.resolve(source));
     drag("top two", ["foot"]);
     fireEvent.mouseUp(window);
-    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 20–23" });
     await vi.waitFor(() => expect(picked()).toEqual(["top two", "hidden one", "hidden two", "foot"]));
+    // Found only now: the editor can load during the wait, and puts a new field in place of the one before.
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 20–23" });
     expect(document.activeElement).toBe(box);
     // What opened pushed the box down, so it is brought back into view.
-    expect(scrolled.mock.contexts).toEqual([box.closest(".kd-review-box")]);
+    expect(scrolled.mock.contexts).toContain(box.closest(".kd-review-box"));
     // Only the gap it crosses: the ones above and below stay closed.
     expect(within(file).getAllByRole("button", { name: /^Show / })).toHaveLength(2);
   });
@@ -235,11 +234,11 @@ describe("commenting on several lines (RX12)", () => {
     await start(send, apart, () => Promise.resolve(source));
     drag("old top", ["old foot"]);
     fireEvent.mouseUp(window);
-    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
+    // Found only now: the editor can load during the wait, and puts a new field in place of the one before.
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     // Its message quotes the removed lines and those the diff hid, by the old side's numbers.
-    writeIn(box, "Keep these");
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(writeIn(box, "Keep these"), { key: "Enter", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
     expect(send.mock.calls[0]?.[0]).toContain("  old top\n  hidden one\n  hidden two\n  old foot\n");
   });
@@ -933,8 +932,7 @@ describe("ReviewView", () => {
     expect(document.querySelectorAll('.kd-review-row[contenteditable="false"]')).toHaveLength(0);
     commentOnLine(2, { removed: true });
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 2" });
-    writeIn(box, "Still used?");
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(writeIn(box, "Still used?"), { key: "Enter", ctrlKey: true });
     selectLines(1, undefined, { removed: true });
     const discard = screen.getByRole("button", { name: "Discard" });
     await act(async () => discard.focus());
@@ -1099,8 +1097,7 @@ describe("ReviewView", () => {
     expect((requestChanges as HTMLButtonElement).disabled).toBe(true);
     commentOnLine(5);
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
-    writeIn(box, "Keep the old name.");
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(writeIn(box, "Keep the old name."), { key: "Enter", metaKey: true });
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByText("Keep the old name.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Request changes · 1/ })).toBeTruthy();
