@@ -6,13 +6,14 @@
     "MD013": false
   },
   "globs": ["**/*.md"],
-  // CLAUDE.md is a single `@AGENTS.md` import and the PR template starts at a section, so neither is a page; fixtures are other projects' files, and agent worktrees are other checkouts.
+  // CLAUDE.md is a single `@AGENTS.md` import and the PR template starts at a section, so neither is a page; fixtures are other projects' files, and agent worktrees are other checkouts. MoonVane writes its handoffs to docs/handoffs and has git ignore them.
   "ignores": [
     "node_modules/**",
     "**/node_modules/**",
     "dist/**",
     "release/**",
     ".claude/worktrees/**",
+    "docs/handoffs/**",
     "CLAUDE.md",
     ".github/pull_request_template.md"
   ]
