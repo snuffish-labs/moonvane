@@ -47,6 +47,43 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "connect-github",
+      name: "Connect GitHub",
+      does: "Uses the GitHub CLI's sign-in, and reads your pull requests and issues in the repositories you tick.",
+      wayIn: "Settings › Accounts, Use the GitHub CLI.",
+      needs: "The GitHub CLI, signed in with gh auth login.",
+      place: "settings:accounts",
+      demonstration: {
+        from: "GitHub not used yet",
+        steps: [
+          {
+            says: "Settings › Accounts has GitHub under Azure DevOps. MoonVane uses the GitHub CLI's sign-in.",
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Accounts", in: "Settings sections" },
+            ],
+            shows: "Use the GitHub CLI",
+          },
+          {
+            says: "Use it, and MoonVane finds your repositories. It reads none of them yet.",
+            does: [{ click: "Use the GitHub CLI" }],
+            shows: "None yet. MoonVane reads a repository once you tick it.",
+          },
+          {
+            says: "Type a part of a name, and ↵ ticks the first that matches.",
+            does: [{ click: "Find a repository to track" }, { write: "atlas" }, { press: "↵" }],
+            shows: "Stop tracking",
+          },
+          {
+            says: "{window.devops} has your issues there, among your other work.",
+            does: [{ press: "{window.devops}" }],
+            shows: "Paste coordinates into search",
+          },
+        ],
+      },
+    },
+    {
       id: "my-work",
       name: "My work",
       does: "Your open items by what their state means, with what needs you on top.",

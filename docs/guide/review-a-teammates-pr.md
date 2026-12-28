@@ -1,9 +1,11 @@
 # Review a teammate's pull request
 
-Review an Azure DevOps pull request in MoonVane, with Claude's first read to start from. Claude reads the code and
-drafts; only you post. You need an Azure DevOps account and a pull request that asks for your review.
+Review a pull request in MoonVane, with Claude's first read to start from. Claude reads the code and drafts; only you
+post. You need an account on Azure DevOps or GitHub, and a pull request there that asks for your review.
 
 ## Sign in once
+
+For GitHub, see [Work with GitHub](work-with-github.md#connect-it). For Azure DevOps:
 
 1. Open Settings › Accounts (⌘,).
 2. Sign in with your organization's name and a personal access token made for it, or with the Azure CLI if `az` is

@@ -375,6 +375,7 @@ export const USES: Record<string, readonly Use[]> = {
   "link-a-pull-request-to-its-item": [inside(".kd-follow")],
   "pull-requests-in-the-palette": [...press("↵", { at: PALETTE, typed: "!" })],
   "connect-azure-devops": [...click("Sign in · Follow", ".kd-settings-page")],
+  "connect-github": [...click("Use the GitHub CLI", ".kd-settings-page")],
   "my-work": [...press("{window.devops} · {leader} {space.devops}"), ...click("Work", SIDEBAR)],
   "item-beside-the-list": [inside(".kd-item-panel")],
   "work-item-page": [

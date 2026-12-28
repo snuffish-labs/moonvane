@@ -1,6 +1,6 @@
 import type { FeatureGroup } from "./feature.js";
 
-const DEVOPS = "An Azure DevOps sign-in.";
+const EITHER = "An Azure DevOps sign-in, or repositories you track on GitHub.";
 
 export const PULLS: FeatureGroup = {
   name: "Pull requests",
@@ -12,7 +12,7 @@ export const PULLS: FeatureGroup = {
       does: "What to review now, what of yours needs you, what is ready to merge and what waits for others, each with why.",
       wayIn: "Pull requests in the sidebar.",
       keys: "{window.pulls} · {leader} {space.pulls}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Everywhere: Show pull requests", "Space: Pull requests"],
       commands: ["pulls"],
       line: ["pulls"],
@@ -40,7 +40,7 @@ export const PULLS: FeatureGroup = {
       name: "Claude's first read",
       does: "How many minutes each takes to review, and whether Claude found a likely bug or something worth asking.",
       wayIn: "The end of a teammate's row; point at the bars.",
-      needs: `${DEVOPS.slice(0, -1)}, and Claude allowed to read the code.`,
+      needs: "What the list needs, and Claude allowed to read the code.",
       place: "pulls",
       demonstration: {
         from: "the list",
@@ -64,7 +64,7 @@ export const PULLS: FeatureGroup = {
       does: "What it does, what is new or in the way, how votes and checks stand, and what to read first.",
       wayIn: "Click a row. In a narrow window it opens under the row.",
       keys: "L opens · H closes",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["PRs: Open the row or folded group, or close the row, then fold its group"],
       place: "pulls",
       demonstration: {
@@ -95,7 +95,7 @@ export const PULLS: FeatureGroup = {
       wayIn:
         "Click the work item beside the list, a pull request on a work item's page, or a link to either in a description or a comment.",
       keys: "Esc comes back",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["PRs: Go back to the work item or session whose link led here"],
       place: "pulls",
       demonstration: {
@@ -125,7 +125,7 @@ export const PULLS: FeatureGroup = {
       does: "Search by title, number, person or branch, group the list another way, and leave out what you don't want to see.",
       wayIn: "The field and View, over the list.",
       keys: "{pulls.find} · {pulls.view} · ⇥ steps the tabs",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "PRs: Open View: group, sort, and what to leave out; ⌫ in it has everything back",
         "PRs: Find a pull request; ↑ and ↓ move among them, ↵ goes to one, Esc clears",
@@ -157,10 +157,10 @@ export const PULLS: FeatureGroup = {
     {
       id: "next-to-review",
       name: "Next one to review, and sync",
-      does: "Go to the next that waits for you, or read the list from Azure DevOps at once.",
+      does: "Go to the next that waits for you, or read the list at once.",
       wayIn: "In the list, or the sync's own words over it.",
       keys: "{pulls.next} · {pulls.sync}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "PRs: Go to the next one to review",
         "PRs: Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed",
@@ -192,7 +192,7 @@ export const PULLS: FeatureGroup = {
       name: "Stacked pull requests",
       does: "One that builds on another stands right after it, and says which to review first.",
       wayIn: "“Review !n first” on a row.",
-      needs: DEVOPS,
+      needs: EITHER,
       place: "pulls",
       demonstration: {
         from: "the list",
@@ -216,7 +216,7 @@ export const PULLS: FeatureGroup = {
       does: "Review those that passed in one go: each opens when you have voted on the one before.",
       wayIn: "Review n together, on Dependency updates.",
       keys: "↵",
-      needs: DEVOPS,
+      needs: "An Azure DevOps sign-in.",
       place: "pulls",
       demonstration: {
         from: "updates",
@@ -246,7 +246,7 @@ export const PULLS: FeatureGroup = {
       does: "Says who approved and what will happen, and merges once you confirm it.",
       wayIn: "Merge…, on one that is ready.",
       keys: "{pulls.merge} · ⌘↵ merges",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["PRs: Merge your own that is ready, once you confirm it"],
       place: "pulls",
       demonstration: {
@@ -276,7 +276,7 @@ export const PULLS: FeatureGroup = {
       does: "Has Claude start on a conflict, a failed build or the comments on a pull request of yours. Nothing is pushed.",
       wayIn: "Solve with Claude, Find the cause or Draft answers, on your own.",
       keys: "{pulls.start}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["PRs: Have Claude start on what is in the way of your own: a conflict, a failed build or comments"],
       place: "pulls",
       demonstration: {
@@ -306,7 +306,7 @@ export const PULLS: FeatureGroup = {
       does: "A teammate's pull request opens as a session of its own, where Claude can only read.",
       wayIn: "Start review, on a teammate's pull request.",
       keys: "↵",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "PRs: Start the review, or work through the comments on your own; after a link to one comment or file, go on to it",
       ],
@@ -338,7 +338,7 @@ export const PULLS: FeatureGroup = {
       does: "Claude explains the change in at most eight steps, with the real lines and what is worth asking.",
       wayIn: "The review's Overview tab.",
       keys: "J K · ↵ · {review.comment} · {pull.start} · {pull.onlyNew}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Open the step or the file in Files, in Overview",
         "Review: Move through the threads, the pushes in Iterations, the steps or files in Overview, or the changes in zen mode",
@@ -378,7 +378,7 @@ export const PULLS: FeatureGroup = {
       does: "Claude's chapters list the files in the order to read them. Folders lists them as they are on disk.",
       wayIn: "The review's Files tab, and the switch over its list.",
       keys: "{review.filter} filters · ↑ ↓ ← → · {review.viewed} viewed",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter",
         "Review: Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
@@ -419,7 +419,7 @@ export const PULLS: FeatureGroup = {
       does: "Write on a line, several lines or a few words, or suggest the lines as they should be. Only you see drafts.",
       wayIn: "+ beside a line, or select code and press Comment.",
       keys: "{review.comment} or ↵ · {review.suggest} suggests a change",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
         "Review: Move the cursor in the diff's code; with ⇧, select",
@@ -460,7 +460,7 @@ export const PULLS: FeatureGroup = {
       does: "Drafts only you see. Add one to your review, change it first, or drop it.",
       wayIn: "In the review's diffs, at the lines they are about.",
       keys: "{pull.nextSuggestion} next · {pull.addSuggestion} adds · {pull.editSuggestion} edits · {pull.discard} drops",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Go to Claude's next suggestion",
         "Review: Add the suggestion to your review",
@@ -495,7 +495,7 @@ export const PULLS: FeatureGroup = {
       does: "Ask about the whole pull request or the lines you selected, and turn the answer into your comment.",
       wayIn: "Ask Claude, in a review.",
       keys: "{pull.ask} · {pull.commentAnswer} makes it a comment",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request, or in zen mode about the change; in that box, ask more",
         "Review: Turn Claude's answer to a question about lines into your comment on them",
@@ -538,7 +538,7 @@ export const PULLS: FeatureGroup = {
       does: "Type a part of a file's name, @ and a function, or : and a line's number.",
       wayIn: "The key, in a review.",
       keys: "{pull.goTo} · @ · :",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Go to a file of the review, a symbol it adds or changes (@), or a line of the open file (:)",
       ],
@@ -567,7 +567,7 @@ export const PULLS: FeatureGroup = {
       does: "See where a name is declared without leaving the line, go there, or list where it is used.",
       wayIn: "Rest the pointer on a name in the diff.",
       keys: "gd · ↵ goes there · ⇧↵ lists uses",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Peek at the definition of a name in the diff; again, of the next name on the line",
         "Review: In a peek, go to the definition, or list the name's uses in the pull request",
@@ -600,7 +600,7 @@ export const PULLS: FeatureGroup = {
       does: "Go to the next change, thread, suggestion or file, and fold what you have read.",
       wayIn: "The keys, on the review's Files tab.",
       keys: "]c ]t ]s ]f · [ back · zc zo · gg G",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Next or previous change, across the files",
         "Review: Next or previous thread",
@@ -647,7 +647,7 @@ export const PULLS: FeatureGroup = {
       does: "Only that chapter's files show, with what to check in it for you to tick off.",
       wayIn: "Read this chapter, at the top of the review's right rail.",
       keys: "{pull.chapter} · ]] · [[",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Go to the open chapter in the file tree, in Files",
         "Review: Open the next or previous chapter in the file tree",
@@ -680,7 +680,7 @@ export const PULLS: FeatureGroup = {
       does: "The rail follows the file you read: why it stands there, where its names are used and its threads. Hide either for more room.",
       wayIn: "At the sides of the review's diffs.",
       keys: "{pull.rail} rail · {review.tree} tree",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Review: Hide or show the file tree", "Review: Hide or show the context rail"],
       place: "pulls",
       demonstration: {
@@ -710,7 +710,7 @@ export const PULLS: FeatureGroup = {
       does: "Read one change at a time, in Claude's order, with nothing around it.",
       wayIn: "The key, in a review.",
       keys: "{pull.zen} · {leader} {space.zen} · J K",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Zen mode: read one change at a time, with nothing around it, or go back to all of them",
         "Space: Zen mode",
@@ -748,7 +748,7 @@ export const PULLS: FeatureGroup = {
       does: "Reply, resolve or say won't fix, and have Claude say whether a push answers a thread.",
       wayIn: "The review's Threads tab.",
       keys: "J K · {pull.reply} · {pull.discard} · [ ]",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Step through the filters, in Threads",
         "Review: Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed",
@@ -787,7 +787,7 @@ export const PULLS: FeatureGroup = {
       does: "Pick any two and read only what changed between them.",
       wayIn: "The Iterations tab, in a review or on your own pull request.",
       keys: "F from · T to · ↵ · {pull.everyChange} all",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Pick the pushes to compare from and to, in Iterations",
         "Review: Show every change again, in Iterations",
@@ -820,7 +820,7 @@ export const PULLS: FeatureGroup = {
       does: "Once you have voted, a new push opens with only what it changed.",
       wayIn: "Review what's new, on a pull request with a new push.",
       keys: "↵ · {pulls.whole} the whole one",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["PRs: Review the whole pull request, where ↵ shows only what was pushed since your review"],
       place: "pulls",
       demonstration: {
@@ -850,7 +850,7 @@ export const PULLS: FeatureGroup = {
       does: "Read your drafts once more, pick a vote and post it all. No vote is picked for you.",
       wayIn: "Finish review, in the review's head.",
       keys: "⇧⌘↵",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Review: Finish review: your drafts, your vote and Post (⌘↵ too)"],
       place: "pulls",
       demonstration: {
@@ -890,7 +890,7 @@ export const PULLS: FeatureGroup = {
       does: "When an open pull request stops asking you, your drafts can still go there as comments, without a vote.",
       wayIn: "Post n comments, in a review that no longer asks you.",
       keys: "⌘↵",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Review: Post your drafts as comments, on a pull request that is open and no longer asks you"],
       place: "pulls",
       noDemonstration: "The example's pull requests never stop asking you while you hold drafts on them.",
@@ -901,7 +901,7 @@ export const PULLS: FeatureGroup = {
       does: "Each comment on your own pull request with a next step Claude suggests: fix it in a session, reply or push back.",
       wayIn: "Work through comments, on your own pull request.",
       keys: "↵ · N · J K · {ownPull.reply} replies",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Move to the next or previous open thread, on your own pull request",
         "Review: Reply to the picked thread, on your own pull request",
@@ -945,7 +945,7 @@ export const PULLS: FeatureGroup = {
       does: "Your own pull request opens to read and starts nothing. One key opens it with Claude started on its branch.",
       wayIn: "Start with Claude, on your own pull request, or its row in {window.palette}.",
       keys: "↵ opens · ⌘↵ starts",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Review: Start with Claude, on your own pull request without a session"],
       place: "pulls",
       demonstration: {
@@ -975,7 +975,7 @@ export const PULLS: FeatureGroup = {
       does: "Each check on your own pull request, what stops the merge first. A failed build says why, and a session can fix it.",
       wayIn: "The Checks tab, on your own pull request.",
       keys: "J K · ↵ fixes",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Review: Move to the next or previous check, on your own pull request",
         "Review: Fix the picked check's build in a session, on your own pull request",
@@ -1012,7 +1012,7 @@ export const PULLS: FeatureGroup = {
       does: "Pushes what the session committed, then tells every reviewer in one comment you can change first.",
       wayIn: "When you are done, beside the comments on your own pull request.",
       keys: "{ownPull.askAgain} asks again",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Review: Ask for re-review, on your own pull request"],
       place: "pulls",
       demonstration: {
@@ -1045,7 +1045,7 @@ export const PULLS: FeatureGroup = {
       name: "Link it to its work item",
       does: "Offers to link a session's pull request to the item it is for and to move its tasks. Nothing goes before Send.",
       wayIn: "A card over that session's message box. Settings › Accounts turns it off.",
-      needs: `${DEVOPS.slice(0, -1)}, and a session started from an item.`,
+      needs: "An Azure DevOps sign-in, and a session started from an item.",
       settings: ["followPulls"],
       place: "settings:accounts",
       demonstration: {
@@ -1075,7 +1075,7 @@ export const PULLS: FeatureGroup = {
       does: "Find one by its title or its number and open it.",
       wayIn: "! and a number or a word, in {window.palette}.",
       keys: "{window.palette}, then !",
-      needs: DEVOPS,
+      needs: EITHER,
       place: "palette",
       demonstration: {
         from: "the list",

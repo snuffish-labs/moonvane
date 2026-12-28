@@ -204,7 +204,7 @@ export const STARTING: FeatureGroup = {
       does: "New session opens with the item's folder and task filled in, and says what Claude gets to read of it.",
       wayIn: "{devops.start} on an item in Work or on its page, or ⌘↵ on an item in {window.palette}.",
       keys: "{devops.start} · ⌘↵ in {window.palette}",
-      needs: "An Azure DevOps sign-in.",
+      needs: "An Azure DevOps sign-in, or repositories you track on GitHub.",
       shortcuts: ["Work: Start a session from the work item, fix its failed build, or go to the session that is open"],
       place: "devops",
       demonstration: {
@@ -229,7 +229,7 @@ export const STARTING: FeatureGroup = {
       does: "Starts a session that has the cause as Claude read it, the log and the branch.",
       wayIn: "Fix in a session, on the build's card in Needs you or on its row in My work.",
       keys: "⌘↵ on the card · {devops.start} on the row",
-      needs: "An Azure DevOps sign-in.",
+      needs: "An Azure DevOps sign-in, or repositories you track on GitHub.",
       place: "devops",
       demonstration: {
         from: "a failed build",

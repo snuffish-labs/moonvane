@@ -1,9 +1,10 @@
 # Work through comments on your pull request
 
-Answer the reviewers on an Azure DevOps pull request you opened: fix what they asked for in a session, reply to the
-rest, push, and ask for another review. Nothing goes to Azure DevOps until you press the button that sends it. You
-need to be signed in to Azure DevOps, as the first section of
-[review a teammate's pull request](review-a-teammates-pr.md) says.
+Answer the reviewers on a pull request you opened: fix what they asked for in a session, reply to the rest, push, and ask
+for another review. Nothing is sent until you press the button that sends it. You need to be signed in to Azure DevOps, as
+the first section of [review a teammate's pull request](review-a-teammates-pr.md) says, or to
+[track the repository on GitHub](work-with-github.md#connect-it). This page says Azure DevOps, and
+[the last section](#your-pull-requests-on-github) what differs on GitHub.
 
 ```mermaid
 flowchart LR
@@ -149,4 +150,4 @@ same view, with the same keys. What differs:
 - Comments on the whole pull request stand under the threads, with yours among them. Nobody can resolve one on GitHub,
   so they don't count as comments to work through. **Reply** (R) posts your answer as one more comment.
 - **Checks** doesn't say why a check failed, nor which must pass: GitHub doesn't tell. **Open on GitHub** has their logs.
-- You merge it on GitHub.
+- **Merge…** has [GitHub's ways to merge](review-a-teammates-pr.md#merge-your-own), and its merge queue.

@@ -1,7 +1,7 @@
 # See your work in Azure DevOps
 
 See the work items assigned to you, and how your team's sprint goes, and answer your team, without leaving MoonVane.
-Nothing in Azure DevOps changes until you press **Send**.
+Nothing in Azure DevOps changes until you press **Send**. [Issues on GitHub](#issues-on-github) stand here too.
 
 ## Sign in
 
@@ -295,6 +295,9 @@ looks in descriptions and comments.
 
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), the open issues assigned to you
 there stand in **My work** too, in the same groups. Under the title a row names its repository.
+
+![My work with issues on GitHub among the work items: the repositories and the team over the list with how many each has, then the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work.png#gh-dark-mode-only)
+![My work with issues on GitHub among the work items: the repositories and the team over the list with how many each has, then the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work-latte.png#gh-light-mode-only)
 
 - **One repository at a time.** Click a repository over the list to see only its items, without its name on each row,
   and **All** to bring the rest back.
