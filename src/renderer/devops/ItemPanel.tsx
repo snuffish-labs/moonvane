@@ -9,6 +9,7 @@ import type {
   WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
 import {
+  type ComponentProps,
   createContext,
   type ReactNode,
   type RefObject,
@@ -30,7 +31,7 @@ import { type Drafting, Reply } from "./item/Reply.js";
 import { listOf, ReadPicture, RichText } from "./item/RichText.js";
 import { Asked, useAsked } from "./item/WaitsHere.js";
 import { CriterionRing, Near, type OpenItem, Person, ReadOnly, SETTLE_MS, useItem } from "./item/WorkItemPage.js";
-import { pressedIn } from "./ours.js";
+import { isOurs, pressedIn } from "./ours.js";
 import { threadKey } from "./place.js";
 import { ItemMark, StartButton } from "./with-claude.js";
 import "./item-panel.css";
@@ -60,6 +61,12 @@ export const BesideContext = createContext<Beside | null>(null);
 
 /** Whether the list that asks has room for its picked item beside it. */
 export const useBeside = (): boolean => useContext(BesideContext)?.room ?? false;
+
+function useInWork(): Beside {
+  const beside = useContext(BesideContext);
+  if (!beside) throw new Error("The panel of an item stands in the Work view");
+  return beside;
+}
 
 function Parent({
   parent,
@@ -195,22 +202,67 @@ function usePanelKeys(root: Beside["root"], panel: RefObject<HTMLElement | null>
   }, [root, panel]);
 }
 
+/** Takes the panel away, where it shows only once it is asked for. */
+function Close({ onClose }: { onClose: () => void }) {
+  const { root, onRest } = useInWork();
+  const close = useRef(onClose);
+  close.current = () => {
+    // First, since the focus may be on what goes away.
+    onRest();
+    onClose();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !isOurs(e, root.current)) return;
+      e.preventDefault();
+      close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [root]);
+  return (
+    <Button variant="quiet" kbd="Esc" aria-label="Close" onClick={() => close.current()}>
+      ×
+    </Button>
+  );
+}
+
+type HeadProps = Pick<ComponentProps<typeof ItemPanel>, "item" | "mark" | "place" | "onOpen" | "onClose">;
+
+function Head({ item, mark, place, read, onOpen, onClose }: HeadProps & { read: WorkItemDetails | null }) {
+  return (
+    <header>
+      <ItemMark item={{ organization: item.organization, id: item.id }}>{mark}</ItemMark>
+      {place && <span className="kd-list-place">{place}</span>}
+      <span className="kd-list-number">
+        #{item.id}
+        {read && ` · ${read.type} · ${read.state}`}
+      </span>
+      <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
+        Open
+      </Button>
+      {onClose && <Close onClose={onClose} />}
+    </header>
+  );
+}
+
 /** The other keys stay the list's. */
 export function ItemPanel(props: {
   item: OpenItem;
   /** What stands before its number: the ring of its state, or its type's icon. */
   mark: ReactNode;
-  /** Its repository or project. */
-  place: string;
+  /** Its repository or project, where the list doesn't say it. */
+  place?: string | undefined;
   /** Who has it, where the list knows before the item is read. */
   who?: ReactNode;
   /** When the list was read, so the item is as new as its row. */
   readAt: string;
   onOpen: (...items: OpenItem[]) => void;
+  /** Takes the panel away, where it shows only once it is asked for. */
+  onClose?: (() => void) | undefined;
 }) {
-  const { item, mark, place, who, readAt, onOpen } = props;
-  const beside = useContext(BesideContext);
-  if (!beside) throw new Error("The panel of an item stands in the Work view");
+  const { item, mark, place, who, readAt, onOpen, onClose } = props;
+  const beside = useInWork();
   const { items, now, root, onRest, onSettings } = beside;
   const key = { organization: item.organization, id: item.id };
   const readPicture = useCallback((src: string) => items.picture(item.organization, src), [items, item.organization]);
@@ -225,17 +277,7 @@ export function ItemPanel(props: {
     <ReadPicture value={readPicture}>
       <WrittenOn on={{ item: key, onItem: openRelated }}>
         <aside ref={panel} className="kd-item-panel" aria-label={`#${item.id}`} tabIndex={-1} onMouseDown={onMouseDown}>
-          <header>
-            <ItemMark item={key}>{mark}</ItemMark>
-            <span className="kd-list-place">{place}</span>
-            <span className="kd-list-number">
-              #{item.id}
-              {read && ` · ${read.type} · ${read.state}`}
-            </span>
-            <Button variant="quiet" kbd="↵" onClick={() => onOpen(item)}>
-              Open
-            </Button>
-          </header>
+          <Head {...{ item, mark, place, read, onOpen, onClose }} />
           <h2>{read?.title ?? item.title}</h2>
           <p className="kd-item-panel-who">
             {who ?? (read && <Who item={read} />)}

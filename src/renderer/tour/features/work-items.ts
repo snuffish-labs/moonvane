@@ -437,7 +437,7 @@ export const WORK_ITEMS: FeatureGroup = {
     {
       id: "sprint-board",
       name: "The sprint as a board",
-      does: "The tasks in your team's own columns. Move one from its card, once you have read what is sent.",
+      does: "The tasks in your team's own columns. Click one to see it beside them, and move it once you have read what is sent.",
       wayIn: "Board, over the sprint.",
       keys: "{devops.board} · H L columns · J K tasks",
       needs: DEVOPS,

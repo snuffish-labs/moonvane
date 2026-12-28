@@ -974,7 +974,7 @@ it("shows every column beside the others in an ultrawide window, what is done to
   expect(screen.queryByRole("button", { name: "Released 1, show them" })).toBeNull();
 });
 
-it("shows the picked task beside the board in a wide window, with what it is for, and moves it from there", async () => {
+it("shows a task beside the board once it is clicked in a wide window, with what it is for, and moves it from there", async () => {
   vi.stubGlobal("matchMedia", windowOf(true));
   const { items, onStart } = await show(readOf(boardSprint()));
   const said = (text: string) => ({ format: "markdown" as const, text });
@@ -989,6 +989,8 @@ it("shows the picked task beside the board in a wide window, with what it is for
     details(id, { description: said(`What ${id} says`), related: { parent, children: [] } }),
   );
   await press("b");
+  expect(screen.queryByRole("complementary")).toBeNull();
+  fireEvent.click(task11(), { detail: 1 });
   const panel = screen.getByRole("complementary", { name: "#11" });
   expect(await within(panel).findByText("What 11 says")).toBeTruthy();
   const wanted = within(panel).getByRole("list", { name: "What it has to make true" });
@@ -999,10 +1001,6 @@ it("shows the picked task beside the board in a wide window, with what it is for
   ).toEqual(["One email", "No double charge"]);
   fireEvent.click(within(panel).getByRole("button", { name: /^Start with Claude/ }));
   expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 11 });
-  // Move is there alone, not on the card too.
-  expect(screen.getAllByRole("button", { name: /^Move/ })).toEqual([
-    within(panel).getByRole("button", { name: /^Move/ }),
-  ]);
   items.states.mockResolvedValue([{ name: "In test", category: "inProgress" }]);
   await press("m");
   fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
@@ -1064,7 +1062,57 @@ it("says why the picked task couldn't be read beside the board", async () => {
   const { items } = await show(readOf(boardSprint()));
   items.read.mockRejectedValue(new Error("Azure DevOps answered 500"));
   await press("b");
+  fireEvent.click(task11(), { detail: 1 });
   expect(await screen.findByText("Couldn't read what it says: Azure DevOps answered 500")).toBeTruthy();
+});
+
+it("closes the task beside the board with Esc or its button, back on its card, and follows the pick while it is open", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const { items } = await show(readOf(boardSprint()));
+  items.read.mockImplementation(async ({ id }) => details(id));
+  await press("b");
+  fireEvent.click(task11(), { detail: 1 });
+  await press("l");
+  expect(screen.getByRole("complementary", { name: "#31" })).toBeTruthy();
+  await press("Escape");
+  expect(screen.queryByRole("complementary")).toBeNull();
+  const task31 = screen.getByRole("button", { name: "Task 31" });
+  expect(document.activeElement).toBe(task31);
+  // Going on with the keys leaves it closed.
+  await press("h");
+  expect(screen.queryByRole("complementary")).toBeNull();
+  fireEvent.click(task31, { detail: 1 });
+  const close = within(screen.getByRole("complementary", { name: "#31" })).getByRole("button", { name: "Close" });
+  act(() => close.focus());
+  fireEvent.click(close);
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(document.activeElement).toBe(task31);
+});
+
+it("says on its card how long a task has stood still, unless it is done", async () => {
+  const on = (column: string, id: number, daysAgo: number, over: Partial<SprintWork> = {}) =>
+    work(id, daysAgo, { title: `Task ${id}`, column, ...over });
+  const columns = [
+    { name: "Ready", done: false },
+    { name: "Released", done: true },
+  ];
+  const tasks = [on("Ready", 11, 6), on("Ready", 12, 0), on("Released", 13, 9, finished)];
+  vi.stubGlobal("matchMedia", windowOf(true));
+  await show(readOf(sprint({ columns, items: [item(1, 0, { tasks })] })));
+  await press("b");
+  const card = (name: string) => screen.getByRole("button", { name }).closest("li")?.textContent;
+  expect(card("Task 11")).toContain("still 6d");
+  expect(card("Task 12")).not.toContain("still");
+  expect(card("Task 13")).not.toContain("still");
+});
+
+it("says how far the sprint is beside its dates over the board", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  expect(screen.getByText("0 of 4 done, 6 of 10 days gone")).toBeTruthy();
+  expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  await press("b");
+  expect(screen.queryByText("0 of 4 done, 6 of 10 days gone")).toBeNull();
 });
 
 it("has Claude suggest the tasks of an item that has none, with T or its button, and comes back to it", async () => {
@@ -1096,8 +1144,10 @@ it("stops M on .kd-board-bare from opening Move in the ItemPanel beside the boar
   items.read.mockResolvedValue(details(1));
   await press("b");
   const readyCol = await screen.findByRole("region", { name: "Ready" });
+  fireEvent.click(within(readyCol).getByRole("button", { name: "Task 11" }), { detail: 1 });
+  expect(screen.getByRole("complementary", { name: "#11" })).toBeTruthy();
   const line = within(readyCol).getByRole("button", { name: /1 item without tasks/ });
-  line.focus();
+  act(() => line.focus());
   fireEvent.keyDown(line, { key: "m" });
   expect(screen.queryByRole("menu", { name: "Move to" })).toBeNull();
 });

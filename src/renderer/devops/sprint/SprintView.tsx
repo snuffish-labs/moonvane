@@ -139,14 +139,20 @@ function cellsOf(item: SprintItem, still: boolean, now: number, onSplit: () => v
   ];
 }
 
-/** How far something is, as a bar; the sentence beside it has the figures. */
-function Pace({ label, done, all }: { label: string; done: number; all: number }) {
+/** How far something is; the words beside it have the figures. */
+function Bar({ done, all }: { done: number; all: number }) {
+  return (
+    <span className="kd-sprint-bar" aria-hidden="true">
+      <i style={{ inlineSize: `${all === 0 ? 0 : (100 * done) / all}%` }} />
+    </span>
+  );
+}
+
+function Pace({ label, ...share }: { label: string; done: number; all: number }) {
   return (
     <>
       <span>{label}</span>
-      <span className="kd-sprint-bar">
-        <i style={{ inlineSize: `${all === 0 ? 0 : (100 * done) / all}%` }} />
-      </span>
+      <Bar {...share} />
     </>
   );
 }
@@ -166,6 +172,18 @@ function Sum({ lead, pace }: { lead: string; pace: ReturnType<typeof paceOf> }) 
         </div>
       )}
     </div>
+  );
+}
+
+/** How far the sprint is, beside its dates over the board. It goes where the row has no room for all of it. */
+function Far({ pace: { work, days } }: { pace: NonNullable<ReturnType<typeof paceOf>> }) {
+  return (
+    <p className="kd-sprint-over">
+      <span>
+        <Bar {...work} />
+        {work.done} of {work.all} done{days && `, ${days.done} of ${days.all} days gone`}
+      </span>
+    </p>
   );
 }
 
@@ -401,16 +419,7 @@ function Shown(
       </EmptyState>
     );
   if (board)
-    return (
-      <Board
-        sprint={sprint}
-        items={items}
-        mine={mine}
-        group={look.boardGroup}
-        sum={<Sum lead={whole.lead} pace={paceOf(sprint, items)} />}
-        {...{ sending, ...at }}
-      />
-    );
+    return <Board sprint={sprint} items={items} mine={mine} group={look.boardGroup} {...{ now, sending, ...at }} />;
   const outlook = arranged(whole, look);
   if (isBare(outlook))
     return (
@@ -442,10 +451,13 @@ export function SprintView(
   const mine = current && look.mine;
   const items = (sprint?.items ?? []).filter((i) => !mine || isYours(i));
   const whole = sprint && outlookOf(sprint, items, mine, now);
+  const board = current && look.mode === "board";
+  const pace = board && items.length > 0 && paceOf(sprint, items);
   return (
     <div className="kd-work-page kd-sprint">
       <div className="kd-sprint-head">
         {nav}
+        {pace && <Far pace={pace} />}
         {whole && sprint.items.length > 0 && (
           <>
             {current && <Choices look={look} onLook={onLook} />}
@@ -453,15 +465,7 @@ export function SprintView(
           </>
         )}
       </div>
-      {whole ? (
-        <Shown
-          {...{ sprint, look, onLook, now, items, whole, mine }}
-          board={current && look.mode === "board"}
-          {...at}
-        />
-      ) : (
-        children
-      )}
+      {whole ? <Shown {...{ sprint, look, onLook, now, items, whole, mine }} {...{ board, ...at }} /> : children}
     </div>
   );
 }

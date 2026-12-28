@@ -500,7 +500,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - Beside a list of DevOps, at its right edge (boards *my-work*, *sprint*, *sprint-board* and *all-items* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/ItemPanel.tsx`): `--item-panel` wide, `--item-panel-wide` from 2200px, as tall as the tab, on `--surface-raised` with a `--rule` `--line` edge at its left and `--space-4` inside. It stays while the list scrolls and scrolls by itself. Text is `--text-sm`; its parts are `--space-3` apart.
 - From the top: the item's 14px type icon or [state ring](#work-item-page), then number, type and state in mono `--text-xs` `--fg-2`, and quiet Open with ↵ at the right. The whole title in `--text-xl` weight 700 on as many lines as it takes. Who has it in `--fg-2`: picture, name, sprint, and how many tasks are done. Primary *Start with Claude* and secondary Move, each with its key.
 - Then the comment that waits for you, as on the [work item page](#work-item-page), on `--waiting-surface`. Sections follow under caps headings (`--text-xs` mono `--fg-2`): the tasks by state, the team's own word and a count over each (*To do, 2*), what is to start first, each task with its ring, its whole title and the person's picture at the right, and the finished ones as one line with a 14px chevron in `--fg-2` (*2 done*) that opens them under *Done, 2*; *Description* as one block; *From #n* for a task, with its item's title as a link and what that has to make true.
-- The list's page gives the panel its room; no list keeps its own panel. A row without an item keeps that room, with one line in `--fg-2` saying why. Where the view is under 1040px wide there is none.
+- The list's page gives the panel its room; no list keeps its own panel. The board's shows once a card is clicked, with a quiet × and Esc after Open, and leaves out the project. A row without an item keeps that room, with one line in `--fg-2` saying why. Where the view is under 1040px wide there is none.
 
 ### Band over an earlier read
 
@@ -714,18 +714,22 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Row that opens in place** (board *my-build-failed*). A 14px chevron before the icon turns 90°, and what the row holds
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
-  Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its
-  count in mono, and scrolls by itself. An empty column is that line alone. A task is a card with `--space-2` inside and
-  `--radius-1`, on `--surface-high` under the pointer: its state ring, its whole title in `--text-sm` on as many lines as
-  it takes, and one last line with its number in mono, its item's title in `--text-xs` `--fg-2`, cut to the line, and
-  the picture of who has it at the right. Yours has your picture in the accent and the same ground as any other. Cards
-  of one person stand under the name in `--text-xs` `--fg-2` when the board is grouped by person; no other group has a
-  heading. The columns between the first and what is done share one stack: each is as tall as what it holds, and the
-  fullest takes the room they leave, half the stack and 160px at least. What is done folds to a `--rail`-wide tile
-  with its name standing on end. From 2200px all stand side by side. Items without tasks are one line at the foot of
-  their column, over a `--rule` `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it
-  opens them as cards at the end of the column's tasks, under *Without tasks* in the type of a person's name. The picked task has Move at its end, in line with its number
-  (board *sprint-board-move* has it in a panel beside the board).
+  Each column is a `--surface-raised` `--radius-3` tile with `--space-2` inside, `--space-3` apart, that scrolls by itself.
+  The columns share the width, at least `--board-column` (240px) each, and the board scrolls sideways where they have no room.
+  A column's name is in `--text-base` weight 600 with its count in mono. An empty column, and what is done until it is
+  opened, is a `--rail`-wide tile with its name standing on end and its count under it.
+  A task is a card on `--surface-high` with `--radius-2`, `--space-2` over and under and `--space-3` at the sides, and
+  `--space-2` between cards: its whole title in `--text-base` on as many lines as it takes, and one last line with its
+  number in mono, its item's title in `--text-xs` `--fg-2`, cut to the line, and the picture of who has it at the right.
+  One that stands still says for how long before the picture ("still 5d"), in `--waiting` on `--waiting-surface`, as
+  Latte's `--waiting` is too faint on the card. The card under the pointer has a `--rule` `--line-control` edge, and the
+  picked one `--focus-width` `--focus`, also while the focus is elsewhere. Yours has your picture in the accent and the
+  same ground as any other. Cards of one person stand under the name in `--text-xs` `--fg-2` when the board is grouped by
+  person; no other group has a heading. Items without tasks are one line at the foot of their column, over a `--rule`
+  `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards at the end of
+  the column's tasks, under *Without tasks* in the type of a person's name.
+  How far the sprint is stands in the row of its dates: a `--space-16` bar and the words in `--text-sm` `--fg-2`, whole or
+  not at all.
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
   `--working` resolved, half `--working` in progress, `--surface-high` with a `--line-control` edge not started. The
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
