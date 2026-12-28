@@ -47,6 +47,20 @@ describe("the last list of pull requests", () => {
     expect(await new KeptInbox(at).read()).toEqual(list);
   });
 
+  it("keeps what someone pushed after the approval, or why that isn't known", async () => {
+    const late = { by: ["Ana"], pushed: true, since: null, head: "c1", commits: 1, subject: "Round it", at: null };
+    const at = file();
+    const with2 = {
+      ...list,
+      pulls: [
+        { ...pull, late },
+        { ...pull, late: { error: "503" } },
+      ],
+    };
+    await new KeptInbox(at).write(with2);
+    expect(await new KeptInbox(at).read()).toEqual(with2);
+  });
+
   const { stats: _, ...older } = pull;
   it.each([
     ["half written", "{ half"],
@@ -58,6 +72,7 @@ describe("the last list of pull requests", () => {
         pulls: [{ ...pull, comments: { open: 1, yours: { answered: 0, all: 1, unanswered: 7 } } }],
       }),
     ],
+    ["with a push by nobody", JSON.stringify({ ...list, pulls: [{ ...pull, late: { pushed: true } }] })],
     ["with a field of another shape", JSON.stringify({ ...list, pulls: [{ ...pull, checks: { build: "passed" } }] })],
   ])("is set aside when it is %s, and says where", async (_what, text) => {
     const at = file();
