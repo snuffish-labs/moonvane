@@ -39,7 +39,13 @@ const parts =
     isObject(v) && Object.entries<Check>(checks).every(([key, check]) => check(v[key]));
 
 const failed = parts<{ error: string }>({ error: text });
-const rich = parts<RichText>({ format: (v) => v === "html" || v === "markdown", text, named: optional(flag) });
+/** `named`: an earlier version kept only that the text names someone, not whom, so the item has to be read again. */
+const rich = parts<RichText & { named: never }>({
+  format: (v) => v === "html" || v === "markdown",
+  text,
+  kept: optional(text),
+  named: (v) => v === undefined,
+});
 const person = parts<WorkItemPerson>({
   name: text,
   id: optional(text),

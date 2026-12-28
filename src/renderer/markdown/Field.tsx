@@ -38,9 +38,9 @@ export type FieldProps = {
 
 export type Signs = {
   /** The field as markdown, with its lists. */
-  input: (props: ComponentProps<typeof TriggerMenuInput>) => ReactNode;
+  input?: (props: ComponentProps<typeof TriggerMenuInput>) => ReactNode;
   /** The lists over the text as it looks. */
-  lists: (editor: TextEditorAdapter) => ReactNode;
+  lists?: (editor: TextEditorAdapter) => ReactNode;
   /** Whom `text` names, by where it says so. */
   marked: (text: string) => { from: number; to: number }[];
 };
@@ -125,7 +125,7 @@ function Markdown(props: FieldProps & Shared) {
     ...{ placeholder: hint ?? "", disabled: disabled === true },
     onChange: (e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value),
   };
-  return signs ? signs.input(input) : <textarea {...input} />;
+  return signs?.input ? signs.input(input) : <textarea {...input} />;
 }
 
 export function MarkdownField({

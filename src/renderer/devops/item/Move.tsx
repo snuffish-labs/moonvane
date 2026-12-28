@@ -22,6 +22,7 @@ import { useGone } from "../../use-gone.js";
 import { WrittenOn } from "../../written.js";
 import { sprintOf } from "../groups.js";
 import { childrenOf, hostOf, isFixedForYou, onGitHub, whereOf } from "../host.js";
+import { richOf } from "./editable.js";
 import { Linked, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { Named, namedIn, signsOf, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
@@ -492,7 +493,7 @@ function Becomes({ item, to }: Asking) {
       "Nothing"
     ) : (
       <WrittenOn on={null}>
-        <RichText text={{ format: to.markdown ? "markdown" : "html", text }} />
+        <RichText text={richOf(to.markdown ? "markdown" : "html", text)} />
       </WrittenOn>
     );
   return (

@@ -5,6 +5,7 @@ import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DevOpsRefused, isMissingItem } from "../api/get.js";
 import { type WorkItemDetails, type WorkItemKey, workItemKeyOf } from "./item.js";
+import { keptText } from "./mentions.js";
 import { type Edit, editOf, type Move, type Moved, moveOf, type ReplyTo, replyToOf, type Sent } from "./write.js";
 
 /** What you approved, as its sheet showed it. */
@@ -31,8 +32,8 @@ export function seenOf(item: WorkItemDetails): SeenItem {
     state: item.state,
     sprint: item.sprint,
     assigned: item.assigned?.name ?? null,
-    description: item.description?.text ?? "",
-    criteria: item.criteria?.text ?? "",
+    description: keptText(item.description),
+    criteria: keptText(item.criteria),
     comments: "error" in item.comments ? 0 : item.comments.length,
   };
 }
@@ -152,7 +153,7 @@ const isSameItem = (a: WorkItemKey, b: WorkItemKey) => a.organization === b.orga
 
 /** What an item has where the change sets it. */
 function hasNow(item: WorkItemDetails, { what }: Move | Edit): string {
-  if (what === "description" || what === "criteria") return item[what]?.text ?? "";
+  if (what === "description" || what === "criteria") return keptText(item[what]);
   return item[what];
 }
 
@@ -170,8 +171,8 @@ function diffSeen(item: WorkItemDetails, seen: SeenItem): { what: string[]; fiel
     ],
     [typeof item.sprint === "string" && item.sprint !== seen.sprint, `the sprint to ${sprint}`, "sprint"],
     [assigned !== seen.assigned, `assignee to ${assigned ?? "nobody"}`, "assigned"],
-    [(item.description?.text ?? "") !== seen.description, "the description", "description"],
-    [(item.criteria?.text ?? "") !== seen.criteria, "the acceptance criteria", "criteria"],
+    [keptText(item.description) !== seen.description, "the description", "description"],
+    [keptText(item.criteria) !== seen.criteria, "the acceptance criteria", "criteria"],
     [newComments > 0, `${newComments} new ${newComments === 1 ? "comment" : "comments"}`, "comments"],
   ];
   const hit = checks.filter(([changed]) => changed);

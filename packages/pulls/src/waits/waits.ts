@@ -3,9 +3,9 @@
 
 /**
  * Text as its author wrote it. The window builds it from allowed elements, never from its HTML.
- * `named`: the text names people whom Azure DevOps has by their id there, so this isn't what it holds.
+ * `kept`: the text as Azure DevOps has it, when that names people by their id there and `text` shows them otherwise.
  */
-export type RichText = { format: "html" | "markdown"; text: string; named?: true };
+export type RichText = { format: "html" | "markdown"; text: string; kept?: string };
 
 /** `id` is theirs in the organization, to name them by; `avatar` names their picture, as a pull request's author's does. */
 export type WorkItemPerson = { name: string; id?: string; avatar?: string; email?: string; you?: true };

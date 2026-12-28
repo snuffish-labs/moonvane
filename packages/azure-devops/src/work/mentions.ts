@@ -1,5 +1,7 @@
 // Who a text names. Browser-safe: the sheet shows the same people that main then sends.
 
+import type { RichText } from "@moonvane/pulls/protocol";
+
 /** Someone a comment can name, by their id in the organization. Azure DevOps sends them an email. */
 export type Person = { id: string; name: string };
 
@@ -66,6 +68,26 @@ export function ambiguousMentionsIn(
     out.push({ name, count: unique.length });
   }
   return out;
+}
+
+/** Whom Markdown names when nothing says who the id is. */
+export const NOBODY = "@someone";
+const NAMED = /@<([\da-f-]{36})>/gi;
+
+/** A text as Azure DevOps has it; empty for none. */
+export const keptText = (text: RichText | null): string => text?.kept ?? text?.text ?? "";
+
+/** The id of whom Markdown names first, as it is written there. */
+export const firstNamed = (kept: string): string | undefined => [...kept.matchAll(NAMED)][0]?.[1];
+
+/** Whether Markdown names just one person. */
+export const isOneNamed = (kept: string): boolean =>
+  new Set([...kept.matchAll(NAMED)].map(([, id = ""]) => id.toLowerCase())).size === 1;
+
+/** A Markdown text as it shows, and as Azure DevOps keeps it when that names someone, which it does by an id alone. */
+export function shownMarkdown(kept: string): RichText {
+  const text = kept.replace(NAMED, NOBODY);
+  return { format: "markdown", text, ...(text !== kept && { kept }) };
 }
 
 /** A number after `#` or `!`, and where its sign stands. */

@@ -18,7 +18,7 @@ import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { onGitHub, whereOf } from "./host.js";
 import { CALLED, type Editing } from "./item/Edit.js";
-import { toEdit } from "./item/editable.js";
+import { richOf, toEdit } from "./item/editable.js";
 import { calledOf } from "./item/Move.js";
 import { linesOf, ReadPicture, RichText } from "./item/RichText.js";
 import type { OpenItem } from "./item/WorkItemPage.js";
@@ -258,7 +258,7 @@ function What({
               "Nothing"
             ) : (
               <OrgPicture organization={one.organization} picture={picture}>
-                <RichText text={{ format: change.markdown ? "markdown" : "html", text: change.to }} />
+                <RichText text={richOf(change.markdown ? "markdown" : "html", change.to)} />
               </OrgPicture>
             )}
           </div>
@@ -404,11 +404,13 @@ function OutboxSheet(props: {
 
 type TextChange = Extract<Change, { markdown: boolean }>;
 
+const textIn = (markdown: boolean, kept: string) => (kept === "" ? null : richOf(markdown ? "markdown" : "html", kept));
+
 /** The item as you saw it when you approved the edit, which is what yours is held against. */
 const asSeen = (item: WorkItemDetails, { what, from, rev, markdown }: TextChange) => ({
   ...item,
   rev,
-  [what]: what === "title" ? from : from === "" ? null : { format: markdown ? "markdown" : "html", text: from },
+  [what]: what === "title" ? from : textIn(markdown, from),
 });
 
 type Place = (was: DevOpsAt) => DevOpsAt;
@@ -420,8 +422,11 @@ function toDraft(one: Unsent, { draft, text }: ReplyTo, at: DevOpsAt): Place {
   return (was) => ({ ...was, drafts: { ...was.drafts, [key]: { id: draft, text } } });
 }
 
-const asTyped = ({ what, to, markdown }: TextChange) =>
-  what === "title" ? to : toEdit(to === "" ? null : { format: markdown ? "markdown" : "html", text: to });
+function asTyped({ what, to, markdown }: TextChange): string | null {
+  if (what === "title") return to;
+  const read = toEdit(textIn(markdown, to));
+  return "typed" in read ? read.typed : null;
+}
 
 /**
  * Puts an edited title or text back in its field, and the comment that went with it in the reply's. Throws when you are
@@ -437,7 +442,13 @@ async function toEditing(one: Unsent, at: DevOpsAt, items: Pick<ItemsBridge, "kn
   const typed = asTyped(change);
   if (!known || typed === null) throw new Error(`#${id} has to be read again first`);
   const asked = held?.why === "changed" && held.now !== null;
-  const editing: Editing = { what: change.what, item: asSeen(known.item, change), typed, ...(asked && { asked }) };
+  const editing: Editing = {
+    what: change.what,
+    item: asSeen(known.item, change),
+    typed,
+    also: [change.what === "title" ? null : textIn(change.markdown, change.to)],
+    ...(asked && { asked }),
+  };
   const { comment } = change;
   const reply = comment && toDraft(one, { ...comment, draft: crypto.randomUUID() }, at);
   return (was) => ({ ...(reply ? reply(was) : was), edits: { ...was.edits, [key]: editing } });

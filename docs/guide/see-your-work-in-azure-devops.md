@@ -158,7 +158,11 @@ one that starts with `#` a heading. To write the marks yourself, press **⌘/** 
 takes you back. MoonVane changes only the parts you edit.
 
 A text that Azure DevOps keeps as HTML can have headings, lists, bold, italic, code and links. One with something that would
-be lost here, such as a table or a picture, has **Edit in Azure DevOps** instead.
+be lost here, such as a table or a picture, has **Edit in Azure DevOps** instead, and a line beside it says what that is.
+
+An item that the text links, such as #9001, and someone it names stay linked as long as you leave their words as they
+are. In a text that Azure DevOps keeps as Markdown, a person shows as **@someone**, since only their id is in it. One
+that names more than one person is edited in Azure DevOps. A new # or @ that you type in a description is only text.
 
 What you have written stays on the page until you send it, press Esc or quit MoonVane. If the same
 text changed in Azure DevOps in the meantime, nothing is sent and the page shows both. **Keep theirs** (↵) drops what you
