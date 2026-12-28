@@ -314,13 +314,21 @@ describe("a full sprint", () => {
     await column.locator(".kd-list-title").last().focus();
     await page.keyboard.press("j");
     expect(await line.evaluate((l) => l === document.activeElement)).toBe(true);
+    const tops = await column.locator(".kd-list-title").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().y));
     await page.keyboard.press("Enter");
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement?.textContent))
-      .toMatch(/^Move the monthly payout/);
-    // The column scrolls to the first item it showed.
-    const [first, around] = await Promise.all([page.locator(":focus"), column].map((l) => l.boundingBox()));
-    expect(first && first.y + first.height).toBeLessThanOrEqual((around?.y ?? 0) + (around?.height ?? 0));
+    const items = line.locator("xpath=following-sibling::*");
+    await items.waitFor();
+    // Its tasks don't move, and the items stand under the line, inside the column.
+    const after = await column
+      .locator(".kd-list-title")
+      .evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().y));
+    expect(after.slice(0, tops.length)).toEqual(tops);
+    const [at, under, around] = await Promise.all([line, items, column].map((l) => l.boundingBox()));
+    expect(under?.y).toBeGreaterThanOrEqual((at?.y ?? 0) + (at?.height ?? 0));
+    expect(under && under.y + under.height).toBeLessThanOrEqual((around?.y ?? 0) + (around?.height ?? 0));
+    expect(under?.height).toBeGreaterThan(200);
+    await page.keyboard.press("j");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Move the monthly payout/);
     await page.screenshot({ path: resolve(shots, "full-board-bare-1440.png") });
     await page.close();
   });

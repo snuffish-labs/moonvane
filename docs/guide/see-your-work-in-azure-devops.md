@@ -234,7 +234,7 @@ Press **B** to see the sprint as a board, in the columns of your team's own task
 team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. An empty column is a
 narrow strip, and so is what is done. Click a column's name to fold it to a strip too, and click a strip to open it. A task that hasn't moved for days says so on its card. **V**
 groups the tasks by item or person, or not at all. Items without tasks wait on one line at the foot of a column, by
-their state; click the line, or go to it with J and press ↵, to see them.
+their state; click the line, or go to it with J and press ↵, to see them under it.
 
 ![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board.png#gh-dark-mode-only)
 ![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board-latte.png#gh-light-mode-only)

@@ -29,6 +29,15 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* With its items without tasks open, a column gives them and its tasks each what they need, or half. */
+.kd-board-column:has(> .kd-board-bare[aria-expanded="true"]) {
+  display: grid;
+  grid-template: auto auto minmax(0, auto) / minmax(0, 1fr);
+  align-content: start;
+}
+.kd-board-column:has(> .kd-board-tasks + .kd-board-bare[aria-expanded="true"]) {
+  grid-template-rows: auto minmax(0, auto) auto minmax(0, auto);
+}
 .kd-board-group + .kd-board-group {
   margin-top: var(--space-2);
 }
@@ -54,7 +63,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The items without tasks of a column: one line at its foot, which opens them at the end of its tasks. */
+/* The items without tasks of a column: one line at its foot, which opens them under it. */
 .kd-board-bare {
   display: flex;
   flex: none;

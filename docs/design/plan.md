@@ -2315,6 +2315,9 @@ issue for both steps is [#2231](https://github.com/snuffish-labs/moonvane/issues
 - ✓ **BD3.** Every column folds to a strip at its name and opens again
   ([#2272](https://github.com/snuffish-labs/moonvane/issues/2272)).
 
+- ✓ **BD4.** A column's items without tasks open under their own line, and nothing else moves
+  ([#2275](https://github.com/snuffish-labs/moonvane/issues/2275)).
+
 ## MC · MCP servers and their tools
 
 Which MCP servers a session has, whether each works, and which tools it gives Claude. Snuffish asked for it on
