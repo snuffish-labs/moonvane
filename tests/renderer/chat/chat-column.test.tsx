@@ -327,6 +327,26 @@ describe("ChatColumn", () => {
     expect(send.mock.calls).toEqual([["next"], ["next", true]]);
   });
 
+  it("shows a card answered in Needs you as answered, for as long as you can undo it there", () => {
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (held) => fn(new Map(), held);
+      return () => {};
+    };
+    column({ watchWaits });
+    const off = () => screen.getByRole("button", { name: /^Trust and load/ }).matches(":disabled");
+    expect(off()).toBe(false);
+    const remember = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Remember/ });
+    fireEvent.click(remember());
+    act(() => hold(new Set(["t"])));
+    expect(off()).toBe(true);
+    expect(screen.getByText(/^You answered this in Needs you/)).toBeTruthy();
+    act(() => hold(new Set()));
+    expect(off()).toBe(false);
+    expect(screen.queryByText(/^You answered this in Needs you/)).toBeNull();
+    expect(remember().checked).toBe(true);
+  });
+
   it("answers a card with its id", () => {
     const { answer } = column();
     fireEvent.click(screen.getByRole("button", { name: /^Trust and load/ }));

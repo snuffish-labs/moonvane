@@ -209,6 +209,29 @@ body,
   font-weight: 600;
   cursor: pointer;
 }
+/* Chat, Pull request and Review of your own pull request's session, always in that order. */
+.kd-crumb-places {
+  display: flex;
+  flex: none;
+  gap: var(--space-half);
+}
+.kd-crumb-tab {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kd-crumb-tab:hover {
+  color: var(--fg);
+}
+.kd-crumb-tab[aria-current] {
+  background: var(--surface-raised);
+  color: var(--fg);
+  font-weight: 600;
+}
 /* What covers the session's view is said whole; the names before it give way. */
 .kd-crumb-back ~ .kd-crumb-title {
   flex: none;

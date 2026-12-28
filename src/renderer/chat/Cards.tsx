@@ -296,14 +296,26 @@ function TrustList({ title, children }: { title: string; children: ReactNode }) 
 }
 
 /** Any open card, by its kind: in the chat and in Needs you. */
-export function CardView(props: {
+export function CardView(props: CardViewProps) {
+  // A proposal says so itself, since its briefs stay open to read.
+  if (props.held === undefined || props.card.kind === "proposal") return <OpenCard {...props} />;
+  return (
+    // There also while nothing is held, so an answer you take back finds the card as you left it.
+    <fieldset className="kd-card-held" disabled={props.held}>
+      <OpenCard {...props} />
+      {props.held && <p className="kd-card-note">You answered this in Needs you, where you can still undo it.</p>}
+    </fieldset>
+  );
+}
+
+type CardViewProps = {
   card: AnyCard;
   answer: (id: string, answer: CardAnswer) => void;
   /** The chat's: opens the session's Review tab on This turn. Needs you passes none. */
   onReview?: () => void;
   /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question or a proposal has keys of its own. */
   keys?: boolean;
-  /** The chat's: a proposal started from Needs you, which holds it so you can undo it. */
+  /** The chat's: it is answered in Needs you, which holds the answer so you can undo it. */
   held?: boolean | undefined;
   /** Needs you's: the answers' row of a question or a proposal also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
@@ -315,7 +327,9 @@ export function CardView(props: {
   /** True when the session runs a plan's phase (PL7). */
   inPlan?: boolean;
   mac?: boolean;
-}) {
+};
+
+function OpenCard(props: CardViewProps) {
   const { card, answer, band, mac } = props;
   if (card.kind === "compact")
     return (

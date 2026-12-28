@@ -31,7 +31,7 @@ import { hostOf, numberOf, onGitHub } from "./host.js";
 import { LinkedBox, type LinkedTo } from "./linked-place.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
-import { hasNews, opensAuthorView } from "./place.js";
+import { hasNews, hasToWorkThrough } from "./place.js";
 import { StepStory } from "./Steps.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -39,7 +39,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {
   if (onGitHub(pull)) return "Open on GitHub";
-  if (opensAuthorView(pull)) return "Work through comments";
+  if (pull.group === "yours") return hasToWorkThrough(pull) ? "Work through comments" : "Open";
   if (hasNews(pull)) return "Review what's new";
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
 }
@@ -141,7 +141,7 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
             Whole pull request
           </Button>
         )}
-        {here && opensAuthorView(pull) && (
+        {here && pull.group === "yours" && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review
           </Button>

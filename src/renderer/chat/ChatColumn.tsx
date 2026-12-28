@@ -286,7 +286,15 @@ export function ChatColumn(props: ChatColumnProps) {
         onKeepFiles={props.onKeepFiles}
         onRevertFiles={props.onRevertFiles}
       />
-      {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} draft={props.draft} loaded={props.loaded} />}
+      {isEmpty && (
+        <EmptySky
+          cwd={props.empty.cwd}
+          named={props.empty.named}
+          folder={folder.state}
+          draft={props.draft}
+          loaded={props.loaded}
+        />
+      )}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <OpenAskedContext.Provider value={props.onAsked}>

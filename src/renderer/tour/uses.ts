@@ -365,6 +365,11 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Work through comments"),
     ...press("J · K · {ownPull.reply} · N · ↵", { in: YOURS }),
   ],
+  "start-on-your-own": [
+    ...press("⌘↵", { in: YOURS }),
+    ...press("⌘↵", { at: PALETTE, typed: "!" }),
+    ...click("Start with Claude", YOURS),
+  ],
   "checks-on-your-own": [inside(`${YOURS} [aria-label="Checks"]`)],
   "push-and-ask-again": [...press("{ownPull.askAgain}", { in: YOURS }), ...click("Push · Ask for re-review", YOURS)],
   "link-a-pull-request-to-its-item": [inside(".kd-follow")],

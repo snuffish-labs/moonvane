@@ -51,14 +51,23 @@ type Cover = "settings" | "tour";
 type Back = { back: View };
 /** `returned`: the pull request, by key, that Esc came back to over a link, until you go elsewhere. */
 type Returned = { returned?: string | undefined };
-export type Route = { view: View } & Places & Returned;
+/**
+ * `asReviewer`: the sessions whose own pull request you last read as its reviewer. It is kept when you go elsewhere, so
+ * the breadcrumb's Pull request opens what you had open and not the author view. `onPull`: those you last had that
+ * pull request open in, over the chat, so their row opens it again.
+ */
+export type Route = { view: View; asReviewer?: ReadonlySet<string>; onPull?: ReadonlySet<string> } & Places & Returned;
 type OtherView = Exclude<View, "session">;
 /** A session always by its id: until you have gone to one, the window shows the first, which may be another by then. */
-type ToSession = { view: "session"; id: string; own?: OpenAt } & Partial<Pick<SessionAt, "over" | "page" | "land">>;
+type ToSession = { view: "session"; id: string; own?: OpenAt; asLeft?: boolean } & Partial<
+  Pick<SessionAt, "over" | "page" | "land">
+>;
 /** A place to go to: a view, and what to open in it. What it leaves out is as you left it. */
 type Place = ToSession | { [V in OtherView]: { view: V } & Partial<Omit<Places[V], "back">> }[OtherView];
 export type To = Place & Returned;
 
+/** A session with what you last had open there: your own pull request over its chat, else as `rowAt`. */
+export const leftAt = (id: string): To => ({ ...rowAt(id), ...(!isCloud(id) && { asLeft: true }) }) as To;
 /** What a row of the sidebar shows: its session, or its cloud session, which has a view of its own. */
 export const rowAt = (id: string): To => ({ view: isCloud(id) ? "cloud" : "session", id });
 /** A session's chat, from behind what stands over it. */
@@ -98,11 +107,33 @@ const left = ({ id, over }: SessionAt): SessionAt => ({
   over: over === "review" ? over : null,
 });
 
-function inSession(from: Route, { view: _, own, ...open }: ToSession): SessionAt {
-  const was = sessionOf(from) === open.id ? from.session : left(from.session);
-  const at = { ...was, land: null, ...open, ...(own && { own: { ...own, times: (was.own?.times ?? 0) + 1 } }) };
+function inSession(from: Route, { view: _, own, asLeft, ...rest }: ToSession): SessionAt {
+  const here = sessionOf(from) === rest.id;
+  const was = here ? from.session : left(from.session);
+  const open = asLeft && !here && from.onPull?.has(rest.id) ? { ...rest, over: "pull" as const } : rest;
+  const again = open.over === "pull" && !was.own && from.asReviewer?.has(open.id);
+  const opens = own ?? (again ? { asReviewer: true, thread: null } : null);
+  const at = { ...was, land: null, ...open, ...(opens && { own: { ...opens, times: (was.own?.times ?? 0) + 1 } }) };
   // Behind the chat only a review is kept, as you left it.
   return at.over === "pull" || at.own?.asReviewer ? at : { ...at, own: null };
+}
+
+/** `was` with or without `session`, by whether its pull request stands over its chat; the same while that didn't change. */
+function onPullAs(was: ReadonlySet<string> = new Set(), { id, over }: SessionAt): ReadonlySet<string> {
+  if (id === null || was.has(id) === (over === "pull")) return was;
+  const now = new Set(was);
+  if (over === "pull") now.add(id);
+  else now.delete(id);
+  return now;
+}
+
+/** `was` with how the pull request that `session` shows is open; the same while it shows none. */
+function readAs(was: ReadonlySet<string> = new Set(), { id, over, own }: SessionAt): ReadonlySet<string> {
+  if (id === null || over !== "pull" || was.has(id) === (own?.asReviewer ?? false)) return was;
+  const now = new Set(was);
+  if (own?.asReviewer) now.add(id);
+  else now.delete(id);
+  return now;
 }
 
 export const isCover = (view: View): view is Cover => view === "settings" || view === "tour";
@@ -117,7 +148,11 @@ export function moved(from: Route, { returned, ...to }: To): Route {
 }
 
 function placed(from: Route, to: Place): Route {
-  if (to.view === "session") return { ...from, view: to.view, session: inSession(from, to) };
+  if (to.view === "session") {
+    const session = inSession(from, to);
+    const kept = { asReviewer: readAs(from.asReviewer, session), onPull: onPullAs(from.onPull, session) };
+    return { ...from, view: to.view, session, ...kept };
+  }
   if (to.view === "settings" || to.view === "tour") {
     const { view, ...open } = to;
     // Opened again, also from the one over it, it keeps the way back it had. Not `left`: you come back to the session as

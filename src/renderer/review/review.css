@@ -292,6 +292,11 @@
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-1);
 }
+/* Drawn and far from the view (FarFile.tsx): the browser leaves out what is in it, and --tall, its height, stands in. */
+.kd-review-file[data-far] {
+  content-visibility: auto;
+  contain-intrinsic-height: calc(var(--tall) - 2 * var(--rule));
+}
 /* Zen mode shows one hunk of one file. */
 .kd-review-file[hidden],
 .kd-review-hunk[hidden] {

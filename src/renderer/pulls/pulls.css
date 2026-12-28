@@ -1816,7 +1816,9 @@
 .kd-review.kd-yours {
   background: var(--surface);
 }
-.kd-yours-devops {
+.kd-yours-end {
+  display: flex;
+  gap: var(--space-2);
   margin-left: auto;
 }
 .kd-yours-body {

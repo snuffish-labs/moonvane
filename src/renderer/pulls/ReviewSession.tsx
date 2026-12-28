@@ -80,10 +80,10 @@ export function Unsent(props: { pull: ReviewPull; end: PullEnd; left?: LeftPost;
 }
 
 /** Over a pull request whose session stopped: why, and the way to start it again. */
-export function NotRunning({ why, onStart }: { why: string; onStart: () => void }) {
+export function NotRunning({ where, why, onStart }: { where: string; why: string; onStart: () => void }) {
   return (
     <Banner
-      title="Claude isn't running in this review."
+      title={`Claude isn't running ${where}.`}
       action={
         <Button variant="secondary" onClick={onStart}>
           Start again
@@ -237,7 +237,7 @@ export function ReviewSession({
     );
   return (
     <div className="kd-pull-session">
-      {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
+      {stopped !== null && <NotRunning where="in this review" why={stopped} onStart={() => onStart(read.pull)} />}
       {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
       <KeepsReview pull={read.pull}>
         <PullReview

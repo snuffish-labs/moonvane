@@ -270,6 +270,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations | |
 | F / T | Pick the pushes to compare from and to, in Iterations | |
 | A | Show every change again, in Iterations | `pull.everyChange` |
+| ⌘↵ | Start with Claude, on your own pull request without a session | |
 | ⇧⌘R | Ask for re-review, on your own pull request | `ownPull.askAgain` |
 | N / J / K | Move to the next or previous open thread, on your own pull request | |
 | J / K | Move to the next or previous check, on your own pull request | |
