@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import type { InboxPull, PullIteration, PullThread, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -10,6 +11,7 @@ import { bindKeys } from "../../helpers/bind-keys.js";
 import { selectLines } from "../../helpers/code-lines.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 const file = (path: string): FileDiff => ({
   ...{ path, status: "modified", binary: false, added: 2, removed: 0, blob: path },
@@ -417,7 +419,7 @@ describe("the keys in Threads once a reply's box or its Discard has gone", () =>
   const write = async () => {
     await open("Threads", {}, undefined, [thread, other]);
     press("r");
-    fireEvent.change(box() as HTMLElement, { target: { value: "Yes, once." } });
+    writeIn(box() as HTMLElement, "Yes, once.");
   };
   const save = () => press("Enter", { metaKey: true });
   const works = () => {
@@ -461,7 +463,7 @@ describe("the keys in Threads once a reply's box or its Discard has gone", () =>
     await write();
     save();
     press("r");
-    fireEvent.change(box() as HTMLElement, { target: { value: "And log it." } });
+    writeIn(box() as HTMLElement, "And log it.");
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     press("r");
     expect((box() as HTMLTextAreaElement).value).toBe("And log it.");

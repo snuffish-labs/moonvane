@@ -26,7 +26,8 @@ import { ageOf } from "../clock.js";
 import { inCode, letGo } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
-import { isMac, modKey, typing } from "../keys.js";
+import { FIELDS, isMac, modKey, typing } from "../keys.js";
+import { useWritingBox } from "../markdown/Box.js";
 import { Avatar } from "../parts/Avatar.js";
 import { WithCode } from "../parts/WithCode.js";
 import { useSplit } from "../review/code-look.js";
@@ -447,7 +448,7 @@ export function YourPull(props: {
 
   const runCardKey = (e: KeyboardEvent) => {
     const target = e.target as Element;
-    if (target.closest("input, textarea")) return;
+    if (target.closest(FIELDS)) return;
     const keys = cardKeys(list, target.closest("a, button") !== null, onBack);
     const replies = shown === "comments" && current && isKey(e.nativeEvent, "ownPull.reply");
     const run = replies
@@ -1041,33 +1042,15 @@ function ReplyBox(props: {
     });
   };
   const ways = pushBack ? [{ ...REPLY, label: "Push back" }] : props.resolves ? [REPLY, RESOLVES] : [REPLY];
+  const { written, markdownSwitch, onKeyDown } = useWritingBox({
+    ...{ value: text, onChange: setText, disabled: posting, quiet: !props.focused },
+    label: `${pushBack ? "Push back" : "Reply"} in thread ${thread}`,
+    ...{ onSend: send, onLeave: onCancel },
+  });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across buttons inside the reply box.
-    <div
-      className="kd-comment kd-review-box"
-      onKeyDown={(e) => {
-        // The view's own keys (Esc back, N, R, ↵ Fix) must not fire while a reply is being written.
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onCancel();
-        }
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          // Held on a way in the menu, it picks that and closes the menu; its repeats come here.
-          if (!e.repeat) send();
-        }
-      }}
-    >
-      <textarea
-        className="kd-review-input"
-        aria-label={`${pushBack ? "Push back" : "Reply"} in thread ${thread}`}
-        // biome-ignore lint/a11y/noAutofocus: the box opens because the user asked to write in it.
-        autoFocus={props.focused}
-        value={text}
-        disabled={posting}
-        onChange={(e) => setText(e.target.value)}
-      />
+    <div className="kd-comment kd-review-box" onKeyDown={onKeyDown}>
+      {written}
       {state.state === "failed" && (
         <p className="kd-yours-note" role="alert">
           {state.error}
@@ -1084,6 +1067,7 @@ function ReplyBox(props: {
           waits={!text.trim()}
           onPress={send}
         />
+        {markdownSwitch}
       </span>
     </div>
   );

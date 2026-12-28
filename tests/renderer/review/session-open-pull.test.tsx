@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionPullTarget } from "../../../src/main/pulls/session-pull.js";
 import { SessionOpenPullSheet } from "../../../src/renderer/review/SessionOpenPullSheet.js";
 import type { MoonVaneBridge } from "../../../src/shared/ipc.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 const TARGET: SessionPullTarget = {
   organization: "shop",
@@ -44,7 +46,7 @@ describe("SessionOpenPullSheet", () => {
     expect(screen.getByText("Opens as a draft on Azure DevOps, as you.")).toBeTruthy();
 
     // Editing alone sends nothing.
-    fireEvent.change(titleBox, { target: { value: "Fix refund rounding" } });
+    writeIn(titleBox, "Fix refund rounding");
     expect(openSessionPull).not.toHaveBeenCalled();
 
     // Clicking Open pull request sends once and notifies onOpened.
@@ -62,7 +64,7 @@ describe("SessionOpenPullSheet", () => {
     stubBridge(openSessionPull);
 
     render(<SessionOpenPullSheet sessionId="s1" target={TARGET} onOpened={onOpened} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Kept title" } });
+    writeIn(screen.getByLabelText("Title"), "Kept title");
     fireEvent.click(screen.getByRole("button", { name: /Open pull request/, hidden: true }));
 
     await screen.findByText(/Sign-in refused/);

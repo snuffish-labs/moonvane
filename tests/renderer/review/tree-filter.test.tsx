@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -13,6 +14,7 @@ import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { focusedFile } from "../../helpers/code-lines.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 const file = (path: string): FileDiff => ({
   ...{ path, status: "modified", binary: false, added: 1, removed: 0, blob: path, hunks: [] },
@@ -173,7 +175,7 @@ describe("what the filter finds", () => {
 
 const list = () => screen.getByRole("navigation", { name: "Changed files" });
 const box = () => within(list()).getByRole<HTMLInputElement>("searchbox", { name: "Filter files" });
-const type = (value: string) => fireEvent.change(box(), { target: { value } });
+const type = (value: string) => writeIn(box(), value);
 const shown = () =>
   within(list())
     .queryAllByRole("checkbox", { name: /^Viewed / })

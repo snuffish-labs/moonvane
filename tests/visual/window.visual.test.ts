@@ -2235,7 +2235,7 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await tree.waitFor({ state: "detached" });
     const reply = review.getByRole("textbox", { name: "Reply in thread 7" });
-    expect(await reply.inputValue()).toBe("Azure asks for it");
+    await expect.poll(() => reply.innerText()).toBe("Azure asks for it");
     await expect.poll(focused).toBe("Reply in thread 7");
     await page.keyboard.press("Escape");
     // A question, back in the wide layout and then narrow again.
@@ -2282,7 +2282,7 @@ describe("a review session", () => {
     expect(await page.evaluate("document.activeElement.textContent")).toBe("Appearance");
     await page.keyboard.press("Escape");
     await region.waitFor();
-    expect(await region.getByRole("textbox", { name: "Reply in thread 7" }).inputValue()).toBe("Azure asks for it");
+    expect(await region.getByRole("textbox", { name: "Reply in thread 7" }).innerText()).toBe("Azure asks for it");
     await page.close();
     expect(errors).toEqual([]);
   });

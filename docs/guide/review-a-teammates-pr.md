@@ -222,7 +222,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 6. To write your own comment, press **+** beside a line, or its number. For a word or any other part of the code, select
    it and press **Comment** (C): the comment is on just that, here and in Azure DevOps. For several lines, drag down
    their numbers, or select them with ⇧ and the arrows from the cursor and press ↵; the range stays on
-   one side, old lines or new. To suggest the code itself, press **Suggestion** (⌘G) on new lines and edit the lines
+   one side, old lines or new. The comment looks as it will be read, and you give it lists, bold words or a link [as in
+   an item's text](see-your-work-in-azure-devops.md#edit-a-work-item). To suggest the code itself, press **Suggestion** (⌘G) on new lines and edit the lines
    it puts in the box; the change shows as a small diff, and posts as Azure DevOps' own suggestion, which the author
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
    changes drawn the same way. One that the author has applied says **applied** and shows its lines plain.

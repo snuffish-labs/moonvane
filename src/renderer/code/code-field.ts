@@ -3,6 +3,7 @@
 // page alone, as the ranges in range.ts are.
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FIELDS } from "../keys.js";
 import { pathAt } from "./file-at.js";
 
 const FIELD = '.kd-review-lines[role="textbox"]';
@@ -329,7 +330,7 @@ function leaveCode(e: KeyboardEvent): void {
     return;
   }
   const side = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-  const controls = [...document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]")];
+  const controls = [...document.querySelectorAll<HTMLElement>(`button, a[href], ${FIELDS}, select, [tabindex]`)];
   const others = controls.filter(
     (el) =>
       el.tabIndex >= 0 &&
@@ -350,12 +351,15 @@ const WRITES = ["beforeinput", "paste", "cut"];
 /** What writes where the pointer is. */
 const DROPS = ["drop", "dragstart"];
 
-const fromBox = (e: Event) => e.target instanceof Element && e.target.closest("textarea, input") !== null;
+const fromBox = (e: Event) => e.target instanceof Element && e.target.closest(FIELDS) !== null;
 
 /** Whether something typed would go in `file`'s code: the cursor stays there while what is around it has the focus. */
 export const holdsCursor = (file: HTMLElement) => {
   const node = window.getSelection()?.focusNode ?? null;
-  return file.contains(node) && !!(node instanceof Element ? node : node?.parentElement)?.closest(READ_ONLY);
+  return (
+    file.contains(node) &&
+    !!(node instanceof Element ? node : node?.parentElement)?.closest('[contenteditable="true"]')?.matches(READ_ONLY)
+  );
 };
 
 /**

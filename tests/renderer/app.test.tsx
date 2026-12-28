@@ -3,6 +3,7 @@
 import type { Inbox, InboxPull, PullThread, Work } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { TURN_FLAG } from "@moonvane/core/protocol";
+import { heldBy, writeIn } from "../helpers/write-in.js";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, configure, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -206,7 +207,7 @@ async function runPhase(name: string, where: string) {
 async function queueIn(w: Awaited<ReturnType<typeof open>>) {
   await w.say("a", { type: "agui", chunk: { type: "RUN_STARTED", threadId: "t", runId: "r" } });
   const box = await screen.findByRole("textbox", { name: /^Message/ });
-  fireEvent.change(box, { target: { value: "Then the tests" } });
+  writeIn(box, "Then the tests");
   await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
   await screen.findByRole("list", { name: "Queued messages" });
 }
@@ -263,7 +264,7 @@ describe("starting a session", () => {
     expect(await title()).toBe("What’s next in a?");
     const message = within(await newSession()).getByRole("textbox");
     expect(document.activeElement).toBe(message);
-    fireEvent.change(message, { target: { value: "Fix the login" } });
+    writeIn(message, "Fix the login");
     expect(start).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
     expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined, false, undefined);
@@ -286,7 +287,7 @@ describe("starting a session", () => {
     );
     await press("k", { ctrlKey: true });
     const search = await screen.findByRole("combobox");
-    fireEvent.change(search, { target: { value: "#9108" } });
+    writeIn(search, "#9108");
     await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
     expect(await title()).toBe("Start #9108 in shop?");
     expect(screen.getByText("from #9108")).toBeTruthy();
@@ -308,7 +309,7 @@ describe("starting a session", () => {
     const start = vi.fn(async () => "b");
     const w = await open({ sessions: [info("a"), coordinator] }, { start });
     await press("n", { ctrlKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Do #4211" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "Do #4211");
     await click(/^Where it runs/, await newSession());
     await pressInMenu("2");
     await click(/^Send/, await newSession());
@@ -332,7 +333,7 @@ describe("starting a session", () => {
     // Home starts in the folder of the session you came from: the coordinator's second.
     await act(async () => void fireEvent.click(row("Session c")));
     await press("n", { ctrlKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "Add a refund date");
     await click(/^Where it runs/, await newSession());
     await pressInMenu("2");
     await click(/^Send/, await newSession());
@@ -348,7 +349,7 @@ describe("starting a session", () => {
     const text = "Picked on New session: /home/me/shop-api\n\nAdd a refund date";
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text }]));
     await press("n", { ctrlKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "/compact" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "/compact");
     await click(/^Where it runs/, await newSession());
     await pressInMenu("2");
     await click(/^Send/, await newSession());
@@ -361,7 +362,7 @@ describe("starting a session", () => {
     const folderAt = async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null, worktree });
     const w = await open({ sessions: [info("a")] }, { start, folderAt });
     await press("n", { ctrlKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Round once" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "Round once");
     expect(screen.queryByText(/is working in a now/)).toBeNull();
     await w.say("a", { type: "busy", busy: true });
     await waitFor(() => expect(screen.getByText(/^Session a is working in a now/)).toBeTruthy());
@@ -388,7 +389,7 @@ describe("starting a session", () => {
     await press("r", { ctrlKey: true, shiftKey: true });
     expect(crumb().title).toBe(whole);
     await press("n", { ctrlKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "Add a refund date");
     await click(/^Send/, await newSession());
     expect(start).toHaveBeenCalledExactlyOnceWith(
       "/home/me/shop-web",
@@ -407,7 +408,7 @@ describe("starting a session", () => {
     await open({ sessions: [coordinator, lane] }, { start });
     await act(async () => void fireEvent.click(row("Session c")));
     await press("n", { ctrlKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Fix the footer" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "Fix the footer");
     await click(/^Send/, await newSession());
     expect(start).toHaveBeenCalledExactlyOnceWith("/work/b", undefined, undefined, undefined, false, undefined);
   });
@@ -557,7 +558,7 @@ describe("starting a session", () => {
     const pickTask = async () => {
       await press("k", { ctrlKey: true });
       const search = await screen.findByRole("combobox", { name: /^Jump to/ });
-      fireEvent.change(search, { target: { value: "#9108" } });
+      writeIn(search, "#9108");
       await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
     };
     await pickTask();
@@ -569,7 +570,7 @@ describe("starting a session", () => {
 
     await press("n", { ctrlKey: true });
     const message = within(await newSession()).getByRole<HTMLTextAreaElement>("textbox");
-    fireEvent.change(message, { target: { value: "Fix the login" } });
+    writeIn(message, "Fix the login");
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
     await pickTask();
     await waitFor(() => expect(status()).toContain("Reading #9108"));
@@ -582,7 +583,7 @@ describe("starting a session", () => {
     const start = vi.fn(async () => "c");
     await open({ sessions: two }, { start, pathOf: () => "/work/shop" });
     await press("N", { ctrlKey: true, shiftKey: true });
-    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Fix the login" } });
+    writeIn(within(await newSession()).getByRole("textbox"), "Fix the login");
     await act(async () => void fireEvent.click(row("Session b")));
     expect(screen.queryByRole("region", { name: "New session" })).toBeNull();
     const dropped = { dataTransfer: { types: ["Files"], files: [new File([], "shop")] } };
@@ -643,7 +644,7 @@ describe("starting a session", () => {
       const w = await open({ sessions: two, work: withTask }, { plan: { draft, save, run }, items });
       await press("k", { ctrlKey: true });
       const search = await screen.findByRole("combobox");
-      fireEvent.change(search, { target: { value: "#9108" } });
+      writeIn(search, "#9108");
       await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
       await title();
       await openSheet();
@@ -669,13 +670,13 @@ describe("starting a session", () => {
       await open({ sessions: two, work: withTask }, { plan: { run, save }, items });
       await press("k", { ctrlKey: true });
       const search = await screen.findByRole("combobox");
-      fireEvent.change(search, { target: { value: "#9108" } });
+      writeIn(search, "#9108");
       await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
       expect(await title()).toBe("Start #9108 in shop?");
       await openSheet();
       await writeMyself();
-      fireEvent.change(line("Plan name"), { target: { value: "Checkout" } });
-      fireEvent.change(line("Phase 1"), { target: { value: "Map the cart" } });
+      writeIn(line("Plan name"), "Checkout");
+      writeIn(line("Phase 1"), "Map the cart");
       await act(async () => void fireEvent.click(row("Session b")));
       const entry = [...document.querySelectorAll(".kd-sidebar-entry")].find((e) =>
         e.textContent?.includes("New session"),
@@ -745,7 +746,7 @@ describe("what Azure DevOps refused of a pull request", () => {
     await within(view).findByText("Why retry?");
     fireEvent.keyDown(view, { key: "r" });
     const box = within(view).getByRole("textbox");
-    fireEvent.change(box, { target: { value: "It times out" } });
+    writeIn(box, "It times out");
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
     await within(view).findByText(/main said no/);
     await anew();
@@ -766,7 +767,7 @@ describe("what Azure DevOps refused of a pull request", () => {
       (view: HTMLElement) => {
         fireEvent.keyDown(view, { key: "r" });
         const box = within(view).getByRole("textbox");
-        fireEvent.change(box, { target: { value: "It times out" } });
+        writeIn(box, "It times out");
         fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
       },
     ],
@@ -820,7 +821,7 @@ describe("going from one view to another", () => {
   const run = async (words: string, held?: object) => {
     await press("k", { ctrlKey: true });
     const find = await screen.findByRole("combobox");
-    fireEvent.change(find, { target: { value: words } });
+    writeIn(find, words);
     const option = await screen.findByRole("option", { name: new RegExp(words) });
     await act(async () => void (held ? fireEvent.keyDown(find, { key: "Enter", ...held }) : fireEvent.click(option)));
   };
@@ -883,7 +884,7 @@ describe("going from one view to another", () => {
     await open({ sessions: [info("a", at("web")), info("b", at("api"))] }, { history });
     await press("y", { ctrlKey: true });
     const search = () => screen.findByRole<HTMLInputElement>("searchbox");
-    fireEvent.change(await search(), { target: { value: "cart" } });
+    writeIn(await search(), "cart");
     await act(async () => void fireEvent.click(row("Session b")));
     await press("y", { ctrlKey: true });
     expect((await search()).value).toBe("cart");
@@ -1005,7 +1006,7 @@ describe("going from one view to another", () => {
       const view = await page();
       await within(view).findByText("Why retry?");
       fireEvent.keyDown(view, { key: "r" });
-      fireEvent.change(within(view).getByRole("textbox"), { target: { value: "It times out" } });
+      writeIn(within(view).getByRole("textbox"), "It times out");
       await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ })));
       await click(/^Start with Claude/);
       await comes();
@@ -1013,7 +1014,7 @@ describe("going from one view to another", () => {
       expect(after).not.toBe(view);
       await within(after).findByRole("tab", { name: /^Checks/, selected: true });
       await act(async () => void fireEvent.click(within(after).getByRole("tab", { name: /^Comments/ })));
-      expect((await within(after).findByRole<HTMLTextAreaElement>("textbox")).value).toBe("It times out");
+      expect(heldBy(await within(after).findByRole("textbox"))).toBe("It times out");
     });
 
     it("offers to start it again when its session stopped, and says why it did", async () => {
@@ -1203,12 +1204,12 @@ describe("going from one view to another", () => {
       const view = await screen.findByRole("region", { name: "Your PR !7" });
       await within(view).findByText("Why retry?");
       fireEvent.keyDown(view, { key: "r" });
-      const box = within(view).getByRole<HTMLTextAreaElement>("textbox");
-      fireEvent.change(box, { target: { value: "It times out" } });
+      writeIn(within(view).getByRole("textbox"), "It times out");
       await sync();
       expect(start).not.toHaveBeenCalled();
-      expect(box.isConnected).toBe(true);
-      fireEvent.change(box, { target: { value: "" } });
+      const box = within(view).getByRole("textbox");
+      expect(heldBy(box)).toBe("It times out");
+      writeIn(box, "");
       await sync();
       expect(start).toHaveBeenCalledOnce();
     });
@@ -1221,9 +1222,7 @@ describe("going from one view to another", () => {
       const thread = await within(view).findByRole("region", { name: "Thread 1" });
       thread.focus();
       fireEvent.keyDown(thread, { key: "r" });
-      fireEvent.change(await within(view).findByRole("textbox", { name: /reply/i }), {
-        target: { value: "It times out" },
-      });
+      writeIn(await within(view).findByRole("textbox", { name: /reply/i }), "It times out");
       await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Iterations/ })));
       expect(within(view).queryByRole("textbox", { name: /reply/i })).toBeNull();
       await sync();
@@ -1335,7 +1334,7 @@ describe("the Tour", () => {
       async () => {
         await press(":");
         const line = await screen.findByRole("combobox", { name: "Command" });
-        fireEvent.change(line, { target: { value: "tour" } });
+        writeIn(line, "tour");
         await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
       },
     ],
@@ -1343,7 +1342,7 @@ describe("the Tour", () => {
       "⌘K",
       async () => {
         await press("k", { ctrlKey: true });
-        fireEvent.change(await screen.findByRole("combobox"), { target: { value: "open tour" } });
+        writeIn(await screen.findByRole("combobox"), "open tour");
         await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Open the Tour/ })));
       },
     ],
@@ -1377,7 +1376,7 @@ describe("the Tour", () => {
     await press("n", { ctrlKey: true });
     const box = async () =>
       within(await screen.findByRole("region", { name: "New session" })).getByRole<HTMLTextAreaElement>("textbox");
-    fireEvent.change(await box(), { target: { value: "Fix the totals" } });
+    writeIn(await box(), "Fix the totals");
     act(() => (document.activeElement as HTMLElement | null)?.blur());
     const said = heard.length;
     await pickMore("Tour");
@@ -1404,9 +1403,9 @@ describe("the Tour", () => {
     await open({ sessions: two });
     await pickMore("Tour");
     await heading();
-    fireEvent.change(await screen.findByRole("searchbox", { name: "Find a feature" }), { target: { value: "undo" } });
+    writeIn(await screen.findByRole("searchbox", { name: "Find a feature" }), "undo");
     await press("k", { ctrlKey: true });
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "push and open" } });
+    writeIn(await screen.findByRole("combobox"), "push and open");
     await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /^Push and open drafts/ })));
     expect((await heading()).textContent).toBe("Push and open drafts");
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Find a feature" }).value).toBe("");
@@ -1428,7 +1427,7 @@ describe("the Tour", () => {
     await clickLate("Vim");
     await press(":");
     const line = await screen.findByRole("combobox", { name: "Command" });
-    fireEvent.change(line, { target: { value: "tour" } });
+    writeIn(line, "tour");
     await act(async () => void fireEvent.keyDown(line, { key: "Enter" }));
     await screen.findByRole("navigation", { name: "Features" });
     await says("Esc goes back to Settings");
@@ -1497,7 +1496,7 @@ describe("a coordinator's tabs", () => {
     );
     await press("Home");
     await act(async () => void fireEvent.click(tab("Conversation")));
-    fireEvent.change(box() as HTMLElement, { target: { value: "And the footer" } });
+    writeIn(box() as HTMLElement, "And the footer");
     await act(async () => void fireEvent.click(tab("Rules")));
     await press("l", { ctrlKey: true });
     expect(shownTab()).toBe("Conversation");
@@ -1518,7 +1517,7 @@ describe("a coordinator's tabs", () => {
     await onRules();
     await press("a");
     const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New standing rule" });
-    fireEvent.change(field(), { target: { value: "Go on after" } });
+    writeIn(field(), "Go on after");
     await act(async () => void fireEvent.click(row("Session a")));
     expect(screen.queryByRole("tab", { name: "Rules" })).toBeNull();
     expect(rules()).toBeNull();
@@ -1534,7 +1533,7 @@ describe("a coordinator's tabs", () => {
     const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
     await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Notes" })).not.toBeNull());
     await press("n");
-    fireEvent.change(field(), { target: { value: "It takes 4" } });
+    writeIn(field(), "It takes 4");
     await act(async () => void fireEvent.click(tab("Rules")));
     await act(async () => void fireEvent.click(tab("Notes")));
     await waitFor(() => expect(field().value).toBe("It takes 4"));
@@ -1636,7 +1635,7 @@ describe("a coordinator's tabs", () => {
       const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft of a standing rule" });
       await waitFor(() => expect(document.activeElement).toBe(field().closest("form")));
       expect(shownTab()).toBe("Rules");
-      fireEvent.change(field(), { target: { value: "Add a small dependency" } });
+      writeIn(field(), "Add a small dependency");
       await act(async () => void fireEvent.click(tab("Conversation")));
       expect(screen.getByText("A draft rule is waiting in Rules.")).toBeTruthy();
       await act(async () => void fireEvent.click(tab("Rules")));
@@ -1943,7 +1942,7 @@ describe("a card in Needs you", () => {
     await screen.findByText("Nothing in dots needs you. 2 wait in other places.");
     await press("k", { ctrlKey: true });
     const search = await screen.findByRole("combobox", { name: /^Jump to/ });
-    fireEvent.change(search, { target: { value: "approve session b" } });
+    writeIn(search, "approve session b");
     await act(async () => void fireEvent.keyDown(search, { key: "Enter" }));
     expect(await screen.findByRole("region", { name: "Approve Bash?" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show: Everywhere" })).toBeTruthy();
@@ -2139,7 +2138,7 @@ describe("a row's menu", () => {
     await open({ sessions: two }, { rename });
     await pickFromRow("Session b", "Rename");
     const sheet = await screen.findByRole("dialog", { name: /Rename/ });
-    fireEvent.change(within(sheet).getByRole("textbox"), { target: { value: "Login" } });
+    writeIn(within(sheet).getByRole("textbox"), "Login");
     await click(/^Rename/, sheet);
     expect(rename).toHaveBeenCalledWith("b", "Login");
   });
@@ -2167,7 +2166,7 @@ describe("a row's menu", () => {
       const w = await open({ sessions: two }, { plan: { runIn, run, save } });
       await press("n", { ctrlKey: true });
       const message = await screen.findByRole("textbox", { name: /^Message/ });
-      fireEvent.change(message, { target: { value: "Fix the login" } });
+      writeIn(message, "Fix the login");
       await pickFromRow("Session b", "Run as phases");
       const dialog = await screen.findByRole("dialog", { name: "Run a phase" });
       fireEvent.click(within(dialog).getByRole("radio", { name: new RegExp(`^${where}`) }));
@@ -2177,8 +2176,8 @@ describe("a row's menu", () => {
       const box = (name: string) => within(sheet).getByRole<HTMLTextAreaElement>("textbox", { name });
       expect(box("What should be done at the end?").value).toBe("");
       await click(/^Write it myself/, sheet);
-      fireEvent.change(box("Plan name"), { target: { value: "Checkout" } });
-      fireEvent.change(box("Phase 1"), { target: { value: "Map the cart" } });
+      writeIn(box("Plan name"), "Checkout");
+      writeIn(box("Phase 1"), "Map the cart");
       await click(/^Start phase 1/, sheet);
       expect(save).toHaveBeenCalledWith("/work/b", expect.objectContaining({ goal: null }), null);
       expect(runIn.mock.calls).toEqual(news ? [] : [["b", file, true]]);
@@ -2254,7 +2253,7 @@ describe("the sessions' views", () => {
 
   it("stay where they are in the page once shown, with their scroll and a half-written message", async () => {
     const w = await open({ sessions: [...two, info("c")] });
-    fireEvent.change(await boxIn("a"), { target: { value: "half a mess" } });
+    writeIn(await boxIn("a"), "half a mess");
     const chat = viewOf("a").querySelector(".kd-chat") as HTMLElement;
     chat.scrollTop = 40;
     expect(views()).toHaveLength(1);
@@ -2323,7 +2322,7 @@ describe("the sessions' views", () => {
       return () => undefined;
     };
     await open({ sessions: two }, { plan: { onPhaseDone }, viewFailed: async () => "a1b2c3" });
-    fireEvent.change(await boxIn("a"), { target: { value: "half a mess" } });
+    writeIn(await boxIn("a"), "half a mess");
     await pick("Session b");
     expect((await screen.findByRole("alert")).textContent).toContain("This session couldn't be shown");
     await pick("Session a");
@@ -2397,7 +2396,7 @@ describe("what a session's chat asks of the window", () => {
     expect(front()).toBe("Session a");
     const box = (await screen.findByRole("textbox", { name: /^Message/ })) as HTMLTextAreaElement;
     box.focus();
-    fireEvent.change(box, { target: { value: "Also check query params" } });
+    writeIn(box, "Also check query params");
     expect(document.activeElement).toBe(box);
 
     await act(async () =>
@@ -2507,7 +2506,7 @@ describe("the palette", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /^Questions/ }));
     expect(screen.queryByText("npm test")).toBeNull();
     await press("k", { ctrlKey: true });
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Approve Bash" } });
+    writeIn(await screen.findByRole("combobox"), "Approve Bash");
     const option = await screen.findByRole("option", { name: /Approve Bash/ });
     await act(async () => void fireEvent.click(option));
     expect(await screen.findByText("npm test")).toBeTruthy();
@@ -2518,7 +2517,7 @@ describe("the palette", () => {
     const w = await open({ sessions: two });
     for (const id of ["first", "second"]) await openSurface(w, "b", id);
     await press("k", { ctrlKey: true });
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "The first" } });
+    writeIn(await screen.findByRole("combobox"), "The first");
     const option = await screen.findByRole("option", { name: /The first/ });
     await act(async () => void fireEvent.click(option));
     expect(front()).toBe("Session b");
@@ -2588,7 +2587,7 @@ describe("panes side by side", () => {
     await waitFor(() => expect(viewOf("b")).toBe("0.3 0 0.7 1"));
     const box = () => document.querySelector<HTMLTextAreaElement>('[data-session="a"] textarea') as HTMLTextAreaElement;
     await waitFor(() => expect(box()).not.toBeNull());
-    fireEvent.change(box(), { target: { value: "half a mess" } });
+    writeIn(box(), "half a mess");
     expect(quiet()).toEqual(["b"]);
     await click("Maximize the Session b pane");
     expect(quiet()).toEqual([]);
@@ -3532,7 +3531,7 @@ describe("a cloud session", () => {
     await open({ sessions: two }, { cloud: main, folderAt });
     await press("n", { ctrlKey: true });
     const home = await screen.findByRole("region", { name: "New session" });
-    fireEvent.change(within(home).getByRole("textbox"), { target: { value: "Add a CSV export." } });
+    writeIn(within(home).getByRole("textbox"), "Add a CSV export.");
     await click(/^Where it runs/, home);
     const menu = await screen.findByRole("menu");
     // Its row is there once the folder is read.
@@ -3751,7 +3750,7 @@ it("has Open PR on the strip over the chat for the shown session's own branch, w
   const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
   expect(title.value).toBe("Fix rounding");
   // Azure DevOps doesn't answer after the next sync: what you were writing stays.
-  fireEvent.change(title, { target: { value: "Round refunds" } });
+  writeIn(title, "Round refunds");
   sessionPull.mockRejectedValue(new Error("HTTP 503"));
   await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z" }));
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Round refunds");

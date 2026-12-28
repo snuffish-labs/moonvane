@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { ChatLog } from "../../../src/renderer/chat/ChatLog.js";
 import { FindInPage } from "../../../src/renderer/find/FindInPage.js";
 import { Finding } from "../../../src/renderer/find/unfold.js";
+import { MarkdownField } from "../../../src/renderer/markdown/Field.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { pressKey } from "../../helpers/press-key.js";
@@ -70,6 +71,29 @@ it("keeps what types in its box from the window, and lets a shortcut's key throu
   expect(heard).not.toHaveBeenCalled();
   pressKey("F2", field);
   expect(heard).toHaveBeenCalledOnce();
+});
+
+/** A reply being written. */
+function Reply() {
+  const field = useRef<HTMLElement>(null);
+  return (
+    <MarkdownField
+      {...{ value: "Retry it tomorrow", onChange: () => undefined, label: "Reply" }}
+      {...{ lines: false, asMarkdown: false, field }}
+    />
+  );
+}
+
+it("leaves out what you are writing, also where it shows as it will look", async () => {
+  render(
+    <Pane>
+      <p>Retry the card.</p>
+      <Reply />
+    </Pane>,
+  );
+  await waitFor(() => expect(document.querySelector(".kd-prose")?.textContent).toBe("Retry it tomorrow"));
+  await find("retry");
+  expect(count()).toBe("1 of 1");
 });
 
 describe("⌘F in a session", () => {

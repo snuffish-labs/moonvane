@@ -12,6 +12,7 @@ import { findWord } from "../../helpers/find.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 const hunk = (at: number, text: string): FileDiff["hunks"][number] => ({
   ...{ oldStart: at, oldLines: 1, newStart: at, newLines: 2, section: "" },
@@ -202,7 +203,7 @@ describe("zen mode", () => {
     await open();
     press("Shift+Z", "c");
     const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { ...BOX, hidden: true });
-    fireEvent.change(box(), { target: { value: "Why three" } });
+    writeIn(box(), "Why three");
     // J in the box is a letter.
     pressKey("j", box());
     expect(shown()).toEqual([PAY]);
@@ -355,7 +356,7 @@ describe("zen mode", () => {
     expect(screen.queryByRole("textbox", { name: /^Reply/ })).toBeNull();
     press("j", "j", "r");
     const box = screen.getByRole("textbox", { name: "Reply in thread 5" });
-    fireEvent.change(box, { target: { value: "For fraud." } });
+    writeIn(box, "For fraud.");
     pressKey("Mod+Enter", box);
     const thread = screen.getByRole("region", { name: "Thread 5" });
     expect(thread.textContent).toContain("YouFor fraud.Draft reply, only you see it");
@@ -389,7 +390,7 @@ describe("zen mode", () => {
     const [on] = threads as [PullThread];
     await open({ said: [on, { ...on, id: 6, path: "src/pay.ts", line: 4 }] });
     press("Shift+Z", "r");
-    fireEvent.change(screen.getByRole("textbox", { name: "Reply in thread 6" }), { target: { value: "Half" } });
+    writeIn(screen.getByRole("textbox", { name: "Reply in thread 6" }), "Half");
     const review = screen.getByRole("region", { name: /^Review !/ });
     for (const key of ["j", "j", "r"]) pressKey(key, review);
     expect(shown()).toEqual([PAY]);

@@ -93,6 +93,15 @@ describe("suggested changes (RX17)", () => {
     expect(suggestionOf("```ts\nx\n```")).toBeNull();
   });
 
+  it("reads one whose lines hold a fence of their own", () => {
+    const lines = ["Run it:", "```sh", "npm start", "```"];
+    expect(suggestionOf(`So:\n${suggestionBlock(lines)}`)).toEqual({ prose: "So:", after: lines });
+    const said = reviewMessage("changes", "This turn", [
+      { path: "README.md", line: 2, removed: false, text: suggestionBlock(lines), before: ["Run it."] },
+    ]);
+    expect(said).toContain("  After:\n  ````\n  Run it:\n  ```sh\n  npm start\n  ```\n  ````");
+  });
+
   it("tells Claude a suggested change as the lines before and after", () => {
     const text = `Register them in a loop.\n${suggestionBlock(["for (const v of verbs) add(v);"])}`;
     expect(
