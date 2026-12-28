@@ -90,7 +90,8 @@ export function playsAll(group: FeatureGroup): void {
   const played = Object.entries(COMPUTERS).flatMap(([on, computer]) =>
     demonstrated.map((one) => ({ ...one, on, computer })),
   );
-  it.for(played)("$id, on $on", async ({ id, feature, steps, on, computer }, { expect }) => {
+  // Two at a time, each in a page of its own: these files start last in their CI job, which then waits for them.
+  it.concurrent.for(played)("$id, on $on", async ({ id, feature, steps, on, computer }, { expect }) => {
     const page = await browser.newPage({
       ...computer,
       ...{ colorScheme: "dark", reducedMotion: "reduce" },
