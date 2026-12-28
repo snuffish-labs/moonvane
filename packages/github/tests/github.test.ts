@@ -876,8 +876,12 @@ describe("a pull request in the list", () => {
     expect(await gitHub.endOf(pull)).toBe("unsure");
     sync([]);
     expect(await gitHub.endOf(pull)).toBe("left");
+    expect(await gitHub.isOver(pull)).toBe(false);
     expect(gitHub.reviewedIn(cwd)).toMatchObject({ pull: null, ended: null });
     now.state = "MERGED";
+    expect(await gitHub.isOver(pull)).toBe(true);
+    // Another repository being left out says nothing of this one.
+    sync([], ["GitHub left harbor/docs out"]);
     expect(await gitHub.endOf(pull)).toBe("completed");
     expect(gitHub.reviewedIn(cwd)?.ended).toBe("completed");
     expect(existsSync(join(profile, "github", "pull-ends.json"))).toBe(true);

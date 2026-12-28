@@ -337,11 +337,11 @@ The page behind the Notes tab (board `CO-notes`), laid out as [its Rules](#a-coo
 The page in place of the conversation and the overview (board `CO-landing`), laid out as [Rules](#a-coordinators-rules).
 
 - One card, "Order", with a surface list's row per session, all of it a button. The 28px icon tile holds its number, mono `--text-sm` weight 600 `--fg-2`. Beside it the name in weight 600 over why it stands there in `--text-sm` `--fg-2`.
-- Badges at the row's right: `ready`, `pushed` and `pull request open` in `ok`, `not done`, `not committed` and `couldn't be read` in `warn`, `stopped`, `would conflict with 2`, `no branch`, `not its branch`, `no worktree`, `not pushed` and `no pull request` in `danger`, `nothing to push`, `pushing` and `opening pull request` plain. A row has two when both hold.
+- Badges at the row's right: `ready`, `pushed`, `draft open` and `pull request open` in `ok`, `not done`, `not committed`, `couldn't be read` and `pushed, no pull request yet` in `warn`, `stopped`, `would conflict with 2`, `no branch`, `not its branch`, `no worktree`, `not pushed` and `no pull request` in `danger`, `nothing to push`, `pushing` and `opening pull request` plain. A row has two when both hold. An open pull request's number stands before its badge, as a [session's link](#rows-of-a-coordinator) does.
 - A row whose work isn't committed has Commit (secondary) at its right in place of `ready`, after any badge, with the chip `C` on the one the key acts on (board `CO-uncommitted`). One built on it has `waits for 2` in `warn`.
-- Under a row whose push or pull request failed, the surfaces' failure block (`Problem`) with the words of git or Azure DevOps, each of its lines on one of its own.
+- Under a row whose push or pull request failed, the surfaces' failure block (`Problem`) with what git or the host said; git's lines each stand on one of their own. Where the repository allows no drafts, Open the 4 ready for review (secondary) stands at its right.
 - The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--fg`. A click on a number picks its row.
-- Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order or Push the 2 ready (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
+- Under the card, on its left edge: what the button will do or has done, as the page's text; the next step (primary, `⌘↵`), such as Push and open 4 drafts, Open the 2 left or Push the 2 ready, or once all are open Go to Pull requests (`⇧⌘P`); Sign in to GitHub where that is missing, Move down (`J`) and Move up (`K`), all secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them, but none once all are open (boards `CO-pushed`, `CO-landing-failed`, `CO-landed`).
 
 ### A view that couldn't be shown
 

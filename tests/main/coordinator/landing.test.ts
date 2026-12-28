@@ -16,6 +16,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { DraftPull } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import { NoDrafts } from "@moonvane/github";
+import type { GitHubState } from "@moonvane/github/protocol";
+import type { PullKey } from "@moonvane/pulls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Landings } from "../../../src/main/coordinator/landing.js";
 import { readWorks, standing } from "../../../src/main/coordinator/landing-order.js";
@@ -100,6 +103,25 @@ function azure() {
 }
 let devOpened = 0;
 
+/** GitHub in the same way: `on` once you let MoonVane use it. */
+function onGitHub() {
+  const listed: InboxPull[] = [];
+  const over = new Map<number, "completed" | "abandoned">();
+  const kept = { on: false, at: 0 };
+  return {
+    ...{ listed, over, kept },
+    state: (): GitHubState =>
+      kept.on
+        ? ({ state: "on", read: { at: String(kept.at), open: listed.filter((p) => !over.has(p.id)) } } as GitHubState)
+        : { state: "off" },
+    openDraft: vi.fn<(ask: { ready?: true }) => Promise<{ pull: PullKey; already: boolean }>>(async () => ({
+      ...{ pull: { organization: "harbor", repositoryId: "501", id: 518 + devOpened++ }, already: false },
+    })),
+    endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
+    isOver: async ({ id }: { id: number }) => over.has(id),
+  };
+}
+
 /** A repository `name` whose `main` was fetched from its `origin`, and that. */
 function repo(name: string, origin: string): string {
   const cwd = join(root, name);
@@ -135,10 +157,19 @@ async function setup(...names: string[]) {
   const pushed = vi.fn();
   const committed = vi.fn();
   const devOps = azure();
+  const gitHub = onGitHub();
+  const tracked: string[] = [];
   const open = () =>
     new Landings({
       ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed, committed },
-      ...{ pulls: landingPulls(() => devOps), brief: async (id) => `Do ${nameOf(id)}.` },
+      ...{
+        pulls: landingPulls(
+          () => devOps,
+          () => gitHub,
+          () => tracked,
+        ),
+        brief: async (id) => `Do ${nameOf(id)}.`,
+      },
       pullOpen: (id, is) => sessions.notePullOpen(id, is),
       ...{ nameOf: (id) => nameOf(id), titleOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
       changed: (_id, landings) => void told.push(...landings),
@@ -206,7 +237,7 @@ async function setup(...names: string[]) {
       told,
       failed,
     },
-    ...{ cards, pushed, committed, devOps },
+    ...{ cards, pushed, committed, devOps, gitHub, tracked },
     sessions: () => sessions,
     landings: () => landings,
   };
@@ -425,7 +456,10 @@ describe("the order a coordinator's sessions land in", () => {
 
   it("has none before a session started, and only for a coordinator", async () => {
     const s = await setup();
-    expect(await s.order()).toEqual({ folder: s.web, onto: null, to: null, pulls: false, yours: false, rows: [] });
+    expect(await s.order()).toEqual({
+      ...{ folder: s.web, onto: null, to: null, host: null },
+      ...{ pulls: false, yours: false, rows: [] },
+    });
     await s.start("filter");
     await expect(s.landings().of(s.ids.filter ?? "")).rejects.toThrow("Only a coordinator has an order.");
   });
@@ -826,7 +860,7 @@ describe("a push in that order", () => {
       git(s.web, "remote", "set-url", "--push", "origin", TO);
       s.devOps.kept.signedIn = true;
       /** A sync has read your pull requests again. */
-      const synced = () => s.landings().pullsChanged(String(++s.devOps.kept.at));
+      const synced = () => s.landings().pullsChanged("azure", String(++s.devOps.kept.at));
       const pullsOf = async () => (await s.order()).rows.map((row) => row.pull);
       const openOn = (name: string) =>
         s
@@ -910,14 +944,41 @@ describe("a push in that order", () => {
       await s.synced();
       await s.push();
       expect(s.devOps.openDraft).not.toHaveBeenCalled();
-      expect(await s.pullsOf()).toEqual([{ open: true, at: null }]);
+      expect(await s.pullsOf()).toMatchObject([{ key: { id: 7 }, open: true, at: null }]);
       // Nor once it is over, for the commits it had.
       await s.synced();
       s.devOps.over.set(7, "completed");
       await s.synced();
-      expect(await s.pullsOf()).toEqual([{ open: false, at: null }]);
+      expect(await s.pullsOf()).toMatchObject([{ open: false, at: null }]);
       await s.push();
       expect(s.devOps.openDraft).not.toHaveBeenCalled();
+    });
+
+    it("counts one you opened into another branch, as each branch gets one", async () => {
+      const s = await inAzure("filter");
+      const pull = {
+        organization: "shop",
+        project: "Shop",
+        repository: "shop-web",
+        source: "filter",
+        target: "export",
+      };
+      s.devOps.listed.push({ ...pull, id: 7, group: "yours" } as InboxPull);
+      await s.synced();
+      await s.push();
+      expect(s.devOps.openDraft).not.toHaveBeenCalled();
+      expect(await s.pullsOf()).toMatchObject([{ key: { id: 7 }, open: true }]);
+    });
+
+    it("names one it opened as the list does, whose organization can have capitals that origin lacks", async () => {
+      const s = await inAzure("filter");
+      await s.push();
+      const [opened] = await s.pullsOf();
+      if (!opened) throw new Error("None was opened");
+      const pull = { project: "Shop", repository: "shop-web", source: "filter", target: "main", draft: true };
+      s.devOps.listed.push({ ...opened.key, ...pull, organization: "Shop", group: "yours" } as InboxPull);
+      await s.synced();
+      expect(await s.pullsOf()).toMatchObject([{ key: { organization: "Shop", id: opened.key.id }, at: opened.at }]);
     });
 
     it("asks whether one is over before new commits go to it, and has you look again when it is", async () => {
@@ -931,7 +992,7 @@ describe("a push in that order", () => {
       expect(remote(s.origin)).toEqual(before);
       await s.push();
       expect(s.devOps.openDraft).toHaveBeenCalledTimes(2);
-      expect(await s.pullsOf()).toEqual([{ open: true, at: expect.any(Number) }]);
+      expect(await s.pullsOf()).toMatchObject([{ open: true, at: expect.any(Number) }]);
     });
 
     it("forgets that one couldn't be opened once you opened it yourself", async () => {
@@ -965,16 +1026,129 @@ describe("a push in that order", () => {
       expect(s.devOps.openDraft).toHaveBeenCalledOnce();
       s.devOps.over.set(31, "abandoned");
       await s.synced();
-      expect(await s.pullsOf()).toEqual([{ open: false, at: expect.any(Number) }]);
+      expect(await s.pullsOf()).toMatchObject([{ open: false, at: expect.any(Number) }]);
       expect(s.openOn("filter")).toBeUndefined();
       await s.relaunch();
       await s.push();
-      expect(await s.pullsOf()).toEqual([{ open: false, at: expect.any(Number) }]);
+      expect(await s.pullsOf()).toMatchObject([{ open: false, at: expect.any(Number) }]);
       expect(s.devOps.openDraft).toHaveBeenCalledOnce();
       change(s.at("filter"), { "src/again.ts": "again\n" });
       expect(await s.pullsOf()).toEqual([undefined]);
       await s.push();
       expect(s.devOps.openDraft).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("to GitHub", () => {
+    async function onIt(...names: string[]) {
+      const s = await ready(...names);
+      const ssh = join(root, "ssh");
+      writeFileSync(ssh, `#!/bin/sh\nexec git-receive-pack ${s.origin}\n`, { mode: 0o755 });
+      git(s.web, "config", "core.sshCommand", ssh);
+      // By SSH's other port: git's own settings can have `git@github.com:` go to GitHub over HTTPS, past the script.
+      git(s.web, "remote", "set-url", "--push", "origin", "ssh://git@ssh.github.com:443/harbor/web.git");
+      s.gitHub.kept.on = true;
+      s.tracked.push("Harbor/web");
+      const synced = () => s.landings().pullsChanged("github", String(++s.gitHub.kept.at));
+      const pullOf = async () => (await s.order()).rows[0]?.pull;
+      return { ...s, synced, pullOf };
+    }
+    const listed = (more: Partial<InboxPull>) =>
+      ({
+        ...{ host: "github", organization: "Harbor", repository: "web", repositoryId: "501", group: "yours" },
+        ...{ source: "filter", target: "main", draft: true, ...more },
+      }) as InboxPull;
+
+    it("opens a draft from each branch right after its push, and shows it until it is merged", async () => {
+      const s = await onIt("filter", "export");
+      expect(await s.order()).toMatchObject({ host: "github", pulls: true });
+      await s.push();
+      expect(s.gitHub.openDraft.mock.calls).toEqual(
+        ["filter", "export"].map((name) => [
+          {
+            ...{ organization: "harbor", repository: "web", source: name, target: "main" },
+            ...{ title: name, description: `Do ${name}.` },
+          },
+        ]),
+      );
+      expect(remote(s.origin)).toHaveLength(2);
+      const opened = await s.pullOf();
+      expect(opened).toMatchObject({ key: { repositoryId: "501" }, open: true, draft: true, at: expect.any(Number) });
+      const id = opened?.key.id ?? 0;
+      // You published it since.
+      s.gitHub.listed.push(listed({ id, draft: false }));
+      await s.synced();
+      expect(await s.pullOf()).toMatchObject({ key: { id }, open: true, draft: false });
+      s.gitHub.over.set(id, "completed");
+      // What Azure DevOps read says nothing of it.
+      await s.landings().pullsChanged("azure", "1");
+      expect(await s.pullOf()).toMatchObject({ open: true });
+      await s.synced();
+      expect(await s.pullOf()).toMatchObject({ open: false });
+      await s.push();
+      expect(s.gitHub.openDraft).toHaveBeenCalledTimes(2);
+    });
+
+    it("only pushes while you don't let MoonVane use GitHub, and opens what is left once you do", async () => {
+      const s = await onIt("filter");
+      s.gitHub.kept.on = false;
+      expect(await s.order()).toMatchObject({ host: "github", pulls: false });
+      await s.push();
+      expect(remote(s.origin)).toHaveLength(1);
+      expect(s.gitHub.openDraft).not.toHaveBeenCalled();
+      s.gitHub.kept.on = true;
+      await s.synced();
+      expect(s.told.at(-1)?.pulls).toBe(true);
+      await s.push();
+      expect(await s.pullOf()).toMatchObject({ open: true });
+    });
+
+    it("shows the one that is open already, also from a fork's branch of that name only its own", async () => {
+      const s = await onIt("filter");
+      s.gitHub.listed.push(listed({ id: 6, fork: "ada/web" }), listed({ id: 7, draft: false }));
+      await s.synced();
+      await s.push();
+      expect(s.gitHub.openDraft).not.toHaveBeenCalled();
+      expect(await s.pullOf()).toEqual({
+        key: { organization: "Harbor", repositoryId: "501", id: 7 },
+        ...{ open: true, draft: false, at: null },
+      });
+    });
+
+    it("says that one GitHub found open was not opened by MoonVane", async () => {
+      const s = await onIt("filter");
+      const pull = { organization: "harbor", repositoryId: "501", id: 9 };
+      s.gitHub.openDraft.mockResolvedValueOnce({ pull, already: true });
+      await s.push();
+      expect(await s.pullOf()).toEqual({ key: pull, open: true, draft: false, at: null });
+    });
+
+    it("opens nothing where no draft is allowed, until you press the button that opens them ready for review", async () => {
+      const s = await onIt("filter", "export");
+      const ready = async () => ({ ...shownIn(await s.order()), ready: true as const });
+      await expect(s.landings().push(s.coordinator, await ready())).rejects.toThrow("MoonVane opens drafts, unless");
+      expect(remote(s.origin)).toEqual([]);
+      s.gitHub.openDraft.mockRejectedValueOnce(new NoDrafts("harbor/web doesn't allow draft pull requests"));
+      await s.push();
+      expect((await s.order()).rows[0]).toMatchObject({ failed: expect.stringContaining("allow"), noDrafts: true });
+      await s.landings().push(s.coordinator, await ready());
+      expect(s.gitHub.openDraft.mock.calls.map(([ask]) => ask.ready)).toEqual([undefined, true, true]);
+      const { rows } = await s.order();
+      expect(rows.map((r) => [r.pull?.open, r.pull?.draft, r.failed])).toEqual([
+        [true, false, undefined],
+        [true, false, undefined],
+      ]);
+    });
+
+    it("opens one in a repository you don't track, and says that you don't", async () => {
+      const s = await onIt("filter");
+      s.tracked.length = 0;
+      expect((await s.order()).untracked).toBe("harbor/web");
+      await s.push();
+      expect(await s.pullOf()).toMatchObject({ open: true });
+      s.tracked.push("harbor/web");
+      await s.synced();
+      expect(s.told.at(-1)).not.toHaveProperty("untracked");
     });
   });
 

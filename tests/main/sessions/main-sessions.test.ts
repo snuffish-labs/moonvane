@@ -152,7 +152,7 @@ function createHarness(
   };
   const landings = {
     of: vi.fn(async () => [
-      { folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false, rows: [] },
+      { folder: "/work/web", onto: "main", to: "/srv/shop-web.git", host: null, pulls: false, yours: false, rows: [] },
     ]),
     move: vi.fn(async () => undefined),
     push: vi.fn(async () => undefined),
@@ -1369,10 +1369,13 @@ describe("what coordinators decided", () => {
     };
     await h.invoke("coordinator:push", { id: "1", shown });
     expect(h.landings.push).toHaveBeenCalledExactlyOnceWith("1", shown);
+    await h.invoke("coordinator:push", { id: "1", shown: { ...shown, ready: true } });
+    expect(h.landings.push).toHaveBeenLastCalledWith("1", { ...shown, ready: true });
     for (const not of [
       undefined,
       { ...shown, to: 1 },
       { ...shown, pulls: 1 },
+      { ...shown, ready: 1 },
       { ...shown, leaves: undefined },
       { ...shown, rows: [{ session: "2", branch: "lanes/a" }] },
     ])

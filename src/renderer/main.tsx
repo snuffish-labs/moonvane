@@ -101,6 +101,7 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { useCoordinatorTab } from "./coordinator/coordinator-tab.js";
+import type { LandingLinks } from "./coordinator/Landing.js";
 import type { CoordinatorTab } from "./coordinator/place.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
@@ -1246,9 +1247,9 @@ function CoordinatorPage(props: {
   drafts: RuleDrafts;
   limits: Limits | null;
   now: number;
-  onOpen: (session: string) => void;
+  links: LandingLinks;
 }) {
-  const { coordinator, sessions, pages, drafts, limits, now, onOpen } = props;
+  const { coordinator, sessions, pages, drafts, limits, now, links } = props;
   if (!coordinator || !pages.onPage) return null;
   const { id } = coordinator.info;
   // A folder that is added brings rules and notes of its own, which the page then asks for.
@@ -1261,7 +1262,7 @@ function CoordinatorPage(props: {
           coordinator={coordinator.info}
           sessions={sessions}
           source={bridge().landing}
-          onOpen={onOpen}
+          links={links}
         />
       </Suspense>
     ) : pages.tab === "Notes" ? (
@@ -3245,7 +3246,13 @@ function App({ views }: { views: SessionViews }) {
             drafts={views.ruleDrafts}
             limits={views.limits}
             {...{ sessions, pages, now }}
-            onOpen={goToSession}
+            links={{
+              onOpen: goToSession,
+              onPull: (pull) => openPullOf(keyOf(pull), null),
+              onPulls: () => go({ view: "pulls" }),
+              onSignIn: () => openSettings("Accounts"),
+              onTrack: (repository) => bridge().settings.gitHub.track(repository),
+            }}
           />
         </ErrorBoundary>
         <div className="kd-window-body" hidden={pages.onPage}>

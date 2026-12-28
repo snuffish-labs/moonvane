@@ -158,7 +158,7 @@ const GITHUB =
   /^(?:[\w+]+:\/\/)?(?:[^@/\s]+@)?(?:www\.|ssh\.)?github\.com(?::443)?[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/*$/i;
 
 /** `owner/repository` in lower case, as its names ignore case; null when the address isn't on GitHub. */
-function gitHubName(url: string): string | null {
+export function gitHubName(url: string): string | null {
   const [, owner, name] = GITHUB.exec(url) ?? [];
   return owner && name ? `${owner}/${name}`.toLowerCase() : null;
 }

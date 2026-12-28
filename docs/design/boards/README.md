@@ -135,6 +135,11 @@ from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 `CO-pictures` was drawn over the build on 2026-12-28, after direction *A · On the session's row* that Snuffish picked from
 three for [#2158](https://github.com/snuffish-labs/moonvane/issues/2158).
 
+`CO-landing`, `CO-pushed`, `CO-landing-failed`, `CO-landed` and `CO-uncommitted` were drawn over the build on 2026-12-28, after
+direction *A · Landing opens them* that Snuffish picked from three for
+[#2254](https://github.com/snuffish-labs/moonvane/issues/2254). `CO-pushed` and `CO-landing-failed` are on GitHub, and the
+others in Azure DevOps.
+
 `CO-session-done` and `CO-session-report` were drawn over the build on 2026-12-27, after direction *A · A message of its own*
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.

@@ -9,7 +9,12 @@ import { isNo, Refused, send, urlOf } from "./post.js";
 /** What it is opened with; branches without `refs/heads/`, both in this repository. */
 export type DraftPull = Pick<Pull, "organization" | "repository" | "source" | "target" | "title"> & {
   description: string;
+  /** Open it ready for review, not as a draft: only once `NoDrafts` was said, and you pressed the button that says so. */
+  ready?: true;
 };
+
+/** The repository allows no drafts, so nothing was opened. */
+export class NoDrafts extends Error {}
 
 /** `already`: it was open before, with other words than these. */
 export type OpenedPull = { pull: PullKey; already: boolean };
@@ -29,9 +34,9 @@ async function placeOf(ask: DraftPull, token: string, get: typeof fetch) {
   return { organization, repository, repositoryId: String(id) };
 }
 
-/** Opens it as a draft, or gives the one that is open from that branch into that target already. */
+/** Opens it, as a draft unless `ready`, or gives the one that is open from that branch into that target already. */
 export async function openDraft(ask: DraftPull, token: string, get: typeof fetch): Promise<OpenedPull> {
-  const { source, target, title, description } = ask;
+  const { source, target, title, description, ready } = ask;
   const { organization, repository, repositoryId } = await placeOf(ask, token, get);
   const name = `${organization}/${repository}`;
   const url = urlOf({ organization, repository });
@@ -52,10 +57,8 @@ export async function openDraft(ask: DraftPull, token: string, get: typeof fetch
       // A token that may not read branches is refused too, and says nothing of this one.
       (err: unknown) => !(err instanceof Refused && /not found/i.test(err.message)),
     );
-  /** GitHub says only that a branch it doesn't have is "invalid", and of a draft not what to do about it. */
+  /** GitHub says only that a branch it doesn't have is "invalid". */
   const whyNot = async (said: string): Promise<string> => {
-    if (/draft pull requests are not supported/i.test(said))
-      return `${name} doesn't allow draft pull requests, so none was opened.`;
     for (const branch of [source, target])
       if (!(await isThere(branch))) return `GitHub has no branch ${branch} in ${name}, so no pull request was opened.`;
     return `${said}. No pull request was opened in ${name}.`;
@@ -63,7 +66,7 @@ export async function openDraft(ask: DraftPull, token: string, get: typeof fetch
   const there = await openNow();
   if (there) return { pull: there, already: true };
   const body = {
-    ...{ head: source, base: target, draft: true },
+    ...{ head: source, base: target, draft: ready !== true },
     ...{ title: cut(title, TITLE_CHARS), body: cut(description, DESCRIPTION_CHARS) },
   };
   try {
@@ -72,6 +75,8 @@ export async function openDraft(ask: DraftPull, token: string, get: typeof fetch
     // Its answer can have been lost on the way, or someone opened one meanwhile.
     const arrived = await openNow().catch(() => null);
     if (arrived) return { pull: arrived, already: err instanceof Refused };
+    if (err instanceof Refused && /draft pull requests are not supported/i.test(err.message))
+      throw new NoDrafts(`${name} doesn't allow draft pull requests, so none was opened.`, { cause: err });
     if (err instanceof Refused) throw new Error(await whyNot(err.message), { cause: err });
     if (isNo(err)) throw err;
     const said = err instanceof Error ? err.message : String(err);

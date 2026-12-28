@@ -2383,7 +2383,7 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP1.** The coordinator passes on a push or a pull request you ask it for
   ([#2253](https://github.com/snuffish-labs/moonvane/issues/2253)).
 
-- **OP2.** Three directions for where it is opened, and Snuffish's pick
+- ✓ **OP2.** Three directions for where it is opened, and Snuffish's pick
   ([#2254](https://github.com/snuffish-labs/moonvane/issues/2254)).
 
 - ✓ **OP3.** Open a draft pull request on GitHub

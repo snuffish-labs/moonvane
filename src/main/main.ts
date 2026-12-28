@@ -69,6 +69,7 @@ import { waitingBuilds } from "../shared/cards.js";
 import { Entries } from "../shared/entries.js";
 import { EXAMPLE_SCHEME } from "../shared/example.js";
 import { waitsOnGitHub } from "../shared/github-waits.js";
+import type { LandingHost } from "../shared/landing.js";
 import { costs } from "../shared/limits.js";
 import { placeOfPull } from "../shared/place.js";
 import { givenName, nameOf } from "../shared/session-name.js";
@@ -1359,7 +1360,11 @@ const landings = new Landings({
   landed: join(app.getPath("userData"), "landed.json"),
   changed: (id, landings) => win?.webContents.send(LANDING_CHANGED, id, landings),
   failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
-  pulls: landingPulls(() => devOps),
+  pulls: landingPulls(
+    () => devOps,
+    () => gitHub,
+    () => Object.values(settingsStore.current.trackedRepositories),
+  ),
   brief: async (id) => {
     const claude = sessions?.claudeSession(id) ?? null;
     // All of it: the brief is what the conversation begins with.
@@ -1797,6 +1802,7 @@ const gitHub = new GitHub({
   onChange: (state, added) => {
     if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
     tellReviews();
+    tellLandings("github", (state.state === "on" && state.read?.at) || null);
     const { discussions, builds } = waitsOnGitHub(state);
     entries.onDiscussions(discussions, added, "gitHub");
     entries.onBuilds(builds, "gitHub");
@@ -1841,11 +1847,15 @@ function tellComments(added: NewComment[]): void {
   win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
   entries.onComments(comments, added);
 }
+/** Has each Landing say which pull requests are open there, as of the read at `at`. */
+function tellLandings(host: LandingHost, at: string | null): void {
+  landings
+    .pullsChanged(host, at)
+    .catch(showFailure("MoonVane can't keep which pull requests ended", "keeping which pull requests ended"));
+}
 devOps.onChange((inbox, added) => {
   void follows.look(inbox);
-  landings
-    .pullsChanged(inbox.state === "synced" && !inbox.kept ? inbox.at : null)
-    .catch(showFailure("MoonVane can't keep which pull requests ended", "keeping which pull requests ended"));
+  tellLandings("azure", inbox.state === "synced" && !inbox.kept ? inbox.at : null);
   tellReviews();
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.

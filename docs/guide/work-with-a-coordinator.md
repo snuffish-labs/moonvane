@@ -160,18 +160,26 @@ again · all committed**.
 ![The coordinator says #4215 stopped with an error, with Start it again and Open #4215 under it](images/coordinator-stopped.png#gh-dark-mode-only)
 ![The coordinator says #4215 stopped with an error, with Start it again and Open #4215 under it](images/coordinator-stopped-latte.png#gh-light-mode-only)
 
-## Push the work from Landing
+## Push the work and open its pull requests
+
+You open a coordinator's pull requests on **Landing**, which pushes the work of all its sessions and opens a draft for each, on GitHub
+and in Azure DevOps.
 
 The sessions commit their work, unless you said not to, and leave it unpushed. When all are done, press **Open Landing** (⌘↵) under the
 coordinator's turn, or **Landing** at the top right at any time.
 
-![The Landing page: four sessions in the order to push them, each ready, with Push in this order, Move down and Move up](images/coordinator-landing.png#gh-dark-mode-only)
-![The Landing page: four sessions in the order to push them, each ready, with Push in this order, Move down and Move up](images/coordinator-landing-latte.png#gh-light-mode-only)
+![The Landing page: four sessions in the order to push them, each ready, with Push and open 4 drafts, Move down and Move up](images/coordinator-landing.png#gh-dark-mode-only)
+![The Landing page: four sessions in the order to push them, each ready, with Push and open 4 drafts, Move down and Move up](images/coordinator-landing-latte.png#gh-light-mode-only)
 
 1. Read the order. MoonVane works it out from which branches would conflict, and each row says why it stands there.
 2. To change it, move to a session with Tab and press **Move down** (J) or **Move up** (K).
 3. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
-4. Press **Push in this order** (⌘↵). It is on once every session is done and nothing is in the way.
+4. Press **Push and open 4 drafts** (⌘↵). It is on once every session is done and nothing is in the way.
+5. Check the drafts. Each row has the number of its own, and **Go to Pull requests** (⇧⌘P) lists them. A draft asks nobody for a
+   review until you publish it.
+
+The button always says what is next. For branches that were pushed before it is **Open 4 drafts**, and when one couldn't be
+opened its row says why and the button is **Open the 2 left**. Nothing is pushed or opened twice.
 
 A row that says "3 files not committed" has a **Commit** button (C). It commits all of them on the session's branch, under
 the session's name, and pushes nothing. Open the row first to see what they are. If you leave them, the button says
@@ -182,10 +190,17 @@ done. When you don't say which and it could be several, it asks. The session the
 nothing is sent before you press Allow. A standing rule can't ask for this, and a merge you have to ask for in the session
 ([decision 2260](../decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
 
-Each branch goes to `origin`. In Azure DevOps, when you are signed in, a draft pull request is opened from each too. For
-GitHub and other hosts MoonVane only pushes, and you open the pull requests there. When one fails, its row says why, and
-the next press goes on from there. Neither a push nor Commit runs the repository's hooks. Each session hears that its
-branch was pushed, without starting to work on it.
+Some repositories need a step more:
+
+- **You aren't signed in there.** The button only pushes, and **Sign in to GitHub** beside it opens Settings. Come back and press
+  **Open 4 drafts**.
+- **You don't track the repository on GitHub.** The drafts are opened all the same. **Track** puts them in Pull requests.
+- **The repository allows no drafts.** Nothing is opened. **Open the 4 ready for review**, on the row that says so, opens them as
+  pull requests that ask for a review at once.
+- **It is on another host.** MoonVane only pushes, and you open the pull requests there.
+
+Neither a push nor Commit runs the repository's hooks. Each session hears that its branch was pushed, without starting to
+work on it.
 
 ## Add a second folder
 

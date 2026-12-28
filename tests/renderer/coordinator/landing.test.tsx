@@ -40,7 +40,7 @@ const works = (id: string, info: Partial<SessionInfo> = {}) =>
 const WEB = "/work/shop-web";
 /** An order of the sessions in `whys`, by id; each is on its branch. */
 const order = (whys: Record<string, Why | null>, more: Partial<Landing> = {}): Landing => ({
-  ...{ folder: WEB, onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false },
+  ...{ folder: WEB, onto: "main", to: "/srv/shop-web.git", host: null, pulls: false, yours: false },
   rows: Object.entries(whys).map(([id, why]) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, why })),
   ...more,
 });
@@ -61,10 +61,13 @@ function show(first: Landing | Landing[] | Error | null, sessions: SessionSnapsh
     push: vi.fn<(id: string, shown: Shown) => Promise<void>>(async () => undefined),
     commit: vi.fn<(id: string, session: string, files: number) => Promise<void>>(async () => undefined),
   };
-  const onOpen = vi.fn();
+  const links = {
+    ...{ onOpen: vi.fn(), onPull: vi.fn(), onPulls: vi.fn(), onSignIn: vi.fn() },
+    onTrack: vi.fn<(repository: { id: string; name: string }) => Promise<void>>(async () => undefined),
+  };
   const coordinator: SessionInfo = { id: "co", cwd: WEB, state: "running", startedAt: 1, folders };
-  render(<LandingPage {...{ coordinator, sessions, source, onOpen }} />);
-  return { ...source, onOpen, tell: (...landings: Landing[]) => act(() => tell(landings)) };
+  render(<LandingPage {...{ coordinator, sessions, source, links }} />);
+  return { ...source, ...links, tell: (...landings: Landing[]) => act(() => tell(landings)) };
 }
 
 const rows = () => [...document.querySelectorAll(".kd-surf-row")].map((r) => r.textContent);
@@ -91,7 +94,7 @@ describe("the orders of two repositories", () => {
     showBoth(web(), api({ yours: true }));
     expect(card("Order for shop-web").textContent).toContain("from the merge forecast1Session a");
     expect(card("Order for shop-api").textContent).toContain("your order1Session x");
-    expect(screen.getByText("One order per repository, each pushed by itself")).toBeTruthy();
+    expect(screen.getByText("Where this work goes out: one order per repository, each sent by itself")).toBeTruthy();
   });
 
   it("have a button each, which sends its own order alone", async () => {
@@ -155,7 +158,7 @@ describe("a coordinator's Landing", () => {
       "3Session cbuilt on 2, so it goes after itready",
       "4Session dtouches only ci, so it can go anywhereready",
     ]);
-    expect(screen.getByText("The order to push in, from the merge forecast")).toBeTruthy();
+    expect(screen.getByText("Where this work goes out: the order, the push and the pull requests")).toBeTruthy();
   });
 
   it("names two and more others by their numbers", () => {
@@ -275,7 +278,7 @@ describe("a coordinator's Landing", () => {
     tell(order({ b: clean(), a: clean("b"), c: clean("a", "b") }, { yours: true }));
     expect(document.activeElement).toBe(row("a"));
     expect(screen.getByText("Session a is now 2 of 3")).toBeTruthy();
-    expect(screen.getByText("The order to push in, your order")).toBeTruthy();
+    expect(screen.getByText("your order")).toBeTruthy();
     press("k");
     expect(move).toHaveBeenLastCalledWith("co", "a", -1);
     await settled();
@@ -354,7 +357,13 @@ describe("Push in this order", () => {
     return { ...now, rows: now.rows.map((r) => ({ ...r, ...states[r.session] })) };
   };
   const pushButton = () => button(/^Push in this order/);
-  const words = () => pushButton().closest(".kd-surf-hstack")?.previousElementSibling?.textContent;
+  const AZURE = { host: "azure", pulls: true } as const;
+  const GITHUB = { host: "github", pulls: true } as const;
+  const pushed = { pushed: { at: NINE } };
+  const draft = (id: number, repositoryId = "r1") => ({
+    ...{ key: { organization: "shop", repositoryId, id }, open: true, draft: true },
+  });
+  const words = () => document.querySelector(".kd-surf-hstack")?.previousElementSibling?.textContent;
   /** ⌘↵ or Ctrl↵, once the page has been there long enough to be read. */
   const enter = () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
@@ -454,9 +463,9 @@ describe("Push in this order", () => {
     expect(push.mock.lastCall?.[1].leaves).toEqual(["b", "c", "d"]);
     await settled();
     cleanup();
-    show(landing({ pulls: true }), [session("a"), left("b", 3), session("c")]);
+    show(landing(AZURE), [session("a"), left("b", 3), session("c")]);
     expect(button(/^Push the 2/).closest(".kd-surf-hstack")?.previousElementSibling?.textContent).toBe(
-      "1 of 3 has work that isn't committed. Commit it here, or push the 2 that are ready, which opens 2 pull requests in Azure DevOps.",
+      "1 of 3 has work that isn't committed. Commit it here, or push the 2 that are ready, which opens 2 draft pull requests in Azure DevOps.",
     );
     cleanup();
     show(landing(), [left("a", 1), left("b", 1), left("c", 1)]);
@@ -532,16 +541,17 @@ describe("Push in this order", () => {
   it("says once all are pushed how many and when, and nothing of an order you changed since", () => {
     vi.spyOn(Date, "now").mockReturnValue(NINE + 60_000);
     const at = (n: number) => ({ pushed: { at: NINE + n } });
+    const next = "Next: open their pull requests where the repository is, as MoonVane can't there.";
     const { tell } = show(landingWith({ a: at(1), b: at(2), c: at(3) }), three());
     const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    expect(words()).toBe(`Pushed 3 branches at ${time}, in this order.`);
+    expect(words()).toBe(`Pushed 3 branches at ${time}, in this order. ${next}`);
     expect(badges()).toEqual([["pushed ok"], ["pushed ok"], ["pushed ok"]]);
     expect(pushButton().disabled).toBe(true);
     tell(landingWith({ a: at(3), b: at(1), c: at(2) }));
-    expect(words()).toBe(`Pushed 3 branches at ${time}.`);
+    expect(words()).toBe(`Pushed 3 branches at ${time}. ${next}`);
     // Those that were pushed from elsewhere aren't MoonVane's to count.
     tell(landingWith({ a: { pushed: { at: null } }, b: { pushed: { at: null } }, c: { pushed: { at: null } } }));
-    expect(words()).toBe("Nothing is left to push.");
+    expect(words()).toBe(`Nothing is left to push. ${next}`);
   });
 
   it("stops at a row with what git said there, and goes on from it", () => {
@@ -566,37 +576,127 @@ describe("Push in this order", () => {
 
   it("opens pull requests too where main says so, and says which are open", () => {
     vi.spyOn(Date, "now").mockReturnValue(NINE + 60_000);
-    const at = (n: number) => ({ pushed: { at: NINE + n }, pull: { open: true, at: NINE + n } });
-    const { tell } = show(landing({ pulls: true }), three());
-    expect(words()).toBe("Pushes 3 branches and opens 3 pull requests in Azure DevOps, in this order.");
-    tell(landingWith({ a: { pushed: { at: NINE } } }, { pulls: true, pushing: "a" }));
+    const at = (n: number) => ({ pushed: { at: NINE + n }, pull: { ...draft(n), at: NINE + n } });
+    const { tell, onPull, onPulls } = show(landing(AZURE), three());
+    expect(words()).toBe("Pushes 3 branches and opens 3 draft pull requests in Azure DevOps, in this order.");
+    expect(button(/^Push and open 3 drafts/).disabled).toBe(false);
+    tell(landingWith({ a: { pushed: { at: NINE } } }, { ...AZURE, pushing: "a" }));
     expect(badges()[0]).toEqual(["opening pull request"]);
-    tell(landingWith({ a: at(1), b: { pushed: { at: null } } }, { pulls: true }));
-    expect(badges()).toEqual([["pull request open ok"], ["pushed ok"], ["ready ok"]]);
-    const left = "Pushes the 1 branch left and opens 2 pull requests in Azure DevOps, in this order.";
+    tell(landingWith({ a: at(1), b: { pushed: { at: null } } }, AZURE));
+    expect(badges()).toEqual([["!1", "draft open ok"], ["pushed, no pull request yet warn"], ["ready ok"]]);
+    const left = "Pushes the 1 branch left and opens 2 draft pull requests in Azure DevOps, in this order.";
     expect(words()).toBe(left);
-    tell(landingWith({ a: at(1), b: at(2), c: at(3) }, { pulls: true }));
+    tell(landingWith({ a: at(1), b: at(2), c: at(3) }, AZURE));
     const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const done = `Pushed 3 branches and opened 3 pull requests in Azure DevOps at ${time}, in this order.`;
+    const done = `Opened 3 draft pull requests in Azure DevOps at ${time}, in this order. Next: check and publish them.`;
     expect(words()).toBe(done);
-    expect(pushButton().disabled).toBe(true);
+    fireEvent.click(button(/^!2/));
+    expect(onPull).toHaveBeenCalledExactlyOnceWith(at(2).pull.key);
+    fireEvent.click(button(/^Go to Pull requests/));
+    expect(onPulls).toHaveBeenCalledOnce();
     // One that was completed since is not open, and it was still opened.
-    tell(landingWith({ a: { ...at(1), pull: { open: false, at: NINE + 1 } }, b: at(2), c: at(3) }, { pulls: true }));
+    tell(landingWith({ a: { ...at(1), pull: { ...at(1).pull, open: false } }, b: at(2), c: at(3) }, AZURE));
     expect(badges()[0]).toEqual(["pushed ok"]);
-    expect(words()).toBe(done);
+    expect(words()).toBe(done.replace("draft pull", "pull"));
+    // You published them since.
+    const out = (n: number) => ({ ...at(n), pull: { ...at(n).pull, draft: false } });
+    tell(landingWith({ a: out(1), b: out(2), c: out(3) }, AZURE));
+    expect(badges()[0]).toEqual(["!1", "pull request open ok"]);
+    const next = "Next: follow them in Pull requests.";
+    expect(words()).toBe(`Opened 3 pull requests in Azure DevOps at ${time}, in this order. ${next}`);
+    // Two have more commits since, which you pushed too.
+    const more = (n: number) => ({ ...out(n), pushed: { at: NINE + 1000 } });
+    tell(landingWith({ a: out(1), b: more(2), c: more(3) }, AZURE));
+    expect(words()).toContain(`at ${time}, in this order. Pushed 2 branches at ${time}. ${next}`);
+  });
+
+  it("opens the pull requests of branches that were pushed before, and says that they have none yet", async () => {
+    const { push } = show(landingWith({ a: pushed, b: pushed, c: pushed }, GITHUB), three());
+    expect(badges()).toEqual(Array(3).fill(["pushed, no pull request yet warn"]));
+    expect(words()).toBe("Pushed 3 branches. Next: a pull request for each.");
+    expect(screen.getByText("Drafts ask nobody for a review until you publish them.")).toBeTruthy();
+    fireEvent.click(button(/^Open 3 drafts/));
+    expect(push.mock.lastCall?.[1].rows.map((r) => r.opens)).toEqual([true, true, true]);
+    await settled();
+  });
+
+  it("only pushes while you aren't signed in, says so first, and then leads to where you sign in", async () => {
+    const out = { ...GITHUB, pulls: false };
+    const { tell, onSignIn, push } = show(landing(out), three());
+    const not = "It opens no pull requests: MoonVane isn't signed in to GitHub.";
+    expect(words()).toBe(`Pushes 3 branches, in this order. ${not}`);
+    fireEvent.click(button(/^Sign in to GitHub/));
+    expect(onSignIn).toHaveBeenCalledOnce();
+    fireEvent.click(pushButton());
+    expect(push).toHaveBeenCalledOnce();
+    await settled();
+    tell(landingWith({ a: pushed, b: pushed, c: pushed }, out));
+    expect(badges()[0]).toEqual(["pushed, no pull request yet warn"]);
+    expect(words()).toContain("MoonVane isn't signed in to GitHub. Next: sign in, then open their pull requests here.");
+    enter();
+    expect(onSignIn).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalledOnce();
+  });
+
+  it("offers to track a repository you don't, whose pull requests open on GitHub until then", async () => {
+    const at = (n: number) => ({ pushed: { at: NINE }, pull: { ...draft(n, "501"), at: NINE } });
+    const all = { a: at(1), b: at(2), c: at(3) };
+    const { tell, onTrack, onPull } = show(landingWith(all, { ...GITHUB, untracked: "shop/web" }), three());
+    const opens = vi.spyOn(window, "open").mockReturnValue(null);
+    fireEvent.click(button(/^#2/));
+    expect(opens).toHaveBeenCalledWith("https://github.com/shop/web/pull/2", "_blank", "noopener");
+    expect(onPull).not.toHaveBeenCalled();
+    expect(words()).toContain("Next: track shop/web, to follow them in Pull requests.");
+    onTrack.mockRejectedValueOnce(new Error("The settings can't be saved"));
+    fireEvent.click(button(/^Track shop\/web/));
+    await settled();
+    expect(onTrack).toHaveBeenCalledExactlyOnceWith({ id: "501", name: "shop/web" });
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't track shop/web. The settings can't be saved");
+    tell(landingWith(all, GITHUB));
+    expect(button(/^Go to Pull requests/)).toBeTruthy();
+  });
+
+  it("offers to open them ready for review where the repository allows no drafts", async () => {
+    const failed = "shop/web doesn't allow draft pull requests, so none was opened.";
+    const { push, tell } = show(
+      landingWith({ a: { ...pushed, failed, noDrafts: true }, b: pushed, c: pushed }, GITHUB),
+      three(),
+    );
+    push.mockRejectedValueOnce(new Error("Something moved since the page had this order."));
+    fireEvent.click(button(/^Open the 3 ready for review/));
+    expect(push.mock.lastCall?.[1]).toMatchObject({ ready: true, rows: [{ opens: true }, {}, {}] });
+    await settled();
+    expect(screen.getByText(/Something moved since/)).toBeTruthy();
+    fireEvent.click(button(/^Open 3 drafts/));
+    expect(push.mock.lastCall?.[1]).not.toHaveProperty("ready");
+    await settled();
+    const none = { ...pushed, failed, noDrafts: true } as const;
+    // The push stopped there, so the others' branches aren't out yet.
+    tell(landingWith({ a: none }, GITHUB));
+    expect(button(/ready for review/).textContent).toBe("Push and open the 3 ready for review");
+  });
+
+  it("doesn't offer it for one that the button leaves out itself", () => {
+    const failed = "shop/web doesn't allow draft pull requests, so none was opened.";
+    const changed = works("a", { workLeft: { files: 1, commits: 0 } });
+    show(landingWith({ a: { ...pushed, failed, noDrafts: true }, b: pushed }, GITHUB), [
+      changed,
+      works("b"),
+      works("c"),
+    ]);
+    expect(button(/ready for review/).disabled).toBe(true);
   });
 
   it("goes on with a pull request that couldn't be opened, whose branch is pushed", () => {
     const failed = "Azure DevOps refused the sign-in";
-    const there = { pushed: { at: NINE }, pull: { open: true, at: NINE } };
-    const { push } = show(
-      landingWith({ a: there, b: { pushed: { at: NINE }, failed }, c: there }, { pulls: true }),
-      three(),
-    );
+    const there = { ...pushed, pull: { ...draft(1), at: NINE } };
+    const { push } = show(landingWith({ a: there, b: { ...pushed, failed }, c: there }, AZURE), three());
     expect(badges()[1]).toEqual(["no pull request danger"]);
-    expect(screen.getByRole("alert").textContent).toBe(`Couldn't open the pull request of Session b. ${failed}`);
-    expect(words()).toBe("Opens 1 pull request in Azure DevOps.");
-    fireEvent.click(pushButton());
+    const said = `Couldn't open the pull request of Session b. ${failed}. The branch is pushed.`;
+    expect(screen.getByRole("alert").textContent).toBe(said);
+    expect(words()).toBe("2 of 3 drafts are open. Next: the 1 that is left.");
+    expect(screen.getByText("The button goes on from Session b. Nothing is pushed or opened twice.")).toBeTruthy();
+    fireEvent.click(button(/^Open the 1 left/));
     expect(push).toHaveBeenCalledOnce();
     return settled();
   });
@@ -606,7 +706,7 @@ describe("Push in this order", () => {
     push.mockRejectedValueOnce(new Error("Session b isn't done."));
     fireEvent.click(pushButton());
     await settled();
-    expect(screen.getByRole("alert").textContent).toBe("Nothing was pushed. Session b isn't done.");
+    expect(screen.getByRole("alert").textContent).toBe("Nothing was sent. Session b isn't done.");
     expect(pushButton().disabled).toBe(false);
   });
 
