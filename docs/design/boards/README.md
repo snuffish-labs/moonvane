@@ -21,6 +21,10 @@ are made up.
 the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
 compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.
 
+`CT-compacting` is an open chat while a `/compact` you sent runs, and `CT-compacting-itself` one where Claude Code compacts by
+itself in a turn. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · The same row, right
+away* that Snuffish picked for [#2214](https://github.com/snuffish-labs/moonvane/issues/2214).
+
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
 elements, Mocha beside Latte in one file. `TL-top` and `TL-end` are the top and the end of a whole surface, and

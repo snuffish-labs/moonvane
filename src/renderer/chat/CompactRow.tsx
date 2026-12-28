@@ -44,6 +44,16 @@ function Row({ info, today }: { info: CompactInfo; today: number }) {
   );
 }
 
+/** In place of your `/compact` while it runs. */
+export function Compacting({ tokens }: { tokens: number | undefined }) {
+  return (
+    <div className="kd-compacted">
+      <h3>Compacting</h3>
+      {tokens !== undefined && <p>{size(tokens)} tokens so far</p>}
+    </div>
+  );
+}
+
 /** Where the conversation was compacted: a row that opens the summary Claude goes on from, which nobody wrote to you. */
 export const CompactRow = memo(function CompactRow({
   message,

@@ -201,6 +201,7 @@ describe("the picked item beside its list", () => {
 
   it.concurrent("stands beside the board too, with the same width", async () => {
     const page = await sprintAt(1440, "board");
+    await page.locator(".kd-board .kd-list-title").first().click();
     const panel = page.getByRole("complementary");
     await panel.getByRole("button", { name: /^Open/ }).waitFor();
     const main = await page.getByRole("tabpanel").boundingBox();
@@ -279,27 +280,28 @@ describe("a full sprint", () => {
     await page.close();
   });
 
-  it.concurrent("stacks the columns in between by what they hold, and marks your tasks by your picture alone", async () => {
+  it.concurrent("stands every column beside the others, with an empty one and what is done as strips", async () => {
     const page = await sprintAt(1440, "board");
-    const stack = page.locator(".kd-board-middle");
-    const tile = (name: string) => stack.getByRole("region", { name, exact: true }).boundingBox();
-    const [doing, review, test, all] = await Promise.all([
-      tile("Doing"),
-      tile("In review"),
-      tile("Test"),
-      stack.boundingBox(),
+    const board = page.locator(".kd-board");
+    const tile = (name: string) => board.getByRole("region", { name, exact: true }).boundingBox();
+    const [all, todo, doing, review, test, done] = await Promise.all([
+      board.boundingBox(),
+      ...["To do", "Doing", "In review", "Test"].map(tile),
+      page.getByRole("button", { name: /^Done \d+, show them/ }).boundingBox(),
     ]);
-    // An empty column is the line of its name, the fullest has half the stack or more, and all of them fit.
-    expect(test?.height).toBeLessThan(48);
-    expect(Math.ceil(review?.height ?? 0)).toBeGreaterThanOrEqual(Math.floor((all?.height ?? 0) / 2));
-    expect(doing?.height).toBeGreaterThan(80);
-    expect(await stack.evaluate((s) => s.scrollHeight <= s.clientHeight)).toBe(true);
+    for (const column of [todo, doing, review]) {
+      expect(column?.width).toBeGreaterThanOrEqual(240);
+      expect(column?.width).toBeCloseTo(todo?.width ?? 0, 0);
+    }
+    expect([test?.width, done?.width]).toEqual([44, 44]);
+    for (const column of [todo, doing, review, test, done])
+      expect([column?.y, column?.height]).toEqual([todo?.y, all?.height]);
+    // With the panel closed they all have room.
+    expect(await board.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+    const column = board.getByRole("region", { name: "Doing" });
     // The items without tasks are one line at the foot of the column of their state.
-    const line = stack.getByRole("region", { name: "Doing" }).getByRole("button", { name: /^21 items without tasks/ });
+    const line = column.getByRole("button", { name: /^21 items without tasks/ });
     expect((await line.boundingBox())?.height).toBeLessThan(40);
-    // A task of yours has the same ground as any other.
-    const own = page.locator(".kd-sprint-task").filter({ has: page.locator(".kd-sprint-person[data-me]") });
-    expect(await own.first().evaluate((c) => getComputedStyle(c).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
     // A card's last line has its number and its item's title, cut before who has it.
     const foot = page.locator(".kd-sprint-task-foot").first();
     const [of, who] = await Promise.all(
@@ -308,7 +310,7 @@ describe("a full sprint", () => {
     expect(of && who && of.x + of.width).toBeLessThanOrEqual(who?.x ?? 0);
     expect((await foot.boundingBox())?.height).toBeLessThan(30);
     // J goes on from the column's last task to the line, and Enter opens it.
-    await stack.getByRole("region", { name: "Doing" }).locator(".kd-list-title").last().focus();
+    await column.locator(".kd-list-title").last().focus();
     await page.keyboard.press("j");
     expect(await line.evaluate((l) => l === document.activeElement)).toBe(true);
     await page.keyboard.press("Enter");
@@ -316,18 +318,63 @@ describe("a full sprint", () => {
       .poll(() => page.evaluate(() => document.activeElement?.textContent))
       .toMatch(/^Move the monthly payout/);
     // The column scrolls to the first item it showed.
-    const [first, column] = await Promise.all(
-      [page.locator(":focus"), stack.getByRole("region", { name: "Doing" })].map((l) => l.boundingBox()),
-    );
-    expect(first && first.y + first.height).toBeLessThanOrEqual((column?.y ?? 0) + (column?.height ?? 0));
-    // With its items shown the column holds the most, so the room is now its own.
-    expect(Math.ceil((await tile("Doing"))?.height ?? 0)).toBeGreaterThanOrEqual(Math.floor((all?.height ?? 0) / 2));
+    const [first, around] = await Promise.all([page.locator(":focus"), column].map((l) => l.boundingBox()));
+    expect(first && first.y + first.height).toBeLessThanOrEqual((around?.y ?? 0) + (around?.height ?? 0));
     await page.screenshot({ path: resolve(shots, "full-board-bare-1440.png") });
+    await page.close();
+  });
+
+  it.concurrent("keeps the clicked task's column in sight when its panel takes the board's room", async () => {
+    const page = await sprintAt(1440, "board");
+    const board = page.locator(".kd-board");
+    const review = board.getByRole("region", { name: "In review" });
+    const far = page.getByText(/done, 5 of 10 days gone$/);
+    const inHead = async () => {
+      const [words, head] = await Promise.all([far, page.locator(".kd-sprint-over")].map((l) => l.boundingBox()));
+      return !!words && !!head && words.y < head.y + head.height;
+    };
+    expect(await inHead()).toBe(true);
+    await review.locator(".kd-list-title").first().click();
+    await page.getByRole("complementary").waitFor();
+    const [column, all] = await Promise.all([review, board].map((l) => l.boundingBox()));
+    expect(column?.x).toBeGreaterThanOrEqual((all?.x ?? 0) - 1);
+    expect((column?.x ?? 0) + (column?.width ?? 0)).toBeLessThanOrEqual((all?.x ?? 0) + (all?.width ?? 0) + 1);
+    // The head has no room for how far the sprint is, so all of it goes.
+    expect(await inHead()).toBe(false);
+    await page.screenshot({ path: resolve(shots, "full-board-panel-1440.png") });
+    await page.close();
+  });
+
+  it.concurrent("keeps a card's last line inside the narrowest column, with every label on it", async () => {
+    const page = await sprintAt(1000, "board");
+    const card = page.locator(".kd-sprint-task", { has: page.locator(".kd-sprint-still") }).first();
+    const over = await card.evaluate((c) => {
+      const blocked = document.createElement("span");
+      blocked.className = "kd-sprint-blocked";
+      blocked.textContent = "✗ Blocked";
+      c.querySelector(".kd-sprint-still")?.after(blocked);
+      const inside = c.getBoundingClientRect().right;
+      return [...c.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > inside).length;
+    });
+    expect((await card.boundingBox())?.width).toBe(224);
+    expect(over).toBe(0);
+    await page.close();
+  });
+
+  it.concurrent("has room for every column beside the panel in the widest window", async () => {
+    const page = await sprintAt(2200, "board");
+    const board = page.locator(".kd-board");
+    await board.locator(".kd-list-title").first().click();
+    await page.getByRole("complementary").waitFor();
+    expect(await board.getByRole("region").count()).toBe(5);
+    expect(await board.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+    await page.screenshot({ path: resolve(shots, "full-board-panel-2200.png") });
     await page.close();
   });
 
   it.concurrent("keeps a list in a description as its author wrote it, beside the board", async () => {
     const page = await sprintAt(1440, "board");
+    await page.locator(".kd-board .kd-list-title").first().click();
     const point = page
       .getByRole("complementary", { name: "#90500" })
       .getByRole("listitem")
@@ -628,7 +675,9 @@ describe("every tab with full data", () => {
       // A heading that only a screen reader hears is clipped away, and what it says isn't laid out.
       const seen = [...view.querySelectorAll<HTMLElement>(rows)].filter((r) => getComputedStyle(r).clipPath === "none");
       return seen.flatMap((row) => {
-        const right = Math.min(edge, row.getBoundingClientRect().right) + 1;
+        // The board scrolls sideways where its columns have no room, so a card only has to hold what it says.
+        const own = row.getBoundingClientRect().right;
+        const right = (row.closest(".kd-board") ? own : Math.min(edge, own)) + 1;
         return [row, ...row.querySelectorAll<HTMLElement>("*")]
           .filter((e) => e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > right)
           .map((e) => `${e.className}: ${e.textContent?.slice(0, 40)}`);

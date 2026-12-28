@@ -56,13 +56,17 @@ function placeOf(item: SprintItem, columns: SprintColumn[]): string | undefined 
     ?.name;
 }
 
+/** The board's cards: all of them, or yours. */
+export const cardsOn = (items: SprintItem[], mine: boolean): Card[] =>
+  items.flatMap(cardsOf).filter((c) => !mine || c.task.assigned?.me);
+
 /** The board's columns. Only a task has a card; an item without any waits on a line in its state's column. */
 export function boardOf(
   columns: SprintColumn[],
   items: SprintItem[],
   { mine, group }: { mine: boolean; group: BoardGroup },
 ): { open: Column[]; done: Column[] } {
-  const cards = items.flatMap(cardsOf).filter((c) => !mine || c.task.assigned?.me);
+  const cards = cardsOn(items, mine);
   const without = items.filter((i) => i.column === null && i.tasks.length === 0 && (!mine || i.assigned?.me));
   const columnOf = ({ name }: SprintColumn): Column => {
     const here = cards.filter((c) => c.task.column === name);
