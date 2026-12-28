@@ -51,9 +51,11 @@ describe("a drawing with code that tries to get out", () => {
   it("gets nothing, sends nothing and goes nowhere, not even after a press", async () => {
     const page = await app.firstWindow();
     const open = await surfaceOpener(page);
-    const windows = await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()),
-    );
+    const windowsNow = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()));
+    // The menu bar's panel may still be loading, and its address is empty until then.
+    await expect.poll(windowsNow, { timeout: 15_000 }).toContain("app://kladler/panel.html");
+    const windows = await windowsNow();
     const netLog = join(home, "net-log.json");
     // What the drawing could get main to do: open a browser, save a file, change the clipboard.
     await app.evaluate(({ clipboard, session, shell }, path) => {
