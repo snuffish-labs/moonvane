@@ -2170,6 +2170,7 @@ app.whenReady().then(async () => {
     servePulls({
       handle,
       devOps,
+      readGitHub: () => gitHub.readNow(),
       startReview: (found) => startReview(found, null),
       startOwn: (found) =>
         showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),

@@ -36,7 +36,7 @@ export const byBot = (p: Pick<Pull, "author" | "source">) =>
 /** A reviewer's vote, as the host counts it. */
 export type Vote = 10 | 5 | 0 | -5 | -10;
 
-/** `declined`: they said they won't review it, so their vote isn't waited for. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when it has none. */
+/** `declined`: their vote isn't waited for: they said they won't review it, or on GitHub reviewed it with only a comment. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when it has none. */
 export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean; declined?: true };
 
 /**
@@ -85,6 +85,8 @@ export type WorkItem = {
   type?: string;
   /** Open child tasks under this item when known. */
   openTasks?: { id: number; title: string | null }[];
+  /** An issue's page on GitHub, where it can be in another repository than the pull request. */
+  url?: string;
 };
 
 /**
@@ -95,6 +97,8 @@ export type PullAbout = { description: string; workItems: WorkItem[]; titlesErro
 
 /** One open pull request where you review or are the author. */
 export type Pull = {
+  /** Where it lives; absent for Azure DevOps. */
+  host?: "github";
   organization: string;
   project: string;
   projectId: string;
@@ -144,7 +148,15 @@ export type SyncedPull = Pull & { votedOn?: string | null | { error: string } };
  * An organization the sync couldn't fully read, with why. `partial` means its pull requests still came, with
  * something missing (such as PRs that ask only a team of yours); otherwise none of its pull requests came.
  */
-export type SyncFailure = { organization: string; error: string; partial: boolean };
+export type SyncFailure = {
+  organization: string;
+  error: string;
+  partial: boolean;
+  /** Where it was; absent for Azure DevOps. */
+  host?: "github";
+  /** When what still shows of it was read, ISO, while newer reads fail. */
+  from?: string;
+};
 
 /** A file with lines that may declare a name: its text at the pull request's commit, and those lines' numbers. */
 export type FoundFile = { path: string; lines: string[]; at: number[] };

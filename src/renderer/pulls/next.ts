@@ -2,6 +2,7 @@
 // Claude's reads never move one, so nothing jumps when a read is done.
 
 import { byBot, type InboxPull, type Reviewer } from "@moonvane/azure-devops/protocol";
+import { numberOf, onGitHub } from "./host.js";
 import { baseOf, type Stacked, stacked } from "./stack.js";
 
 /** The groups in the order they show, with their headings. */
@@ -72,7 +73,15 @@ function waited(created: string, now: number): string {
 
 /** The policies that must pass before it can be merged; none are known when they couldn't be read. */
 const mustPass = (p: InboxPull) => ("error" in p.checks ? [] : p.checks.list.filter((c) => c.blocking));
-const buildFailed = (p: InboxPull) => mustPass(p).some((c) => c.about === "build" && c.state === "failed");
+/** GitHub's own word for all its checks together: which of them must pass isn't read. */
+const buildFailed = (p: InboxPull) =>
+  onGitHub(p)
+    ? !("error" in p.checks) && p.checks.build === "failed"
+    : mustPass(p).some((c) => c.about === "build" && c.state === "failed");
+/** What a reviewer gives, in the host's word. */
+export const voteWord = (p: InboxPull) => (onGitHub(p) ? "review" : "vote");
+/** Its past tense, as in "hasn't voted". */
+export const votedWord = (p: InboxPull) => (onGitHub(p) ? "reviewed" : "voted");
 
 /** Those whose vote counts: not who wrote it, whom Azure DevOps also lets vote, nor who declined to review. */
 export const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.author.id && !r.declined);
@@ -95,7 +104,7 @@ function shortPush(p: InboxPull): string {
 /** The reason of a review in fewer words. */
 function shortly({ why, text }: Reason, p: InboxPull): string {
   if (why === "pushed") return shortPush(p);
-  return why === "last-vote" ? "Your vote is left" : text;
+  return why === "last-vote" ? `Your ${voteWord(p)} is left` : text;
 }
 
 /** A push since the last review, `whose` it was: in fewer words where how far you have `read` follows. */
@@ -120,20 +129,20 @@ function toReview(p: InboxPull, now: number): Place {
   if (pushed) return place(0, "pushed", newPush(p, "your", read));
   const others = voters(p).filter((r) => r.id !== p.askedAs);
   if (others.length > 0 && others.every((r) => r.vote > 0))
-    return place(1, "last-vote", read ? `Your vote is left${read}` : "Only your vote is missing");
+    return place(1, "last-vote", read ? `Your ${voteWord(p)} is left${read}` : `Only your ${voteWord(p)} is missing`);
   return place(2, "waited", `${waited(p.created, now)}${read}`);
 }
 
 /** What keeps a bot's update from going with the others in one go; null when it passed. What isn't known is no pass. */
 function updateStop(p: InboxPull): { rank: number; reason: Reason } | null {
-  if (p.conflicts) return { rank: 2, reason: bad(`Conflicts with ${p.target}`, "conflict") };
-  if (buildFailed(p)) return { rank: 2, reason: bad("Build failed", "build") };
-  if ("error" in p.checks) return { rank: 1, reason: plain("Its checks couldn't be read") };
+  if (p.conflicts) return { rank: 3, reason: bad(`Conflicts with ${p.target}`, "conflict") };
+  if (buildFailed(p)) return { rank: 3, reason: bad("Build failed", "build") };
+  if ("error" in p.checks) return { rank: 2, reason: plain("Its checks couldn't be read") };
   const left = mustPass(p).find((c) => c.about !== "votes" && c.state !== "passed");
-  if (left?.state === "failed") return { rank: 1, reason: bad(`${left.name} fails`, "policy") };
-  if (left) return { rank: 1, reason: plain(`${left.name} isn't done`) };
-  if (p.checks.build !== "passed") return { rank: 1, reason: plain("No build says it works") };
-  if (p.conflicts === null) return { rank: 1, reason: plain("Not checked for conflicts yet") };
+  if (left?.state === "failed") return { rank: 2, reason: bad(`${left.name} fails`, "policy") };
+  if (left) return { rank: 2, reason: plain(`${left.name} isn't done`) };
+  if (p.checks.build !== "passed") return { rank: 2, reason: plain("No build says it works") };
+  if (p.conflicts === null) return { rank: 2, reason: plain("Not checked for conflicts yet") };
   return null;
 }
 
@@ -141,14 +150,16 @@ function updateStop(p: InboxPull): { rank: number; reason: Reason } | null {
 function update(p: InboxPull): Place {
   const stop = updateStop(p);
   if (stop) return { group: "deps", ...stop };
+  // Azure DevOps's go together, first of them all.
+  const rank = onGitHub(p) ? 1 : 0;
   const read = p.viewed ? `${p.viewed.seen} of ${p.viewed.files} read` : null;
   if (p.group === "updated")
     return {
       group: "deps",
-      rank: 0,
+      rank,
       reason: plain(read ? `New push, ${read}` : "New push since your review", "pushed"),
     };
-  return { group: "deps", rank: 0, reason: read ? plain(read) : null };
+  return { group: "deps", rank, reason: read ? plain(read) : null };
 }
 
 /** What a teammate's pull request waits for after your vote. */
@@ -168,7 +179,7 @@ function afterYourVote(p: InboxPull): Reason {
   const [one] = left;
   if (!one) return plain(approved);
   return plain(
-    `${approved}, ${left.length === 1 ? `${shortName(one.name)} is left` : `${left.length} votes are left`}`,
+    `${approved}, ${left.length === 1 ? `${shortName(one.name)} is left` : `${left.length} ${voteWord(p)}s are left`}`,
   );
 }
 
@@ -183,6 +194,10 @@ function theirs(p: InboxPull, now: number): Place {
 }
 
 type Stop = { rank: number; reason: Reason };
+
+/** Whether it needs a vote at all: GitHub says so by a rule, and without one you may merge it alone. */
+const asksVotes = (p: InboxPull) =>
+  !onGitHub(p) || "error" in p.checks || mustPass(p).some((c) => c.about === "votes" && c.state !== "passed");
 
 /** What stops your own pull request until you do something, the hardest stop first. */
 function stopped(p: InboxPull): Stop | null {
@@ -201,45 +216,49 @@ function stoppedInReview(p: InboxPull): Stop | null {
     };
   const rule = mustPass(p).find((c) => c.about === "other" && c.state === "failed");
   if (rule) return { rank: 4, reason: bad(`${rule.name} fails`, "policy") };
-  if (voters(p).length === 0) return { rank: 5, reason: plain("No reviewers yet", "reviewers") };
+  if (voters(p).length === 0 && asksVotes(p)) return { rank: 5, reason: plain("No reviewers yet", "reviewers") };
   return null;
 }
 
 /** Who hasn't voted, by name while there are at most two. */
-function missingVotes(left: Reviewer[]): string {
+function missingVotes(p: InboxPull, left: Reviewer[]): string {
+  const voted = votedWord(p);
   const [a, b] = left.map((r) => shortName(r.name));
-  if (left.length > 2) return `${left.length} haven't voted`;
-  return b ? `${a} and ${b} haven't voted` : `${a} hasn't voted`;
+  if (left.length > 2) return `${left.length} haven't ${voted}`;
+  return b ? `${a} and ${b} haven't ${voted}` : `${a} hasn't ${voted}`;
 }
 
 /** Your own pull request with nothing for you to fix: ready, or what it still waits for. */
 function onItsWay(p: InboxPull): Place {
-  const others = (text: string, why?: Why): Place => ({ group: "others", rank: 0, reason: plain(text, why) });
+  const others = (text: string): Place => ({ group: "others", rank: 0, reason: plain(text) });
   const left = voters(p).filter((r) => r.vote === 0);
   const required = left.filter((r) => r.required);
   const onVotes = mustPass(p).filter((c) => c.about === "votes");
   // Without a policy on votes nothing says how many are enough, so everyone asked has to have voted.
   const enough = onVotes.length > 0 ? onVotes.every((c) => c.state === "passed") : left.length === 0;
   const approved = voters(p).some((r) => r.vote > 0);
-  if (required.length > 0) return others(missingVotes(required));
-  if (!enough || !approved) {
-    if (left.length > 0) return others(missingVotes(left));
+  if (required.length > 0) return others(missingVotes(p, required));
+  const alone = voters(p).length === 0 && !asksVotes(p);
+  if (!enough || !(approved || alone)) {
+    if (left.length > 0) return others(missingVotes(p, left));
     return { group: "stuck", rank: 5, reason: plain("Needs one more reviewer", "reviewers") };
   }
+  return onceReviewed(p, alone ? "Needs no review" : "Approved");
+}
+
+/** Your own pull request that no reviewer holds up, as `said`: ready, or the check it waits for. */
+function onceReviewed(p: InboxPull, said: string): Place {
+  const others = (text: string, why?: Why): Place => ({ group: "others", rank: 0, reason: plain(text, why) });
   // What isn't known never looks like a pass.
-  if ("error" in p.checks) return others("Approved, but the checks couldn't be read");
+  if ("error" in p.checks) return others(`${said}, but the checks couldn't be read`);
   const waits = mustPass(p).find((c) => c.state !== "passed");
-  if (waits)
-    return waits.about === "build"
-      ? others("Approved, the build is running", "building")
-      : others(`Approved, waits for ${waits.name}`);
-  if (p.toWorkThrough === null) return others("Approved, comments not read yet");
-  if (p.conflicts === null) return others("Approved, not checked for conflicts yet");
-  return {
-    group: "ready",
-    rank: 0,
-    reason: { why: "rest", text: p.checks.build === "passed" ? "Approved, build passed" : "Approved", tone: "success" },
-  };
+  if (waits?.about === "build" || (onGitHub(p) && p.checks.build === "running"))
+    return others(`${said}, the build is running`, "building");
+  if (waits) return others(`${said}, waits for ${waits.name}`);
+  if (p.toWorkThrough === null) return others(`${said}, comments not read yet`);
+  if (p.conflicts === null) return others(`${said}, not checked for conflicts yet`);
+  const text = p.checks.build === "passed" ? `${said}, build passed` : said;
+  return { group: "ready", rank: 0, reason: { why: "rest", text, tone: "success" } };
 }
 
 function yours(p: InboxPull, base: InboxPull | undefined): Place {
@@ -249,7 +268,9 @@ function yours(p: InboxPull, base: InboxPull | undefined): Place {
   if (stop) return { group: "stuck", ...stop };
   const place = onItsWay(p);
   // Merged now, it would go into the other one's branch.
-  return base && place.group !== "stuck" ? { group: "others", rank: 0, reason: plain(`Builds on !${base.id}`) } : place;
+  return base && place.group !== "stuck"
+    ? { group: "others", rank: 0, reason: plain(`Builds on ${numberOf(base)}`) }
+    : place;
 }
 
 /** Your own pull request in one line: its build, and what it needs or waits for, `state` as the status colours are. */
@@ -281,7 +302,7 @@ function inStack({ item, on, under }: Stacked<Placed>): NextPull {
   if (group !== "review" || !reason) return entry;
   // A push since your review, or how far you are, is news whatever it builds on: you have been there before.
   if (on && pull.group !== "updated" && !pull.viewed)
-    return { ...entry, reason: plain(`Review !${on.id} first`, "stacked") };
+    return { ...entry, reason: plain(`Review ${numberOf(on)} first`, "stacked") };
   // How far you are says more, and the ones that build on it stand right under it.
   if (under === 0 || pull.viewed) return entry;
   const text = `${shortly(reason, pull)}, ${under} more ${under === 1 ? "builds" : "build"} on it`;
@@ -310,9 +331,11 @@ export function byNext(pulls: InboxPull[], now: number): NextPull[] {
   });
 }
 
-/** The updates that can be reviewed in one go; none when only one could. */
+/** The updates that can be reviewed in one go; none when only one could. GitHub's can't be reviewed here yet. */
 export function together(entries: NextPull[]): InboxPull[] {
-  const passed = entries.filter((e) => e.group === "deps" && !updateStop(e.pull)).map((e) => e.pull);
+  const passed = entries
+    .filter((e) => e.group === "deps" && !onGitHub(e.pull) && !updateStop(e.pull))
+    .map((e) => e.pull);
   return passed.length > 1 ? passed : [];
 }
 

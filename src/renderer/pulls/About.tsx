@@ -95,6 +95,12 @@ export function Description({ pull }: { pull: InboxPull }) {
 /** A work item linked to the pull request; its number alone when its title couldn't be read. */
 export function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
   const { organization, project } = pull;
+  if (item.url)
+    return (
+      <a className="kd-pull-link" href={item.url} target="_blank" rel="noreferrer">
+        #{item.id} {item.title}
+      </a>
+    );
   const at = [organization, project, "_workitems", "edit", String(item.id)].map(encodeURIComponent);
   return (
     <ItemLink item={{ organization, ...item }} url={`https://dev.azure.com/${at.join("/")}`} on={pull}>
