@@ -203,7 +203,7 @@ When there are more issues or plan steps than one agent should do in a row, one 
 do the work. The planning session writes no code of its own.
 
 1. **List what's open.** Read the issues with the REST API (`gh api "repos/snuffish-labs/moonvane/issues?state=open"`);
-   GraphQL is blocked in Claude Code sessions. Leave out pull requests, and look at each feedback screenshot, so the
+   GraphQL is blocked in Claude Code's cloud sessions. Leave out pull requests, and look at each feedback screenshot, so the
    brief can say what is wrong.
 2. **Check the claims.** Skip an issue with `in progress` unless its claim is stale: an hour after the label went on,
    no open PR or pushed branch names the issue (its timeline shows both). Take a stale claim over and say so in a
@@ -251,7 +251,10 @@ says `Fixes #N`. A combined PR writes one `Fixes #N` line for each issue it fini
 
 **Merging is yours, not Snuffish's.** When `npm run check` passes and `/code-review` is done, mark the PR ready and
 turn on squash auto-merge (`gh pr merge --auto --squash`); the merge queue tests it on top of the latest `main` and
-merges it when `check` is green. It doesn't need to be up to date to queue. Keep it mergeable: when it conflicts with
+merges it when `check` is green. In a Claude Code cloud session, where `gh pr` is refused, use
+`gh api -X POST repos/snuffish-labs/moonvane/pulls/<n>/ccr/ready_for_review`, then
+`gh api -X PUT repos/snuffish-labs/moonvane/pulls/<n>/ccr/auto_merge -f merge_method=squash`. It doesn't need to be up to
+date to queue. Keep it mergeable: when it conflicts with
 `main`, or fails in the queue, merge `main` in, fix it yourself and queue it again. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
 thread) when it changes repository settings (including CI permissions and secrets) or acts on a decision only
 Snuffish can make (see *Keeping work moving*). Security and signing changes auto-merge like the rest, so their PR description says plainly what they

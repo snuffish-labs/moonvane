@@ -17,7 +17,7 @@ flowchart TD
   design --> ready
   ready --> ci["CI's check job"]
   ci -- green --> merge["Squash merge into main"]
-  ci -- "red, or behind main" --> fix["Fix it, or merge main in"]
+  ci -- "red, or conflicts with main" --> fix["Fix it, or merge main in"]
   fix --> check
 ```
 
