@@ -1,6 +1,6 @@
 import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
@@ -70,10 +70,10 @@ type Props = {
  * says about the file in view, where its names are used in the rest of the pull request, and its threads.
  */
 export function ContextRail({ file, files, firstRead, threads, now, chapter, onGo, onThread, ask }: Props) {
+  const uses = useMemo(() => (file ? usedIn(file, files) : []), [file, files]);
   if (!file) return null;
   const read = firstRead?.state === "read" ? firstRead.read : null;
   const why = read?.order.find((o) => o.path === file.path)?.why;
-  const uses = usedIn(file, files);
   const onFile = threads.filter((t) => t.path === file.path && t.comments.length > 0);
   return (
     <aside className="kd-pull-rail" aria-label="Context">

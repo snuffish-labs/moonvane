@@ -89,8 +89,14 @@ const SHORTEST = 3;
 const EVERYWHERE = new Set(["new", "constructor", "init", "main", "run", "get", "set", "Props", "State"]);
 const says = (name: string) => name.length >= SHORTEST && !EVERYWHERE.has(name) && !/^__\w+__$/.test(name);
 
-const added = (f: FileDiff) =>
-  f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text, f.path) })));
+/**
+ * The added lines of a file as code, of those whose text has `word`. Reading a line as code takes much longer than looking
+ * for a word in it, and a pull request can have tens of thousands of lines.
+ */
+const added = (f: FileDiff, word = /\S/) =>
+  f.hunks.flatMap((h) =>
+    h.lines.filter((l) => l.kind === "add" && word.test(l.text)).map((l) => ({ ...l, text: code(l.text, f.path) })),
+  );
 
 /** The names a file declares on its added lines, each once, in the order they come. */
 export function declaredIn(file: FileDiff): string[] {
@@ -128,7 +134,7 @@ export function usesOf(name: string, path: string, files: readonly FileDiff[]): 
     .flatMap((f) =>
       f.hunks.flatMap((h) =>
         h.lines.flatMap((l) =>
-          l.kind === "add" && l.new && word.test(code(l.text, f.path))
+          l.kind === "add" && l.new && word.test(l.text) && word.test(code(l.text, f.path))
             ? [{ path: f.path, line: l.new, text: l.text }]
             : [],
         ),
@@ -143,13 +149,14 @@ type UseOfFile = { names: string[]; path: string; line: number };
 export function usedIn(file: FileDiff, files: FileDiff[]): UseOfFile[] {
   const declared = declaredIn(file);
   if (declared.length === 0) return [];
-  const word = new RegExp(wordOf(declared), "gu");
+  const word = wordOf(declared);
+  const every = new RegExp(word, "gu");
   const language = namesOf(file.path);
   return files
     .filter((f) => f.path !== file.path && namesOf(f.path) === language)
     .flatMap((f) =>
-      added(f).flatMap((l) => {
-        const names = [...new Set(l.text.match(word))];
+      added(f, word).flatMap((l) => {
+        const names = [...new Set(l.text.match(every))];
         return names.length === 0 || l.new === undefined ? [] : [{ names, path: f.path, line: l.new }];
       }),
     );

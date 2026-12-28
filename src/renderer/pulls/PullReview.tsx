@@ -168,14 +168,35 @@ const THREAD_STATUS: Record<ThreadStatus, string> = {
 
 const spotKey = (path: string, line: number, removed: boolean) => `${removed ? "-" : "+"}${line} ${path}`;
 
+/** Where a thread on a line goes: the spot of the line it shows under, or undefined when that line isn't shown. */
+type Shown = (path: string, line: number, removed: boolean) => string | undefined;
+
+/** The spots of a file's lines, read once: a review draws at each key, and a large one has tens of thousands of lines. */
+const spotsRead = new WeakMap<FileDiff, Map<string, string>>();
+
+function spotsOf(file: FileDiff): Map<string, string> {
+  const known = spotsRead.get(file);
+  if (known) return known;
+  const spots = new Map<string, string>();
+  for (const h of file.hunks) for (const l of h.lines) addLine(spots, file.path, l);
+  spotsRead.set(file, spots);
+  return spots;
+}
+
 /**
- * Where a thread on each shown line goes: the spot of the line it shows under. An unchanged line is on both sides,
- * so a thread on either side of it shows under it; a folded (viewed) file shows no lines, so its threads go above.
+ * Where threads go in `files`. An unchanged line is on both sides, so a thread on either side of it shows under it; a
+ * folded (viewed) file shows no lines, so its threads go above.
  */
-function shownSpots(files: FileDiff[], folded: (f: FileDiff) => boolean): Map<string, string> {
-  const shown = new Map<string, string>();
-  for (const f of files) if (!folded(f)) for (const h of f.hunks) for (const l of h.lines) addLine(shown, f.path, l);
-  return shown;
+function shownSpots(files: FileDiff[], folded: (f: FileDiff) => boolean): Shown {
+  const open = files.filter((f) => !folded(f));
+  return (path, line, removed) => {
+    const spot = spotKey(path, line, removed);
+    // A file that became a link is two with one path: the old one deleted, the new one added.
+    return open
+      .filter((f) => f.path === path)
+      .map((f) => spotsOf(f).get(spot))
+      .findLast((at) => at !== undefined);
+  };
 }
 
 function addLine(shown: Map<string, string>, path: string, l: FileDiff["hunks"][number]["lines"][number]) {
@@ -183,8 +204,6 @@ function addLine(shown: Map<string, string>, path: string, l: FileDiff["hunks"][
   shown.set(at, at);
   if (l.kind === "context" && l.old) shown.set(spotKey(path, l.old, true), at);
 }
-
-const threadSpot = (t: PullThread) => (t.path && t.line ? spotKey(t.path, t.line, t.removed) : null);
 
 /** Where a thread not under a line is: the whole pull request, a file, or a line the diff doesn't show. */
 function whereOf(t: PullThread): string | null {
@@ -822,8 +841,8 @@ export function PullReview({
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
   const shown = shownSpots(listed, isFolded);
   const underOf = (t: PullThread) => {
-    const at = isLost(t, shownRange) ? null : threadSpot(t);
-    return at === null ? undefined : shown.get(at);
+    if (isLost(t, shownRange) || !t.path || !t.line) return undefined;
+    return shown(t.path, t.line, t.removed);
   };
   // Until the diff is read, nobody knows which threads go under a line: none shows, rather than all above then moving.
   const all = talk.state === "ready" && loaded.state !== "loading" ? talk.value : [];
@@ -839,7 +858,7 @@ export function PullReview({
     d.thread === undefined &&
     d.head === head &&
     !isLost(d, shownRange) &&
-    shown.get(spotKey(d.path, lastLine(d), d.removed)) === spotKey(d.path, lastLine(d), d.removed);
+    shown(d.path, lastLine(d), d.removed) === spotKey(d.path, lastLine(d), d.removed);
   // A reply shows in its thread; one whose thread isn't shown (deleted in Azure DevOps, or the threads couldn't be
   // read) waits above the files, and Post leaves it out rather than fail on it.
   const strayReply = (d: PullDraft) =>
@@ -903,7 +922,7 @@ export function PullReview({
     asked: fromChat,
     pullKey: key,
     ready: loaded.state !== "loading",
-    isShown: (path, line) => shown.get(spotKey(path, line, false)) === spotKey(path, line, false),
+    isShown: (path, line) => shown(path, line, false) === spotKey(path, line, false),
     onAdd: (c) =>
       setDrafts([
         ...drafts,
