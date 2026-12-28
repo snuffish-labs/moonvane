@@ -70,7 +70,7 @@ This still comes to you:
   with a question card. It also asks for a session that is stuck on something you have to choose, and sends it your
   answer.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
-  or GitHub, whatever its mode, and also when you asked for it there. The card shows the whole command and has no
+  or GitHub, whatever its mode, and also when you asked for it there or through the coordinator. The card shows the whole command and has no
   Always. MoonVane can't see inside a script, so one that pushes runs as the session's mode says
   ([decision 0090](../decisions/0090-a-coordinators-session-asks-before-it-sends.md)).
 - **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
@@ -176,6 +176,11 @@ coordinator's turn, or **Landing** at the top right at any time.
 A row that says "3 files not committed" has a **Commit** button (C). It commits all of them on the session's branch, under
 the session's name, and pushes nothing. Open the row first to see what they are. If you leave them, the button says
 **Push the 2 ready** and sends only the others.
+
+You can also ask for it. Type "open PR" or "push #4215" to the coordinator, and it tells that session, also one that is
+done. When you don't say which and it could be several, it asks. The session then shows you a card with the command, and
+nothing is sent before you press Allow. A standing rule can't ask for this, and a merge you have to ask for in the session
+([decision 2260](../decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
 
 Each branch goes to `origin`. In Azure DevOps, when you are signed in, a draft pull request is opened from each too. For
 GitHub and other hosts MoonVane only pushes, and you open the pull requests there. When one fails, its row says why, and
