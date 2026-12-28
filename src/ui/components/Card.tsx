@@ -7,6 +7,8 @@ export interface Band {
   time: string;
   /** Cards that wait behind this one. */
   more: number;
+  /** What it is about, where the band stands over something else. */
+  about?: string;
   /** Who waits for you, when it isn't Claude itself: a coordinator says so. */
   who?: string;
 }
@@ -44,7 +46,7 @@ export function Card({ label, ring, band, children }: CardProps) {
           <BandHead
             ring="waiting"
             label={`${band.who ?? "Claude"} is waiting for you`}
-            meta={band.time}
+            meta={[band.about, band.time].filter(Boolean).join(" · ")}
             more={band.more}
           />
           <h3 className="kd-band-title">{label}</h3>

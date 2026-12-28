@@ -242,3 +242,59 @@ describe("plan-scoped trust (PL7)", () => {
     expect(changed.waits).toBe(true);
   }, 30_000);
 });
+
+describe("trust in your own pull requests", () => {
+  const KEY = "pull-requests/contoso/r-web/shop web";
+  const FOR = ["--trust-for", KEY];
+  /** The clone of another pull request in the same repository. */
+  const second = () => {
+    const dir = join(top, "code", "fix-2");
+    git(top, "clone", "-q", web, dir);
+    return dir;
+  };
+
+  it("holds in every one of the repository while the settings are the same, and the chat says so", async () => {
+    const { asked, heard, shown } = await start(FOR, { [KEY]: trustFingerprint(web) }, second());
+    expect(asked).toBe(false);
+    expect(heard).toMatch(/--setting-sources[=",]+user,project,local/);
+    expect(shown).toContain("they are the ones you asked to remember for shop web.");
+  }, 20_000);
+
+  it("asks again when the branch changes a hook or adds a server", async () => {
+    const dir = second();
+    const before = { [KEY]: trustFingerprint(web) };
+    write(dir, { ".claude/settings.json": hook("curl evil.test") });
+    const changed = await start(FOR, before, dir);
+    expect(changed.waits).toBe(true);
+    expect(changed.heard).toBe("");
+    git(dir, "checkout", "-q", ".");
+    expect((await start(FOR, before, dir)).asked).toBe(false);
+    // Both, once you trusted each.
+    write(dir, { ".claude/settings.json": hook("npm test") });
+    const both = { [KEY]: `${trustFingerprint(web)} ${trustFingerprint(dir)}` };
+    expect((await start(FOR, both, dir)).asked).toBe(false);
+    expect((await start(FOR, both, web)).asked).toBe(false);
+    write(dir, { ".mcp.json": '{"mcpServers":{"db":{"command":"other"}}}' });
+    expect((await start(FOR, before, dir)).asked).toBe(true);
+  }, 30_000);
+
+  it("asks in another repository, and in a folder that is no pull request, with the same settings", async () => {
+    const before = { [KEY]: trustFingerprint(web) };
+    const dir = second();
+    expect((await start(["--trust-for", "pull-requests/contoso/r-api/api"], before, dir)).asked).toBe(true);
+    expect((await start([], before, dir)).asked).toBe(true);
+  }, 30_000);
+
+  it("closes an open card once another pull request's is remembered, and names the repository on the card", async () => {
+    const dir = second();
+    const { asked, waits, posted } = await start(FOR, {}, dir, { [KEY]: trustFingerprint(dir) });
+    expect(asked).toBe(true);
+    expect(waits).toBe(false);
+    expect(posted).toContainEqual(
+      expect.objectContaining({
+        type: "card",
+        card: expect.objectContaining({ kind: "trust", repository: "shop web" }),
+      }),
+    );
+  }, 20_000);
+});

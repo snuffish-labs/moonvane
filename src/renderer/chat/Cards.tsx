@@ -168,6 +168,8 @@ export function FolderTrust({
   inPlan?: boolean;
 }) {
   const { files, hooks, mcpServers, unreadable } = card.settings;
+  // MoonVane's own clone of a pull request says less than whose it is.
+  const about = band && card.repository;
   const box = useRef<HTMLDivElement>(null);
   const [remember, setRemember] = useState(false);
   const trust = () => onAnswer(remember ? { trusted: true, remember } : { trusted: true });
@@ -188,13 +190,13 @@ export function FolderTrust({
   const remembers = (
     <label className="kd-trust-remember">
       <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-      Remember for this folder, until its settings change
+      Remember for {card.repository ?? "this folder"}, until its settings change
     </label>
   );
   return (
     <div ref={box} className="kd-card-keys">
-      <Card label="Load this folder's settings?" ring="waiting" band={band}>
-        <pre className="kd-card-detail">{card.cwd}</pre>
+      <Card label="Load this folder's settings?" ring="waiting" band={band && about ? { ...band, about } : band}>
+        {!about && <pre className="kd-card-detail">{card.cwd}</pre>}
         {hooks.length > 0 && (
           <TrustList title="Hooks run these commands">
             {hooks.map((h, i) => (

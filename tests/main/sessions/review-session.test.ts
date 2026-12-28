@@ -11,6 +11,7 @@ import { sessionArgs } from "../../../src/main/app/shell.js";
 import { type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "../../../src/main/sessions/sessions.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
+import { pullTrustKey } from "../../../src/shared/pull-trust.js";
 
 // Before the imports above run: core reads the home folder as it loads.
 const before = vi.hoisted(() => {
@@ -108,6 +109,13 @@ const branchAt = (head: string | null, syncedAt = "1") => ({
 });
 
 /** MoonVane's sessions as main runs them, with core's real session host in this process in place of Electron's. */
+/** The arguments each session host started with. */
+const hostArgs: (readonly string[])[] = [];
+const runs: typeof runSession = (opts) => {
+  hostArgs.push(opts.argv);
+  return runSession(opts);
+};
+
 function launch(reading = { on: true }, read: { text: string | null } = { text: null }, branch = branchAt(null)) {
   const pool = new SessionPool({
     fork: () => {
@@ -115,7 +123,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
       const host = new EventEmitter();
       attachPoolPort(
         { postMessage: (msg) => main.emit("message", msg), on: (e, fn) => host.on(e, fn) },
-        { pageOrigin: "app://kladler", liveKey: "", runSession, onDrainExit: () => undefined },
+        { pageOrigin: "app://kladler", liveKey: "", runSession: runs, onDrainExit: () => undefined },
       );
       const child: PoolProcess = {
         stdout: null,
@@ -617,6 +625,9 @@ describe("the session of your own pull request", () => {
     await ready;
     // One that quits before Claude Code runs would have it start during the next test.
     await vi.waitFor(() => expect(starts()).toHaveLength(1), { timeout: 10_000 });
+    // What you remember of its settings holds for the repository's other pull requests of yours.
+    const args = hostArgs.at(-1) ?? [];
+    expect(args[args.indexOf("--trust-for") + 1]).toBe(pullTrustKey(pull));
     const settled = () => new Promise((r) => setImmediate(r));
     const unpushed = vi.fn(async (): Promise<Unpushed | null> => ({ commits: 2, files: 0 }));
     // Open still, though the inbox lacks it.

@@ -18,6 +18,7 @@ import {
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { isCommitted } from "../../shared/landing.js";
+import { pullTrustKey } from "../../shared/pull-trust.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
@@ -316,6 +317,8 @@ export type SessionStart = {
   startedByCoordinator: boolean;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
   disallowedTools?: string[];
+  /** What the trust in your own pull request's settings is remembered under (`pullTrustKey`). */
+  trustFor?: string;
   /** The handoff file this session starts from, when any, so main can pass the plan's trusted folders at spawn time. */
   handoffFile?: string;
 };
@@ -590,6 +593,7 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
   return new Error(stderr.trim() || `session host exited (${code}) before it was ready`);
 }
 
+const trustOf = (own: ReviewPull | undefined) => own && { trustFor: pullTrustKey(own) };
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Characters of a process's stderr kept to explain why it stopped. */
@@ -1671,6 +1675,7 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
+          ...trustOf(info.own),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },

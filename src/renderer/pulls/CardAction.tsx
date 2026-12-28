@@ -59,12 +59,20 @@ function sessionNote(ring: RingState | null): string {
 export function CardAction(props: {
   picked: boolean;
   fix: Fix | null;
+  /** Its session asks on this page, and starts on the fix once you answer. */
+  asks: boolean;
   main: Act;
   onAct: (act: Act) => void;
   onOpenSession: (id: string) => void;
   ringOf: (session: string) => RingState | null;
 }) {
-  const { picked, fix, main, onAct, onOpenSession, ringOf } = props;
+  const { picked, fix, asks, main, onAct, onOpenSession, ringOf } = props;
+  if (asks && fix?.state === "started")
+    return (
+      <div className="kd-yours-act">
+        <span className="kd-pulls-tag">waits for your answer</span>
+      </div>
+    );
   return (
     <div className="kd-yours-act">
       {/* One button, as the board draws it: once a fix session runs, it opens that session instead of a second. */}
