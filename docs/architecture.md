@@ -548,7 +548,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
 
-- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either;
+- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either. The session itself gets a `context`
+  message (`Sessions.tellPushed`), which starts no turn. It is sent again at each start until the host answers `told`;
 
 - what you took back (`Wakes.tookBack`);
 

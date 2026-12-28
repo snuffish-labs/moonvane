@@ -2365,7 +2365,7 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - **OP3.** Open a draft pull request on GitHub
   ([#2255](https://github.com/snuffish-labs/moonvane/issues/2255)).
 
-- **OP4.** A session knows that its branch was pushed from Landing
+- ✓ **OP4.** A session knows that its branch was pushed from Landing
   ([#2256](https://github.com/snuffish-labs/moonvane/issues/2256)).
 
 - **OP5.** The picked direction, on both hosts

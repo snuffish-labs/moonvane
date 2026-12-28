@@ -334,6 +334,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cutBeside = false,
     checkout,
     pictures,
+    pushUntold,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -384,6 +385,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     cutBeside,
     ...checkoutIn(checkout, file),
     ...picturesIn(pictures, file),
+    ...pushUntoldIn(pushUntold, file),
   };
 }
 
@@ -392,6 +394,13 @@ function checkoutIn(checkout: unknown, file: string): Pick<OpenSession, "checkou
   if (checkout === undefined) return {};
   if (typeof checkout !== "string") throw new Error(`${file}: a session's checkout is not a folder`);
   return { checkout };
+}
+
+/** The commit a session has yet to hear that its branch was pushed up to; not there for most. */
+function pushUntoldIn(pushUntold: unknown, file: string): Pick<OpenSession, "pushUntold"> {
+  if (pushUntold === undefined) return {};
+  if (typeof pushUntold !== "string") throw new Error(`${file}: a session's pushUntold is not a commit`);
+  return { pushUntold };
 }
 
 /** The pictures a session's brief comes with; none for most, and in files from before a brief could. */

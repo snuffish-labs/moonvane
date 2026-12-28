@@ -123,6 +123,8 @@ export type OpenSession = {
   checkout?: string;
   /** The files of the pictures its brief comes with, kept as long as that is; absent for none. */
   pictures?: string[];
+  /** The commit you pushed its branch up to from Landing, while Claude Code may not have heard so; absent once it has. */
+  pushUntold?: string;
 };
 
 /**
@@ -429,6 +431,8 @@ type Entry = {
   pictures: string[];
   /** The first message main sends it as yours, kept as long as `brief` is; null for none. */
   firstMessage: string | null;
+  /** The commit you pushed its branch up to from Landing, until Claude Code says that it has the news. */
+  pushUntold: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
   /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
@@ -513,6 +517,12 @@ function switchedText({ from, to, by }: Switched): string {
   const lands = to === null ? "Commits you make now land on no branch." : `Commits you make now land on ${to}.`;
   return `Your working folder was switched from ${from ?? "a detached HEAD"} to ${to ?? "a detached HEAD"}${who}. ${lands} Ask the user before you commit or switch it back.`;
 }
+
+/** By this the host says that Claude Code has the `pushedText`. */
+const PUSHED = "pushed";
+/** What Claude is told once you pushed its branch from Landing: it would go on saying that the work is only here. */
+const pushedText = (tip: string) =>
+  `From MoonVane, not from the user: the user pushed your branch to origin with a button in MoonVane, up to commit ${tip.slice(0, 10)}. Commits after that one aren't pushed. That button can open the pull request too, so look whether there is one before you open it. There is nothing to do or answer.`;
 
 /** How long a folder has to be gone before its session is stopped: git takes one away for a moment as it switches branches. */
 export const GONE_MS = 2_000;
@@ -915,6 +925,7 @@ export class Sessions {
       cut,
       cutBeside,
       checkout,
+      pushUntold = null,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -966,6 +977,7 @@ export class Sessions {
       brief,
       pictures,
       firstMessage,
+      pushUntold,
       lookedAt,
       lastAsked: null,
       passedOn,
@@ -1047,6 +1059,10 @@ export class Sessions {
 
   /** Claude Code has the news it was sent, so the conversation knows the branch from here on. */
   private onTold(entry: Entry, id: string): void {
+    if (id === PUSHED && entry.pushUntold !== null) {
+      entry.pushUntold = null;
+      this.changed();
+    }
     const news = entry.telling?.news;
     if (news?.head !== id) return;
     entry.telling = null;
@@ -1114,6 +1130,7 @@ export class Sessions {
       cutBeside: besideNow(e),
       ...(e.checkout !== undefined && { checkout: e.checkout }),
       ...(e.pictures.length > 0 && { pictures: e.pictures }),
+      ...(e.pushUntold !== null && { pushUntold: e.pushUntold }),
     }));
   }
 
@@ -1446,6 +1463,18 @@ export class Sessions {
     return true;
   }
 
+  /**
+   * Has Claude in session `id` know that you pushed its branch up to `tip` from Landing, without a turn: one that isn't running hears
+   * so at its next start. A gone session is left be.
+   */
+  tellPushed(id: string, tip: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    entry.pushUntold = tip;
+    this.send(id, { type: "context", id: PUSHED, text: pushedText(tip) });
+    this.changed();
+  }
+
   /** Notes on a session whether the pull request of its branch is open; a gone session is left be. */
   notePullOpen(id: string, open: boolean): void {
     const entry = this.entries.get(id);
@@ -1650,6 +1679,7 @@ export class Sessions {
     entry.lostFiles = false;
     const { switched } = entry.info;
     if (switched) this.send(id, { type: "context", id: "branch", text: switchedText(switched) });
+    if (entry.pushUntold !== null) this.send(id, { type: "context", id: PUSHED, text: pushedText(entry.pushUntold) });
     if (entry.firstMessage !== null) this.send(id, { type: "write", id: "first", text: entry.firstMessage });
     if (entry.brief === null) return;
     const text = this.events.beforeBrief?.(id) ?? null;
