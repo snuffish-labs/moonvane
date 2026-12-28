@@ -1,4 +1,4 @@
-# NNNN. The renderer's total JS only reports
+# 2176. The renderer's total JS only reports
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

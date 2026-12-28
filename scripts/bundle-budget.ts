@@ -1,6 +1,6 @@
 // Checks the renderer's JavaScript, as `npm run build` wrote it to dist/renderer/assets, against the bundle budgets in
 // perf-budgets.json (decision 0021). Prints the sizes as a Markdown table, which CI adds to the job summary, and exits
-// 1 when one is over its budget. The total has none (decision NNNN): it goes to dist/perf for the trend on main.
+// 1 when one is over its budget. The total has none (decision 2176): it goes to dist/perf for the trend on main.
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

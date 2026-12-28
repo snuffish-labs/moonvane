@@ -173,7 +173,7 @@ one is over its budget. Why budgets fail the build and trends don't is in
   10 CI runs on `main` give the numbers decision 0021 asks for.
 - **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's JS at first paint and
   its largest chunk in `dist/renderer/assets`. The total has no budget: the script prints it and writes it to
-  `dist/perf/bundle.json` for the trend ([decision NNNN](decisions/NNNN-total-js-only-reports.md)). A PR that has to
+  `dist/perf/bundle.json` for the trend ([decision 2176](decisions/2176-total-js-only-reports.md)). A PR that has to
   raise a size budget sets it about 5 % over the new size, not just above it, so the next PR doesn't hit it. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
   when code is first coloured, so they have a budget of their own.
 - **Performance trend.** On pushes to `main` only, `scripts/perf-trend.ts` downloads the `perf` artifacts of `main`'s
