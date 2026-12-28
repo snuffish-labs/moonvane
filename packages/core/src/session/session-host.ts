@@ -26,6 +26,7 @@ import {
   toUIMessages,
 } from "../conversation/history.js";
 import { keepSaid, keepSaidOfCopy, unattributed } from "../conversation/said.js";
+import { storedUsage, type UsageTotals } from "../conversation/stored-usage.js";
 import { newestPart } from "../conversation/whole-conversation.js";
 import type { Feature } from "../feature.js";
 import {
@@ -486,6 +487,18 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   }
 }
 
+/** Has main hear only what comes on top of what session `id` cost before; a copy a rewind makes starts at zero by itself. */
+async function countOn(hub: SessionHub, id: string | null, countFrom: (totals: UsageTotals) => void): Promise<void> {
+  if (id === null) return;
+  try {
+    const before = await storedUsage(id);
+    if (before) countFrom(before);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    hub.notice(`What this session cost before can't be read, so it may count twice: ${why}`);
+  }
+}
+
 /** The conversation Claude Code starts on, and with which settings. */
 type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort" | "subagents">;
 
@@ -840,7 +853,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   };
   hub.surfaces.broker.codeAllowed = args.codeDrawings;
   let autoTrusting = false;
-  connectHostPort(hub, opts.host, {
+  const countFrom = connectHostPort(hub, opts.host, {
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
@@ -866,6 +879,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   out(`MoonVane session host ready in ${cwd}\n`);
 
   const subagents = await hydrateHistory(hub, cwd, args);
+  await countOn(hub, args.fork ?? args.resume, countFrom);
 
   // These load none of the folder's settings, so there is nothing to trust, remembered or not.
   const trusted =

@@ -1395,7 +1395,9 @@ with it is shown in an inline error banner. Main gives a new window its keys as 
 menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
 it, and the window answers to that one itself. While a row in Settings waits for a new key, main sends the page every
 press, those of the menu too, and lets go of the key that works from any app. Spend is kept per local day in
-`spend.json` for a week, from the cost each host reports after each turn.
+`spend.json` for a week, from the cost each host reports after each turn. Claude Code reports a session's totals, those from
+before it was resumed too, so the host first reads where they start from the transcript (`storedUsage` in
+`packages/core/src/conversation/stored-usage.ts`) and tells main only what came on top.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
 `claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to
