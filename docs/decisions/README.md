@@ -145,6 +145,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2103. Design directions are drawn only in Mocha](2103-directions-are-drawn-in-mocha.md) | Accepted | 2026-12-27 |
 | [2112. A drag in the list of workspaces only changes its order](2112-a-drag-in-the-list-only-orders-it.md) | Accepted | 2026-12-27 |
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
+| [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted | 2026-12-27 |
 
 ## Adding a record
 

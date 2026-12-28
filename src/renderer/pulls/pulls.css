@@ -653,7 +653,6 @@
   color: var(--fg-3);
   text-decoration: line-through;
 }
-.kd-pull-rail-use,
 .kd-pull-rail-thread {
   border: 0;
   background: none;
@@ -662,23 +661,96 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-pull-rail-use {
+/* Used in this PR (boards UP-names, UP-open and UP-one): each name, the files that use it, and its lines once opened. */
+.kd-used,
+.kd-used-lines {
   display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-used {
+  gap: var(--space-3);
+}
+.kd-used-lines {
+  gap: var(--space-half);
+}
+.kd-used p {
+  margin: 0;
+}
+.kd-used button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-used-head {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-half) var(--space-1);
-  border-radius: var(--radius-1);
+}
+.kd-used .kd-used-name {
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.kd-used-count,
+.kd-used-file {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-pull-rail-use-name {
+.kd-used-count,
+.kd-used-tests {
+  white-space: nowrap;
+}
+.kd-used .kd-used-file {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.kd-used-files {
+  color: var(--fg-2);
+  line-height: var(--leading-base);
+  overflow-wrap: anywhere;
+}
+.kd-used-files button {
+  color: var(--accent);
+}
+.kd-used-files button:hover,
+.kd-used-head button:hover {
+  text-decoration: underline;
+}
+.kd-used .kd-used-line {
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr);
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-half) 0;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-used-line:hover {
+  background: var(--surface-high);
+}
+.kd-used-no {
+  text-align: right;
+}
+.kd-used .kd-used-code {
   overflow: hidden;
+  padding: 0;
+  background: none;
+  font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-pull-rail-use-line {
-  color: var(--fg-2);
+.kd-used-code > b {
+  color: var(--fg);
+  font-weight: 600;
 }
 .kd-pull-rail-thread {
   display: flex;
@@ -709,11 +781,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
-.kd-pull-rail-use:hover,
 .kd-pull-rail-thread:hover {
   background: var(--surface-high);
 }
-.kd-pull-rail-use:focus-visible,
+.kd-used button:focus-visible,
 .kd-pull-rail-thread:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);

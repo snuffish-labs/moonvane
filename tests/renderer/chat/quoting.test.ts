@@ -44,6 +44,11 @@ describe("what you select in the conversation", () => {
     expect(select(find("p"), find("pre"))?.quote).toBe("See pay.ts:42.\na");
   });
 
+  it("keeps the rows of a report to the coordinator apart", () => {
+    log.innerHTML = `<div data-turn="u1"><dl><dt>Done</dt><dd>The export.</dd><dt>Left</dt><dd>Nothing.</dd></dl></div>`;
+    expect(select(find("dt"), find("dd", 1))?.quote).toBe("Done\nThe export.\nLeft\nNothing.");
+  });
+
   it("is only the part you selected", () => {
     const text = find("li").firstChild as Text;
     expect(select(text, text, 7, 9)?.quote).toBe("is");

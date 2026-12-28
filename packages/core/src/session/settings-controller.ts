@@ -60,6 +60,8 @@ export class SettingsController {
   private changing: Promise<void> = Promise.resolve();
   /** The model a resumed conversation ran on last, by its full id. */
   private ranOn: string | null = null;
+  /** The model in effect is only the row found for `ranOn`: nobody picked it. */
+  private found = false;
 
   constructor(
     private hub: SettingsHub,
@@ -91,6 +93,11 @@ export class SettingsController {
     this.hub.broadcast({ type: "session-settings", settings: this.current() });
   }
 
+  /** The model the user picked; null when Claude Code chose, also for one a resumed session goes on with. */
+  picked(): string | null {
+    return this.found ? null : this.settings.model;
+  }
+
   goesOnWith(model: string | null): void {
     this.ranOn = model;
   }
@@ -112,20 +119,22 @@ export class SettingsController {
     if (this.settings.models.length) return this.settings.models;
     const models = await agent.control.models();
     if (this.hub.agent() === agent) {
-      this.settings = { ...this.settings, models, model: this.settings.model ?? this.resumedModel(models) };
+      const resumed = this.settings.model === null ? this.resumedModel(models) : null;
+      this.found = resumed !== null;
+      this.settings = { ...this.settings, models, model: this.settings.model ?? resumed };
       this.broadcast();
     }
     return models;
   }
 
-  /** Effort levels the model takes; for Default, the default row's, else every level any model takes. */
+  /** Effort levels the model takes; for Default, the running model's, else the default row's, else any model's. */
   private effortsFor(model: string | null, models: ModelOption[]): EffortLevel[] {
     const current = this.hub.usageModel();
     const row =
       model !== null
         ? models.find((m) => m.value === model)
-        : (models.find((m) => m.value === "default") ??
-          models.find((m) => current !== null && (m.value === current || m.resolvedModel === current)));
+        : (models.find((m) => current !== null && (m.value === current || m.resolvedModel === current)) ??
+          models.find((m) => m.value === "default"));
     if (row) return row.efforts;
     return EFFORT_LEVELS.filter((e) => models.some((m) => m.efforts.includes(e)));
   }
@@ -137,6 +146,7 @@ export class SettingsController {
       if (!models.some((m) => m.value === model)) throw new Error(`Unknown model: ${model.slice(0, 80)}`);
     }
     await control.setModel(model);
+    this.found = false;
     this.settings = { ...this.settings, model };
   }
 

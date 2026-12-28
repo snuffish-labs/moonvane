@@ -72,6 +72,7 @@ import {
   REOPENED_AT,
   sessionAsks,
   sessionReports,
+  sessionReportsAtLength,
   sessionStopped,
   takenBack,
   takingBack,
@@ -913,6 +914,7 @@ function dateFilterAtWork(): BridgeData {
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
+  ...{ "CO-session-report": clockAt(14, 0) },
   ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46), "CO-folder-gone": clockAt(13, 46) },
@@ -965,6 +967,18 @@ async function askedYou(p: Page): Promise<void> {
   await p.clock.fastForward("06:02");
   await p.getByText("Working · 6m").first().waitFor();
   await p.getByText("Asked you · 1m").first().waitFor();
+}
+
+/** #4215's own chat, at the end of its last answer. */
+async function itsReport(p: Page): Promise<void> {
+  await p
+    .locator(".kd-sidebar")
+    .getByRole("button", { name: /^#4215 Report export/ })
+    .click();
+  await p.mouse.move(0, 0);
+  await p.getByText("Report · to the coordinator").waitFor();
+  // A long turn opens with the rows over it in view, and its end below the fold.
+  await p.locator(".kd-chat:visible").evaluate((log) => log.scrollTo(0, log.scrollHeight));
 }
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
@@ -1785,19 +1799,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
     data: toldUnderWord(),
   },
-  {
-    board: "CO-session-done",
-    keys: [],
-    open: async (p) => {
-      await p
-        .locator(".kd-sidebar")
-        .getByRole("button", { name: /^#4215 Report export/ })
-        .click();
-      await p.mouse.move(0, 0);
-      await p.getByText("Report to the coordinator.").waitFor();
-    },
-    data: sessionReports(),
-  },
+  { board: "CO-session-done", keys: [], open: itsReport, data: sessionReports() },
+  { board: "CO-session-report", keys: [], open: itsReport, data: sessionReportsAtLength() },
   {
     board: "PN-menu",
     keys: ["Meta+n"],

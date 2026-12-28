@@ -879,6 +879,20 @@ describe("agent.ts session controls", () => {
     ]);
   });
 
+  it("reads which model runs after a switch, as for the default only Claude Code knows", async () => {
+    const context = {
+      ...{ model: "claude-sonnet-5-6", totalTokens: 1, rawMaxTokens: 100, percentage: 1 },
+      ...NO_PARTS,
+    };
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fakeQuery({ context }).fn);
+    await agent.start();
+    await vi.waitFor(() => expect(usage.at(-1)?.fields?.model).toBe("claude-sonnet-5-6"));
+    context.model = "claude-opus-5-6";
+    await agent.control.setModel(null);
+    await vi.waitFor(() => expect(usage.at(-1)?.fields?.model).toBe("claude-opus-5-6"));
+  });
+
   it("setMode falls back to the asked mode when the CLI names none; controls reject once closed", async () => {
     const { agent } = await started();
     expect(await agent.control.setMode("plan")).toBe("plan");
