@@ -4,8 +4,8 @@ import { hasSoFar } from "./by-claude.js";
 
 /**
  * The files in Claude's suggested order (plan M3 F3) once its first read of this push is in, or has split it into
- * chapters; files it left out keep
- * their place after the ones it ordered. Without a read, the files stay as Azure DevOps sent them.
+ * chapters; files it left out keep their place after the ones it ordered. Without a read, the files stay as Azure DevOps
+ * sent them.
  */
 export function inReadOrder(files: FileDiff[], firstRead: InboxPull["firstRead"]): FileDiff[] {
   const read = hasSoFar(firstRead);
