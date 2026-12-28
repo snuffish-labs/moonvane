@@ -281,8 +281,8 @@ function summaryIn(text: string): string {
 
 /** The summary Claude goes on from after a compact: the session's own word, so nothing takes it for yours. */
 function compactMessage(m: SessionMessage, text: string, at: number | null): UIMessage {
-  const { preTokens, postTokens } =
-    (m as { compactMetadata?: { preTokens?: unknown; postTokens?: unknown } }).compactMetadata ?? {};
+  const tokens = (m as StoredFacts).compactMetadata;
+  const { preTokens, postTokens } = isObject(tokens) ? tokens : {};
   const info: CompactInfo = {
     ...(at !== null && { at }),
     ...(typeof preTokens === "number" && { before: preTokens }),

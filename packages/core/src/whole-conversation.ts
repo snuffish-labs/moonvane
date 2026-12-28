@@ -5,20 +5,20 @@ import { createReadStream } from "node:fs";
 import type { SessionMessage, SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
 import { findTranscript } from "./cwd.js";
 
-/** What Claude Code writes down as it compacts: when, and the tokens before and after. */
-type Boundary = SessionStoreEntry & { subtype?: unknown; timestamp?: unknown; compactMetadata?: unknown };
+/** An entry of the transcript. The one Claude Code writes as it compacts has the tokens before and after. */
+type Entry = SessionStoreEntry & { subtype?: unknown; compactMetadata?: unknown };
 
 const isSummary = (m: SessionMessage) => (m as { isCompactSummary?: unknown }).isCompactSummary === true;
 
 const CHUNK = 1024 * 1024;
 
 /** The entries of a transcript that stand in its conversation. Read in pieces, as a long session's file is large. */
-async function entriesOf(file: string): Promise<Boundary[]> {
-  const out: Boundary[] = [];
+async function entriesOf(file: string): Promise<Entry[]> {
+  const out: Entry[] = [];
   const keep = (line: string) => {
     if (!line.includes('"parentUuid"')) return;
     try {
-      out.push(JSON.parse(line) as Boundary);
+      out.push(JSON.parse(line) as Entry);
     } catch {
       // Cut off by a quit while it was written, and Claude Code may have gone on after it.
     }

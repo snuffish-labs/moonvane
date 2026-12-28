@@ -787,7 +787,7 @@ without times gets none.
 
 **What came before a compact.** Claude Code goes on from a summary once it has compacted a conversation, and the SDK's
 reader starts there too. `wholeConversation` in core's `whole-conversation.ts` reads the rest from the transcript, one
-compact at a time, and has the SDK link it ([decision DECISION](decisions/DECISION-what-came-before-a-compact-is-read-from-the-transcript.md)).
+compact at a time, and has the SDK link it ([decision 2205](decisions/2205-what-came-before-a-compact-is-read-from-the-transcript.md)).
 The summary reaches the chat as a message of the session's own (`COMPACT_FLAG`), so nothing that looks for your messages
 finds it. When the transcript can't be read, the chat shows what came since the compact and says why the rest is missing.
 
