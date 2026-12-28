@@ -501,7 +501,7 @@ export class Wakes {
       branches === 0
         ? "Nothing waits"
         : `${counted(branches, "branch", "branches")} ${branches === 1 ? "waits" : "wait"}`;
-    return `Every session you started is done, with all of its work committed. ${waits} to be pushed, which only the person does.`;
+    return `Every session you started is done, with all of its work committed. ${waits} to be pushed, which is the person's to do or to ask for.`;
   }
 
   /** A session that waited in the queue started at its turn, or couldn't and why. */

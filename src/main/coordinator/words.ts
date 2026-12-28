@@ -16,8 +16,10 @@ import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 import type { Rules } from "../../shared/rules.js";
 import type { QuietCount } from "../sessions/sessions.js";
 
-/** The fewest characters a quote may have. */
+/** The fewest characters a quote may have, but for a whole message that asks for what `SENDS` finds. */
 const SHORTEST = 8;
+/** "push it", "open PR": no message could say it in fewer words, and the session still asks before it sends. */
+const SENDS = /\bpush|\bprs?\b/iu;
 
 /** Something the user typed to a coordinator, for the work it has now. */
 type Typed = { at: number; text: string };
@@ -252,7 +254,8 @@ export class Words {
   /** The word for `quote`, from the newest message it stands in. Throws why it is none. */
   note(coordinator: string, quote: string): Word {
     const asked = oneLine(quote);
-    if ([...asked].length < SHORTEST)
+    const isShort = [...asked].length < SHORTEST;
+    if (isShort && !SENDS.test(asked))
       throw new Error(`“${asked}” is too short to be a word: quote at least ${SHORTEST} characters.`);
     if (!/\p{L}/u.test(asked)) throw new Error(`“${asked}” says nothing: quote words the person typed.`);
     const kept = this.#of(coordinator);
@@ -260,7 +263,7 @@ export class Words {
     const typed = kept.typed.map((t) => ({ ...t, text: without(kept.items, t.text) })).toReversed();
     for (const { at, text } of typed) {
       const found = standing(text, at, kept.words).match(finder)?.[0];
-      if (found === undefined) continue;
+      if (found === undefined || (isShort && /[\p{L}\p{N}]/u.test(text.replace(found, "")))) continue;
       const quoted = oneLine(found);
       const known = kept.words.find((w) => !w.ended && w.saidAt === at && w.quote === quoted);
       if (known) return known;
@@ -268,6 +271,8 @@ export class Words {
       this.#save({ ...this.#kept, [coordinator]: { ...kept, words: [...kept.words, word] } });
       return word;
     }
+    if (isShort && typed.some(({ at, text }) => standing(text, at, kept.words).match(finder)))
+      throw new Error(`“${asked}” is only part of a message, and too short by itself: quote more of it.`);
     if (typed.some(({ text }) => text.match(finder)))
       throw new Error(`The person took “${asked}” back, so it is no word any more.`);
     throw new Error(
@@ -515,9 +520,10 @@ function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) =
  * A message without what the user took back since they sent it, so no other quote brings that back.
  */
 function standing(text: string, at: number, words: readonly Word[]): string {
-  // An answer can be as short as "go", which would be found inside other words.
-  const long = words.filter((w) => [...w.quote].length >= SHORTEST);
-  const back = long.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
+  const over = words.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
+  // An answer can be as short as "go", which would be found inside other words. A short quote is a whole message.
+  const isLong = (w: Word) => [...w.quote].length >= SHORTEST || (w.question === undefined && w.saidAt === at);
+  const back = over.filter(isLong);
   return without(
     back.map((w) => w.quote),
     text,

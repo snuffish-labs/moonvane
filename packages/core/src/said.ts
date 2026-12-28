@@ -12,13 +12,24 @@ const saidFile = () => join(homedir(), ".moonvane", "said.jsonl");
 /** Who wrote it, inside a sentence. */
 export const writerOf = (by: SaidBy): string => (by.who === "coordinator" ? "the coordinator" : "MoonVane");
 
-/** What Claude reads: the words under one line that says they aren't the user's. */
-export const attributed = (text: string, by: SaidBy): string =>
-  `Message from ${writerOf(by)}, not from the person you work for:\n\n${text}`;
+/** With its own quotation marks made plain, so that it can't end early and go on as MoonVane's words. */
+const quoted = (word: string) => `“${word.replace(/[“”]/g, '"')}”`;
+
+/**
+ * What Claude reads: the words under one line that says they aren't the user's. It quotes the user's word a coordinator
+ * writes under, so that a session can tell what they asked for from what the coordinator makes of it.
+ */
+export const attributed = (text: string, by: SaidBy): string => {
+  const under = by.word === undefined || by.rule ? "" : `, who typed this to it: ${quoted(by.word)}`;
+  return `Message from ${writerOf(by)}, not from the person you work for${under}${under ? "" : ":"}\n\n${text}`;
+};
 
 /** The words without that line, which Claude Code puts on one line with them where it names a session. */
 export const unattributed = (text: string): string =>
-  text.replace(/^Message from (the coordinator|MoonVane), not from the person you work for:\s+/, "");
+  text.replace(
+    /^Message from (the coordinator|MoonVane), not from the person you work for(:|, who typed this to it: “[^“”]*”)\s+/,
+    "",
+  );
 
 /** Throws when it can't be written. Readable by this user only: a coordinator's message holds what they typed. */
 export function keepSaid(message: string, by: SaidBy): void {

@@ -502,6 +502,14 @@ describe("history.ts and a message MoonVane said", () => {
     expect(findInTranscript(raw, "date filter")).toBe("Fix the date filter.");
   });
 
+  it("leaves out the words of yours it quotes there too", () => {
+    const by = { who: "coordinator", label: "decided without you", word: "open the “export” PR" } as const;
+    const content = attributed("Push your branch.", by);
+    const raw = JSON.stringify({ type: "user", message: { role: "user", content } });
+    expect(findInTranscript(raw, "export")).toBeNull();
+    expect(findInTranscript(raw, "branch")).toBe("Push your branch.");
+  });
+
   it("finds it for a rewind by its words as the chat shows them", () => {
     const stored = [{ type: "user", uuid: "u1", message: { role: "user", content: `${LINE}Fix it.` } }];
     const raw = stored as unknown as Parameters<typeof rewindPoint>[0];
