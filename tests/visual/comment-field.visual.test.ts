@@ -77,9 +77,19 @@ it.concurrent("takes what you type from the first letter, also while the preview
   expect(await markdown(p)).toBe("Yes, **both**, @anna_atlas");
 }, 60_000);
 
-it.concurrent.each(["github", "devops"] as const)(
-  "keeps the space you typed last as the preview comes on %s",
-  async (on) => {
+it.concurrent.each([
+  ["The order ", "keeps it", "github", "The order keeps it"],
+  ["The order ", "keeps it", "devops", "The order keeps it"],
+  // A mark alone is an empty heading or point, and an empty line at the end is none.
+  ["#", "card", "github", "#card"],
+  ["#", "card", "devops", "#card"],
+  ["-", "5 degrees", "devops", "-5 degrees"],
+  ["# ", "Later", "github", "# Later"],
+  ["- ", "Later", "devops", "- Later"],
+  ["Now\n", "Later", "devops", "Now\nLater"],
+] as const)(
+  "keeps the %j you typed last as the preview comes, and goes on with %j on %s",
+  async (first, then, on, all) => {
     let load = () => {};
     const loads = new Promise<void>((go) => {
       load = go;
@@ -91,11 +101,11 @@ it.concurrent.each(["github", "devops"] as const)(
       }),
     );
     await p.keyboard.press("r");
-    await p.keyboard.type("The order ");
+    await p.keyboard.type(first);
     load();
     await p.locator(".kd-prose").waitFor();
-    await p.keyboard.type("keeps it");
-    expect(await markdown(p)).toBe("The order keeps it");
+    await p.keyboard.type(then);
+    expect(await markdown(p)).toBe(all);
   },
   60_000,
 );
