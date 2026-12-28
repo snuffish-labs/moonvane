@@ -16,10 +16,12 @@ import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 import type { Rules } from "../../shared/rules.js";
 import type { QuietCount } from "../sessions/sessions.js";
 
-/** The fewest characters a quote may have, but for a whole message that asks for what `SENDS` finds. */
+/** The fewest characters a quote may have, but for one that asks for what `SENDS` finds. */
 const SHORTEST = 8;
-/** "push it", "open PR": no message could say it in fewer words, and the session still asks before it sends. */
+/** "push it", "open PR". Such a quote is widened to its whole sentence, so that no "don't" stays behind. */
 const SENDS = /\bpush|\bprs?\b/iu;
+/** Where a sentence ends: at its mark, an empty line, or what stands for something left out. */
+const ENDS = /[.!?…]+(?=\s|$)|\n\s*\n|\0/gu;
 
 /** Something the user typed to a coordinator, for the work it has now. */
 type Typed = { at: number; text: string };
@@ -130,6 +132,14 @@ const patternOf = (quote: string) => oneLine(quote).split(" ").map(escaped).join
  */
 const finderOf = (quote: string) =>
   new RegExp(`(?<!${LETTER}${JOINT}?)(?:${BEFORE_NUMBER})${patternOf(quote)}(?!${JOINT}?${LETTER})${AFTER}`, "giu");
+
+/** The whole sentences of `text` that its part from `start` to `end` stands in. */
+function sentenceOf(text: string, start: number, end: number): string {
+  const ends = [...text.matchAll(ENDS)];
+  const from = ends.findLast((e) => e.index + e[0].length <= start);
+  const to = /[.!?…]$/.test(text.slice(start, end)) ? end : (ends.find((e) => e.index >= end)?.index ?? text.length);
+  return text.slice(from ? from.index + from[0].length : 0, to).replace(/^[\s*•-]+/, "");
+}
 
 export class Words {
   #file: string;
@@ -254,25 +264,24 @@ export class Words {
   /** The word for `quote`, from the newest message it stands in. Throws why it is none. */
   note(coordinator: string, quote: string): Word {
     const asked = oneLine(quote);
-    const isShort = [...asked].length < SHORTEST;
-    if (isShort && !SENDS.test(asked))
+    if ([...asked].length < SHORTEST && !SENDS.test(asked))
       throw new Error(`“${asked}” is too short to be a word: quote at least ${SHORTEST} characters.`);
     if (!/\p{L}/u.test(asked)) throw new Error(`“${asked}” says nothing: quote words the person typed.`);
     const kept = this.#of(coordinator);
     const finder = finderOf(asked);
     const typed = kept.typed.map((t) => ({ ...t, text: without(kept.items, t.text) })).toReversed();
     for (const { at, text } of typed) {
-      const found = standing(text, at, kept.words).match(finder)?.[0];
-      if (found === undefined || (isShort && /[\p{L}\p{N}]/u.test(text.replace(found, "")))) continue;
-      const quoted = oneLine(found);
+      const still = standing(text, at, kept.words);
+      const [found] = still.matchAll(finder);
+      if (!found) continue;
+      const { index } = found;
+      const quoted = oneLine(SENDS.test(asked) ? sentenceOf(still, index, index + found[0].length) : found[0]);
       const known = kept.words.find((w) => !w.ended && w.saidAt === at && w.quote === quoted);
       if (known) return known;
       const word: Word = { id: newId(), quote: quoted, saidAt: at, ended: null };
       this.#save({ ...this.#kept, [coordinator]: { ...kept, words: [...kept.words, word] } });
       return word;
     }
-    if (isShort && typed.some(({ at, text }) => standing(text, at, kept.words).match(finder)))
-      throw new Error(`“${asked}” is only part of a message, and too short by itself: quote more of it.`);
     if (typed.some(({ text }) => text.match(finder)))
       throw new Error(`The person took “${asked}” back, so it is no word any more.`);
     throw new Error(
@@ -521,14 +530,21 @@ function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) =
  */
 function standing(text: string, at: number, words: readonly Word[]): string {
   const over = words.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
-  // An answer can be as short as "go", which would be found inside other words. A short quote is a whole message.
-  const isLong = (w: Word) => [...w.quote].length >= SHORTEST || (w.question === undefined && w.saidAt === at);
-  const back = over.filter(isLong);
+  const isLong = (w: Word) => [...w.quote].length >= SHORTEST;
+  // An answer can be as short as "go", which would be found inside other words. A short quote is a sentence of its own.
+  const short = over.filter((w) => !isLong(w) && w.question === undefined);
   return without(
-    back.map((w) => w.quote),
-    text,
+    over.filter(isLong).map((w) => w.quote),
+    short.reduce((left, { quote }) => withoutSentence(quote, left), text),
   );
 }
+
+/** `text` with a null character for each sentence that is `quote` and nothing else. */
+const withoutSentence = (quote: string, text: string): string =>
+  text.replace(finderOf(quote), (found: string, at: number) => {
+    const whole = oneLine(sentenceOf(text, at, at + found.length));
+    return whole.toLowerCase() === oneLine(found).toLowerCase() ? "\0" : found;
+  });
 
 /** `text` with a null character for each of `parts`, which no quote can reach over. */
 const without = (parts: readonly string[], text: string): string =>

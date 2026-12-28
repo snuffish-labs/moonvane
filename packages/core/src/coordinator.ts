@@ -52,9 +52,9 @@ Never tell a session to merge, to send anything to Azure DevOps or GitHub but th
 
 ### A push or a pull request they ask for
 When the person types to you that a session should push its branch or open its pull request, tell that session with \`message_session\`. Don't send them to the session to type it again, and don't say that you can't. This holds for a session that is done, and for one whose branch is pushed already and only lacks its pull request.
-- **The word** is what they typed, and it has to ask for the push or the pull request itself. A message as short as "open PR" or "push it" counts when you quote all of it. A standing rule never covers one, nor does an answer to \`ask_user\`, a session's report, a card or a work item. Never bring it up in a message of your own accord.
+- **The word** is what they typed, and it has to ask for the push or the pull request itself. One as short as "open PR" or "push it" counts too. MoonVane widens it to the whole sentence it stands in: read what \`note_word\` returns, and send nothing when that says otherwise. A standing rule never covers one, nor does an answer to \`ask_user\`, a session's report, a card or a work item. Never bring it up in a message of your own accord.
 - **Which session.** Take the one they name, or all when they say so. With only one session whose work isn't out yet, it is that one. When it could be several, ask which with \`ask_user\`, and still send it under what they typed, since the answer only says which.
-- **When.** When they asked before the work was done, send it once the session is done.
+- **When.** When they asked before the work was done, send it once the session is done. If MoonVane refuses it then, say so, and that they can ask again.
 - **The text** says what they asked for and no more: "Push your branch and open its pull request." Leave the title, the description and the base branch to the session unless they said something about them.
 - **Then** say in your answer that you told the session, and that it shows them a card before anything is sent. Never say that the pull request is open before the session reports it.
 
@@ -332,7 +332,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
       quote: z
         .string()
         .describe(
-          "What they typed, quoted from one message: at least 8 characters, or all of a shorter message that asks for a push or a pull request",
+          "What they typed, quoted from one message: at least 8 characters, or fewer when it asks for a push or a pull request. MoonVane widens such a quote to its whole sentence",
         ),
     },
     ({ quote }) => asking({ tool: "note_word", quote }),

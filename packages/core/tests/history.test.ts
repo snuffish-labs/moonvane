@@ -20,7 +20,7 @@ import {
   toUIMessages,
 } from "../src/history.js";
 import { NOTES_LEAD, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../src/protocol.js";
-import { attributed, keepSaid } from "../src/said.js";
+import { attributed, keepSaid, unattributed } from "../src/said.js";
 import { SURFACE_SERVER_NAME } from "../src/surfaces/feature.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-history-"));
@@ -508,6 +508,8 @@ describe("history.ts and a message MoonVane said", () => {
     const raw = JSON.stringify({ type: "user", message: { role: "user", content } });
     expect(findInTranscript(raw, "export")).toBeNull();
     expect(findInTranscript(raw, "branch")).toBe("Push your branch.");
+    // Claude Code cuts the text it names a session by.
+    expect(unattributed(content.slice(0, 100))).toBe("");
   });
 
   it("finds it for a rewind by its words as the chat shows them", () => {

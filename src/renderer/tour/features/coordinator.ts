@@ -125,7 +125,7 @@ export const COORDINATOR: FeatureGroup = {
     {
       id: "its-sessions",
       name: "Its sessions, each in a worktree",
-      does: "Each works in a folder and on a branch of its own, and tells the coordinator how it went.",
+      does: "Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” to the coordinator, and it has the session do that once you allow it.",
       wayIn: "Indented under the coordinator's row in the sidebar.",
       needs: "A coordinator.",
       place: "home",

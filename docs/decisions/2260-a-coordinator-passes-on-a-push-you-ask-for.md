@@ -1,4 +1,4 @@
-# NNNN. A coordinator passes on a push or a pull request you ask it for
+# 2260. A coordinator passes on a push or a pull request you ask it for
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
@@ -23,14 +23,19 @@ either way.
   else, or there are none, it says that you have to ask. A message under a standing rule has no quote.
 - **The card stays,** each time and in every permission mode. The coordinator still has no tool that pushes or opens
   anything.
-- **A quote may be shorter than 8 characters when it is a whole message that names a push or a PR,** such as "open PR"
-  or "push it". The limit keeps a "yes" from being stretched, and these say what they ask for. Part of a longer message
-  still needs 8, so "push it" can't be cut out of "don't push it".
+- **A quote that names a push or a PR may be shorter than 8 characters,** such as "open PR" or "push it". The limit keeps a
+  "yes" from being stretched, and these say what they ask for.
+- **MoonVane widens such a quote to the whole sentence it stands in.** Quoting "push it" out of "Don't push it before noon"
+  gives "Don't push it before noon", to the coordinator, to the session and to you.
 
 ## Consequences
 
+- A condition in the sentence before isn't in the quote: "Wait for Anna. Then push it" becomes "Then push it".
+- What you asked for before a session was marked done doesn't open it, as in
+  [1814](1814-a-session-is-done-again-and-your-word-opens-one.md). A session with commits that aren't pushed isn't over yet,
+  so an early "open a PR when it's done" works there. One whose branch is pushed already needs you to ask again.
 - MoonVane doesn't check that the words ask for a push: the two prompts do, and then your answer on the card. A
   coordinator that is misled can get as far as that card, as it could before.
 - What the coordinator can say about the pull request comes from the session's report. MoonVane doesn't look up whether it
   is open.
-- Short requests are found by the words "push" and "PR". In a language that uses neither, a request takes 8 characters.
+- Short requests are found by the words "push" and "PR". In a language that uses neither, a request takes 8 characters and isn't widened.

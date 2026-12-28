@@ -24,10 +24,13 @@ export const attributed = (text: string, by: SaidBy): string => {
   return `Message from ${writerOf(by)}, not from the person you work for${under}${under ? "" : ":"}\n\n${text}`;
 };
 
-/** The words without that line, which Claude Code puts on one line with them where it names a session. */
+/**
+ * The words without that line, which Claude Code puts on one line with them where it names a session. It cuts that short,
+ * which can be inside the quote: then none of them are left.
+ */
 export const unattributed = (text: string): string =>
   text.replace(
-    /^Message from (the coordinator|MoonVane), not from the person you work for(:|, who typed this to it: “[^“”]*”)\s+/,
+    /^Message from (the coordinator|MoonVane), not from the person you work for(:|, who typed this to it: “[^“”]*(?:”|$))\s*/,
     "",
   );
 
