@@ -25,7 +25,8 @@ Claude Code doesn't tell the two apart: tried with the real one, a background co
 - A command that MoonVane doesn't know counts as work. Saying Idle over checks that run is the fault to avoid; a server
   that looks like work is the smaller one.
 - A turn that ends while such a command runs turns no Dock icon green and sends no finish notification. The turn in which
-  Claude reads how the command ended does.
+  Claude reads how the command ended does. A turn that failed still says so at once.
+- A monitor counts as work, whatever it watches: it always has a deadline, and Claude goes on at each line it gets.
 
 ## Consequences
 

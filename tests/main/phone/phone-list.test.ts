@@ -68,13 +68,13 @@ it("says which sessions MoonVane cut off, and leaves a coordinator's to the coor
 
 it("says that a session works while what it started does, unless that is a server", () => {
   const lines = [[TESTS], [{ ...TESTS, kind: "agent" }, TESTS], [SERVER]].map((background) => {
-    const [row] = from([session("1", { background, done: true })]).sessions;
-    return [row?.ring, row?.line];
+    const [row] = from([session("1", { background, done: true, activeAt: 900 })]).sessions;
+    return [row?.ring, row?.line, row?.at];
   });
   expect(lines).toEqual([
-    ["working", "Run the tests"],
-    ["working", "1 subagent works"],
-    ["done", "Done"],
+    ["working", "Run the tests", TESTS.startedAt],
+    ["working", "1 subagent works", TESTS.startedAt],
+    ["done", "Done", 900],
   ]);
 });
 

@@ -1058,6 +1058,15 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect([h.dockIcons.at(-1), h.notices.length]).toEqual(["dock-done.png", 1]);
   });
 
+  it("says that a turn failed, whatever still runs beside it", () => {
+    const h = harness({ finishNotices: true });
+    h.alerts.onTurn("1", true);
+    h.alerts.onBackground("1", [TESTS]);
+    h.alerts.onFailed("1");
+    h.alerts.onTurn("1", false);
+    expect([h.dockIcons.at(-1), h.notices.length]).toEqual(["dock-done.png", 1]);
+  });
+
   it("counts a session as busy while background work outlives its turn, until it ends or the session stops", () => {
     const h = harness();
     h.alerts.onTurn("1", true);

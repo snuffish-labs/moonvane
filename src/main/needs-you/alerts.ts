@@ -189,6 +189,8 @@ export class Alerts {
   private background = new Set<string>();
   /** Those of them that Claude goes on after, so not for a server alone. */
   private awaiting = new Set<string>();
+  /** Those whose turn failed, until it ends. */
+  private failed = new Set<string>();
   private doneUnseen = false;
   private dockShown = "";
 
@@ -224,17 +226,23 @@ export class Alerts {
       this.closeNotice(finishKey(sessionId));
     }
     // Green until any MoonVane window is looked at; a turn that ends in front of the user needs no signal.
-    // What it started and goes on after ends in a turn of its own, which is the news then.
+    // What it started and goes on after ends in a turn of its own, which is the news then; a failure is news now.
     else if (
       this.working.delete(sessionId) &&
       !own &&
-      !this.awaiting.has(sessionId) &&
+      (this.failed.has(sessionId) || !this.awaiting.has(sessionId)) &&
       !this.host.isAnyWindowFocused()
     ) {
       this.doneUnseen = true;
       this.notifyFinish(sessionId);
     }
+    this.failed.delete(sessionId);
     this.applyDock();
+  }
+
+  /** A session's turn failed, which its host says before the turn's end. */
+  onFailed(sessionId: string): void {
+    this.failed.add(sessionId);
   }
 
   /** Says that a session is done with its turn, when Settings › Needs you & alerts asks for it. */
@@ -264,7 +272,7 @@ export class Alerts {
 
   /** Drops sessions that no longer run from those at work, and names each by its name of now in the menu bar. */
   onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
-    for (const ids of [this.working, this.background, this.awaiting]) {
+    for (const ids of [this.working, this.background, this.awaiting, this.failed]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
     for (const key of [...this.notices.keys()]) {
