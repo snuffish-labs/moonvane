@@ -22,10 +22,17 @@ function lookAgain(): void {
   for (const look of [...watched]) look();
 }
 
-/** What tells one version of a file from the next; an editor that saves by renaming a new file over it changes `ino`. */
-function versionOf(file: string): string | null {
-  const stats = statSync(file, { throwIfNoEntry: false });
-  return stats ? `${stats.ino} ${stats.mtimeMs} ${stats.size}` : null;
+/**
+ * What tells one version of a file from the next; an editor that saves by renaming a new file over it changes `ino`.
+ * That it can't be looked at is a version too: `changed` then reads the file, and says why it can't.
+ */
+function versionOf(file: string): string {
+  try {
+    const { ino, mtimeMs, size } = statSync(file);
+    return `${ino} ${mtimeMs} ${size}`;
+  } catch (err) {
+    return String(err);
+  }
 }
 
 /**
@@ -35,21 +42,17 @@ function versionOf(file: string): string | null {
  */
 export function watchFile(file: string, changed: () => void, onError: (err: Error) => void): () => void {
   let version = versionOf(file);
-  const look = (told: boolean) => {
-    try {
-      const now = versionOf(file);
-      if (!told && now === version) return;
-      version = now;
-    } catch (err) {
-      onError(err instanceof Error ? err : new Error(String(err)));
-      return;
-    }
+  const watcher = watch(dirname(file), (_event, name) => {
+    if (name !== basename(file)) return;
+    version = versionOf(file);
+    changed();
+  }).on("error", onError);
+  const missed = () => {
+    const now = versionOf(file);
+    if (now === version) return;
+    version = now;
     changed();
   };
-  const watcher = watch(dirname(file), (_event, name) => {
-    if (name === basename(file)) look(true);
-  }).on("error", onError);
-  const missed = () => look(false);
   watched.add(missed);
   lookAgainSoon();
   return () => {

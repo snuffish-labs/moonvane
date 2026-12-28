@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import type * as Fs from "node:fs";
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +81,21 @@ describe("watchFile", () => {
     writeFileSync(file, "one, two, three");
     vi.advanceTimersByTime(10_000);
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells once of a file that can't be looked at any more, so its reader can say why", () => {
+    system.tells = false;
+    vi.useFakeTimers();
+    const file = join(dir, "plan.md");
+    writeFileSync(file, "one");
+    const { changed } = follow(file);
+    rmSync(file);
+    symlinkSync(file, file);
+    vi.advanceTimersByTime(10_000);
+    expect(changed).toHaveBeenCalledTimes(1);
+    follow(join(dir, "keys.json"));
+    vi.advanceTimersByTime(10_000);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it("says nothing once stopped", () => {
