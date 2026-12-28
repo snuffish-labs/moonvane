@@ -256,6 +256,48 @@ Compare checks only that each view opens without a page error. Matching the buil
 `AGENTS.md`), checked by `/design-review`. Why every UI PR shows the two side by side is in
 [decision 0013](decisions/0013-build-what-the-board-shows.md).
 
+#### Draw three directions
+
+`npm run draw` opens a board's view in the built window, as Compare does and with the same example data, and draws three
+directions on it. Sizes, type and spacing are then the app's own. Give it the board's name and a file that says what to
+change:
+
+```sh
+npm run build
+npm run draw -- CO-landing /tmp/directions.mjs
+```
+
+The file isn't part of the repo. Each `draw` runs in the page and changes it:
+
+```js
+export default {
+  question: "Where should the order say what it waits for?",
+  // Leave clip out to show the whole window.
+  clip: { x: 256, y: 88, width: 1184, height: 560 },
+  directions: [
+    {
+      name: "On each row",
+      good: "You see it where you look.",
+      cost: "Longer rows.",
+      recommended: true,
+      draw() {
+        document.querySelector(".kd-surf-row-sub").textContent = "waits for #4211";
+      },
+    },
+    // Two more, each a real alternative.
+  ],
+};
+```
+
+It writes `today.png`, `A.png`, `B.png`, `C.png` and `sheet.png`, which has all four with your words over them, to
+`dist/screenshots/directions/<board>`. Each direction is taken back before the next is drawn. Hide a part instead of
+removing it: a part that was removed comes back scrolled to its top. Build new parts from the app's own classes and
+tokens, and look at the sheet before you show it.
+
+It can't draw on the boards of zen mode, the notes on a conversation and the Needs you list in
+`tests/visual/compare-needs-you.visual.test.ts`: their tests compare on a page of its own, and `npm run draw` says so.
+Why directions are drawn this way is in decision DECISION.
+
 ### The list of features
 
 `src/renderer/tour/features/` lists every feature, one file per group, and the Tour shows it.
