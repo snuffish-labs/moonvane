@@ -383,6 +383,12 @@ item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-l
 under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction
 A that Snuffish picked for [#2062](https://github.com/snuffish-labs/moonvane/issues/2062).
 
+The `ME-*` boards show the description of an item being edited as it looks: `ME-select` with words selected and their menu,
+`ME-add` the menu / opens, `ME-table` a table with its controls and `ME-markdown` the same text as markdown. They are drawn
+over the build in Mocha and Latte on 2026-12-28 after direction A, *The text and nothing else*, that Snuffish picked for
+[#2234](https://github.com/snuffish-labs/moonvane/issues/2234), with the switch between Preview and Markdown Snuffish asked
+for. They win over *item-edit* for the field and what is under it.
+
 `LO-menu` shows *Lands on* open in a session row's right-click menu, 562×502, cut from the drawing in Mocha and Latte of
 direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/snuffish-labs/moonvane/issues/1320).
 

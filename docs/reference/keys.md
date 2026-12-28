@@ -49,7 +49,8 @@ shortcut at a time.
   with anything but a letter from A to Z, a digit or an F key, since ⌥ makes another sign of it.
 
 - **In a text field.** A key that types a letter or a sign, or that deletes, as ⌘⌫ does, changes the text there, so its
-  shortcut works outside one. You press `handoff.save`, `plan.save` and `review.suggest` while you type, so they can't
+  shortcut works outside one. You press `handoff.save`, `plan.save`, `review.suggest` and
+  `write.markdown` while you type, so they can't
   have such a key.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
@@ -298,6 +299,10 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | P | Show or hide the earlier messages of a long discussion, in Threads | `devops.earlier` |
 | E | Edit Claude's draft, on a work item's page and in Threads | `devops.editDraft` |
 | I | Edit the text of the work item, on its page | `devops.edit` |
+| ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
+| ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
+| ⌘K | Link the selected words, while you write | |
+| / | Add a table, a list, code or another block, while you write | |
 | → / ← | Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them | |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items | |
 | N | Go to the next discussion that waits for you, in Threads | `devops.nextDiscussion` |

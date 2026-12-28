@@ -92,6 +92,7 @@ it("asks which issue it is a duplicate of before it can be sent", async () => {
 it("writes an issue's first text as Markdown", async () => {
   const { edit } = show({ ...ISSUE, description: null });
   expect(screen.getByText(/GitHub keeps the old text/)).toBeTruthy();
+  press(/^Markdown/);
   type("The description of #187", "**Paste** it");
   press(/^Save to #187/);
   await screen.findByRole("dialog", { name: "Edit example-labs/atlas #187's description" });

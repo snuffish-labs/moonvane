@@ -50,6 +50,8 @@ const YOURS = ".kd-yours";
 const WORK = ".kd-work, .kd-item";
 const SPRINT = ".kd-sprint";
 const ITEM = ".kd-item";
+/** A text edited as it looks, or as markdown. */
+const WRITING = ".kd-prose-ways";
 const THREADS = ".kd-work .kd-thread-row";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
@@ -396,6 +398,11 @@ export const USES: Record<string, readonly Use[]> = {
   "name-and-link-in-a-comment": [...press("↵ · ⇥", { in: ".kd-mention" }), inside(".kd-mention")],
   "move-an-item": [...press("{devops.move}", { in: WORK }), ...click("Move", WORK)],
   "edit-an-item": [...press("{devops.edit}", { in: ITEM }), ...click("Edit", ITEM)],
+  "format-while-you-write": [
+    ...press("{write.markdown} · ⌘I · ⌘E", { in: WRITING }),
+    inside(".kd-prose-tools"),
+    ...click("Markdown", ".kd-prose-ways"),
+  ],
   "check-the-criteria": [...press("{devops.criteria}", { in: ITEM }), ...click("Check the criteria")],
   "start-with-claude": [...press("{devops.start}", { in: WORK }), inside(".kd-start")],
   sprint: [...press("[ · ]", { in: SPRINT }), ...click("Sprint", ".kd-work-tabs")],

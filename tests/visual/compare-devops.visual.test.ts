@@ -114,7 +114,7 @@ const toEdit = async (p: Page) => {
   await retries(p);
   await ready(p);
   await p.keyboard.press("i");
-  await p.getByRole("textbox", { name: "The description of #9012" }).waitFor();
+  await p.locator(".kd-prose").waitFor();
 };
 const long: BridgeData = {
   ...items,
@@ -394,6 +394,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     data: items,
     open: async (p) => {
       await toEdit(p);
+      await p.keyboard.press("Meta+/");
       const field = p.getByRole("textbox", { name: "The description of #9012" });
       await field.fill((await field.inputValue()).replace("for a while", "for up to three days"));
       await p.keyboard.press("Meta+Enter");

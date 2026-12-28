@@ -165,6 +165,12 @@ function fieldOf(e: KeyboardEvent, main: HTMLElement | null): HTMLElement | null
 
 /** Takes `letter` back out of the field if it is the one just before the caret, as the pair's first letter is. */
 function takeBack(field: HTMLElement, letter: string): boolean {
+  if (field.isContentEditable) {
+    const { anchorNode, anchorOffset, isCollapsed } = getSelection() ?? {};
+    if (!isCollapsed || anchorNode?.textContent?.[(anchorOffset ?? 0) - 1] !== letter) return false;
+    // The text's editor hears of it as of ⌫.
+    return document.execCommand("delete");
+  }
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
   const at = field.selectionStart;
   if (at === null || at === 0 || at !== field.selectionEnd || field.value[at - 1] !== letter) return false;
@@ -333,9 +339,11 @@ function panes(main: HTMLElement): HTMLElement[] {
 /** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
 function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
-  const first = [...pane.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], textarea, input, iframe")].find(
-    drawn,
-  );
+  const first = [
+    ...pane.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), a[href], textarea, [contenteditable='true'], input, iframe",
+    ),
+  ].find(drawn);
   const to = marked ?? first;
   if (to) to.focus();
   else pane.focus({ preventScroll: true });

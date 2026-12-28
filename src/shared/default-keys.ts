@@ -105,6 +105,7 @@ export const DEFAULT_KEYS = {
   "devops.earlier": "P",
   "devops.editDraft": "E",
   "devops.edit": "I",
+  "write.markdown": "Mod+/",
   "devops.nextDiscussion": "N",
   "devops.notNow": "X",
   "devops.criteria": "C",

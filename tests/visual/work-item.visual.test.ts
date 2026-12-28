@@ -216,8 +216,10 @@ it.each([
           expect(await window.evaluate(() => document.activeElement?.textContent)).toBe("ActiveM"),
         );
         await window.keyboard.press("i");
+        await window.locator(".kd-prose").waitFor();
         await window.screenshot({ path: resolve(shots, `item-edit-1440-${mode}.png`) });
         await check(window, "the edit");
+        await window.keyboard.press("Meta+/");
         const field = window.getByRole("textbox", { name: "The description of #9012" });
         await field.fill((await field.inputValue()).replace("for a while", "for up to three days"));
         await window.keyboard.press("Meta+Enter");

@@ -39,10 +39,18 @@ it.each([
   ["a list in a list", "<ul><li>One<ul><li>Two</li></ul></li></ul>"],
   ["two lines in one point", "<ul><li>One<br>Two</li></ul>"],
   ["a bold link", '<div><b><a href="https://example.com/">Here</a></b></div>'],
-  ["stars that would turn bold", "<div>2 **by** 3</div>"],
-  ["a line that would turn into a point", "<div>- 3 degrees</div>"],
 ])("leaves %s to Azure DevOps", (_, text) => {
   expect(toEdit(html(text))).toBeNull();
+});
+
+it.each([
+  ["stars that would turn bold", "<div>2 **by** 3</div>", "2 \\*\\*by\\*\\* 3"],
+  ["a line that would turn into a point", "<div>- 3 degrees</div>", "\\- 3 degrees"],
+  ["a number that would turn into one", "<div>3. May</div>", "3\\. May"],
+  ["a backslash before a mark", "<div>C:\\*</div>", "C:\\\\\\*"],
+])("keeps %s as they are with a backslash", (_, text, typed) => {
+  expect(toEdit(html(text))).toBe(typed);
+  expect(fromEdit(typed, "html")).toBe(text);
 });
 
 it("edits a heading elsewhere when it has two lines, which would be two", () => {

@@ -12,7 +12,6 @@
   gap: var(--space-2);
 }
 .kd-edit-field {
-  field-sizing: content;
   box-sizing: border-box;
   width: 100%;
   max-width: var(--item-text);
@@ -22,12 +21,6 @@
   background: var(--surface);
   color: var(--fg);
   font: var(--text-md) / var(--leading-read) var(--font-ui);
-  resize: none;
-  /* Room for Save, under it. */
-  scroll-margin-bottom: var(--space-16);
-}
-textarea.kd-edit-field {
-  min-height: calc(5lh + 2 * var(--space-2));
 }
 .kd-edit-field:focus-visible {
   outline: var(--focus-width) solid var(--focus);
@@ -69,4 +62,17 @@ textarea.kd-edit-field {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+}
+.kd-edit > .kd-edit-actions {
+  /* In sight under a text higher than the window, with its switch. */
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-raised);
+  max-width: var(--item-text);
+  padding-block: var(--space-2);
+  background: var(--surface);
+}
+.kd-edit > .kd-edit-actions > .kd-item-note {
+  flex: 1;
+  min-width: var(--space-16);
 }

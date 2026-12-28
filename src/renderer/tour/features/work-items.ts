@@ -345,6 +345,45 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "format-while-you-write",
+      name: "Write with formatting",
+      does: "The text looks as it will be read while you write it, and only what you change is written anew.",
+      wayIn: "Select words in a description you edit, or press / on an empty line.",
+      keys: "{write.markdown}",
+      needs: EITHER,
+      shortcuts: [
+        "Work: Show the text you write as markdown, or as it will look",
+        "Work: Make the selected words bold, italic or code, while you write",
+        "Work: Link the selected words, while you write",
+        "Work: Add a table, a list, code or another block, while you write",
+      ],
+      place: "devops",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "{devops.edit} opens the description, and it looks as it did when you read it.",
+            does: [
+              { press: "{window.devops}" },
+              { click: "Retry declined card payments", twice: true },
+              { press: "{devops.edit}" },
+            ],
+            shows: "Preview",
+          },
+          {
+            says: "Select some words, and a menu over them makes them bold, a link or a heading.",
+            does: [{ select: "one order in thirty" }],
+            shows: "Bold",
+          },
+          {
+            says: "Now they are bold. {write.markdown} shows the same text as markdown, where you can write too.",
+            does: [{ click: "Bold" }, { press: "{write.markdown}" }],
+            shows: "**one order in thirty**",
+          },
+        ],
+      },
+    },
+    {
       id: "check-the-criteria",
       name: "Check the acceptance criteria",
       does: "Claude holds each against the item's pull request, and says which are met and by what file.",
