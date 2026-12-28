@@ -33,7 +33,8 @@ function fenced(code: Node): string {
   return `${fence}${code.attrs.info}\n${text}${text ? "\n" : ""}${fence}`;
 }
 
-const isBlank = (node: Node) => node.type === nodes.paragraph && node.content.size === 0;
+const isBlank = (node: Node) =>
+  node.type === nodes.paragraph && childrenOf(node).every((inner) => inner.type === nodes.break);
 
 type Numbering = { mark: string; prefix: string; index: number; number: number };
 

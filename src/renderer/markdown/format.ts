@@ -1,6 +1,7 @@
 // The two ways a text is kept that the editor reads and writes: markdown, and the lines of a text in HTML.
 
 import type { Mark, Node } from "prosemirror-model";
+import { safeHref } from "../parts/safe-href.js";
 import { childrenOf } from "./inline.js";
 import { readMarkdown } from "./read.js";
 import { marks, nodes, schema } from "./schema.js";
@@ -51,37 +52,58 @@ function docOf(lines: readonly Line[]): Node {
 function runOf(node: Node): Run {
   const has = (type: Mark["type"]) => type.isInSet(node.marks);
   // A link and code take no other look in a line.
-  const href: string | null = has(marks.link)?.attrs.href ?? null;
+  const href = safeHref(has(marks.link)?.attrs.href ?? null);
   if (href !== null || has(marks.code)) return { ...PLAIN, text: node.text ?? "", href, code: href === null };
   return { ...PLAIN, text: node.text ?? "", bold: !!has(marks.strong), italic: !!has(marks.em) };
 }
 
-/** The words of a block as runs, with those that look alike in one, and the spaces around italic ones outside them. */
-function runsIn(block: Node): Run[] {
-  return childrenOf(block)
-    .filter((node) => node.isText)
-    .map(runOf)
-    .flatMap((run) => {
-      if (!run.bold && !run.italic) return [run];
-      const [, before = "", text = "", after = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(run.text) ?? [];
-      return [
-        { ...PLAIN, text: before },
-        { ...run, text },
-        { ...PLAIN, text: after },
-      ].filter((r) => r.text !== "");
-    });
+/** What stands in a line in place of a part that has no look there. */
+function asText(node: Node): Node {
+  if (node.type === nodes.inlineSource) return schema.text(node.attrs.text || " ");
+  const { src, alt } = node.attrs;
+  return node.type === nodes.image ? schema.text(alt || src, [marks.link.create({ href: src })]) : node;
 }
 
-const linesOf = (doc: Node): Line[] =>
-  childrenOf(doc).flatMap((block): Line[] => {
-    if (block.type === nodes.heading)
-      return [{ mark: "#".repeat(block.attrs.level) as Line["mark"], runs: runsIn(block) }];
-    if (block.type !== nodes.list) return [{ mark: "", runs: runsIn(block) }];
-    return childrenOf(block).map((item) => ({
-      mark: block.attrs.ordered ? "1." : "-",
-      runs: item.firstChild ? runsIn(item.firstChild) : [],
-    }));
+/** The words of a block as lines of runs, with the spaces around italic and bold ones outside them. */
+function runsIn(block: Node): Run[][] {
+  const lines: Run[][] = [[]];
+  for (const node of childrenOf(block)) {
+    if (node.type === nodes.break) {
+      lines.push([]);
+      continue;
+    }
+    const run = runOf(asText(node));
+    run.text.split("\n").forEach((text, i) => {
+      if (i > 0) lines.push([]);
+      lines.at(-1)?.push(...withSpacesOutside({ ...run, text }));
+    });
+  }
+  return lines;
+}
+
+function withSpacesOutside(run: Run): Run[] {
+  if (!run.bold && !run.italic) return run.text === "" ? [] : [run];
+  const [, before = "", text = "", after = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(run.text) ?? [];
+  return [
+    { ...PLAIN, text: before },
+    { ...run, text },
+    { ...PLAIN, text: after },
+  ].filter((r) => r.text !== "");
+}
+
+/** The lines of all that has words in `parent`. `mark` is what its first line gets: a point's own. */
+function linesOf(parent: Node, mark: Line["mark"] = ""): Line[] {
+  return childrenOf(parent).flatMap((block, i): Line[] => {
+    const own = i === 0 ? mark : "";
+    if (block.type === nodes.source)
+      return block.attrs.text.split("\n").map((text: string) => ({ mark: own, runs: [{ ...PLAIN, text }] }));
+    if (block.type === nodes.list)
+      return childrenOf(block).flatMap((item) => linesOf(item, block.attrs.ordered ? "1." : "-"));
+    if (!block.isTextblock) return linesOf(block, own);
+    const head = block.type === nodes.heading ? ("#".repeat(Math.min(block.attrs.level, 3)) as Line["mark"]) : "";
+    return runsIn(block).map((runs) => ({ mark: own || head, runs }));
   });
+}
 
 export const LINES: Format = {
   read: (text) => ({ doc: docOf(linesTyped(text)), write: (doc) => typedLines(linesOf(doc)) }),
@@ -89,16 +111,12 @@ export const LINES: Format = {
 };
 
 /** `doc` with only what lines can hold: every block that has words, one line each. */
-export function asLines(doc: Node): Node {
-  const lines: Line[] = [];
-  doc.descendants((block, _, parent) => {
-    if (block.type === nodes.source) lines.push({ mark: "", runs: [{ ...PLAIN, text: block.attrs.text }] });
-    if (!block.isTextblock) return true;
-    const isFirst = parent?.type === nodes.item && parent.firstChild === block;
-    const [first] = linesOf(nodes.doc.create(null, isFirst ? nodes.paragraph.create(null, block.content) : block));
-    const mark = isFirst ? "-" : ((first?.mark.slice(0, 3) ?? "") as Line["mark"]);
-    lines.push({ mark, runs: first?.runs ?? [] });
-    return false;
-  });
-  return docOf(lines);
-}
+export const asLines = (doc: Node): Node => docOf(linesOf(doc));
+
+/** Whether each point is one line, as a text in HTML has them. */
+export const hasOnlyLines = (doc: Node): boolean =>
+  childrenOf(doc).every(
+    (block) =>
+      block.type !== nodes.list ||
+      childrenOf(block).every((item) => item.childCount === 1 && item.firstChild?.type === nodes.paragraph),
+  );

@@ -24,9 +24,14 @@ export function trimmed(lines: Line[]): Line[] {
 
 type Say = (text: string) => string;
 
+/** An address between parentheses can have pairs of them, as Wikipedia's do. */
+export const IN_LINK = "(?:[^()\\s]|\\([^()\\s]*\\))+";
+const ADDRESS = new RegExp(`^${IN_LINK}$`);
+const inAddress = (sign: string) => `%${sign.charCodeAt(0).toString(16).padStart(2, "0")}`;
+
 function typedRun({ text, bold, italic, code, href }: Run, say: Say): string {
   if (code) return `\`${text}\``;
-  if (href) return `[${say(text)}](${href})`;
+  if (href) return `[${say(text)}](${ADDRESS.test(href) ? href : href.replace(/[()\s]/g, inAddress)})`;
   const marks = `${bold ? "**" : ""}${italic ? "*" : ""}`;
   return `${marks}${say(text)}${marks}`;
 }
@@ -56,7 +61,7 @@ export function typedLines(lines: readonly Line[]): string {
 }
 
 const RUNS =
-  /\\([\\`*[\]#.)-])|`([^`]+)`|\[((?:\\.|[^\]\\])+)\]\(([^()\s]+)\)|\*\*\*((?:\\.|[^*\\])+)\*\*\*|\*\*((?:\\.|[^*\\])+)\*\*|\*((?:\\.|[^*\s\\])(?:(?:\\.|[^*\\])*(?:\\.|[^*\s\\]))?)\*/g;
+  /\\([\\`*[\]#.)-])|`([^`]+)`|\[((?:\\.|[^\]\\])+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*\*((?:\\.|[^*\\])+)\*\*\*|\*\*((?:\\.|[^*\\])+)\*\*|\*((?:\\.|[^*\s\\])(?:(?:\\.|[^*\\])*(?:\\.|[^*\s\\]))?)\*/g;
 const unescaped = (text: string) => text.replace(/\\([\\`*[\]#.)-])/g, "$1");
 
 /** The run a mark in the typed text stands for; null for a link to what isn't an address. */

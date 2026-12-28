@@ -210,6 +210,10 @@
 .kd-prose-tool:hover {
   color: var(--fg);
 }
+.kd-prose-tool:disabled {
+  color: var(--fg-disabled);
+  cursor: default;
+}
 .kd-prose-tool[aria-pressed="true"] {
   background: var(--pick-surface);
   color: var(--fg);

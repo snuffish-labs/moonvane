@@ -159,10 +159,10 @@ type Aligns = readonly unknown[];
 
 /** A change to the columns of the table around the caret, which moves how each is set along with them. */
 const columns =
-  (command: Command, change: (align: Aligns, column: number) => Aligns): Command =>
+  (command: Command, change: (align: Aligns, from: number, to: number) => Aligns): Command =>
   (state, dispatch) => {
     if (!isInTable(state)) return false;
-    const { table, tableStart, left } = selectedRect(state);
+    const { table, tableStart, left, right } = selectedRect(state);
     return command(
       state,
       dispatch &&
@@ -172,7 +172,7 @@ const columns =
             { length: table.firstChild?.childCount ?? 0 },
             (_, i) => table.attrs.align[i] ?? null,
           );
-          if (tr.doc.nodeAt(at)?.type === nodes.table) tr.setNodeAttribute(at, "align", change(full, left));
+          if (tr.doc.nodeAt(at)?.type === nodes.table) tr.setNodeAttribute(at, "align", change(full, left, right));
           dispatch(tr);
         }),
     );
@@ -251,8 +251,9 @@ export const moveRow =
 
 export const removeColumn: Command = (state, dispatch) => {
   if (!isInTable(state)) return false;
-  if (selectedRect(state).map.width === 1) return deleteTable(state, dispatch);
-  return columns(deleteColumn, (align, column) => align.filter((_, i) => i !== column))(state, dispatch);
+  const { map, left, right } = selectedRect(state);
+  if (map.width === right - left) return deleteTable(state, dispatch);
+  return columns(deleteColumn, (align, from, to) => align.filter((_, i) => i < from || i >= to))(state, dispatch);
 };
 export const removeRow: Command = (state, dispatch) =>
   isInTable(state) && selectedRect(state).top > 0 && deleteRow(state, dispatch);

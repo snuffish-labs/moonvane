@@ -19,13 +19,15 @@ import {
   wrappingInputRule,
 } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
-import type { MarkType, Node } from "prosemirror-model";
+import type { MarkType, Node, ResolvedPos } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import { type Command, type EditorState, type Plugin, TextSelection } from "prosemirror-state";
+import { type Command, type EditorState, Plugin, Selection, TextSelection, type Transaction } from "prosemirror-state";
 import { goToNextCell, isInTable } from "prosemirror-tables";
 import { isMac } from "../keys.js";
+import { safeHref } from "../parts/safe-href.js";
 import { cellUnder, depthOf, nextCell } from "./commands.js";
 import { BARE, marks, nodes, schema } from "./schema.js";
+import { IN_LINK } from "./typed-lines.js";
 
 /** Marked words, once their last sign is typed. `rule` has what stands before them, then their first sign, then them. */
 function markRule(rule: RegExp, type: MarkType): InputRule {
@@ -60,9 +62,33 @@ const lineRule = new InputRule(/^(?:---|\*\*\*|___)$/, (state, _, start) => {
   return tr.setSelection(TextSelection.near(tr.doc.resolve(start + 1)));
 });
 
-const linkRule = new InputRule(/\[([^\]]+)\]\(([^()\s]+)\)$/, (state, [, text = "", href], start, end) =>
-  state.tr.replaceWith(start, end, schema.text(text, [marks.link.create({ href })])),
+const linkRule = (onlyLines: boolean) =>
+  new InputRule(
+    new RegExp(`(?<!!)\\[([^\\]]+)\\]\\((${IN_LINK})\\)$`),
+    (state, [, text = "", href = ""], start, end) =>
+      onlyLines && safeHref(href) === null
+        ? null
+        : state.tr.replaceWith(start, end, schema.text(text, [marks.link.create({ href })])),
+  );
+
+const pictureRule = new InputRule(
+  new RegExp(`!\\[([^\\]]*)\\]\\((${IN_LINK})\\)$`),
+  (state, [, alt = "", src], start, end) => state.tr.replaceWith(start, end, nodes.image.create({ src, alt })),
 );
+
+/** In a point that can only be a line, a sign for a list or a heading is a sign: the point can hold neither. */
+export const signsInPoints = new Plugin({
+  props: {
+    handleTextInput(view, from, to, text) {
+      const { $from } = view.state.selection;
+      const before = $from.parent.textBetween(0, $from.parentOffset);
+      if (text !== " " || depthOf(view.state, nodes.item) === null || !/^\s*([-*+]|\d+[.)]|#{1,3})$/.test(before))
+        return false;
+      view.dispatch(view.state.tr.insertText(text, from, to));
+      return true;
+    },
+  },
+});
 
 /** A list goes on from the one before it. */
 const joins = (ordered: boolean) => (match: RegExpMatchArray, before: Node) =>
@@ -85,10 +111,11 @@ export function typingRules(onlyLines: boolean): Plugin {
       markRule(/(^|[^*])(\*\*)([^*\s](?:[^*]*[^*\s])?)\*\*$/, marks.strong),
       markRule(/(^|[^*])(\*)([^*\s](?:[^*]*[^*\s])?)\*$/, marks.em),
       markRule(/(^|[^`])(`)([^`]+)`$/, marks.code),
-      linkRule,
+      linkRule(onlyLines),
       ...(onlyLines
         ? []
         : [
+            pictureRule,
             taskRule,
             lineRule,
             wrappingInputRule(/^\s*>\s$/, nodes.quote),
@@ -118,6 +145,46 @@ const outOfList: Command = (state, dispatch) => {
   const { $from } = state.selection;
   if ($from.depth < 3 || $from.node(-1).type !== nodes.item || $from.index(-1) !== 0) return false;
   return liftListItem(nodes.item)(state, dispatch);
+};
+
+const isWords = ({ parent }: ResolvedPos) => parent.type === nodes.paragraph || parent.type === nodes.heading;
+
+/** Joins the words after `end`, a place at the end of some, to them, when a list has the ones or the others. */
+function joinWords(state: EditorState, end: ResolvedPos, start: ResolvedPos): Transaction | null {
+  let between = false;
+  state.doc.nodesBetween(end.pos, start.pos, (node) => {
+    between ||= node.isAtom && !node.isText;
+  });
+  const isInList = [end, start].some((at) => at.depth > 2 && at.node(-1).type === nodes.item);
+  if (between || !isInList || !isWords(end) || !isWords(start)) return null;
+  const tr = state.tr.delete(end.pos, start.pos);
+  // The list that went on after the words goes on from here.
+  const $end = tr.doc.resolve(end.pos);
+  const after = $end.depth > 2 ? $end.after($end.depth - 2) : 0;
+  const { nodeBefore, nodeAfter } = tr.doc.resolve(after);
+  const isOne = nodeBefore?.type === nodes.list && nodeAfter?.type === nodes.list;
+  if (isOne && nodeBefore.attrs.ordered === nodeAfter.attrs.ordered) tr.join(after);
+  return tr.setSelection(TextSelection.create(tr.doc, end.pos)).scrollIntoView();
+}
+
+/** ⌫ at the start of words that follow a list puts them at the end of its last point. */
+const joinPointOver: Command = (state, dispatch) => {
+  const { $from } = state.selection;
+  const over = $from.depth > 0 && state.doc.resolve($from.before());
+  if (!over || over.nodeBefore?.type !== nodes.list) return false;
+  const tr = joinWords(state, Selection.near(over, -1).$to, $from);
+  if (tr) dispatch?.(tr);
+  return tr !== null;
+};
+
+/** ⌦ at the end of words puts those of the point under them there. */
+const joinPointUnder: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.depth === 0 || $from.parentOffset !== $from.parent.content.size) return false;
+  const next = Selection.findFrom(state.doc.resolve($from.after()), 1, true);
+  const tr = next && joinWords(state, $from, next.$from);
+  if (tr) dispatch?.(tr);
+  return !!tr;
 };
 
 /** ↵ after three backticks starts code, in the language named after them. */
@@ -200,11 +267,13 @@ export function keys(onlyLines: boolean): Plugin[] {
       [`${mod}-e`]: toggleMark(marks.code),
       [`${mod}-z`]: undo,
       [`Shift-${mod}-z`]: redo,
+      ...(!isMac() && { "Ctrl-y": redo }),
       Enter: enter,
       "Shift-Enter": onlyLines ? enter : chainCommands(newlineInCode, newLine),
       Tab: onlyLines ? () => false : chainCommands(nextCell, indentCode, sinkListItem(nodes.item)),
       "Shift-Tab": onlyLines ? () => false : chainCommands(goToNextCell(-1), liftListItem(nodes.item)),
-      Backspace: chainCommands(undoInputRule, atStart(chainCommands(plainAgain, outOfList))),
+      Backspace: chainCommands(undoInputRule, atStart(chainCommands(plainAgain, outOfList, joinPointOver))),
+      Delete: joinPointUnder,
       ArrowUp: lineAbove,
     }),
     keymap(base),

@@ -1,15 +1,15 @@
 // The editor itself (plan ME): ProseMirror's view of a text, with what it does on typing, pasting and the / menu.
 
 import { history } from "prosemirror-history";
-import { Fragment, type Node, Slice } from "prosemirror-model";
+import { Fragment, type Node, type ResolvedPos, Slice } from "prosemirror-model";
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "prosemirror-state";
 import { isInTable, tableEditing } from "prosemirror-tables";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { ranked } from "../fuzzy.js";
 import { safeHref } from "../parts/safe-href.js";
 import { type Kind, kindsOf } from "./commands.js";
-import { asLines, type Format, MARKDOWN } from "./format.js";
-import { keys, typingRules } from "./rules.js";
+import { asLines, type Format, hasOnlyLines, MARKDOWN } from "./format.js";
+import { keys, signsInPoints, typingRules } from "./rules.js";
 import { BARE, marks, nodes, schema } from "./schema.js";
 
 /** The / menu: where its sign stands, and which of what it lists is picked. */
@@ -121,7 +121,44 @@ const plainLinks = new Plugin({
   },
 });
 
-const boxClick = (view: EditorView, target: EventTarget | null): boolean => {
+/** Keeps each point one line where the text can hold nothing else, with the caret where it was in its words. */
+const flatPoints = new Plugin({
+  appendTransaction(_, __, state) {
+    if (hasOnlyLines(state.doc)) return null;
+    const { $from, $to } = state.selection;
+    const flat = asLines(state.doc);
+    const [was, now] = [wordsIn(state.doc), wordsIn(flat)];
+    const moved = ({ pos }: ResolvedPos) => {
+      const at = was.findLastIndex((start) => start <= pos);
+      return (now[at] ?? 1) + pos - (was[at] ?? pos);
+    };
+    const tr = state.tr.replaceWith(0, state.doc.content.size, flat.content);
+    return tr.setSelection(TextSelection.between(tr.doc.resolve(moved($from)), tr.doc.resolve(moved($to))));
+  },
+});
+
+/** Where the words of each block start. */
+function wordsIn(doc: Node): number[] {
+  const starts: number[] = [];
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) starts.push(pos + 1);
+  });
+  return starts;
+}
+
+/** A task starts with words in markdown, so one that starts with a heading or code is a point. */
+const plainTasks = new Plugin({
+  appendTransaction(_, __, state) {
+    const { tr } = state;
+    state.doc.descendants((node, pos) => {
+      const isTask = node.type === nodes.item && node.attrs.checked !== null;
+      if (isTask && node.firstChild?.type !== nodes.paragraph) tr.setNodeAttribute(pos, "checked", null);
+    });
+    return tr.docChanged ? tr : null;
+  },
+});
+
+export const boxClick = (view: EditorView, target: EventTarget | null): boolean => {
   if (!(target instanceof Element) || !target.matches(".kd-prose-box")) return false;
   const $at = view.state.doc.resolve(view.posAtDOM(target, 0));
   for (let depth = $at.depth; depth > 0; depth--) {
@@ -142,6 +179,14 @@ function linkOver(view: EditorView, text: string): boolean {
   return true;
 }
 
+/** The block that all of what is copied was in, which is copied as words alone; null for more than one. */
+function wordsOf({ content, openStart, openEnd }: Slice): Node | null {
+  let node = content.childCount === 1 ? content.firstChild : null;
+  for (let depth = 1; node && !node.isTextblock; depth++)
+    node = node.childCount === 1 && depth < Math.min(openStart, openEnd) ? node.firstChild : null;
+  return openStart > 0 && openEnd > 0 ? node : null;
+}
+
 /** What is copied or cut as a document of its own; null for a part of a table, which can't stand alone. */
 function docOf({ content }: Slice): Node | null {
   const inline = content.firstChild?.isInline ? Fragment.from(nodes.paragraph.create(null, content)) : content;
@@ -160,17 +205,17 @@ export const stateOf = (doc: Node, onlyLines: boolean): EditorState =>
     doc: withLine(doc),
     plugins: [
       addMenu(onlyLines),
+      ...(onlyLines ? [signsInPoints] : []),
       typingRules(onlyLines),
       ...keys(onlyLines),
       history(),
       lineBelow,
-      ...(onlyLines ? [plainLinks] : [markedCell, tableEditing()]),
+      ...(onlyLines ? [flatPoints, plainLinks] : [plainTasks, markedCell, tableEditing()]),
     ],
   });
 
 /** What the view does with a press or a paste, apart from its keys. */
 export const propsOf = ({ onlyLines }: Format) => ({
-  handleClick: (view: EditorView, _: number, e: MouseEvent) => boxClick(view, e.target),
   handlePaste: (view: EditorView, e: ClipboardEvent) => linkOver(view, e.clipboardData?.getData("text/plain") ?? ""),
   /** Text that comes without a look is read as markdown, unless it is pasted as plain. */
   clipboardTextParser: (text: string, _: unknown, plain: boolean) =>
@@ -184,6 +229,9 @@ export const propsOf = ({ onlyLines }: Format) => ({
         )
       : sliceOf(MARKDOWN.read(text).doc),
   clipboardTextSerializer: (slice: Slice) => {
+    const words = wordsOf(slice);
+    if (words?.type === nodes.codeBlock) return words.textContent;
+    if (words) return MARKDOWN.read("").write(nodes.doc.create(null, nodes.paragraph.create(null, words.content)));
     const doc = docOf(slice);
     return doc ? MARKDOWN.read("").write(doc) : slice.content.textBetween(0, slice.content.size, "\n");
   },

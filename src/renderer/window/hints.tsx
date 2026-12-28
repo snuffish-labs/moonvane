@@ -17,6 +17,7 @@ const CLICKABLE = [
   "a[href]",
   "input:not([type='hidden']):not(:disabled)",
   "textarea:not(:disabled)",
+  "[contenteditable='true']",
   "select:not(:disabled)",
   "summary",
   "[role='button']",

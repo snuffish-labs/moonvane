@@ -339,9 +339,11 @@ function panes(main: HTMLElement): HTMLElement[] {
 /** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
 function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
-  const first = [...pane.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], textarea, input, iframe")].find(
-    drawn,
-  );
+  const first = [
+    ...pane.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), a[href], textarea, [contenteditable='true'], input, iframe",
+    ),
+  ].find(drawn);
   const to = marked ?? first;
   if (to) to.focus();
   else pane.focus({ preventScroll: true });

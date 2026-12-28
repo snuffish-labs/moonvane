@@ -312,3 +312,25 @@ it.concurrent.each([true, false])(
   },
   60_000,
 );
+
+it.concurrent("is reached by hints, and so are its tasks' boxes", async () => {
+  const { p, field } = await write("- [ ] One");
+  await p.keyboard.type("jk");
+  await p.keyboard.press("f");
+  const hintOn = async (on: Locator) => {
+    const at = await on.boundingBox();
+    const hints = await p
+      .locator(".kd-hint")
+      .evaluateAll((all) =>
+        all.map((el) => ({ says: el.textContent ?? "", box: el.getBoundingClientRect().toJSON() })),
+      );
+    const away = ({ box }: { box: DOMRect }) => Math.hypot(box.x - (at?.x ?? 0), box.y - (at?.y ?? 0));
+    return hints.sort((a, b) => away(a) - away(b))[0]?.says ?? "";
+  };
+  await p.keyboard.type((await hintOn(field.locator(".kd-prose-box"))).toLowerCase());
+  expect(await field.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
+  await p.keyboard.press("f");
+  await p.keyboard.type((await hintOn(field)).toLowerCase());
+  expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
+  await p.close();
+});

@@ -35,6 +35,14 @@ function codeSpan(text: string): string {
   return ticks + pad + text + pad + ticks;
 }
 
+const ADDRESS = /((?:https?:\/\/|www\.)[^\s<]+)/;
+/** The same, with the addresses in it as they are: one with a backslash in it is no link any more. */
+const escapedAround = (text: string) =>
+  text
+    .split(ADDRESS)
+    .map((part, i) => (i % 2 === 1 ? part : escaped(part)))
+    .join("");
+
 /** Text with a backslash before all that markdown could read as a mark. */
 const escaped = (text: string) =>
   text
@@ -129,12 +137,23 @@ export const PLACES = {
   cell: { wrap: (text) => `| ${text} |\n| --- |`, suit: (text) => oneLine(text).replace(/(?<!\\)\|/g, "\\|") },
 } satisfies Record<string, Place>;
 
+/** Without the one that keeps an address from being a link. */
+const TO_MARKDOWN = (gfmToMarkdown().extensions ?? []).filter(
+  ({ unsafe }) => !unsafe?.some(({ character }) => character === "@"),
+);
+
+/** A line break at the end of a block shows nothing, and markdown would read it as a backslash. */
+function withoutLastBreaks(inner: readonly Node[]): Node[] {
+  const last = inner.findLastIndex((node) => node.type !== nodes.break);
+  return inner.slice(0, last + 1);
+}
+
 /**
  * The text of a block. It gets no more escapes than it needs: it is written first as it reads, then with every mark in
  * the edited words escaped, and last as remark writes it, until it is read back as what stands in the editor.
  */
 export function writeInline(block: Node, origin: Origin, { wrap, suit }: Place): string {
-  const inner = withSpacesOutside(childrenOf(block));
+  const inner = withSpacesOutside(withoutLastBreaks(childrenOf(block)));
   const meant = seen(inner.filter((n) => suit !== oneLine || n.type !== nodes.break));
   const definitions = origin.definitions.map((d) => `\n\n${d}`).join("");
   const isRead = (text: string) => {
@@ -146,10 +165,12 @@ export function writeInline(block: Node, origin: Origin, { wrap, suit }: Place):
   const as = (plain: Plain) => suit(phrases(inner, [], origin, plain));
   const first = as((text) => text);
   if (isRead(first)) return first;
-  const second = as(escaped);
+  const second = as(escapedAround);
   if (isRead(second)) return second;
+  const third = as(escaped);
+  if (isRead(third)) return third;
   const paragraph = { type: "paragraph" as const, children: phrasing(inner) };
-  return suit(toMarkdown(paragraph, { extensions: [gfmToMarkdown()], emphasis: origin.emphasis }).trimEnd());
+  return suit(toMarkdown(paragraph, { extensions: TO_MARKDOWN, emphasis: origin.emphasis }).trimEnd());
 }
 
 function phrases(inner: readonly Node[], open: readonly Mark[], origin: Origin, plain: Plain): string {

@@ -34,8 +34,11 @@ type Placed = {
   position?: { start: { offset?: number | undefined }; end: { offset?: number | undefined } } | undefined;
 };
 
+/** Without the pass that looks for more addresses in the finished tree: what it makes has no place in the source. */
+const EXTENSIONS = gfmFromMarkdown().map(({ transforms: _, ...extension }) => extension);
+
 export const parse = (source: string): Root =>
-  fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  fromMarkdown(source, { extensions: [gfm()], mdastExtensions: EXTENSIONS });
 
 function placeOf({ position }: Placed): [number, number] {
   const { start, end } = position ?? {};

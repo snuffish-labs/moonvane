@@ -3,7 +3,7 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Bold, ChevronDown, Code, Italic, Link, type LucideIcon } from "lucide-react";
 import { toggleMark } from "prosemirror-commands";
-import type { MarkType } from "prosemirror-model";
+import type { Mark, MarkType } from "prosemirror-model";
 import { type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
@@ -23,13 +23,14 @@ const LOOKS: { type: MarkType; name: string; key: string; icon: LucideIcon }[] =
 
 const hasMark = ({ doc, selection: { from, to } }: EditorState, type: MarkType) => doc.rangeHasMark(from, to, type);
 
-/** The address of the first link in the selection. */
-function hrefIn({ doc, selection: { from, to } }: EditorState): string | null {
-  let href: string | null = null;
+/** The first link in the selection, and whether all of the selected words are in it. */
+function linkIn({ doc, selection: { from, to } }: EditorState): { link: Mark | undefined; isAll: boolean } {
+  const links: (Mark | undefined)[] = [];
   doc.nodesBetween(from, to, (node) => {
-    href ??= marks.link.isInSet(node.marks)?.attrs.href ?? null;
+    if (node.isInline) links.push(marks.link.isInSet(node.marks));
   });
-  return href;
+  const link = links.find((one) => one !== undefined);
+  return { link, isAll: link !== undefined && links.every((one) => one?.eq(link)) };
 }
 
 /** Whether words are selected that can look another way. */
@@ -37,19 +38,24 @@ const isMarkable = ({ selection }: EditorState) =>
   selection instanceof TextSelection && !selection.empty && selection.$from.parent.type !== nodes.codeBlock;
 
 /** Asks where the selected words link to. An empty address takes the link away. */
-function LinkTo({ view, onDone }: { view: EditorView; onDone: () => void }) {
-  const [was] = useState(() => hrefIn(view.state));
-  const [href, setHref] = useState(was ?? "");
+function LinkTo({ view, onlyLines, onDone }: { view: EditorView; onlyLines: boolean; onDone: () => void }) {
+  const [{ link, isAll }] = useState(() => linkIn(view.state));
+  const [href, setHref] = useState<string>(link?.attrs.href ?? "");
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.select(), []);
   const said = href.trim();
   // An address without its scheme is one all the same; anything else is a place in the repository.
   const to = safeHref(said) ?? (/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/|$)/i.test(said) ? `https://${said}` : said);
+  // HTML in Azure DevOps has no repository around it, so a place in one is no address there.
+  const isRefused = onlyLines && to !== "" && safeHref(to) === null;
   const save = () => {
-    const { tr, selection } = view.state;
-    tr.removeMark(selection.from, selection.to, marks.link);
-    if (to) tr.addMark(selection.from, selection.to, marks.link.create({ href: to === was ? was : to }));
-    view.dispatch(tr);
+    if (isRefused) return;
+    if (!isAll || to !== link?.attrs.href) {
+      const { tr, selection } = view.state;
+      tr.removeMark(selection.from, selection.to, marks.link);
+      if (to) tr.addMark(selection.from, selection.to, marks.link.create({ ...link?.attrs, href: to }));
+      view.dispatch(tr);
+    }
     onDone();
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -67,12 +73,19 @@ function LinkTo({ view, onDone }: { view: EditorView; onDone: () => void }) {
         className="kd-prose-link"
         aria-label="Where the words link to"
         placeholder="Paste or type an address"
+        aria-invalid={isRefused}
         value={href}
         onChange={(e) => setHref(e.target.value)}
         onKeyDown={onKeyDown}
       />
-      <button type="button" className="kd-prose-tool" onClick={save}>
-        {to === "" && was !== null ? "Remove link" : "Link"}
+      <button
+        type="button"
+        className="kd-prose-tool"
+        disabled={isRefused}
+        title={isRefused ? "Write a whole address, such as https://example.com" : undefined}
+        onClick={save}
+      >
+        {to === "" && link ? "Remove link" : "Link"}
         <Kbd keys="↵" />
       </button>
     </>
@@ -127,7 +140,7 @@ export function SelectionMenu(props: { view: EditorView; onlyLines: boolean; pre
       }}
     >
       {linking ? (
-        <LinkTo view={view} onDone={back} />
+        <LinkTo view={view} onlyLines={onlyLines} onDone={back} />
       ) : (
         <>
           {LOOKS.map(({ type, name, key, icon: Icon }) => (

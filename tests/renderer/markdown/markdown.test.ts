@@ -127,6 +127,26 @@ describe("a change to the text", () => {
     expect(edited("a", type("~25 [ ] snake_case 2 * 3 ", "a"))).toBe("~25 [ ] snake_case 2 * 3 a");
   });
 
+  it.each(["[https://e.com]", "ssh://git@github.com/o/r", "url=www.e.com", "foo/bar@example.com"])(
+    "is read and edited beside %s, which only looks like a link",
+    (address) => {
+      const text = `See ${address} for it`;
+      expect(edited(text, type("only ", "for"))).toBe(`See ${address} only for it`);
+    },
+  );
+
+  it("leaves an address a link beside what is escaped", () => {
+    const { doc, origin } = readMarkdown("Use this");
+    const said = type("List<string>, see https://e.com/a_b now ", "this")(new Transform(doc), doc).doc;
+    expect(writeMarkdown(said, origin)).toBe("Use List\\<string>, see https://e.com/a_b now this");
+  });
+
+  it("says nothing of a line break at the end of a block", () => {
+    const { doc, origin } = readMarkdown("text\n\nnext");
+    const broken = new Transform(doc).insert(5, nodes.break.create()).doc;
+    expect(writeMarkdown(broken, origin)).toBe("text\n\nnext");
+  });
+
   it("is escaped where markdown would read a mark", () => {
     expect(edited("a", type("*not* <b> `code` ", "a"))).toBe("\\*not\\* \\<b> \\`code\\` a");
     expect(edited("a", type("1. ", "a"))).toBe("1\\. a");

@@ -4,7 +4,7 @@ import { EditorView, type NodeViewConstructor } from "prosemirror-view";
 import { type RefObject, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { sendKey } from "../parts/SendFrame.js";
 import { AddMenu } from "./AddMenu.js";
-import { addingIn, caretAt, isEmpty, offsetOf, propsOf, stateOf } from "./editor.js";
+import { addingIn, boxClick, caretAt, isEmpty, offsetOf, propsOf, stateOf } from "./editor.js";
 import type { FieldProps } from "./Field.js";
 import { LINES, MARKDOWN } from "./format.js";
 import { SelectionMenu } from "./SelectionMenu.js";
@@ -91,6 +91,7 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
           // Esc and ⌘↵ are the field's, unless the / menu is open. ProseMirror would take them, though it does nothing.
           keydown: (_, e) =>
             !e.isComposing && (sendKey(e) || (e.key === "Escape" && !addingIn(made.state, format.onlyLines))),
+          click: (view, e) => boxClick(view, e.target),
           focus: () => draw(),
           blur: () => draw(),
         },
