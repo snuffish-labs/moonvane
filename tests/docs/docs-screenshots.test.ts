@@ -18,6 +18,7 @@ const PICTURES = [
   ["needs-you", "compare/build/C-queue"],
   ["needs-you-asked", "compare/build/AW-asked"],
   ["chat", "compare/build/CT-open"],
+  ["checklist", "compare/build/CK-working"],
   ["subagents", "compare/build/SG-agents"],
   ["subagent", "compare/build/SG-open"],
   ["mcp-servers", "compare/build/MC-list"],

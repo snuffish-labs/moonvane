@@ -78,6 +78,9 @@ what is left. You don't have to ask for it. Beside it, **Choices Claude made** s
 it chose that over; write to it if you want the other. Both are still there when you resume the session. While Claude
 works, the session's row in the sidebar says how far the list is, such as "4 of 8".
 
+![A session where Claude works: the checklist on top of the turn with four of eight items done and one under way, the choices Claude made beside it, and the same count on the session's row in the sidebar](images/checklist.png#gh-dark-mode-only)
+![A session where Claude works: the checklist on top of the turn with four of eight items done and one under way, the choices Claude made beside it, and the same count on the session's row in the sidebar](images/checklist-latte.png#gh-light-mode-only)
+
 When you send the next message, the turn before it folds to one row; click the row to open
 it again.
 

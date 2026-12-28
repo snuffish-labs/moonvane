@@ -34,6 +34,8 @@ const SHOTS = {
   "needs-you-asked-latte.png": "compare/build/AW-asked-latte.png",
   "chat.png": "compare/build/CT-open-mocha.png",
   "chat-latte.png": "compare/build/CT-open-latte.png",
+  "checklist.png": "compare/build/CK-working-mocha.png",
+  "checklist-latte.png": "compare/build/CK-working-latte.png",
   "subagents.png": "compare/build/SG-agents-mocha.png",
   "subagents-latte.png": "compare/build/SG-agents-latte.png",
   "subagent.png": "compare/build/SG-open-mocha.png",
