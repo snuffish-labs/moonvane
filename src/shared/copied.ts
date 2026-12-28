@@ -20,6 +20,9 @@ export const pickedFor = (folder: string, text: string): string =>
 /** Stands over the notes a message carries (`renderer/chat/notes.ts`), which run to its end: a quote, then its note. */
 export const NOTES = "My notes on parts of this conversation:";
 
+/** Stands over the paths of the files a message carries (`renderer/chat/files.ts`), a `- ` line each. */
+export const FILES = "Files I attached, by their full paths; read them as you need them:";
+
 /** The quoted lines of a message, one after another; `\\>` is one you typed in a note. */
 const QUOTES = /^(?: {0,3}\\*>(?: [^\n]*)?(?:\n|$))+/gm;
 
