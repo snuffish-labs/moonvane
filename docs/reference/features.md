@@ -37,7 +37,7 @@ claims.
 | What a turn did | Each turn says what it changed, ran, asked and read, with every step in order behind a click. | Under each turn. | | |
 | Checklist and choices | Work in several steps has a list on top of the turn that follows it. Beside it are the choices Claude made for you. | On top of a turn, by itself, when the work takes three steps or more. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
-| Slash commands | Lists Claude Code's commands and your skills as you type. | / at the start of the message box. | / | |
+| Slash commands | Lists Claude Code's commands and your skills as you type. | / anywhere in the message box. | / | |
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
@@ -166,7 +166,7 @@ claims.
 | Coordinate | A session that splits your work into others, watches them and keeps you out of what you have already settled. | Where it runs on New session, then Coordinate (2). | | A git repository. |
 | Its proposal of sessions | A coordinator proposes sessions, each with a brief, the paths it owns and a branch. Nothing starts before you press Start. | A card in its conversation, and in Needs you. | E edits a brief · ⌘↵ starts them | A coordinator. |
 | A picture for a session it starts | The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out. | Paste a picture in a message to a coordinator. It stands under the session's brief in the proposal. | P goes to the next picture · ↵ leaves it out | A coordinator. |
-| Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
+| Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” to the coordinator, and it has the session do that once you allow it. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
 | Overview | Its sessions by what they need, and what they cost today. It uses no tokens. | Beside the coordinator's conversation. | | A coordinator. |
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
 | Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |

@@ -92,7 +92,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0088. MoonVane pushes a coordinator's sessions and opens their pull requests on your press, and on nothing else](0088-moonvane-pushes-on-your-press.md) | Accepted | 2026-12-24 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
-| [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted | 2026-12-23 |
+| [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted; the shortest quote amended by 2260 | 2026-12-23 |
 | [0087. A coordinator's limits are held in code, and only you change them](0087-a-coordinators-limits-are-held-in-code.md) | Accepted | 2026-12-24 |
 | [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
 | [0090. A coordinator's session asks you before it pushes, merges or sends, whatever its mode](0090-a-coordinators-session-asks-before-it-sends.md) | Accepted | 2026-12-24 |
@@ -159,9 +159,13 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2205. What came before a compact is read from the transcript](2205-what-came-before-a-compact-is-read-from-the-transcript.md) | Accepted | 2026-12-28 |
 | [2232. An open chat shows a compact as a reopened one does](2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md) | Accepted | 2026-12-28 |
 | [2213. Main keeps a coordinator's pictures, and the coordinator names them by number](2213-main-keeps-a-coordinators-pictures.md) | Accepted | 2026-12-28 |
+| [2233. What you write to is named before its number](2233-what-you-write-to-is-named-before-its-number.md) | Accepted | 2026-12-28 |
 | [2230. Drafts follow their lines only on screen](2230-drafts-follow-their-lines-only-on-screen.md) | Accepted | 2026-12-28 |
 | [2247. A tag says it is the reviewers' turn](2247-a-tag-says-it-is-the-reviewers-turn.md) | Accepted | 2026-12-28 |
+| [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
+| [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted | 2026-12-28 |
+| [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

@@ -114,7 +114,7 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
    name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
    or the project's own team for an item of another project. You can also write the whole name yourself.
    To link a work item, type `#`, and for a pull request `!`, then its number or words from its title.
-2. Press ⌘↵. A sheet shows the item, the comment and who gets an email, and what each number links. Nothing is sent yet.
+2. Press ⌘↵. A sheet shows the item with its project, the comment and who gets an email, and what each number links. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 
 What you have written stays with the item, on its page and in **Threads**, until you send it or quit MoonVane.
@@ -317,7 +317,7 @@ there stand in **My work** too, in the same groups. Under the title a row names 
 - **The page.** It has the description, the sub-issues, the discussion, the milestone, and the branches and pull
   requests.
 - **Write, move and edit** as on a work item: R comments, M moves the issue to another status, and I edits its text. A
-  sheet or the box you write in shows all that is sent, and nothing goes before you press Send or Post. Where a
+  sheet or the box you write in shows all that is sent, and the sheet's title names the repository, and nothing goes before you press Send or Post. Where a
   repository has no statuses, you can close an issue as done or not planned, or open it again. **Duplicate** asks for
   the issue it repeats. Milestones and who is assigned are changed on GitHub.
 - **Break an issue down.** Press **T** on its page, or click **Add** beside its sub-issues. Claude reads the issue and

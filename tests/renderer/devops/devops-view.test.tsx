@@ -322,12 +322,12 @@ it("shows the item last moved to beside the list in a wide window, and opens it 
     asked.push(key.id);
     return new Promise(() => {});
   });
-  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: /#1$/ })).toBeTruthy();
   // Moving on through the rows reads only the one it stops at.
   fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
   fireEvent.focus(screen.getByRole("button", { name: "Item 3" }));
   await vi.waitFor(() => expect(asked).toEqual([3]));
-  fireEvent.click(within(screen.getByRole("region", { name: "#3" })).getByRole("button", { name: /^Open/ }));
+  fireEvent.click(within(screen.getByRole("region", { name: /#3$/ })).getByRole("button", { name: /^Open/ }));
   expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
   expect(screen.getByRole("button", { name: /^My work/ })).toBeTruthy();
 });
@@ -408,7 +408,7 @@ it("shows the picked item in a panel beside My work when the window has room, an
   expect(within(panel).queryByRole("button", { name: /Queue/ })).toBeNull();
   expect(within(panel).getByRole("button", { name: "1 done" })).toBeTruthy();
   // Only the widest window has the whole item beside the list.
-  expect(screen.queryByRole("region", { name: "#1" })).toBeNull();
+  expect(screen.queryByRole("region", { name: /#1$/ })).toBeNull();
   // Moving on through the rows reads only the one it stops at.
   fireEvent.focus(screen.getByRole("button", { name: "Item 2" }));
   fireEvent.focus(screen.getByRole("button", { name: "Item 3" }));
@@ -565,7 +565,7 @@ it("shows the comment that waits for you in the panel, with Not now on X and Mov
   expect(document.activeElement).toBe(row);
   await act(async () => void fireEvent.keyDown(row, { key: "m" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
-  const sheet = screen.getByRole("dialog", { name: "Move #1 to In test" });
+  const sheet = screen.getByRole("dialog", { name: "Move Payments #1 to In test" });
   expect(move).not.toHaveBeenCalled();
   fireEvent.click(within(sheet).getByRole("button", { name: /^Cancel/ }));
   await waitFor(() => expect(document.activeElement).toBe(row));
@@ -607,13 +607,13 @@ it("reads the item beside the list again when the list was read again", async ()
 it("keeps the item beside the list when another one comes first", () => {
   const { later } = showBeside(read([item(1, 1), item(2, 2)]));
   later(read([item(2, 0), item(1, 1)]));
-  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: /#1$/ })).toBeTruthy();
 });
 
 it("leaves the keys with the list when the item beside it is clicked", () => {
   showBeside(read([item(1, 1), item(2, 2)]));
   act(() => screen.getByRole("button", { name: "Item 2" }).focus());
-  const beside = within(screen.getByRole("region", { name: "#2" }));
+  const beside = within(screen.getByRole("region", { name: /#2$/ }));
   // A press moves focus to the nearest element around it that takes it, and may end anywhere, as when text is marked.
   for (const [pressed, ended] of [
     [beside.getByText("Reading #2…"), document.body],
@@ -984,7 +984,7 @@ it("moves an old item to the backlog or closes it, only once its sheet is sent",
   const { items, row } = await openedOld();
   fireEvent.keyDown(row(), { key: "b" });
   expect(screen.getByText("Reading where it can go…")).toBeTruthy();
-  const sheet = await screen.findByRole("dialog", { name: "Move #4 to Backlog" });
+  const sheet = await screen.findByRole("dialog", { name: "Move Payments #4 to Backlog" });
   expect(items.move).not.toHaveBeenCalled();
   fireEvent.click(within(sheet).getByRole("button", { name: /^Send 2 changes/ }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -998,7 +998,7 @@ it("moves an old item to the backlog or closes it, only once its sheet is sent",
   await vi.waitFor(() => expect(document.activeElement).toBe(row()));
 
   fireEvent.click(screen.getByRole("button", { name: /^Close it/ }));
-  expect(await screen.findByRole("dialog", { name: "Move #4 to Done" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "Move Payments #4 to Done" })).toBeTruthy();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(items.move).toHaveBeenCalledTimes(1);
 });
@@ -1006,7 +1006,7 @@ it("moves an old item to the backlog or closes it, only once its sheet is sent",
 it("closes the sheet of an old item whose move waits for a connection, without an error", async () => {
   const { items, row, onError } = await openedOld();
   fireEvent.keyDown(row(), { key: "b" });
-  const sheet = await screen.findByRole("dialog", { name: "Move #4 to Backlog" });
+  const sheet = await screen.findByRole("dialog", { name: "Move Payments #4 to Backlog" });
   items.move.mockResolvedValue({ state: "waits" });
   items.read.mockRejectedValue(new Error(UNREACHABLE));
   fireEvent.click(within(sheet).getByRole("button", { name: /^Send 2 changes/ }));
@@ -1037,7 +1037,7 @@ it("says in the row why an old item can't be moved, and asks nothing of a row yo
   items.read.mockResolvedValue(OLD_ITEM);
   items.sprints.mockResolvedValueOnce([{ kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" }]);
   fireEvent.keyDown(row(), { key: "b" });
-  const sheet = await screen.findByRole("dialog", { name: "Take you off #4" });
+  const sheet = await screen.findByRole("dialog", { name: "Take you off Payments #4" });
   expect(within(sheet).getByRole("button", { name: /^Send 1 change/ })).toBeTruthy();
   fireEvent.keyDown(sheet, { key: "Escape" });
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -1059,7 +1059,7 @@ it("says in the row why an old item can't be moved, and asks nothing of a row yo
   act(() => row().focus());
   fireEvent.keyDown(row(), { key: "b" });
   fireEvent.keyDown(row(), { key: "x" });
-  expect(await screen.findByRole("dialog", { name: "Move #4 to Done" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "Move Payments #4 to Done" })).toBeTruthy();
   expect(items.move).not.toHaveBeenCalled();
 });
 
@@ -1194,7 +1194,7 @@ it("keeps the split open in the widest window on an orphan build, so one click p
   showFailed([failed({ organization: "other" })], [], read([item(1, 1)]));
   expect(screen.getByText("This build is for none of your items.")).toBeTruthy();
   clickOnce(screen.getByRole("button", { name: "Item 1" }));
-  expect(screen.getByRole("region", { name: "#1" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: /#1$/ })).toBeTruthy();
   fireEvent.doubleClick(screen.getByRole("button", { name: "Item 1" }));
   expect(screen.getByRole("button", { name: /^My work/ })).toBeTruthy();
 });
@@ -1682,7 +1682,7 @@ describe("with issues on GitHub", () => {
     fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
     expect(await screen.findByRole("button", { name: "Add sub-issues" })).toBeTruthy();
     pressKey("T");
-    expect(await screen.findByRole("dialog", { name: "Sub-issues for #187" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Sub-issues for example-labs/atlas #187" })).toBeTruthy();
   });
 
   it("lets someone who may close an issue and not edit it move it alone", async () => {

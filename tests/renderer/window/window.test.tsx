@@ -2431,6 +2431,19 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ state: "running" }, busy)).toEqual({ ring: "working", status: "Working" });
   });
 
+  it("counts as working while a command runs that Claude goes on after, but not under a subagent, a card or a server", () => {
+    const tests = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
+    const done = { state: "running" as const, done: true as const, background: [tests] };
+    const question = { id: "q", kind: "question" as const, questions: [] };
+    expect(rowStatus(done, idle)).toEqual({ ring: "working", status: "Run the tests" });
+    expect(rowStatus({ ...done, background: [tests, { ...tests, id: "b2" }] }, idle).status).toBe("2 commands run");
+    expect(rowStatus(done, idle, { cut: null, drafted: false, agents: 1 }).status).toBe("1 subagent works");
+    expect(rowStatus(done, { ...idle, cards: [question] }).status).toBe("Question");
+    expect(rowStatus({ ...done, background: [{ ...tests, server: true }] }, idle).status).toBe("Done");
+    // Main can hear of a subagent before the chat does.
+    expect(rowStatus({ state: "running", background: [{ ...tests, kind: "agent" }] }, idle).status).toBe("Idle");
+  });
+
   it("counts as working while only subagents do, also when it is marked done, but not over what asks you", () => {
     const with_ = (agents: number) => ({ cut: null, drafted: false, agents });
     const done = { state: "running" as const, done: true as const };
@@ -3467,6 +3480,27 @@ describe("the sidebar's workspaces", () => {
       at("drop", own);
       expect(onMove).toHaveBeenCalledExactlyOnceWith("a", "own");
       expect(screen.queryByText("Drop here for its own row")).toBeNull();
+    });
+
+    it("offers a coordinator's session no row of its own and no pane of another workspace", () => {
+      const newId = counter();
+      const w = sync([], ["l", "m", "n"], newId);
+      const rows = workspaceRows(join(w, "m", "l", newId), [
+        { ...entry("l", "lead"), coordinator: true },
+        { ...entry("m", "lane"), startedBy: "l" },
+        entry("n", "other"),
+      ]);
+      const shows = (id: string) => {
+        win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows, route: onSession(id) });
+        const row = list().getByRole("button", { name: /^lane/ }).closest(".kd-workspace") as HTMLElement;
+        grab(row);
+        expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      };
+      shows("n");
+      expect(screen.getByText("It stays with its coordinator")).toBeTruthy();
+      cleanup();
+      shows("l");
+      expect(screen.getByText("Drop on a pane's edge to split it, or in its middle to add a tab")).toBeTruthy();
     });
 
     it("drags a row with several sessions as one, which no pane takes", () => {

@@ -93,6 +93,7 @@ export const USES: Record<string, readonly Use[]> = {
   "slash-commands": [
     inside(`${COMPOSER} [aria-label="Slash commands"]`),
     ...press("⇥ · ↵", { at: COMPOSER, typed: "/" }),
+    ...press("⇥ · ↵", { at: COMPOSER, in: '[aria-label="Slash commands"]' }),
   ],
   "shell-command": [...press("↵", { at: COMPOSER, typed: "!" })],
   "attach-files": [...click("Attach files"), drop(COMPOSER)],

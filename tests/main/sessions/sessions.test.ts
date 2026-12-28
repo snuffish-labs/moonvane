@@ -135,6 +135,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const TESTS = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 1 };
+
 describe("Sessions wired to SessionPool", () => {
   it("detaches a hung session without killing a sibling session in the shared pool", async () => {
     vi.useFakeTimers();
@@ -901,13 +903,30 @@ describe("Sessions", () => {
     expect(saves("work")?.at(-1)).toBe(true);
     expect(saves("idle")?.at(-1)).toBe(false);
     // A subagent that works on after the turn goes with MoonVane too.
-    expect(saves("background", { running: true })?.at(-1)).toBe(true);
+    expect(saves("background", { tasks: [TESTS] })?.at(-1)).toBe(true);
     expect(sessions.open()[2]).toMatchObject({ cut: true, cutBeside: true });
     const next = setup();
     next.sessions.bringBack(sessions.open(), "quit");
     expect(next.sessions.list()[2]).toMatchObject({ cut: "quit", cutBeside: true });
     // Over again, with nothing else that changed, it is saved too.
-    expect(saves("background", { running: false })?.at(-1)).toBe(false);
+    expect(saves("background", { tasks: [] })?.at(-1)).toBe(false);
+  });
+
+  it("lists what runs beside a session's turns until that or its process ends", async () => {
+    const { sessions, last } = setup();
+    const start = sessions.start("/work/a", null);
+    last().ready();
+    const id = await start;
+    const its = () => sessions.list().find((s) => s.id === id)?.background;
+    const server = { ...TESTS, id: "b2", server: true };
+    last().emit("message", { type: "background", tasks: [TESTS, server] });
+    last().emit("message", { type: "idle" });
+    expect(its()).toEqual([TESTS, server]);
+    last().emit("message", { type: "background", tasks: [] });
+    expect(its()).toBeUndefined();
+    last().emit("message", { type: "background", tasks: [server] });
+    last().emit("exit", 1);
+    expect(its()).toBeUndefined();
   });
 
   it("says how MoonVane closed in the middle of a turn until Claude has work again, also when it closes once more", async () => {
@@ -1029,9 +1048,9 @@ describe("Sessions", () => {
       it("says that only its files keep it from being done, once its work is finished", async () => {
         const { child, say, settle } = await doneOnce(2);
         expect(settle(2)).toMatchObject({ finished: true });
-        child.emit("message", { type: "background", running: true });
+        child.emit("message", { type: "background", tasks: [TESTS] });
         expect(settle(2)).not.toHaveProperty("finished");
-        child.emit("message", { type: "background", running: false });
+        child.emit("message", { type: "background", tasks: [] });
         say("work", "turn");
         expect(settle(2)).not.toHaveProperty("finished");
         say("idle");
@@ -1062,7 +1081,7 @@ describe("Sessions", () => {
 
       it("works in its folder while something it started runs there, until its process ends", async () => {
         const { sessions, child } = await doneOnce(2);
-        child.emit("message", { type: "background", running: true });
+        child.emit("message", { type: "background", tasks: [TESTS] });
         expect(sessions.worksIn("/work/a")).toBe(true);
         child.emit("exit", 1);
         expect(sessions.worksIn("/work/a")).toBe(false);
@@ -1116,10 +1135,10 @@ describe("Sessions", () => {
         say("idle");
         expect(settle()).toMatchObject({ doneAgain: true });
         say("work", "turn");
-        child.emit("message", { type: "background", running: true });
+        child.emit("message", { type: "background", tasks: [TESTS] });
         say("idle");
         expect(settle()?.done).toBeUndefined();
-        child.emit("message", { type: "background", running: false });
+        child.emit("message", { type: "background", tasks: [] });
         expect(settle()).toMatchObject({ doneAgain: true });
       });
 

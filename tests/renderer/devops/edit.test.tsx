@@ -97,7 +97,7 @@ it("edits the description on I, shows how it was and will be, and sends it only 
   expect(field(DESCRIPTION).value).toBe("Try the card **again**.");
   write(DESCRIPTION, "Try the card **again**.\n- At most three times");
   fireEvent.keyDown(field(DESCRIPTION), { key: "Enter", ctrlKey: true });
-  const sheet = await screen.findByRole("dialog", { name: "Edit #9012's description" });
+  const sheet = await screen.findByRole("dialog", { name: "Edit Payments #9012's description" });
   expect([...sheet.querySelectorAll("dd")].slice(1, 3).map((d) => d.textContent)).toEqual([
     "Try the card again.",
     "Try the card again.At most three times",
@@ -270,7 +270,7 @@ describe("a text that changed while you wrote", () => {
   it("saves yours over theirs only from the sheet, which shows both", async () => {
     const { sent, kept } = await conflict();
     press(/^Save mine over it/);
-    const sheet = await screen.findByRole("dialog", { name: "Edit #9012's description" });
+    const sheet = await screen.findByRole("dialog", { name: "Edit Payments #9012's description" });
     expect(sheet.textContent).toContain(THEIRS.description.text);
     expect(sent).toHaveLength(1);
     send();

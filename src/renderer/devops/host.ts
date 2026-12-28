@@ -24,6 +24,13 @@ export const hostOf = (item: Key) => (onGitHub(item) ? "GitHub" : "Azure DevOps"
 
 export const there = (item: Key) => `${onGitHub(item) ? "on" : "in"} ${hostOf(item)}`;
 
+/** What stands before its number wherever you write to it: its repository with the owner, or its project once that is known. */
+export function whereOf(item: Key & { project: string }): string;
+export function whereOf(item: Key & { project?: string }): string | undefined;
+export function whereOf(item: Key & { project?: string }): string | undefined {
+  return onGitHub(item) ? item.organization : item.project;
+}
+
 /** What the items under it are called where it lives. */
 export const childrenOf = (item: Key) => (onGitHub(item) ? "sub-issues" : "tasks");
 

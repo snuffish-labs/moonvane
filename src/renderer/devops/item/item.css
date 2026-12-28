@@ -46,12 +46,20 @@
 }
 /* What gives way in a narrow head: the buttons stay whole. */
 .kd-item-head > .kd-item-mono {
-  flex: 0 1 auto;
+  display: flex;
+  flex: 1;
   min-width: 0;
-  margin-right: auto;
+  white-space: pre;
+}
+/* A long place gives way before the number and the state, down to its first letters: it grows to its own width. */
+.kd-item-head > .kd-item-mono > .kd-list-place {
+  flex: 1 0 var(--space-16);
+  max-width: max-content;
+}
+.kd-item-head > .kd-item-mono > :last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .kd-item-head > a {
   text-decoration: none;

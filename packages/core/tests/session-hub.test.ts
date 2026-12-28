@@ -631,6 +631,22 @@ describe("what MoonVane says to a session", () => {
     expect(host.sent.at(-1)).toEqual({ type: "turn" });
   });
 
+  it("quotes to Claude what you typed to the coordinator, but no standing rule", () => {
+    const { hub, say, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    const by = { who: "coordinator", label: "decided without you", word: "open the “export” PR" };
+    say("Push your branch and open its pull request.", by);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    say("Go on.", { ...by, rule: true });
+    expect(calls.sent).toEqual([
+      'Message from the coordinator, not from the person you work for, who typed this to it: “open the "export" PR”\n\nPush your branch and open its pull request.',
+      `${LINE}Go on.`,
+    ]);
+    expect(chat()[0]).toEqual(["Push your branch and open its pull request.", by]);
+  });
+
   it("gives Claude and the chat the pictures that come with it, and main none of an ordinary session's", () => {
     const { hub, tab, posted, host } = saying();
     const { agent } = fakeAgent();
@@ -1158,24 +1174,28 @@ describe("SessionHub control messages", () => {
     expect(told).toEqual([bash, { name: "mcp__x__file" }, bash, null]);
   });
 
-  it("tells main when background work starts, and when the last of it ends", () => {
+  it("tells main what runs in the background each time that changes, and not at each step of it", () => {
     const told: HostMsg[] = [];
     const { hub } = setup({ onHostMsg: (m) => void (m.type === "background" && told.push(m)) });
+    const its = { kind: "agent", description: "Look around" };
     const task = (id: string, status: "running" | "completed") => ({
+      ...its,
       id,
-      kind: "agent",
-      description: "Look around",
       status,
       startedAt: "2026-12-23T10:00:00.000Z",
       endedAt: null,
       summary: null,
     });
     hub.setBackgroundTasks([task("a", "running")]);
+    hub.setBackgroundTasks([{ ...task("a", "running"), summary: "Read 3 files" }]);
     hub.setBackgroundTasks([task("a", "completed"), task("b", "running")]);
-    expect(told).toEqual([{ type: "background", running: true }]);
+    const startedAt = Date.parse("2026-12-23T10:00:00.000Z");
+    expect(told).toEqual(["a", "b"].map((id) => ({ type: "background", tasks: [{ ...its, id, startedAt }] })));
+    hub.setBackgroundTasks([{ ...task("b", "running"), server: true }]);
+    expect(told.at(-1)).toMatchObject({ tasks: [{ id: "b", server: true }] });
     hub.setBackgroundTasks([task("a", "completed"), task("b", "completed")]);
-    expect(told.at(-1)).toEqual({ type: "background", running: false });
-    expect(told).toHaveLength(2);
+    expect(told.at(-1)).toEqual({ type: "background", tasks: [] });
+    expect(told).toHaveLength(4);
   });
 
   describe("what Claude asks at the end of the chat", () => {

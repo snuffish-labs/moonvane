@@ -40,6 +40,7 @@ import {
 } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
+import { awaited } from "../../shared/still-runs.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
@@ -143,6 +144,8 @@ type SessionNow = {
   /** Why the branch couldn't be read; absent when it could. */
   branchError?: string;
   state: "queued" | "starting" | "working" | "idle" | "stopped";
+  /** What it started that still runs, in its Claude's words; all but a server leave it `working`. Absent for nothing. */
+  stillRuns?: string[];
   /** Why a queued one couldn't start at its turn: it waits for the user to try again, no longer for a place. */
   cantStart?: string;
   /** Its folder is gone, with what follows from that; absent while it is there. */
@@ -1154,16 +1157,14 @@ export class Coordinators {
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
       ...(s.state === "queued" || s.folderGone ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
-      state: stateOf(s, working),
+      state: stateOf(s, working || awaited(s.background).length > 0),
+      ...(s.background && { stillRuns: s.background.map((t) => t.description) }),
       ...(s.state === "queued" && s.error !== undefined && { cantStart: `${s.error} Only the person can try again.` }),
       ...(s.folderGone && {
         folderGone: `${GONE} ${s.folderGone.lost ? "presses Make the folder again in it" : "puts it back and starts the session again"}.`,
       }),
       task: s.task ?? null,
-      waits: [
-        ...(this.#deps.cardWaits(s.id) ? (["card"] as const) : []),
-        ...(s.asked ? (["chat question"] as const) : []),
-      ],
+      waits: this.#waitsOf(s),
       done: s.done === true,
       checked: s.done && s.checked ? checkedWords(s.checked) : null,
       left:
@@ -1171,6 +1172,10 @@ export class Coordinators {
           ? null
           : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
     };
+  }
+
+  #waitsOf({ id, asked }: SessionInfo): SessionNow["waits"] {
+    return [...(this.#deps.cardWaits(id) ? ["card" as const] : []), ...(asked ? ["chat question" as const] : [])];
   }
 
   #sessions() {

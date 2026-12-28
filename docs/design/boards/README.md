@@ -129,6 +129,9 @@ direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-count
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
+`CO-still-runs` was drawn over the build on 2026-12-28, after direction *A · It works, and says on what* that Snuffish picked
+from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
+
 `CO-pictures` was drawn over the build on 2026-12-28, after direction *A · On the session's row* that Snuffish picked from
 three for [#2158](https://github.com/snuffish-labs/moonvane/issues/2158).
 
@@ -339,6 +342,12 @@ after direction A that Snuffish picked for [#2024](https://github.com/snuffish-l
 *Threads*, and *All items*, Needs you and History narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
 that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206). They win over the DevOps mockups
 and `GH-work` on the head of Work, where only *Sprint* names the team, and on the rows of *Threads*.
+
+The `WH-*` boards show which repository or project you write to: `WH-issue` an issue's page, `WH-comment`, `WH-status` and
+`WH-title` its sheets, `WH-item` a work item's, and `WH-narrow` a long name in a window 900 wide. They are drawn over the
+build in Mocha and Latte after direction A that Snuffish picked for
+[#2216](https://github.com/snuffish-labs/moonvane/issues/2216). They win over the DevOps mockups on the head of an item's
+page and the titles of its sheets, and `GH-sub-issues` was drawn again with the same title.
 
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and

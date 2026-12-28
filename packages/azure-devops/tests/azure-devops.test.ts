@@ -2857,9 +2857,9 @@ describe("a work item you open", () => {
     await next.d.start();
     // The item is only in the copy, and no one has asked who you are.
     expect(await next.d.comment(KEY, { draft: "e", text: "Both", mentions: [] })).toEqual({ state: "waits" });
-    expect(next.d.waiting().map((w) => [w.id, w.title, w.held])).toEqual([
-      [9012, "Retry", null],
-      [9012, "Retry", null],
+    expect(next.d.waiting().map((w) => [w.project, w.id, w.title, w.held])).toEqual([
+      ["Payments", 9012, "Retry", null],
+      ["Payments", 9012, "Retry", null],
     ]);
     up = true;
     next.d.readWorkNow();

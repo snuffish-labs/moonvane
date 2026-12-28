@@ -5,6 +5,8 @@
 export const PUT_UP = "put up";
 export const A_SCREEN = "a screen";
 export const ENDED = "ended a turn";
+/** Of a session whose turn is over, before what it started and goes on after. */
+export const STILL_RUNS = "What it started still runs";
 /** Before what the session asked in its chat. */
 export const ENDED_ASKING = `${ENDED} with a question in its chat`;
 export const IS_DONE = "reported that it is done";

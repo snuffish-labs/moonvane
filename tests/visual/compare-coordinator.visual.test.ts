@@ -25,6 +25,7 @@ import {
   sessionReports,
   sessionReportsAtLength,
   sessionStopped,
+  stillRunning,
   takenBack,
   takingBack,
   toldUnderWord,
@@ -219,6 +220,18 @@ const BOARDS: Board[] = [
     keys: [],
     open: openDateFilter,
     data: briefedSessions(),
+  },
+  {
+    board: "CO-still-runs",
+    keys: [],
+    open: async (p) => {
+      const row = (name: RegExp) => p.locator(".kd-sidebar").getByRole("button", { name });
+      await row(/^#4211 Date filter/).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Run the full tests, 4 min").waitFor();
+      await row(/^#4215 Report export.*Idle · server runs/).waitFor();
+    },
+    data: stillRunning(),
   },
   {
     board: "CO-archive-asks",

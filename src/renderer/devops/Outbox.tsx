@@ -9,6 +9,7 @@ import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
+import { whereOf } from "./host.js";
 import { CALLED, type Editing } from "./item/Edit.js";
 import { toEdit } from "./item/editable.js";
 import { calledOf } from "./item/Move.js";
@@ -204,6 +205,16 @@ function fieldName(field: string): string {
   return words ? `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}` : field;
 }
 
+/** Its item, by where it is and its number. */
+function Item({ one }: { one: Unsent }) {
+  const where = whereOf(one);
+  return (
+    <>
+      {where !== undefined && <strong>{where} </strong>}#{one.id}
+    </>
+  );
+}
+
 /** What it does to its item, all of it. */
 function What({
   one,
@@ -212,11 +223,11 @@ function What({
   one: Unsent;
   picture: (organization: string, src: string) => Promise<string>;
 }): ReactNode {
-  const { approved, id, title } = one;
+  const { approved, title } = one;
   if ("comment" in approved)
     return (
       <>
-        #{id}: <Quoted said={approved.comment} />
+        <Item one={one} />: <Quoted said={approved.comment} />
       </>
     );
   const { change } = approved;
@@ -224,7 +235,7 @@ function What({
   const long = change.what === "description" || change.what === "criteria";
   return (
     <>
-      #{id} {title}
+      <Item one={one} /> {title}
       {long ? (
         <>
           : the {CALLED[change.what]} becomes
