@@ -1366,11 +1366,12 @@ const landings = new Landings({
     return claude === null ? "" : briefIn(await historyMessages(claude, undefined, Number.POSITIVE_INFINITY));
   },
   pullOpen: (id, open) => sessions?.notePullOpen(id, open),
-  pushed: (id, by, err) => {
-    if (err === undefined) {
+  pushed: (id, by, went) => {
+    if ("tip" in went) {
       log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
       wakes.pushed(id, by);
-    } else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
+      sessions?.tellPushed(id, went.tip);
+    } else log.error(`pushing the branch of session ${id} and opening its pull request`, went.err);
     // The rows count what isn't pushed.
     void workLeft.look();
   },

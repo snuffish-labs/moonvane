@@ -2351,6 +2351,29 @@ tracking issue, with what was tried first, is [#2151](https://github.com/snuffis
 - ✓ **CK6.** Show it in a session whose folder is gone, which can only be read
   ([#2162](https://github.com/snuffish-labs/moonvane/issues/2162)).
 
+## ME · Text edited as it looks
+
+One editor for every text that is shown as markdown, which looks as the text will. Snuffish asked for it on 2026-12-28 and
+picked *The text and nothing else* from [three directions](https://claude.ai/artifact/AR4U1vqG8oucdE2vLAW5Se), with a switch
+to the markdown. The boards are `ME-*`, and why it is built as it is stands in
+[decision 2240](../decisions/2240-markdown-is-edited-as-it-looks.md). The tracking issue, with every field, is
+[#2234](https://github.com/snuffish-labs/moonvane/issues/2234). In order.
+
+- ✓ **ME1.** Read markdown and write it back with only what you changed
+  ([#2235](https://github.com/snuffish-labs/moonvane/issues/2235)).
+
+- ✓ **ME2.** An item's description and criteria
+  ([#2236](https://github.com/snuffish-labs/moonvane/issues/2236)).
+
+- ✓ **ME3.** Comments and sub-issues
+  ([#2237](https://github.com/snuffish-labs/moonvane/issues/2237)).
+
+- **ME4.** Comments on pull requests
+  ([#2238](https://github.com/snuffish-labs/moonvane/issues/2238)).
+
+- **ME5.** Pull request descriptions and handoffs
+  ([#2239](https://github.com/snuffish-labs/moonvane/issues/2239)).
+
 ## OP · Where a coordinator's pull request is opened
 
 After a coordinator's sessions were done, nothing said where their pull requests are opened, and on GitHub MoonVane
@@ -2363,10 +2386,10 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - **OP2.** Three directions for where it is opened, and Snuffish's pick
   ([#2254](https://github.com/snuffish-labs/moonvane/issues/2254)).
 
-- **OP3.** Open a draft pull request on GitHub
+- ✓ **OP3.** Open a draft pull request on GitHub
   ([#2255](https://github.com/snuffish-labs/moonvane/issues/2255)).
 
-- **OP4.** A session knows that its branch was pushed from Landing
+- ✓ **OP4.** A session knows that its branch was pushed from Landing
   ([#2256](https://github.com/snuffish-labs/moonvane/issues/2256)).
 
 - **OP5.** The picked direction, on both hosts

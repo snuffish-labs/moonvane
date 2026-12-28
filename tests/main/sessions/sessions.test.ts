@@ -1885,6 +1885,49 @@ describe("starting from a handoff", () => {
     expect(sessions.list()[1]).not.toHaveProperty("branch");
   });
 
+  describe("whose branch you pushed from Landing (OP4)", () => {
+    const tip = "4f2a90c1d3e5b6a7980c1d2e3f4a5b6c7d8e9f00";
+    const news = {
+      msg: { type: "context", id: "pushed", text: expect.stringContaining("up to commit 4f2a90c1d3.") },
+    };
+    async function one() {
+      const { sessions, last } = setup();
+      const started = sessions.start("/trees/a", null);
+      last().ready();
+      const id = await started;
+      last().emit("message", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+      return { sessions, last, id };
+    }
+
+    it("knows so without a turn, and hears it once", async () => {
+      const { sessions, last, id } = await one();
+      sessions.tellPushed(id, tip);
+      // A `say` or a `write` would have Claude answer.
+      expect(last().posted).toEqual([news]);
+      last().emit("message", { type: "told", id: "pushed" });
+      const again = sessions.restart(id);
+      await new Promise((r) => setImmediate(r));
+      last().ready();
+      await again;
+      expect(last().posted).toEqual([]);
+      sessions.tellPushed(id, tip);
+      expect(last().posted).toEqual([news]);
+    });
+
+    it("hears so at its next start when it wasn't running, after a quit too", async () => {
+      const { sessions, last, id } = await one();
+      last().exit(1);
+      sessions.tellPushed(id, tip);
+      expect(last().posted).toEqual([]);
+      const next = setup();
+      next.sessions.bringBack(sessions.open());
+      next.last().ready();
+      expect(next.last().posted).toEqual([news]);
+      next.last().emit("message", { type: "told", id: "pushed" });
+      expect(next.sessions.open()[0]).not.toHaveProperty("pushUntold");
+    });
+  });
+
   describe("in a folder that sessions share (SS8)", () => {
     const main = { name: "main", pushed: true };
     const refunds = { name: "refund-emails", pushed: false };

@@ -222,7 +222,11 @@ function rangeOf(text: string, el: Element): Range {
 
 /** Selects `text` as a drag of the mouse over it does. Code that gets its colours meanwhile is drawn anew. */
 async function select(text: string): Promise<void> {
-  const first = await until(() => withText(text), `“${text}” wasn't there to select.`);
+  const first = await until(() => {
+    const el = withText(text);
+    // The editor of formatted text is still loading behind it.
+    return el?.matches("textarea") ? undefined : el;
+  }, `“${text}” wasn't there to select.`);
   const drawn = () => withText(text) ?? first;
   const take = () => {
     const range = rangeOf(text, drawn());
@@ -236,15 +240,22 @@ async function select(text: string): Promise<void> {
   if (start) await goTo({ x: start.left, y: start.top + start.height / 2 });
   await aim();
   const el = drawn();
-  const { init, pointer } = point(el as HTMLElement);
+  const over = point(el as HTMLElement);
+  // An editor selects from where it was pressed.
+  const from = start && { clientX: start.left, clientY: start.top + start.height / 2 };
+  const init = { ...over.init, ...from };
+  const pointer = { ...over.pointer, ...from };
   el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
   if (el.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 })))
     el.closest<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
   const end = [...take().getClientRects()].at(-1);
   if (end) await goTo({ x: end.right, y: end.top + end.height / 2 });
   if (!el.isConnected) take();
-  drawn().dispatchEvent(new PointerEvent("pointerup", pointer));
-  drawn().dispatchEvent(new MouseEvent("mouseup", init));
+  // An editor takes a press that never moved for a click, which selects nothing.
+  const at = end && { clientX: end.right, clientY: end.top + end.height / 2 };
+  drawn().dispatchEvent(new MouseEvent("mousemove", { ...init, ...at, buttons: 1 }));
+  drawn().dispatchEvent(new PointerEvent("pointerup", { ...pointer, ...at }));
+  drawn().dispatchEvent(new MouseEvent("mouseup", { ...init, ...at }));
 }
 
 /** Picks the option that starts with `text` in a dropdown, as typing its first letters does. */
@@ -259,18 +270,36 @@ function pickIn(field: HTMLSelectElement, text: string): void {
 const isField = (el: Element) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 
+/** Types `text` over all that the formatted text `into` holds, or on from it, a letter at a time, as the keys do. */
+async function writeFormatted(into: HTMLElement, text: string): Promise<void> {
+  const from = goesOnFrom(into.textContent, text);
+  getSelection()?.selectAllChildren(into);
+  if (from > 0) getSelection()?.collapseToEnd();
+  // The editor hears of a selection a moment after it is made.
+  await rest(LETTER_MS);
+  for (const letter of text.slice(from)) {
+    const key = { key: letter, charCode: letter.charCodeAt(0), bubbles: true, cancelable: true };
+    if (into.dispatchEvent(new KeyboardEvent("keypress", key))) document.execCommand("insertText", false, letter);
+    await rest(Math.min(LETTER_MS, TEXT_MS / text.length));
+  }
+}
+
+/** How much of `text` stands there already when it goes on from that; else it takes its place, as over a selection. */
+const goesOnFrom = (there: string, text: string): number =>
+  text.startsWith(there) && text !== there ? there.length : 0;
+
 async function write(text: string): Promise<void> {
-  // A sheet or a palette that opened just now may still be loading.
+  // A sheet, a palette or the editor of formatted text that opened just now may still be loading.
   const field = await until(() => {
     const el = focused();
-    return isField(el) ? el : undefined;
+    return el.matches(":read-write:not([aria-busy]), select") ? el : undefined;
   }, "No field was open to write in.");
+  if (!isField(field)) return writeFormatted(field as HTMLElement, text);
   if (field instanceof HTMLSelectElement) {
     pickIn(field, text);
     return;
   }
-  // On from what stands there when the text goes on from it, and else in its place, as typed over a selection.
-  let typed = text.startsWith(field.value) && text !== field.value ? field.value.length : 0;
+  let typed = goesOnFrom(field.value, text);
   while (typed < text.length) {
     typed += 1;
     const now = focused();

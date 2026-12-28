@@ -5,6 +5,7 @@ import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, getJson, isMissingItem, type Json, postJson, send, Unreachable } from "../api/get.js";
 import type { Team } from "../protocol.js";
 import { CRITERIA, childIds, isBlank, type WorkItemKey } from "./item.js";
+import { escaped, typedHtml } from "./lines.js";
 import { type Link, linkOf, linkUrl } from "./links.js";
 import type { Mention } from "./mentions.js";
 import { type AskedField, askedOf } from "./moves.js";
@@ -92,25 +93,18 @@ export function replyToOf(value: unknown): ReplyTo {
   return { draft: value.draft, ...said };
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-const escaped = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
-
-/** The text as typed, as HTML: Markdown would change some of it. Azure DevOps links no bare number in HTML. */
+/** The text with the looks its marks give it, as HTML. Azure DevOps links no bare number in HTML. */
 function htmlOf(said: Said, organization: string): string {
-  const { text } = said;
-  let html = "";
-  let from = text.length - text.trimStart().length;
-  for (const { at, words, ...mark } of marksIn(said)) {
-    const [href, version] = "link" in mark ? [linkUrl(organization, mark.link), "1.0"] : ["#", `2.0,${mark.person}`];
-    html += `${escaped(text.slice(from, at))}<a href="${href}" data-vss-mention="version:${version}">${escaped(words)}</a>`;
-    from = at + words.length;
-  }
-  // HTML keeps no line breaks, no indents and no spaces after the first.
-  const kept = (html + escaped(text.slice(from).trimEnd()))
-    .replace(/\t/g, "    ")
-    .replace(/(?<=^|\n| ) /g, "&nbsp;")
-    .replace(/\r?\n/g, "<br>");
-  return `<div>${kept}</div>`;
+  const text = said.text.trimStart();
+  const cut = said.text.length - text.length;
+  return typedHtml(
+    text,
+    marksIn(said).map((mark) => {
+      const [href, version] = "link" in mark ? [linkUrl(organization, mark.link), "1.0"] : ["#", `2.0,${mark.person}`];
+      const html = `<a href="${href}" data-vss-mention="version:${version}">${escaped(mark.words)}</a>`;
+      return { at: mark.at - cut, words: mark.words, html };
+    }),
+  );
 }
 
 const DECODED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };

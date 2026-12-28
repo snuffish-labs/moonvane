@@ -21,10 +21,11 @@ const show = (text: string, format: "html" | "markdown" = "html", picture = read
 describe("a work item's text", () => {
   it("keeps the marks of its HTML, and nothing the author styled", () => {
     const el = show(
-      '<div style="color:red" class="x" id="y">One <b>two</b> <i>three</i><br>four</div><ul><li>five</li></ul><table><tr><td colspan="2">six</td></tr></table>',
+      '<div style="color:red" class="x" id="y">One <b>two</b> <i>three</i><br>four</div><ul><li>five</li></ul><ol start="3"><li>third</li></ol><table><tr><td colspan="2">six</td></tr></table>',
     );
     expect(el.querySelector("b")?.textContent).toBe("two");
     expect(el.querySelector("li")?.textContent).toBe("five");
+    expect(el.querySelector("ol")?.start).toBe(3);
     expect(el.querySelector("td")?.getAttribute("colspan")).toBe("2");
     expect(el.querySelectorAll("[style], #y, .x")).toHaveLength(0);
   });

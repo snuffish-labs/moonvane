@@ -114,6 +114,8 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
    name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
    or the project's own team for an item of another project. You can also write the whole name yourself.
    To link a work item, type `#`, and for a pull request `!`, then its number or words from its title.
+   The comment looks as it will be read, and you give it lists, bold words or a link [as in an item's
+   text](#edit-a-work-item).
 2. Press ⌘↵. A sheet shows the item with its project, the comment and who gets an email, and what each number links. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 
@@ -150,9 +152,13 @@ The sprint and the backlog are those of the team you follow, so they show only o
 2. Write, then press ⌘↵. A sheet shows the text as it is now and as it becomes. Nothing is sent yet.
 3. Press **Send** (⌘↵). The text is changed as you. Azure DevOps keeps the old one in the item's history.
 
-Bold shows as `**bold**`, a link as `[its name](https://…)`, a point starts with `-` and a heading with `#`. You can
-write new ones the same way. A text with something that would be lost here, such as a table or a picture, has **Edit in Azure DevOps**
-instead.
+The text looks as it will be read while you write. Select words to make them bold, italic, code or a link, or their line a
+heading or a list. Press **/** on an empty line to add a list, a table or code. A line that starts with `-` becomes a point, and
+one that starts with `#` a heading. To write the marks yourself, press **⌘/** or pick **Markdown** under the field; **Preview**
+takes you back. MoonVane changes only the parts you edit.
+
+A text that Azure DevOps keeps as HTML can have headings, lists, bold, italic, code and links. One with something that would
+be lost here, such as a table or a picture, has **Edit in Azure DevOps** instead.
 
 What you have written stays on the page until you send it, press Esc or quit MoonVane. If the same
 text changed in Azure DevOps in the meantime, nothing is sent and the page shows both. **Keep theirs** (↵) drops what you

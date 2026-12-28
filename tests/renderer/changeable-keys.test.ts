@@ -20,6 +20,7 @@ const FIXED: Record<string, readonly string[]> = {
   "src/renderer/devops/Outbox.tsx": ["O", "E"],
   "src/renderer/devops/StandUpSheet.tsx": ["C"],
   "src/renderer/devops/item/SubIssues.tsx": ["N"],
+  "src/renderer/markdown/SelectionMenu.tsx": ["⌘K"],
   "src/renderer/cloud/CloudAsks.tsx": ["I", "O"],
 };
 

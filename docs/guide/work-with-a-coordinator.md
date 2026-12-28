@@ -184,7 +184,8 @@ nothing is sent before you press Allow. A standing rule can't ask for this, and 
 
 Each branch goes to `origin`. In Azure DevOps, when you are signed in, a draft pull request is opened from each too. For
 GitHub and other hosts MoonVane only pushes, and you open the pull requests there. When one fails, its row says why, and
-the next press goes on from there. Neither a push nor Commit runs the repository's hooks.
+the next press goes on from there. Neither a push nor Commit runs the repository's hooks. Each session hears that its
+branch was pushed, without starting to work on it.
 
 ## Add a second folder
 

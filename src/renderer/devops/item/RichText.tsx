@@ -4,6 +4,7 @@ import { createContext, createElement, Fragment, memo, type ReactNode, useContex
 import { CommentMarkdown } from "../../chat/Markdown.js";
 import { COMMENT } from "../../chat/markdown-profiles.js";
 import { errorText } from "../../error-text.js";
+import { safeHref } from "../../parts/safe-href.js";
 import { WrittenLink } from "../../written.js";
 
 /** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
@@ -27,13 +28,6 @@ const DROPPED = new Set(
 
 /** Where only elements may stand: React warns about the line breaks between them. */
 const NO_TEXT = new Set(["table", "thead", "tbody", "tr", "ul", "ol"]);
-
-const OPENS = /^(https?|mailto):$/;
-
-/** The address of a link that may open, outside the app; null for a script's, a `data:` or a page's own. */
-export function safeHref(href: string | null): string | null {
-  return href && URL.canParse(href) && OPENS.test(new URL(href).protocol) ? href : null;
-}
 
 /** A picture once main has read it. One it can't is named with why, and linked, so opening it is your choice. */
 function Picture({ src = "", alt }: { src?: string; alt?: string }) {
@@ -67,6 +61,12 @@ function Picture({ src = "", alt }: { src?: string; alt?: string }) {
   );
 }
 
+/** Which cells it stands over, or what number its list starts with. */
+function placeOf(el: Element) {
+  if (el instanceof HTMLTableCellElement) return { colSpan: el.colSpan, rowSpan: el.rowSpan };
+  return el instanceof HTMLOListElement ? { start: el.start } : {};
+}
+
 function nodeOf(node: Node, key: number): ReactNode {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent;
   if (!(node instanceof Element)) return null;
@@ -87,11 +87,7 @@ function nodeOf(node: Node, key: number): ReactNode {
     );
   }
   if (!MARKS.has(tag)) return <Fragment key={key}>{children}</Fragment>;
-  if (tag === "td" || tag === "th") {
-    const { colSpan, rowSpan } = node as HTMLTableCellElement;
-    return createElement(tag, { key, colSpan, rowSpan }, children);
-  }
-  return createElement(tag, { key }, children);
+  return createElement(tag, { key, ...placeOf(node) }, children);
 }
 
 const nodesOf = (nodes: Iterable<Node>): ReactNode[] => [...nodes].map(nodeOf);

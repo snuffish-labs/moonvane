@@ -1,16 +1,18 @@
 // Editing an item's title and texts (plan DO13, decision 0059): the field you write in. Only its sheet's Send sends it.
 
 import type { Edit, RichText, WorkItemDetails } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useContext, useEffect, useRef } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { useKeys } from "../../bound-keys.js";
 import { isMac, modKey } from "../../keys.js";
+import { type FieldProps, MarkdownField, useMarkdownSwitch } from "../../markdown/Field.js";
 import { sendKey } from "../../parts/SendFrame.js";
 import { hostOf, onGitHub, there } from "../host.js";
 import { fromEdit, toEdit } from "./editable.js";
 import { useChangeSheet } from "./Move.js";
+import { ReadPicture } from "./RichText.js";
 import "./edit.css";
 
 export type Part = Edit["what"];
@@ -159,38 +161,60 @@ export function useEdits(props: {
   return { ...{ editing, onEditing, now: item, conflict, save, canSave: to !== null, sheet, at } };
 }
 
-/** The field you write in, in the text's place (board item-edit). */
+function TitleField({ value, onChange, label, field }: Pick<FieldProps, "value" | "onChange" | "label" | "field">) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const { current } = ref;
+    field.current = current;
+    current?.focus();
+    current?.setSelectionRange(current.value.length, current.value.length);
+  }, [field]);
+  return (
+    <input
+      ref={ref}
+      type="text"
+      maxLength={255}
+      className="kd-edit-field"
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+/** The field you write in, in the text's place (boards item-edit and ME-*). */
 export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
   const { onEditing, at, save, canSave } = edits;
   const { what, item, typed, asked } = editing;
-  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const { current } = field;
-    at.current = current;
-    current?.focus();
-    current?.setSelectionRange(current.value.length, current.value.length);
-  }, [at]);
+  const { asMarkdown, markdownSwitch, onKey } = useMarkdownSwitch();
+  const picture = useContext(ReadPicture);
   const cancel = () => onEditing(() => undefined);
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
     if (e.nativeEvent.isComposing) return;
+    // One the text used is nobody else's, such as ⌘B, which hides the sidebar's files elsewhere.
+    if (e.defaultPrevented) return e.stopPropagation();
     if (e.key === "Escape") cancel();
     else if (sendKey(e) && !e.repeat) save();
-    else return;
+    else if (what === "title" || !onKey(e.nativeEvent)) return;
     e.preventDefault();
     e.stopPropagation();
   };
-  const shared = {
-    ref: field,
-    className: "kd-edit-field",
-    "aria-label": `The ${CALLED[what]} of #${item.id}`,
+  const field = {
     value: typed,
-    onChange: (e: { target: { value: string } }) => onEditing(() => ({ what, item, typed: e.target.value })),
+    onChange: (next: string) => onEditing(() => ({ what, item, typed: next })),
+    label: `The ${CALLED[what]} of #${item.id}`,
+    field: at,
   };
+  const format = what === "title" ? null : (item[what]?.format ?? (onGitHub(item) ? "markdown" : "html"));
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc and ⌘↵ act from Save and Cancel as well as the field.
     <div className="kd-edit" onKeyDown={onKeyDown}>
-      {what === "title" ? <input type="text" maxLength={255} {...shared} /> : <textarea rows={5} {...shared} />}
+      {format === null ? (
+        <TitleField {...field} />
+      ) : (
+        <MarkdownField {...{ ...field, picture, asMarkdown }} lines={format === "html"} />
+      )}
       <div className="kd-edit-actions">
         <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!canSave} onClick={save}>
           Save to #{item.id}
@@ -207,6 +231,7 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
             Everyone on the item sees it. {hostOf(item)} keeps the old text in its history.
           </p>
         )}
+        {format !== null && markdownSwitch}
       </div>
     </div>
   );

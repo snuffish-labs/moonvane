@@ -68,6 +68,7 @@ do.
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter, which opens what fills the context, and, in a plan's session, the plan's name and which phase it is on. |
+| Preview, Markdown | The two ways a longer text you write shows, switched under the field with ⌘/: as it will be read, or as its marks. You can write in both ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). |
 | Proposal | The card on which a coordinator lists the sessions it would start, each with its brief, branch and paths. Nothing starts until you press Start. |
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
 | PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
