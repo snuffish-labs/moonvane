@@ -101,10 +101,11 @@ export const USES: Record<string, readonly Use[]> = {
   "stop-claude": [...press("{session.stop}", { in: SESSION }), ...click("Stop", CHAT)],
   rewind: [...click("Rewind to here")],
   "note-on-text": [...press("{session.note}", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],
-  "folded-turns": [inside(".kd-fold"), ...click("Jump to latest")],
+  "folded-turns": [inside(".kd-fold:not([data-compact])"), ...click("Jump to latest")],
   "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
   "model-effort-mode": [inside(".kd-session-menu-choices")],
   "compact-context": [...click("Compact context")],
+  "compacted-row": [inside(".kd-fold[data-compact]")],
   "quit-while-busy": click("Quit now · Quit when…"),
   "rename-done-archive": [
     ...press("{session.rename} · {session.done} · {session.archive}", { in: SESSION }),

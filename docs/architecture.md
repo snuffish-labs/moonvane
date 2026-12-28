@@ -785,6 +785,12 @@ When Claude Code goes on by itself, the last turn runs again and the time it lay
 session's turns get theirs from the times in Claude Code's transcript (`toUIMessages` in core's `history.ts`); one
 without times gets none.
 
+**What came before a compact.** Claude Code goes on from a summary once it has compacted a conversation, and the SDK's
+reader starts there too. `wholeConversation` in core's `whole-conversation.ts` reads the rest from the transcript, one
+compact at a time, and has the SDK link it ([decision DECISION](decisions/DECISION-what-came-before-a-compact-is-read-from-the-transcript.md)).
+The summary reaches the chat as a message of the session's own (`COMPACT_FLAG`), so nothing that looks for your messages
+finds it. When the transcript can't be read, the chat shows what came since the compact and says why the rest is missing.
+
 **Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
 transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
 same `SubagentTracker` a live agent goes through, so steps, names and who started whom read the same. All of them have

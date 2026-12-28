@@ -6,7 +6,7 @@ import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
-import { cartChecklist, cartHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
+import { cartChecklist, cartHello, compactedHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -284,6 +284,7 @@ export const starts: Record<string, () => Start> = {
       },
     };
   },
+  "it was compacted": () => ({ data: withCart(cart(compactedHello(now))) }),
   "two subagents": () => {
     const says = working();
     return {

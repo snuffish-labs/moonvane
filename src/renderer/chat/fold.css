@@ -19,7 +19,7 @@
   padding-inline: var(--space-6) var(--space-4);
   background: var(--pick-surface);
 }
-.kd-fold[data-said] > .kd-fold-mine {
+.kd-fold:is([data-said], [data-compact]) > .kd-fold-mine {
   background: var(--surface-high);
 }
 .kd-fold-claude {
@@ -84,6 +84,23 @@
 :is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > .kd-fold-mine,
 :is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-mine {
   border-top: var(--rule) solid var(--line-frame);
+}
+
+/* On your side of an opened summary: when it was compacted, and what that freed. */
+.kd-compacted {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-compacted > * {
+  margin: 0;
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  color: var(--fg-2);
+}
+.kd-compacted > h3 {
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
 }
 
 /* The turn that closes to its row, over the log (motion.ts). */
@@ -167,7 +184,7 @@
     background: var(--pick-surface);
     color: var(--fg);
   }
-  .kd-fold[data-said] > .kd-fold-when {
+  .kd-fold:is([data-said], [data-compact]) > .kd-fold-when {
     background: var(--surface-high);
   }
   .kd-fold > .kd-fold-claude {

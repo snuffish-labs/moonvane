@@ -10,6 +10,8 @@ import { askedLines, withoutLines } from "./asked-lines.js";
 import { PROJECTS_ROOT } from "./cwd.js";
 import { isObject } from "./json-file.js";
 import {
+  COMPACT_FLAG,
+  type CompactInfo,
   NOTES_LEAD,
   NOTICE_FLAG,
   type PreviewLine,
@@ -27,6 +29,7 @@ import {
 } from "./protocol.js";
 import { readSaid, unattributed } from "./said.js";
 import { capResult } from "./session/caps.js";
+import { wholeConversation } from "./whole-conversation.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
 const LIST_LIMIT = 300;
@@ -206,7 +209,13 @@ export const SYNTHETIC = "<synthetic>";
 export const NO_RESPONSE = "No response requested.";
 
 /** What the SDK hands over with a stored entry but leaves out of its types. */
-type StoredFacts = { timestamp?: unknown; isCompactSummary?: unknown; isQueuedCommand?: unknown };
+type StoredFacts = {
+  timestamp?: unknown;
+  isCompactSummary?: unknown;
+  isQueuedCommand?: unknown;
+  /** On a compact's summary, from `wholeConversation`. */
+  compactMetadata?: unknown;
+};
 
 function writtenAt(m: SessionMessage): number | null {
   const at = Date.parse(String((m as StoredFacts).timestamp));
@@ -252,6 +261,49 @@ export function wentOnAfter(messages: readonly UIMessage[], error: string): UIMe
   return [...messages.slice(0, at), rest, said, ...messages.slice(at + 1)];
 }
 
+/** What Claude Code writes before a summary, for Claude. */
+const SUMMARY_LEAD = /^This session is being continued from a previous conversation[^\n]*\n+/;
+const SUMMARY_REMINDER = /^<system-reminder>[\s\S]*?<\/system-reminder>\s*/;
+/** How a paragraph after a summary starts, which tells Claude how to go on. */
+const SUMMARY_TAIL =
+  /^(If you need specific details from before compaction|The messages after this summary are|Recent messages are preserved|(Please c|C)ontinue the conversation from where)/;
+
+/** What the summary says, without what Claude Code writes around it. All of it where that leaves nothing. */
+function summaryIn(text: string): string {
+  const body = text
+    .replace(SUMMARY_LEAD, "")
+    .replace(SUMMARY_REMINDER, "")
+    .replace(/^Summary:\s*/, "");
+  const paragraphs = body.trim().split(/\n{2,}/);
+  while (SUMMARY_TAIL.test(paragraphs.at(-1) ?? "")) paragraphs.pop();
+  return paragraphs.join("\n\n") || text;
+}
+
+/** The summary Claude goes on from after a compact: the session's own word, so nothing takes it for yours. */
+function compactMessage(m: SessionMessage, text: string, at: number | null): UIMessage {
+  const { preTokens, postTokens } =
+    (m as { compactMetadata?: { preTokens?: unknown; postTokens?: unknown } }).compactMetadata ?? {};
+  const info: CompactInfo = {
+    ...(at !== null && { at }),
+    ...(typeof preTokens === "number" && { before: preTokens }),
+    ...(typeof postTokens === "number" && { after: postTokens }),
+  };
+  return {
+    id: m.uuid,
+    role: "system",
+    parts: [{ type: "text", content: summaryIn(text) }],
+    metadata: { [COMPACT_FLAG]: info },
+  };
+}
+
+/** Claude went on in the turn it compacted in, so the turn stays whole and the compact stands before it. */
+function compactFirst(messages: readonly UIMessage[]): UIMessage[] {
+  const asked = messages.findLastIndex((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+  const turn = messages.slice(Math.max(asked, 0));
+  const isCompact = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined;
+  return [...messages.slice(0, Math.max(asked, 0)), ...turn.filter(isCompact), ...turn.filter((m) => !isCompact(m))];
+}
+
 /** How each stored turn went, read from the times of its entries; a turn with an entry without a time gets none. */
 class StoredTurns {
   private turn: {
@@ -265,8 +317,7 @@ class StoredTurns {
   } | null = null;
 
   /**
-   * A user's message starts a turn, unless it was sent into the running one. A `! <cmd>` run asks Claude nothing, and
-   * a compacted turn's start is gone.
+   * A user's message starts a turn, unless it was sent into the running one. A `! <cmd>` run asks Claude nothing.
    */
   user(message: UIMessage, at: number | null, m: SessionMessage): string | undefined {
     if ((m as StoredFacts).isQueuedCommand) {
@@ -276,7 +327,7 @@ class StoredTurns {
     this.close();
     const first = message.parts[0];
     const bash = first?.type === "text" && first.content.startsWith("! ");
-    if (at === null || bash || (m as StoredFacts).isCompactSummary) return undefined;
+    if (at === null || bash) return undefined;
     this.turn = { message, startedAt: at, last: at, wokenAt: null, end: "done" };
     return undefined;
   }
@@ -314,44 +365,73 @@ class StoredTurns {
   }
 }
 
+/** The chat of a stored session, built entry by entry. */
+class StoredChat {
+  private out: UIMessage[] = [];
+  /** Claude's message, which its next entries still go into. */
+  private open: UIMessage | null = null;
+  /** A compact came in the newest turn, and Claude hasn't gone on since. */
+  private compacted = false;
+  private turns = new StoredTurns();
+
+  summary(m: SessionMessage, blocks: Block[]): void {
+    this.out.push(compactMessage(m, resultText(blocks), writtenAt(m)));
+    this.compacted = true;
+  }
+
+  user(m: SessionMessage, blocks: Block[]): void {
+    const at = writtenAt(m);
+    const parts = blocks.flatMap((b) => userPart(b, this.open) ?? []);
+    if (parts.length === 0) {
+      this.goOnAfter(this.turns.entry(at, userEntryKind(blocks)));
+      return;
+    }
+    const message: UIMessage = { id: m.uuid, role: "user", parts };
+    this.out.push(message);
+    this.goOnAfter(this.turns.user(message, at, m));
+    this.open = null;
+    if (!message.metadata?.[STEERED_FLAG]) this.compacted = false;
+  }
+
+  claude(m: SessionMessage, blocks: Block[]): void {
+    if (this.compacted) this.out = compactFirst(this.out);
+    this.compacted = false;
+    this.goOnAfter(this.turns.entry(writtenAt(m), assistantEntryKind(m, blocks), resultText(blocks).trim()));
+    if ((m.message as { stop_reason?: unknown } | undefined)?.stop_reason === "end_turn") this.turns.answered();
+    if (!this.open) {
+      this.open = { id: m.uuid, role: "assistant", parts: [] };
+      this.out.push(this.open);
+    }
+    this.open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
+  }
+
+  private goOnAfter(error: string | undefined): void {
+    if (error === undefined) return;
+    this.out = wentOnAfter(this.out, error);
+    this.open = null;
+  }
+
+  messages(): UIMessage[] {
+    this.turns.close();
+    return this.out.filter((m) => m.parts.length > 0);
+  }
+}
+
 /**
  * A stored session as the chat's UIMessages: user text, Claude's text, thinking and tool calls with
  * their results. Subagent turns and harness wrappers are left out; images become "[image]";
- * long tool output is cut like live tool output.
+ * long tool output is cut like live tool output. A compact's summary is a message of the session's own.
  */
 export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIMessage[] {
-  let out: UIMessage[] = [];
-  let open: UIMessage | null = null;
-  const turns = new StoredTurns();
-  const goOnAfter = (error: string | undefined) => {
-    if (error === undefined) return;
-    out = wentOnAfter(out, error);
-    open = null;
-  };
+  const chat = new StoredChat();
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
-    const at = writtenAt(m);
     const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
-    if (m.type === "user") {
-      const parts = blocks.flatMap((b) => userPart(b, open) ?? []);
-      if (parts.length) {
-        const message: UIMessage = { id: m.uuid, role: "user", parts };
-        out.push(message);
-        goOnAfter(turns.user(message, at, m));
-        open = null;
-      } else goOnAfter(turns.entry(at, userEntryKind(blocks)));
-    } else if (m.type === "assistant") {
-      goOnAfter(turns.entry(at, assistantEntryKind(m, blocks), resultText(blocks).trim()));
-      if ((m.message as { stop_reason?: unknown } | undefined)?.stop_reason === "end_turn") turns.answered();
-      if (!open) {
-        open = { id: m.uuid, role: "assistant", parts: [] };
-        out.push(open);
-      }
-      open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
-    }
+    if ((m as StoredFacts).isCompactSummary) chat.summary(m, blocks);
+    else if (m.type === "user") chat.user(m, blocks);
+    else if (m.type === "assistant") chat.claude(m, blocks);
   }
-  turns.close();
-  const all = out.filter((m) => m.parts.length > 0);
+  const all = chat.messages();
   return all.length > limit ? all.slice(all.length - limit) : all;
 }
 
@@ -436,10 +516,7 @@ export function rewindPoint(
 }
 
 /** A session's stored messages, unconverted, for finding a rewind point. */
-export async function storedMessages(
-  id: string,
-  read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
-): Promise<SessionMessage[]> {
+export async function storedMessages(id: string, read: MessagesFn = wholeConversation): Promise<SessionMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   return read(id);
 }
@@ -702,7 +779,7 @@ function signed(messages: UIMessage[]): UIMessage[] {
 
 export async function historyMessages(
   id: string,
-  read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
+  read: MessagesFn = wholeConversation,
   limit = MESSAGE_LIMIT,
 ): Promise<UIMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
@@ -730,16 +807,13 @@ function previewLine(m: UIMessage): PreviewLine | null {
  * History's preview of a past session (plan M2 H2): the message it started with and the last few after it, as plain
  * text, so the window gets a few lines rather than the whole conversation.
  */
-export async function historyPreview(
-  id: string,
-  read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
-): Promise<SessionPreview> {
+export async function historyPreview(id: string, read: MessagesFn = wholeConversation): Promise<SessionPreview> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
   const lines = signed(toUIMessages(await read(id), Number.POSITIVE_INFINITY))
     .flatMap((m) => previewLine(m) ?? [])
     // What Claude was given to know isn't what the session was asked.
     .filter((line) => line.by?.label !== "notes");
-  // A session whose first stored message is Claude's (a resumed or compacted one) has no message it started with.
+  // A session whose first stored message is Claude's (one a slash command began) has no message it started with.
   const started = lines[0]?.role === "user" ? lines[0] : null;
   return { first: started?.text ?? null, recent: lines.slice(started ? 1 : 0).slice(-PREVIEW_RECENT) };
 }

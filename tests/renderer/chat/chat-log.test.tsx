@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   BASH_FLAG,
+  COMPACT_FLAG,
   SAID_FLAG,
   STEERED_FLAG,
   STOPPED_WAITING,
@@ -973,5 +974,62 @@ describe("a turn after which you started its session again", () => {
     expect(document.querySelector(".kd-ended-title")?.textContent).toBe(
       "The coordinator stopped. The request failed three times.",
     );
+  });
+});
+
+describe("where the conversation was compacted", () => {
+  const at = new Date(2026, 11, 28, 16, 18).getTime();
+  const compact = (id: string, info: object = { at, before: 142_000, after: 18_000 }): UIMessage => ({
+    id,
+    role: "system",
+    parts: [said("**1. What you asked**\n\nWhy it is off.")],
+    metadata: { [COMPACT_FLAG]: info },
+  });
+  const chat = [
+    ...[you("u1", "Why is it off?"), claude("a1", [said("It rounds twice.")]), compact("c1")],
+    ...[you("u2", "Fix it"), claude("a2", [said("Fixed.")])],
+  ];
+  const rowNames = () => [...document.querySelectorAll(".kd-fold")].map((r) => r.textContent);
+  beforeEach(() => vi.setSystemTime(at + 60_000));
+
+  it("has a row in its place, which says what it freed and when", () => {
+    log({ messages: chat });
+    expect(rowNames()[1]).toBe(
+      `Compacted. Claude goes on from a summary. 142k tokens became 18k. ${clockTime(at, at)}`,
+    );
+    // The turns around it are as they were.
+    expect(rowNames()[0]).toContain("It rounds twice.");
+    expect(rows()[0]).toEqual([expect.stringContaining("Fix it"), expect.stringContaining("Fixed.")]);
+    expect(rowNames()).toHaveLength(2);
+  });
+
+  it("opens the summary, which can't be rewound to or copied as yours, and folds it again", () => {
+    log({ messages: chat });
+    fireEvent.click(screen.getByRole("button", { name: /^Compacted/ }));
+    const heading = screen.getByRole("heading", { name: "What Claude goes on from" });
+    const turn = heading.closest<HTMLElement>(".kd-turn");
+    if (!turn) throw new Error("no summary");
+    expect(turn.textContent).toContain("Why it is off.");
+    expect(within(turn).getByText(`${clockTime(at, at)}, 142k tokens became 18k`)).toBeTruthy();
+    expect(within(turn).queryAllByRole("button")).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Fold the summary" }));
+    expect(screen.queryByRole("heading", { name: "What Claude goes on from" })).toBeNull();
+  });
+
+  it("stands after the newest turn when nothing was said since, and that turn stays open", () => {
+    log({ messages: [...chat.slice(0, 2), compact("c1", {}), compact("c2")] });
+    expect(rowNames()).toEqual([
+      "Compacted. Claude goes on from a summary. ",
+      `Compacted. Claude goes on from a summary. 142k tokens became 18k. ${clockTime(at, at)}`,
+    ]);
+    expect(rows()[0]?.[1]).toContain("It rounds twice.");
+    expect(document.querySelector(".kd-turn")?.nextElementSibling?.textContent).toContain("Compacted");
+  });
+
+  it("stands before what Claude went on with when the turn's start isn't in the log", () => {
+    log({ messages: [compact("c1"), claude("a1", [said("Going on.")]), you("u2", "Fix it")] });
+    const row = document.querySelector(".kd-fold");
+    expect(row?.textContent).toContain("Compacted");
+    expect(row?.nextElementSibling?.textContent).toContain("Going on.");
   });
 });
