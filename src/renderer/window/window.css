@@ -59,7 +59,9 @@ body,
   --titlebar-inset: calc(var(--space-4) + 3 * var(--ring-sm) + 2 * var(--space-2) + var(--space-3));
   padding-left: var(--space-4);
 }
+/* A menu opened from the bar hangs in it, and would take the drag region with it: the system then keeps every click. */
 .kd-titlebar button,
+.kd-titlebar [popover],
 .kd-traffic {
   -webkit-app-region: no-drag;
 }
