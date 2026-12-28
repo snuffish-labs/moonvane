@@ -1071,6 +1071,7 @@ export type TurnInfo = {
   answered?: true;
   stored?: true;
   cut?: CutBy;
+  compacting?: Compacting;
 };
 export type TurnEnd = "done" | "stopped" | "error";
 /** How MoonVane closed in the middle of a turn: you quit it, or it ended without a quit, as in a crash. */
@@ -1085,6 +1086,10 @@ export const SAID_FLAG = "mvSaid";
 export const COMPACT_FLAG = "mvCompact";
 /** When it was compacted, in ms since the epoch, and the tokens the conversation held before and after; each where it is known. */
 export type CompactInfo = { at?: number; before?: number; after?: number };
+/** Claude Code sums up the conversation in the turn that runs: `asked` by your `/compact`, else by itself. `tokens`: how many it holds. */
+export type Compacting = { asked: boolean; tokens?: number };
+/** Whether a message of yours has Claude Code compact the conversation, perhaps with what to keep. */
+export const asksToCompact = (text: string): boolean => /^\/compact(\s|$)/.test(text);
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
 
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */

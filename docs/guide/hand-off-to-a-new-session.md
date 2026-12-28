@@ -1,7 +1,7 @@
 # Hand off to a new session
 
-A long session fills its context, and Claude Code then compacts it into a summary you can't edit. When you open the session
-again, a **Compacted** row in the chat opens that summary, and your earlier messages are still above it. A handoff is
+A long session fills its context, and Claude Code then compacts it into a summary you can't edit. The chat says so
+while it runs. Then a **Compacted** row opens that summary, and your earlier messages are still above it. A handoff is
 the other way: Claude writes down what the next session needs, you check and edit it, and a fresh session can start
 from it with a lean context ([decision 0017](../decisions/0017-handoffs-between-phases.md)).
 

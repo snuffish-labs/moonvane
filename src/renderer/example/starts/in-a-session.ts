@@ -6,7 +6,7 @@ import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
-import { cartChecklist, cartHello, compactedHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
+import { cartChecklist, cartHello, compact, compactedHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -190,10 +190,13 @@ export const starts: Record<string, () => Start> = {
           say(CART, { type: "session-settings", settings: { ...settings, model: "sonnet", mode: "acceptEdits" } }),
         "Claude Code sums it up": () => {
           const session = playedSession(CART, says.messages);
-          session.answers([], () => {
-            say(CART, usage(24_000));
-            session.ends();
-          });
+          // Long enough to see that it runs.
+          session.answers([], () =>
+            setTimeout(() => {
+              say(CART, usage(24_000));
+              session.compacts(compact({ at: Date.now(), before: 210_000, after: 24_000 }));
+            }, 600),
+          );
         },
         "Claude reads a lot": () => say(CART, usage(780_000)),
       },

@@ -13,9 +13,15 @@ export const movedAt = (item: SprintItem): string =>
 /** A time's calendar day where you are, `YYYY-MM-DD`. */
 const dayOf = (time: number) => new Date(time).toLocaleDateString("sv-SE");
 
+const daysSince = (time: string, now: number): number =>
+  Math.round((Date.parse(dayOf(now)) - Date.parse(dayOf(Date.parse(time)))) / DAY);
+
 /** Calendar days since an item moved, as its Moved column counts them. */
-export const daysStill = (item: SprintItem, now: number): number =>
-  Math.round((Date.parse(dayOf(now)) - Date.parse(dayOf(Date.parse(movedAt(item))))) / DAY);
+export const daysStill = (item: SprintItem, now: number): number => daysSince(movedAt(item), now);
+
+/** How many days a task has stood still, judged as an item is; null for one that moves or is done. */
+export const taskStill = (task: SprintWork, stillBefore: string, now: number): number | null =>
+  task.category !== "finished" && dayOf(Date.parse(task.changed)) < stillBefore ? daysSince(task.changed, now) : null;
 
 /** Yours: an item you have, or have a task of. */
 export const isYours = (item: SprintItem): boolean => [item, ...item.tasks].some((w) => w.assigned?.me);

@@ -228,6 +228,7 @@
   --diff-bar: 3px; /* the bar at an added or removed line's left edge */
   --rail: 44px;
   --sidebar: 240px;
+  --board-column: 240px; /* the narrowest a column of the sprint's board gets */
   --pane-map: 38px; /* a workspace row's map of its panes */
   --tab-h: 34px; /* a pane's tab strip */
   --tab-max: 200px; /* the widest a pane's tab grows */

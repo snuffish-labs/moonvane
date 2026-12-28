@@ -48,8 +48,8 @@ claims.
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
 | What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. | Shows by itself when Claude asks. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
-| Compact context | Has Claude Code sum up the conversation, so there is room to go on. | The session menu. | | |
-| What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session you opened again. | | |
+| Compact context | Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs. | The session menu. | | |
+| What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session's chat. | | |
 | Rename, mark done, archive | Give a session a name of your own, say that it is finished, or take it out of the sidebar, which asks first while Claude works. History can reopen it. | The session menu, or a session row's right-click menu. | ⌘R · ⌘D · ⌘⌫ | |
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it. | Click Context over the session. The session menu's button at the status bar has the percent too. | | |
@@ -249,7 +249,7 @@ claims.
 | Check the acceptance criteria | Claude holds each against the item's pull request, and says which are met and by what file. | Check the criteria, on an item's page. | C | An Azure DevOps sign-in, and an item with criteria and an open pull request. |
 | Start with Claude | Starts a session on the item. While it is open the button goes to it, and the item's mark shows how it is doing. | On top of the details on an item's page, or in the panel beside a list. | S | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Sprint | What stands still, what moves and what is done in your team's sprint, and how far it is. | The Sprint tab in Work. | [ ] other sprints | An Azure DevOps sign-in. |
-| The sprint as a board | The tasks in your team's own columns. Move one from its card, once you have read what is sent. | Board, over the sprint. | B · H L columns · J K tasks | An Azure DevOps sign-in. |
+| The sprint as a board | The tasks in your team's own columns. Click one to see it beside them, and move it once you have read what is sent. | Board, over the sprint. | B · H L columns · J K tasks | An Azure DevOps sign-in. |
 | Group and filter the sprint | By progress, person, epic or type, and only yours or only bugs. MoonVane remembers it for each team. | View, on the Sprint tab. | V | An Azure DevOps sign-in. |
 | Have Claude suggest tasks | Claude splits an item the way your team splits others, or an issue on GitHub. You change them, and Create makes them. | Tasks, on an item without any in a coming sprint, or Add on an issue's page. | T · ⌘↵ creates them | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Threads | The discussions that wait for your answer, those where you wait for others, and the quiet ones. | The Threads tab in Work. | N next · X not now · PgUp PgDn | An Azure DevOps sign-in, or repositories you track on GitHub. |
