@@ -137,17 +137,6 @@ describe("the rows of a coordinator and its sessions", () => {
     expect(rows[3]).toEqual(row("x"));
   });
 
-  it("says how far a coordinator's own checklist is only while its row doesn't count its sessions", () => {
-    const works = { ring: "working" as const, status: "Working", steps: "4 of 8" };
-    const lead = { ...own, ...works };
-    const led = coordinatorRows([lead, row("a", works)], [coordinator, info("a", { startedBy: "c" })]);
-    expect(led.map((r) => [r.status, r.steps])).toEqual([
-      ["1 session · 1 working", undefined],
-      ["Working", "4 of 8"],
-    ]);
-    expect(coordinatorRows([lead], [coordinator])[0]).toMatchObject({ status: "Working", steps: "4 of 8" });
-  });
-
   it("says which of its coordinator's repositories a session works in", () => {
     const branch = { name: "lanes/4211-date-filter", pushed: false };
     const both = { ...coordinator, info: { ...coordinator.info, folders: ["/home/me/code/shop-api"] } };

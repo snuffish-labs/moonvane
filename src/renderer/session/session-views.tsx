@@ -426,7 +426,7 @@ export class SessionViews {
       ring,
       status,
       since,
-      steps: status === "Working" ? stepsOf(state.checklist) : undefined,
+      steps: stepsOf(state.checklist),
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
       card: state.cards[0] ?? null,

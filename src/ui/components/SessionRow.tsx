@@ -18,7 +18,7 @@ interface SessionRowProps {
   status: string;
   /** Absent where the status says all there is. */
   age?: string | undefined;
-  /** How far Claude's checklist is, "4 of 8", said before the status. */
+  /** How far Claude's checklist is, "4 of 8", said before Working. */
   steps?: string | undefined;
   path: string;
   /** The whole path, on hover, where `path` is not one. */
@@ -214,9 +214,11 @@ interface StatusLineProps {
 /** A row's second line: status and age, or how a done session's work was checked, after a tick or a cross. */
 export function StatusLine({ status, age, steps, pull, own, checked }: StatusLineProps) {
   if (!checked) {
+    // Before any other words, such as a plan's phase or a coordinator's sessions, the count would read as theirs.
+    const far = status === "Working" ? steps : undefined;
     return (
       <span className="kd-session-status" data-wrap={pull || own || undefined}>
-        {[steps, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}
+        {[far, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}
       </span>
     );
   }

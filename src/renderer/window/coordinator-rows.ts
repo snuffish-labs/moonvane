@@ -213,8 +213,6 @@ export function coordinatorRows(
       spent: limits && spentUpBy(infos, row.id, limits),
       asks: card?.kind === "question",
     });
-    // Its own checklist's count would read as its sessions'.
-    const steps = status === row.status ? row.steps : undefined;
-    return { ...rest, ring, status, steps, ...(age === undefined ? {} : { age }) };
+    return { ...rest, ring, status, ...(age === undefined ? {} : { age }) };
   });
 }

@@ -2435,6 +2435,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+1"],
     open: async (p: Page) => {
       await p.locator(".kd-noted").getByText(shows).waitFor();
+      if (board === "CK-working" || board === "CK-long")
+        await p.locator(".kd-sidebar").getByText(`${shows} · Working`).waitFor();
       if (board === "CK-plan") await p.locator(".kd-plan-where").click();
       // The boards stand at the top of the chat, not at the end of what Claude wrote.
       await p.locator(".kd-chat").evaluate((log) => {

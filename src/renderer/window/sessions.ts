@@ -257,7 +257,6 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
   const done = row.status === "Done" ? ["Done", drafts] : null;
   return {
     ...row,
-    steps: undefined,
     pull: true,
     path: branchPath(pull),
     status:
@@ -432,8 +431,6 @@ export function planRows(rows: readonly SessionEntry[], plans: ReadonlyMap<strin
     const phased = {
       ...row,
       name: plan.title ?? row.name,
-      // The row has room for one count, and the phase says how far the whole plan is.
-      steps: undefined,
       ...(paused ? { ring: "waiting" as const } : {}),
       status: `Phase ${plan.current}${of} · ${paused ? "Plan paused" : row.status}`,
     };
