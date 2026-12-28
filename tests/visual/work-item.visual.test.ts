@@ -346,7 +346,7 @@ it("sets an item's whole title under a short head, and a part's name beside its 
       };
     });
   expect(await laidOut()).toEqual({
-    head: "My workEsc#9012 · User Story · ActiveActiveMOpen in Azure DevOps ↗",
+    head: "My workEscPayments #9012 · User Story · ActiveActiveMOpen in Azure DevOps ↗",
     cut: false,
     lines: 1,
     underHead: true,
@@ -370,7 +370,7 @@ it("sets an item's whole title under a short head, and a part's name beside its 
   // A head too narrow for its words cuts them, and keeps the state's menu whole.
   await window.setViewportSize({ width: 400, height: 900 });
   const head = await window.evaluate(() => {
-    const words = document.querySelector(".kd-item-head > .kd-item-mono");
+    const words = document.querySelector(".kd-item-head > .kd-item-mono > :last-child");
     const menu = document.querySelector(".kd-item-head > .kd-item-mono + *");
     const edge = document.querySelector(".kd-item-head")?.getBoundingClientRect().right ?? Number.NaN;
     return {

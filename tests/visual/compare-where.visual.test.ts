@@ -148,7 +148,7 @@ it.each(SHOTS.flatMap((shot) => (["mocha", "latte"] as const).map((mode) => [sho
     )) as axe.AxeResults;
     expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
     const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
-    await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+    await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`), width);
     await page.close();
   },
   60_000,
