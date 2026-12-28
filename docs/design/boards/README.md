@@ -313,3 +313,8 @@ A that Snuffish picked for [#2062](https://github.com/snuffish-labs/moonvane/iss
 
 `LO-menu` shows *Lands on* open in a session row's right-click menu, 562×502, cut from the drawing in Mocha and Latte of
 direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/snuffish-labs/moonvane/issues/1320).
+
+`UP-names`, `UP-open` and `UP-one` show *Used in this PR* in the context rail: a file with 20 uses in 6 files, its first
+name open, and a file with one use. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction A that
+Snuffish picked for [#2119](https://github.com/snuffish-labs/moonvane/issues/2119). They are for that section; the rest of
+the window is filler.

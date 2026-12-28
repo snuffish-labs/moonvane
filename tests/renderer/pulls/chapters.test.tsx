@@ -50,7 +50,7 @@ const pull: InboxPull = {
 
 let id = 200;
 /** Opens the review on Files with Claude's `chapters`; null for a read without any. */
-async function open(chapters: Chapter[] | null = CHAPTERS) {
+async function open(chapters: Chapter[] | null = CHAPTERS, diffs = files.map(file)) {
   const landed = vi.fn();
   id += 1;
   render(
@@ -67,7 +67,7 @@ async function open(chapters: Chapter[] | null = CHAPTERS) {
       }}
       now={Date.parse("2026-12-22T12:00:00Z")}
       syncedAt="2026-12-22T12:00:00Z"
-      diff={() => Promise.resolve(files.map(file))}
+      diff={() => Promise.resolve(diffs)}
       iterations={() => Promise.resolve([])}
       pushRead={() => Promise.reject(new Error("No read"))}
       lines={() => Promise.resolve([])}
@@ -118,6 +118,29 @@ describe("the chapter at the rail's head", () => {
     press("v");
     expect(block()?.textContent).toContain("1 of 2 files viewed");
     expect(rail().getByRole("region", { name: "This file" }).textContent).toContain("The others build on it.");
+  });
+
+  it("leaves what the rail says of the file's uses true while it is read alone, and a use brings its file back", async () => {
+    const adds = (path: string, text: string) => ({
+      ...file(path),
+      hunks: [
+        {
+          ...{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "" },
+          lines: [{ kind: "add" as const, new: 1, text }],
+        },
+      ],
+    });
+    await open(CHAPTERS, [
+      ...[file("docs/rooms.md"), file("src/Clock.cs"), adds("src/Harvest.cs", "Room next;")],
+      ...[adds("src/Room.cs", "public class Room"), file("src/RoomList.cs"), file("package-lock.json")],
+    ]);
+    const used = () => rail().getByRole("region", { name: "Used in this PR" });
+    expect(used().textContent).toContain("Room1 lineHarvest");
+    read();
+    expect(shown()).toEqual(["src/Room.cs", "src/RoomList.cs"]);
+    expect(used().textContent).toContain("Room1 lineHarvest");
+    fireEvent.click(within(used()).getByRole("button", { name: "Harvest" }));
+    expect(shown()).toContain("src/Harvest.cs");
   });
 
   it("is the open one in Suggested, and the file in view's while that is folded and in Folders", async () => {
