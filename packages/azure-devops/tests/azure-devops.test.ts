@@ -189,7 +189,7 @@ async function syncedWith(pulls: Pull[], fetcher?: typeof fetch, reading?: Readi
 /** The operations only your own pull request takes. */
 const yoursOnly = (d: AzureDevOps, key: PullKey) => ({
   reply: () => d.reply(key, { thread: 1, text: "Done", resolve: false }),
-  reReview: () => d.reReview(key, "Another look?"),
+  setWaiting: () => d.setWaiting(key, true),
   fixState: () => d.fixState(key),
   push: () => d.push(key, "a".repeat(40)),
   target: () => d.target(key),
@@ -1338,7 +1338,7 @@ describe("operations on one pull request", () => {
     await vi.waitFor(() => expect(group(d)).toBe("reviewed"));
   });
 
-  it("replies and asks for re-review on your own pull request, and a failed reply has its error id", async () => {
+  it("replies on your own pull request, and a failed reply has its error id", async () => {
     const sent: [string, unknown][] = [];
     const writes = (async (url: string | URL | Request, init?: RequestInit) => {
       if (init?.method !== "POST") return devOpsFetch(url, init);
@@ -1349,15 +1349,26 @@ describe("operations on one pull request", () => {
     }) as typeof fetch;
     const { d } = await syncedWith([yourPull(1)], writes);
     await d.reply(keyOf(1), { thread: 7, text: "Done", resolve: false });
-    await d.reReview(keyOf(1), "Another look?");
     const threads = "/shop/p1/_apis/git/repositories/r1/pullRequests/1/threads";
-    expect(sent).toEqual([
-      [`${threads}/7/comments`, { parentCommentId: 0, content: "Done", commentType: 1 }],
-      [threads, { comments: [{ parentCommentId: 0, content: "@<ana> Another look?", commentType: 1 }], status: 1 }],
-    ]);
+    expect(sent).toEqual([[`${threads}/7/comments`, { parentCommentId: 0, content: "Done", commentType: 1 }]]);
     await expect(d.reply(keyOf(1), { thread: 9, text: "Done", resolve: false })).rejects.toThrow(
       /the reply wasn't posted\. \(error id 1\)$/,
     );
+  });
+
+  it("sets Waiting for Reviewer on your own pull request and syncs after it", async () => {
+    const sent: unknown[] = [];
+    const tags = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return devOpsFetch(url, init);
+      sent.push([new URL(String(url)).pathname, JSON.parse(String(init.body))]);
+      return Response.json({ name: "Waiting for Reviewer", active: true });
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([yourPull(1)], tags);
+    const syncs = child.sent.length;
+    await d.setWaiting(keyOf(1), true);
+    const at = "/shop/p1/_apis/git/repositories/r1/pullRequests/1/labels";
+    expect(sent).toEqual([[at, { name: "Waiting for Reviewer" }]]);
+    await vi.waitFor(() => expect(child.sent.length).toBeGreaterThan(syncs));
   });
 
   it("merges your own pull request and syncs after it, and a refused merge has its error id", async () => {
@@ -1416,11 +1427,11 @@ describe("operations on one pull request", () => {
     const tree = (await d.own(keyOf(1))?.checkout()) ?? "";
     writeFileSync(join(tree, "a.txt"), "two\n");
     git(tree, "commit", "--quiet", "-am", "fix");
-    const { post, reply, reReview, merge, push } = operations(d, keyOf(1));
+    const { post, reply, setWaiting, merge, push } = operations(d, keyOf(1));
     // The Azure CLI was signed in as someone else in a terminal.
     who = "kim";
     let syncs = child.sent.length;
-    for (const [name, send] of Object.entries({ post, reply, reReview, merge, push })) {
+    for (const [name, send] of Object.entries({ post, reply, setWaiting, merge, push })) {
       await expect(send(), name).rejects.toThrow("signed in as someone else since your pull requests were read");
       await vi.waitFor(() => expect(child.sent.length, name).toBeGreaterThan(syncs));
       syncs = child.sent.length;

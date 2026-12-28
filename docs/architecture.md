@@ -1700,8 +1700,8 @@ that fails and asks again after the next sync. The window shows the person's ini
 
 **Posting.** Post sends the comments as new threads or replies, then the thread states you set, then your vote, in
 that order, and stops at the first failure, answering how much went out so the window keeps only the rest as drafts.
-Replies and Ask for re-review on your own pull requests go through the same module. After a Post or a Push the class
-asks for a sync, so the inbox shows the new vote or head. A personal access token needs Code (Read & write) for this.
+Replies on your own pull requests and their tag *Waiting for Reviewer* (a label on GitHub) go through the same module.
+After a Post, a Push or a change of the tag the class asks for a sync, so the inbox shows the new vote, head or tag. A personal access token needs Code (Read & write) for this.
 
 **Merging.** `merge.ts` completes your own pull request ([decision 0061](decisions/0061-merge-from-the-list.md)). It
 reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
@@ -1869,9 +1869,8 @@ Your own pull request is worked on as one on Azure DevOps: its session is in a w
 sends its commits, never forced. They go to the branch itself, which can be in a fork, where the read says so (`fork`);
 the target is fetched from the repository the pull request goes to. After each read MoonVane reads the threads of your own for
 comments you haven't seen (`pull-comments.json`), and main joins them with those from Azure DevOps (`both-hosts.ts`).
-Reply answers in the thread and can resolve it. Ask for re-review asks each reviewer for a new review, as GitHub's own
-button does, and posts your note as a comment; bots are left out, and the note names whoever GitHub won't ask. Each
-of these too asks GitHub first who the sign-in is.
+Reply answers in the thread and can resolve it. Set Waiting for Reviewer adds the label of that
+name, which GitHub makes the first time a repository gets it, and Take off removes it. Each of these too asks GitHub first who the sign-in is.
 
 Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-the-list.md) and
 [2118](decisions/2118-the-merge-button-says-how-it-merges-on-github.md), in `merge.ts`. Main compares

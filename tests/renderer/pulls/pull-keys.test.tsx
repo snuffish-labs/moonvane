@@ -338,7 +338,7 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
           reply: refused,
           push: refused,
           bringIn: refused,
-          askReReview: refused,
+          setWaiting: refused,
           failedBuilds: [],
           buildsTrouble: null,
           fixBuild: refused,
@@ -371,14 +371,14 @@ describe.each(NEW_KEYS)("a pull request's review, its keys changed to %s", (key)
       expect(screen.getByRole("textbox")).toBeTruthy();
     });
 
-    it("asks for a new look", async () => {
+    it("sets Waiting for Reviewer", async () => {
       bindKeys({ "ownPull.askAgain": key });
       const view = await openYours();
-      expect(chipOf(/^Ask for re-review/)).toBe(chip);
+      expect(chipOf(/^Set Waiting for Reviewer/)).toBe(chip);
       pressKey("Mod+Shift+R", view);
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
       pressKey(key, view);
-      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect((await screen.findByRole("alert")).textContent).toBeTruthy();
     });
 
     it("shows its files' keys", async () => {

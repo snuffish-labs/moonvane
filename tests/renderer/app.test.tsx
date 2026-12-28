@@ -771,17 +771,16 @@ describe("what Azure DevOps refused of a pull request", () => {
       },
     ],
     [
-      "ask for a new look at",
+      "tag on",
       (view: HTMLElement) => {
-        fireEvent.click(within(view).getByRole("button", { name: /^Ask for re-review/ }));
-        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Post/ }));
+        fireEvent.click(within(view).getByRole("button", { name: /^Set Waiting for Reviewer/ }));
       },
     ],
   ])(
     "is said there at once of your %s your own pull request when you had left it by then, once",
     async (what, send) => {
       const { call, refuse } = onItsWay();
-      const sends = { push: call, reply: call, askReReview: call };
+      const sends = { push: call, reply: call, setWaiting: call };
       const fixState = async () => ({ head: "c1", ahead: ["Pin the amount"], behind: 0 });
       const { anew } = await openPull("yours", { ...sends, fixState, threads: async () => [question] });
       const view = await screen.findByRole("region", { name: "Your PR !7" });

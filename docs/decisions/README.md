@@ -161,6 +161,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2213. Main keeps a coordinator's pictures, and the coordinator names them by number](2213-main-keeps-a-coordinators-pictures.md) | Accepted | 2026-12-28 |
 | [2233. What you write to is named before its number](2233-what-you-write-to-is-named-before-its-number.md) | Accepted | 2026-12-28 |
 | [2230. Drafts follow their lines only on screen](2230-drafts-follow-their-lines-only-on-screen.md) | Accepted | 2026-12-28 |
+| [2247. A tag says it is the reviewers' turn](2247-a-tag-says-it-is-the-reviewers-turn.md) | Accepted | 2026-12-28 |
 | [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
 | [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted | 2026-12-28 |
