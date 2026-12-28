@@ -481,6 +481,18 @@ describe("a message to a session", () => {
     expect((await note(by, "Build on #4211's branch")).error).toContain("stands in no message");
   });
 
+  it("names a file you attached by its path on disk, also when only the kind of space was off", async () => {
+    const m = await atWork();
+    // macOS puts a narrow no-break space before AM and PM, which a model writes as an ordinary one.
+    const shot = "/Users/me/Desktop/Screenshot 2026-12-28 at 10.15.02\u202fPM.png";
+    m.type(m.by, withFiles("The filter jumps.", [shot]));
+    const { word } = await m.note(m.by, "a new lockfile is fine");
+    const text = `See ${shot.replace("\u202f", " ")}.`;
+    expect(await m.tell(m.by, m.filter, word, { text })).toHaveProperty("decision");
+    expect(m.said(m.filter)).toMatchObject([{ text: `See ${shot}.` }]);
+    expect(decisions()).toMatchObject([{ text: `See ${shot}.` }]);
+  });
+
   it("is refused without a good word of its own, and nothing is said or logged", async () => {
     const { by, report, coordinators, sessions, type, note, tell, said } = await atWork();
     const api = await coordinators.start(repo("shop-api"), PICKS);
@@ -1396,6 +1408,15 @@ describe("passing a question on", () => {
 
     expect(await pass(m, m.by, m.report, { rule: " " })).toHaveProperty("question");
     expect(askedIn(m, m.report)?.passedOn?.rule).toBeNull();
+  });
+
+  it("says why with the path on disk of a file you attached, also when only the kind of space was off", async () => {
+    const m = await asking();
+    const shot = "/Users/me/Desktop/Screenshot 2026-12-28 at 10.15.02\u202fPM.png";
+    m.type(m.by, withFiles("The export looks like this.", [shot]));
+    const why = `nothing you said covers ${shot.replace("\u202f", " ")}`;
+    expect(await pass(m, m.by, m.report, { why })).toHaveProperty("question");
+    expect(askedIn(m, m.report)?.passedOn?.why).toBe(`nothing you said covers ${shot}`);
   });
 
   it("sends the session nothing when you save the rule, and leaves its question waiting", async () => {
