@@ -108,6 +108,9 @@ direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-count
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
+`CO-pictures` was drawn over the build on 2026-12-28, after direction *A · On the session's row* that Snuffish picked from
+three for [#2158](https://github.com/snuffish-labs/moonvane/issues/2158).
+
 `CO-session-done` and `CO-session-report` were drawn over the build on 2026-12-27, after direction *A · A message of its own*
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.

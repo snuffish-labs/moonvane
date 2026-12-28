@@ -782,7 +782,8 @@ export class SessionHub {
       this.transcript.addSteered(text, images, id);
       this.broadcastSnapshot();
     } else this.submit(text, runId, images);
-    this.opts.onHostMsg?.({ type: "sent", text });
+    const passable = images.length > 0 && this.settings.current().coordinator === true;
+    this.opts.onHostMsg?.({ type: "sent", text, ...(passable ? { images } : {}) });
   }
 
   private handleBash(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
@@ -891,8 +892,8 @@ export class SessionHub {
    * Has Claude take a turn on what someone else than the user wrote, once nothing runs. Main hears of no `sent`, so it
    * never counts as the user's.
    */
-  say({ text, by, id }: Omit<SayMsg, "type">): void {
-    this.unsaid.push({ text, by, ...(id === undefined ? {} : { id }) });
+  say(said: Omit<SayMsg, "type">): void {
+    this.unsaid.push(said);
     this.sayNext();
   }
 
@@ -925,7 +926,7 @@ export class SessionHub {
       return;
     }
     const next = this.unsaid.shift();
-    if (next?.by) this.submit(next.text, undefined, [], next);
+    if (next?.by) this.submit(next.text, undefined, next.images, next);
     else if (next) {
       this.submitSent(next.text, undefined, []);
       this.tellQueued();

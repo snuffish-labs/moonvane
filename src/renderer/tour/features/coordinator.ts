@@ -90,6 +90,39 @@ export const COORDINATOR: FeatureGroup = {
       },
     },
     {
+      id: "its-pictures",
+      name: "A picture for a session it starts",
+      does: "The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out.",
+      wayIn: "Paste a picture in a message to a coordinator. It stands under the session's brief in the proposal.",
+      keys: "{briefs.picture} goes to the next picture · ↵ leaves it out",
+      needs: "A coordinator.",
+      shortcuts: [
+        "Coordinator: Go to the next picture a coordinator's proposal passes on",
+        "Coordinator: Leave out the picture you are on, in a coordinator's proposal",
+      ],
+      place: "home",
+      demonstration: {
+        from: "it passes pictures on",
+        steps: [
+          {
+            says: "You sent two pictures. Each stands under the session that gets it.",
+            does: [],
+            shows: "Gets image 1",
+          },
+          {
+            says: "{briefs.picture} goes to the × of the first.",
+            does: [{ press: "{briefs.picture}" }],
+            shows: "Gets image 1×↵",
+          },
+          {
+            says: "{briefs.picture} again goes to the next, and ↵ leaves that one out. #4215 starts without it.",
+            does: [{ press: "{briefs.picture} ↵" }],
+            shows: { gone: "Gets image 2" },
+          },
+        ],
+      },
+    },
+    {
       id: "its-sessions",
       name: "Its sessions, each in a worktree",
       does: "Each works in a folder and on a branch of its own, and tells the coordinator how it went.",

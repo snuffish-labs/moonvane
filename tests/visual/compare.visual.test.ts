@@ -69,6 +69,7 @@ import {
   itsRules,
   openedAgain,
   passesOn,
+  proposesPictures,
   proposesSessions,
   REOPENED_AT,
   sessionAsks,
@@ -1435,6 +1436,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("on Opus 5.5 · high").waitFor();
     },
     data: proposesSessions(),
+  },
+  {
+    board: "CO-pictures",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start 3 sessions" }).waitFor();
+      await p.getByText("on Opus 5.5 · high").waitFor();
+      await p.getByRole("button", { name: "Leave out image 1 for #4211 Date filter" }).waitFor();
+    },
+    data: proposesPictures(),
   },
   {
     board: "CO-working",

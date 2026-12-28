@@ -38,6 +38,7 @@ export const DEFAULT_KEYS = {
   "queue.filters": "/",
   "question.recommended": "Shift+R",
   "briefs.edit": "E",
+  "briefs.picture": "P",
   "pulls.whole": "A",
   "pulls.next": "N",
   "pulls.view": "V",

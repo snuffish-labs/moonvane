@@ -26,8 +26,8 @@ from there. It asks you only for what no session can find out, such as a choice 
 
 When a log, a PDF or a screen recording shows what you mean, [attach it](attach-files-to-a-message.md). The coordinator
 can't open it, so it puts the file's path and your words about it in the brief, and the session opens the file where it
-is. A picture you paste or drop is the other way round: the coordinator sees it, and its sessions get only what the brief
-says about it.
+is. A picture you paste or drop is the other way round: the coordinator sees it, and passes it on to the sessions whose
+work it is about.
 
 ## Read its proposal and start
 
@@ -40,7 +40,9 @@ The coordinator proposes sessions, each with a name, a brief, the paths it owns 
 2. Commit what the sessions should have in the folder the card names. Each gets a worktree of its own on a new branch,
    from the commit that folder is on. Work you haven't committed there isn't in it, nor is what you committed on another
    branch in a worktree. MoonVane doesn't fetch first.
-3. Press **Start 3 sessions** (⌘↵), here or in Needs you.
+3. When you sent pictures, look at who gets which. Each stands under its session with **Gets image 1**, numbered in the
+   order you sent them. Press × to leave one out, or P to go to the next × and ↵ to press it.
+4. Press **Start 3 sessions** (⌘↵), here or in Needs you.
 
 To turn a proposal down, press Esc to stop the coordinator, or write what you want instead. When something is in the
 way, such as a branch that exists already, nothing starts and the card says why.
