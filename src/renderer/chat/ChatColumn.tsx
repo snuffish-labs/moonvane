@@ -400,12 +400,7 @@ export function ChatColumn(props: ChatColumnProps) {
         errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}
-        onSendNow={(id) =>
-          props.sendQueuedNow(
-            id,
-            props.cards.some((c) => c.kind === "question" && waits.held.has(c.id)),
-          )
-        }
+        onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
         commands={props.commands}
         history={props.history}

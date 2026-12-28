@@ -335,6 +335,30 @@ describe("SessionClient against real SessionHub", () => {
     expect(userTexts).toEqual(["Fix the top toolbar", "Also the sidebar"]);
   });
 
+  it("says with Send now which answers Needs you holds, so the session doesn't close those questions", () => {
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const unwatch = vi.fn();
+    const sock = makeSocket();
+    const client = new SessionClient(
+      () => sock,
+      (fn) => {
+        hold = (held) => fn(new Map(), held);
+        return unwatch;
+      },
+    );
+    client.open();
+    sock.openNow();
+    sock.receive(hello("t1"));
+    sock.receive({ type: "agui", chunk: { type: "RUN_STARTED" } });
+    hold(new Set(["q"]));
+    client.sendChat("None of these");
+    client.sendQueuedNow(client.getSnapshot().queue[0]?.id ?? "");
+    const sends = sock.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "send");
+    expect(sends).toEqual([{ type: "send", text: "None of these", now: true, answered: ["q"] }]);
+    client.close();
+    expect(unwatch).toHaveBeenCalledOnce();
+  });
+
   it("holds the first prompt until the agent attaches (e.g. after folder trust) and submits it once attached", () => {
     const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
     const { sent, agent } = fakeAgent();
@@ -805,7 +829,10 @@ describe("dialSessionPort", () => {
 
   function setupBridge() {
     connects.length = 0;
-    (window as { moonvane?: unknown }).moonvane = { connect: (id?: string) => void connects.push(id) };
+    (window as { moonvane?: unknown }).moonvane = {
+      connect: (id?: string) => void connects.push(id),
+      needsYou: { onQueue: () => () => undefined },
+    };
   }
 
   /** What the preload does with main's port. jsdom's window.postMessage sets neither source nor origin, so dispatch. */

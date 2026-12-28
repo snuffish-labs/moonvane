@@ -798,7 +798,8 @@ export class SessionHub {
     const now = msg.now === true;
     this.submitSent(checked.value, runId, images.value, now);
     // Claude Code reads the message at its next step, and an open question holds the step under way open.
-    if (now && msg.answered !== true) this.cards.cancelQuestions(WROTE_INSTEAD);
+    // `answered`: the cards whose answers Needs you holds while they can be undone.
+    if (now) this.cards.cancelQuestions(WROTE_INSTEAD, Array.isArray(msg.answered) ? msg.answered : []);
   }
 
   /**

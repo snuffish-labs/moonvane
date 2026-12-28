@@ -1126,9 +1126,11 @@ describe("SessionHub control messages", () => {
     expect(hub.cards.cards().map((c) => c.kind)).toEqual(["approval"]);
 
     const kept = ask(hub);
-    hub.handle(tab, { type: "send", text: "And this", now: true, answered: true });
-    expect(calls.steered).toEqual(["None of these", "And this"]);
     const [, card] = hub.cards.cards();
+    const other = ask(hub);
+    hub.handle(tab, { type: "send", text: "And this", now: true, answered: [card?.id] });
+    expect(calls.steered).toEqual(["None of these", "And this"]);
+    expect(await other).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
     hub.handle(tab, { type: "answer", id: card?.id, answer: { answers: { "Which?": "This one" } } });
     expect(await kept).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which?": "This one" } } });
     hub.cards.cancelAll("over");

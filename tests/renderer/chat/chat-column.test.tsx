@@ -327,24 +327,6 @@ describe("ChatColumn", () => {
     expect(send.mock.calls).toEqual([["next"], ["next", true]]);
   });
 
-  it("says with Send now whether Needs you holds your answer to the question that waits", () => {
-    let hold: (held: ReadonlySet<string>) => void = () => {};
-    const watchWaits: WatchWaits = (fn) => {
-      hold = (held) => fn(new Map(), held);
-      return () => {};
-    };
-    const sendQueuedNow = vi.fn();
-    column({ queued: [{ id: "m", text: "None of these" }], sendQueuedNow, watchWaits });
-    const press = () => fireEvent.click(screen.getByRole("button", { name: "Send now" }));
-    press();
-    act(() => hold(new Set(["q"])));
-    press();
-    expect(sendQueuedNow.mock.calls).toEqual([
-      ["m", false],
-      ["m", true],
-    ]);
-  });
-
   it("shows a card answered in Needs you as answered, for as long as you can undo it there", () => {
     let hold: (held: ReadonlySet<string>) => void = () => {};
     const watchWaits: WatchWaits = (fn) => {
