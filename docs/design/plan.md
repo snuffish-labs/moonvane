@@ -2301,6 +2301,16 @@ is in [decision 2218](../decisions/2218-one-place-for-the-whole-window.md). The 
 - ✓ **RP4.** History, in place of *This project*
   ([#2210](https://github.com/snuffish-labs/moonvane/issues/2210)).
 
+## BD · The sprint board with room
+
+Every column side by side, and cards that can be dragged. Snuffish asked for it on 2026-12-28 and picked *Side by side*
+from [three directions](https://claude.ai/artifact/BfWyx1uY4j1W6xY2hmXnAR), and that a drop sends at once with Undo. The
+issue for both steps is [#2231](https://github.com/snuffish-labs/moonvane/issues/2231).
+
+- ✓ **BD1.** The columns side by side, cards with room, and the task beside them once it is clicked.
+
+- **BD2.** Drag a card to another column.
+
 ## MC · MCP servers and their tools
 
 Which MCP servers a session has, whether each works, and which tools it gives Claude. Snuffish asked for it on

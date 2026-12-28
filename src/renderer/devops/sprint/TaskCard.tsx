@@ -1,10 +1,9 @@
-// A task of a sprint, under its item in the list and on the board: its state, title and number, and who has it.
+// A task on the sprint's board: its title and number, the item it belongs to, and who has it.
 
 import type { SprintWork } from "@moonvane/azure-devops/protocol";
-import { type MouseEvent, type ReactNode, useRef } from "react";
+import { type MouseEvent, useRef } from "react";
 import { clicks } from "../../list/clicks.js";
 import { Avatar } from "../../parts/Avatar.js";
-import { StateRing } from "../StateRing.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
 
 export function Person({ person }: { person: NonNullable<SprintWork["assigned"]> }) {
@@ -18,20 +17,22 @@ export function Person({ person }: { person: NonNullable<SprintWork["assigned"]>
 
 export const Blocked = () => <span className="kd-sprint-blocked">✗ Blocked</span>;
 
-/** A task on the board, whose tasks J and K go through. `of` is the title of the item it belongs to. */
+/**
+ * A task on the board, whose tasks J and K go through. `of` is the title of the item it belongs to, and `still` the days
+ * it has stood still. Its column says its state.
+ */
 export function TaskCard(props: {
   organization: string;
   task: SprintWork;
   of: string | null;
+  still: number | null;
   onOpen: () => void;
-  /** What one click does while the picked task shows beside the board; a double-click and ↵ open. */
+  /** What one click does where the task can show beside the board; a double-click and ↵ open. */
   onPick: (() => void) | undefined;
   picked: boolean;
   onFocus: () => void;
-  /** What moves it, on the picked task. */
-  move: ReactNode;
 }) {
-  const { organization, task, of, onOpen, onPick, picked, onFocus, move } = props;
+  const { organization, task, of, still, onOpen, onPick, picked, onFocus } = props;
   const key = { organization, id: task.id };
   const startKey = useStartKey();
   const name = useRef<HTMLButtonElement>(null);
@@ -43,36 +44,32 @@ export function TaskCard(props: {
   };
   return (
     <li className="kd-sprint-task" data-picked={picked || undefined}>
-      <ItemMark item={key}>
-        <StateRing category={task.category} size={14} />
-      </ItemMark>
-      <div>
-        <button
-          ref={name}
-          type="button"
-          className="kd-list-title"
-          tabIndex={picked ? 0 : -1}
-          aria-current={picked || undefined}
-          data-view-focus={picked || undefined}
-          onFocus={onFocus}
-          {...pressed}
-          onKeyDown={startKey(key)}
-        >
-          {task.title}
-        </button>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; who has it stands over its cover for the tooltip, and hands its click on. */}
-        <span className="kd-sprint-task-foot" onClick={onFoot} onDoubleClick={pressed.onDoubleClick}>
-          <span className="kd-list-number">#{task.id}</span>
-          {of !== null && (
-            <span className="kd-sprint-task-of" title={of}>
-              {of}
-            </span>
-          )}
-          {task.blocked && <Blocked />}
-          {task.assigned && <Person person={task.assigned} />}
-          {move}
-        </span>
-      </div>
+      <button
+        ref={name}
+        type="button"
+        className="kd-list-title"
+        tabIndex={picked ? 0 : -1}
+        aria-current={picked || undefined}
+        data-view-focus={picked || undefined}
+        onFocus={onFocus}
+        {...pressed}
+        onKeyDown={startKey(key)}
+      >
+        {task.title}
+      </button>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; who has it stands over its cover for the tooltip, and hands its click on. */}
+      <span className="kd-sprint-task-foot" onClick={onFoot} onDoubleClick={pressed.onDoubleClick}>
+        <span className="kd-list-number">#{task.id}</span>
+        {of !== null && (
+          <span className="kd-sprint-task-of" title={of}>
+            {of}
+          </span>
+        )}
+        <ItemMark item={key}>{null}</ItemMark>
+        {still !== null && <span className="kd-sprint-still">still {still}d</span>}
+        {task.blocked && <Blocked />}
+        {task.assigned && <Person person={task.assigned} />}
+      </span>
     </li>
   );
 }
