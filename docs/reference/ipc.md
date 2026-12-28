@@ -123,6 +123,7 @@ sending to the page, which listens with `on`.
 | `sprint:team-changed` | push | `sprint.onTeam(fn, onError)` | It again after you pick another, in Work or in Settings. |
 | `sprint:read` | ask | `sprint.read(id)` | A sprint of the followed team, read from Azure DevOps now, and the names of all of them; the current one for `null`. |
 | `sprint:sizes` | ask | `sprint.sizes(ids)` | How many items sprints of the followed team have, and how many are done, for the sprint menu. |
+| `sprint:drop` | ask | `sprint.drop(item, drop)` | Moves a task to the column of the board it was dropped in, as you, and says whether it was taken or which fields it wants. A write to Azure DevOps: only your own drop of its card, or that drop's Undo. |
 | `sprint:known` | ask | `sprint.known()` | The followed team's current sprint as last read, and when; maybe before this launch. |
 | `sprint:teams` | ask | `sprint.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. |
 | `sprint:follow` | ask | `sprint.follow(team)` | Follows a team, as Settings › Accounts does. |

@@ -598,6 +598,7 @@ describe("serveSprint IPC handlers", () => {
       sprintSizes: vi.fn(async () => ({ s50: { items: 3, done: 2 } })),
       knownSprint: vi.fn(() => null),
       teams: vi.fn(async () => ({ teams: [], failures: [] })),
+      drop: vi.fn(async () => ({ state: "sent" as const })),
     };
     serveSprint({
       handle: (ch, fn) => void handlers.set(ch, fn),
@@ -626,6 +627,12 @@ describe("serveSprint IPC handlers", () => {
     expect(() => handlers.get("sprint:sizes")?.([7])).toThrow("needs the sprints' ids");
     await handlers.get("sprint:known")?.();
     expect(devOps.knownSprint).toHaveBeenCalledWith(team);
+    const key = { organization: "shop", id: 7 };
+    const drop = { sprint: "s50", from: "New", to: "Active", column: null };
+    expect(await handlers.get("sprint:drop")?.(key, drop)).toEqual({ state: "sent" });
+    expect(devOps.drop).toHaveBeenCalledExactlyOnceWith(key, drop);
+    for (const wrong of [{ ...drop, to: "New" }, { ...drop, column: " " }, { ...drop, sprint: 5 }, null])
+      expect(() => handlers.get("sprint:drop")?.(key, wrong)).toThrow("A drop is a sprint");
     await expect(handlers.get("sprint:read")?.(7)).rejects.toThrow("needs a sprint's id");
     expect(await handlers.get("sprint:teams")?.()).toEqual({ teams: [], failures: [] });
   });

@@ -43,7 +43,8 @@ type Target = Pick<Move, "what" | "from" | "to"> & {
 };
 /** An edit to ask about. `name`: what people call what it edits. */
 type Edited = Pick<Edit, "what" | "from" | "to" | "markdown"> & { name: string };
-export type Asking = { item: WorkItemDetails; to: Target | Edited };
+/** `onMoved`: what goes on once Azure DevOps has taken it, which a change that waits doesn't call. */
+export type Asking = { item: WorkItemDetails; to: Target | Edited; onMoved?: () => void };
 
 const isEdit = (to: Target | Edited): to is Edited => "markdown" in to;
 const unassigns = (to: Target | Edited) => !isEdit(to) && to.unassign === true;
@@ -382,13 +383,15 @@ const titleOf = ({ item, to }: Asking) =>
       : `Move #${item.id} to ${to.name}`;
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
-function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: SheetProps, comment: Move["comment"]) {
-  const [asks, setAsks] = useState<AskedField[]>(isEdit(to) ? [] : (to.asks ?? []));
+function useSending(props: SheetProps, comment: Move["comment"]) {
+  const { item, to, items, onMoved, onChanged, onSince, onLate, onClose } = props;
+  const known = isEdit(to) ? [] : (to.asks ?? []);
+  const [asks, setAsks] = useState<AskedField[]>(known.filter((a) => a.field !== COMMENT));
   const [filled, setFilled] = useState<Record<string, string>>({});
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
   // The comment has a field of its own.
-  const [wantsComment, setWantsComment] = useState(false);
+  const [wantsComment, setWantsComment] = useState(known.some((a) => a.field === COMMENT));
   const missing = asks.some(({ field }) => !filled[field]?.trim()) || (wantsComment && !comment);
   // Nothing more can come of this sheet: Send goes, and Close is left.
   const over =
@@ -411,6 +414,10 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     setBusy(false);
     setAnswer(next);
   };
+  const went = (state: "sent" | "waits") => {
+    if (state === "sent") onMoved?.();
+    onClose("sent");
+  };
   const send = () => {
     if (busy || over || missing) return;
     setBusy(true);
@@ -426,7 +433,7 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
       (moved) => {
         onChanged();
         // What waits is listed over the page.
-        if (moved.state === "sent" || moved.state === "waits") return onClose("sent");
+        if (moved.state === "sent" || moved.state === "waits") return went(moved.state);
         if (moved.state === "refused") ask(moved.asks);
         if (moved.state === "changed" && isEdit(to) && moved.now !== to.from) {
           onSince?.();

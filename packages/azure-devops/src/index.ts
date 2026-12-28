@@ -16,4 +16,4 @@ export type { DraftPull } from "./open-pull.js";
 export { type Approved, Outbox, seenOf } from "./outbox.js";
 export { postLeftOf, postOf } from "./post.js";
 export { moreOf, searchOf } from "./search.js";
-export { editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./write.js";
+export { dropOf, editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./write.js";

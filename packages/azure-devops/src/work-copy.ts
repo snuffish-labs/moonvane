@@ -60,11 +60,17 @@ const isSprintItem = (v: unknown): boolean =>
 
 const isSprintName = (v: unknown): boolean => isObject(v) && hasTexts(v, ["id", "name", "path", "when"]);
 
+const isTextRecord = (v: unknown): boolean => isObject(v) && Object.values(v).every((one) => typeof one === "string");
+
+const isNext = (v: unknown): v is TypeStates["next"] =>
+  isObject(v) && Object.values(v).every((to) => Array.isArray(to) && to.every((t) => typeof t === "string"));
+
 const isColumn = (v: unknown): boolean =>
   isObject(v) &&
   hasTexts(v, ["name"]) &&
   typeof v.done === "boolean" &&
-  (v.states === undefined || (Array.isArray(v.states) && v.states.every((s) => typeof s === "string")));
+  (v.states === undefined || (Array.isArray(v.states) && v.states.every((s) => typeof s === "string"))) &&
+  (v.takes === undefined || isTextRecord(v.takes));
 
 /** A sprint kept before MoonVane read the team's taskboard. */
 const isWithoutBoard = (v: unknown): boolean =>
@@ -82,6 +88,7 @@ function isKnownSprint(v: unknown): v is KnownSprint {
     typeof sprint.stillBefore === "string" &&
     Array.isArray(sprint.columns) &&
     sprint.columns.every(isColumn) &&
+    (sprint.next === undefined || (isObject(sprint.next) && Object.values(sprint.next).every(isNext))) &&
     Array.isArray(sprint.items) &&
     sprint.items.every(isSprintItem)
   );
@@ -91,8 +98,7 @@ const isTypeStates = (v: unknown): v is TypeStates =>
   isObject(v) &&
   Array.isArray(v.states) &&
   v.states.every((s) => isObject(s) && hasTexts(s, ["name"])) &&
-  isObject(v.next) &&
-  Object.values(v.next).every((to) => Array.isArray(to) && to.every((t) => typeof t === "string"));
+  isNext(v.next);
 
 /** Those that are whole; one that isn't is read again when an item of its type is. */
 const typesOf = (v: unknown) =>

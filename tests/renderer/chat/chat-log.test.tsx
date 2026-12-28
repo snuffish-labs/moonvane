@@ -77,6 +77,8 @@ describe("phaseOf", () => {
   it("goes on with what Claude does when you send a message into the running turn", () => {
     const steered = { ...you("s", "also this"), metadata: { [STEERED_FLAG]: true } };
     expect(phaseOf([claude("a", [bash]), steered], new Map(), 0)).toBe("Running Bash");
+    const notice: UIMessage = { id: "n", role: "system", parts: [said("Couldn't compact")] };
+    expect(phaseOf([claude("a", [bash]), notice], new Map(), 0)).toBe("Running Bash");
   });
 
   it("names the call still running when one beside it is done", () => {
@@ -1031,5 +1033,54 @@ describe("where the conversation was compacted", () => {
     const row = document.querySelector(".kd-fold");
     expect(row?.textContent).toContain("Compacted");
     expect(row?.nextElementSibling?.textContent).toContain("Going on.");
+  });
+
+  const running = (words: string, compacting: TurnInfo["compacting"], more: Partial<TurnInfo> = {}): UIMessage => ({
+    ...you("u2", words),
+    metadata: { [TURN_FLAG]: { startedAt: at + 18_000, compacting, ...more } },
+  });
+
+  it("says Compacting in place of your /compact while it runs, under the turn you read, and then has the row there", () => {
+    const messages = [...chat.slice(0, 2), running("/compact", { asked: true, tokens: 142_000 })];
+    const { onStop, rerender } = log({ messages, busy: true, working: true });
+    expect(rows()[0]?.[1]).toContain("It rounds twice.");
+    expect(rows()[1]).toEqual(["Compacting142k tokens so farWorking42sStopEsc", "ClaudeSumming up the conversation"]);
+    expect(document.querySelectorAll(".kd-turn-mine[data-compact]")).toHaveLength(1);
+    expect(screen.queryByText("/compact")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Stop/ }));
+    expect(onStop).toHaveBeenCalledOnce();
+
+    const props = { sent: 0, onStop, onRewind: vi.fn(), onMissed: () => undefined, waiting: null, cards: null };
+    // Claude Code is done a moment before the summary stands there.
+    rerender(<ChatLog messages={messages} busy={false} working={false} {...props} />);
+    expect(rows()[1]?.[0]).toBe("Compacting142k tokens so far");
+    rerender(<ChatLog messages={[...chat.slice(0, 2), compact("c1")]} busy={false} working={false} {...props} />);
+    expect(rowNames()).toHaveLength(1);
+    expect(rowNames()[0]).toContain("Compacted. Claude goes on from a summary.");
+    expect(rows()[0]?.[1]).toContain("It rounds twice.");
+  });
+
+  it("says that Claude Code compacts by itself in the turn, whose words stay yours", () => {
+    const messages = [...chat.slice(0, 2), running("Fix it", { asked: false }), claude("a2", [bash])];
+    log({ messages, busy: true, working: true });
+    expect(rows()[0]?.[0]).toContain("Fix it");
+    expect(screen.getByText("Compacting the conversation")).toBeTruthy();
+    expect(document.querySelector("[data-compact]")).toBeNull();
+  });
+
+  it("says why your /compact failed, without a rewind, which Claude Code can't do to a command", () => {
+    const error = "Error during compaction: API Error: 529 Overloaded";
+    const messages = [
+      ...chat.slice(0, 2),
+      running("/compact", undefined, { endedAt: at + 30_000, end: "error", error }),
+      claude("a2", [said(error)]),
+    ];
+    log({ messages });
+    const band = document.querySelector<HTMLElement>(".kd-ended-error");
+    expect(band?.querySelector("h4")?.textContent).toBe("The conversation wasn't compacted. The API was overloaded.");
+    expect(band?.textContent).toContain("Claude still has the whole conversation. Send /compact to try again.");
+    expect(band?.querySelector("button")).toBeNull();
+    expect(screen.getAllByText(error)).toHaveLength(1);
+    expect(screen.getByText("/compact")).toBeTruthy();
   });
 });

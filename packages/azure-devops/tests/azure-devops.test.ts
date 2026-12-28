@@ -2386,7 +2386,7 @@ describe("a work item you open", () => {
   const states = [{ name: "Doing", category: "InProgress" }];
 
   const picture = () => new Response(PNG, { headers: { "content-type": "image/png" } });
-  type Answer = [part: string, answer: () => Response | Promise<Response>];
+  type Answer = [part: string, answer: (url: string, init?: RequestInit) => Response | Promise<Response>];
 
   /** Azure DevOps holding item 9012, whose title says how many times it was read. `first` answers before the rest. */
   async function opened(first: Answer[] = [], reading?: Reading) {
@@ -2402,7 +2402,7 @@ describe("a work item you open", () => {
     ];
     const get = (async (input, init) => {
       const answer = answers.find(([part]) => String(input).includes(part))?.[1];
-      return answer ? answer() : devOpsFetch(input, init);
+      return answer ? answer(String(input), init) : devOpsFetch(input, init);
     }) as typeof fetch;
     const t = devOps(get, reading);
     await t.d.signIn({ kind: "token", token: "good" });
@@ -2631,6 +2631,72 @@ describe("a work item you open", () => {
     expect(d.knownItem(KEY)?.item.readOnly).toBeUndefined();
   });
 
+  describe("dropped in another column of the board", () => {
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    /** What was sent to change it, and each answer. */
+    const dropping = async (answers: { state?: () => Response; column?: () => Response } = {}) => {
+      const sent: [url: string, body: unknown][] = [];
+      const said = (answer: (() => Response) | undefined) => (url: string, init?: RequestInit) => {
+        sent.push([url, JSON.parse(String(init?.body))]);
+        return answer?.() ?? Response.json({});
+      };
+      const { d } = await opened(
+        [
+          ["/_apis/wit/workitems/9012?api-version", said(answers.state)],
+          ["/taskboardworkitems/", said(answers.column)],
+        ],
+        { readCode: false, neverRead: {}, team },
+      );
+      return { d, sent };
+    };
+    const drop = { sprint: "s 51", from: "Doing", to: "Done", column: null };
+
+    it("gets the column's state, and the column too when another one has the same state", async () => {
+      const { d, sent } = await dropping();
+      expect(await d.drop(KEY, drop)).toEqual({ state: "sent" });
+      expect(sent.map(([, body]) => body)).toEqual([
+        [
+          { op: "test", path: "/rev", value: 1 },
+          { op: "add", path: "/fields/System.State", value: "Done" },
+        ],
+      ]);
+      expect(await d.drop(KEY, { ...drop, column: "Shipped" })).toEqual({ state: "sent" });
+      expect(sent).toHaveLength(3);
+      expect(sent[2]).toEqual([
+        "https://dev.azure.com/shop/p1/t1/_apis/work/taskboardworkitems/s%2051/9012?api-version=7.1",
+        { newColumn: "Shipped" },
+      ]);
+      // Between two columns of one state only the column changes.
+      expect(await d.drop(KEY, { ...drop, to: "Doing", column: "Review" })).toEqual({ state: "sent" });
+      expect(sent).toHaveLength(4);
+      expect(sent[3]?.[1]).toEqual({ newColumn: "Review" });
+    });
+
+    it("stays when it isn't in the state the board showed, or on another organization's board", async () => {
+      const { d, sent } = await dropping();
+      expect(await d.drop(KEY, { ...drop, from: "New" })).toEqual({ state: "changed", now: "Doing" });
+      await expect(d.drop({ ...KEY, organization: "other" }, drop)).rejects.toThrow("isn't on the board");
+      expect(sent).toEqual([]);
+    });
+
+    it("isn't put in the column when its state was refused, and says when only the column was", async () => {
+      const no = () => Response.json({ message: "No such column" }, { status: 400 });
+      const refused = await dropping({ state: () => new Response("", { status: 403 }) });
+      expect(await refused.d.drop(KEY, { ...drop, column: "Shipped" })).toMatchObject({ state: "refused" });
+      expect(refused.sent).toHaveLength(1);
+      const { d } = await dropping({ column: no });
+      expect(await d.drop(KEY, { ...drop, column: "Shipped" })).toMatchObject({
+        state: "misplaced",
+        error: expect.stringContaining("No such column"),
+      });
+      const within = { ...drop, to: "Doing", column: "Review" };
+      expect(await d.drop(KEY, within)).toMatchObject({ state: "misplaced" });
+      // A gateway that gave up doesn't say whether it got there.
+      const unsure = await dropping({ column: () => new Response("", { status: 504 }) });
+      expect(await unsure.d.drop(KEY, within)).toMatchObject({ state: "unsure" });
+    });
+  });
+
   it("can go to a sprint of the team you follow only when it is of that team's project", async () => {
     const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
     const reading: Reading = { readCode: false, neverRead: {} };
@@ -2773,7 +2839,7 @@ describe("a work item you open", () => {
     const fetcher = (async (input, init) => {
       if (!up) throw new TypeError("fetch failed", { cause: Object.assign(new Error("no"), { code: "ENOTFOUND" }) });
       const answer = answers.find(([part]) => String(input).includes(part))?.[1];
-      return answer ? answer() : devOpsFetch(input, init);
+      return answer ? answer(String(input), init) : devOpsFetch(input, init);
     }) as typeof fetch;
     const worked = { type: "worked", items: [], failures: [], answered: true, wait: 0 };
     const first = devOps(fetcher);

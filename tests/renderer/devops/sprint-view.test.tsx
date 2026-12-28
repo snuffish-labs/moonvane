@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import {
+  type Drop,
+  type Dropped,
   type KnownItem,
   type KnownSprint,
   type Moved,
@@ -15,8 +17,10 @@ import {
   type TeamChoices,
   type Teammate,
   UNREACHABLE,
+  type Waits,
   type Work,
   type WorkItemDetails,
+  type WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -154,6 +158,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     },
     read,
     known: async () => known,
+    drop: vi.fn(async (_item: WorkItemKey, _drop: Drop): Promise<Dropped | Waits> => ({ state: "sent" })),
     sizes: vi.fn(async (_ids: string[]): Promise<Record<string, SprintSize>> => ({})),
     teams,
     follow: vi.fn(async (team: Team) => push(team)),
@@ -749,6 +754,284 @@ it("shows the sprint as the team's board with B, and as its list again", async (
   await press("b");
   expect(screen.queryByRole("region", { name: "Ready" })).toBeNull();
   expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
+});
+
+describe("a card dragged on the board", () => {
+  /** A board whose tasks go from New to Doing, then on and back; two columns are for Doing. */
+  const dragSprint = (over: Partial<SprintWork> = {}) => {
+    const on = (column: string, state: string, id: number) =>
+      work(id, 0, { type: "Task", title: `Task ${id}`, column, state, ...(id === 11 && over) });
+    const column = (name: string, state: string) => ({ name, done: name === "Released", takes: { Task: state } });
+    return sprint({
+      columns: [
+        column("Ready", "New"),
+        column("Building", "Doing"),
+        column("Review", "Doing"),
+        column("Test", "Testing"),
+        column("Released", "Shipped"),
+      ],
+      next: {
+        Task: { New: ["Doing"], Doing: ["New", "Testing", "Shipped"], Testing: ["Doing"], Shipped: [] },
+      },
+      items: [
+        item(1, 0, {
+          tasks: [
+            on("Ready", "New", 10),
+            on("Building", "Doing", 11),
+            on("Test", "Testing", 12),
+            on("Test", "Testing", 13),
+          ],
+        }),
+      ],
+    });
+  };
+  const show11 = async (...reads: (SprintRead | Error)[]) => {
+    const shown = await show(...(reads.length > 0 ? reads : [readOf(dragSprint())]));
+    await press("b");
+    return shown;
+  };
+  const card = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
+  const dataTransfer = () => ({ setData: vi.fn(), effectAllowed: "", dropEffect: "" });
+  const drag = async (name: string) => {
+    fireEvent.dragStart(card(name), { dataTransfer: dataTransfer() });
+    await act(() => new Promise((done) => setTimeout(done)));
+  };
+  const drop = async (on: Element) => {
+    fireEvent.dragOver(on, { dataTransfer: dataTransfer() });
+    await act(async () => void fireEvent.drop(on, { dataTransfer: dataTransfer() }));
+  };
+  const lit = () => [...document.querySelectorAll("[data-lit]")].map((c) => c.getAttribute("data-lit"));
+  const said = () => document.querySelector(".kd-board-said")?.textContent;
+
+  it("shows where it can go, and lands where it will stand", async () => {
+    const { drop: send } = await show11();
+    await drag("Task 11");
+    // Ready, Building, Review, Test, and the strip of what is done.
+    expect(lit()).toEqual(["can", "from", "can", "can", "can"]);
+    fireEvent.dragOver(column("Test"), { dataTransfer: dataTransfer() });
+    expect(lit()).toEqual(["can", "from", "can", "over", "can"]);
+    // Before its item's later tasks, as the board sorts them.
+    expect([...column("Test").querySelectorAll("li")].map((c) => c.className)[0]).toBe("kd-board-slot");
+    fireEvent.dragEnd(card("Task 11"));
+    expect(lit()).toEqual([]);
+    await drag("Task 10");
+    expect(lit()).toEqual(["from", "can", "can", "no", "no"]);
+    expect(within(column("Test")).getByText("Not from New")).toBeTruthy();
+    await drop(column("Test"));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("is sent at once, and Undo sends it back to the column it came from", async () => {
+    const { drop: send, read } = await show11();
+    await drag("Task 11");
+    await drop(column("Test"));
+    expect(send).toHaveBeenLastCalledWith(
+      { organization: "shop", id: 11 },
+      { sprint: "s51", from: "Doing", to: "Testing", column: null },
+    );
+    expect(tasksIn("Test")).toContain("Task 11");
+    expect(said()).toContain("#11 is now in Test");
+    expect(read).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "z", ctrlKey: true });
+    // Two columns are for Doing, so the column goes along.
+    expect(send).toHaveBeenLastCalledWith(
+      { organization: "shop", id: 11 },
+      { sprint: "s51", from: "Testing", to: "Doing", column: "Building" },
+    );
+    await waitFor(() => expect(said()).toBe("#11 is back in Building"));
+    expect(tasksIn("Building")).toEqual(["Task 11"]);
+  });
+
+  it("stands where the next read has it, once Azure DevOps took it", async () => {
+    // Someone moved it on before the sprint was read again.
+    const later = readOf(dragSprint({ column: "Review" }));
+    await show11(readOf(dragSprint()), later);
+    await drag("Task 11");
+    await drop(column("Test"));
+    await waitFor(() => expect(tasksIn("Review")).toEqual(["Task 11"]));
+  });
+
+  it("goes back when Azure DevOps wants a field first, which M fills in on the sheet", async () => {
+    const { drop: send, items } = await show11();
+    const asks = [{ field: "Shop.TestedBy", name: "Tested by", values: [] }];
+    send.mockResolvedValueOnce({ state: "refused", error: "TF401320", mayNot: null, asks });
+    items.read.mockResolvedValue(details(11, { state: "Doing" }));
+    await drag("Task 11");
+    await drop(column("Test"));
+    expect(tasksIn("Building")).toEqual(["Task 11"]);
+    expect(within(card("Task 11")).getByRole("alert").textContent).toBe(
+      "Not moved. Azure DevOps wants Tested by filled in to go to Test.",
+    );
+    expect(said()).toBe("");
+    await press("m");
+    const sheet = await screen.findByRole("dialog", { name: "Move #11 to Testing" });
+    expect(within(sheet).getByRole("textbox", { name: "Tested by" })).toBeTruthy();
+  });
+
+  it.each([
+    [{ state: "changed", now: "Testing" }, "Not moved. Someone moved it to Testing."],
+    [{ state: "changed", now: "Doing" }, "Not moved. Someone changed it just now."],
+    [{ state: "refused", error: "No", mayNot: "item", asks: [] }, "Not moved. This sign-in may not change this item."],
+    [{ state: "misplaced", error: "No such column" }, "It is Testing, but not in Test. No such column"],
+    [{ state: "unsure", error: "Timed out", tries: [] }, "No answer came, so it may have moved to Test. Timed out"],
+    [new Error("You are offline"), "Not moved. You are offline"],
+  ] satisfies [Dropped | Error, string][])("goes back and says why: %j", async (answer, why) => {
+    const { drop: send } = await show11();
+    if (answer instanceof Error) send.mockRejectedValueOnce(answer);
+    else send.mockResolvedValueOnce(answer);
+    await drag("Task 11");
+    await drop(column("Test"));
+    expect((await within(card("Task 11")).findByRole("alert")).textContent).toBe(why);
+    expect(tasksIn("Building")).toEqual(["Task 11"]);
+  });
+
+  it("has the pick and the focus again when it comes back from behind the fold", async () => {
+    const back = dragSprint();
+    const next = { Task: { ...back.next?.Task, Shipped: ["Doing"] } };
+    const { drop: send } = await show11(readOf({ ...back, next }));
+    let answer: (moved: Dropped) => void = () => {};
+    send.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    screen.getByRole("button", { name: "Task 11" }).focus();
+    await drag("Task 11");
+    await drop(screen.getByRole("button", { name: /^Released 0/ }));
+    expect(screen.getByRole("button", { name: /^Released 1/ })).toBeTruthy();
+    // The view's focus goes to the first card.
+    act(() => screen.getByRole("button", { name: "Task 10" }).focus());
+    await act(async () => answer({ state: "refused", error: "No", mayNot: null, asks: [] }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 11" }));
+    expect(card("Task 11").dataset.picked).toBe("true");
+  });
+
+  it("asks on the sheet first where the process has no way back, since Undo couldn't take it back", async () => {
+    const { drop: send, items } = await show11();
+    items.read.mockResolvedValue(details(11, { state: "Doing" }));
+    await drag("Task 11");
+    await drop(screen.getByRole("button", { name: /^Released 0/ }));
+    expect(await screen.findByRole("dialog", { name: "Move #11 to Shipped" })).toBeTruthy();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("is put in its column after the sheet moved it, when another column has the same state", async () => {
+    const shown = dragSprint();
+    const columns = [...shown.columns, { name: "Archived", done: true, takes: { Task: "Shipped" } }];
+    const { drop: send, items } = await show11(readOf({ ...shown, columns }));
+    items.read.mockResolvedValue(details(11, { state: "Doing" }));
+    items.move.mockResolvedValue({ state: "sent" });
+    await drag("Task 11");
+    fireEvent.click(screen.getByRole("button", { name: /show them/ }));
+    await drop(column("Archived"));
+    const sheet = await screen.findByRole("dialog", { name: "Move #11 to Shipped" });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Send 1 change/ }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        { organization: "shop", id: 11 },
+        { sprint: "s51", from: "Shipped", to: "Shipped", column: "Archived" },
+      ),
+    );
+  });
+
+  it("asks for a comment in the comment's own field when the process wants one", async () => {
+    const { drop: send, items } = await show11();
+    const asks = [{ field: "System.History", name: "History", values: [] }];
+    send.mockResolvedValueOnce({ state: "refused", error: "TF401320", mayNot: null, asks });
+    items.read.mockResolvedValue(details(11, { state: "Doing" }));
+    await drag("Task 11");
+    await drop(column("Test"));
+    fireEvent.click(screen.getByRole("button", { name: /^Fill it in/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Move #11 to Testing" });
+    expect(within(sheet).queryByRole("textbox", { name: "History" })).toBeNull();
+    expect(within(sheet).getByRole("textbox", { name: "Comment" }).getAttribute("placeholder")).toMatch(/^Needed/);
+  });
+
+  it("goes without the sheet to another column of its own state, from one the team doesn't have", async () => {
+    const shown = dragSprint({ column: "New", state: "New" });
+    const { drop: send } = await show11(
+      readOf({ ...shown, columns: [...shown.columns, { name: "New", done: false }] }),
+    );
+    await drag("Task 11");
+    await drop(column("Ready"));
+    expect(send).toHaveBeenCalledWith(
+      { organization: "shop", id: 11 },
+      { sprint: "s51", from: "New", to: "New", column: "Ready" },
+    );
+    expect(said()).toBe("#11 is now in Ready");
+  });
+
+  it("stays where Azure DevOps took it when Undo gets no further", async () => {
+    const { drop: send } = await show11(readOf(dragSprint()), new Error("You are offline"));
+    await drag("Task 11");
+    await drop(column("Test"));
+    send.mockRejectedValueOnce(new Error("You are offline"));
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    // It went to Building and came back.
+    await waitFor(() => expect(tasksIn("Test")).toContain("Task 11"));
+    expect(within(card("Task 11")).getByRole("alert").textContent).toBe("Not moved. You are offline");
+  });
+
+  it("shows what is done when a card there couldn't be taken back", async () => {
+    const back = dragSprint();
+    const next = { Task: { ...back.next?.Task, Shipped: ["Doing"] } };
+    const { drop: send } = await show11(readOf({ ...back, next }), new Error("You are offline"));
+    await drag("Task 11");
+    await drop(screen.getByRole("button", { name: /^Released 0/ }));
+    send.mockResolvedValueOnce({ state: "refused", error: "Needs a reason", mayNot: null, asks: [] });
+    fireEvent.click(await screen.findByRole("button", { name: /^Undo/ }));
+    await waitFor(() => expect(tasksIn("Released")).toEqual(["Task 11"]));
+    expect(within(card("Task 11")).getByRole("alert").textContent).toBe("Not moved. Needs a reason");
+  });
+
+  it("no longer says why it didn't move once it has moved", async () => {
+    const same = readOf(dragSprint());
+    const { drop: send } = await show11(same, readOf(dragSprint()), readOf(dragSprint({ column: "Review" })));
+    send.mockResolvedValueOnce({ state: "refused", error: "No", mayNot: null, asks: [] });
+    await drag("Task 11");
+    await drop(column("Test"));
+    expect(within(card("Task 11")).getByRole("alert")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "r", ctrlKey: true });
+    await waitFor(() => expect(tasksIn("Review")).toEqual(["Task 11"]));
+    expect(within(card("Task 11")).queryByRole("alert")).toBeNull();
+  });
+
+  it("says that it waits, and that its column doesn't", async () => {
+    const { drop: send } = await show11();
+    send.mockResolvedValueOnce({ state: "waits" });
+    await drag("Task 10");
+    await drop(column("Review"));
+    expect(said()).toBe("#10 waits to go to Doing with your other changes. Drop it in Review after that");
+    expect(tasksIn("Ready")).toEqual(["Task 10"]);
+  });
+
+  it("can't be dragged while the last drop is on its way", async () => {
+    const { drop: send } = await show11();
+    send.mockReturnValueOnce(new Promise(() => {}));
+    await drag("Task 11");
+    await drop(column("Test"));
+    expect(card("Task 11").draggable).toBe(false);
+    expect(card("Task 12").draggable).toBe(true);
+  });
+
+  it("can't be dragged on a board read before MoonVane asked where tasks can go", async () => {
+    await show11(readOf(boardSprint()));
+    expect(card("Task 11").draggable).toBe(false);
+  });
+
+  it("takes the notice away after ten seconds, but not while the pointer is on it", async () => {
+    await show11();
+    await drag("Task 11");
+    vi.useFakeTimers();
+    try {
+      await drop(column("Test"));
+      const notice = document.querySelector(".kd-board-notice") as Element;
+      fireEvent.pointerEnter(notice);
+      act(() => void vi.advanceTimersByTime(20_000));
+      expect(said()).toContain("#11 is now in Test");
+      fireEvent.pointerLeave(notice);
+      act(() => void vi.advanceTimersByTime(10_000));
+      expect(said()).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 it("goes from column to column with L and H, past an empty one", async () => {

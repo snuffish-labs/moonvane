@@ -8,6 +8,8 @@ import type {
   DevOpsSignIn,
   DevOpsState,
   Discussions,
+  Drop,
+  Dropped,
   Edit,
   FixState,
   Follow,
@@ -839,6 +841,8 @@ export type SprintBridge = {
   read(id: string | null): Promise<SprintRead>;
   /** How many items these sprints of the followed team have, by their ids. */
   sizes(ids: string[]): Promise<Record<string, SprintSize>>;
+  /** Moves a task to the column of the board you dropped it in, at once and as you: only your own drop, or its Undo, may. */
+  drop(item: WorkItemKey, drop: Drop): Promise<Dropped | Waits>;
   /** The followed team's current sprint as it was last read, to show at once; null when it wasn't. */
   known(): Promise<KnownSprint | null>;
   /** The teams you can follow, yours first in each organization. */

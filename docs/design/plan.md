@@ -2310,7 +2310,7 @@ issue for both steps is [#2231](https://github.com/snuffish-labs/moonvane/issues
 
 - ✓ **BD1.** The columns side by side, cards with room, and the task beside them once it is clicked.
 
-- **BD2.** Drag a card to another column.
+- ✓ **BD2.** Drag a card to another column.
 
 ## MC · MCP servers and their tools
 

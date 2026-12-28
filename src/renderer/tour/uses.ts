@@ -398,6 +398,7 @@ export const USES: Record<string, readonly Use[]> = {
   "start-with-claude": [...press("{devops.start}", { in: WORK }), inside(".kd-start")],
   sprint: [...press("[ · ]", { in: SPRINT }), ...click("Sprint", ".kd-work-tabs")],
   "sprint-board": [...press("{devops.board} · H · L", { in: SPRINT }), ...click("Board", SPRINT)],
+  "drag-a-card": [drop('.kd-board:has([data-lit="over"])')],
   "sprint-view": [...press("{devops.sprintView}", { in: SPRINT }), ...click("View", SPRINT)],
   "suggest-tasks": [
     ...press("{devops.tasks}", { in: SPRINT }),
