@@ -2748,7 +2748,8 @@ describe("a cloud session", () => {
   });
 
   it("has a row of its own, which shows where it runs, the task and what GitHub has of it", async () => {
-    const main = cloud([csv]);
+    // Opened as the test starts: `csv` is made when this file is read, minutes earlier in a slow run.
+    const main = cloud([{ ...csv, openedAt: Date.now() - 90_000 }]);
     await open({ sessions: two }, { cloud: main });
     // Newest first, before the sessions on this computer; the first row still opens at launch.
     expect([...sidebar().querySelectorAll(".kd-session-name")].map((n) => n.textContent)).toEqual([
@@ -2757,7 +2758,6 @@ describe("a cloud session", () => {
       "Session b",
     ]);
     expect(front()).toBe("Session a");
-    // A minute or two: the row was made when this file was read, and a slow run gets here later.
     expect(row("CSV export for reports").textContent).toMatch(/Opened on claude\.ai · [12]m/);
     expect(row("CSV export for reports").textContent).toContain("cloud · shop-web @ csv-export");
 
