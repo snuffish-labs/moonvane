@@ -714,6 +714,25 @@ describe("agent.ts turns (AG-UI runs)", () => {
     });
   });
 
+  it.each(["aborted_tools", "aborted_streaming"])(
+    "a result cut off by a stop (%s) says so, whatever its subtype",
+    async (reason) => {
+      const cut = { type: "result", subtype: "success", is_error: true, result: "", terminal_reason: reason };
+      const ev = events();
+      const onFailed = vi.fn();
+      const agent = new Agent(
+        config(),
+        { ...ev, onFailed },
+        scriptedQuery([[init("none"), cut as unknown as SDKMessage]]).fn,
+      );
+      await agent.start();
+      agent.send("a");
+      await vi.waitFor(() => expect(ev.chunks.some((c) => c.type === "RUN_ERROR")).toBe(true));
+      expect(ev.chunks.find((c) => c.type === "RUN_ERROR")).toMatchObject({ code: "error_during_execution" });
+      expect(onFailed).not.toHaveBeenCalled();
+    },
+  );
+
   it("tells what broke a turn before it is idle, with how often the request was sent, and nothing of one you stopped", async () => {
     const retry = (attempt: number) => ({ type: "system", subtype: "api_retry", attempt }) as unknown as SDKMessage;
     const failed = { ...result, is_error: true, result: "API Error: 529 overloaded_error" } as unknown as SDKMessage;

@@ -297,6 +297,24 @@ describe("SessionHub turns", () => {
     ]);
   });
 
+  it("says you stopped a turn you stopped, also when Claude Code quits on it", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.handle(tab, { type: "interrupt" });
+    at(1, run("RUN_ERROR", "agent_stopped"));
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: MIN, end: "stopped" }]);
+  });
+
+  it("says a turn ended with an error when Claude Code quits in the one after a stopped one", () => {
+    const { hub, tab, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    hub.handle(tab, { type: "interrupt" });
+    at(1, run("RUN_ERROR", STOPPED_CODE));
+    hub.handle(tab, { type: "send", text: "two" });
+    at(2, run("RUN_ERROR", "agent_stopped"));
+    expect(turns()).toMatchObject([{ end: "stopped" }, { end: "error" }]);
+  });
+
   it("keeps with what broke a turn how often its request was sent, when that was more than once", () => {
     const { hub, tab, turns, at } = clocked();
     for (const [i, tries] of [3, 1].entries()) {

@@ -13,7 +13,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
-import { Channel, normalizeResult, resultErrorText, STOPPED_CODE, toAgentSdk } from "./agui.js";
+import { Channel, isStopped, normalizeResult, resultErrorText, toAgentSdk } from "./agui.js";
 import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.js";
 import { assertAccount, assertSubscription } from "./env.js";
 import { type Feature, featureOptions } from "./feature.js";
@@ -566,8 +566,7 @@ export class Agent {
       head.chan.push(toAgentSdk(msg));
       return;
     }
-    if (msg.is_error && msg.subtype !== STOPPED_CODE)
-      this.events.onFailed?.(resultErrorText(msg) || msg.subtype, this.retries + 1);
+    if (msg.is_error && !isStopped(msg)) this.events.onFailed?.(resultErrorText(msg) || msg.subtype, this.retries + 1);
     this.retries = 0;
     // Claude Code takes a message sent during a turn into that turn, whose result is then the only one both get.
     const read = msg.user_message_uuids;
