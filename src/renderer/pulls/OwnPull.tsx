@@ -123,7 +123,13 @@ export function OwnPull({
   return (
     <div className="kd-pull-session">
       {why !== null && <Banner title="This pull request may be out of date.">{why}</Banner>}
-      {asReviewer && stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
+      {stopped !== null && (
+        <NotRunning
+          where={asReviewer ? "in this review" : "on this pull request"}
+          why={stopped}
+          onStart={() => onStart(read.pull)}
+        />
+      )}
       {asReviewer && <AheadOfFiles pull={read.pull} claude={claude} fixState={yours.fixState} />}
       {asReviewer ? (
         <KeepsReview key="review" pull={read.pull}>
@@ -149,6 +155,7 @@ export function OwnPull({
             iterations={calls.iterations}
             lines={calls.lines}
             start={thread}
+            place={calls.asked && "place" in calls.asked ? calls.asked.place : undefined}
             busy={busy}
             now={calls.now}
             onBack={back}

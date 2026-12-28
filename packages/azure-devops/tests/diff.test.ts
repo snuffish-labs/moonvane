@@ -126,6 +126,52 @@ describe("a pull request's diff", () => {
   });
 });
 
+describe("a pull request with many files", () => {
+  const texts = Array.from({ length: 50 }, (_, i) => `file ${i}\n`);
+  /** Azure DevOps with 50 added files, whose contents answer slowly; `refuses` is how many it gives before it refuses. */
+  function slow(refuses = Number.POSITIVE_INFINITY) {
+    const by = new Map(texts.map((text) => [blobId(text), text]));
+    const seen = { asked: 0, now: 0, most: 0 };
+    const get = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (!url.includes("/blobs/")) {
+        const changeEntries = [...by.keys()].map((id, i) => ({
+          changeType: "add",
+          item: { path: `/${i}.txt`, objectId: id },
+        }));
+        return json({ changeEntries });
+      }
+      seen.asked += 1;
+      if (seen.asked > refuses) return new Response("slow down", { status: 429 });
+      seen.now += 1;
+      seen.most = Math.max(seen.most, seen.now);
+      await new Promise((done) => setTimeout(done, 5));
+      seen.now -= 1;
+      return new Response(by.get(/\/blobs\/([0-9a-f]+)/.exec(url)?.[1] ?? ""));
+    }) as typeof fetch;
+    return { seen, get };
+  }
+  const range = { from: 0, to: 1 };
+
+  it("fetches eight of their contents at once", async () => {
+    const { seen, get } = slow();
+    expect(await pullDiff(ref, range, "Bearer t", get, await cache())).toHaveLength(50);
+    expect(seen).toEqual({ asked: 50, now: 0, most: 8 });
+  });
+
+  it("stops asking once Azure DevOps refuses one, and goes on from there on the next try", async () => {
+    const repo = await cache();
+    const refused = slow(20);
+    await expect(pullDiff(ref, range, "Bearer t", refused.get, repo)).rejects.toThrow("Azure DevOps answered 429");
+    expect(refused.seen.asked).toBeLessThanOrEqual(28);
+    // What was under way when it refused still arrives.
+    await vi.waitFor(() => expect(refused.seen.now).toBe(0));
+    const again = slow();
+    expect(await pullDiff(ref, range, "Bearer t", again.get, repo)).toHaveLength(50);
+    expect(again.seen.asked).toBeLessThan(50);
+  });
+});
+
 describe("where a comment's last line ends", () => {
   it("is after the last character of the range's last line, on the side it is on", async () => {
     const at = async (c: { path: string; line: number; end?: number; removed: boolean }) =>

@@ -47,6 +47,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.kd-pull-unsent-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 /* Board PL-list: one bar across the view. */
 .kd-pulls-head {
   display: flex;

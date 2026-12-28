@@ -417,6 +417,10 @@ export function installBridge(data: BridgeData): void {
       },
       activate: async () => undefined,
       pin: refused,
+      order: async (rows) => {
+        (window as unknown as { moves: unknown[] }).moves.push(rows);
+        if (data.moved) pushWorkspaces(data.moved);
+      },
       resize: refused,
       even: refused,
     },
@@ -757,6 +761,8 @@ export function installBridge(data: BridgeData): void {
       definitions: async (_pull, name) => data.definitions?.[name] ?? refused(),
       pushRead: async () => data.pushRead ?? refused(),
       post: refused,
+      postLeft: refused,
+      leftThreads: async () => data.threads ?? [],
       viewed: async () => [],
       markViewed: async () => undefined,
       own: async () => pullSession(data.own),

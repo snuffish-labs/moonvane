@@ -266,6 +266,9 @@ folded until you open it. Images in a comment show as their alt text, and other 
 
 A link to a work item or to another pull request in your list opens in MoonVane, from a comment and from the description,
 and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
+A link to one comment or one file of a pull request shows the pull request in your list, and says there what the link is
+to. Press ↵, or **Go on to the comment** or **Go on to the file**, to open the review at it. If the comment or the file
+isn't there any more, the review says so.
 Finish or cancel a comment, a question on a line or a suggestion you are editing first: until then, a link takes you back
 to it.
 
@@ -304,3 +307,11 @@ how many drafts it still holds.
 When the pull request is completed or abandoned, or no longer asks you for a review, the session is archived by itself;
 History keeps its conversation. If you still have drafts that never went out, the session stays and lists them:
 **Discard 2 drafts and archive** drops them.
+
+When the pull request is still open and only stopped asking you, you can also send them: **Post 2 comments** (⌘↵) posts
+them as comments, without a vote, and then archives the session. Threads you settled go too. The button counts only what
+will be sent. A reply whose thread is gone stays, and so does a comment that doesn't say which push it was written on,
+or a draft you wrote signed in as someone else than when you began the review; a line says so. If someone pushed since you wrote them, the first press posts nothing and shows where each comment goes
+now, as in Finish review. MoonVane asks Azure DevOps first whether the pull request is still open and whether you are
+signed in as who began the review; if not, nothing is sent, and it says why. A review or a draft from before
+MoonVane kept who wrote it can't be posted this way.

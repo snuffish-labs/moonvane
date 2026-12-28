@@ -35,9 +35,11 @@ import { LayoutPick, ShellBody, shellKeys, useShell } from "../review/shell.js";
 import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
+import type { LinkPlace } from "../window/came-from.js";
 import { type Act, CardAction, type Fix, useFixes } from "./CardAction.js";
-import { useHoldsLinks, useLeft, useStays } from "./left.js";
-import { isOpen } from "./open-threads.js";
+import { useHoldsLinks, useLeft, useStays, YOUR_TABS, type YourTab } from "./left.js";
+import { NoCard, noFile, useLedToFile } from "./linked-place.js";
+import { asksYou, isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { useLate } from "./refused.js";
@@ -114,9 +116,6 @@ const ORDER: Record<ThreadSuggestion["step"], number> = { fix: 0, answer: 1, "pu
 type Suggesting =
   { state: "reading" } | { state: "ready"; by: Map<number, ThreadSuggestion> } | { state: "none"; why: string };
 
-/** The view's tabs, as ⇥ steps through them. */
-const YOUR_TABS = ["comments", "files", "checks", "iterations"] as const;
-type YourTab = (typeof YOUR_TABS)[number];
 const TAB_NAME: Record<YourTab, string> = {
   comments: "Comments",
   files: "Files",
@@ -162,14 +161,14 @@ const cardKeys = (list: CardList | null, onButton: boolean, onBack: () => void):
 });
 const filesIn = ({ stats }: InboxPull) => ("files" in stats ? stats.files : null);
 
-/** Starting the pull request's session. `starting`: it is on its way, so a second press asks for nothing. */
-type Starts = { onStart: () => void; starting: boolean };
+/** Starting the pull request's session. `wait`: what it waits for, as its button says; null when it can be pressed. */
+type Starts = { onStart: () => void; wait: string | null };
 
 /** ⌘↵, unless you write a reply, which it posts; answers whether the key was for this. */
 function startsOn(e: KeyboardEvent, starts: Starts | undefined): boolean {
   if (!starts || typing(e.target) || e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return false;
   e.preventDefault();
-  if (!starts.starting) starts.onStart();
+  if (starts.wait === null) starts.onStart();
   return true;
 }
 
@@ -189,8 +188,13 @@ function YourHead(props: { pull: InboxPull; layout: ReactNode; starts: Starts | 
       {layout}
       <span className="kd-yours-end">
         {starts && (
-          <Button variant="secondary" kbd={modKey(isMac(), "↵")} disabled={starts.starting} onClick={starts.onStart}>
-            {starts.starting ? "Starting…" : "Start with Claude"}
+          <Button
+            variant="secondary"
+            kbd={modKey(isMac(), "↵")}
+            disabled={starts.wait !== null}
+            onClick={starts.onStart}
+          >
+            {starts.wait ?? "Start with Claude"}
           </Button>
         )}
         <a className="kd-button" data-variant="secondary" href={pull.url} target="_blank" rel="noreferrer">
@@ -253,16 +257,20 @@ function Reviewers({ of }: { of: InboxPull["reviewers"] }) {
   );
 }
 
-/** The card picked, and the thread whose reply box is open: one at a time, with what you had written over a link. */
-function useWork(start: number | null) {
+/** Where you are: the tab, the card picked, and the thread whose reply box is open, one at a time. As it was left (`left.tsx`). */
+function useWork(start: number | null, first: YourTab | null) {
   const left = useLeft();
-  const [picked, setPicked] = useState(start ?? left.replyTo);
+  const [picked, setPicked] = useState(start ?? left.yours.picked ?? left.replyTo);
   const [writing, setWriting] = useState<{ thread: number; pushBack: boolean; text?: string } | null>(
     left.replyTo === null || !left.replyText.trim()
       ? null
       : { thread: left.replyTo, pushBack: left.pushBack, text: left.replyText },
   );
-  return { picked, setPicked, writing, setWriting };
+  const [tab, setTab] = useState(first ?? left.yours.tab);
+  // The pushes compared in Files, from Open in Files; null: every change.
+  const [range, setRange] = useState(left.range);
+  useStays({ yours: { tab, picked }, range });
+  return { picked, setPicked, writing, setWriting, tab, setTab, range, setRange };
 }
 
 /**
@@ -281,6 +289,8 @@ export function YourPull(props: {
   lines: (blob: string) => Promise<string[]>;
   /** The thread to pick first, as Needs you asked; null for the first card. */
   start: number | null;
+  /** The comment or the file a link is to. */
+  place?: LinkPlace | undefined;
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
@@ -292,15 +302,15 @@ export function YourPull(props: {
   /** Absent where the page stands over its session. */
   starts?: Starts;
 }) {
-  const { pull, threads, actions, start, onBack, busy = false, now, wrap = false } = props;
-  const [tab, setTab] = useState<YourTab | null>(null);
+  const { pull, threads, actions, start, place, onBack, busy = false, now, wrap = false } = props;
+  const { first, led } = useLedToFile(place);
   const pendingG = useRef(false);
   const [split, setSplit] = useSplit();
   const tabs = useRef<HTMLDivElement>(null);
   const { onOpenSession } = actions;
   const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const { picked, setPicked, writing, setWriting } = useWork(start);
+  const { picked, setPicked, writing, setWriting, tab, setTab, range, setRange } = useWork(start, first);
   const [seenError, setSeenError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const fixes = useFixes(pull, actions.ringOf);
@@ -353,9 +363,7 @@ export function YourPull(props: {
     };
   }, [organization, repositoryId, id, head, replied]);
 
-  // A thread you started yourself is a note to the reviewers, not something they asked of you.
-  const asked =
-    loaded.state === "ready" ? loaded.threads.filter((t) => t.comments[0]?.authorId !== pull.author.id) : [];
+  const asked = loaded.state === "ready" ? loaded.threads.filter((t) => asksYou(pull, t)) : [];
   const suggestionOf = (t: PullThread) => (suggesting.state === "ready" ? suggesting.by.get(t.id) : undefined);
   const rank = (t: PullThread) => {
     const step = suggestionOf(t)?.step;
@@ -397,8 +405,6 @@ export function YourPull(props: {
     onOpenSession,
     fix: actions.fixBuild,
   });
-  // The pushes compared in Files, from Open in Files; null: every change.
-  const [range, setRange] = useState<PushRange | null>(null);
   const files = useFilesRead(props.diff, pull, range, shown === "files");
   const pushes = usePushes(props.iterations, pull, shown === "iterations");
   const next = () => threadList.move(1);
@@ -515,6 +521,7 @@ export function YourPull(props: {
             lines={props.lines}
             openFile={openInCheckout}
             split={split}
+            {...led}
           />
         )}
         {shown === "checks" && (
@@ -545,6 +552,7 @@ export function YourPull(props: {
                 <>
                   <CommentsHead open={open.length} asked={asked.length} suggesting={suggesting} onNext={next} />
                   <YoursAlerts seenError={seenError} openError={openError} />
+                  <NoCard place={place} threads={loaded.threads} cards={open} />
                   <ul className="kd-yours-list">
                     {open.map((t) => (
                       <Card
@@ -644,12 +652,22 @@ function YourFiles(props: {
   lines: (blob: string) => Promise<string[]>;
   openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
   split: boolean;
+  /** The file a link led to, which it goes to once read; it then says so (`onLed`). */
+  ledTo: string | null;
+  onLed: () => void;
 }) {
-  const { pull, loaded, range, onAll, lines, openFile, split } = props;
+  const { pull, loaded, range, onAll, lines, openFile, split, ledTo, onLed } = props;
   const [viewedError, setViewedError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setViewedError);
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
   const diffs = useDiffs(files, viewed);
+  const [notThere, setNotThere] = useState<string | null>(null);
+  useEffect(() => {
+    if (ledTo === null || loaded.state !== "ready") return;
+    onLed();
+    if (files.some((f) => f.path === ledTo)) diffs.go({ path: ledTo, line: null });
+    else setNotThere(noFile(ledTo, "this pull request doesn't change it"));
+  });
   const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
   const root = useRef<HTMLDivElement>(null);
   const shell = useShell(
@@ -702,6 +720,11 @@ function YourFiles(props: {
       {viewedError && (
         <p className="kd-review-error" role="alert">
           {viewedError}
+        </p>
+      )}
+      {notThere && (
+        <p className="kd-review-error" role="alert">
+          {notThere}
         </p>
       )}
       {loaded.state === "ready" && files.length === 0 && (

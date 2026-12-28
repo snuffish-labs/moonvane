@@ -5,6 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import type { Reviewing } from "./count.js";
 import { onDrafts } from "./drafts.js";
 import { endWords, unsentOf } from "./ended.js";
+import { type LeftCalls, LeftNotes, type LeftPost, PostLeft, useLeftPost } from "./LeftPost.js";
 import { KeepsReview } from "./left.js";
 import { PullReview, useFocusOnOpen } from "./PullReview.js";
 import { Banner } from "./SyncState.js";
@@ -36,8 +37,12 @@ export function usePull(inbox: Inbox, pull: ReviewPull, why: string | null) {
   return last.current;
 }
 
-/** Why the session of an ended pull request is still here: what of yours was never sent, and the way to let it go. */
-export function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEnd; onDiscard: () => void }) {
+/**
+ * Why the session of an ended pull request is still here: what of yours was never sent, and the way to let it go. With
+ * `left`, on one that is still open, also the way to post it.
+ */
+export function Unsent(props: { pull: ReviewPull; end: PullEnd; left?: LeftPost; onDiscard: () => void }) {
+  const { pull, end, left, onDiscard } = props;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onDrafts(redraw), []);
   const unsent = unsentOf(pull);
@@ -56,14 +61,18 @@ export function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEn
             {unsent.map((u, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: two drafts can say the same on one line, and none moves
               <li key={i}>
-                <span className="kd-post-where">{u.where}</span>
+                <span className="kd-post-where">{left?.whereNow(i) ?? u.where}</span>
                 <p>{u.said}</p>
               </li>
             ))}
           </ul>
-          <Button variant="secondary" onClick={onDiscard}>
-            Discard {drafts} and archive
-          </Button>
+          {left && <LeftNotes left={left} />}
+          <div className="kd-pull-unsent-ways">
+            {left && <PostLeft left={left} />}
+            <Button variant="secondary" disabled={left?.posting} onClick={onDiscard}>
+              Discard {drafts} and archive
+            </Button>
+          </div>
         </>
       )}
     </>
@@ -71,10 +80,10 @@ export function Unsent({ pull, end, onDiscard }: { pull: ReviewPull; end: PullEn
 }
 
 /** Over a pull request whose session stopped: why, and the way to start it again. */
-export function NotRunning({ why, onStart }: { why: string; onStart: () => void }) {
+export function NotRunning({ where, why, onStart }: { where: string; why: string; onStart: () => void }) {
   return (
     <Banner
-      title="Claude isn't running in this review."
+      title={`Claude isn't running ${where}.`}
       action={
         <Button variant="secondary" onClick={onStart}>
           Start again
@@ -103,15 +112,36 @@ function NoReview(props: {
   );
 }
 
+/** The same on one that is still open and no longer asks you: your drafts can still go there, as comments. */
+function StillOpen(props: {
+  pull: ReviewPull;
+  shown: boolean;
+  /** When the inbox was last read. */
+  syncedAt: string | null;
+  calls: LeftCalls;
+  onDiscard: () => void;
+  onBack: () => void;
+}) {
+  const { pull, shown, syncedAt, calls, onDiscard, onBack } = props;
+  const left = useLeftPost({ pull, shown, syncedAt, calls, onSent: onDiscard });
+  return (
+    <Missing pull={pull} label={`Review !${pull.id}`} shown={shown} onBack={onBack} onSend={left.send}>
+      <Unsent pull={pull} end="left" left={left} onDiscard={onDiscard} />
+    </Missing>
+  );
+}
+
 /** A pull request's session without the pull request: its name, why it isn't here, and the way back to the inbox. */
 export function Missing(props: {
   pull: ReviewPull;
   label: string;
   shown: boolean;
   onBack: () => void;
+  /** ⌘↵, where there is something to send. */
+  onSend?: () => void;
   children: ReactNode;
 }) {
-  const { pull, label, shown, onBack, children } = props;
+  const { pull, label, shown, onBack, onSend, children } = props;
   const root = useRef<HTMLElement>(null);
   useFocusOnOpen(root, shown);
   return (
@@ -122,9 +152,12 @@ export function Missing(props: {
       data-view-focus=""
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        // Not while it is held: that would go on past what the first press had to say. ⇧⌘↵ is Finish review's.
+        const sends = onSend && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.repeat;
+        if (e.key !== "Escape" && !sends) return;
         e.preventDefault();
-        onBack();
+        if (sends) onSend();
+        else onBack();
       }}
     >
       <h2 className="kd-pulls-preview-title">
@@ -150,6 +183,7 @@ export function ReviewSession({
   stopped,
   ended,
   onDiscard,
+  leftCalls,
   onStart,
   onReviewing,
   onBack,
@@ -165,6 +199,8 @@ export function ReviewSession({
   ended: PullEnd | undefined;
   /** Drop the drafts on its ended pull request, and archive it. */
   onDiscard: (id: string) => void;
+  /** What posting your drafts asks of main once the pull request no longer asks you. */
+  leftCalls: LeftCalls;
   /** Start review again, which starts the stopped session. */
   onStart: (pull: InboxPull) => void;
   /** What the review says of itself, for the session's row, the breadcrumb and the status bar. */
@@ -178,6 +214,16 @@ export function ReviewSession({
   const why = unread(inbox, pull);
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
+  if (!read && ended === "left")
+    return (
+      <StillOpen
+        {...{ pull, shown }}
+        syncedAt={inbox.state === "synced" ? inbox.at : null}
+        calls={leftCalls}
+        onDiscard={() => onDiscard(id)}
+        onBack={back}
+      />
+    );
   if (!read)
     return (
       <NoReview
@@ -191,7 +237,7 @@ export function ReviewSession({
     );
   return (
     <div className="kd-pull-session">
-      {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
+      {stopped !== null && <NotRunning where="in this review" why={stopped} onStart={() => onStart(read.pull)} />}
       {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
       <KeepsReview pull={read.pull}>
         <PullReview

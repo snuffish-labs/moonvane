@@ -27,7 +27,14 @@ const session: SessionEntry = {
 
 function Shown() {
   const rows = oneRowEach([session]);
-  const [drag, order] = [useSessionDrag(vi.fn()), useRowOrder(rows, false)];
+  const [drag, order] = [
+    useSessionDrag(vi.fn()),
+    useRowOrder(
+      rows,
+      { on: false, row: null },
+      vi.fn(async () => true),
+    ),
+  ];
   return (
     <Window
       {...{ mac: true, rows, order, drag, zen: false, waiting: 0, pulls: 0, work: 0, workStatus: "", tourCrumb: "" }}

@@ -15,7 +15,7 @@ import {
 } from "react";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { Linked, type Links } from "./linked.js";
-import type { PullKey } from "./window/came-from.js";
+import type { LinkPlace, PullKey } from "./window/came-from.js";
 
 /** The organizations the sign-in reaches: a link to any other opens outside the app. */
 export const SignedIn = createContext<readonly string[]>([]);
@@ -51,22 +51,35 @@ function pathOf({ protocol, host, pathname }: URL): string | null {
   return organization ? `/${organization}${pathname.replace(/^\/DefaultCollection(?=\/)/i, "")}` : null;
 }
 
+/** The comment or the file in a pull request that an address is of. Whether there is such a one, the review finds out. */
+function placeIn(query: URLSearchParams): LinkPlace | null {
+  const thread = query.get("discussionId") ?? "";
+  if (/^[1-9]\d{0,9}$/.test(thread)) return { thread: Number(thread) };
+  const path = query.get("_a") === "files" && query.get("path")?.replace(/^\//, "");
+  // A folder's may end with a slash.
+  return path && !path.endsWith("/") ? { path } : null;
+}
+
+type Target = { kind: "item" | "pull"; organization: string; id: number; place?: LinkPlace };
+
 /** The work item or the pull request an address in Azure DevOps is of; null for any other address. */
-export function targetOf(href: string): { kind: "item" | "pull"; organization: string; id: number } | null {
+export function targetOf(href: string): Target | null {
   if (!URL.canParse(href)) return null;
-  const path = pathOf(new URL(href));
+  const url = new URL(href);
+  const path = pathOf(url);
   if (path === null) return null;
   const item = ITEM.exec(path);
   const [, organization, id] = item ?? PULL.exec(path) ?? [];
   if (organization === undefined) return null;
-  return { kind: item ? "item" : "pull", organization, id: Number(id) };
+  const place = item ? null : placeIn(url.searchParams);
+  return { kind: item ? "item" : "pull", organization, id: Number(id), ...(place && { place }) };
 }
 
 /** What opens the address here; null when it opens outside the app, as one of what the text is written on does. */
 function openerOf(href: string, on: On, links: Links, organizations: readonly string[]): (() => void) | null {
   const target = targetOf(href);
   if (!target) return null;
-  const { kind, id } = target;
+  const { kind, id, place = null } = target;
   // Azure DevOps ignores case in it. From here on it is spelled as the sign-in has it, as everything read is.
   const organization = organizations.find((one) => one.toLowerCase() === target.organization.toLowerCase());
   if (organization === undefined) return null;
@@ -74,7 +87,7 @@ function openerOf(href: string, on: On, links: Links, organizations: readonly st
   const its = "pull" in on ? "pull" : "item";
   if (kind === its && from.organization === organization && from.id === id) return null;
   const pull = "pull" in on ? on.pull : undefined;
-  if (kind === "pull") return links.toPull({ organization, id }, pull, href);
+  if (kind === "pull") return links.toPull({ organization, id, place }, pull, href);
   const item = { organization, id, title: "" };
   return "pull" in on ? () => links.onItem(item, pull, href) : () => on.onItem({ ...item, link: href });
 }

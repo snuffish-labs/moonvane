@@ -16,6 +16,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pointAt } from "../../../src/renderer/code/code-field.js";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
+import { readDrafts, readSettles } from "../../../src/renderer/pulls/drafts.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
@@ -2970,6 +2971,7 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(tab, { key: "x" });
     expect(tab.textContent).toContain("Resolved when you post.");
     expect(within(screen.getByRole("navigation", { name: "Threads" })).getByText("resolving")).toBeTruthy();
+    expect(readSettles("contoso/r-web-shop/1")).toEqual([{ thread: 2, status: "fixed", me: "me" }]);
     // It is no comment, but Finish review sends it, and the sidebar says that it waits.
     expect(onReviewing).toHaveBeenLastCalledWith(expect.objectContaining({ drafts: 1, comments: 0 }));
     expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toContain("1");
@@ -4547,6 +4549,8 @@ describe("the pull request inbox", () => {
     fireEvent.change(within(file).getByRole("textbox", BOX), { target: { value: "Log the retry" } });
     fireEvent.keyDown(within(file).getByRole("textbox", BOX), { key: "Enter", metaKey: true });
     first.unmount();
+    // Signed, so it never goes out as someone else who signs in later (issue 1868).
+    expect(readDrafts("contoso/r-web-shop/7").map((d) => d.me)).toEqual(["me"]);
 
     // A reload, after the author pushed: the draft's line may hold other code now, so it waits above the files.
     render(

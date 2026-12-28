@@ -133,6 +133,7 @@ claims.
 | Fold the sidebar | The sidebar becomes a rail of icons with a word for each session, and the view gets the room. | Fold sidebar in More, the menu at its foot, or drag its edge all the way in. | ⇧⌘B · Space B | |
 | Resize the sidebar and panels | Give any part more room. The sizes are kept. | Drag an edge; double-click it to put it back. | ← → on a focused edge | |
 | Sort workspaces | By where something last happened, or in your own order. | The button at the WORKSPACES heading. | | |
+| Order workspaces by hand | Put the rows in the order you like. The others make room as you drag, and the order is kept. | Drag a row up or down the list. | | |
 | Pin a workspace | A pinned row stays on top, so its number stays the same. | Pin workspace, in its row's right-click menu. | | |
 | Step into a workspace | Its sessions slide out beside the row, so you can open the one you want. | Point at a row that has several sessions. | L in · H out | A workspace with several sessions. |
 | Files and commits left | Counts the files not committed and the commits not pushed in each session's folder. | The path line of each row. | | A git repository. |
@@ -196,7 +197,7 @@ claims.
 | Pull requests by what's next | What to review now, what of yours needs you, what is ready to merge and what waits for others, each with why. | Pull requests in the sidebar. | ⇧⌘P · Space P | An Azure DevOps sign-in. |
 | Claude's first read | How many minutes each takes to review, and whether Claude found a likely bug or something worth asking. | The end of a teammate's row; point at the bars. | | An Azure DevOps sign-in, and Claude allowed to read the code. |
 | The picked one beside the list | What it does, what is new or in the way, how votes and checks stand, and what to read first. | Click a row. In a narrow window it opens under the row. | L opens · H closes | An Azure DevOps sign-in. |
-| To its work item and back | Opens the work item a pull request is for, and from a work item its pull request in the list. | Click the work item beside the list, a pull request on a work item's page, or a link to either in a description or a comment. | Esc comes back | An Azure DevOps sign-in. |
+| To its work item and back | Opens the work item a pull request is for, and from a work item its pull request in the list. A link to one comment or file goes on to it. | Click the work item beside the list, a pull request on a work item's page, or a link to either in a description or a comment. | Esc comes back | An Azure DevOps sign-in. |
 | Find, group and sort | Search by title, number, person or branch, group the list another way, and leave out what you don't want to see. | The field and View, over the list. | / · V · ⇥ steps the tabs | An Azure DevOps sign-in. |
 | Next one to review, and sync | Go to the next that waits for you, or read the list from Azure DevOps at once. | In the list, or the sync's own words over it. | N · R | An Azure DevOps sign-in. |
 | Stacked pull requests | One that builds on another stands right after it, and says which to review first. | “Review !n first” on a row. | | An Azure DevOps sign-in. |
@@ -219,6 +220,7 @@ claims.
 | Compare two pushes | Pick any two and read only what changed between them. | The Iterations tab, in a review or on your own pull request. | F from · T to · ↵ · A all | An Azure DevOps sign-in. |
 | Review only what's new | Once you have voted, a new push opens with only what it changed. | Review what's new, on a pull request with a new push. | ↵ · A the whole one | An Azure DevOps sign-in. |
 | Finish review | Read your drafts once more, pick a vote and post it all. No vote is picked for you. | Finish review, in the review's head. | ⇧⌘↵ | An Azure DevOps sign-in. |
+| Post drafts it no longer asks for | When an open pull request stops asking you, your drafts can still go there as comments, without a vote. | Post n comments, in a review that no longer asks you. | ⌘↵ | An Azure DevOps sign-in. |
 | Work through comments | Each comment on your own pull request with a next step Claude suggests: fix it in a session, reply or push back. | Work through comments, on your own pull request. | ↵ · N · J K · R replies | An Azure DevOps sign-in. |
 | Your own, with or without Claude | Your own pull request opens to read and starts nothing. One key opens it with Claude started on its branch. | Start with Claude, on your own pull request, or its row in ⌘K. | ↵ opens · ⌘↵ starts | An Azure DevOps sign-in. |
 | See what stops the merge | Each check on your own pull request, what stops the merge first. A failed build says why, and a session can fix it. | The Checks tab, on your own pull request. | J K · ↵ fixes | An Azure DevOps sign-in. |

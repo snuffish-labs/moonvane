@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import type { Inbox, InboxPull, Work } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PullThread, Work } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { TURN_FLAG } from "@moonvane/core/protocol";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { HomeAsk } from "../../src/main/cloud/cloud-home.js";
@@ -929,14 +930,14 @@ describe("going from one view to another", () => {
   });
 
   describe("your own pull request without a session", () => {
-    const launch = async (own: () => Promise<string | null>) => {
+    const launch = async (own: () => Promise<string | null>, sessions = two) => {
       const onChange = (fn: (inbox: Inbox) => void) => {
         fn(inbox("yours"));
         return () => undefined;
       };
       const start = vi.fn(own);
       const fixes = { threads: async () => [question] };
-      const w = await open({ sessions: two }, { pulls: { own: start, onChange, ...fixes } });
+      const w = await open({ sessions }, { pulls: { own: start, onChange, ...fixes } });
       const comes = () => w.list([...two, info("c", { own: { ...pullOf("yours") } })]);
       return { start, comes };
     };
@@ -984,6 +985,38 @@ describe("going from one view to another", () => {
       await comes();
       await page();
       expect(row("Session c").getAttribute("aria-current")).toBe("true");
+    });
+
+    it("keeps your tab and the reply you write as the session comes under the page", async () => {
+      const { comes } = await launch(async () => "c");
+      await run("Retry the payment");
+      const view = await page();
+      await within(view).findByText("Why retry?");
+      fireEvent.keyDown(view, { key: "r" });
+      fireEvent.change(within(view).getByRole("textbox"), { target: { value: "It times out" } });
+      await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ })));
+      await click(/^Start with Claude/);
+      await comes();
+      const after = await page();
+      expect(after).not.toBe(view);
+      await within(after).findByRole("tab", { name: /^Checks/, selected: true });
+      await act(async () => void fireEvent.click(within(after).getByRole("tab", { name: /^Comments/ })));
+      expect((await within(after).findByRole<HTMLTextAreaElement>("textbox")).value).toBe("It times out");
+    });
+
+    it("offers to start it again when its session stopped, and says why it did", async () => {
+      const { start } = await launch(
+        async () => "c",
+        [...two, info("c", { own: { ...pullOf("yours") }, state: "stopped", error: "Couldn't fetch the branch" })],
+      );
+      await run("Retry the payment");
+      const view = await page();
+      const banner = (await screen.findByText("Claude isn't running on this pull request.")).parentElement;
+      expect(banner?.textContent).toContain("Couldn't fetch the branch");
+      expect(view).toBeTruthy();
+      start.mockClear();
+      await click("Start again");
+      expect(start).toHaveBeenCalledOnce();
     });
 
     it("stays, and says why, when there can be none or it doesn't start", async () => {
@@ -1084,6 +1117,23 @@ describe("going from one view to another", () => {
       await sync();
       expect(start).not.toHaveBeenCalled();
       expect(screen.getByRole("region", { name: "Your PR !7" })).toBeTruthy();
+    });
+
+    it("has Start with Claude wait for the sync on your own page", async () => {
+      const { start, sync } = await launch(two, "yours");
+      await run("Retry the payment");
+      expect((await screen.findByRole<HTMLButtonElement>("button", { name: /^When synced/ })).disabled).toBe(true);
+      await sync();
+      await click(/^Start with Claude/);
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+    it("says so after the sync when your own can have no session", async () => {
+      const { start, sync } = await launch(two, "yours");
+      await run("Retry the payment", { ctrlKey: true });
+      start.mockResolvedValue(null);
+      await sync();
+      await waitFor(() => expect(status()).toMatch(/Claude read no code in .*, so no session started/));
     });
 
     it("waits with moving it while you write a comment", async () => {
@@ -2303,6 +2353,27 @@ describe("the palette", () => {
   });
 });
 
+describe("dragging a workspace", () => {
+  it("asks main for the new order, and says when it couldn't be", async () => {
+    const order = vi.fn(refused);
+    await open({ sessions: two }, { workspaces: { order } });
+    const dragged = row("Session b").closest("[data-row]") as HTMLElement;
+    const sidebar = dragged.parentElement as HTMLElement;
+    fireEvent.dragStart(dragged, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+    await waitFor(() => expect(dragged.dataset.dragged).toBe("away"));
+    // jsdom lays nothing out, so every row's middle is at 0 and a pointer over it is above them all.
+    const at = (type: "dragOver" | "drop") => {
+      const e = createEvent[type](sidebar, { dataTransfer: { dropEffect: "" } });
+      Object.defineProperty(e, "clientY", { value: -1 });
+      fireEvent(sidebar, e);
+    };
+    at("dragOver");
+    await act(async () => at("drop"));
+    expect(order).toHaveBeenCalledExactlyOnceWith(["wb", "wa"]);
+    await says("Couldn't move the workspace: main said no");
+  });
+});
+
 describe("panes side by side", () => {
   const split: Workspace = {
     id: "w1",
@@ -3389,6 +3460,91 @@ it("opens a link to an organization you gain while the app runs, after the next 
   await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z" }));
   await act(async () => void fireEvent.click(await link()));
   expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
+});
+
+describe("going on to the comment or the file a link in a text is to", () => {
+  const pull = {
+    ...{ organization: "contoso", repositoryId: "r", id: 7, title: "Retry the payment" },
+    ...{ repository: "shop", source: "feature/retry" },
+  };
+  const file: FileDiff = {
+    ...{ path: "src/a.ts", status: "modified", binary: false, added: 1, removed: 0, blob: null },
+    hunks: [
+      {
+        ...{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 1, section: "" },
+        lines: [{ kind: "add", new: 1, text: "retry();" }],
+      },
+    ],
+  };
+  const said = (id: number, text: string): PullThread => ({
+    ...question,
+    ...{ id, comments: [{ id: 1, author: "Jonas B", authorId: "jonas", text, published: at }] },
+  });
+  const threads = async () => [
+    said(1, "Why retry?"),
+    said(2, "Cap it?"),
+    { ...said(3, "Typo"), status: "fixed" as const },
+  ];
+  /** Follows a link to `query` in a pull request whose session is b, and goes on. */
+  const goOn = async (group: InboxPull["group"], query: string) => {
+    const to = `https://dev.azure.com/contoso/Shop/_git/shop/pullrequest/7?${query}`;
+    const item = { ...TASK, description: { format: "html" as const, text: `<a href="${to}">there</a>` } };
+    const inbox: Inbox = { state: "synced", at, pulls: [pullOf(group)], failures: [], error: null };
+    const start = vi.fn(async () => "b");
+    const sessions = [info("a"), info("b", group === "yours" ? { own: pull } : { pull })];
+    await open(
+      { sessions, work: withTask, inbox },
+      {
+        items: { read: async () => item, organizations: async () => ["contoso"] },
+        pulls: { review: start, own: start, threads, diff: async () => [file] },
+      },
+    );
+    await press("d", { ctrlKey: true, shiftKey: true });
+    const row = await screen.findByText(TASK.title);
+    await act(async () => void fireEvent.click(row));
+    const link = await screen.findByRole("link", { name: "there" });
+    await act(async () => void fireEvent.click(link));
+    const onward = await screen.findByRole("button", { name: /^Go on to the/ });
+    await waitFor(() => expect(screen.getByText(/^The link is to/).textContent).not.toBe("The link is to a comment"));
+    expect(start).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(onward));
+    // Its session's row is in front, so it isn't open in Pull requests.
+    await waitFor(() => expect(front()).toBe(group === "yours" ? "Session b" : "!7 Retry the payment"));
+    expect(start).toHaveBeenCalledOnce();
+  };
+  const tab = async (name: RegExp) => (await screen.findByRole("tab", { name })).getAttribute("aria-selected");
+
+  it("shows the comment in the review session of a teammate's", async () => {
+    await goOn("waiting", "discussionId=2");
+    expect(await screen.findByRole("region", { name: "Thread 2" })).toBeTruthy();
+    expect(await tab(/^Threads/)).toBe("true");
+  });
+
+  it("shows the file there", async () => {
+    await goOn("waiting", "_a=files&path=/src/a.ts");
+    await screen.findByRole("region", { name: "Review !7" });
+    expect(await tab(/^Files/)).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the card of a comment on your own, over its session", async () => {
+    await goOn("yours", "discussionId=2");
+    const view = await screen.findByRole("region", { name: "Your PR !7" });
+    const card = (await within(view).findByText("Cap it?")).closest("[aria-current]");
+    expect(card?.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("shows a settled comment on your own in its review", async () => {
+    await goOn("yours", "discussionId=3");
+    await screen.findByRole("region", { name: "Review !7" });
+    expect(await screen.findByRole("region", { name: "Thread 3" })).toBeTruthy();
+  });
+
+  it("shows a file of your own over its session", async () => {
+    await goOn("yours", "_a=files&path=/src/a.ts");
+    await screen.findByRole("region", { name: "Your PR !7" });
+    expect(await tab(/^Files/)).toBe("true");
+  });
 });
 
 it("has Open PR on the strip over the chat for the shown session's own branch, which opens the sheet", async () => {
