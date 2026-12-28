@@ -92,9 +92,6 @@ const says = (name: string) => name.length >= SHORTEST && !EVERYWHERE.has(name) 
 const added = (f: FileDiff) =>
   f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text, f.path) })));
 
-/** Whether a line uses a name of `word`. Its text is looked at first: reading it as code takes much longer. */
-const uses = (word: RegExp, text: string, path: string) => word.test(text) && word.test(code(text, path));
-
 /** The names a file declares on its added lines, each once, in the order they come. */
 export function declaredIn(file: FileDiff): string[] {
   const names = added(file).flatMap((l) => [...l.text.matchAll(DECLARES)].map((m) => m[1] ?? m[2] ?? ""));
@@ -131,7 +128,9 @@ export function usesOf(name: string, path: string, files: readonly FileDiff[]): 
     .flatMap((f) =>
       f.hunks.flatMap((h) =>
         h.lines.flatMap((l) =>
-          l.kind === "add" && l.new && uses(word, l.text, f.path) ? [{ path: f.path, line: l.new, text: l.text }] : [],
+          l.kind === "add" && l.new && word.test(l.text) && word.test(code(l.text, f.path))
+            ? [{ path: f.path, line: l.new, text: l.text }]
+            : [],
         ),
       ),
     );
@@ -150,20 +149,21 @@ function reaches(file: FileDiff, name: string): boolean {
 
 /** The names `file` declares, the most used first and those that no other file of its language uses last. */
 export function usedIn(file: FileDiff, files: readonly FileDiff[]): UsedName[] {
-  const found = new Map<string, Use[]>(declaredIn(file).map((name) => [name, []]));
-  if (found.size === 0) return [];
-  const word = wordOf([...found.keys()]);
+  const uses = new Map<string, Use[]>(declaredIn(file).map((name) => [name, []]));
+  if (uses.size === 0) return [];
+  const word = wordOf([...uses.keys()]);
   const every = new RegExp(word, "gu");
   const language = namesOf(file.path);
   for (const f of files) {
     if (f.path === file.path || namesOf(f.path) !== language) continue;
     for (const l of f.hunks.flatMap((h) => h.lines)) {
-      if (l.kind !== "add" || l.new === undefined || !uses(word, l.text, f.path)) continue;
+      // Its text is looked at first: reading a line as code takes much longer, and few have one of the names.
+      if (l.kind !== "add" || l.new === undefined || !word.test(l.text)) continue;
       for (const name of new Set(code(l.text, f.path).match(every)))
-        found.get(name)?.push({ path: f.path, line: l.new, text: l.text });
+        uses.get(name)?.push({ path: f.path, line: l.new, text: l.text });
     }
   }
-  return [...found]
+  return [...uses]
     .map(([name, of]) => ({ name, uses: of }))
     .filter((n) => n.uses.length > 0 || reaches(file, n.name))
     .sort((a, b) => b.uses.length - a.uses.length);
