@@ -74,6 +74,12 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
   );
 }
 
+/** What its second line starts with; a build without an item has no number to start it with. */
+function placeOn({ item, builds, named }: Failed & { named: boolean }): string | null {
+  if (!item) return builds[0].repository;
+  return named ? item.project : null;
+}
+
 export function FailedRow(
   props: Failed & {
     now: number;
@@ -84,6 +90,8 @@ export function FailedRow(
     picked: boolean;
     /** Whether the picked row's item shows beside the list, so one click only picks. */
     beside: boolean;
+    /** Whether the row says its team or repository. */
+    named: boolean;
     open: boolean;
     onPick: () => void;
     onToggle: (open: boolean) => void;
@@ -126,7 +134,7 @@ export function FailedRow(
       title={title}
       number={item ? `#${item.id}` : ""}
       under={{
-        place: item?.project ?? first.repository,
+        place: placeOn(props),
         note: (
           <span className="kd-work-standing">
             <span className="kd-work-bad">

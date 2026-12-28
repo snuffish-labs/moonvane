@@ -317,10 +317,14 @@ export function MyWork(
   const { lead, rest } = headline(groups);
   // Keep the split open and single-line rows steady in ultrawide even when an orphan failed build is picked.
   const cut = wide || room;
+  // With one place shown, naming it on every row is noise.
+  const named = only === null;
+  const placeOf = (i: WorkItemRow) => (named ? i.project : null);
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
     picked: key === shownKey,
     beside: cut,
+    named,
     open: key === unfolded,
     onPick: () => onPick(key),
     onToggle: (open: boolean) => {
@@ -421,7 +425,7 @@ export function MyWork(
                   title={i.title}
                   number={`#${i.id}`}
                   under={{
-                    place: i.project,
+                    place: placeOf(i),
                     note: (
                       <Standing item={i}>
                         {waits ? (

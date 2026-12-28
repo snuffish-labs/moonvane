@@ -84,6 +84,8 @@ export function OldRow(props: {
   picked: boolean;
   /** Whether the picked row's item shows beside the list, so one click only picks. */
   beside: boolean;
+  /** Whether the row says its team or repository. */
+  named: boolean;
   open: boolean;
   onPick: () => void;
   onToggle: (open: boolean) => void;
@@ -106,6 +108,7 @@ export function OldRow(props: {
     letsGo,
     picked,
     beside,
+    named,
     open,
     onPick,
     onToggle,
@@ -139,7 +142,7 @@ export function OldRow(props: {
       }
       title={item.title}
       number={`#${item.id}`}
-      under={{ place: item.project, note }}
+      under={{ place: named ? item.project : null, note }}
       picked={picked}
       onFocus={onPick}
       onOpen={onOpen}

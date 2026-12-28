@@ -1542,10 +1542,23 @@ describe("with issues on GitHub", () => {
     show(both);
     const chips = within(screen.getByRole("radiogroup", { name: "Repository" }));
     fireEvent.click(chips.getByRole("radio", { name: /^atlas/ }));
-    expect(rows()).toHaveLength(3);
+    // Its name is over the list already.
+    expect(rows()).toEqual([
+      expect.stringContaining("Paste coordinates into search#187 In progressv2.4"),
+      expect.stringContaining("Compass points the wrong way after a turn#205 Todov2.4"),
+      expect.stringContaining("Route line is cut at the edge of a tile#193 In reviewv2.4"),
+    ]);
     expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next." })).toBeTruthy();
     fireEvent.click(chips.getByRole("radio", { name: /^All/ }));
     expect(rows()).toHaveLength(5);
+  });
+
+  it("leaves the name of the one shown out of an old item's row and a failed build's too", () => {
+    const old = { ...item(8412, 24 * 47), project: "Payments" };
+    show(bothWork(read([item(9106, 0.5), old]), onGitHub), never, never, [], never, [failed({ items: [9106] })]);
+    expect(rows().filter((r) => r?.includes("Payments"))).toHaveLength(2);
+    fireEvent.click(screen.getByRole("radio", { name: /^Payments/ }));
+    expect(rows()).toEqual([expect.stringContaining("Item 9106#9106"), expect.stringContaining("Item 8412#8412")]);
   });
 
   it("puts an issue whose run failed first, with the pull request where it lives", () => {
