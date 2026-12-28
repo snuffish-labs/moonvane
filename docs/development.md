@@ -290,9 +290,8 @@ export default {
 ```
 
 It writes `today.png`, `A.png`, `B.png`, `C.png` and `sheet.png`, which has all four with your words over them, to
-`dist/screenshots/directions/<board>`. Each direction is taken back before the next is drawn. Hide a part instead of
-removing it: a part that was removed comes back scrolled to its top. Build new parts from the app's own classes and
-tokens, and look at the sheet before you show it.
+`dist/screenshots/directions/<board>`. Each direction is taken back before the next is drawn. Build new parts from
+the app's own classes and tokens, and look at the sheet before you show it.
 
 It can't draw on the boards of zen mode, the notes on a conversation and the Needs you list in
 `tests/visual/compare-needs-you.visual.test.ts`: their tests compare on a page of its own, and `npm run draw` says so.

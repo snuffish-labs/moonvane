@@ -44,15 +44,20 @@ async function drawOn(page: Page, draw: () => void): Promise<() => Promise<void>
     const observer = new MutationObserver((seen) => records.push(...seen));
     const all = { subtree: true, childList: true, attributes: true, characterData: true };
     observer.observe(document, { ...all, attributeOldValue: true, characterDataOldValue: true });
-    return { records, observer };
+    // What a mutation record doesn't tell: where things are scrolled to, and what is in the fields.
+    const scrolled = [...document.querySelectorAll("*")].map((e) => [e, e.scrollTop, e.scrollLeft] as const);
+    const fields = [...document.querySelectorAll<HTMLInputElement>("input, textarea, select")].map(
+      (field) => [field, field.value, field.checked] as const,
+    );
+    return { records, observer, scrolled, fields };
   });
   await page.evaluate(draw);
   await watching.evaluate(({ records, observer }) => {
     records.push(...observer.takeRecords());
     observer.disconnect();
   });
-  return () =>
-    watching.evaluate(({ records }) => {
+  return async () => {
+    await watching.evaluate(({ records }) => {
       const attribute = (element: Element, name: string, was: string | null) =>
         was === null ? element.removeAttribute(name) : element.setAttribute(name, was);
       const children = ({ target, addedNodes, removedNodes, nextSibling }: MutationRecord) => {
@@ -65,6 +70,15 @@ async function drawOn(page: Page, draw: () => void): Promise<() => Promise<void>
         else attribute(r.target as Element, r.attributeName ?? "", r.oldValue);
       }
     });
+    await watching.evaluate(({ scrolled, fields }) => {
+      for (const [field, value, checked] of fields) {
+        // Writing the same value again would lose the selection in it.
+        if (field.value !== value) field.value = value;
+        if (field.checked !== checked) field.checked = checked;
+      }
+      for (const [element, top, left] of scrolled) element.scrollTo({ top, left, behavior: "instant" });
+    });
+  };
 }
 
 /**

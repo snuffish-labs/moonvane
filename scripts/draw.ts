@@ -36,10 +36,11 @@ function compare(...args: string[]) {
 
 compare("tests/visual/compare", "-t", board);
 if (!existsSync(sheet)) {
-  // Not every test has its board in its name; the file it is in still names it.
+  // Not every test has its board in its name, and some put the board's name together, so go by the letters it starts with.
+  const family = board.replace(/-.*/, "-");
   const tests = join(root, "tests", "visual");
   const files = readdirSync(tests).filter(
-    (name) => /^compare-.*\.visual\.test\.ts$/.test(name) && readFileSync(join(tests, name), "utf8").includes(board),
+    (name) => /^compare-.*\.visual\.test\.ts$/.test(name) && readFileSync(join(tests, name), "utf8").includes(family),
   );
   if (files.length > 0) compare(...files.map((name) => `tests/visual/${name}`));
 }
