@@ -122,6 +122,9 @@ its older run; runs on `main` are never cancelled, so every merge is checked.
 `check` passes. A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
+A job whose checkout of the repository stalls gives up on it after about 30 seconds and tries again (the `GIT_HTTP_LOW_SPEED`
+lines in `ci.yml`), rather than standing still until its time is up.
+
 ### App launch
 
 `npm run test:smoke` (`tests/smoke/app.smoke.test.ts`) has Playwright start the built Electron app with `@moonvane/core`'s
