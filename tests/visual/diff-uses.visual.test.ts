@@ -90,6 +90,10 @@ describe("the uses of the name at the cursor", () => {
         [...(CSS.highlights.get("kd-name-uses") ?? [])].every((r) => el.contains((r as Range).startContainer)),
       );
     expect(await inOther()).toBe(true);
+    // The browser updates every live range at each change to the page: with a thousand uses that froze zen mode.
+    expect(
+      await page.evaluate(() => [...(CSS.highlights.get("kd-name-uses") ?? [])].every((r) => r instanceof StaticRange)),
+    ).toBe(true);
     // A line that comes while the cursor stays, as one does when a gap opens.
     await other
       .locator(".kd-review-row")

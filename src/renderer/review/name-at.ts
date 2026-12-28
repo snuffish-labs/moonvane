@@ -36,19 +36,20 @@ function namesIn(code: Element): NamePlace[] {
   return found;
 }
 
-/** Every place in `file`'s drawn lines that says `name` as a whole word, a comment's too. */
-export function usesOf(file: Element, name: string): Range[] {
-  const found: Range[] = [];
+/**
+ * Every place in `file`'s drawn lines that says `name` as a whole word, a comment's too. The ranges are static: a live
+ * one is updated at each change to the page, and a name on each of a thousand lines made drawing them take seconds.
+ */
+export function usesOf(file: Element, name: string): StaticRange[] {
+  const found: StaticRange[] = [];
   for (const code of file.querySelectorAll(`.kd-review-row ${CODE}`)) {
     if (!code.textContent.includes(name)) continue;
     const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node; node = texts.nextNode())
       for (const m of (node.textContent ?? "").matchAll(NAME)) {
         if (m[0] !== name) continue;
-        const at = document.createRange();
-        at.setStart(node, m.index);
-        at.setEnd(node, m.index + name.length);
-        found.push(at);
+        const [startOffset, endOffset] = [m.index, m.index + name.length];
+        found.push(new StaticRange({ startContainer: node, startOffset, endContainer: node, endOffset }));
       }
   }
   return found;

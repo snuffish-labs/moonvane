@@ -279,8 +279,19 @@ function selectionIn(file: HTMLElement): { anchor: End; focus: End } | null {
 function putBack({ anchor, focus }: { anchor: End; focus: End }): void {
   if (stands(anchor) && stands(focus)) return;
   if (!anchor.row.isConnected || !focus.row.isConnected) return;
-  const [from, to] = [pointAt(anchor.row, anchor.column), pointAt(focus.row, focus.column)];
-  window.getSelection()?.setBaseAndExtent(...from, ...to);
+  const selection = window.getSelection();
+  const now = rowOf(selection?.focusNode ?? null);
+  if (!selection?.focusNode || !now || now === focus.row) {
+    const [from, to] = [pointAt(anchor.row, anchor.column), pointAt(focus.row, focus.column)];
+    selection?.setBaseAndExtent(...from, ...to);
+    return;
+  }
+  // It went to another line since, and the browser hasn't said so yet. The column there is known if `putCursor` did it.
+  if (selection.isCollapsed) {
+    if (last?.row === now) selection.collapse(...pointAt(now, last.column));
+  } else if (rowOf(selection.anchorNode) === anchor.row) {
+    selection.setBaseAndExtent(...pointAt(anchor.row, anchor.column), selection.focusNode, selection.focusOffset);
+  }
 }
 
 /**
