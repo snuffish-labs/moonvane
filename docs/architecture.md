@@ -1775,7 +1775,9 @@ such a comment, and one whose line is gone, goes in the review's own text (`plac
 that went out before a reply stopped is remembered with the drafts, so that it isn't sent twice. When no answer comes,
 MoonVane looks for the review on GitHub and offers to send again only when it isn't there. Before each Post it asks
 GitHub who the sign-in is, so that a review isn't sent as someone else. How far a post came is kept in
-`pull-posting.json` as for Azure DevOps (`PostingReviews` in `packages/pulls`).
+`pull-posting.json` as for Azure DevOps (`PostingReviews` in `packages/pulls`). Drafts left on a pull request that no
+longer asks you go the same way without a verdict, once GitHub says that it is open and that you are who began the review
+([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)).
 
 Your own pull request is worked on as one on Azure DevOps: its session is in a worktree with no remote, and only Push
 sends its commits, never forced. They go to the branch itself, which can be in a fork, where the read says so (`fork`);

@@ -4,4 +4,4 @@
 export { cliToken } from "./account.js";
 export { GitHub } from "./github.js";
 export { gitHubMergeOf } from "./merge.js";
-export { gitHubReviewOf } from "./post.js";
+export { gitHubLeftOf, gitHubReviewOf } from "./post.js";

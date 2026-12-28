@@ -63,10 +63,10 @@ import {
 import type { Definitions, InboxPull, PullIteration, PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account.js";
 import { RateLimited } from "./ask.js";
-import { askEnd } from "./ends.js";
+import { askEnd, type LeftPull, openPull } from "./ends.js";
 import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./merge.js";
-import { placeOnGitHub } from "./place.js";
-import { askReReview, type GitHubReview, postReply, postToGitHub, stepOnGitHub } from "./post.js";
+import { type Placement, placeOnGitHub } from "./place.js";
+import { askReReview, type GitHubLeft, type GitHubReview, postReply, postToGitHub, stepOnGitHub } from "./post.js";
 import type { GitHubAccount, GitHubState, Repositories } from "./protocol.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
@@ -105,6 +105,8 @@ export class GitHub {
   private readonly suggestions = new Map<string, Promise<ThreadSuggestion[]>>();
   /** Your pull requests being merged now, by `viewedKey`: each merge is sent once. */
   private readonly merging = new Set<string>();
+  /** Pull requests that no longer ask you, by `viewedKey`, while your drafts go there: each is sent once. */
+  private readonly postingLeft = new Set<string>();
   /** Reviewers' comments on your own pull requests that you haven't seen. */
   private fresh: NewComment[] = [];
   private readonly commentsFile: string;
@@ -369,52 +371,89 @@ export class GitHub {
     );
   }
 
-  // The one write to GitHub: only the user's Post sends it, for a pull request in the list.
+  // A write to GitHub: only the user's Post sends it, for a pull request in the list.
   async post(key: PullKey, review: GitHubReview): Promise<PostOutcome> {
     if (this.pull(key).group === "yours" && review.vote !== "comment")
       throw new Error("GitHub takes only comments on your own pull request");
     try {
       return await this.ofPull(key, async (pull, token) => {
         const me = await this.stillYou(token);
-        const { comments, settles } = review;
-        const onLines = comments.filter((c) => c.thread === undefined);
-        const at = await placeOnGitHub(await this.pushes.now(pull, token), { ...review, comments: onLines });
-        if (at.newer && at.newer.head !== review.seen) {
-          // A reply stays in its thread.
-          const landings = [
-            ...at.newer.landings,
-            ...comments.slice(onLines.length).map(({ path, line }) => ({ path, line })),
-          ];
-          return { posted: 0, settled: 0, error: null, unsure: false, newer: { ...at.newer, landings } };
-        }
-        const progress = await this.posting.start(key, comments, settles, true);
-        const { until, ...went } = await postToGitHub(
-          { ...pull, me },
-          at,
-          review,
-          token,
-          this.deps.fetch,
-          progress.sent,
-        ).catch(async (err: unknown) => {
-          await progress.ended(0, 0, null);
-          throw err;
-        });
-        if (until !== undefined) this.sync.hold(until);
-        const error =
-          went.error === null
-            ? null
-            : this.deps.log.error(
-                `posting a review on ${pull.organization}/${pull.repository} #${pull.id}`,
-                new Error(went.error),
-              );
-        await progress.ended(went.posted, went.settled, went.unsure ? error : null);
-        this.deps.log.info(
-          `github: posted ${went.posted} of ${comments.length} comments and resolved ${went.settled} threads on ${pull.organization}/${pull.repository} #${pull.id}`,
-        );
-        return { ...went, error };
+        const at = await this.placed(pull, review, token);
+        return "commit" in at ? this.sendReview({ ...pull, me }, at, review, token) : at;
       });
     } finally {
       // It moves in the list, or has the push that stopped the post.
+      this.readNow();
+    }
+  }
+
+  /** Where the review goes; or what came since, with nothing posted, when the window hasn't told of that push. */
+  private async placed(pull: ReadPull, review: GitHubReview, token: string): Promise<Placement | PostOutcome> {
+    const { comments, seen } = review;
+    const onLines = comments.filter((c) => c.thread === undefined);
+    const at = await placeOnGitHub(await this.pushes.now(pull, token), { ...review, comments: onLines });
+    if (!at.newer || at.newer.head === seen) return at;
+    // A reply stays in its thread.
+    const replies = comments.slice(onLines.length).map(({ path, line }) => ({ path, line }));
+    const newer = { ...at.newer, landings: [...at.newer.landings, ...replies] };
+    return { posted: 0, settled: 0, error: null, unsure: false, newer };
+  }
+
+  /** Sends a review that has its place, keeping how far it has come. */
+  private async sendReview(pull: ReadPull, at: Placement, review: GitHubReview, token: string): Promise<PostOutcome> {
+    const { comments, settles } = review;
+    const { organization, repositoryId, id } = pull;
+    const name = `${pull.organization}/${pull.repository} #${pull.id}`;
+    const progress = await this.posting.start({ organization, repositoryId, id }, comments, settles, true);
+    const { until, ...went } = await postToGitHub(pull, at, review, token, this.deps.fetch, progress.sent).catch(
+      async (err: unknown) => {
+        await progress.ended(0, 0, null);
+        throw err;
+      },
+    );
+    if (until !== undefined) this.sync.hold(until);
+    const error =
+      went.error === null ? null : this.deps.log.error(`posting a review on ${name}`, new Error(went.error));
+    await progress.ended(went.posted, went.settled, went.unsure ? error : null);
+    this.deps.log.info(
+      `github: posted ${went.posted} of ${comments.length} comments and resolved ${went.settled} threads on ${name}`,
+    );
+    return { ...went, error };
+  }
+
+  /** The threads on an open pull request that no longer asks you: your drafts can answer some of them. */
+  leftThreads(left: LeftPull): Promise<PullThread[]> {
+    return this.sync.unlessHeld(async () => {
+      const token = await this.deps.token();
+      const pull = await openPull(left, await this.stillYou(token), token, this.deps.fetch);
+      return pullThreads(pull, [], token, this.deps.fetch);
+    });
+  }
+
+  // A write to GitHub: only Post on a review whose pull request no longer asks you sends it (#2148), with no verdict. The
+  // list doesn't have that one, so GitHub says now whether it is open.
+  async postLeft(left: LeftPull, review: GitHubLeft): Promise<PostOutcome> {
+    const at = viewedKey(left);
+    if (this.postingLeft.has(at)) throw new Error(`Your drafts on #${left.id} are being posted already`);
+    this.postingLeft.add(at);
+    try {
+      return await this.sync.unlessHeld(async () => {
+        // It would go on the latest push, where its line number can be other code.
+        if (review.comments.some((c) => c.thread === undefined && c.head === undefined))
+          throw new Error("One of the comments doesn't say which push it was written on");
+        const token = await this.deps.token();
+        const me = await this.stillYou(token);
+        if (me !== left.me) throw new Error("The GitHub CLI is signed in as someone else than this review began as");
+        const pull = await openPull(left, me, token, this.deps.fetch);
+        const comments = { ...review, vote: "comment" as const };
+        const placed = await this.placed(pull, comments, token);
+        if (!("commit" in placed)) return placed;
+        if (this.find(left)) throw new Error(`#${left.id} asks you for a review again: post from its review`);
+        return this.sendReview(pull, placed, comments, token);
+      });
+    } finally {
+      this.postingLeft.delete(at);
+      // It can have been merged, or ask you again.
       this.readNow();
     }
   }

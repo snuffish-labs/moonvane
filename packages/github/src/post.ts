@@ -27,15 +27,29 @@ export type GitHubReview = SentParts & { vote: Verdict };
 
 const isReply = (c: PostComment) => c.thread !== undefined;
 
+/** Your drafts on a pull request that no longer asks you: they go without a verdict. */
+export type GitHubLeft = Pick<GitHubReview, "comments" | "settles" | "seen">;
+
 /** The window's Post for a pull request on GitHub, checked where it enters main. Throws on anything else. */
 export function gitHubReviewOf(value: unknown): GitHubReview {
-  const { vote, ...review } = reviewOf(value);
+  const { vote, ...review } = partsOf(value);
   if (typeof vote !== "string" || !Object.hasOwn(VERDICTS, vote))
     throw new Error(`A verdict is one of ${Object.keys(VERDICTS).join(", ")}`);
+  return { ...review, vote: vote as Verdict };
+}
+
+/** The same for one that no longer asks you; a verdict in it is dropped. */
+export function gitHubLeftOf(value: unknown): GitHubLeft {
+  const { comments, settles, seen } = partsOf(value);
+  return { comments, settles, ...(seen !== undefined && { seen }) };
+}
+
+function partsOf(value: unknown): ReturnType<typeof reviewOf> {
+  const review = reviewOf(value);
   if (review.comments.some((c, i) => !isReply(c) && review.comments.slice(0, i).some(isReply)))
     throw new Error("Replies are posted after the comments on lines");
   if (review.settles.some((s) => s.status !== "fixed")) throw new Error("A thread on GitHub can only be resolved");
-  return { ...review, vote: vote as Verdict };
+  return review;
 }
 
 /** GitHub said no, so nothing of that request is there. */

@@ -154,7 +154,7 @@ function StillOpen(props: {
   const { pull, shown, syncedAt, calls, onDiscard, onBack } = props;
   const left = useLeftPost({ pull, shown, syncedAt, calls, onSent: onDiscard });
   return (
-    <Missing pull={pull} label={`Review !${pull.id}`} shown={shown} onBack={onBack} onSend={left.send}>
+    <Missing pull={pull} label={`Review ${numberOf(pull)}`} shown={shown} onBack={onBack} onSend={left.send}>
       <Unsent pull={pull} end="left" left={left} onDiscard={onDiscard} />
     </Missing>
   );
@@ -251,12 +251,11 @@ export function ReviewSession({
   useEffect(() => {
     if (read && shown && queued) onReadNext(read.pull);
   }, [shown, queued]);
-  // MoonVane posts nothing on one of GitHub's that no longer asks you.
-  if (!read && ended === "left" && !onGitHub(pull))
+  if (!read && ended === "left")
     return (
       <StillOpen
         {...{ pull, shown }}
-        syncedAt={inbox.state === "synced" ? inbox.at : null}
+        syncedAt={inbox.state === "synced" ? (onGitHub(pull) && inbox.gitHubAt) || inbox.at : null}
         calls={leftCalls}
         onDiscard={() => onDiscard(id)}
         onBack={back}

@@ -545,6 +545,47 @@ describe("a pull request in the list", () => {
     expect(await gitHub.postedReviews()).toEqual([]);
   });
 
+  it("gets your comments with no verdict once it no longer asks you, while it is open and you are who began", async () => {
+    const { gitHub, head, fetched, unlisted, sync, now } = await reviewing();
+    await gitHub.iterations(key);
+    const answer = fetched.getMockImplementation();
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      const path = String(url).replace("https://api.github.com/", "");
+      if (path === "user") return Response.json(account);
+      if (path === "graphql") return answer?.(url, init) ?? Response.json({});
+      if (init?.method === "GET") return Response.json([]);
+      sent.push({ url: path, body: JSON.parse(String(init?.body)) });
+      return Response.json({ id: 9 });
+    });
+    const comment = { path: "pay.ts", line: 1, removed: false, text: "Why two?", head };
+    const reply = { path: "pay.ts", line: 1, removed: false, text: "Agreed.", thread: 41 };
+    const drafts = { comments: [comment, reply], settles: [] };
+    const left = { ...key, repository: "web", source: "pay", me: "sam-l" };
+    await expect(gitHub.postLeft(left, drafts)).rejects.toThrow("#7 asks you for a review again");
+    sync([]);
+    expect((await gitHub.leftThreads(left)).map((t) => t.id)).toEqual([41]);
+    await expect(gitHub.postLeft({ ...left, me: "mira" }, drafts)).rejects.toThrow("someone else than this review");
+    const { head: _, ...unplaced } = comment;
+    await expect(gitHub.postLeft(left, { ...drafts, comments: [unplaced] })).rejects.toThrow("which push");
+    const next = unlisted("Ship it", { "ship.ts": "two\n" });
+    expect(await gitHub.postLeft(left, drafts)).toMatchObject({
+      ...{ posted: 0, newer: { head: next, landings: [{ line: 1 }, { line: 1 }] } },
+    });
+    now.state = "MERGED";
+    await expect(gitHub.postLeft(left, { ...drafts, seen: next })).rejects.toThrow("#7 isn't open any more");
+    expect(sent).toEqual([]);
+    now.state = "OPEN";
+    const both = [gitHub.postLeft(left, { ...drafts, seen: next }), gitHub.postLeft(left, { ...drafts, seen: next })];
+    const [first, second] = await Promise.allSettled(both);
+    expect(first).toMatchObject({ value: { posted: 2, error: null } });
+    expect(second).toMatchObject({ reason: { message: "Your drafts on #7 are being posted already" } });
+    expect(sent).toMatchObject([
+      { url: "repos/harbor/web/pulls/7/reviews", body: { event: "COMMENT", comments: [{ body: "Why two?" }] } },
+      { url: "repos/harbor/web/pulls/7/comments/41/replies", body: { body: "Agreed." } },
+    ]);
+  });
+
   it("finds a review that got no answer by the login you have now, and waits when GitHub asks to", async () => {
     const { gitHub, head, fetched, child } = await reviewing();
     const answer = fetched.getMockImplementation();

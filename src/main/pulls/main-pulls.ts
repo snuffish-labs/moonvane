@@ -12,8 +12,8 @@ import {
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, NewComment, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
-import { type GitHub, gitHubMergeOf, gitHubReviewOf } from "@moonvane/github";
-import { definitionAskOf, hostOfKey, pullKeyOf, rangeOf, readReply, viewedMarkOf } from "@moonvane/pulls";
+import { type GitHub, gitHubLeftOf, gitHubMergeOf, gitHubReviewOf } from "@moonvane/github";
+import { definitionAskOf, hostOfKey, numberOfKey, pullKeyOf, rangeOf, readReply, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
@@ -228,6 +228,8 @@ export interface ServePullsDeps {
     | "readPush"
     | "review"
     | "post"
+    | "leftThreads"
+    | "postLeft"
     | "postedReviews"
     | "postedPutAway"
     | "own"
@@ -390,20 +392,23 @@ export function servePulls(deps: ServePullsDeps): void {
     if (outcome.error === null && !outcome.newer) reviewSent(key);
     return outcome;
   });
-  // The window can only name a review of yours; whether it is open and yours to post, `postLeft` asks Azure DevOps.
+  // The window can only name a review of yours; whether it is open and yours to post, `postLeft` asks where it lives.
   const left = (key: PullKey): ReviewPull => {
     const pull = leftPull(key);
-    if (!pull) throw new Error(`!${key.id} isn't a review whose pull request is open and no longer asks you`);
+    if (!pull) throw new Error(`${numberOfKey(key)} isn't a review whose pull request is open and no longer asks you`);
     return pull;
   };
   handle(PULLS_LEFT_THREADS, (value) => {
     const key = pullKeyOf(value);
-    left(key);
-    return devOps.leftThreads(key);
+    const pull = left(key);
+    return hostOfKey(key) === "github" ? gitHub.leftThreads(pull) : devOps.leftThreads(key);
   });
   handle(PULLS_POST_LEFT, (value) => {
     const key = pullKeyOf(value);
-    return devOps.postLeft(key, left(key).me, postLeftOf(value));
+    const pull = left(key);
+    return hostOfKey(key) === "github"
+      ? gitHub.postLeft(pull, gitHubLeftOf(value))
+      : devOps.postLeft(key, pull.me, postLeftOf(value));
   });
   handle(PULLS_POSTED, async () => (await Promise.all([devOps.postedReviews(), gitHub.postedReviews()])).flat());
   handle(PULLS_POSTED_PUT_AWAY, async () => {

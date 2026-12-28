@@ -205,6 +205,8 @@ describe("servePulls IPC handlers", () => {
       iterations: vi.fn(async () => []),
       viewedFiles: vi.fn(() => []),
       markViewed: vi.fn(async () => {}),
+      leftThreads: vi.fn(async () => []),
+      postLeft: vi.fn(async () => ({ posted: 0, settled: 0, error: null, unsure: false })),
       readYours: vi.fn(),
       readAgain: vi.fn(),
       readNext: vi.fn(),
@@ -307,6 +309,20 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:post-left", ask);
     const sent = { comments: [], settles: [], seen: "b" };
     expect(h.devOps.postLeft).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY, "u-me", sent);
+  });
+
+  it("posts on one that left on GitHub there, and drops a verdict", async () => {
+    const h = setupPulls();
+    const key = { organization: "harbor", repositoryId: "501", id: 7 };
+    const ask = { ...key, comments: [], settles: [], vote: "approve", seen: "b" };
+    expect(() => h.invoke("pulls:post-left", ask)).toThrow("#7 isn't a review whose");
+    const pull = { ...key, title: "Pay", repository: "web", source: "pay", me: "sam-l" };
+    h.leftPull.mockReturnValue(pull);
+    await h.invoke("pulls:left-threads", ask);
+    expect(h.gitHub.leftThreads).toHaveBeenCalledExactlyOnceWith(pull);
+    await h.invoke("pulls:post-left", ask);
+    expect(h.gitHub.postLeft).toHaveBeenCalledExactlyOnceWith(pull, { comments: [], settles: [], seen: "b" });
+    expect(h.devOps.postLeft).not.toHaveBeenCalled();
   });
 
   it("has the drafts on disk before it forgets what was posted", async () => {

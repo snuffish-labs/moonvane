@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { InboxPull, PullThread, ThreadStatus } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PostOutcome, PullThread, ThreadStatus } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -73,14 +73,36 @@ it("names the pull request as GitHub does, and its reviews in GitHub's words", a
   expect(pullsWords(said, azure())).toMatchObject({ crumb: "#87 Pay by card", host: "GitHub" });
 });
 
-it("lists the drafts you never sent once it no longer asks you, without a way to post them", async () => {
+it("posts the drafts you never sent once it no longer asks you, comments on lines before replies", async () => {
+  const at = { path: "pay.ts", line: 4, removed: false, before: [], me: "me" };
   writeDrafts(draftsKey(hub), [
-    { path: "pay.ts", line: 4, removed: false, text: "Why?", before: [], head: "c1", me: "me" },
+    { ...at, text: "Agreed.", thread: 41, head: null },
+    { ...at, text: "Why?", head: "c1" },
+    { ...at, line: 9, text: "And this?", head: "c1" },
   ]);
-  review({ inbox: azure(), ended: "left" });
+  const newer = { head: "c2", by: "Mira Holm", commits: ["Ship it"], range: { from: 1, to: 2 } };
+  const landings = [{ path: "pay.ts", line: 5 }, null, { path: "pay.ts", line: 4 }];
+  const post = vi
+    .fn(async (): Promise<PostOutcome> => ({ posted: 3, settled: 0, error: null, unsure: false }))
+    .mockResolvedValueOnce({ ...sent, newer: { ...newer, landings, quoted: [false, true, false] } });
+  const say = vi.fn();
+  const threads = async () => [thread(41, "active", "pay.ts")];
+  const { onDiscard } = review({
+    inbox: azure(),
+    ended: "left",
+    pull: { ...hub, me: "me" },
+    leftCalls: { post, threads, say },
+  });
   const view = await screen.findByRole("region", { name: "Review #87" });
-  const buttons = within(view).getAllByRole("button");
-  expect(buttons.map((b) => b.textContent)).toEqual(["Discard 1 draft and archive", "Pull requestsEsc"]);
+  fireEvent.click(await within(view).findByRole("button", { name: /^Post 3 comments/ }));
+  await waitFor(() => expect(view.textContent).toContain("Mira Holm pushed 1 commit"));
+  expect(view.textContent).toContain("in the review's own text");
+  expect(view.textContent).not.toContain("goes on the version you read");
+  fireEvent.click(within(view).getByRole("button", { name: /^Post 3 comments/ }));
+  await waitFor(() => expect(onDiscard).toHaveBeenCalledOnce());
+  const [, comments, settles, seen] = post.mock.lastCall as unknown as [unknown, { text: string }[], unknown[], string];
+  expect(comments.map((c) => c.text)).toEqual(["Why?", "And this?", "Agreed."]);
+  expect([settles, seen]).toEqual([[], "c2"]);
 });
 
 it("lists what was said on the whole pull request apart, which nobody settles", async () => {

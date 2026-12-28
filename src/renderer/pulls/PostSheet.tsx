@@ -174,7 +174,7 @@ export const toPost = ({ path, line, end, removed, text, part, thread, head }: L
 });
 
 /** What happens to the comments that GitHub takes on no line. */
-const inItsText = (n: number) =>
+export const inItsText = (n: number) =>
   `${going(n)} in the review's own text, with the file and line: GitHub takes comments only on lines it shows among the changes.`;
 
 /** What happens to the comments whose lines a newer push changed. */
