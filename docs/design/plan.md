@@ -2287,7 +2287,7 @@ tracking issue, with what was tried first, is [#2151](https://github.com/snuffis
 - ✓ **CK1.** Claude keeps a checklist and notes its choices, kept over a resume, a copy and a rewind
   ([#2152](https://github.com/snuffish-labs/moonvane/issues/2152)).
 
-- ✓ **CK2.** Both stand over the receipt, boards `CK-working`, `CK-long`, `CK-done` and `CK-plan`
+- ✓ **CK2.** Both stand over the receipt, boards `CK-working`, `CK-long`, `CK-done`, `CK-stopped` and `CK-plan`
   ([#2153](https://github.com/snuffish-labs/moonvane/issues/2153)).
 
 - [ ] **CK3.** How far it is on the session's row in the sidebar

@@ -30,6 +30,7 @@ import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../p
 import {
   type ContextMsg,
   type HostMsg,
+  type Noted,
   PERMISSION_MODES,
   type PermissionMode,
   type PhaseDoneReplyMsg,
@@ -620,6 +621,14 @@ function reopenChecklist(hub: SessionHub, from: string): void {
   }
 }
 
+/** The checklist as it was before a message, for the conversation `next` that a rewind to it goes on with. */
+function checklistBefore(hub: SessionHub, messageId: string, next: Awaited<ReturnType<typeof rewound>>): Noted[] {
+  // Without a saved conversation it starts over, also where a compact left messages of the list out of the chat.
+  if (!next.sessionId) return [];
+  const before = hub.checklist.before(hub.rewindTarget(messageId).cut);
+  return before.map((n) => ({ ...n, message: next.idOf.get(n.message) ?? n.message }));
+}
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -635,8 +644,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
     const { mode, model: shown, effort } = hub.sessionSettings();
-    const { cut } = hub.rewindTarget(messageId);
-    const checklist = hub.checklist.before(cut).map((n) => ({ ...n, message: next.idOf.get(n.message) ?? n.message }));
+    const checklist = checklistBefore(hub, messageId, next);
     // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
     const model = next.sessionId ? hub.pickedModel() : shown;
     // Claude Code says its mode in its first turn: before that, it is the one it was started in.
@@ -701,6 +709,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   let stopping = false;
   let agent: Agent | null = null;
   let rewind: ((messageId: string) => Promise<void>) | null = null;
+  let checklistKept = true;
   let resolveDone!: () => void;
   const donePromise = new Promise<void>((r) => {
     resolveDone = r;
@@ -733,7 +742,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     onChecklist: (sessionId, noted) => {
       try {
         keepChecklist(sessionId, noted);
+        checklistKept = true;
       } catch (err) {
+        // It changes many times in a turn, and each would say the same.
+        if (!checklistKept) return;
+        checklistKept = false;
         hub.notice(`A resumed session won't have this checklist: ${err instanceof Error ? err.message : String(err)}`);
       }
     },

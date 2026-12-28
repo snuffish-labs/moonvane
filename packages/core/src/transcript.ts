@@ -106,6 +106,11 @@ export class Transcript {
     return last.id;
   }
 
+  /** The last message the user sent, also into a running turn; null when there is none. */
+  lastFromUser(): string | null {
+    return this.proc.getMessages().findLast((m) => m.role === "user")?.id ?? null;
+  }
+
   /** Claude finished an answer in the turn. */
   markAnswered(id: string): void {
     const info = this.infoOf(id);

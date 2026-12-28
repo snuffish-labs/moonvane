@@ -1,5 +1,5 @@
 import type { ChecklistItem, Choice } from "@moonvane/core/protocol";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
@@ -9,23 +9,26 @@ import { Word } from "./Receipt.js";
 
 const SAID = { done: "Done: ", doing: "Under way: ", waiting: "" };
 
+function Item({ text, status }: ChecklistItem) {
+  const ref = useArrival<HTMLLIElement>("step");
+  return (
+    <li ref={ref} className="kd-item" data-status={status}>
+      {status === "doing" ? <Spark size={14} /> : <StatusRing state={status === "done" ? "done" : "idle"} size={14} />}
+      <span>
+        {SAID[status] && <span className="kd-sr-only">{SAID[status]}</span>}
+        {text}
+      </span>
+    </li>
+  );
+}
+
 function Items({ items }: { items: readonly ChecklistItem[] }) {
   if (items.length === 0) return null;
   return (
     <ul>
-      {items.map(({ text, status }, i) => (
+      {items.map((item, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two items can say the same, and the list keeps its order.
-        <li key={i} className="kd-item" data-status={status}>
-          {status === "doing" ? (
-            <Spark size={14} />
-          ) : (
-            <StatusRing state={status === "done" ? "done" : "idle"} size={14} />
-          )}
-          <span>
-            {SAID[status] && <span className="kd-sr-only">{SAID[status]}</span>}
-            {text}
-          </span>
-        </li>
+        <Item key={i} {...item} />
       ))}
     </ul>
   );
@@ -53,8 +56,19 @@ function List(props: {
   const [from, to] = props.stands;
   const all = items.length;
   const done = items.filter((i) => i.status === "done").length;
+  const pressed = useRef(false);
+  // The button you pressed goes, and the one that takes its place has the focus instead.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it is the list opening or folding that takes the button.
+  useLayoutEffect(() => {
+    if (pressed.current) ref.current?.querySelector("button")?.focus({ preventScroll: true });
+    pressed.current = false;
+  }, [open]);
+  const press = () => {
+    pressed.current = true;
+    onOpen(!open);
+  };
   const fold = (label: string) => (
-    <button type="button" className="kd-receipt-more" aria-expanded={open} onClick={() => onOpen(!open)}>
+    <button type="button" className="kd-receipt-more" aria-expanded={open} onClick={press}>
       {label}
     </button>
   );
@@ -78,20 +92,27 @@ function List(props: {
   );
 }
 
+function Chosen({ choice, over, why }: Choice) {
+  const ref = useArrival<HTMLLIElement>("step");
+  return (
+    <li ref={ref}>
+      {choice}
+      <p>
+        Instead of {over}: {why}
+      </p>
+    </li>
+  );
+}
+
 function Choices({ choices }: { choices: readonly Choice[] }) {
   const ref = useArrival<HTMLElement>("step");
   return (
     <section ref={ref} className="kd-receipt-group">
       <Head title="Choices Claude made" aside={String(choices.length)} />
       <ul className="kd-choices">
-        {choices.map(({ choice, over, why }, i) => (
+        {choices.map((made, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: choices are only added, at the end.
-          <li key={i}>
-            {choice}
-            <p>
-              Instead of {over}: {why}
-            </p>
-          </li>
+          <Chosen key={i} {...made} />
         ))}
       </ul>
     </section>
@@ -108,8 +129,9 @@ export function NotedGroups({ noted, live }: { noted: TurnNoted; live: boolean }
     : noted.items.map((i) => (i.status === "doing" ? { ...i, status: "waiting" as const } : i));
   if (items.length === 0 && choices.length === 0) return null;
   const stands = standing(items, live);
+  const folded = !open && stands[0] === stands[1];
   return (
-    <div className="kd-receipt kd-noted" data-folded={(!open && stands[0] === stands[1]) || undefined}>
+    <div className="kd-receipt kd-noted" data-live={live || undefined} data-folded={folded || undefined}>
       <div className="kd-receipt-groups">
         {items.length > 0 && <List items={items} stands={stands} open={open} onOpen={setOpen} />}
         {choices.length > 0 && <Choices choices={choices} />}

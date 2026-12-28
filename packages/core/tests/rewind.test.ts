@@ -722,6 +722,10 @@ describe("the checklist", () => {
     const compacted = session(["--resume", id]);
     await compacted.started(3);
     expect(compacted.checklist()).toEqual(kept.map((n) => ({ ...n, after: undefined })));
+    // Nothing is left of the conversation before the first message, nor of what was said in it.
+    compacted.rewind("This session is being continued.");
+    await compacted.started(4);
+    expect(compacted.checklist()).toEqual([]);
     await compacted.stop();
   }, 30_000);
 
@@ -779,7 +783,10 @@ describe("the checklist", () => {
     await clear([join(home, ".moonvane", "checklists")]);
     writeFileSync(join(home, ".moonvane", "checklists"), "");
     await resumed.turn(PLANNED);
-    expect(resumed.words()).toContainEqual(expect.stringMatching(/^A resumed session won't have this checklist: /));
+    // The list and the turn's end both changed it, and it says so once.
+    expect(resumed.words().filter((w) => w?.startsWith("A resumed session won't have this checklist: "))).toHaveLength(
+      1,
+    );
     expect(resumed.checklist().at(-1)?.items).toEqual(["Read waiting", "Fix waiting"]);
     await resumed.stop();
   }, 30_000);

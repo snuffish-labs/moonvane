@@ -15,7 +15,7 @@ import type { PendingAsker } from "./pending-work.js";
 export const CHECKLIST_SERVER = "moonvane-checklist";
 
 export const CHECKLIST_PROMPT = `## The checklist
-MoonVane shows the user the list you keep with \`checklist\`, so they can come back and see what the work consists of and where it is. When a request takes three or more separate steps, call it before you start on the first, and again each time one is started, done, added or dropped, always with the whole list. Write each as a short line the user would recognize, not a tool call. Make no list for a question or a small change. Another list you keep elsewhere doesn't take its place.
+MoonVane shows the user the list you keep with \`checklist\`, so they can come back and see what the work consists of and where it is. When a request takes three or more separate steps, call it before you start on the first, and again each time one is started, done, added or dropped, always with the whole list. Call it together with the tools of the step you go on with, so that it costs no time, and don't save the updates for the end. Write each as a short line the user would recognize, not a tool call. Make no list for a question or a small change. Another list you keep elsewhere doesn't take its place.
 
 ## Choices you make for the user
 When you settle something the user didn't, and they could reasonably have wanted it another way, call \`note_choice\` as you make it, with what you chose, what you chose it over and why. MoonVane shows it, so they can object. Don't note what the user, the project's rules or the existing code already settled, or details of how the code is written.`;
@@ -71,6 +71,13 @@ export class Checklist {
     const last = this.noted.at(-1);
     const own = last?.message === this.at ? last : { message: this.at, choices: [] };
     this.noted = [...this.noted.filter((n) => n !== own), change(own)];
+    this.onChange(this.noted);
+  }
+
+  /** The conversation starts over, as after `/clear`: what was said before isn't about it. */
+  startOver(): void {
+    if (this.noted.length === 0) return;
+    this.noted = [];
     this.onChange(this.noted);
   }
 

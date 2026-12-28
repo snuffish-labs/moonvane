@@ -87,10 +87,14 @@ describe("a turn's checklist", () => {
     expect(shown("u2")).toEqual([["Checklist11 of 19", "11 done", "Under way: Item 12", ...rest]]);
     press("11 done");
     expect(shown("u2")[0]).toHaveLength(1 + 19 + 1);
+    expect(document.activeElement?.textContent).toBe("Fold the list");
     press("Fold the list");
+    expect(document.activeElement?.textContent).toBe("11 done");
     const skipping = list(12, 1, false).map((i, at) => (at === 9 ? { ...i, status: "doing" as const } : i));
     again([under("u2", skipping)], true);
     expect(shown("u2")[0]?.slice(-2)).toEqual(["Under way: Item 10", "2 more"]);
+    again([under("u2", list(12, 12))], true);
+    expect(shown("u2")).toEqual([["Checklist12 done", "Show all 12"]]);
   });
 
   it("stands in the turn Claude last changed it in, and in an older one only where all of it was done", () => {

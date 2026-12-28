@@ -2378,6 +2378,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       ["CK-working", cartHello(now, true), cartChecklist(4), "4 of 8"],
       ["CK-long", cartHello(now, true), cartChecklist(11, true), "11 of 19"],
       ["CK-done", cartHello(now, false), cartChecklist(8), "8 done"],
+      ["CK-stopped", endedHello(now, "stopped"), cartChecklist(4), "4 of 8"],
       ["CK-plan", agentsHello(now, false), cartChecklist(4), "4 of 8"],
     ] as const
   ).map(([board, said, checklist, shows]) => ({

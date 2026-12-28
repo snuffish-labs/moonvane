@@ -387,10 +387,11 @@ export class SessionHub {
   }
 
   setSessionId(sessionId: string): void {
-    const isNew = sessionId !== this.opts.context.sessionId;
+    const before = this.opts.context.sessionId;
     this.opts.context = { ...this.opts.context, sessionId };
     // A copy starts with the list of the session it copies, and has a file of its own from its first turn.
-    if (isNew && this.checklist.current().length > 0) this.keepChecklist();
+    if (before === null && this.checklist.current().length > 0) this.keepChecklist();
+    if (before !== null && before !== sessionId) this.checklist.startOver();
     const sink = this.opts.onSurfaceRecord;
     if (sink && this.pendingSurfaceRecords.length > 0) {
       for (const rec of this.pendingSurfaceRecords.splice(0)) sink(sessionId, rec);
@@ -541,7 +542,8 @@ export class SessionHub {
       const resumed = this.transcript.resumeTurn(now);
       if (resumed === null) return false;
       this.openTurns.push(resumed);
-      this.checklist.read(resumed);
+      // One sent too late for the turn before it is what Claude goes on with now.
+      this.checklist.read(this.transcript.lastFromUser() ?? resumed);
       this.opts.onHostMsg?.({ type: "work" });
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();

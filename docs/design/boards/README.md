@@ -306,8 +306,8 @@ it names only one agent.
 The `CK-*` boards show Claude's checklist and the choices it made, over the receipt of a turn. They are drawn over the
 build in Mocha and Latte on 2026-12-28 after direction A, *In the turn*, that Snuffish picked from
 [three](https://claude.ai/artifact/H1fMcEQaEiWS8Hf5eDoRM9) for [#2153](https://github.com/snuffish-labs/moonvane/issues/2153).
-`CK-working` is four of eight done, `CK-long` a list of nineteen, `CK-done` the turn once it is over and `CK-plan` a
-session that runs a plan's phase. "4 of 8" on the session's row in the sidebar is
+`CK-working` is four of eight done, `CK-long` a list of nineteen, `CK-done` the turn once it is over, `CK-stopped` one you
+stopped halfway and `CK-plan` a session that runs a plan's phase. "4 of 8" on the session's row in the sidebar is
 [#2154](https://github.com/snuffish-labs/moonvane/issues/2154)'s.
 
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which

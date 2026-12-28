@@ -35,7 +35,8 @@ const NEXT = 4;
 
 /**
  * From and to which item the list stands without a click. Of a long one that is where the work is: what isn't done yet,
- * as far as what is under way. One that is all done folds once the turn is over.
+ * as far as what is under way, and nowhere once all of it is done. A short one folds when it is all done and the turn is
+ * over.
  */
 export function standing(items: readonly ChecklistItem[], live: boolean): [from: number, to: number] {
   const all = items.length;

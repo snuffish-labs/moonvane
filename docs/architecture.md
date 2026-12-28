@@ -905,11 +905,13 @@ turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.pr
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
 
 **Checklist.** Claude keeps the session's checklist and says which choices it made for the user with two tools of
-MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checklist.ts`). The server is always loaded,
+MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checklist.ts`,
+[decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
 since behind tool search Claude never looks them up, and a call from a subagent is refused. `SessionHub` holds each
 under the message Claude had read last when it said it, sends all of it as `checklist`, and writes it at each change to
 `~/.moonvane/checklists/<sessionId>.json`, which only the user can read. A resumed or copied session goes on with what
-was kept, and a rewind takes away what was said after the message. When a turn ends, however it does, nothing is under
+was kept, a rewind takes away what was said after the message, and `/clear` starts an empty one. A coordinator and a
+read-only session have neither tool. When a turn ends, however it does, nothing is under
 way any more. `src/renderer/chat/noted.ts` decides in which turn each part stands. Claude Code's own task list isn't
 shown: it starts over in a copy and after a rewind.
 

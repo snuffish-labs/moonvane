@@ -362,6 +362,9 @@ describe("a question of a coordinator's own", () => {
 describe("nowDoing", () => {
   it("says that a session reports to its coordinator", () => {
     expect(nowDoing(call("r", REPORT_TOOL, {}))).toBe("Reporting to the coordinator");
+  });
+
+  it("says that Claude keeps its checklist and notes a choice", () => {
     expect(nowDoing(call("l", CHECKLIST_TOOL, {}))).toBe("Updating the checklist");
     expect(nowDoing(call("c", CHOICE_TOOL, {}))).toBe("Noting a choice");
   });
