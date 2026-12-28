@@ -103,6 +103,10 @@ it("leaves out updates, drafts, and all but one repository or person, and says e
   const view = { ...PLAIN, updates: false, person: you, repository: first ?? null };
   expect(leftOut(view).map((o) => o.text)).toEqual(["Only yours", "No dependency updates"]);
   expect(leftOut(view)[0]?.without).toEqual({ ...view, person: null });
+  // One of a project's is said too, and the way back is to the project. On GitHub the title bar names it already.
+  const inProject = { ...PLAIN, place: { id: "dev.azure.com/contoso/web", name: "web" }, repository: first ?? null };
+  expect(leftOut(inProject)).toEqual([{ text: "Only shop-api", without: { ...inProject, repository: null } }]);
+  expect(leftOut({ ...inProject, place: { id: "github.com/contoso/shop-api", name: "shop-api" } })).toEqual([]);
 });
 
 it("keeps the view, and takes what it doesn't know as never chosen", () => {
