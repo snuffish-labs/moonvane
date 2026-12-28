@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BuildCauses, causeOf } from "../src/build-causes.js";
+import { BuildCauses, causeOf, causeRequest } from "../src/build-causes.js";
 import type { BuildCause, FailedBuild } from "../src/protocol.js";
 
 const build = (id: number, finished = "2026-12-21T09:00:00Z"): FailedBuild => ({
@@ -69,4 +69,12 @@ describe("why builds failed", () => {
     expect(() => causeOf({ title: " ", why: "x" })).toThrow("without its cause");
     expect(causeOf({ title: " a test failed ", why: " x " })).toEqual({ title: "a test failed", why: "x" });
   });
+});
+
+it("gives Claude the log alone, without tools, and says when it is only a part", () => {
+  const ask = (cut: boolean) => causeRequest("/tmp/empty", { name: "npm test", log: "##[error]No", cut });
+  expect(ask(false)).toMatchObject({ cwd: "/tmp/empty", noTools: true });
+  expect(ask(false).prompt).toContain("This is the whole log.");
+  expect(ask(true).prompt).toContain("The log is cut around its errors.");
+  expect(ask(true).prompt).toContain("<log>\n##[error]No\n</log>");
 });
