@@ -8,6 +8,9 @@ import { LandsOnFile } from "../../../src/main/sessions/lands-on.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { LandsOn, SessionInfo, WouldConflict } from "../../../src/main/sessions/sessions.js";
 
+// A forecast is some thirty runs of git, and a test waits for a few of them.
+vi.setConfig({ testTimeout: 30_000 });
+
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
     encoding: "utf8",
@@ -82,9 +85,9 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
   forecasts.track(sessions);
   // Each forecast is some thirty runs of git, which takes a while beside the rest of the suite.
   const said = (expected: Record<string, Told[]>) =>
-    vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected), { timeout: 4000 });
+    vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected), { timeout: 10_000 });
   /** Resolves once `times` forecasts have ended, since each one tells every row, also of no conflict. */
-  const compared = (times: number) => vi.waitFor(() => expect(told).toBe(times), { timeout: 4000 });
+  const compared = (times: number) => vi.waitFor(() => expect(told).toBe(times), { timeout: 10_000 });
   const archive = (id: string) => {
     sessions = sessions.filter((s) => s.id !== id);
     rows.delete(id);
@@ -137,9 +140,9 @@ describe("which sessions' work would conflict", () => {
       "2": [{ session: "1", files: ["needs-you.ts"] }],
     };
     forecasts.turnEnded("1");
-    await vi.waitFor(() => expect(found).toEqual([both]), { timeout: 4000 });
+    await vi.waitFor(() => expect(found).toEqual([both]), { timeout: 10_000 });
     forecasts.turnEnded("2");
-    await vi.waitFor(() => expect(found).toEqual([both, both]), { timeout: 4000 });
+    await vi.waitFor(() => expect(found).toEqual([both, both]), { timeout: 10_000 });
   });
 
   it("says where the two parted, from which Review holds the file, also when the branch's own changes lack it", async () => {
@@ -471,7 +474,7 @@ describe("which sessions' work would conflict", () => {
     });
     expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\n");
     forecasts.turnEnded("1");
-    await vi.waitFor(() => expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\nmerge\n"), { timeout: 4000 });
+    await vi.waitFor(() => expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\nmerge\n"), { timeout: 10_000 });
   });
 
   it("says once why it can't forecast with a git too old for it, and marks no row", async () => {
@@ -587,7 +590,7 @@ describe("where a branch's work lands", () => {
     await said({ "1": [onMain] });
     git(fix, "checkout", "-q", "-b", "fix");
     forecasts.turnEnded("1");
-    await vi.waitFor(() => expect(lands()["1"]?.to).toBe("main"), { timeout: 4000 });
+    await vi.waitFor(() => expect(lands()["1"]?.to).toBe("main"), { timeout: 10_000 });
     expect(failed).not.toHaveBeenCalled();
   }, 20_000);
 
@@ -600,7 +603,7 @@ describe("where a branch's work lands", () => {
       { "4": { readOnly: true } },
     );
     const files = ["needs-you.ts"];
-    await vi.waitFor(() => expect(Object.keys(lands())).toEqual(["1"]), { timeout: 4000 });
+    await vi.waitFor(() => expect(Object.keys(lands())).toEqual(["1"]), { timeout: 10_000 });
     await said({
       "1": [{ session: "2", files }, { session: "3", files }, onMain],
       "2": [{ session: "1", files }],
@@ -620,7 +623,7 @@ describe("where a branch's work lands", () => {
       ["2.3.x", "develop", "epic", "main", "maint/1", "release/2.4", "releases/1", "topic", "v2"].toSorted(),
     );
     await forecasts.landOn("1", "fix", "epic");
-    await vi.waitFor(() => expect(lands()["1"]?.to).toBe("epic"), { timeout: 4000 });
+    await vi.waitFor(() => expect(lands()["1"]?.to).toBe("epic"), { timeout: 10_000 });
     expect(lands()["1"]?.likely).toContain("epic");
   });
 
@@ -638,7 +641,7 @@ describe("where a branch's work lands", () => {
     git(join(other, "nested"), "init", "-q");
     await forecasts.landOn("1", "fix", "release/2.4");
     expect(lands()["1"]?.to).toBe("release/2.4");
-    await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 4000 });
+    await vi.waitFor(() => expect(failed).toHaveBeenCalled(), { timeout: 10_000 });
     expect(lands()["1"]?.to).toBe("release/2.4");
   });
 
@@ -660,7 +663,7 @@ describe("where a branch's work lands", () => {
     const { fix } = released();
     git(fix, "checkout", "-q", "--orphan", "pages");
     const { forecasts, lands, compared } = setup({ "1": fix });
-    await vi.waitFor(() => expect(lands()["1"]?.branch).toBe("pages"), { timeout: 4000 });
+    await vi.waitFor(() => expect(lands()["1"]?.branch).toBe("pages"), { timeout: 10_000 });
     await compared(1);
     await forecasts.landOn("1", "pages", null);
     await compared(2);
@@ -675,7 +678,7 @@ describe("where a branch's work lands", () => {
     git(clone, "checkout", "-q", "-b", "fix", "origin/main~1");
     writeFileSync(join(clone, "sidebar.ts"), "one\nFIX\nthree\n");
     const { forecasts, said, lands } = setup({ "1": clone });
-    await vi.waitFor(() => expect(lands()["1"]).toBeDefined(), { timeout: 4000 });
+    await vi.waitFor(() => expect(lands()["1"]).toBeDefined(), { timeout: 10_000 });
     await forecasts.landOn("1", "fix", "release/2.4");
     await said({ "1": [onRelease] });
   });
