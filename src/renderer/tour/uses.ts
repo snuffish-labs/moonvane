@@ -101,6 +101,7 @@ export const USES: Record<string, readonly Use[]> = {
   "attach-files": [...click("Attach files"), drop(COMPOSER)],
   "draw-on-an-image": [...press("⌘↵ · ⌘Z", { in: ".kd-image-draw" }), inside(".kd-image-draw, .kd-image-draw *")],
   "queue-a-message": [inside(".kd-queued")],
+  "open-pr-from-a-session": [...click("Open PR · Go to PR", ".kd-plan-strip")],
   "stop-claude": [...press("{session.stop}", { in: SESSION }), ...click("Stop", CHAT)],
   rewind: [...click("Rewind to here")],
   "note-on-text": [...press("{session.note}", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],

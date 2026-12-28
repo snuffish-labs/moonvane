@@ -13,7 +13,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Decided } from "../../shared/decided.js";
 import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, LEFT_QUEUE, RUNS_AGAIN, STOPPED } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
-import type { LandingRow, Why } from "../../shared/landing.js";
+import { type LandingRow, type Why, wayOutOf } from "../../shared/landing.js";
 import type { Rules } from "../../shared/rules.js";
 import type { BridgeData } from "./bridge.js";
 import { edit, read } from "./cart.js";
@@ -1432,16 +1432,12 @@ function untilAllDone(): UIMessage[] {
     clockAt(9, 10),
     "#4215",
     " reported that it is done",
-    `All four are done and checked. Nothing is pushed.
+    `All four are done and checked.
 
 - [#4220 Dependency upgrade](session:c81d07f2). Tests ran after the last edit, 318 passed.
-  ↑ 2 commits
 - [#4211 Date filter](session:9f2c41d7) includes the end date. Tests ran after the last edit, 321 passed.
-  ↑ 3 commits
 - [#4215 Report export](session:3b60ae15) adds the PDF export, built on #4211. Tests ran after the last edit, 326 passed.
-  ↑ 5 commits
-- [Fix build 1223.4](session:e41b7a60). Tests ran after the last edit, 326 passed.
-  ↑ 1 commit`,
+- [Fix build 1223.4](session:e41b7a60). Tests ran after the last edit, 326 passed.`,
   );
   const stopped = itStopped(yesterday(13, 45), "#4215 stopped with an error.");
   return [
@@ -1476,6 +1472,22 @@ const buildStarted = (at: number): UIMessage[] => [
 const buildLeft = (at: number) =>
   `${new Date(at).toLocaleDateString("sv-SE")} ${new Date(at).toTimeString().slice(0, 5)} [Fix build 1223.4](session:e41b7a60) ${LEFT_QUEUE}.`;
 
+/** The same with where each session is on its way out, as main says it of its row. */
+function withWaysOut(data: BridgeData): BridgeData {
+  const [landing] = data.landing?.["2"] ?? [];
+  const outOf = (id: string) => {
+    const row = landing?.rows.find((r) => r.session === id);
+    return landing && row && wayOutOf(row, landing);
+  };
+  return {
+    ...data,
+    sessions: data.sessions.map(({ wayOut: _, ...s }) => {
+      const wayOut = outOf(s.id);
+      return wayOut ? { ...s, wayOut } : s;
+    }),
+  };
+}
+
 /** All four sessions are done, with nothing pushed, and the order they land in (boards CO-done and CO-landing). */
 export function allFourDone(): BridgeData {
   const before = briefedSessions();
@@ -1494,7 +1506,7 @@ export function allFourDone(): BridgeData {
   const row = (session: string, branch: string, why: Why): LandingRow => ({
     ...{ session, branch, tip: `${session}0ff1ce`, why },
   });
-  return {
+  return withWaysOut({
     ...before,
     decided: {
       [own]: [
@@ -1543,7 +1555,7 @@ export function allFourDone(): BridgeData {
         },
       ],
     },
-  };
+  });
 }
 
 /** The same with work left in two of them that isn't committed (board CO-uncommitted). */
@@ -1572,7 +1584,7 @@ function onGitHub(became: (i: number) => Partial<LandingRow>): BridgeData {
   const done = allFourDone();
   const order = done.landing?.["2"]?.[0];
   if (!order) throw new Error("The four have no order");
-  return {
+  return withWaysOut({
     ...done,
     worksIn: [{ branch: "main", remote: "GitHub" }],
     landing: {
@@ -1588,7 +1600,7 @@ function onGitHub(became: (i: number) => Partial<LandingRow>): BridgeData {
         ? { ...s, branch: { ...s.branch, pushed: true }, workLeft: { commits: 0, files: 0 } }
         : s,
     ),
-  };
+  });
 }
 
 /** The four are pushed, and none has a pull request (board CO-pushed). */
@@ -1614,13 +1626,13 @@ export function allFourLanded(): BridgeData {
   const isPushed = (s: SessionInfo): SessionInfo => ({
     ...s,
     ...(s.branch && { branch: { ...s.branch, pushed: true } }),
-    ...{ workLeft: { commits: 0, files: 0 }, pullOpen: true },
+    workLeft: { commits: 0, files: 0 },
   });
-  return {
+  return withWaysOut({
     ...done,
     landing: { "2": [{ ...order, rows: order.rows.map(landed) }] },
     sessions: done.sessions.map((s) => (s.startedBy === "2" ? isPushed(s) : s)),
-  };
+  });
 }
 
 /** When MoonVane opens on board CO-back: the day after all that the boards before it show. */

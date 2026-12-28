@@ -89,6 +89,13 @@ const OPENED_AT: Record<string, number> = {
     "CO-landed": clockAt(9, 15),
     "CO-pushed": clockAt(9, 15),
     "CO-landing-failed": clockAt(9, 15),
+    "CO-done-pushed": clockAt(9, 15),
+    "CO-done-opened": clockAt(9, 15),
+    "CO-done-failed": clockAt(9, 15),
+    "CO-out": clockAt(9, 11),
+    "CO-out-pushed": clockAt(9, 15),
+    "CO-out-opened": clockAt(9, 15),
+    "CO-out-failed": clockAt(9, 15),
   },
 };
 

@@ -6,7 +6,7 @@ import { TURN_FLAG } from "@moonvane/core/protocol";
 import { heldBy, writeIn } from "../helpers/write-in.js";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, configure, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { HomeAsk } from "../../src/main/cloud/cloud-home.js";
@@ -25,6 +25,7 @@ import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
+import type { WayOut } from "../../src/shared/landing.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { NEW_KEYS, pressKey } from "../helpers/press-key.js";
@@ -3722,7 +3723,7 @@ describe("going on to the comment or the file a link in a text is to", () => {
 it("has Open PR on the strip over the chat for the shown session's own branch, which opens the sheet", async () => {
   const inbox = { state: "synced" as const, at: "2026-01-20T09:12:00Z", pulls: [], failures: [], error: null };
   const target = {
-    ...{ organization: "shop", project: "payments", repository: "billing", title: "Fix rounding", description: "" },
+    ...{ host: "azure" as const, repository: "billing", title: "Fix rounding", description: "" },
     ...{ source: "fix/rounding", target: "main", commits: 2 },
   };
   let answerB: (found: null) => void = () => undefined;
@@ -3756,6 +3757,61 @@ it("has Open PR on the strip over the chat for the shown session's own branch, w
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Round refunds");
 });
 
+it("keeps how the pull request of a coordinator's session is doing on its strip when new commits came", async () => {
+  const pull = { ...pullOf("yours"), draft: true };
+  const { organization, repositoryId, id } = pull;
+  const wayOut: WayOut = {
+    ...{ next: "push", others: 0, opens: true },
+    pull: { key: { organization, repositoryId, id }, draft: true },
+  };
+  const [a, b] = two;
+  if (!a || !b) throw new Error("Two sessions");
+  const of = (more: Partial<WayOut>) => [
+    { ...a, startedBy: b.id, wayOut: { ...wayOut, ...more }, workLeft: { files: 0, commits: 1 } },
+    b,
+  ];
+  const inbox = { state: "synced" as const, at, pulls: [pull], failures: [], error: null };
+  const onChange = (fn: (inbox: Inbox) => void) => {
+    fn(inbox);
+    return () => undefined;
+  };
+  await open({ sessions: of({}) }, { pulls: { onChange } });
+  await act(async () => void fireEvent.click(row("Session a")));
+  const strip = screen.getByRole("region", { name: "Plan" });
+  expect(await within(strip).findByRole("button", { name: "Go to PR" })).toBeTruthy();
+  expect(within(strip).queryByRole("button", { name: "Open Landing" })).toBeNull();
+  cleanup();
+  await open({ sessions: of({ failed: "The remote hung up." }) }, { pulls: { onChange } });
+  await act(async () => void fireEvent.click(row("Session a")));
+  expect(await screen.findByRole("button", { name: "Open Landing" })).toBeTruthy();
+});
+
+it("has Open PR for a branch on GitHub while Azure DevOps is signed out, and opens one you don't track on GitHub", async () => {
+  const target = {
+    ...{ host: "github" as const, repository: "harbor/web", title: "Fix rounding", description: "" },
+    ...{ source: "fix/rounding", target: "main", commits: 2, untracked: "harbor/web" },
+  };
+  const key = { organization: "harbor", repositoryId: "501", id: 518 };
+  const sessionPull = vi.fn(async () => ({ target }) as SessionPull | null);
+  const openSessionPull = vi.fn(async () => ({ pull: key }));
+  const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  await open({ sessions: two, gitHub: gitHubRead(Date.now()) }, { pulls: { sessionPull, openSessionPull } });
+  await act(async () => void fireEvent.click(row("Session a")));
+  await act(async () => void fireEvent.click(await screen.findByRole("button", { name: "Open PR" })));
+  await act(
+    async () => void fireEvent.click(await screen.findByRole("button", { name: /Open pull request/, hidden: true })),
+  );
+  expect(await screen.findByText("Draft pull request #518 opened on GitHub.")).toBeTruthy();
+
+  sessionPull.mockResolvedValue({ open: { key, draft: true, untracked: "harbor/web" } });
+  await act(async () => void fireEvent.click(row("Session b")));
+  await act(async () => void fireEvent.click(row("Session a")));
+  const strip = screen.getByRole("region", { name: "Plan" });
+  expect(await within(strip).findByText("Track harbor/web in Settings to follow it here")).toBeTruthy();
+  fireEvent.click(within(strip).getByRole("button", { name: "Go to PR" }));
+  expect(opened).toHaveBeenCalledWith("https://github.com/harbor/web/pull/518", "_blank", "noopener");
+});
+
 it("says on the strip how your pull request is doing until it leaves the inbox, and Go to PR opens it", async () => {
   const pull = pullOf("yours");
   const inbox = { state: "synced" as const, at, pulls: [pull], failures: [], error: null };
@@ -3766,7 +3822,9 @@ it("says on the strip how your pull request is doing until it leaves the inbox, 
     return () => undefined;
   };
   const { organization, repositoryId, id } = pull;
-  const sessionPull = vi.fn(async () => ({ open: { organization, repositoryId, id } }) as SessionPull | null);
+  const sessionPull = vi.fn(
+    async () => ({ open: { key: { organization, repositoryId, id }, draft: false } }) as SessionPull | null,
+  );
   await open({ sessions: two }, { pulls: { sessionPull, onChange, threads: async () => [question] } });
   await act(async () => void fireEvent.click(row("Session a")));
   const strip = screen.getByRole("region", { name: "Plan" });

@@ -1,14 +1,21 @@
 // What a pull request you open from here says, as it will be read (plan ME5), in the sheets that open one.
 
 import { type KeyboardEvent, useRef } from "react";
-import { DESCRIPTION_MAX } from "../../shared/cloud-pull-text.js";
+import { mostOn } from "../../shared/cloud-pull-text.js";
+import { HOSTS, type LandingHost } from "../../shared/landing.js";
 import { MarkdownField, useMarkdownSwitch } from "./Field.js";
 
-/** Whether it is longer than Azure DevOps takes, so it can't be sent. */
-export const isTooLong = (description: string) => description.length > DESCRIPTION_MAX;
+/** Whether it is longer than the host takes, so it can't be sent. */
+export const isTooLong = (description: string, host: LandingHost) => description.length > mostOn(host).description;
 
-export function PullDescription(props: { value: string; onChange: (value: string) => void; disabled: boolean }) {
-  const { value, onChange, disabled } = props;
+export function PullDescription(props: {
+  host: LandingHost;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  const { host, value, onChange, disabled } = props;
+  const most = mostOn(host).description;
   const field = useRef<HTMLElement>(null);
   const { asMarkdown, markdownSwitch, onKey } = useMarkdownSwitch();
   const onKeyDown = (e: KeyboardEvent) => {
@@ -25,9 +32,9 @@ export function PullDescription(props: { value: string; onChange: (value: string
         quiet
       />
       <div className="kd-prose-under">
-        {isTooLong(value) && (
+        {isTooLong(value, host) && (
           <p role="alert">
-            {value.length - DESCRIPTION_MAX} characters too long. Azure DevOps takes {DESCRIPTION_MAX}.
+            {value.length - most} characters too long. {HOSTS[host].name} takes {most}.
           </p>
         )}
         {markdownSwitch}

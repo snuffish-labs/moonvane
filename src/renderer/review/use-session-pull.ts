@@ -1,6 +1,7 @@
-// The shown local session's branch on Azure DevOps: your open pull request from it, or that it is pushed without one.
+// The shown local session's branch, on GitHub or in Azure DevOps: your open pull request from it, or that it is pushed without one.
 
 import type { Inbox } from "@moonvane/azure-devops/protocol";
+import type { GitHubState } from "@moonvane/github/protocol";
 import { useEffect, useState } from "react";
 import type { SessionPull } from "../../main/pulls/session-pull.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
@@ -12,21 +13,31 @@ function eligible(session: SessionInfo | undefined): boolean {
     !session.pull &&
     !session.own &&
     !session.coordinator &&
+    // Those of a coordinator's sessions are opened on its Landing.
+    session.startedBy === undefined &&
+    !session.wayOut &&
     !session.readOnly &&
     session.state !== "queued"
   );
 }
 
-export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox) {
+/** What was last read of each host, null while it can say nothing: a new read of either has the branch looked up again. */
+function readOf(inbox: Inbox, gitHub: GitHubState): string | null {
+  const azure = inbox.state === "synced" && !inbox.offline && !inbox.signInRefused;
+  if (!azure && gitHub.state === "off") return null;
+  const read = gitHub.state === "on" ? gitHub.read : null;
+  return `${azure ? `${inbox.at}:${inbox.pulls.length}` : ""}:${read?.at}:${read?.open.length}`;
+}
+
+export function useSessionPull(session: SessionInfo | undefined, inbox: Inbox, gitHub: GitHubState) {
   const [found, setFound] = useState<{ id: string; pull: SessionPull } | null>(null);
   const [open, setOpen] = useState(false);
 
-  const canCheck = eligible(session) && inbox.state === "synced" && !inbox.offline && !inbox.signInRefused;
-  const sessionId = canCheck ? (session?.id ?? null) : null;
-  const inboxKey = inbox.state === "synced" ? `${inbox.at}:${inbox.pulls.length}` : "";
+  const read = readOf(inbox, gitHub);
+  const sessionId = read !== null && eligible(session) ? (session?.id ?? null) : null;
   const gitKey = `${session?.branch?.name ?? ""}:${session?.branch?.pushed ?? ""}:${session?.workLeft?.commits ?? ""}:${session?.turns ?? ""}`;
 
-  const refreshKey = sessionId === null ? null : `${sessionId}\0${inboxKey}\0${gitKey}`;
+  const refreshKey = sessionId === null ? null : `${sessionId}\0${read}\0${gitKey}`;
 
   useEffect(() => {
     if (refreshKey === null) {

@@ -31,6 +31,7 @@ import { notedIn } from "./noted.js";
 import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
+import { NewestTurnContext } from "./session-links.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
 import { thenStarted, thenYou } from "./then.js";
 import {
@@ -353,15 +354,17 @@ export function ChatLog(props: ChatLogProps) {
           )}
           {its && <NotedGroups noted={its} live={t === live} />}
           {claudes.length > 0 && (
-            <ClaudeTurn
-              messages={claudes}
-              results={results}
-              live={t === live}
-              result={result?.key ?? null}
-              info={t.info}
-              listed={did !== null}
-              folderGone={t === gone}
-            />
+            <NewestTurnContext.Provider value={t === newest}>
+              <ClaudeTurn
+                messages={claudes}
+                results={results}
+                live={t === live}
+                result={result?.key ?? null}
+                info={t.info}
+                listed={did !== null}
+                folderGone={t === gone}
+              />
+            </NewestTurnContext.Provider>
           )}
           {props.waiting?.proposal && t === live && <ProposedSessions {...props.waiting.proposal} />}
           {did}

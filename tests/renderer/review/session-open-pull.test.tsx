@@ -8,8 +8,7 @@ import type { MoonVaneBridge } from "../../../src/shared/ipc.js";
 import { writeIn } from "../../helpers/write-in.js";
 
 const TARGET: SessionPullTarget = {
-  organization: "shop",
-  project: "payments",
+  host: "azure",
   repository: "billing",
   source: "fix/rounding",
   target: "main",
@@ -31,7 +30,7 @@ afterEach(() => {
 
 describe("SessionOpenPullSheet", () => {
   it("shows pre-filled title, description and branches and sends nothing until Open pull request is pressed", async () => {
-    const openSessionPull = vi.fn().mockResolvedValue({ organization: "shop", repositoryId: "r1", id: 108 });
+    const openSessionPull = vi.fn().mockResolvedValue({ pull: { organization: "shop", repositoryId: "r1", id: 108 } });
     const onOpened = vi.fn();
     const onClose = vi.fn();
     stubBridge(openSessionPull);
@@ -51,7 +50,7 @@ describe("SessionOpenPullSheet", () => {
 
     // Clicking Open pull request sends once and notifies onOpened.
     fireEvent.click(screen.getByRole("button", { name: /Open pull request/, hidden: true }));
-    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(108));
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith("Draft pull request !108 opened on Azure DevOps."));
     expect(openSessionPull).toHaveBeenCalledExactlyOnceWith("s1", {
       title: "Fix refund rounding",
       description: "Handles half-up rounding.",
@@ -70,5 +69,47 @@ describe("SessionOpenPullSheet", () => {
     await screen.findByText(/Sign-in refused/);
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Kept title");
     expect(onOpened).not.toHaveBeenCalled();
+  });
+
+  it("takes as long a description as the host does", () => {
+    stubBridge(vi.fn());
+    const long = { ...TARGET, description: "x".repeat(4003) };
+    const { rerender } = render(
+      <SessionOpenPullSheet sessionId="s1" target={long} onOpened={vi.fn()} onClose={vi.fn()} />,
+    );
+    const open = () => screen.getByRole<HTMLButtonElement>("button", { name: /Open pull request/, hidden: true });
+    expect(screen.getByRole("alert", { hidden: true }).textContent).toBe(
+      "3 characters too long. Azure DevOps takes 4000.",
+    );
+    expect(open().disabled).toBe(true);
+    rerender(
+      <SessionOpenPullSheet sessionId="s1" target={{ ...long, host: "github" }} onOpened={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByRole("alert", { hidden: true })).toBeNull();
+    expect(open().disabled).toBe(false);
+  });
+
+  it("opens ready for review only on a press of its own, once GitHub said that it takes no drafts", async () => {
+    const openSessionPull = vi
+      .fn()
+      .mockResolvedValueOnce({ noDrafts: "harbor/web doesn't allow draft pull requests." });
+    const onOpened = vi.fn();
+    stubBridge(openSessionPull);
+    const target = { ...TARGET, host: "github" as const, repository: "harbor/web" };
+    render(<SessionOpenPullSheet sessionId="s1" target={target} onOpened={onOpened} onClose={vi.fn()} />);
+    expect(screen.getByText("Opens as a draft on GitHub, as you.")).toBeTruthy();
+    // What GitHub takes, so nothing you wrote is cut.
+    expect((screen.getByLabelText("Title") as HTMLInputElement).maxLength).toBe(256);
+    fireEvent.click(screen.getByRole("button", { name: /Open pull request/, hidden: true }));
+    await screen.findByText(/doesn't allow draft pull requests/);
+    expect(onOpened).not.toHaveBeenCalled();
+
+    const pull = { organization: "harbor", repositoryId: "501", id: 518 };
+    openSessionPull.mockResolvedValue({ pull });
+    fireEvent.click(screen.getByRole("button", { name: /Open ready for review/, hidden: true }));
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith("Pull request #518 opened on GitHub, ready for review."));
+    expect(openSessionPull).toHaveBeenLastCalledWith("s1", {
+      ...{ title: TARGET.title, description: TARGET.description, ready: true },
+    });
   });
 });

@@ -55,9 +55,9 @@ it("asks nothing for a branch on GitHub, before the first push, or without the s
 });
 
 it("takes only words that Azure DevOps takes whole", () => {
-  expect(pullTextOf({ ...TEXT, more: 1 })).toEqual(TEXT);
+  expect(pullTextOf({ ...TEXT, more: 1 }, "azure")).toEqual(TEXT);
   for (const wrong of [null, { title: " ", description: "" }, { title: "Export" }])
-    expect(() => pullTextOf(wrong)).toThrow("needs a title");
-  expect(() => pullTextOf({ title: "t".repeat(401), description: "" })).toThrow("400 characters");
-  expect(() => pullTextOf({ title: "t", description: "d".repeat(4001) })).toThrow("4000 at most");
+    expect(() => pullTextOf(wrong, "azure")).toThrow("needs a title");
+  expect(() => pullTextOf({ title: "t".repeat(401), description: "" }, "azure")).toThrow("400 characters");
+  expect(() => pullTextOf({ title: "t", description: "d".repeat(4001) }, "azure")).toThrow("4000 at most");
 });

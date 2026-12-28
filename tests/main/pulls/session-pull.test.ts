@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AzureDevOps } from "@moonvane/azure-devops";
 import type { Inbox } from "@moonvane/azure-devops/protocol";
+import { type GitHub, NoDrafts } from "@moonvane/github";
+import type { GitHubState } from "@moonvane/github/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { landingPulls } from "../../../src/main/coordinator/landing-pulls.js";
 import { openSessionPull, sessionPull } from "../../../src/main/pulls/session-pull.js";
 
 const dirs: string[] = [];
@@ -49,9 +52,53 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
+type Azure = Parameters<typeof landingPulls>[0];
+type OnGitHub = Parameters<typeof landingPulls>[1];
+
+/** The pull requests of both hosts, while Azure DevOps has `inbox` and GitHub is `gitHub`; `asked` answers what is asked of them now. */
+function hosts(
+  inbox: Inbox,
+  {
+    gitHub = { state: "off" },
+    tracked = [],
+    ...asked
+  }: {
+    gitHub?: GitHubState;
+    tracked?: string[];
+    azureLast?: Awaited<ReturnType<AzureDevOps["pullFrom"]>>;
+    gitHubLast?: Awaited<ReturnType<GitHub["pullFrom"]>>;
+    openDraft?: ReturnType<typeof vi.fn<AzureDevOps["openDraft"]>>;
+  } = {},
+) {
+  const { openDraft = vi.fn<AzureDevOps["openDraft"]>(), azureLast = null, gitHubLast = null } = asked;
+  const both = { openDraft, isOver: async () => false };
+  const devOps: ReturnType<Azure> = {
+    ...{ ...both, state: () => inbox, reaches: () => inbox.state !== "signed-out", endOf: async () => null },
+    pullFrom: async () => azureLast,
+  };
+  const onGitHub: ReturnType<OnGitHub> = {
+    ...{ ...both, state: () => gitHub, endOf: async () => null, pullFrom: async () => gitHubLast },
+  };
+  return landingPulls(
+    () => devOps,
+    () => onGitHub,
+    () => tracked,
+  );
+}
+
 /** What the strip says while the inbox is `inbox` and Azure DevOps last had `last` from the branch. */
-const said = (cwd: string, inbox: Inbox, last: Awaited<ReturnType<AzureDevOps["pullFrom"]>> = null) =>
-  sessionPull({ state: () => inbox, pullFrom: async () => last }, cwd);
+const said = (cwd: string, inbox: Inbox, azureLast: Awaited<ReturnType<AzureDevOps["pullFrom"]>> = null) =>
+  sessionPull(hosts(inbox, { azureLast }), cwd);
+
+/** A checkout on a branch with one commit that is on `origin`, which is at `address`. */
+function pushedBranch(address: string) {
+  const { local } = makeRepo();
+  git(local, "remote", "set-url", "origin", address);
+  git(local, "checkout", "-b", "fix/rounding");
+  git(local, "commit", "--allow-empty", "-m", "Fix rounding");
+  git(local, "update-ref", "refs/remotes/origin/fix/rounding", "HEAD");
+  return local;
+}
 
 describe("sessionPull and openSessionPull", () => {
   it("says what the branch has: nothing, your open pull request, or that it is pushed without one", async () => {
@@ -105,16 +152,17 @@ describe("sessionPull and openSessionPull", () => {
         },
       ],
     };
-    expect(await said(local, withPr)).toEqual({ open: { organization: "shop", repositoryId: "r1", id: 42 } });
+    expect(await said(local, withPr)).toEqual({
+      open: { key: { organization: "shop", repositoryId: "r1", id: 42 }, draft: true },
+    });
     // A teammate's from the same branch isn't yours to follow, and leaves none to open.
     const theirs = { ...withPr, pulls: withPr.pulls.map((p) => ({ ...p, group: "waiting" as const })) };
-    expect(await said(local, theirs)).toBeNull();
+    expect(await said(local, theirs, { id: 42, draft: false, head: "abc123" })).toBeNull();
 
     // Pushed non-default Azure DevOps branch with no PR: eligible with pre-filled commit subject.
     expect(await said(local, SYNCED)).toEqual({
       target: {
-        organization: "shop",
-        project: "payments",
+        host: "azure",
         repository: "billing",
         source: "fix/rounding",
         target: "main",
@@ -160,18 +208,17 @@ describe("sessionPull and openSessionPull", () => {
     git(local, "commit", "-m", "Fix rounding");
     git(local, "update-ref", "refs/remotes/origin/fix/rounding", "HEAD");
 
-    const openDraft = vi.fn().mockResolvedValueOnce({
+    const openDraft = vi.fn<AzureDevOps["openDraft"]>().mockResolvedValueOnce({
       pull: { organization: "shop", repositoryId: "r1", id: 99 },
       already: false,
     });
-    const readPullsNow = vi.fn().mockResolvedValue(undefined);
-    const devOps = { state: () => SYNCED, openDraft, readPullsNow };
+    const pulls = hosts(SYNCED, { openDraft });
 
-    const opened = await openSessionPull(devOps, local, {
+    const opened = await openSessionPull(pulls, local, {
       title: "Fix rounding on refunds",
       description: "Handles half-up rounding.",
     });
-    expect(opened).toEqual({ organization: "shop", repositoryId: "r1", id: 99 });
+    expect(opened).toEqual({ pull: { organization: "shop", repositoryId: "r1", id: 99 } });
     expect(openDraft).toHaveBeenCalledWith({
       organization: "shop",
       project: "payments",
@@ -181,14 +228,91 @@ describe("sessionPull and openSessionPull", () => {
       title: "Fix rounding on refunds",
       description: "Handles half-up rounding.",
     });
-    expect(readPullsNow).toHaveBeenCalledTimes(1);
 
     openDraft.mockResolvedValueOnce({
       pull: { organization: "shop", repositoryId: "r1", id: 99 },
       already: true,
     });
-    await expect(openSessionPull(devOps, local, { title: "Fix rounding", description: "" })).rejects.toThrow(
-      /pull request !99 on Azure DevOps already/i,
+    await expect(openSessionPull(pulls, local, { title: "Fix rounding", description: "" })).rejects.toThrow(
+      /pull request !99 in Azure DevOps already/i,
     );
+  });
+
+  it("says the same of a branch on GitHub, tracked or not, once you use GitHub", async () => {
+    const local = pushedBranch("git@github.com:Harbor/web.git");
+    const on: GitHubState = { state: "on", read: null, error: null };
+    const signedOut: Inbox = { state: "signed-out" };
+    expect(await sessionPull(hosts(signedOut), local)).toBeNull();
+
+    const target = {
+      ...{ host: "github", repository: "harbor/web", source: "fix/rounding", target: "main", commits: 1 },
+      ...{ title: "Fix rounding", description: "" },
+    };
+    const tracked = ["Harbor/web"];
+    expect(await sessionPull(hosts(signedOut, { gitHub: on, tracked }), local)).toEqual({ target });
+    expect(await sessionPull(hosts(signedOut, { gitHub: on }), local)).toEqual({
+      target: { ...target, untracked: "harbor/web" },
+    });
+
+    // The list never brings one of a repository you don't track, so what GitHub says now is shown.
+    const key = { organization: "harbor", repositoryId: "501", id: 518 };
+    const gitHubLast = { key, repository: "Harbor/web", draft: true, head: "a".repeat(40), ended: false };
+    expect(await sessionPull(hosts(signedOut, { gitHub: on, gitHubLast }), local)).toEqual({
+      open: { key, draft: true, untracked: "harbor/web" },
+    });
+    expect(await sessionPull(hosts(signedOut, { gitHub: on, gitHubLast, tracked }), local)).toBeNull();
+    const ended = { ...gitHubLast, ended: true };
+    expect(await sessionPull(hosts(signedOut, { gitHub: on, gitHubLast: ended }), local)).toBeNull();
+  });
+
+  it("follows where the branch was pushed: another address than it is fetched from, and a fork's pull request", async () => {
+    const local = pushedBranch("https://github.com/harbor/web.git");
+    git(local, "remote", "set-url", "--push", "origin", "https://github.com/ada/web.git");
+    const on: GitHubState = { state: "on", read: null, error: null };
+    const signedOut: Inbox = { state: "signed-out" };
+    expect(await sessionPull(hosts(signedOut, { gitHub: on }), local)).toMatchObject({
+      target: { repository: "ada/web" },
+    });
+    const key = { organization: "harbor", repositoryId: "501", id: 518 };
+    const gitHubLast = { key, repository: "harbor/web", draft: false, head: "a".repeat(40), ended: false };
+    // Its number leads to where it is, not to the fork.
+    expect(await sessionPull(hosts(signedOut, { gitHub: on, gitHubLast }), local)).toEqual({
+      open: { key, draft: false, untracked: "harbor/web" },
+    });
+    const tracked = ["harbor/web"];
+    expect(await sessionPull(hosts(signedOut, { gitHub: on, gitHubLast, tracked }), local)).toEqual({
+      open: { key, draft: false },
+    });
+  });
+
+  it("opens a draft on GitHub, and one ready for review only when asked after no draft was allowed", async () => {
+    const local = pushedBranch("https://github.com/harbor/web.git");
+    const openDraft = vi
+      .fn<AzureDevOps["openDraft"]>()
+      .mockRejectedValueOnce(new NoDrafts("harbor/web doesn't allow draft pull requests."));
+    const pulls = hosts({ state: "signed-out" }, { gitHub: { state: "on", read: null, error: null }, openDraft });
+    const text = { title: "Fix rounding", description: "" };
+    expect(await openSessionPull(pulls, local, text)).toEqual({
+      noDrafts: "harbor/web doesn't allow draft pull requests.",
+    });
+    const ask = { organization: "harbor", repository: "web", source: "fix/rounding", target: "main", ...text };
+    expect(openDraft).toHaveBeenLastCalledWith(ask);
+    const pull = { organization: "harbor", repositoryId: "501", id: 518 };
+    openDraft.mockResolvedValue({ pull, already: false });
+    expect(await openSessionPull(pulls, local, { ...text, ready: true })).toEqual({ pull });
+    expect(openDraft).toHaveBeenLastCalledWith({ ...ask, ready: true });
+
+    openDraft.mockResolvedValue({ pull, already: true });
+    await expect(openSessionPull(pulls, local, text)).rejects.toThrow("#518 on GitHub already, so nothing was sent");
+    openDraft.mockClear();
+    // It may go into another branch than the default one, which GitHub would take a second one beside.
+    const gitHubLast = { key: pull, repository: "harbor/web", draft: true, head: "a".repeat(40), ended: false };
+    const open = hosts(
+      { state: "signed-out" },
+      { gitHub: { state: "on", read: null, error: null }, openDraft, gitHubLast },
+    );
+    await expect(openSessionPull(open, local, text)).rejects.toThrow("has an open pull request on GitHub already");
+    await expect(openSessionPull(pulls, local, { ...text, title: "t".repeat(257) })).rejects.toThrow("256 characters");
+    expect(openDraft).not.toHaveBeenCalled();
   });
 });

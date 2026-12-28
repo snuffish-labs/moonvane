@@ -6,6 +6,12 @@ import type { Pull } from "@moonvane/pulls/protocol";
 /** Where MoonVane can open pull requests. */
 export type LandingHost = "github" | "azure";
 
+/** What each host is called, and where in it a pull request is. */
+export const HOSTS: Record<LandingHost, { name: string; on: string }> = {
+  github: { name: "GitHub", on: "on GitHub" },
+  azure: { name: "Azure DevOps", on: "in Azure DevOps" },
+};
+
 /** Why a session stands where it does. A session is named by its id. */
 export type Why =
   /** It merges cleanly on the branch the work lands on, after the sessions in `after`. */
@@ -97,6 +103,57 @@ export const leftOf = ({ pushed, pull, why }: LandingRow, { pulls }: Pick<Landin
   push: !pushed && why?.is !== "nothing",
   open: pulls && !pull && why?.is !== "nothing",
 });
+
+/** Its branch is pushed and has had no pull request, also where MoonVane can't open one. */
+export const lacksPull = (row: LandingRow) => row.pushed !== undefined && leftOf(row, { pulls: true }).open;
+
+/** `untracked`: its repository on GitHub, `owner/name`, while its pull requests are in no list here. */
+export type OpenPull = { key: NonNullable<LandingRow["pull"]>["key"]; draft: boolean; untracked?: string };
+
+/** Where a session's work is on its way out from its coordinator's Landing. */
+export type WayOut = {
+  /** What the button there does next for it: push its branch, or only open its pull request; null for neither. */
+  next: "push" | "open" | null;
+  /** How many others that button sends. */
+  others: number;
+  /** The button opens pull requests there too. */
+  opens: boolean;
+  /** What to sign in to before it can: until then nobody knows whether you opened its pull request yourself. */
+  signIn?: string;
+  /** The last press stopped at it, and what git or the host said. */
+  failed?: string;
+  /** Its pull request while that is open. */
+  pull?: OpenPull;
+};
+
+function nextOf(row: LandingRow, { host }: Landing): WayOut["next"] {
+  if (row.why === null || row.why.is === "gone" || row.why.is === "unread") return null;
+  if (leftOf(row, { pulls: false }).push) return "push";
+  return host !== null && lacksPull(row) ? "open" : null;
+}
+
+/** That of a row; undefined while there is nothing of it to send and never was. */
+export function wayOutOf(row: LandingRow, landing: Landing): WayOut | undefined {
+  const { pushed, pull, failed } = row;
+  const { host, pulls, rows, untracked } = landing;
+  const next = nextOf(row, landing);
+  if (next === null && !pushed && !pull?.open) return undefined;
+  return {
+    ...{ next, opens: host !== null && pulls, ...(host !== null && !pulls && { signIn: HOSTS[host].name }) },
+    others: rows.filter((one) => one !== row && nextOf(one, landing) !== null).length,
+    ...(failed !== undefined && { failed }),
+    ...(pull?.open && { pull: { key: pull.key, draft: pull.draft, ...(untracked !== undefined && { untracked }) } }),
+  };
+}
+
+/** Whether some of a session's work is still to be pushed: a branch isn't out when another one has its commits. */
+export const isToPush = ({
+  wayOut,
+  workLeft,
+}: {
+  wayOut?: WayOut | undefined;
+  workLeft?: { commits: number } | null;
+}): boolean => wayOut?.next === "push" || (workLeft?.commits ?? 0) > 0;
 
 /** The session that goes on with the work of `s` in its worktree: the one the newest handoff there started, else itself. */
 export function goesOnIn<T extends { cwd: string; state: string; handoff?: { at: number } }>(

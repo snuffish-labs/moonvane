@@ -4,6 +4,12 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+.kd-under-next {
+  max-width: var(--chat-text);
+  margin: 0;
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
 /* As the notice over what it decided (decided.css). */
 .kd-under-notice {
   display: flex;

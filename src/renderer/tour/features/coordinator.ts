@@ -371,7 +371,7 @@ export const COORDINATOR: FeatureGroup = {
           {
             says: "All four sessions are done, and nothing is pushed.",
             does: [],
-            shows: "All four are done and checked. Nothing is pushed.",
+            shows: "You push them and open their pull requests on Landing.",
           },
           {
             says: "⌘↵ opens Landing: the order to push them in, and why each stands where it does.",

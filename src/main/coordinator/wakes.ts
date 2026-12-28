@@ -676,6 +676,14 @@ export class Wakes {
     this.#note(session, by, "was pushed", `is pushed: the person pushed ${branch} from Landing`, { aside: true });
   }
 
+  /** The user opened `pull` from the branch of session `id` on Landing. Its coordinator hears so with what comes next. */
+  openedPull(id: string, by: string, pull: string, draft: boolean): void {
+    const session = this.#session(id);
+    if (!session) return;
+    const text = `has ${draft ? "a draft pull request" : "a pull request"}, ${pull}: the person opened it from Landing`;
+    this.#note(session, by, "got its pull request", text, { aside: true });
+  }
+
   /** A session's process ended. */
   exited(id: string): void {
     this.#onWake.delete(id);

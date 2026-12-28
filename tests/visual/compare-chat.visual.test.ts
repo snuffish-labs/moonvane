@@ -319,7 +319,7 @@ const orderEmail: BridgeData = {
   said: { "1": [emailHello(now, false)] },
   sessionPull: {
     target: {
-      ...{ organization: "contoso", project: "Shop", repository: "shop-web" },
+      ...{ host: "azure", repository: "shop-web" },
       ...{ source: "fix/order-email-total", target: "main", commits: 2 },
       ...{ title: "Add VAT once in the order email", description: "" },
     },
@@ -332,8 +332,9 @@ const orderPull = (over: Partial<InboxPull>): BridgeData => {
     ...{ id: 482, title: "Add VAT once in the order email", group: "yours" },
     ...{ source: "fix/order-email-total", target: "main", ...over },
   });
-  const { organization, repositoryId, id } = opened;
-  return { ...orderEmail, inbox: inboxOf([opened]), sessionPull: { open: { organization, repositoryId, id } } };
+  const { organization, repositoryId, id, draft } = opened;
+  const key = { organization, repositoryId, id };
+  return { ...orderEmail, inbox: inboxOf([opened]), sessionPull: { open: { key, draft } } };
 };
 
 const BOARDS: Board[] = [

@@ -3,6 +3,7 @@ import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import * as words from "../../../src/renderer/window/coordinator-rows.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
+import type { WayOut } from "../../../src/shared/landing.js";
 import type { Limits } from "../../../src/shared/limits.js";
 
 const { coordinatorStatus } = words;
@@ -23,6 +24,9 @@ const its = (rings: string, pushed = false) =>
     stopped: r === "s",
     pushed,
   }));
+
+const way: WayOut = { next: null, others: 0, opens: true };
+const open: WayOut = { ...way, pull: { key: { organization: "shop", repositoryId: "501", id: 7 }, draft: true } };
 
 describe("a coordinator's words", () => {
   it.each([
@@ -62,13 +66,17 @@ describe("a coordinator's words", () => {
   });
 
   it("says how many pull requests are open once nothing is left to push", () => {
-    const say = (more: { pullOpen?: boolean; toPush?: boolean }[]) => {
+    const say = (more: { out?: WayOut; toPush?: boolean }[]) => {
       const all = its("d".repeat(more.length), true).map((s, i) => ({ ...s, ...more[i] }));
       return coordinatorStatus({ own, proposes: null, its: all }).status;
     };
-    expect(say([{ pullOpen: true }, { pullOpen: true }])).toBe("2 done · 2 pull requests open");
-    expect(say([{ pullOpen: true }, {}])).toBe("2 done · 1 pull request open");
-    expect(say([{ pullOpen: true }, { pullOpen: true, toPush: true }])).toBe("2 done · 1 not pushed");
+    expect(say([{ out: open }, { out: open }])).toBe("2 done · 2 pull requests open");
+    expect(say([{ out: open }, {}])).toBe("2 done · 1 pull request open");
+    expect(say([{ out: open }, { out: open, toPush: true }])).toBe("2 done · 1 not pushed");
+    // Pushed isn't the end of it.
+    const lacks: WayOut = { ...way, next: "open" };
+    expect(say([{ out: lacks }, { out: lacks }])).toBe("2 done · no pull request yet");
+    expect(say([{ out: open }, { out: lacks }])).toBe("2 done · 1 draft to open");
   });
 
   it("says its proposal before how its sessions do", () => {
@@ -129,9 +137,12 @@ describe("the rows of a coordinator and its sessions", () => {
       ...{ status: "Working", age: "2m" },
       ...{ path: "shop-web @ lanes/4211-date-filter", project: "~/code/shop-web" },
     });
-    const landed = info("a", { startedBy: "c", branch: { ...branch, pushed: true }, pullOpen: true });
+    const landed = info("a", { startedBy: "c", branch: { ...branch, pushed: true }, wayOut: open });
     const [says] = coordinatorRows([own, row("a", { ring: "done", status: "Done" })], [coordinator, landed]);
     expect(says?.status).toBe("1 done · 1 pull request open");
+    const unsent = { ...landed, info: { ...landed.info, wayOut: { ...open, next: "push" as const } } };
+    const [left] = coordinatorRows([own, row("a", { ring: "done", status: "Done" })], [coordinator, unsent]);
+    expect(left?.status).toBe("1 done · 1 not pushed");
     // Until its branch is read, and on a detached HEAD.
     expect(rows[2]?.path).toBe("shop-web");
     expect(rows[3]).toEqual(row("x"));

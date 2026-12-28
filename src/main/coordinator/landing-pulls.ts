@@ -1,5 +1,6 @@
-// The pull requests of a coordinator's sessions, on GitHub and in Azure DevOps (plan CO14 and OP5): whether MoonVane can
-// open them where `origin` pushes to, which are open, and opening one. `Landings` opens them, on your press alone.
+// The pull requests of sessions' branches, on GitHub and in Azure DevOps (plan CO14 and OP5): whether MoonVane can open
+// them where `origin` pushes to, which are open, and opening one. `Landings` opens a coordinator's and session-pull.ts one
+// from a session you started, on your press alone.
 
 import type { AzureDevOps } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
@@ -12,42 +13,60 @@ import { gitHubName } from "../sessions/repository.js";
 
 /** From which branch into which, at the address `to`. */
 type Between = { to: string; source: string; target: string };
+type Branch = Omit<Between, "target">;
 
 /** `ready`: not as a draft, where the repository allows none. */
 type Said = { title: string; description: string; ready?: true };
+
+/**
+ * The newest pull request of a branch, asked now; `key` null for one the next sync brings. `repository`: where it is on
+ * GitHub, `owner/name`, which is another than the branch's when that is a fork.
+ */
+type Last = { key: PullKey | null; repository?: string; draft: boolean; head: string | null; ended: boolean };
 
 export type LandingPulls = ReturnType<typeof landingPulls>;
 
 const keyOf = ({ organization, repositoryId, id }: PullKey): PullKey => ({ organization, repositoryId, id });
 const isOver = (end: string | null) => end === "completed" || end === "abandoned";
 
-function azurePulls(devOps: () => Pick<AzureDevOps, "state" | "reaches" | "openDraft" | "endOf" | "isOver">) {
+function azurePulls(
+  devOps: () => Pick<AzureDevOps, "state" | "reaches" | "openDraft" | "endOf" | "isOver" | "pullFrom">,
+) {
   const repoAt = (to: string) => {
     const repo = azureRepoOf(to);
     if (!repo) throw new Error(`${to} is no repository in Azure DevOps.`);
     return repo;
   };
   return {
+    nameOf: (to: string) => repoAt(to).repository,
     canOpen: (to: string) => devOps().reaches(repoAt(to).organization),
-    from({ to, source }: Between): InboxPull[] {
+    from({ to, source }: Branch): InboxPull[] {
       return pullsFrom(repoAt(to), source, yourPulls(devOps().state()) ?? []);
     },
     open: ({ to, ...between }: Between, { title, description }: Said) =>
       devOps().openDraft({ ...repoAt(to), ...between, title, description }),
+    async last({ to, source }: Branch): Promise<Last | null> {
+      const pull = await devOps().pullFrom({ ...repoAt(to), source, since: 0 });
+      return pull && { key: null, draft: pull.draft, head: pull.head, ended: pull.ended !== undefined };
+    },
     isOver: (pull: PullKey) => devOps().isOver(pull),
     endOf: (pull: PullKey) => devOps().endOf(pull),
   };
 }
 
-function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endOf" | "isOver">) {
+function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endOf" | "isOver" | "pullFrom">) {
   const repoAt = (to: string) => {
     const [organization, repository] = gitHubName(to)?.split("/") ?? [];
     if (!organization || !repository) throw new Error(`${to} is no repository on GitHub.`);
     return { organization, repository };
   };
   return {
+    nameOf(to: string) {
+      const { organization, repository } = repoAt(to);
+      return `${organization}/${repository}`;
+    },
     canOpen: (_to: string) => gitHub().state().state === "on",
-    from({ to, source }: Between): InboxPull[] {
+    from({ to, source }: Branch): InboxPull[] {
       const name = gitHubName(to);
       const now = gitHub().state();
       const open = (now.state === "on" && now.read?.open) || [];
@@ -55,6 +74,7 @@ function gitHubPulls(gitHub: () => Pick<GitHub, "state" | "openDraft" | "endOf" 
       return open.filter((p) => p.group === "yours" && p.source === source && p.fork === undefined && isIts(p));
     },
     open: ({ to, ...between }: Between, said: Said) => gitHub().openDraft({ ...repoAt(to), ...between, ...said }),
+    last: ({ to, source }: Branch): Promise<Last | null> => gitHub().pullFrom({ ...repoAt(to), source }),
     isOver: (pull: PullKey, to: string) => gitHub().isOver({ ...repoAt(to), ...pull }),
     endOf: (pull: PullKey, to: string) => gitHub().endOf({ ...repoAt(to), ...pull }),
   };
@@ -82,18 +102,22 @@ export function landingPulls(
     hostOf,
     /** Whether your sign-in may open one there. */
     canOpen: (to: string | null): boolean => to !== null && hostOf(to) !== null && at(to).canOpen(to),
+    /** What a page calls the repository. */
+    nameOf: (to: string): string => at(to).nameOf(to),
     /** The repository's name when it is on GitHub and its pull requests are in no list, as you don't track it. */
     untracked(to: string | null): string | null {
       const name = to === null || hostOf(to) !== "github" ? null : gitHubName(to);
       return tracked().some((one) => one.toLowerCase() === name) ? null : name;
     },
     /** The one of yours that is open from the branch, as of the last sync; also one you opened yourself, into any branch. */
-    listed(between: Between): { key: PullKey; draft: boolean } | null {
+    listed(between: Branch & { target?: string }): { key: PullKey; draft: boolean } | null {
       if (hostOf(between.to) === null) return null;
       const from = at(between.to).from(between);
       const pull = from.find((p) => p.target === between.target) ?? from[0];
       return pull ? { key: keyOf(pull), draft: pull.draft } : null;
     },
+    /** The branch's open pull request, whoever opened it, else the newest that ended; asked now. */
+    last: (branch: Branch): Promise<Last | null> => at(branch.to).last(branch),
     open: (between: Between, said: Said) => at(between.to).open(between, said),
     /** Whether it was completed or abandoned, asked now. Rejects when the host can't say. */
     isOver: (pull: PullKey, to: string): Promise<boolean> => at(to).isOver(pull, to),

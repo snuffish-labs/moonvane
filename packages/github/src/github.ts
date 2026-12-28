@@ -100,6 +100,7 @@ import type {
   SubIssuesMade,
   SuggestedIssue,
 } from "./protocol.js";
+import { type BranchOf, type PullOf, pullFrom } from "./pulls/branch-pull.js";
 import { askEnd, type LeftPull, openPull } from "./pulls/ends.js";
 import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./pulls/open-pull.js";
@@ -782,6 +783,11 @@ export class GitHub {
     this.deps.log.info(`github: ${how} pull request ${opened.pull.id} from ${ask.source}`);
     this.readNow();
     return opened;
+  }
+
+  /** The pull request of a branch, asked now: no read has it when you don't track the repository, or once it ended. */
+  async pullFrom(branch: BranchOf): Promise<PullOf | null> {
+    return this.whileOn((token) => pullFrom(branch, token, this.deps.fetch));
   }
 
   // A write to GitHub: only the button of the merge dialog sends it, for your own pull request (decision 0061).

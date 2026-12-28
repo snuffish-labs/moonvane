@@ -2,7 +2,7 @@
 // them over: each link as a component, and a list whose items begin with one as the coordinator's rows.
 
 import type { BlockNode, InlineNode, MarkdownExtension, ParseOptions } from "@tanstack/markdown";
-import { createContext } from "react";
+import { createContext, type ReactNode } from "react";
 import type { RingState } from "../../ui/components/StatusRing.js";
 
 const SCHEME = "session:";
@@ -13,10 +13,15 @@ export interface LinkedSession {
   /** What the ring says, for who can't see it: `Working`. */
   status: string;
   open: () => void;
+  /** What MoonVane says of it under its line in the newest turn, as it is now; absent for nothing. */
+  now?: ReactNode;
 }
 
 /** Finds the session a link names, null once it is gone. Null itself in any chat but a coordinator's. */
 export const SessionLinksContext = createContext<((link: string) => LinkedSession | null) | null>(null);
+
+/** Whether what is drawn stands in the newest turn. */
+export const NewestTurnContext = createContext(false);
 
 function component<T extends "component" | "inlineComponent", C>(type: T, name: string, children: C, link?: string) {
   const attributes: Record<string, string> = link === undefined ? {} : { link };
