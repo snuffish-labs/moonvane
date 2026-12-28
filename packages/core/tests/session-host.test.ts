@@ -557,6 +557,27 @@ describe("the coordinator's notes", () => {
   }, 20_000);
 });
 
+describe("the models a session can switch to", () => {
+  it("are the ones its Claude Code lists, as soon as it has started", async () => {
+    const opus = {
+      value: "opus",
+      displayName: "Opus",
+      description: "",
+      supportsEffort: true,
+      supportedEffortLevels: ["low", "high"],
+    };
+    const s = sessionOn(OBEDIENT_CLI.replace("models: []", `models: ${JSON.stringify([opus])}`));
+    await vi.waitFor(
+      () => {
+        const settings = s.shown.map((t) => JSON.parse(t)).findLast((m) => m.type === "session-settings")?.settings;
+        expect(settings?.models).toMatchObject([{ value: "opus", displayName: "Opus", efforts: ["low", "high"] }]);
+      },
+      { timeout: 10_000 },
+    );
+    await s.stop();
+  }, 20_000);
+});
+
 describe("trusting a folder", () => {
   /** Answers the folder's trust card, and gives what main then heard of it. */
   async function answered(answer: object) {

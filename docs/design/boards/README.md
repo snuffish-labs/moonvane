@@ -93,9 +93,14 @@ state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open
 on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards. `CO-pick` is home
 with another mode and model picked than the repository's coordinator has, drawn over the build on 2026-12-25 after the
 direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-counts-for-a-coordinator-that-exists.md)).
-`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back` and `CO-session-done` are a session the
-coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
+`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back`, `CO-session-done` and
+`CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
+
+`CO-session-done` and `CO-session-report` were drawn over the build on 2026-12-27, after direction *A · A message of its own*
+that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
+coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
+`CO-session-report` is a longer report, with something left.
 
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).

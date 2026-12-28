@@ -428,6 +428,25 @@ describe("SettingsController", () => {
     expect(h.errors).toEqual([]);
   });
 
+  it("takes the efforts of the model that runs under Default, not those of Claude Code's Default row", async () => {
+    const row = { value: "default", displayName: "Default", description: "", resolvedModel: "claude-opus-5-6" };
+    const h = createHarness(
+      { models: async () => [{ ...row, efforts: ["max"] }, ...models] },
+      { usageModel: "claude-sonnet-4-6" },
+    );
+    await h.ctl.change(h.client, { type: "set-effort", effort: "max" });
+    expect(h.errors.pop()?.message).toBe("This model does not take effort max (it takes low, medium).");
+  });
+
+  it("tells a model the user picked from the one a resumed conversation goes on with", async () => {
+    const h = createHarness();
+    h.ctl.goesOnWith("claude-sonnet-4-6");
+    await h.ctl.loadModels(h.getAgent()!);
+    expect([h.ctl.current().model, h.ctl.picked()]).toEqual(["sonnet", null]);
+    await h.ctl.change(h.client, { type: "set-model", model: "sonnet" });
+    expect(h.ctl.picked()).toBe("sonnet");
+  });
+
   it("rejects invalid inputs, missing/closed agents, and keeps concurrent successful changes intact on refusal", async () => {
     let failModel: (err: Error) => void = () => {};
     const h = createHarness(

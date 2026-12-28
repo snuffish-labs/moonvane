@@ -1,4 +1,5 @@
 import type { DevOpsState, TeamChoices } from "@moonvane/azure-devops/protocol";
+import type { GitHubState, Repositories } from "@moonvane/github/protocol";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
@@ -10,6 +11,12 @@ export const vim: VimSettings = vimOf(DEFAULT_SETTINGS);
 export const settings: SettingsSnapshot = {
   ...DEFAULT_SETTINGS,
   trustedFolders: { "/home/me/Projects/shop-api": "fingerprint" },
+  gitHub: true,
+  trackedRepositories: {
+    "501": "example-labs/atlas",
+    "503": "example-labs/map-styles",
+    "504": "example-labs/tidy-cli",
+  },
   file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
   keyMap: DEFAULT_KEYS,
@@ -52,6 +59,34 @@ export const claudeAccount: ClaudeAccountState = {
   via: "keychain",
   account: { email: "sam@example.com", organization: null, subscriptionType: "max" },
 };
+/** What the example signs in to GitHub as: "Synced 1m ago" when it is opened. */
+export const gitHubState = (): GitHubState => ({
+  state: "on",
+  read: {
+    account: { id: 7, login: "sam-lind", name: "Sam Lind" },
+    at: new Date(Date.now() - 65_000).toISOString(),
+    pulls: { "501": 3, "503": 0, "504": 2 },
+    missing: [],
+  },
+  error: null,
+});
+const HOUR = 60 * 60_000;
+const pushedTo = (id: number, name: string, hours: number) => ({
+  id: String(id),
+  name,
+  pushed: new Date(Date.now() - hours * HOUR).toISOString(),
+});
+export const gitHubRepositories = (): Repositories => ({
+  repositories: [
+    pushedTo(501, "example-labs/atlas", 1),
+    pushedTo(502, "example-labs/map-tiles", 2),
+    pushedTo(503, "example-labs/map-styles", 3 * 24),
+    pushedTo(504, "example-labs/tidy-cli", 5 * 24),
+    pushedTo(505, "sam-lind/roadmap", 160 * 24),
+    pushedTo(506, "sam-lind/old-map-demo", 800 * 24),
+  ],
+  hidden: false,
+});
 export const devOpsAccount: DevOpsState = {
   state: "signed-in",
   via: "token",

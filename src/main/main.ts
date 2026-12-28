@@ -36,6 +36,7 @@ import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
+import { cliToken, GitHub } from "@moonvane/github";
 import {
   app,
   BrowserWindow,
@@ -81,6 +82,7 @@ import {
   appLogsDir,
   DRAWING_SCHEME,
   devOpsSyncPath,
+  gitHubSyncPath,
   hasUserDataDirSwitch,
   isDrawing,
   KnownFolders,
@@ -110,6 +112,7 @@ import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktre
 import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
+import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { KeepAwake } from "./phone/keep-awake.js";
@@ -1442,6 +1445,7 @@ const quitSequence = new QuitSequence({
     settingsStore.dispose();
     alerts.clearAll();
     devOps.stop();
+    gitHub.stop();
   },
   drainSessions: () => {
     const active = sessions;
@@ -1570,6 +1574,7 @@ const settingsStore = new MainSettings({
     devOps.readSettingsChanged();
     sessions?.stopUnreadable();
   },
+  onGitHubChanged: () => gitHub.follow(),
   onClaudeDefaultsChanged: () => invalidateModelLabel(),
   claudeModels,
   env: process.env,
@@ -1724,6 +1729,30 @@ const devOps = new AzureDevOps({
     error: (context, err) => withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)),
   },
 });
+
+/** The GitHub feature: the CLI's sign-in, the sync process and what it read of the repositories you track (2054). */
+const gitHub = new GitHub({
+  settings: () => {
+    const { gitHub: on, trackedRepositories } = settingsStore.current;
+    return { gitHub: on, tracked: trackedRepositories };
+  },
+  token: cliToken,
+  forkSync: () => {
+    const path = gitHubSyncPath(root, app.isPackaged ? process.resourcesPath : null);
+    if (!existsSync(path)) throw new Error(`The GitHub sync is not built: ${path} is missing. Run npm run build.`);
+    const child = utilityProcess.fork(path, [], { stdio: "pipe", serviceName: "GitHub sync" });
+    log.info(`GitHub sync started (pid ${child.pid})`);
+    if (child.stdout) createInterface({ input: child.stdout }).on("line", (l) => log.info(`github: ${l}`));
+    if (child.stderr) createInterface({ input: child.stderr }).on("line", (l) => log.warn(`github: ${l}`));
+    return child;
+  },
+  fetch,
+  onChange: (state) => {
+    if (state.state === "on" && state.error) log.warn(`github: ${state.error}`);
+    win?.webContents.send("github:changed", state);
+  },
+});
+
 /** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
 const follows = new Follows({
   file: join(app.getPath("userData"), "pull-follows.json"),
@@ -1820,6 +1849,7 @@ app.whenReady().then(async () => {
     fromSettings,
     devOps,
   });
+  serveGitHub({ ipcMain: ipc, fromSettings, gitHub, settings: settingsStore });
   serveClaudeAccount({
     ipcMain: ipc,
     fromSettings,
@@ -1900,6 +1930,7 @@ app.whenReady().then(async () => {
         ),
       );
     void devOps.start();
+    gitHub.follow();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const pendingOpenFiles = openFiles.ready();

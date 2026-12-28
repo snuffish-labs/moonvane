@@ -6,7 +6,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountState } from "../../../src/main/settings/claude-token.js";
 import { Accounts } from "../../../src/renderer/settings/Accounts.js";
-import type { ClaudeAccountBridge, DevOpsBridge } from "../../../src/shared/ipc.js";
+import type { ClaudeAccountBridge, DevOpsBridge, GitHubBridge } from "../../../src/shared/ipc.js";
 
 afterEach(cleanup);
 
@@ -37,6 +37,15 @@ function makeClaude(
   };
 }
 
+const refused = async () => Promise.reject(new Error("not asked here"));
+const gitHubOff: GitHubBridge = {
+  onChange: (fn) => {
+    fn({ state: "off" });
+    return () => undefined;
+  },
+  ...{ use: refused, stop: refused, repositories: refused, track: refused, stopTracking: refused },
+};
+
 function devOps(
   now: DevOpsState,
   signIn: DevOpsBridge["signIn"] = async () => signedIn,
@@ -48,7 +57,16 @@ function devOps(
     signOut: vi.fn(async (_drops: number) => 0),
     teams: vi.fn(async () => ({ teams: [], failures: [] })),
   };
-  render(<Accounts claude={claude} devOps={bridge} team={null} follow={async () => undefined} />);
+  render(
+    <Accounts
+      claude={claude}
+      devOps={bridge}
+      gitHub={gitHubOff}
+      tracked={{}}
+      team={null}
+      follow={async () => undefined}
+    />,
+  );
   return bridge;
 }
 
@@ -277,7 +295,16 @@ describe("Settings › Accounts", () => {
 function Window({ first, bridge }: { first: Team | null; bridge: DevOpsBridge }) {
   const [claude] = useState(() => makeClaude());
   const [team, setTeam] = useState(first);
-  return <Accounts claude={claude} devOps={bridge} team={team} follow={async (next) => setTeam(next)} />;
+  return (
+    <Accounts
+      claude={claude}
+      devOps={bridge}
+      gitHub={gitHubOff}
+      tracked={{}}
+      team={team}
+      follow={async (next) => setTeam(next)}
+    />
+  );
 }
 
 describe("Settings › Accounts · Your team", () => {
