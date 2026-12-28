@@ -18,6 +18,7 @@ import { pointAt } from "../../../src/renderer/code/code-field.js";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { readDrafts, readSettles } from "../../../src/renderer/pulls/drafts.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
+import type { BothInbox } from "../../../src/renderer/pulls/host.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
@@ -140,7 +141,7 @@ const thread = (
   ...over,
 });
 
-const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn(), diff: () => Promise<FileDiff[]> = noDiff) => {
+const view = (inbox: BothInbox, onSignIn = vi.fn(), onTogether = vi.fn(), diff: () => Promise<FileDiff[]> = noDiff) => {
   const onSyncNow = vi.fn();
   render(
     <PullsView
@@ -704,6 +705,39 @@ describe("the pull request inbox", () => {
     cleanup();
     view(synced(pulls.slice(1)));
     expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
+  });
+
+  it("says what is still being read, and claims nothing of it yet", () => {
+    view({ ...synced([]), gitHub: "too", reading: "GitHub" });
+    expect(screen.getByRole("heading", { name: "Reading your pull requests from GitHub" })).toBeTruthy();
+    expect(screen.queryByText(/No pull request waits on you/)).toBeNull();
+    cleanup();
+    view({ ...synced([pull(1, "reviewed")]), gitHub: "too", reading: "GitHub" });
+    expect(screen.getByText("reading GitHub")).toBeTruthy();
+    expect(screen.queryByText(/You're done/)).toBeNull();
+  });
+
+  it("says why neither place has a list", () => {
+    view({ state: "failed", error: "503", signInRefused: false, offline: false, gitHubError: "Run gh auth login" });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Azure DevOps said: 503. From GitHub neither: Run gh auth login.",
+    );
+  });
+
+  it("opens one on GitHub, with none of the buttons MoonVane has only for Azure DevOps", () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const url = "https://github.com/example-labs/atlas/pull/3";
+    const issue = { id: 9, title: "Cart is lost", url: "https://github.com/example-labs/atlas/issues/9" };
+    const about = { description: "", workItems: [issue], titlesError: null };
+    view(synced([pull(3, "yours", { host: "github", conflicts: true, url, about })]));
+    const row = screen.getByRole("button", { name: "Change 3" });
+    expect(row.closest("li")?.textContent).toContain("web-shop #3");
+    expect(screen.getByRole("link", { name: "#9 Cart is lost" }).getAttribute("href")).toBe(issue.url);
+    expect(screen.queryByRole("button", { name: /Solve with Claude|Start review|comments/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Open on GitHub/ }));
+    expect(opened).toHaveBeenCalledWith(url, "_blank", "noopener");
+    fireEvent.contextMenu(row);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Open on GitHub↵"]);
   });
 
   it("leaves the menu its own keys, and goes back to where you were after a search that moved", async () => {

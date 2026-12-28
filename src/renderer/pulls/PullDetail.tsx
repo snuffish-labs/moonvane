@@ -27,6 +27,7 @@ import {
 } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
+import { hostOf, numberOf, onGitHub } from "./host.js";
 import { LinkedBox, type LinkedTo } from "./linked-place.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
@@ -37,6 +38,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {
+  if (onGitHub(pull)) return "Open on GitHub";
   if (pull.group === "yours") return hasToWorkThrough(pull) ? "Work through comments" : "Open";
   if (hasNews(pull)) return "Review what's new";
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
@@ -129,16 +131,17 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
   const { pull } = entry;
   const chips = useKeys(mac);
   const line = readLine(pull.firstRead);
+  const here = !onGitHub(pull);
   return (
     <div className="kd-pull-part">
       <span className="kd-pulls-actions">
         <Main {...{ entry, picked, step, onReview, linkedTo }} />
-        {hasNews(pull) && (
+        {here && hasNews(pull) && (
           <Button variant="secondary" {...(picked ? { kbd: chips("pulls.whole") } : {})} onClick={onWhole}>
             Whole pull request
           </Button>
         )}
-        {pull.group === "yours" && (
+        {here && pull.group === "yours" && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review
           </Button>
@@ -214,7 +217,7 @@ function Tasks({ pull }: { pull: InboxPull }) {
   const items = "error" in pull.about ? [] : pull.about.workItems;
   if (items.length === 0) return null;
   return (
-    <ul className="kd-pull-lines" aria-label="Work items">
+    <ul className="kd-pull-lines" aria-label={onGitHub(pull) ? "Issues" : "Work items"}>
       {items.map((item) => (
         <li key={item.id}>
           <Book aria-hidden="true" />
@@ -250,9 +253,12 @@ export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: 
         {look && <Look kind={look.kind} label={LABELS[look.kind]} text={look.text} />}
       </Stands>
       <Do entry={entry} picked={picked} {...acts} />
-      <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
-        Open in Azure DevOps
-      </a>
+      {/* On GitHub the button does it. */}
+      {!onGitHub(pull) && (
+        <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
+          Open in Azure DevOps
+        </a>
+      )}
     </div>
   );
 }
@@ -392,9 +398,9 @@ export function PullPanel(
         <span className="kd-list-place" title={pull.repository}>
           {pull.repository}
         </span>
-        <span className="kd-list-number">!{pull.id}</span>
+        <span className="kd-list-number">{numberOf(pull)}</span>
         <a className="kd-button" data-variant="quiet" href={pull.url} target="_blank" rel="noreferrer">
-          Azure DevOps ↗
+          {hostOf(pull)} ↗
         </a>
       </header>
       <div className="kd-pull-part">
@@ -454,7 +460,7 @@ export function GroupPanel(props: {
             <li key={keyOf(pull)}>
               <span className="kd-pull-group-row">
                 <span className="kd-pull-group-title">{pull.title}</span>
-                <span className="kd-list-number">!{pull.id}</span>
+                <span className="kd-list-number">{numberOf(pull)}</span>
               </span>
               <span className="kd-pulls-note">
                 {shortName(pull.author.name)} · {pull.repository} · {age(pull.created)}

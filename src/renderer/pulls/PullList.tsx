@@ -11,6 +11,7 @@ import { markedRuns } from "../find/marked-runs.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow, ListTogether } from "../list/ListGroup.js";
 import { Avatar } from "../parts/Avatar.js";
 import { Read } from "./FoundCells.js";
+import { numberOf } from "./host.js";
 import { foldOf, type Lead } from "./lead.js";
 import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, together } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
@@ -234,7 +235,7 @@ export function PullList(props: {
         icon={authored(entry.group) && <Author pull={p} />}
         title={p.title}
         marked={words.length > 0 && <Marked runs={markedRuns(p.title, words)} />}
-        number={`!${p.id}`}
+        number={numberOf(p)}
         under={{ place: p.repository, note: note(entry) }}
         picked={key === picked}
         onFocus={() => onPick(key)}
@@ -248,7 +249,7 @@ export function PullList(props: {
             kind: "header",
             ring: MENU_RINGS[entry.group],
             name: p.title,
-            folder: `${p.repository} !${p.id}`,
+            folder: `${p.repository} ${numberOf(p)}`,
           },
           groups: menu(entry),
         }}

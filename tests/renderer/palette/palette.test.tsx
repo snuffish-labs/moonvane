@@ -682,6 +682,19 @@ describe("the palette", () => {
     expect(findItems(items, "!1482").map((i) => i.label)).toEqual(["Checkout: retry payments"]);
   });
 
+  it("doesn't start Claude on your own on GitHub, which MoonVane only opens there", () => {
+    const hub = { ...pull(214, "Keep the last zoom", "yours"), host: "github" as const };
+    const items = paletteItems(context({ inbox: synced([hub]) }));
+    expect(items.find((i) => i.tag === "#214")?.start).toBeUndefined();
+  });
+
+  it("finds GitHub's pull requests by the number GitHub writes, and by !", () => {
+    const hub = { ...pull(214, "Keep the last zoom"), host: "github" as const };
+    const items = paletteItems(context({ inbox: synced([hub, pull(1482, "Checkout: retry payments")]) }));
+    expect(findItems(items, "#214").map((i) => i.tag)).toEqual(["#214"]);
+    expect(findItems(items, "!214").map((i) => i.tag)).toEqual(["#214"]);
+  });
+
   it("shows a pull request's id before its title, and says what ! finds once there are pull requests", () => {
     const { unmount } = render(
       <Palette items={paletteItems(context())} devOps={noDevOps} acts={context()} onClose={vi.fn()} />,
@@ -997,6 +1010,14 @@ describe("work items in the palette", () => {
     expect(screen.getByRole("status").textContent).toBe("Looking for #901…");
     await waitFor(() => expect(options()).toEqual(["Export refunds", "Retry payments"]));
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("reads the item with a number that a pull request on GitHub has too", async () => {
+    const devOps = azure({ shop: row(214, "Export refunds") });
+    const inbox = synced([{ ...pull(214, "Keep the last zoom"), host: "github" }]);
+    render(<Palette items={paletteItems(context({ inbox }))} devOps={devOps} acts={context()} onClose={vi.fn()} />);
+    type("#214");
+    await waitFor(() => expect(options()).toEqual(["#214 Keep the last zoom", "Export refunds"]));
   });
 
   it("shows an item as soon as its organization answers", async () => {

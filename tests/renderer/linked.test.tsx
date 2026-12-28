@@ -20,7 +20,7 @@ import { PullsView } from "../../src/renderer/pulls/PullsView.js";
 import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
 import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
-import { type To, useRoute } from "../../src/renderer/window/route.js";
+import { type Route, type To, useRoute } from "../../src/renderer/window/route.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details } from "./devops/work-item-details.js";
@@ -174,6 +174,19 @@ describe("a pull request's work item", () => {
     fireEvent.click(button("To the item"));
     await onItem();
     expect(button(/^Session 7/)).toBeTruthy();
+  });
+});
+
+describe("a link to a pull request", () => {
+  it("leads to none on GitHub with the same owner and number", () => {
+    const hub = { ...pull1482, host: "github" as const };
+    const links = (pull: InboxPull) => {
+      const both = { ...inbox, pulls: [pull] } as Inbox;
+      const at = { view: "session", session: { id: "7", over: null } } as unknown as Route;
+      return linksOf(at, vi.fn(), both, () => "").toPull({ organization, id: 1482 });
+    };
+    expect(links(pull1482)).not.toBeNull();
+    expect(links(hub)).toBeNull();
   });
 });
 

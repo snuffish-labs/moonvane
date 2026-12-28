@@ -55,7 +55,8 @@ export function useNumbered(
   acts: ItemActs,
 ): Numbered {
   const typed = numberIn(query);
-  const id = typed !== null && known.some((item) => item.tag === `#${typed}`) ? null : typed;
+  const id =
+    typed !== null && known.some((item) => item.group === "Work items" && item.tag === `#${typed}`) ? null : typed;
   const [found, setFound] = useState<Numbered & { id: number | null }>({ ...NOTHING, id: null });
   // The window makes new ones as it draws, which mustn't ask again.
   const latest = useRef(acts);

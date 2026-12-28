@@ -172,6 +172,8 @@ interface WindowProps {
   waiting: number;
   /** How many pull requests want something from you. */
   pulls: number;
+  /** Whether Pull requests lists GitHub's too, so that no one place names it. */
+  pullsFromBoth?: boolean;
   /** Your open work items in Azure DevOps, counted in the sidebar, and the status bar's words on them. */
   work: number;
   workStatus: string;
@@ -898,6 +900,7 @@ function Breadcrumb(
     waiting: number;
     /** The teammate's pull request open in Pull requests, named in its place. */
     pull: string | null;
+    fromBoth: boolean | undefined;
     /** The work item open in DevOps, named in its place. */
     item: string | null;
     /** What a session's Review in zen mode shows, said after the session. */
@@ -919,16 +922,19 @@ function Breadcrumb(
         <span className="kd-crumb-place">{props.zen}</span>
       </nav>
     );
+  const placed = !(view === "pulls" && props.fromBoth && props.pull === null);
   return (
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
       {view === "needs-you" && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      <span className="kd-crumb-path">
-        <span className="kd-crumb-place" data-own={own !== null || undefined} title={shown?.folder}>
-          {placeOf(view, shown)}
+      {placed && (
+        <span className="kd-crumb-path">
+          <span className="kd-crumb-place" data-own={own !== null || undefined} title={shown?.folder}>
+            {placeOf(view, shown)}
+          </span>
+          <span aria-hidden="true">/</span>
         </span>
-        <span aria-hidden="true">/</span>
-      </span>
+      )}
       {over && !shown?.own ? (
         <button type="button" className="kd-crumb-back" onClick={() => onOver(null)}>
           {shown?.name}
@@ -1262,6 +1268,7 @@ export function Window(props: WindowProps) {
         <Breadcrumb
           {...{ mac, view, shown, waiting, over, onOver }}
           pull={props.pullsCrumb}
+          fromBoth={props.pullsFromBoth}
           item={props.workCrumb}
           zen={props.zenCrumb}
           part={partShown(props)}
