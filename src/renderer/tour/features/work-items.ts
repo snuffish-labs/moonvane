@@ -348,7 +348,7 @@ export const WORK_ITEMS: FeatureGroup = {
       id: "format-while-you-write",
       name: "Write with formatting",
       does: "The text looks as it will be read while you write it, and only what you change is written anew.",
-      wayIn: "Select words in a description you edit, or press / on an empty line.",
+      wayIn: "Select words in a description or a comment you write, or press / on an empty line.",
       keys: "{write.markdown}",
       needs: EITHER,
       shortcuts: [

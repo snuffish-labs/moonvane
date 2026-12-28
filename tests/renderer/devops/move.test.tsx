@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { MoveMenu, useChangeSheet } from "../../../src/renderer/devops/item/Move.js";
 import { details } from "./work-item-details.js";
+import { writingField } from "./writing.js";
 
 afterEach(cleanup);
 
@@ -155,7 +156,7 @@ it("keeps your comment when the sheet is closed, and gives the focus back", asyn
   press(/^Cancel/);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Active/ })));
   await toResolved();
-  expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("In test");
+  expect(writingField().value).toBe("In test");
 });
 
 it("stops when someone moved it meanwhile, and has it read again", async () => {

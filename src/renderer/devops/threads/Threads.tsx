@@ -296,6 +296,7 @@ function Picked(props: {
           <Reply
             {...props.drafting}
             item={item}
+            organization={thread.organization}
             id={thread.id}
             root={props.root}
             items={items}

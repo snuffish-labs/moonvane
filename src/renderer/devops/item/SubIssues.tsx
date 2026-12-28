@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "../../../ui/components/Button.js";
 import { typing } from "../../keys.js";
+import { useRestingField } from "../../markdown/Resting.js";
 import { loginsIn } from "./Mention.js";
 import type { Found, Row } from "./Tasks.js";
 import { Who } from "./Who.js";
@@ -23,6 +24,12 @@ function SubIssue({ row, people, busy, onRow }: { row: Row; people: Teammate[]; 
   useEffect(() => {
     if (own.current) field.current?.focus();
   }, []);
+  const fixed = busy || row.sent === true;
+  const named = title.trim() || "the new one";
+  const { written, markdownSwitch, around } = useRestingField({
+    ...{ value: text, onChange: (next) => onRow({ text: next }), label: `Text of “${named}”`, hint: "Text" },
+    ...{ lines: false, disabled: fixed },
+  });
   if (made !== undefined)
     return (
       <li className="kd-split-row" data-made>
@@ -31,11 +38,9 @@ function SubIssue({ row, people, busy, onRow }: { row: Row; people: Teammate[]; 
         <span className="kd-split-made">#{made}</span>
       </li>
     );
-  const fixed = busy || row.sent === true;
   // Who gets it shows also while the others are read, or can't be: it is sent all the same.
   const { who } = row;
   const listed = who === null || people.some((p) => p.id === who) ? people : [...people, { id: who, name: who }];
-  const named = title.trim() || "the new one";
   return (
     <li className="kd-split-row kd-sub-issue" data-off={!on || undefined} data-open={open || undefined}>
       <input
@@ -66,15 +71,11 @@ function SubIssue({ row, people, busy, onRow }: { row: Row; people: Teammate[]; 
         <ChevronRight size={14} aria-hidden="true" />
       </button>
       {open && (
-        <textarea
-          className="kd-move-field"
-          rows={3}
-          aria-label={`Text of “${named}”`}
-          placeholder="Text, in Markdown"
-          value={text}
-          disabled={fixed}
-          onChange={(e) => onRow({ text: e.target.value })}
-        />
+        // biome-ignore lint/a11y/noStaticElementInteractions: the field's keys and focus, and those of its switch
+        <div className="kd-sub-issue-text" {...around}>
+          {written}
+          {markdownSwitch}
+        </div>
       )}
     </li>
   );

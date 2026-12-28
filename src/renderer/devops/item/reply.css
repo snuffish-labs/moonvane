@@ -8,42 +8,6 @@
 .kd-item-said + .kd-write {
   border-top: var(--rule) solid var(--line);
 }
-.kd-write-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.kd-write textarea {
-  flex: 1;
-  field-sizing: content;
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 0;
-  max-height: calc(5 * var(--space-12));
-  padding: var(--space-2) var(--space-3);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-1);
-  background: var(--surface);
-  color: var(--fg);
-  font: var(--text-base) / var(--leading-base) var(--font-ui);
-  resize: none;
-  /* Room for Post, which comes with the first letter. */
-  scroll-margin-bottom: var(--space-16);
-}
-.kd-write textarea::placeholder {
-  color: var(--fg-2);
-}
-.kd-write textarea:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
-}
-.kd-write textarea:disabled {
-  border-color: var(--line);
-  background: none;
-}
-.kd-write textarea:disabled::placeholder {
-  color: var(--fg-disabled);
-}
 .kd-write-actions {
   display: flex;
   flex-wrap: wrap;
@@ -52,6 +16,9 @@
 /* What you write yourself is posted from the right; Claude's draft has its buttons in a row under its text. */
 .kd-write:not([data-claude]) > .kd-write-actions > [data-variant="primary"] {
   margin-left: auto;
+}
+.kd-write:not([data-claude]) > .kd-write-actions > [data-variant="primary"] ~ .kd-prose-switch {
+  margin-left: 0;
 }
 .kd-write[data-claude] {
   margin: var(--space-3) 0;
@@ -71,13 +38,6 @@
 }
 .kd-write-by[data-failed] {
   color: var(--error);
-}
-.kd-write-text {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
 }
 .kd-write-nothing {
   display: flex;

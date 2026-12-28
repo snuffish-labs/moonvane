@@ -1,16 +1,17 @@
 // A work item's text as you edit it (plan DO13): the HTML Azure DevOps keeps becomes lines with Markdown's marks, and
 // goes back as HTML. Only for a text that comes back as it was: any other is edited in Azure DevOps.
 
-import type { RichText } from "@moonvane/azure-devops/protocol";
 import {
   type Line,
   linesTyped,
   PLAIN,
+  type RichText,
   type Run,
   shapeOfLines,
   trimmed,
+  typedHtml,
   typedLines,
-} from "../../markdown/typed-lines.js";
+} from "@moonvane/azure-devops/protocol";
 import { safeHref } from "../../parts/safe-href.js";
 import { parsed } from "./RichText.js";
 
@@ -30,7 +31,10 @@ class CannotKeep extends Error {}
 const isBare = (el: Element) =>
   [...el.attributes].every(
     ({ name, value }) =>
-      name === "class" || name === "href" || (name === "style" && /^\s*(box-sizing:[^;]*;?\s*)?$/.test(value)),
+      name === "class" ||
+      (name === "start" && el.localName === "ol" && /^\d{1,9}$/.test(value)) ||
+      name === "href" ||
+      (name === "style" && /^\s*(box-sizing:[^;]*;?\s*)?$/.test(value)),
   );
 
 /** The lines read so far; `line` is the one more text goes on, until something ends it. */
@@ -80,10 +84,17 @@ function addInline(page: Page, node: Node, style: Omit<Run, "text">): void {
 }
 
 function addList(page: Page, list: Element): void {
+  const first = page.lines.length;
   for (const li of list.children) {
     if (li.localName !== "li" || !isBare(li)) throw new CannotKeep(li.localName);
     addMarked(page, list.localName === "ol" ? "1." : "-", li);
   }
+  const start = list.getAttribute("start");
+  const line = page.lines[first];
+  if (start === null || !line) return;
+  // Two lists in a row are one here, which counts on.
+  if (page.lines[first - 1]?.mark === "1.") throw new CannotKeep("ol");
+  line.number = Number(start);
 }
 
 /** A point or a heading, which is one line here. */
@@ -138,30 +149,6 @@ export function toEdit(text: RichText | null): string | null {
   }
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-const escaped = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
-
-function htmlRun({ text, bold, italic, code, href }: Run): string {
-  // HTML shows only the first of several spaces.
-  let html = escaped(text).replace(/(?<=^| ) /g, "&nbsp;");
-  if (code) html = `<code>${html}</code>`;
-  if (href) html = `<a href="${escaped(href)}">${html}</a>`;
-  if (italic) html = `<i>${html}</i>`;
-  return bold ? `<b>${html}</b>` : html;
-}
-
 /** What was typed, in the format the item has the text in. */
-export function fromEdit(typed: string, format: RichText["format"]): string {
-  if (format === "markdown") return typed.trimEnd();
-  const lines = linesTyped(typed);
-  return lines
-    .map(({ mark, runs }, at) => {
-      const said = runs.map(htmlRun).join("");
-      if (mark === "") return `<div>${said || "<br>"}</div>`;
-      if (mark.startsWith("#")) return `<h${mark.length}>${said}</h${mark.length}>`;
-      const tag = mark === "-" ? "ul" : "ol";
-      const starts = lines[at - 1]?.mark === mark ? "" : `<${tag}>`;
-      return `${starts}<li>${said}</li>${lines[at + 1]?.mark === mark ? "" : `</${tag}>`}`;
-    })
-    .join("");
-}
+export const fromEdit = (typed: string, format: RichText["format"]): string =>
+  format === "markdown" ? typed.trimEnd() : typedHtml(typed);

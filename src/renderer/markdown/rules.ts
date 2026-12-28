@@ -1,5 +1,6 @@
 // What typing does in the editor (plan ME): markdown's marks turn into what they stand for, and the keys.
 
+import { IN_LINK } from "@moonvane/azure-devops/protocol";
 import {
   baseKeymap,
   chainCommands,
@@ -27,7 +28,6 @@ import { isMac } from "../keys.js";
 import { safeHref } from "../parts/safe-href.js";
 import { cellUnder, depthOf, nextCell } from "./commands.js";
 import { BARE, marks, nodes, schema } from "./schema.js";
-import { IN_LINK } from "./typed-lines.js";
 
 /** Marked words, once their last sign is typed. `rule` has what stands before them, then their first sign, then them. */
 function markRule(rule: RegExp, type: MarkType): InputRule {
@@ -90,23 +90,23 @@ export const signsInPoints = new Plugin({
   },
 });
 
-/** A list goes on from the one before it. */
-const joins = (ordered: boolean) => (match: RegExpMatchArray, before: Node) =>
+/** A list goes on from the one before it: in lines whatever its number is, as nothing would stand between the two. */
+const joins = (ordered: boolean, onlyLines: boolean) => (match: RegExpMatchArray, before: Node) =>
   before.type === nodes.list &&
   before.attrs.ordered === ordered &&
-  (!ordered || before.attrs.start + before.childCount === Number(match[1]));
+  (!ordered || onlyLines || before.attrs.start + before.childCount === Number(match[1]));
 
 export function typingRules(onlyLines: boolean): Plugin {
   const heading = onlyLines ? /^(#{1,3})\s$/ : /^(#{1,6})\s$/;
   return inputRules({
     rules: [
       textblockTypeInputRule(heading, nodes.heading, (match) => ({ level: match[1]?.length })),
-      wrappingInputRule(/^\s*[-*+]\s$/, nodes.list, null, joins(false)),
+      wrappingInputRule(/^\s*[-*+]\s$/, nodes.list, null, joins(false, onlyLines)),
       wrappingInputRule(
         /^\s*(\d+)[.)]\s$/,
         nodes.list,
-        (match) => ({ ordered: true, start: onlyLines ? 1 : Number(match[1]) }),
-        joins(true),
+        (match) => ({ ordered: true, start: Number(match[1]) }),
+        joins(true, onlyLines),
       ),
       markRule(/(^|[^*])(\*\*)([^*\s](?:[^*]*[^*\s])?)\*\*$/, marks.strong),
       markRule(/(^|[^*])(\*)([^*\s](?:[^*]*[^*\s])?)\*$/, marks.em),

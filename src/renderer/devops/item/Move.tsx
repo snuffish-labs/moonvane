@@ -16,13 +16,14 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
+import { useRestingField } from "../../markdown/Resting.js";
 import { inFull, type PlacedTitle, SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { WrittenOn } from "../../written.js";
 import { sprintOf } from "../groups.js";
 import { childrenOf, hostOf, isFixedForYou, onGitHub, whereOf } from "../host.js";
 import { Linked, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
-import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
+import { Named, namedIn, signsOf, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
 import "./move.css";
 
@@ -516,6 +517,11 @@ function ChangeSheet(props: SheetProps) {
   const sending = useSending(props, said ? { text: said, ...marksFor(item, mentions, links) } : null);
   const { asks, answer, busy, over, send } = sending;
   const stays = isEdit(to) || unassignOnly(to) ? null : openTasks(item, to);
+  const { written, markdownSwitch, around } = useRestingField({
+    ...{ value: text, onChange: onText, label: "Comment", lines: !onGitHub(item), disabled: busy || over },
+    hint: `${sending.wantsComment ? "Needed" : "Optional"}, @ to name someone, ${onGitHub(item) ? "#" : "# or !"} to link`,
+    signs: signsOf({ people, links: search }, text),
+  });
   return (
     <SendFrame
       title={titleOf(props)}
@@ -556,17 +562,11 @@ function ChangeSheet(props: SheetProps) {
         ))}
         <dt>Comment</dt>
         <dd>
-          <MentionField
-            people={people}
-            links={search}
-            className="kd-move-field"
-            rows={3}
-            aria-label="Comment"
-            placeholder={`${sending.wantsComment ? "Needed" : "Optional"}, @ to name someone, ${onGitHub(item) ? "#" : "# or !"} to link`}
-            value={text}
-            disabled={busy || over}
-            onChange={(e) => onText(e.target.value)}
-          />
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the field's keys and focus, and those of its switch */}
+          <div className="kd-move-comment" {...around}>
+            {written}
+            {markdownSwitch}
+          </div>
           <UnreadLinks error={search.error} />
         </dd>
         <dt>Mentions</dt>

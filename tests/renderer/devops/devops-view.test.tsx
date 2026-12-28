@@ -559,7 +559,7 @@ it("shows the comment that waits for you in the panel, with Not now on X and Mov
   fireEvent.mouseDown(field);
   act(() => field.focus());
   fireEvent.mouseUp(field);
-  expect(document.activeElement).toBe(field);
+  expect(document.activeElement).toBe(within(screen.getByRole("complementary", { name: "#1" })).getByRole("textbox"));
   fireEvent.mouseDown(screen.getByText("In which language?"));
   fireEvent.mouseUp(document.body);
   expect(document.activeElement).toBe(row);

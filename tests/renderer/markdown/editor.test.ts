@@ -98,6 +98,13 @@ describe("a text that can only be lines", () => {
     expect(pasted("See [docs](docs/x)")).toBe("See docs");
   });
 
+  it("starts a numbered list at the number that is typed", () => {
+    const { type, text } = edit("|", LINES);
+    type("3. third");
+    expect(text()).toBe("3. third");
+    expect(LINES.read(text()).doc.firstChild?.attrs.start).toBe(3);
+  });
+
   it("holds an address with parentheses", () => {
     const { type, text } = edit("|", LINES);
     type("[wiki](https://e.com/Foo_(bar)) now");

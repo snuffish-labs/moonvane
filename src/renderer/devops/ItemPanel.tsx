@@ -302,7 +302,7 @@ export function ItemPanel(props: {
               {answers && (
                 <Reply
                   {...drafting}
-                  id={item.id}
+                  {...key}
                   item={read}
                   comments={asked.comments}
                   items={items}

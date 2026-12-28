@@ -35,6 +35,59 @@
 .kd-prose-loading {
   color: var(--fg-2);
 }
+/* A field that waits for you to write is one line (board ME-comment). */
+.kd-prose-rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-prose-rest > textarea {
+  flex: 1;
+  field-sizing: content;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+  scroll-margin-bottom: var(--space-16);
+}
+.kd-prose-rest > textarea::placeholder {
+  color: var(--fg-2);
+}
+.kd-prose-rest > textarea:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-prose-rest > textarea:disabled {
+  border-color: var(--line);
+  background: none;
+}
+.kd-prose-rest > textarea:disabled::placeholder {
+  color: var(--fg-disabled);
+}
+/* A comment is short, and as wide as the comments over it. */
+.kd-prose-short :is(.kd-prose, .kd-prose-loading, .kd-prose-markdown) {
+  min-height: calc(3lh + 2 * var(--space-3));
+}
+.kd-prose-short > :is(.kd-prose-place, .kd-prose-loading, .kd-prose-markdown) {
+  max-width: none;
+}
+.kd-sheet .kd-prose-rest > textarea {
+  padding: var(--space-2);
+  background: none;
+  font-size: var(--text-sm);
+}
+.kd-prose-markdown::placeholder {
+  color: var(--fg-2);
+}
+:is(.kd-prose, .kd-prose-markdown):is([aria-disabled="true"], :disabled) {
+  border-color: var(--line);
+  background: none;
+}
 .kd-prose-switch {
   display: flex;
   align-items: center;

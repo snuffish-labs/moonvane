@@ -7,11 +7,13 @@ import {
   type Linkable,
   type Mention,
   mentionsIn,
+  outsideCode,
   type Person,
   type Teammate,
   type WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import {
+  type TextEditorAdapter,
   type TriggerDefinition,
   TriggerMenu,
   TriggerMenuContent,
@@ -21,11 +23,12 @@ import {
   TriggerMenuStatus,
 } from "@ui-sdk/react/trigger-menu";
 import { GitPullRequest } from "lucide-react";
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Found } from "../../../ui/components/Found.js";
 import { errorText } from "../../error-text.js";
 import { fuzzyMatch, ranked } from "../../fuzzy.js";
+import type { Signs } from "../../markdown/Field.js";
 import { Avatar } from "../../parts/Avatar.js";
 import { sendKey } from "../../parts/SendFrame.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
@@ -123,14 +126,17 @@ export function usePeople(
   };
 }
 
+/** `text` with spaces for its code as GitHub reads it, where it tells nobody and links nothing. */
+export const outsideGitHubCode = (text: string): string =>
+  text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => " ".repeat(code.length));
+
 /** Every login or team after an `@` that GitHub tells of a text. It tells nobody named in code. A company's logins end in `_` and its name. */
 export function loginsIn(text: string): Mention[] {
-  const said = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => " ".repeat(code.length));
-  return [...said.matchAll(/(?<![\w@/.-])@([a-z\d](?:[-_]?[a-z\d]){0,38}(?:\/[a-z\d][\w-]*)?)(?![\w-])/gi)].map(
-    (found) => ({
-      ...{ id: found[1] ?? "", name: found[1] ?? "", at: found.index },
-    }),
-  );
+  return [
+    ...outsideGitHubCode(text).matchAll(/(?<![\w@/.-])@([a-z\d](?:[-_]?[a-z\d]){0,38}(?:\/[a-z\d][\w-]*)?)(?![\w-])/gi),
+  ].map((found) => ({
+    ...{ id: found[1] ?? "", name: found[1] ?? "", at: found.index },
+  }));
 }
 
 /** Whom `text` names, and whether that can still change as the team is read. */
@@ -138,7 +144,7 @@ export const namedIn = (text: string, people: People): { mentions: Mention[]; re
   people.logins
     ? { mentions: loginsIn(text), reading: false }
     : {
-        mentions: mentionsIn(text, people.all, people.picked, people.ownIds),
+        mentions: mentionsIn(outsideCode(text), people.all, people.picked, people.ownIds),
         reading: text.includes("@") && people.team === "reading",
       };
 
@@ -192,9 +198,17 @@ function suggested(query: string, people: readonly Teammate[]): Teammate[] {
   return ranked(people, query, (p) => (p.email ? `${p.name} ${p.email}` : p.name));
 }
 
-/** The field of a comment. While its list is open, the arrows, ↵, ⇥ and Esc are the list's. */
-export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { people: People; links: LinkSearch }) {
-  const { people, links, onKeyDown, ...field } = props;
+/** What `@`, `#` and `!` list around a field, or in `editor`. While a list is open, the arrows, ↵, ⇥ and Esc are its own. */
+function Lists(props: {
+  people: People;
+  links: LinkSearch;
+  editor?: TextEditorAdapter;
+  onOpen?: (open: boolean) => void;
+  /** The text may have a sign in it. */
+  signed: boolean;
+  children?: ReactNode;
+}) {
+  const { people, links, editor, onOpen, signed, children } = props;
   const { find } = links;
   const { logins } = people;
   // On GitHub a pull request is found by `#`, as an issue is.
@@ -203,12 +217,11 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
     [find, logins],
   );
   const [sign, setSign] = useState("@");
-  // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
-  const open = useRef(false);
   return (
     <TriggerMenu
       triggers={triggers}
-      onOpenChange={(next) => (open.current = next)}
+      {...(editor && { editor })}
+      onOpenChange={(open) => onOpen?.(open)}
       onQueryChange={(_, { trigger }) => setSign(trigger)}
       onSelect={(value, chosen) => {
         // Until the list has what was typed since, ↵ mustn't put what an earlier number or word found in its place.
@@ -222,14 +235,8 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
         }
       }}
     >
-      <TriggerMenuInput
-        {...field}
-        onKeyDown={(e) => {
-          if (open.current && !sendKey(e) && ["Escape", "Enter", "Tab"].includes(e.key)) return;
-          onKeyDown?.(e);
-        }}
-      />
-      {/[@#!]/.test(String(field.value)) && (
+      {children}
+      {signed && (
         <div className="kd-sr-only">
           <TriggerMenuStatus />
         </div>
@@ -259,6 +266,34 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
     </TriggerMenu>
   );
 }
+
+const SIGNS = /[@#!]/;
+
+/** A comment's field as markdown, with its lists. */
+function MentionField({ people, links, onKeyDown, ...field }: ComponentProps<typeof TriggerMenuInput> & Listing) {
+  // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
+  const open = useRef(false);
+  return (
+    <Lists {...{ people, links }} signed={SIGNS.test(String(field.value))} onOpen={(next) => (open.current = next)}>
+      <TriggerMenuInput
+        {...field}
+        onKeyDown={(e) => {
+          if (open.current && !sendKey(e) && ["Escape", "Enter", "Tab"].includes(e.key)) e.preventDefault();
+          onKeyDown?.(e);
+        }}
+      />
+    </Lists>
+  );
+}
+
+type Listing = { people: People; links: LinkSearch };
+
+/** The lists of a comment's field in both ways it shows, and whom it marks as named. */
+export const signsOf = ({ people, links }: Listing, text: string): Signs => ({
+  input: (field) => <MentionField {...field} {...{ people, links }} />,
+  lists: (editor) => <Lists {...{ people, links, editor }} signed={SIGNS.test(text)} />,
+  marked: (said) => namedIn(said, people).mentions.map(({ at, name }) => ({ from: at, to: at + 1 + name.length })),
+});
 
 /** Why only people on the item can be named, once `text` may name someone; null when the team is read or on its way. */
 const unreadTeam = (text: string, { team, logins }: People): string | null => {
@@ -294,7 +329,9 @@ export function Named({ text, people }: { text: string; people: People }) {
       }),
     ),
   ];
-  const ambiguous = people.logins ? [] : ambiguousMentionsIn(text, people.all, people.picked, people.ownIds);
+  const ambiguous = people.logins
+    ? []
+    : ambiguousMentionsIn(outsideCode(text), people.all, people.picked, people.ownIds);
   const unread = unreadTeam(text, people);
   return (
     <>

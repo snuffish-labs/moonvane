@@ -1,19 +1,26 @@
 // What you approved for work items while offline (plan DO14, board offline-outbox): the band that says so, and the sheet
 // that lists it, where each can be removed, edited, or sent after all when its item has changed.
 
-import { followsHeld, type ReplyTo, type Unsent, type WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import {
+  followsHeld,
+  type ReplyTo,
+  typedHtml,
+  type Unsent,
+  type WorkItemDetails,
+} from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge, OutboxBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { useKeys } from "../bound-keys.js";
+import { commentLines } from "../chat/markdown-profiles.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
-import { whereOf } from "./host.js";
+import { onGitHub, whereOf } from "./host.js";
 import { CALLED, type Editing } from "./item/Edit.js";
 import { toEdit } from "./item/editable.js";
 import { calledOf } from "./item/Move.js";
-import { ReadPicture, RichText } from "./item/RichText.js";
+import { linesOf, ReadPicture, RichText } from "./item/RichText.js";
 import type { OpenItem } from "./item/WorkItemPage.js";
 import { type DevOpsAt, threadKey } from "./place.js";
 import { Band, when } from "./WorkBand.js";
@@ -182,7 +189,14 @@ export function OutboxBand(props: {
   );
 }
 
-const Quoted = ({ said }: { said: Pick<ReplyTo, "text"> }) => <q className="kd-outbox-said">{said.text}</q>;
+/** The words of a comment, without its looks. */
+const Quoted = ({ one, said }: { one: Unsent; said: Pick<ReplyTo, "text"> }) => (
+  <q className="kd-outbox-said">
+    {onGitHub(one)
+      ? commentLines(said.text).join("\n")
+      : linesOf({ format: "html", text: typedHtml(said.text) }).join("\n")}
+  </q>
+);
 
 /** Provides `items.picture` scoped to one organization without recreating the reader callback each render. */
 function OrgPicture(props: {
@@ -227,7 +241,7 @@ function What({
   if ("comment" in approved)
     return (
       <>
-        <Item one={one} />: <Quoted said={approved.comment} />
+        <Item one={one} />: <Quoted one={one} said={approved.comment} />
       </>
     );
   const { change } = approved;
@@ -258,7 +272,7 @@ function What({
       {filled.map(({ field, value }) => `, ${fieldName(field)}: ${value}`)}
       {comment && (
         <>
-          , with <Quoted said={comment} />
+          , with <Quoted one={one} said={comment} />
         </>
       )}
     </>

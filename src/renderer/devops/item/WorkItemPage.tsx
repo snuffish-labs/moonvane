@@ -1150,6 +1150,7 @@ export function WorkItemPage(
     <Reply
       {...props.drafting}
       {...{ item, root, items }}
+      organization={item.organization}
       id={item.id}
       comments={"error" in item.comments ? [] : item.comments}
       {...notNow}
