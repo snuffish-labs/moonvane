@@ -219,6 +219,21 @@ describe("the work item page", () => {
     expect(within(by.parentElement as HTMLElement).getByRole("button", { name: /Edit the description/ })).toBeTruthy();
   });
 
+  it("names the project before the number once it is read", async () => {
+    loaded(full);
+    expect(screen.getByRole("region").getAttribute("aria-label")).toBe("#9012");
+    const page = await screen.findByRole("region", { name: "Payments #9012" });
+    expect(page.querySelector("header")?.textContent).toContain("Payments #9012 · User Story · New");
+  });
+
+  it("names an issue's repository with its owner, also before it is read, and whole on a pointer", () => {
+    const item = { organization: "example-labs/atlas", id: 187, title: "Paste coordinates" };
+    show(() => new Promise(() => {}), null, [], null, { item });
+    const page = screen.getByRole("region", { name: "example-labs/atlas #187" });
+    expect(page.querySelector("header")?.textContent).toContain("example-labs/atlas #187");
+    expect(within(page).getByTitle("example-labs/atlas").textContent).toBe("example-labs/atlas");
+  });
+
   it("says under the title that nobody has it, and that the description is yours", async () => {
     loaded({ ...full, assigned: null, createdBy: { name: "Sam", you: true } });
     await screen.findByText("Written by you");

@@ -433,7 +433,7 @@ it("writes to the picked discussion with R, and sends what its sheet shows", asy
   const post = screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #4/ });
   await waitFor(() => expect(post.disabled).toBe(false));
   fireEvent.click(post);
-  const sheet = await screen.findByRole("dialog", { name: "Comment on #4" });
+  const sheet = await screen.findByRole("dialog", { name: "Comment on Payments #4" });
   expect(sent).toEqual([]);
   // A press in the sheet leaves it the focus.
   const at = document.activeElement;

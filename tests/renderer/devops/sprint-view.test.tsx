@@ -859,7 +859,7 @@ async function toTest(answer: Moved, after: Sprint) {
   await screen.findByRole("menuitem", { name: /In test/, hidden: true });
   // A click in the menu doesn't open the task under it.
   fireEvent.click(screen.getByRole("menuitem", { name: /In test/, hidden: true }));
-  expect(screen.getByRole("dialog", { name: "Move #11 to In test" }).textContent).toContain("New to In test");
+  expect(screen.getByRole("dialog", { name: "Move Payments #11 to In test" }).textContent).toContain("New to In test");
   expect(items.move).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /^Send 1 change/ }));
   return shown;
@@ -1007,7 +1007,9 @@ it("shows the picked task beside the board in a wide window, with what it is for
   await press("m");
   fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
   fireEvent.click(
-    within(screen.getByRole("dialog", { name: "Move #11 to In test" })).getByRole("button", { name: /^Cancel/ }),
+    within(screen.getByRole("dialog", { name: "Move Payments #11 to In test" })).getByRole("button", {
+      name: /^Cancel/,
+    }),
   );
   act(() => screen.getByRole("button", { name: "Task 12" }).focus());
   expect(await screen.findByText("What 12 says")).toBeTruthy();
@@ -1085,7 +1087,7 @@ it("has Claude suggest the tasks of an item that has none, with T or its button,
   expect(read).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(document.activeElement).toBe(row));
   fireEvent.click(screen.getByRole("button", { name: /^Tasks\s+for Item 4/ }));
-  expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Tasks for shop #4" })).toBeTruthy();
 });
 
 it("stops M on .kd-board-bare from opening Move in the ItemPanel beside the board", async () => {
@@ -1243,7 +1245,7 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     fireEvent.keyDown(button, { key: "t" });
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => pressNew(button));
-    expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Tasks for shop #4" })).toBeTruthy();
   });
 
   it("reads the sprint again", async () => {

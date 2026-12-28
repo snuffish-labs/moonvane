@@ -3545,7 +3545,7 @@ it("opens a link in a description here once main says you sign in to its organiz
   // The browser gets the one it isn't: nothing took the click.
   expect(fireEvent.click(await link("other 9012"))).toBe(true);
   await act(async () => void fireEvent.click(await link("shop 9012")));
-  expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
+  expect(await screen.findByRole("region", { name: /#9012$/ })).toBeTruthy();
 });
 
 it("opens a link to an organization you gain while the app runs, after the next sync", async () => {
@@ -3568,7 +3568,7 @@ it("opens a link to an organization you gain while the app runs, after the next 
   organizations.mockResolvedValue(["gained", "shop"]);
   await act(async () => push({ ...inbox, at: "2026-01-20T09:17:00Z" }));
   await act(async () => void fireEvent.click(await link()));
-  expect(await screen.findByRole("region", { name: "#9012" })).toBeTruthy();
+  expect(await screen.findByRole("region", { name: /#9012$/ })).toBeTruthy();
 });
 
 describe("going on to the comment or the file a link in a text is to", () => {

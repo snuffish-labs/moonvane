@@ -67,7 +67,7 @@ async function toResolved() {
   openMenu();
   await screen.findByRole("menuitem", { name: /Resolved/, hidden: true });
   fireEvent.keyDown(screen.getByRole("menu", { hidden: true }), { key: "3" });
-  return screen.findByRole("dialog", { name: "Move #9012 to Resolved" });
+  return screen.findByRole("dialog", { name: "Move Payments #9012 to Resolved" });
 }
 const facts = (sheet: HTMLElement) => [...sheet.querySelectorAll("dd")].slice(0, 2).map((d) => d.textContent);
 const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -195,7 +195,7 @@ it("says what became of a move whose sheet is gone", async () => {
   unmount();
   answer({ state: "refused", error: "Not now", mayNot: null, asks: [] });
   await waitFor(() =>
-    expect(onLate).toHaveBeenCalledWith("Move #9012 to Resolved: Azure DevOps didn't take it. Not now"),
+    expect(onLate).toHaveBeenCalledWith("Move Payments #9012 to Resolved: Azure DevOps didn't take it. Not now"),
   );
 });
 
@@ -217,7 +217,7 @@ it("offers the next sprint and the backlog, and says what stays behind", async (
   const names = screen.getAllByRole("menuitem", { hidden: true }).map((m) => m.textContent);
   expect(names.slice(3)).toEqual(["Sprint 52…N", "Backlog…B"]);
   fireEvent.keyDown(screen.getByRole("menu", { hidden: true }), { key: "n" });
-  const sheet = await screen.findByRole("dialog", { name: "Move #9012 to Sprint 52" });
+  const sheet = await screen.findByRole("dialog", { name: "Move Payments #9012 to Sprint 52" });
   expect(facts(sheet)[1]).toBe("Sprint 51 to Sprint 52");
   expect(sheet.textContent).toContain("One of its tasks isn't done: #9108. It stays in its sprint.");
   press(/^Send 1 change/);

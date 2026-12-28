@@ -301,7 +301,7 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       {moves.sheet}
       {splitting && (
         <TasksSheet
-          item={{ organization, id: splitting.id, title: splitting.title }}
+          item={{ organization, project, id: splitting.id, title: splitting.title }}
           items={sending.items}
           found={splits[splitting.id] ?? null}
           onFound={onFound}

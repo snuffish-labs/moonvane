@@ -142,7 +142,10 @@ it.each([
         await window.keyboard.type(" @mi");
         await people.waitFor();
         await window.keyboard.press("Meta+Enter");
-        await window.getByRole("dialog", { name: "Comment on #9012" }).getByText("Johanna Ek, who gets").waitFor();
+        await window
+          .getByRole("dialog", { name: "Comment on Payments #9012" })
+          .getByText("Johanna Ek, who gets")
+          .waitFor();
         await window.keyboard.press("Escape");
         await window.getByRole("textbox").fill("");
         // # finds items and ! pull requests, by their words or number.
@@ -182,7 +185,7 @@ it.each([
         await window.keyboard.type("@Anna L. in the customer’s. The order keeps the language they checked out in.");
         await window.screenshot({ path: resolve(shots, `item-reply-1440-${mode}.png`) });
         await window.keyboard.press("Meta+Enter");
-        await window.getByRole("dialog", { name: "Comment on #9012" }).waitFor();
+        await window.getByRole("dialog", { name: "Comment on Payments #9012" }).waitFor();
         await window.screenshot({ path: resolve(shots, `item-send-1440-${mode}.png`) });
         await check(window, "the sheet");
         await window.keyboard.press("Escape");
@@ -218,7 +221,7 @@ it.each([
         const field = window.getByRole("textbox", { name: "The description of #9012" });
         await field.fill((await field.inputValue()).replace("for a while", "for up to three days"));
         await window.keyboard.press("Meta+Enter");
-        await window.getByRole("dialog", { name: "Edit #9012's description" }).waitFor();
+        await window.getByRole("dialog", { name: "Edit Payments #9012's description" }).waitFor();
         await window.screenshot({ path: resolve(shots, `item-saving-1440-${mode}.png`) });
         await check(window, "the edit's sheet", ".kd-sheet");
         await window.keyboard.press("Meta+Enter");

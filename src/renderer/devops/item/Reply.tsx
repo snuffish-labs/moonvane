@@ -14,7 +14,7 @@ import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
-import { hostOf, isClosedToYou, onGitHub } from "../host.js";
+import { hostOf, isClosedToYou, onGitHub, whereOf } from "../host.js";
 import { pressedIn } from "../ours.js";
 import { Claude } from "../with-claude.js";
 import { Linked, type LinkSearch, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
@@ -452,7 +452,7 @@ function SendSheet(
   const gone = useGone();
 
   const answered = (next: Answer) => {
-    if (gone.current) onLate(`Your comment on #${item.id}: ${saidOf(next, hostOf(item))}`);
+    if (gone.current) onLate(`Your comment on ${whereOf(item)} #${item.id}: ${saidOf(next, hostOf(item))}`);
     setBusy(false);
     setAnswer(next);
   };
@@ -482,7 +482,7 @@ function SendSheet(
   };
   return (
     <SendFrame
-      title={`Comment on #${item.id}`}
+      title={{ before: "Comment on", place: whereOf(item), after: `#${item.id}` }}
       {...{ busy, over }}
       note="This is everything that is sent, as you."
       send={busy ? "Sending…" : answer ? "Try again" : "Send"}
