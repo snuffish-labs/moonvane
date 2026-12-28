@@ -89,14 +89,11 @@ const SHORTEST = 3;
 const EVERYWHERE = new Set(["new", "constructor", "init", "main", "run", "get", "set", "Props", "State"]);
 const says = (name: string) => name.length >= SHORTEST && !EVERYWHERE.has(name) && !/^__\w+__$/.test(name);
 
-/**
- * The added lines of a file as code, of those whose text has `word`. Reading a line as code takes much longer than looking
- * for a word in it, and a pull request can have tens of thousands of lines.
- */
-const added = (f: FileDiff, word = /\S/) =>
-  f.hunks.flatMap((h) =>
-    h.lines.filter((l) => l.kind === "add" && word.test(l.text)).map((l) => ({ ...l, text: code(l.text, f.path) })),
-  );
+const added = (f: FileDiff) =>
+  f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "add").map((l) => ({ ...l, text: code(l.text, f.path) })));
+
+/** Whether a line uses a name of `word`. Its text is looked at first: reading it as code takes much longer. */
+const uses = (word: RegExp, text: string, path: string) => word.test(text) && word.test(code(text, path));
 
 /** The names a file declares on its added lines, each once, in the order they come. */
 export function declaredIn(file: FileDiff): string[] {
@@ -134,30 +131,45 @@ export function usesOf(name: string, path: string, files: readonly FileDiff[]): 
     .flatMap((f) =>
       f.hunks.flatMap((h) =>
         h.lines.flatMap((l) =>
-          l.kind === "add" && l.new && word.test(l.text) && word.test(code(l.text, f.path))
-            ? [{ path: f.path, line: l.new, text: l.text }]
-            : [],
+          l.kind === "add" && l.new && uses(word, l.text, f.path) ? [{ path: f.path, line: l.new, text: l.text }] : [],
         ),
       ),
     );
 }
 
-/** An added line of another file, by its new line number, and the names of the file in view it uses, each once. */
-type UseOfFile = { names: string[]; path: string; line: number };
+/** A name the file in view declares, with the added lines of other files that use it. */
+export type UsedName = { name: string; uses: Use[] };
 
-/** Each added line of another file of its language that uses names `file` declares, the files in order. */
-export function usedIn(file: FileDiff, files: FileDiff[]): UseOfFile[] {
-  const declared = declaredIn(file);
-  if (declared.length === 0) return [];
-  const word = wordOf(declared);
+/** Names a script keeps to itself can't be used elsewhere, so that nothing uses them says nothing. */
+function reaches(file: FileDiff, name: string): boolean {
+  if (namesOf(file.path) !== TOGETHER[0]) return true;
+  // The name an export declares comes before anything but words, or stands in its braces.
+  const exported = new RegExp(`^\\s*export\\b[\\w\\s*]*(?:\\{[^}]*)?${wordOf([name]).source}`, "u");
+  return added(file).some((l) => exported.test(l.text));
+}
+
+/** The names `file` declares, the most used first and those that no other file of its language uses last. */
+export function usedIn(file: FileDiff, files: readonly FileDiff[]): UsedName[] {
+  const found = new Map<string, Use[]>(declaredIn(file).map((name) => [name, []]));
+  if (found.size === 0) return [];
+  const word = wordOf([...found.keys()]);
   const every = new RegExp(word, "gu");
   const language = namesOf(file.path);
-  return files
-    .filter((f) => f.path !== file.path && namesOf(f.path) === language)
-    .flatMap((f) =>
-      added(f, word).flatMap((l) => {
-        const names = [...new Set(l.text.match(every))];
-        return names.length === 0 || l.new === undefined ? [] : [{ names, path: f.path, line: l.new }];
-      }),
-    );
+  for (const f of files) {
+    if (f.path === file.path || namesOf(f.path) !== language) continue;
+    for (const l of f.hunks.flatMap((h) => h.lines)) {
+      if (l.kind !== "add" || l.new === undefined || !uses(word, l.text, f.path)) continue;
+      for (const name of new Set(code(l.text, f.path).match(every)))
+        found.get(name)?.push({ path: f.path, line: l.new, text: l.text });
+    }
+  }
+  return [...found]
+    .map(([name, of]) => ({ name, uses: of }))
+    .filter((n) => n.uses.length > 0 || reaches(file, n.name))
+    .sort((a, b) => b.uses.length - a.uses.length);
 }
+
+/** Whether a file holds tests, by the names test files and their folders have in the languages read here. */
+export const isTest = (path: string): boolean =>
+  /(?:^|[/._-])(?:tests?|__tests__|specs?|e2e)\/|[._-](?:test|spec|e2e|cy)\.\w+$|(?:^|\/)test_[^/]*$/i.test(path) ||
+  /[a-z\d](?:Tests?(?:\.\w+$|\/)|Spec\.(?:kt|scala|groovy|java|swift)$)/.test(path);

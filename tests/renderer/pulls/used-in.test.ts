@@ -1,6 +1,6 @@
 import type { DiffLine, FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
-import { declaredIn, usedIn, usesOf } from "../../../src/renderer/pulls/used-in.js";
+import { declaredIn, isTest, usedIn, usesOf } from "../../../src/renderer/pulls/used-in.js";
 
 const file = (path: string, lines: DiffLine[]): FileDiff => ({
   path,
@@ -36,25 +36,51 @@ describe("declaredIn", () => {
 });
 
 describe("usedIn", () => {
-  it("lists other files' added lines that use one of the names, by their new line, whole words only", () => {
-    const declaring = file("Cli/Backfill.cs", [add("class SensitiveAuditBackfill", 3), add("function retryOnce()", 8)]);
+  /** Each name with where it is used, as `path:line`. */
+  const usesIn = (of: FileDiff, ...others: FileDiff[]) =>
+    usedIn(of, [of, ...others]).map(({ name, uses }) => [name, ...uses.map((u) => `${u.path}:${u.line}`)]);
+
+  it("lists other files' added lines by the name they use, the most used first, whole words only", () => {
+    const declaring = file("Cli/Backfill.cs", [
+      add("class SensitiveAuditBackfill", 3),
+      add("function retryOnce()", 8),
+      add("record Unused();", 9),
+    ]);
     const program = file("Program.cs", [
       add("app.Add<SensitiveAuditBackfill>();", 41),
       add("var x = SensitiveAuditBackfillOptions.Default;", 42),
       { kind: "context", text: "retryOnce();", old: 50, new: 50 },
     ]);
-    const scheduler = file("Jobs/Scheduler.cs", [add("  retryOnce();", 118)]);
-    expect(usedIn(declaring, [declaring, program, scheduler])).toEqual([
-      { names: ["SensitiveAuditBackfill"], path: "Program.cs", line: 41 },
-      { names: ["retryOnce"], path: "Jobs/Scheduler.cs", line: 118 },
+    const scheduler = file("Jobs/Scheduler.cs", [add("  retryOnce();", 118), add("  retryOnce();", 120)]);
+    expect(usesIn(declaring, program, scheduler)).toEqual([
+      ["retryOnce", "Jobs/Scheduler.cs:118", "Jobs/Scheduler.cs:120"],
+      ["SensitiveAuditBackfill", "Program.cs:41"],
+      ["Unused"],
     ]);
   });
 
-  it("names every declared name a line uses, each once", () => {
+  it("lists a line under every name it uses, once each", () => {
     const declaring = file("Orders/Order.cs", [add("record Order(Status Status);", 3), add("enum Status { New }", 5)]);
     const worker = file("Worker.cs", [add("Order next = new Order(Status.New);", 12)]);
-    expect(usedIn(declaring, [declaring, worker])).toEqual([
-      { names: ["Order", "Status"], path: "Worker.cs", line: 12 },
+    expect(usesIn(declaring, worker)).toEqual([
+      ["Order", "Worker.cs:12"],
+      ["Status", "Worker.cs:12"],
+    ]);
+  });
+
+  it("says that nothing uses a script's name only when the file exports it", () => {
+    const declaring = file("src/cart.ts", [
+      add("export function total() {}", 1),
+      add("function round() {}", 2),
+      add("const RATE = 2;", 3),
+      add("export const MAX = 9 * RATE;", 4),
+      add("const LEAST = 1;", 5),
+      add("export { LEAST };", 6),
+    ]);
+    expect(usesIn(declaring, file("src/page.ts", [add("total();", 7)]))).toEqual([
+      ["total", "src/page.ts:7"],
+      ["MAX"],
+      ["LEAST"],
     ]);
   });
 
@@ -62,9 +88,7 @@ describe("usedIn", () => {
     const declaring = file("Orders/Status.cs", [add("public enum Status { New }", 3)]);
     const others = ["status.tsx", "README.md", "status.py"].map((path) => file(path, [add("Status", 1)]));
     const razor = file("Pages/Order.razor", [add("<p>@Status.New</p>", 8)]);
-    expect(usedIn(declaring, [declaring, ...others, razor])).toEqual([
-      { names: ["Status"], path: "Pages/Order.razor", line: 8 },
-    ]);
+    expect(usesIn(declaring, ...others, razor)).toEqual([["Status", "Pages/Order.razor:8"]]);
   });
 
   it.each([
@@ -74,16 +98,40 @@ describe("usedIn", () => {
     ["src/A.VB", "src/b.vb"],
     ["bin/lib", "bin/release"],
   ])("finds what %s declares in %s", (from, to) => {
-    const declaring = file(from, [add("class Order", 1)]);
-    expect(usedIn(declaring, [declaring, file(to, [add("Order next", 4)])])).toEqual([
-      { names: ["Order"], path: to, line: 4 },
+    expect(usesIn(file(from, [add("class Order", 1)]), file(to, [add("Order next", 4)]))).toEqual([
+      ["Order", `${to}:4`],
     ]);
   });
 
   it("finds nothing for a file that declares nothing", () => {
     const docs = file("docs/payments.md", [add("Retries wait a minute.", 1)]);
-    expect(usedIn(docs, [docs, file("a.md", [add("Retries", 1)])])).toEqual([]);
+    expect(usesIn(docs, file("a.md", [add("Retries", 1)]))).toEqual([]);
   });
+});
+
+describe("isTest", () => {
+  it.each([
+    "tests/payments/retry.ts",
+    "src/cart.test.ts",
+    "src/cart_test.go",
+    "tools/test_cart.py",
+    "src/Shop.Tests/Cart.cs",
+    "src/ShopTests/Cart.cs",
+    "src/CartTests.cs",
+    "src/CartSpec.kt",
+    "integration-tests/cart.ts",
+    "unit_tests/cart.py",
+    "src/cart.cy.ts",
+  ])("knows %s as a test", (path) => expect(isTest(path)).toBe(true));
+
+  it.each([
+    "src/latest/cart.ts",
+    "src/contest.ts",
+    "src/Latest.cs",
+    "src/OpenApiSpec.cs",
+    "src/TestimonialList.tsx",
+    "src/inspect.ts",
+  ])("knows %s as no test", (path) => expect(isTest(path)).toBe(false));
 });
 
 describe("usesOf", () => {

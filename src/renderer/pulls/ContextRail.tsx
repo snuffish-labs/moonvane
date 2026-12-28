@@ -5,6 +5,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { ageOf } from "../clock.js";
 import { errorText } from "../error-text.js";
 import { readChecks, writeChecks } from "./drafts.js";
+import { UsedIn } from "./UsedIn.js";
 import { usedIn } from "./used-in.js";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -52,12 +53,14 @@ type Props = {
   /** The file in view; none draws no rail. */
   file: FileDiff | undefined;
   files: FileDiff[];
+  /** Whether `files` are those of some pushes, and not of the whole pull request. */
+  narrowed: boolean;
   firstRead: InboxPull["firstRead"];
   threads: PullThread[];
   now: number;
   /** The chapter you are in, at the rail's head; it draws nothing where there is none. */
   chapter: ReactNode;
-  /** A use's `file:line`: go there in the diffs. */
+  /** A file or a line that uses one of its names: go there in the diffs. */
   onGo: (path: string, line: number) => void;
   /** A thread's card: show the thread under its line. */
   onThread: (id: number) => void;
@@ -69,11 +72,13 @@ type Props = {
  * The context rail beside the diffs (board V-PR, plan RX11): the chapter you are in, then what Claude's first read
  * says about the file in view, where its names are used in the rest of the pull request, and its threads.
  */
-export function ContextRail({ file, files, firstRead, threads, now, chapter, onGo, onThread, ask }: Props) {
-  const uses = useMemo(() => (file ? usedIn(file, files) : []), [file, files]);
+export function ContextRail({ file, files, narrowed, firstRead, threads, now, chapter, onGo, onThread, ask }: Props) {
+  // The rail is drawn again on every scroll, and a large pull request has many lines to read.
+  const names = useMemo(() => (file ? usedIn(file, files) : []), [file, files]);
   if (!file) return null;
   const read = firstRead?.state === "read" ? firstRead.read : null;
   const why = read?.order.find((o) => o.path === file.path)?.why;
+  const used = names.some((n) => n.uses.length > 0);
   const onFile = threads.filter((t) => t.path === file.path && t.comments.length > 0);
   return (
     <aside className="kd-pull-rail" aria-label="Context">
@@ -89,26 +94,8 @@ export function ContextRail({ file, files, firstRead, threads, now, chapter, onG
         </section>
       )}
       {ask}
-      {uses.length > 0 && (
-        <section aria-label="Used in this PR">
-          <h4 className="kd-pull-rail-head">Used in this PR</h4>
-          <ul className="kd-pull-rail-list">
-            {uses.map((u) => (
-              <li key={`${u.path}:${u.line}`}>
-                <button
-                  type="button"
-                  className="kd-pull-rail-use"
-                  title={`${u.names.join(", ")} in ${u.path}, line ${u.line}`}
-                  onClick={() => onGo(u.path, u.line)}
-                >
-                  <span className="kd-pull-rail-use-name">{nameOf(u.path)}</span>
-                  <span className="kd-pull-rail-use-line">:{u.line}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {/* Another file's names start folded. */}
+      {used && <UsedIn key={file.path} where={narrowed ? "these pushes" : "this PR"} names={names} onGo={onGo} />}
       {onFile.length > 0 && (
         <section aria-label="Threads on this file">
           <h4 className="kd-pull-rail-head">Threads on this file · {onFile.length}</h4>
@@ -126,7 +113,7 @@ export function ContextRail({ file, files, firstRead, threads, now, chapter, onG
           })}
         </section>
       )}
-      {!why && uses.length === 0 && onFile.length === 0 && (
+      {!why && !used && onFile.length === 0 && (
         <p className="kd-pull-rail-text" data-quiet="">
           Nothing more on this file.
         </p>
