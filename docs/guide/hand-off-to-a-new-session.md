@@ -32,7 +32,9 @@ steps, then anything else Claude noted, and the session that starts from it goes
    of the session writes it, so the session itself and its chat stay as they were. This takes a minute or two.
 3. Read each section: goal of the plan and done in this phase (or **Goal** and **Done** when the session isn't running
    a plan), decisions and why, what didn't work, next steps, files to read first and open questions. Edit any of them.
-   In a list, each line is one item.
+   They look as they will be read, with the same keys and menus as
+   [a work item's description](see-your-work-in-azure-devops.md#edit-a-work-item). **Markdown** under them (⌘/) shows
+   them all with their marks, and **Preview** turns them back. In a list, each point is one item.
 4. On the right, **MoonVane checks and adds** shows what MoonVane read itself rather than taking Claude's word: the
    branch, the last commit, uncommitted files, the last test run in the session, the pull request open from the
    branch (when you're signed in to Azure DevOps, or `gh` is for GitHub) and how many tokens the phase (or earlier

@@ -7,7 +7,10 @@ function asMarkdown(el: HTMLElement): HTMLElement {
   while (around && !within(around).queryByRole("button", { name: "Markdown" })) around = around.parentElement;
   if (!around) throw new Error("The field has no switch to markdown");
   fireEvent.click(within(around).getByRole("button", { name: "Markdown" }));
-  const field = around.querySelector<HTMLElement>(".kd-prose-markdown");
+  // One switch can turn several.
+  const field = [...around.querySelectorAll<HTMLElement>(".kd-prose-markdown")].find(
+    (f) => f.ariaLabel === el.ariaLabel,
+  );
   if (!field) throw new Error("The field doesn't show as markdown");
   return field;
 }

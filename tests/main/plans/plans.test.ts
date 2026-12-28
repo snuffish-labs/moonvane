@@ -1790,7 +1790,8 @@ describe("Plans", () => {
       expect(h.plans.view("1")?.handoffs).toEqual([{ number: 2, file: written.file, tokens: 400_000, midPhase: true }]);
 
       // Save edits over the handoff we wrote, and read it back; unknown paths are refused.
-      const edited = { ...written.outline, questions: ["Apple Pay in phase 3?"] };
+      const done = "Payments are in.\n\n## Still slow\n\n- The first call\n- The second";
+      const edited = { ...written.outline, done, questions: ["Apple Pay in phase 3?"] };
       expect(await h.plans.saveHandoff(written.file, edited)).toMatchObject({ file: written.file, outline: edited });
       expect(await h.plans.readHandoff(written.file)).toMatchObject({ file: written.file, outline: edited });
       const foreign = join(h.cwd, "docs", "plan.md");

@@ -65,6 +65,7 @@ export type {
 export {
   askAnswerOf,
   askSessionReadRequest,
+  editedOutlineOf,
   HANDOFF_TIMEOUT_MS,
   handoffMarkdown,
   handoffReadRequest,

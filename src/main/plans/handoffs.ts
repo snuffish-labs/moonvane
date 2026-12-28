@@ -356,6 +356,34 @@ async function writeStandaloneExclusive(folder: string, markdown: string): Promi
   }
 }
 
+/** A word whose signs are its own: an underscore or a star at the edge of a name, as in `__init__.py` or `src/*.ts`. */
+const OWN_SIGNS = /(?:^|\W)_|_(?:\W|$)|[/.]\*|\*[/.]/;
+/** A word that markdown means to have signs: bold, italic, an address. */
+const MARKED = /^[*_]+[^*_]+[*_]+$|^https?:/;
+
+/** Claude's words with the names that markdown would take signs from as code, since the sheet draws them as markdown. */
+export const namesAsCode = (text: string): string =>
+  text
+    .split(/(`+[^`]*`+|\]\([^)]*\))/)
+    .map((part) =>
+      /^[`\]]/.test(part)
+        ? part
+        : part.replace(/[^\s(),;:]+(?<![.!?])/g, (word) =>
+            OWN_SIGNS.test(word) && !MARKED.test(word) ? `\`${word}\`` : word,
+          ),
+    )
+    .join("");
+
+const withNamesAsCode = (o: HandoffOutline): HandoffOutline => ({
+  goal: namesAsCode(o.goal),
+  done: namesAsCode(o.done),
+  decisions: o.decisions.map(namesAsCode),
+  didntWork: o.didntWork.map(namesAsCode),
+  next: o.next.map(namesAsCode),
+  readFirst: o.readFirst.map(namesAsCode),
+  questions: o.questions.map(namesAsCode),
+});
+
 /**
  * Saves a handoff in `docs/handoffs/<title as a slug>/` at the root of `cwd`'s repository: `<from>-to-<to>.md` for a
  * plan phase when `phases` is given, or `handoff-N.md` without phase numbers outside a plan (PL13). Rejects for a
@@ -364,7 +392,7 @@ async function writeStandaloneExclusive(folder: string, markdown: string): Promi
 export async function saveHandoff(
   cwd: string,
   title: string,
-  outline: HandoffOutline,
+  written: HandoffOutline,
   checks: HandoffChecks,
   phases?: { from: number; to: number },
 ): Promise<WrittenHandoff> {
@@ -375,6 +403,7 @@ export async function saveHandoff(
   const folder = join(root, FOLDER, slug(title, "session"));
   await mkdir(folder, { recursive: true });
   await exclude(root, EXCLUDE);
+  const outline = withNamesAsCode(written);
   const file = phases
     ? await writeExclusive(
         folder,
@@ -449,7 +478,7 @@ export function userEditsOf(original: HandoffOutline, current: HandoffOutline, i
     const after = normalizeText(current[key]);
     if (after === before) continue;
     changed = true;
-    (after ? added : removed).push({ section, text: after || before });
+    (after ? added : removed).push({ section, text: current[key].trim() || before });
   }
 
   for (const [key, section] of LIST_SECTIONS) {

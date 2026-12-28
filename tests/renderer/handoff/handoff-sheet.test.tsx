@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "../../helpers/setup-ui-sdk.js";
 import type { HandoffOutline } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrittenHandoff } from "../../../src/main/plans/handoffs.js";
 import { AskPhase, askedText } from "../../../src/renderer/handoff/AskPhase.js";
@@ -9,6 +9,7 @@ import { HandoffBanner } from "../../../src/renderer/handoff/HandoffBanner.js";
 import { HandoffSheet } from "../../../src/renderer/handoff/HandoffSheet.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { pressKey } from "../../helpers/press-key.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 
 afterEach(cleanup);
 
@@ -67,9 +68,8 @@ describe("HandoffSheet", () => {
     expect(screen.getByRole("button", { name: /^Save only/ })).toHaveProperty("disabled", true);
     done(written);
     expect(await screen.findByText("docs/handoffs/checkout-rewrite/2-to-3.md · git-ignored")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Next steps" })).toHaveProperty(
-      "value",
-      "Cart summary component\nPayment step",
+    await waitFor(() =>
+      expect(within(screen.getByRole("textbox", { name: "Next steps" })).getAllByRole("listitem")).toHaveLength(2),
     );
     const checks = screen.getByRole("complementary", { name: "MoonVane checks and adds" });
     expect([...checks.querySelectorAll("dl > div")].map((r) => r.textContent)).toEqual([
@@ -92,10 +92,8 @@ describe("HandoffSheet", () => {
   it("saves the edits, not what Claude wrote, with ⌘S, and starts nothing", async () => {
     const props = sheet(Promise.resolve(written));
     const next = await screen.findByRole("textbox", { name: "Next steps" });
-    fireEvent.change(next, { target: { value: "Cart summary component\n\n  Error states  " } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Open questions" }), {
-      target: { value: "Apple Pay in phase 3?" },
-    });
+    writeIn(next, "Cart summary component\n\n  Error states  ");
+    writeIn(screen.getByRole("textbox", { name: "Open questions" }), "Apple Pay in phase 3?");
     fireEvent.keyDown(next, { key: "s", metaKey: true });
     expect(props.save).toHaveBeenCalledWith(written.file, {
       ...written.outline,
@@ -105,6 +103,23 @@ describe("HandoffSheet", () => {
     await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled());
     expect(props.onSaved).toHaveBeenCalledWith({
       news: "Saved the handoff to docs/handoffs/checkout-rewrite/2-to-3.md",
+    });
+  });
+
+  it("turns every section to markdown at once, and saves a list's points however they were written", async () => {
+    const props = sheet(Promise.resolve(written));
+    await screen.findByRole("textbox", { name: "Next steps" });
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    const shown = (name: string) => heldBy(screen.getByRole("textbox", { name }));
+    expect(shown("Next steps")).toBe("- Cart summary component\n- Payment step");
+    expect(shown("Goal of the plan")).toBe("Rewrite checkout as three steps.");
+    fireEvent.change(screen.getByRole("textbox", { name: "Next steps" }), {
+      target: { value: "- `Cart` first\n2. **Pay**\nThen tests\n-\n  - A point in one" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Save only/ }));
+    expect(props.save).toHaveBeenCalledExactlyOnceWith(written.file, {
+      ...written.outline,
+      next: ["`Cart` first", "**Pay**", "Then tests", "A point in one"],
     });
   });
 
@@ -121,7 +136,7 @@ describe("HandoffSheet", () => {
 
   it("cancels without saving, which keeps the file as Claude wrote it", async () => {
     const props = sheet(Promise.resolve(written));
-    fireEvent.change(await screen.findByRole("textbox", { name: "Goal of the plan" }), { target: { value: "Gone" } });
+    writeIn(await screen.findByRole("textbox", { name: "Goal of the plan" }), "Gone");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(props.onClose).toHaveBeenCalled();
     expect(props.save).not.toHaveBeenCalled();
@@ -148,7 +163,7 @@ describe("HandoffSheet", () => {
   it("saves the edits, then starts the next session with ⌘↵ in the model and mode picked, and hands it on", async () => {
     const props = sheet(Promise.resolve(written));
     const next = await screen.findByRole("textbox", { name: "Next steps" });
-    fireEvent.change(next, { target: { value: "Payment step" } });
+    writeIn(next, "Payment step");
     const section = screen.getByRole("region", { name: "Next session" });
     expect(section.textContent).toContain("Same folder");
     expect(screen.getByRole("combobox", { name: "Model" })).toHaveProperty("value", "");
@@ -176,12 +191,15 @@ describe("HandoffSheet", () => {
 
   it("shows a handoff a session started from to read only: no edits, nothing to save or start, and Close", async () => {
     const props = sheet(Promise.resolve(written), { readOnly: true });
-    expect(await screen.findByRole("textbox", { name: "Next steps" })).toHaveProperty("readOnly", true);
+    const step = await screen.findByText("Payment step");
+    expect(step.closest("li")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Markdown" })).toBeNull();
     expect(screen.getByText("The handoff this session started from")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Save only/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Start/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Next session" })).toBeNull();
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "Next steps" }), { key: "Enter", metaKey: true });
+    fireEvent.keyDown(step, { key: "Enter", metaKey: true });
     expect(props.start).not.toHaveBeenCalled();
     // The footer's Close, beside the header's Esc.
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

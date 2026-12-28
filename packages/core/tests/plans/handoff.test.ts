@@ -170,6 +170,18 @@ describe("the handoff file", () => {
     expect(readHandoff(handoffMarkdown(unsure))).toEqual(unsure);
   });
 
+  it("keeps headings in what was done, which start no section", () => {
+    const done = "Payments are in.\n\n## Still slow\n\nThe first call.\n\n```md\n## Install\n```";
+    const long: Handoff = { ...handoff, outline: { ...outline, done } };
+    expect(readHandoff(handoffMarkdown(long))).toEqual(long);
+  });
+
+  it("puts a heading named as a section a level down, so nothing under it is lost", () => {
+    const done = "Payments are in.\n\n## Next steps\n\nWatch the first call.";
+    const read = readHandoff(handoffMarkdown({ ...handoff, outline: { ...outline, done } }));
+    expect(read.outline).toEqual({ ...outline, done: done.replace("## Next", "### Next") });
+  });
+
   it("keeps a test command over several lines, and a run without a time, on the checks' one line", () => {
     const tests = { result: "passed" as const, count: null, at: Number.NaN, command: "npm test \\\n- Branch: main" };
     const md = handoffMarkdown({ ...handoff, checks: { ...handoff.checks, tests } });

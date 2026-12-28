@@ -104,7 +104,11 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const line = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** The outline from the fork's structured result, checked where it leaves the SDK. */
-export function outlineOf(output: unknown): HandoffOutline {
+export const outlineOf = (output: unknown): HandoffOutline => checked(output, line);
+/** The outline as you edited it: its goal and what was done keep the lines you gave them. */
+export const editedOutlineOf = (edited: unknown): HandoffOutline => checked(edited, (s) => s.trim());
+
+function checked(output: unknown, text: (s: string) => string): HandoffOutline {
   const o = isObject(output) ? output : {};
   const lists = ["decisions", "didntWork", "next", "readFirst", "questions"] as const;
   if (typeof o.goal !== "string" || typeof o.done !== "string" || lists.some((k) => !Array.isArray(o[k])))
@@ -115,8 +119,8 @@ export function outlineOf(output: unknown): HandoffOutline {
       .map(line)
       .filter(Boolean);
   return {
-    goal: line(o.goal),
-    done: line(o.done),
+    goal: text(o.goal),
+    done: text(o.done),
     decisions: items("decisions"),
     didntWork: items("didntWork"),
     next: items("next"),
@@ -176,6 +180,18 @@ const SECTIONS: readonly [keyof HandoffOutline, string, string][] = [
   ["questions", "Open questions", "Open questions"],
 ];
 const CHECKS = "MoonVane's checks";
+const HEADINGS = new Set([...SECTIONS.flatMap(([, plan, standalone]) => [plan, standalone]), CHECKS]);
+/** The section a line starts, if it does. */
+const headingOf = (l: string) => {
+  const name = l.startsWith("## ") ? l.slice(3).trim() : "";
+  return HEADINGS.has(name) ? name : null;
+};
+/** A heading in a text that is named as a section goes down a level, or the file would be read as if it started there. */
+const underItsSection = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => (headingOf(l) ? `#${l}` : l))
+    .join("\n");
 const NONE = "None.";
 const PHASE_TITLE = /^# Handoff (\d+) → (\d+) · (.+)$/;
 const STANDALONE_TITLE = /^# Handoff · (.+)$/;
@@ -215,7 +231,8 @@ export function handoffMarkdown(h: Handoff): string {
   const body = SECTIONS.map(([key, planHeading, standaloneHeading]) => {
     const heading = hasPhases ? planHeading : standaloneHeading;
     const value = h.outline[key];
-    const text = typeof value === "string" ? value || NONE : value.map((s) => `- ${s}`).join("\n") || NONE;
+    const text =
+      typeof value === "string" ? underItsSection(value) || NONE : value.map((s) => `- ${s}`).join("\n") || NONE;
     return `## ${heading}\n\n${text}\n`;
   });
   const c = h.checks;
@@ -248,12 +265,14 @@ export function readHandoff(markdown: string): Handoff {
   const sections = new Map<string, string[]>();
   let lines: string[] = [];
   for (const l of rest) {
-    if (!l.startsWith("## ")) {
+    const heading = headingOf(l);
+    // What was done can have headings of its own.
+    if (heading === null) {
       lines.push(l);
       continue;
     }
     lines = [];
-    sections.set(l.slice(3).trim(), lines);
+    sections.set(heading, lines);
   }
   const section = (primary: string, alt?: string) => {
     const got = sections.get(primary) ?? (alt ? sections.get(alt) : undefined);

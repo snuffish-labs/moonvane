@@ -2374,7 +2374,7 @@ to the markdown. The boards are `ME-*`, and why it is built as it is stands in
 - ✓ **ME4.** Comments on pull requests
   ([#2238](https://github.com/snuffish-labs/moonvane/issues/2238)).
 
-- **ME5.** Pull request descriptions and handoffs
+- ✓ **ME5.** Pull request descriptions and handoffs
   ([#2239](https://github.com/snuffish-labs/moonvane/issues/2239)).
 
 ## OP · Where a coordinator's pull request is opened

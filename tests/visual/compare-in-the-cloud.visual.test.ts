@@ -188,6 +188,7 @@ const BOARDS: Board[] = [
       await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
       await p.getByRole("button", { name: "Open a pull request…" }).click();
       await p.getByText("Claude’s draft, from the 3 commits").waitFor();
+      await p.locator(".kd-prose").waitFor();
       await p.mouse.move(0, 0);
     },
     data: csvOpensPull,

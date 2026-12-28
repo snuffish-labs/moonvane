@@ -88,6 +88,23 @@
   border-color: var(--line);
   background: none;
 }
+/* Under a pull request's description: what is wrong with it, then the switch. */
+.kd-prose-described {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-prose-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-prose-under > p {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
 .kd-prose-switch {
   display: flex;
   align-items: center;

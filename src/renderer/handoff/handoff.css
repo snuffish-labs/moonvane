@@ -47,6 +47,13 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
+.kd-handoff-written {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
 .kd-handoff-outline {
   display: flex;
   flex: 1;
@@ -71,19 +78,27 @@
   text-transform: uppercase;
 }
 /* Each section reads as text until you type in it: no edge of its own, as tall as what it holds. */
-.kd-handoff-text {
-  field-sizing: content;
+.kd-handoff .kd-handoff-section :is(.kd-prose.kd-md, .kd-prose-loading, .kd-prose-markdown) {
+  max-width: none;
+  min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-1);
   background: transparent;
-  color: var(--fg);
-  font: var(--text-base) / var(--leading-base) var(--font-ui);
-  resize: none;
 }
-.kd-handoff-text:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+.kd-handoff .kd-handoff-section .kd-comment-md {
+  font-size: var(--text-base);
+}
+.kd-handoff-section .kd-comment-md > * {
+  margin-block: 0;
+}
+.kd-handoff-section .kd-comment-md > * + * {
+  margin-top: var(--space-2);
+}
+.kd-handoff-section .kd-comment-md :is(ul, ol) {
+  padding-left: var(--space-4);
+}
+.kd-handoff-section .kd-prose-place {
+  max-width: none;
 }
 .kd-handoff-side {
   display: flex;
