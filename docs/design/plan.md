@@ -2416,7 +2416,7 @@ Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **BR3.** A big pull request is read chapter by chapter
   ([#2281](https://github.com/snuffish-labs/moonvane/issues/2281)).
 
-- **BR4.** The review shows what Claude read, after Snuffish's pick from three directions
+- ✓ **BR4.** The review shows what Claude read, after Snuffish's pick from three directions
   ([#2282](https://github.com/snuffish-labs/moonvane/issues/2282)).
 
 ## Docs

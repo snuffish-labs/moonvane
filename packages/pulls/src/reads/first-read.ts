@@ -75,8 +75,11 @@ export type FirstRead = {
   missed?: Missed[];
 };
 
-/** A chapter whose read failed: its place in `chapters`, and why. */
-export type Missed = { chapter: number; why: string };
+/**
+ * A chapter whose read failed: its place in `chapters`, and why. `alone`: it was read since, but the last ask, which holds
+ * the chapters against each other, failed.
+ */
+export type Missed = { chapter: number; why: string; alone?: true };
 
 /** A read of a pull request that runs longer than this is stopped and shown as failed. */
 export const READ_TIMEOUT_MS = 10 * 60_000;

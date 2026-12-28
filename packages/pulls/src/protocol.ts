@@ -1,17 +1,20 @@
 // What is true of a pull request wherever it lives (decision 2054), as main and the window read it. Browser-safe (no Node
 // imports), so the window and each source's sync process can import it.
 
-import type { FirstRead } from "./reads/first-read.js";
+import type { ChapterAt } from "./reads/big-read.js";
+import type { Chapter, FirstRead } from "./reads/first-read.js";
 
 export type { FixState, Unpushed } from "./clones/pull-clones.js";
 export type { NewComment } from "./inbox/comments.js";
 export type { PullEnd } from "./inbox/ends.js";
 export { hostOfKey, numberOf, numberOfKey } from "./number.js";
+export type { ChapterAt } from "./reads/big-read.js";
 export type { Seen } from "./reads/changes.js";
 export type {
   Chapter,
   FirstRead,
   FirstReadAsk,
+  Missed,
   ReadSignals,
   Remark,
   Step,
@@ -243,9 +246,25 @@ export type Definitions = { state: "found"; files: FoundFile[]; more: boolean } 
  */
 export type InboxGroup = "waiting" | "updated" | "reviewed" | "yours";
 
-/** Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. */
+/**
+ * What a big read has before it is done: its split, what the chapters it has read gave, and where it is with each. While
+ * it runs `missed` has the chapters that failed.
+ */
+export type ReadSoFar = Pick<FirstRead, "order" | "comments" | "seen" | "missed"> & {
+  chapters: Chapter[];
+  at: ChapterAt[];
+};
+
+/**
+ * Claude's first read of a pull request at its head (plan M3, F2): coming, running, done or why it failed. `rest` is there
+ * while Claude reads the chapters a kept read missed: where it is with each. `so` is there once a big one is split, also
+ * when it failed after that or is in line again.
+ */
 export type FirstReadState =
-  { state: "queued" } | { state: "reading" } | { state: "read"; read: FirstRead } | { state: "failed"; error: string };
+  | { state: "queued"; so?: ReadSoFar }
+  | { state: "reading"; so?: ReadSoFar }
+  | { state: "read"; read: FirstRead; rest?: ChapterAt[] }
+  | { state: "failed"; error: string; so?: ReadSoFar };
 
 /**
  * A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. `toWorkThrough` is

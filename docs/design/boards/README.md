@@ -175,6 +175,10 @@ on a row. On the canvas a name that is cut leaves a gap before its ending that t
 2026-12-27, after the picks of [#1730](https://github.com/snuffish-labs/moonvane/issues/1730) and
 [#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Their head and foot win over those of `FT-states`, `FT-narrow`
 and `FT-folders`, which are older; the rest of those boards holds.
+`FT-missed` and `FT-reading` were drawn over the build on 2026-12-28, from Snuffish's picks of that day in
+[*What Claude read in a pull request*](https://claude.ai/artifact/SC2pTFAb49pWG4sYAg4Anz): direction B, in the file list, with
+its third wording, a sentence under the chapter ([#2282](https://github.com/snuffish-labs/moonvane/issues/2282)). They
+are for the chapters' rows and the chapter's block in the rail; the diffs are filler.
 
 The `QT-*` boards come from [*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), section *A note
 over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)), in both themes at twice the pixels. They

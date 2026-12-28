@@ -1,6 +1,14 @@
 import type { FileDiff } from "@moonvane/core";
 import { describe, expect, it } from "vitest";
-import { filesUnder, type Holder, inListOrder, type Row, rowsOf, turn } from "../../../src/renderer/review/tree.js";
+import {
+  filesUnder,
+  type Holder,
+  inListOrder,
+  isHolder,
+  type Row,
+  rowsOf,
+  turn,
+} from "../../../src/renderer/review/tree.js";
 
 const file = (path: string): FileDiff => ({
   ...{ path, status: "modified", binary: false, added: 1, removed: 0, blob: null, hunks: [] },
@@ -25,8 +33,9 @@ const drawn = (rows: Row[]) =>
       chapter: () => (row.kind === "chapter" ? `${row.at + 1} ${row.chapter.title} (${row.files.length})` : ""),
       generated: () => (row.kind === "generated" ? `generated (${row.files.length})` : ""),
       whose: () => (row.kind === "whose" ? row.title : ""),
+      said: () => (row.kind === "said" ? row.text : ""),
     }[row.kind]();
-    return `${"  ".repeat(row.depth)}${row.kind !== "file" && !row.open ? "+" : ""}${says}`;
+    return `${"  ".repeat(row.depth)}${isHolder(row) && !row.open ? "+" : ""}${says}`;
   });
 
 describe("rowsOf", () => {
@@ -128,6 +137,12 @@ describe("rowsOf", () => {
       "      total.ts",
       "    Api.ts",
     ]);
+    // What Claude didn't read stands under the chapter, open or not, and not in a list that is filtered.
+    const said = chapters.map((c, i) =>
+      i === 1 ? { ...c, said: { text: "Claude couldn't read this", files: [] } } : c,
+    );
+    expect(drawn(rowsOf(files, said, { turned: NONE, at: null }))[1]).toBe("  Claude couldn't read this");
+    expect(drawn(rowsOf(files, said, null)).join()).not.toContain("Claude");
     expect(drawn(rowsOf(files, chapters, { turned: NONE, at: null })).slice(0, 2)).toEqual([
       "+2 Web (3)",
       "+3 Routes (1)",

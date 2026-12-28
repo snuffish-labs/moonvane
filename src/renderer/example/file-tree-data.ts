@@ -232,6 +232,36 @@ const named: FileDiff[] = [
 export const names: BridgeData = { ...orchard, diffs: named };
 export const states: BridgeData = { ...orchard, diffs: inStates, pullDiffs: inStates };
 
+/** The pull request with Claude's read of it in another state (boards FT-missed and FT-reading). */
+const readAs = (firstRead: InboxPull["firstRead"]): BridgeData => ({
+  ...orchard,
+  inbox: {
+    state: "synced",
+    at: new Date().toISOString(),
+    pulls: [{ ...pull, firstRead }],
+    failures: [],
+    error: null,
+  },
+});
+const read = pull.firstRead?.state === "read" ? pull.firstRead.read : undefined;
+if (!read?.chapters) throw new Error("The boards' pull request has no chapters");
+const { order, chapters } = read;
+// The third chapter is the one Claude hasn't read, so it has no suggestion there.
+const comments = read.comments.filter((c) => !c.path.startsWith("web/"));
+export const missed = readAs({
+  state: "read",
+  read: {
+    ...read,
+    comments,
+    missed: [{ chapter: 2, why: "it took longer than 10 minutes" }],
+    seen: { "server/src/Orchard.Api/Common/ColdChainImpact.cs": { changes: "some", file: "part" } },
+  },
+});
+export const reading = readAs({
+  state: "reading",
+  so: { order, chapters, comments, at: ["read", "read", "reading", "in line"] },
+});
+
 /**
  * The boards' files in each of five folders, a list ten times as tall as its box. A line of each is enough: the diffs
  * beside the list are most of the time a test with it takes.

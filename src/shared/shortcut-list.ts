@@ -423,7 +423,7 @@ const pull: Row[] = [
   change("pull.start", "Start with the riskiest file, or go on where you left off, in Overview", ["overview"]),
   change(
     "pull.reply",
-    "Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed",
+    "Reply to the thread, in Threads and in zen mode; have Claude read again, in Overview after its read failed and in Files where it missed a chapter",
     ["files", "threads", "overview"],
   ),
   fixed("go", "↵", "Show the thread in Files, in Threads; open the pushes in Files, in Iterations", [

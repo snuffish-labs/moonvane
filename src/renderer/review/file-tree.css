@@ -102,6 +102,30 @@
 .kd-tree-row[data-kind="chapter"] .kd-tree-end {
   color: var(--fg-2);
 }
+/* Where Claude is with a chapter it hasn't read yet, and under a chapter what it didn't read, from where its name starts. */
+.kd-tree-at {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 var(--space-2);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-tree-row[data-kind="said"] {
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-2);
+  padding-left: calc(var(--inset) + var(--control-sm) + var(--space-1) + (var(--control-sm) - var(--icon-sm)) / 2);
+  color: var(--waiting);
+  font-size: var(--text-xs);
+}
+.kd-tree-row[data-kind="said"]:hover {
+  background: none;
+}
+.kd-tree-row[data-kind="said"]::before {
+  content: none;
+}
 /* Apart from the comments of a folded chapter: "1 6 min" is not 16. */
 .kd-file-marks + .kd-tree-end {
   margin-left: var(--space-1);

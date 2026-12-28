@@ -171,6 +171,12 @@ one you're in stands at the top of the rail on the right: what it does, what to 
 **Read this chapter** there shows only its files, and **All files** brings the others back. ⇧C goes to the open chapter
 in the tree, and ]] and [[ open the next and previous one.
 
+Claude reads a big pull request one chapter at a time. You can start before it is done: *reading* and *in line* on a
+chapter say that Claude's comments on it are still to come. When there is something Claude couldn't read, a line under the chapter
+says so, such as *Claude couldn't read these 10 files* or *Claude read 1 file only in part*, so you know where to look
+closer yourself. Hover over it to see which files. When a whole chapter is missing, the rail says why, and **Read again** (R) there has Claude read just
+what it missed.
+
 On Files, Vim's motions move through the diffs: ]c and [c go to the next or previous change, ]t and [t to a thread, ]s
 and [s to one of Claude's suggestions, and ]f and [f to a file. gg and G go to the top and bottom of the file you are
 in. The cursor goes along to the line, which lights up for a moment. zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such

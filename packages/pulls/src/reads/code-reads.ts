@@ -12,7 +12,7 @@ import { type Numbered, numberOf } from "../number.js";
 import type { InboxPull, Pull } from "../protocol.js";
 import type { PushRange } from "../review/pushes.js";
 import type { PullThread } from "../review/threads.js";
-import { isBig, type Parts, readBig } from "./big-read.js";
+import { type ChapterAt, isBig, type Parts, readBig } from "./big-read.js";
 import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
 import {
   type AskThread,
@@ -49,7 +49,7 @@ export type CheckedOut = {
 };
 
 /** Where a big first read goes on from, and who is told how far it has come. */
-export type Progress = { from: Parts | null; keep: (parts: Parts) => void };
+export type Progress = { from: Parts | null; keep: (parts: Parts, at: ChapterAt[]) => void };
 
 /** Claude's read of a push, and the open threads it was asked about. */
 export type ReadPush = { read: PushRead; threads: AskThread[] };

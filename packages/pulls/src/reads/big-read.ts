@@ -43,12 +43,18 @@ export function isBig(diffs: readonly FileDiff[]): boolean {
 /** What the read of one chapter found: for the last ask, what it does and what to hold against the other chapters. */
 type ChapterRead = { found: string; across: string; comments: SuggestedComment[]; seen: Record<string, Seen> };
 
+/** Where Claude is with a chapter while a big read runs. */
+export type ChapterAt = "read" | "reading" | "in line" | "missed";
+
 /** How far a big read has come: how it was split, and each chapter's read, or why it failed. */
 export type Parts = {
   order: FirstRead["order"];
   chapters: Chapter[];
   reads: (ChapterRead | { error: string })[];
 };
+
+/** Why a chapter has no read before Claude got to it. */
+export const NOT_YET = "It wasn't read";
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -176,11 +182,8 @@ function splitOf(output: unknown, ask: FirstReadAsk): Parts {
   return { order: orderOf(o.order, ask), chapters: atMost(chapters), reads: [] };
 }
 
-const firstOnLine = (c: SuggestedComment, i: number, all: SuggestedComment[]) =>
+export const firstOnLine = (c: SuggestedComment, i: number, all: SuggestedComment[]) =>
   all.findIndex((o) => o.path === c.path && o.line === c.line && o.text === c.text) === i;
-
-/** A chapter's note is what the review shows to check in it, so one Claude couldn't read says so there. */
-export const couldntRead = (why: string) => `Claude couldn't read this chapter: ${why}`;
 
 /** What a big read needs from outside. */
 export type BigRead = {
@@ -191,53 +194,73 @@ export type BigRead = {
   still: () => Promise<void>;
   /** An earlier read of the same commit that missed something: what it has isn't asked again. */
   from: Parts | null;
-  /** Told how far it has come each time a part is done, so a later read can go on from there. */
-  keep: (parts: Parts) => void;
+  /**
+   * Told how far it has come, and where it is with each chapter, each time a part starts or is done: a later read can go
+   * on from there.
+   */
+  keep: (parts: Parts, at: ChapterAt[]) => void;
 };
+
+/**
+ * Whether the chapters hold the files the pull request changes now: another target branch gives other files at the same
+ * commit, and then the chapters no longer fit.
+ */
+function holdsAll({ chapters }: Parts, { files }: FirstReadAsk): boolean {
+  const held = new Set(chapters.flatMap((c) => c.paths));
+  return held.size === files.length && files.every((f) => held.has(f.path));
+}
 
 /**
  * Reads a big pull request in parts. A chapter whose read fails is named in `missed` and leaves the others; when every
  * one fails, or the first or the last ask does, the read fails.
  */
 export async function readBig(ask: FirstReadAsk, { cwd, run, still, from, keep }: BigRead): Promise<FirstRead> {
-  let parts = from;
+  let parts = from && holdsAll(from, ask) ? from : null;
   if (!parts) {
     await still();
     parts = await run(splitRequest(cwd, ask), (output) => splitOf(output, ask));
-    keep(parts);
   }
   const { order, chapters } = parts;
-  const reads = chapters.map((_, i) => parts?.reads[i] ?? { error: "It wasn't read" });
+  const reads = chapters.map((_, i) => parts?.reads[i] ?? { error: NOT_YET });
   const left = chapters.flatMap((chapter, i) => ("error" in (reads[i] ?? {}) ? [{ chapter, i }] : []));
+  const running = new Set<number>();
+  const tell = () => {
+    const at = reads.map((read, i): ChapterAt => {
+      if (!("error" in read)) return "read";
+      if (running.has(i)) return "reading";
+      return left.some((c) => c.i === i) ? "in line" : "missed";
+    });
+    keep({ order, chapters, reads: [...reads] }, at);
+  };
+  tell();
   // Set once the read may not go on, so no other chapter starts.
   let stopped = false;
   const next = async (): Promise<void> => {
     const todo = stopped ? undefined : left.shift();
     if (!todo) return;
     const { chapter, i } = todo;
+    running.add(i);
     try {
       await still();
     } catch (err) {
       stopped = true;
       throw err;
     }
+    tell();
     reads[i] = await run(chapterRequest(cwd, ask, chapters, chapter), (output, opened) =>
       chapterReadOf(output, ask, chapter, opened),
     ).catch((err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }));
-    keep({ order, chapters, reads: [...reads] });
+    running.delete(i);
+    tell();
     return next();
   };
   await Promise.all(Array.from({ length: AT_ONCE }, next));
-  const noted = (c: Chapter, i: number): Chapter => {
-    const read = reads[i];
-    return read && "error" in read ? { ...c, note: couldntRead(read.error) } : c;
-  };
   const done = reads.filter((r) => !("error" in r)) as ChapterRead[];
   const missed = reads.flatMap((r, chapter) => ("error" in r ? [{ chapter, why: r.error }] : []));
   if (done.length === 0) throw new Error(missed[0]?.why ?? "Claude read no chapter");
   await still();
   return run(wholeRequest(cwd, ask, { order, chapters, reads }), (output, opened) => {
-    const whole = firstReadOf({ ...(isObject(output) ? output : {}), order, chapters: chapters.map(noted) }, ask);
+    const whole = firstReadOf({ ...(isObject(output) ? output : {}), order, chapters }, ask);
     return {
       ...whole,
       comments: [...done.flatMap((r) => r.comments), ...whole.comments].filter(firstOnLine),

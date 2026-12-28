@@ -32,6 +32,7 @@ import { LinkedBox, type LinkedTo } from "./linked-place.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
 import { hasLatePush, hasNews, hasToWorkThrough } from "./place.js";
+import { ReadAgain } from "./ReadAgain.js";
 import { StepStory } from "./Steps.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -56,32 +57,6 @@ export type Acts = {
   /** What the link that picked it is to, where ↵ goes on to; null without such a link. */
   linkedTo: LinkedTo | null;
 };
-
-/** Has Claude read a pull request again whose first read failed, and says why when it can't. */
-function ReadAgain({ keyed, onReadAgain }: { keyed: boolean; onReadAgain: () => Promise<void> }) {
-  const chips = useKeys(mac);
-  const [refused, setRefused] = useState<string | null>(null);
-  return (
-    <>
-      <Button
-        variant="secondary"
-        // The list's own key presses it.
-        {...(keyed ? { kbd: chips("pulls.sync"), "data-read-again": "" } : {})}
-        onClick={() => {
-          setRefused(null);
-          onReadAgain().catch((err: unknown) => setRefused(errorText(err)));
-        }}
-      >
-        Read again
-      </Button>
-      {refused && (
-        <span className="kd-pulls-error" role="alert">
-          It couldn't be read again: {refused}
-        </span>
-      )}
-    </>
-  );
-}
 
 /** What it does, in a sentence. */
 function Does({ pull }: { pull: InboxPull }) {
@@ -152,7 +127,7 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
           </Button>
         )}
         {pull.firstRead?.state === "failed" && onReadAgain && (
-          <ReadAgain key={keyOf(pull)} keyed={picked && readKey} onReadAgain={onReadAgain} />
+          <ReadAgain key={keyOf(pull)} kbd={picked && readKey ? chips("pulls.sync") : null} onReadAgain={onReadAgain} />
         )}
       </span>
       {step && <p className="kd-pulls-note">{typeof step === "string" ? step : step.note}</p>}
