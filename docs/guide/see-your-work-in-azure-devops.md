@@ -150,9 +150,13 @@ The sprint and the backlog are those of the team you follow, so they show only o
 2. Write, then press ⌘↵. A sheet shows the text as it is now and as it becomes. Nothing is sent yet.
 3. Press **Send** (⌘↵). The text is changed as you. Azure DevOps keeps the old one in the item's history.
 
-Bold shows as `**bold**`, a link as `[its name](https://…)`, a point starts with `-` and a heading with `#`. You can
-write new ones the same way. A text with something that would be lost here, such as a table or a picture, has **Edit in Azure DevOps**
-instead.
+The text looks as it will be read while you write. Select words to make them bold, italic, code or a link, or their line a
+heading or a list. Press **/** on an empty line to add a list, a table or code. A line that starts with `-` becomes a point, and
+one that starts with `#` a heading. To write the marks yourself, press **⌘/** or pick **Markdown** under the field; **Preview**
+takes you back. MoonVane changes only the parts you edit.
+
+A text that Azure DevOps keeps as HTML can have headings, lists, bold, italic, code and links. One with something that would
+be lost here, such as a table or a picture, has **Edit in Azure DevOps** instead.
 
 What you have written stays on the page until you send it, press Esc or quit MoonVane. If the same
 text changed in Azure DevOps in the meantime, nothing is sent and the page shows both. **Keep theirs** (↵) drops what you

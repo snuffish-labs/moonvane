@@ -2,7 +2,7 @@
 
 import { history } from "prosemirror-history";
 import { Fragment, type Node, Slice } from "prosemirror-model";
-import { type Command, EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "prosemirror-state";
+import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "prosemirror-state";
 import { isInTable, tableEditing } from "prosemirror-tables";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { ranked } from "../fuzzy.js";
@@ -209,6 +209,3 @@ export function caretAt(doc: Node, text: string, { read }: Format, offset: numbe
   const near = TextSelection.near(at, -1);
   return near instanceof TextSelection ? near : TextSelection.create(doc, 1);
 }
-
-/** Whether a command could do something now. */
-export const can = (state: EditorState, command: Command) => command(state);

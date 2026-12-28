@@ -156,6 +156,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2118. The merge button says how it merges on GitHub](2118-the-merge-button-says-how-it-merges-on-github.md) | Accepted | 2026-12-27 |
 | [2205. What came before a compact is read from the transcript](2205-what-came-before-a-compact-is-read-from-the-transcript.md) | Accepted | 2026-12-28 |
 | [2213. Main keeps a coordinator's pictures, and the coordinator names them by number](2213-main-keeps-a-coordinators-pictures.md) | Accepted | 2026-12-28 |
+| [2240. Markdown is edited as it looks, and only what you change is written anew](2240-markdown-is-edited-as-it-looks.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

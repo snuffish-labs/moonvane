@@ -135,6 +135,7 @@ export function SelectionMenu(props: { view: EditorView; onlyLines: boolean; pre
               key={name}
               type="button"
               className="kd-prose-tool"
+              title={name}
               aria-pressed={hasMark(state, type)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => toggleMark(type)(view.state, view.dispatch)}
@@ -147,6 +148,7 @@ export function SelectionMenu(props: { view: EditorView; onlyLines: boolean; pre
           <button
             type="button"
             className="kd-prose-tool"
+            title="Link"
             aria-pressed={hasMark(state, marks.link)}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setLinking(true)}
