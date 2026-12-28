@@ -404,14 +404,15 @@ describe("waking a coordinator", () => {
 
   it("gives with a message only what fits, and wakes for the rest", async () => {
     const s = await setup();
-    s.say(s.upgrade, { type: "sent", text: "a".repeat(300) }, { type: "sent", text: "b".repeat(300) });
+    // Letters no hex digit is: the news holds the session's random link id too.
+    s.say(s.upgrade, { type: "sent", text: "x".repeat(300) }, { type: "sent", text: "z".repeat(300) });
     s.say(s.coordinator, { type: "work" }, { type: "sent", text: "Where are we?" });
     const news = s.wakes.catchUp(s.coordinator, 500);
-    expect(news).toContain("aaa");
-    expect(news).not.toContain("bbb");
+    expect(news).toContain("xxx");
+    expect(news).not.toContain("zzz");
     s.say(s.coordinator, { type: "idle" });
     await s.wait(WAKE_MS);
-    expect((await s.wokenTimes(1))[0]?.text).toContain("bbb");
+    expect((await s.wokenTimes(1))[0]?.text).toContain("zzz");
   });
 
   it("tells again, once, what went with a message whose turn failed", async () => {

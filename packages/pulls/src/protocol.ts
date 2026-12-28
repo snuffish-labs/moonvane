@@ -33,6 +33,7 @@ export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullIteration, PushRange } from "./pushes.js";
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./review.js";
+export { WAITING_FOR_REVIEWER } from "./reviewer-tag.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 export type {

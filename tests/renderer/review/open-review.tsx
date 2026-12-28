@@ -54,7 +54,7 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
             failedBuilds: [],
             buildsTrouble: null,
             fixBuild: refused,
-            askReReview: refused,
+            setWaiting: refused,
             suggest: refused,
             ringOf: () => null,
             seen: () => Promise.resolve(),

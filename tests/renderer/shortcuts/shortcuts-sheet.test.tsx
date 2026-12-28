@@ -63,7 +63,7 @@ describe("the shortcuts sheet", () => {
         "Next or previous change, across the files, in Review and Cloud review; in zen mode the one that shows J / K",
         "Go to Claude's next suggestion N",
         "Go to the open chapter in the file tree, in Files ⇧C",
-        "Ask for re-review, on your own pull request ⇧⌘R",
+        "Set Waiting for Reviewer, or take it off, on your own pull request ⇧⌘R",
       ]),
     );
     fireEvent.click(tab("Space"));

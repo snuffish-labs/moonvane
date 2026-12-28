@@ -936,7 +936,7 @@ describe("a pull request in the list", () => {
         () => gitHub.bringIn(key),
         () => gitHub.push(key, "a".repeat(40)),
         () => gitHub.reply(key, reply),
-        () => gitHub.reReview(key, "Again?"),
+        () => gitHub.setWaiting(key, true),
         () => gitHub.merge(key, { head: "a".repeat(40), way: "squash", deleteBranch: false }),
         () => gitHub.suggest(key),
         () => gitHub.seen(key),
@@ -1011,16 +1011,15 @@ describe("a pull request in the list", () => {
       const now = threadsOf(t);
       now.threads = [[{ id: 41, by: "mira", body: "Why?" }]];
       await t.gitHub.reply(key, { thread: 41, text: "Done.", resolve: true });
-      await t.gitHub.reReview(key, "Please look again.");
+      await t.gitHub.setWaiting(key, true);
       expect(now.sent).toEqual([
         { url: "repos/harbor/web/pulls/7/comments/41/replies", body: { body: "Done." } },
         { url: "graphql", body: { thread: "T0" } },
-        { url: "repos/harbor/web/pulls/7/requested_reviewers", body: { reviewers: ["mira"] } },
-        { url: "repos/harbor/web/issues/7/comments", body: { body: "Please look again." } },
+        { url: "repos/harbor/web/issues/7/labels", body: { labels: ["Waiting for Reviewer"] } },
       ]);
       now.who = mira;
       await expect(t.gitHub.reply(key, { thread: 41, text: "Done.", resolve: false })).rejects.toThrow("as mira now");
-      expect(now.sent).toHaveLength(4);
+      expect(now.sent).toHaveLength(3);
     });
 
     it("is merged once at a time, and its row says it is in the merge queue before the next read does", async () => {

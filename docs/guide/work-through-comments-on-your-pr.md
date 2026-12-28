@@ -12,11 +12,11 @@ flowchart LR
   Suggest -->|"Fix in a session,<br/>Fix it"| Fix["Its session on your branch<br/>commits the fix"]
   Suggest -->|"Reply, Push back"| Reply["You edit Claude's draft<br/>and post it"]
   Fix --> Push["Push n commits:<br/>fetch first, never forced"]
-  Push --> Ask["Ask for re-review:<br/>one comment to every reviewer"]
+  Push --> Ask["Set Waiting for Reviewer:<br/>a tag on the pull request"]
   Reply --> Ask
 ```
 
-Three steps reach Azure DevOps: posting a reply, Push and Ask for re-review. The session's commits stay in
+Three steps reach Azure DevOps: posting a reply, Push and Set Waiting for Reviewer. The session's commits stay in
 MoonVane's own clone until you push them.
 
 ## Open your pull request
@@ -84,8 +84,8 @@ A comment that a program posted on the whole pull request can come without a sta
 stand under the threads, as **Comments on the whole pull request**, and don't count as comments to work through. **Reply**
 (R) answers one.
 
-![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr.png#gh-dark-mode-only)
-![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Ask for re-review on the right](images/your-pr-latte.png#gh-light-mode-only)
+![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Set Waiting for Reviewer on the right](images/your-pr.png#gh-dark-mode-only)
+![Your pull request: four comments to work through, each with Claude's suggestion (fix, answer, push back, one-line) and one button that follows it; the reviewers' votes and Set Waiting for Reviewer on the right](images/your-pr-latte.png#gh-light-mode-only)
 
 Claude reads the threads against your latest push and suggests a next step for each, shown after the Spark as
 `suggest:`. The cards are sorted by that step: fixes first, then answers, push-backs and one-line changes. Each card
@@ -132,11 +132,11 @@ Under the reviewers, *When you are done* lists the commits the session made.
 2. If someone pushed to the branch on Azure DevOps since, Push waits and says how many commits you lack. Press
    **Bring them in** to merge them, then push. A merge that conflicts is undone, and the branch stays as it was.
 
-## Ask for another review
+## Tell the reviewers it is their turn
 
-In this view, press **Ask for re-review** (⇧⌘R). The sheet opens with a first draft: which threads are resolved and
-which your replies answered. Edit it, then press **Post** (⌘↵). MoonVane posts it as one comment that mentions every
-reviewer, so Azure DevOps tells them.
+In this view, press **Set Waiting for Reviewer** (⇧⌘R). MoonVane sets the tag *Waiting for Reviewer* on the pull request
+in Azure DevOps. It posts no comment. The tag then stands there, also when a teammate set it, and **Take off** (⇧⌘R)
+removes it. MoonVane never takes it off by itself.
 
 ## Your pull requests on GitHub
 
@@ -145,8 +145,7 @@ same view, with the same keys. What differs:
 
 - The reviewers' line says *approved*, *requested changes* or *commented*, where Azure DevOps has votes.
 - **Push *n* commits** pushes to the branch you opened the pull request from, also when it is in a fork.
-- **Ask for re-review** asks each reviewer for a new review, as the button on GitHub does, and posts your note as a
-  comment. Bots aren't asked.
+- **Set Waiting for Reviewer** adds a label of that name. GitHub makes the label the first time you set it in a repository.
 - Comments on the whole pull request stand under the threads, with yours among them. Nobody can resolve one on GitHub,
   so they don't count as comments to work through. **Reply** (R) posts your answer as one more comment.
 - **Checks** doesn't say why a check failed, nor which must pass: GitHub doesn't tell. **Open on GitHub** has their logs.

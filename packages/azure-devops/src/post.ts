@@ -1,9 +1,10 @@
 // Posting to Azure DevOps: a review of a teammate's pull request (plan M3, slice 3), each draft comment as a thread on
 // its line, then the vote; and your reply in a reviewer's thread on your own (plan M6, YP2). Beside merge.ts, the only
-// module that writes to Azure DevOps; nothing calls it but the user's Post or Reply. No Electron import: main passes
+// module that writes to Azure DevOps; nothing calls it but the user's Post, Reply or Waiting for Reviewer. No Electron import: main passes
 // `fetch` in.
 
 import { type PostComment, type PostReply, type PostSettle, reviewOf, type SentParts, stepOf } from "@moonvane/pulls";
+import { WAITING_FOR_REVIEWER } from "@moonvane/pulls/protocol";
 import { DevOpsRefused, type PullRef, pullUrl, send } from "./get.js";
 
 /** The votes Post offers, as Azure DevOps numbers them. None is picked for the user. */
@@ -188,30 +189,25 @@ export async function postReply(ref: PullRef, reply: PostReply, auth: string, fe
 }
 
 /**
- * Ask for re-review (plan M6, YP7): one new thread on the whole pull request that mentions each reviewer by id, so Azure
- * DevOps tells them, followed by your text. Throws with whether it went out when it fails.
+ * Sets the tag Waiting for Reviewer on your own pull request, or takes it off. Azure DevOps leaves a tag that is there
+ * already as it is. Throws with whether it went out when it fails.
  */
-export async function postReReview(
-  ref: PullRef,
-  reviewers: readonly string[],
-  text: string,
-  auth: string,
-  fetcher: typeof fetch,
-): Promise<void> {
-  const url = `${pullUrl(ref)}/threads?api-version=7.1`;
-  const mentions = reviewers.map((id) => `@<${id}>`).join(" ");
-  const content = mentions ? `${mentions} ${text.trim()}` : text.trim();
+export async function postWaiting(ref: PullRef, on: boolean, auth: string, fetcher: typeof fetch): Promise<void> {
+  const tags = `${pullUrl(ref)}/labels`;
   try {
-    await send(url, auth, fetcher, {
-      method: "POST",
-      body: { comments: [{ parentCommentId: 0, content, commentType: 1 }], status: ACTIVE },
-    });
+    if (on)
+      await send(`${tags}?api-version=7.1`, auth, fetcher, { method: "POST", body: { name: WAITING_FOR_REVIEWER } });
+    else
+      await send(`${tags}/${encodeURIComponent(WAITING_FOR_REVIEWER)}?api-version=7.1`, auth, fetcher, {
+        method: "DELETE",
+      });
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
+    const done = on ? "set" : "taken off";
     throw new Error(
       err instanceof DevOpsRefused
-        ? `${why}: the ask wasn't posted.`
-        : `${why}: Azure DevOps didn't answer, so the ask may have been posted. Check the pull request before asking again.`,
+        ? `${why}: the tag wasn't ${done}.`
+        : `${why}: Azure DevOps didn't answer, so the tag may have been ${done}.`,
     );
   }
 }
