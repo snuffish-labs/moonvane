@@ -225,19 +225,20 @@ Press **V** to group the items by person, epic or type instead, and to hide the 
 remembers what you pick for each team.
 
 Press **B** to see the sprint as a board, in the columns of your team's own taskboard, or one for each state when the
-team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. What is done waits in
-a narrow column until you open it. **V** groups the tasks by item or person, or not at all. Items without
-tasks wait on one line at the foot of a column, by their state; click the line, or go to it with J and press ↵, to
-see them.
+team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. An empty column is a
+narrow strip, and so is what is done until you open it. A task that hasn't moved for days says so on its card. **V**
+groups the tasks by item or person, or not at all. Items without tasks wait on one line at the foot of a column, by
+their state; click the line, or go to it with J and press ↵, to see them.
 
-![The sprint as a board: a column for each of the team's states with its tasks as cards, each with its title, its number, the item it belongs to and who has it, the columns in between stacked, what is done in a narrow column, and the picked task in a panel beside the board](images/devops-board.png#gh-dark-mode-only)
-![The sprint as a board: a column for each of the team's states with its tasks as cards, each with its title, its number, the item it belongs to and who has it, the columns in between stacked, what is done in a narrow column, and the picked task in a panel beside the board](images/devops-board-latte.png#gh-light-mode-only)
+![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board.png#gh-dark-mode-only)
+![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board-latte.png#gh-light-mode-only)
 
 Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
 changes column once Azure DevOps has taken it.
 
-In a window that is 1440 px wide or more, the task you are on also shows beside the columns, with its text, the item it
-is part of, and what that item has to make true.
+In a window that is 1440 px wide or more, click a task to see it beside the columns, with its text, the item it is part
+of, and what that item has to make true. It follows you from task to task until you press **Esc**. In a narrower window a
+click opens the task's page.
 
 Press **[** for the sprint before and **]** for the one after, or pick one in the menu on the sprint's name, which
 says how many items each has. **Older sprints…** there lists the rest. A

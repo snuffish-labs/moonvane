@@ -12,8 +12,10 @@ export type Place = {
   doneShown: boolean;
   /** The board's items without tasks show under their lines. */
   bareShown: boolean;
+  /** The picked task shows beside the board, since you clicked one. */
+  besideShown: boolean;
 };
-export const START: Place = { sprint: null, picked: null, doneShown: false, bareShown: false };
+export const START: Place = { sprint: null, picked: null, doneShown: false, bareShown: false, besideShown: false };
 
 /** What All items looks for, and the row last moved to, by its item's key. */
 export type AllAt = WorkSearch & { picked: string | null };

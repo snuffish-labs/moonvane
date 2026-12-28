@@ -603,7 +603,7 @@ Post.
 
    - ✓ **T2.** Your own draft comments on a pull request's lines (the + beside a line, as in a session's review), only
      you see them, kept per pull request in the window's own storage across reloads and launches. A draft written before
-     the author's latest push waits above the files, since its line may hold other code now.
+     the author's latest push follows its line, or waits above the files when that changed (#1861).
 
    - ✓ **T3.** Post: the drafts as new threads and replies, and a vote (Approve, Approve with suggestions, Wait for
      author, Reject; none preselected), sent to Azure DevOps only on Post.
@@ -2300,6 +2300,16 @@ is in [decision 2218](../decisions/2218-one-place-for-the-whole-window.md). The 
 
 - ✓ **RP4.** History, in place of *This project*
   ([#2210](https://github.com/snuffish-labs/moonvane/issues/2210)).
+
+## BD · The sprint board with room
+
+Every column side by side, and cards that can be dragged. Snuffish asked for it on 2026-12-28 and picked *Side by side*
+from [three directions](https://claude.ai/artifact/BfWyx1uY4j1W6xY2hmXnAR), and that a drop sends at once with Undo. The
+issue for both steps is [#2231](https://github.com/snuffish-labs/moonvane/issues/2231).
+
+- ✓ **BD1.** The columns side by side, cards with room, and the task beside them once it is clicked.
+
+- **BD2.** Drag a card to another column.
 
 ## MC · MCP servers and their tools
 
