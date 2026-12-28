@@ -374,7 +374,7 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message. One
   that names a push, a PR or a merge, such as "open PR", may be shorter, and is widened to its whole sentence, as is one that leaves out a "not", an "if" or the like
   ([decisions 2260](decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md) and
-  [NNNN](decisions/NNNN-a-coordinator-has-a-session-do-what-it-cant.md)).
+  [2309](decisions/2309-a-coordinator-has-a-session-do-what-it-cant.md)).
 
 - `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
   you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or

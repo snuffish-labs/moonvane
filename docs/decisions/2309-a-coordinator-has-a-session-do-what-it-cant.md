@@ -1,4 +1,4 @@
-# NNNN. A coordinator has a session do what it can't, merging included
+# 2309. A coordinator has a session do what it can't, merging included
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

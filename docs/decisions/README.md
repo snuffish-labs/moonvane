@@ -166,13 +166,13 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
 | [2250. The packages have a folder per domain, as `src/main` has](2250-the-packages-have-a-folder-per-domain.md) | Accepted | 2026-12-28 |
-| [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted; merging amended by NNNN | 2026-12-28 |
+| [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted; merging amended by 2309 | 2026-12-28 |
 | [2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](2266-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Accepted | 2026-12-28 |
-| [NNNN. A coordinator has a session do what it can't, merging included](NNNN-a-coordinator-has-a-session-do-what-it-cant.md) | Accepted | 2026-12-28 |
+| [2309. A coordinator has a session do what it can't, merging included](2309-a-coordinator-has-a-session-do-what-it-cant.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

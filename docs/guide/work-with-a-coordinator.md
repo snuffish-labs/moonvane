@@ -23,7 +23,7 @@ another, and the sessions it starts from then on use it, while those that run ke
 
 You can ask it for anything. What it can't do itself, such as running a command or commenting on an issue, it has a
 session do: one that is there already, or a new one it proposes
-([decision NNNN](../decisions/NNNN-a-coordinator-has-a-session-do-what-it-cant.md)). A session shows you its card before
+([decision 2309](../decisions/2309-a-coordinator-has-a-session-do-what-it-cant.md)). A session shows you its card before
 it sends anything to Azure DevOps or GitHub.
 
 You can be vague. When a session could find out what you mean, the coordinator proposes one that looks first and goes on
