@@ -2,59 +2,7 @@
 // and Claude's reads. The window gets only `./protocol`'s types. Claude's reads of code
 // are in `./code-reads` instead: they bring the host's Node code, which neither a sync process nor the window can load.
 
-export { BuildCauses, causeOf, causeRequest } from "./build-causes.js";
-export {
-  addedComments,
-  allSeen,
-  commentsKey,
-  type NewComment,
-  newComments,
-  readSeenComments,
-  type SeenComments,
-  toWorkThrough,
-  writeSeenComments,
-} from "./comments.js";
-export { type DefinitionAsk, definitionAskOf, findDefinitions } from "./definitions.js";
-export { type Ended, endKey, isEnded, KeptEnds, type PullEnd } from "./ends.js";
-export { aroundFailure } from "./failed-log.js";
-export {
-  type FirstRead,
-  type FirstReadAsk,
-  firstReadContext,
-  firstReadOf,
-  firstReadRequest,
-  READ_MAX_TURNS,
-  READ_TIMEOUT_MS,
-} from "./first-read.js";
-export { FirstReads } from "./first-reads.js";
-export {
-  type GroupedPull,
-  groupPulls,
-  keepVote,
-  type PullKey,
-  pullKeyOf,
-  readSeen,
-  reviewedHead,
-  writeSeen,
-} from "./inbox.js";
-export { KeptInbox } from "./kept-inbox.js";
-export { isShown, type Lines, landingOf, type Newer } from "./landing.js";
-export { MentionNotes } from "./mention-notes.js";
-export { hostOfKey, numberOfKey } from "./number.js";
-export { PostingReviews, type SentReview } from "./posting.js";
-export {
-  type AskThread,
-  type BranchNews,
-  type PushRead,
-  pushContext,
-  pushReadOf,
-  pushReadRequest,
-  reopenedContext,
-  suggestionsOf,
-  type ThreadSuggestion,
-  threadsReadRequest,
-  unreadPushContext,
-} from "./pull-ask.js";
+export { type DefinitionAsk, definitionAskOf, findDefinitions } from "./clones/definitions.js";
 export {
   bringInFix,
   checkoutFix,
@@ -74,8 +22,57 @@ export {
   type Unpushed,
   unpushed,
   worktreeDir,
-} from "./pull-clones.js";
-export { rangeOf } from "./pushes.js";
+} from "./clones/pull-clones.js";
+export {
+  addedComments,
+  allSeen,
+  commentsKey,
+  type NewComment,
+  newComments,
+  readSeenComments,
+  type SeenComments,
+  toWorkThrough,
+  writeSeenComments,
+} from "./inbox/comments.js";
+export { type Ended, endKey, isEnded, KeptEnds, type PullEnd } from "./inbox/ends.js";
+export {
+  type GroupedPull,
+  groupPulls,
+  keepVote,
+  type PullKey,
+  pullKeyOf,
+  readSeen,
+  reviewedHead,
+  writeSeen,
+} from "./inbox/inbox.js";
+export { KeptInbox } from "./inbox/kept-inbox.js";
+export { hostOfKey, numberOfKey } from "./number.js";
+export {
+  type FirstRead,
+  type FirstReadAsk,
+  firstReadContext,
+  firstReadOf,
+  firstReadRequest,
+  READ_MAX_TURNS,
+  READ_TIMEOUT_MS,
+} from "./reads/first-read.js";
+export { FirstReads } from "./reads/first-reads.js";
+export {
+  type AskThread,
+  type BranchNews,
+  type PushRead,
+  pushContext,
+  pushReadOf,
+  pushReadRequest,
+  reopenedContext,
+  suggestionsOf,
+  type ThreadSuggestion,
+  threadsReadRequest,
+  unreadPushContext,
+} from "./reads/pull-ask.js";
+export { isShown, type Lines, landingOf, type Newer } from "./review/landing.js";
+export { PostingReviews, type SentReview } from "./review/posting.js";
+export { rangeOf } from "./review/pushes.js";
 export {
   type PostComment,
   type PostOutcome,
@@ -85,6 +82,9 @@ export {
   reviewOf,
   type SentParts,
   stepOf,
-} from "./review.js";
-export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./viewed.js";
-export { plainText, waiting } from "./waiting.js";
+} from "./review/review.js";
+export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./review/viewed.js";
+export { BuildCauses, causeOf, causeRequest } from "./waits/build-causes.js";
+export { aroundFailure } from "./waits/failed-log.js";
+export { MentionNotes } from "./waits/mention-notes.js";
+export { plainText, waiting } from "./waits/waiting.js";

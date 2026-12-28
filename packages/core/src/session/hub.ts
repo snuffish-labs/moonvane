@@ -4,12 +4,12 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
-import type { CompactEvent, UsageUpdate } from "../agent.js";
-import { STOPPED_CODE, TOKEN_REJECTED } from "../agui.js";
-import type { BackgroundTask } from "../background-tasks.js";
-import { CardBroker } from "../cards.js";
-import { CoordinatorCalls } from "../coordinator.js";
-import { type Clock, realClock } from "../lifecycle.js";
+import type { CompactEvent, UsageUpdate } from "../agent/agent.js";
+import { STOPPED_CODE, TOKEN_REJECTED } from "../agent/agui.js";
+import type { BackgroundTask } from "../agent/background-tasks.js";
+import { CardBroker } from "../cards/cards.js";
+import { attributed, writerOf } from "../conversation/said.js";
+import { Transcript } from "../conversation/transcript.js";
 import {
   answerMsgOf,
   type Card,
@@ -38,17 +38,17 @@ import {
   WORK_DONE_TOOL,
   type WriteMsg,
 } from "../protocol.js";
-import { attributed, writerOf } from "../said.js";
+import { type Clock, realClock } from "../runtime/lifecycle.js";
+import { Tabs } from "../runtime/tabs.js";
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
 import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { StageSurface, SurfaceHistoryRecord } from "../surfaces/history-store.js";
-import { Tabs } from "../tabs.js";
-import { Transcript } from "../transcript.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { Checklist } from "./checklist.js";
+import { CoordinatorCalls } from "./coordinator.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 import { handleMcp, mcpMsgOf } from "./mcp-controller.js";
 import { type PendingAsker, settle } from "./pending-work.js";

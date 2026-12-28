@@ -2,13 +2,13 @@
 // over its parent port, so a hung request stalls this process, never the window.
 
 import { isObject } from "@moonvane/core/json-file";
-import { whoAmI } from "./account.js";
-import { RateLimited } from "./ask.js";
-import { type KnownSteps, readBuilds } from "./builds.js";
-import { type KnownDiscussions, readDiscussions } from "./discussions.js";
-import { readIssues } from "./issues.js";
-import { readPulls } from "./pulls.js";
+import { whoAmI } from "./account/account.js";
+import { RateLimited } from "./api/ask.js";
+import { readIssues } from "./issues/issues.js";
+import { readPulls } from "./pulls/pulls.js";
 import type { SyncReply, SyncRequest } from "./sync-child.js";
+import { type KnownSteps, readBuilds } from "./waits/builds.js";
+import { type KnownDiscussions, readDiscussions } from "./waits/discussions.js";
 
 /** Electron's `process.parentPort` in a utilityProcess; Node's own types don't have it. */
 type ParentPort = {

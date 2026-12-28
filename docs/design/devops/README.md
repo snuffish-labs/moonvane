@@ -38,10 +38,10 @@ The steps can be built side by side in four lanes. Each owns its files, so two l
 
 | Lane | Steps, in order | Owns |
 | --- | --- | --- |
-| Base | DO8, DO15, DO16, DO19, DO21, DO14 | `src/renderer/devops/{DevOpsView,MyWork}.tsx`, `src/renderer/devops/threads/`, `packages/azure-devops/src/{work,rights,discussions}.ts` |
-| Sprint | DO3, DO6, DO7, DO20 | `packages/azure-devops/src/sprint*.ts`, `src/renderer/devops/sprint/` |
-| Item and sending | DO4, DO11, DO12, DO13 | `packages/azure-devops/src/{item,rich-text,write}*.ts`, `src/renderer/devops/item/` |
-| Around it | DO5, DO9, DO10, DO17, DO18 | `packages/azure-devops/src/{work-copy,search,builds}*.ts`, `src/renderer/devops/search/`, starting a session from an item |
+| Base | DO8, DO15, DO16, DO19, DO21, DO14 | `src/renderer/devops/{DevOpsView,MyWork}.tsx`, `src/renderer/devops/threads/`, `packages/azure-devops/src/{work/work,account/rights,waits/discussions}.ts` |
+| Sprint | DO3, DO6, DO7, DO20 | `packages/azure-devops/src/work/sprint*.ts`, `src/renderer/devops/sprint/` |
+| Item and sending | DO4, DO11, DO12, DO13 | `packages/azure-devops/src/work/{item,rich-text,write}*.ts`, `src/renderer/devops/item/` |
+| Around it | DO5, DO9, DO10, DO17, DO18 | `packages/azure-devops/src/{work/work-copy,work/search,waits/builds}*.ts`, `src/renderer/devops/search/`, starting a session from an item |
 
 - In shared files (`protocol.ts`, `ipc.ts`, `preload.cts`, `main.ts` and the docs) a lane adds its lines beside the
   others and never reorders them.

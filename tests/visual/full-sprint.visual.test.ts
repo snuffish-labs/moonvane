@@ -286,8 +286,9 @@ describe("a full sprint", () => {
     const tile = (name: string) => board.getByRole("region", { name, exact: true }).boundingBox();
     const [all, todo, doing, review, test, done] = await Promise.all([
       board.boundingBox(),
-      ...["To do", "Doing", "In review", "Test"].map(tile),
-      page.getByRole("button", { name: /^Done \d+, show them/ }).boundingBox(),
+      ...["To do", "Doing", "In review"].map(tile),
+      page.getByRole("button", { name: /^Test \d+/ }).boundingBox(),
+      page.getByRole("button", { name: /^Done \d+/ }).boundingBox(),
     ]);
     for (const column of [todo, doing, review]) {
       expect(column?.width).toBeGreaterThanOrEqual(240);
@@ -366,7 +367,7 @@ describe("a full sprint", () => {
     const board = page.locator(".kd-board");
     await board.locator(".kd-list-title").first().click();
     await page.getByRole("complementary").waitFor();
-    expect(await board.getByRole("region").count()).toBe(5);
+    expect(await board.locator("[data-column]").count()).toBe(5);
     expect(await board.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     await page.screenshot({ path: resolve(shots, "full-board-panel-2200.png") });
     await page.close();

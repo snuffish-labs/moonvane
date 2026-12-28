@@ -517,6 +517,34 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "fold-a-column",
+      name: "Fold a column of the board",
+      does: "It becomes a narrow strip with its name and count, so the others get its room. Empty ones and what is done start that way.",
+      wayIn: "The name of a column on the sprint's board, and the strip to open it again.",
+      needs: DEVOPS,
+      place: "devops:sprint",
+      demonstration: {
+        from: "a team's work",
+        steps: [
+          {
+            says: "You are in the team's sprint, and {devops.board} shows it as a board.",
+            does: [{ press: "{window.devops}" }, { click: "Sprint" }, { press: "{devops.board}" }],
+            shows: "Currency rounding that matches the old report to the cent",
+          },
+          {
+            says: "A press on To do folds the column. The others get its room.",
+            does: [{ click: "To do" }],
+            shows: { gone: "Currency rounding that matches the old report to the cent" },
+          },
+          {
+            says: "A press on its strip opens it again.",
+            does: [{ click: "To do" }],
+            shows: "Currency rounding that matches the old report to the cent",
+          },
+        ],
+      },
+    },
+    {
       id: "drag-a-card",
       name: "Drag a card to another column",
       does: "The task moves at once, and Undo takes it back. Columns that the team's process doesn't let it go to fade.",

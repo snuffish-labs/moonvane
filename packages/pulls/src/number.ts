@@ -1,6 +1,6 @@
 // What a pull request is called wherever it is named. Browser-safe.
 
-import type { PullKey } from "./inbox.js";
+import type { PullKey } from "./inbox/inbox.js";
 import type { Pull } from "./protocol.js";
 
 export type Numbered = Pick<Pull, "id"> & { host?: Pull["host"] | undefined };

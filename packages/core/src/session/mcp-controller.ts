@@ -1,4 +1,4 @@
-import type { McpServers } from "../mcp.js";
+import type { McpServers } from "../agent/mcp.js";
 import type { McpServerInfo } from "../protocol.js";
 import { AGENT_STOPPED, type ErrorMsg, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 
