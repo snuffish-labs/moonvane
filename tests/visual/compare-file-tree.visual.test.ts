@@ -565,7 +565,8 @@ describe("the mark on the file in view", () => {
   it("follows the diffs in a narrow window, where Files opens the list over them", async () => {
     const page = await open("session", "mocha");
     await page.setViewportSize({ width: 900, height: 900 });
-    await expect.poll(() => page.getByRole("navigation", { name: "Changed files" }).count()).toBe(0);
+    // Laying out the whole review for the new width can take a busy machine more than the second a poll waits.
+    await page.getByRole("navigation", { name: "Changed files" }).waitFor({ state: "detached" });
     await scrollDiffs(page, 12_000);
     await page.getByRole("button", { name: "Files", exact: true }).click();
     await expect.poll(async () => (await marked(page)).name).not.toBe(FIRST.session);
