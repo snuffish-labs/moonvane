@@ -129,8 +129,8 @@ import {
   type PostReview,
   type PostVote,
   postReply,
-  postReReview,
   postReview,
+  postWaiting,
   VOTES,
 } from "./pulls/post.js";
 import { pullThreads } from "./pulls/threads.js";
@@ -1680,20 +1680,19 @@ export class AzureDevOps {
     );
   }
 
-  // A write to Azure DevOps: only your Post in the re-review sheet sends it. The mentions come from the synced reviewers.
-  async reReview(key: PullKey, text: string): Promise<void> {
+  // A write to Azure DevOps: only you set the tag Waiting for Reviewer on your own pull request, or take it off.
+  async setWaiting(key: PullKey, on: boolean): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.stillYou(this.yours(key));
-    await postReReview(
-      pull,
-      pull.reviewers.map((r) => r.id),
-      text,
-      auth,
-      this.deps.fetch,
-    );
-    this.deps.log.info(
-      `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
-    );
+    try {
+      await postWaiting(pull, on, auth, this.deps.fetch);
+      this.deps.log.info(
+        `azure devops: ${on ? "set" : "took off"} Waiting for Reviewer on ${pull.organization} !${pull.id}`,
+      );
+    } finally {
+      // Without an answer, the sync tells whether the tag is there.
+      void this.sync.sync("sync");
+    }
   }
 
   // A write to Azure DevOps: only Merge in its dialog sends it, for your own pull request (decision 0061).

@@ -1,6 +1,6 @@
 import { readReply } from "@moonvane/pulls";
 import { describe, expect, it } from "vitest";
-import { PostError, postOf, postReply, postReReview, postReview } from "../../src/pulls/post.js";
+import { PostError, postOf, postReply, postReview, postWaiting } from "../../src/pulls/post.js";
 
 type Asked = { url: string; method: string; body: unknown; auth: string | null };
 
@@ -11,7 +11,7 @@ function devOps(asked: Asked[], failAt = -1) {
     asked.push({
       url: String(input),
       method: init?.method ?? "GET",
-      body: JSON.parse(String(init?.body)),
+      body: init?.body === undefined ? null : JSON.parse(String(init.body)),
       auth: new Headers(init?.headers).get("Authorization"),
     });
     return new Response("{}", n === failAt ? { status: 500, statusText: "Internal Server Error" } : { status: 200 });
@@ -341,28 +341,23 @@ describe("a reply on your own pull request (plan M6, YP2)", () => {
   });
 });
 
-describe("asking for re-review (plan M6, YP7)", () => {
-  it("posts one thread on the whole pull request that mentions each reviewer, then your text", async () => {
+describe("the tag Waiting for Reviewer (#2246)", () => {
+  it("is set by its name, and taken off by it", async () => {
     const asked: Asked[] = [];
-    await postReReview(ref, ["id-jonas", "id-anna"], "  Ready for another look.  ", "Bearer t", devOps(asked));
-    expect(asked).toEqual([
-      {
-        url: `${pull}/threads?api-version=7.1`,
-        method: "POST",
-        body: {
-          comments: [{ parentCommentId: 0, content: "@<id-jonas> @<id-anna> Ready for another look.", commentType: 1 }],
-          status: 1,
-        },
-        auth: "Bearer t",
-      },
+    await postWaiting(ref, true, "Bearer t", devOps(asked));
+    await postWaiting(ref, false, "Bearer t", devOps(asked));
+    expect(asked.map((a) => [a.method, a.url, a.body])).toEqual([
+      ["POST", `${pull}/labels?api-version=7.1`, { name: "Waiting for Reviewer" }],
+      ["DELETE", `${pull}/labels/Waiting%20for%20Reviewer?api-version=7.1`, null],
     ]);
   });
 
-  it("says whether the ask went out when it fails", async () => {
-    await expect(postReReview(ref, ["a"], "Look again", "t", devOps([], 0))).rejects.toThrow("the ask wasn't posted");
+  it("says whether it went out when it fails", async () => {
+    await expect(postWaiting(ref, true, "t", devOps([], 0))).rejects.toThrow("the tag wasn't set");
+    await expect(postWaiting(ref, false, "t", devOps([], 0))).rejects.toThrow("the tag wasn't taken off");
     const silent = (async () => {
       throw new TypeError("fetch failed");
     }) as typeof fetch;
-    await expect(postReReview(ref, ["a"], "Look again", "t", silent)).rejects.toThrow("may have been posted");
+    await expect(postWaiting(ref, true, "t", silent)).rejects.toThrow("the tag may have been set");
   });
 });

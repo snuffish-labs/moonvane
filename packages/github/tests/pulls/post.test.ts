@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { askReReview, type GitHubReview, gitHubReviewOf, postReply, postToGitHub } from "../../src/pulls/post.js";
+import { type GitHubReview, gitHubReviewOf, postReply, postToGitHub, postWaiting } from "../../src/pulls/post.js";
 
 const READ = "a".repeat(40);
 const pull = {
@@ -179,27 +179,28 @@ describe("on your own pull request", () => {
     const gone = postReply(pull, { thread: 99, text: "Done.", resolve: true }, "made-up", gitHub().get);
     await expect(gone).rejects.toThrow("no longer has that thread");
   });
+});
 
-  const person = (id: string, extra: object = {}) => ({ id, name: id, vote: 0 as const, required: false, ...extra });
-  const reviewers = [person("mira"), person("review-bot", { bot: true }), person("harbor/pay"), person("jonas")];
-  const askAgain = (at: ReturnType<typeof gitHub>) =>
-    askReReview({ ...pull, reviewers }, " Fixed. ", "made-up", at.get);
+describe("the label Waiting for Reviewer (#2246)", () => {
+  const set = (on: boolean, at: ReturnType<typeof gitHub>) => postWaiting(pull, on, "made-up", at.get);
 
-  it("asks each reviewer but the bots for a new look, and names in the note one GitHub won't ask", async () => {
-    const at = gitHub(200, 200, 422);
-    await askAgain(at);
-    expect(at.asked.map((a) => [a.url, a.body])).toEqual([
-      ["pulls/7/requested_reviewers", { reviewers: ["mira"] }],
-      ["pulls/7/requested_reviewers", { team_reviewers: ["pay"] }],
-      ["pulls/7/requested_reviewers", { reviewers: ["jonas"] }],
-      ["issues/7/comments", { body: "@jonas Fixed." }],
+  it("is added to the pull request, and taken off by its name", async () => {
+    const labels: [string, string, unknown][] = [];
+    const get = (async (url: string, { method = "GET", body }: RequestInit) => {
+      labels.push([method, url, body ? JSON.parse(String(body)) : null]);
+      return Response.json([]);
+    }) as unknown as typeof fetch;
+    await postWaiting(pull, true, "made-up", get);
+    await postWaiting(pull, false, "made-up", get);
+    const at = "https://api.github.com/repos/harbor/web/issues/7/labels";
+    expect(labels).toEqual([
+      ["POST", at, { labels: ["Waiting for Reviewer"] }],
+      ["DELETE", `${at}/Waiting%20for%20Reviewer`, null],
     ]);
   });
 
-  it("says who was asked when it stops", async () => {
-    await expect(askAgain(gitHub(200, "down"))).rejects.toThrow("1 of your reviewers was asked, and the note wasn't");
-    await expect(askAgain(gitHub(200, 200, 200, "lost"))).rejects.toThrow(
-      "3 of your reviewers were asked, and the note may",
-    );
+  it("says whether it went out when it fails", async () => {
+    await expect(set(true, gitHub(422))).rejects.toThrow("the label wasn't set");
+    await expect(set(true, gitHub("lost"))).rejects.toThrow("the label may have been set");
   });
 });

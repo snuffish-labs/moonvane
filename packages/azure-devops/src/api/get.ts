@@ -110,7 +110,7 @@ export async function send(
   auth: string,
   fetcher: typeof fetch,
   options: {
-    method?: "GET" | "POST" | "PUT" | "PATCH";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
     type?: string;
     accept?: string;

@@ -22,13 +22,13 @@ function start() {
 }
 
 type Refused = ReturnType<typeof useRefused>;
-const yours = { reply: no, push: no, askReReview: no } as unknown as YoursActions;
+const yours = { reply: no, push: no, setWaiting: no } as unknown as YoursActions;
 
 it.each<[what: string, send: (r: Refused) => Promise<unknown>]>([
   ["Your review of", (r) => r.post(no)(pull(1))],
   ["Your reply on", (r) => r.yours(yours).reply(pull(1), { thread: 1, text: "Fixed", resolve: false })],
   ["Your push to", (r) => r.yours(yours).push(pull(1), "c1")],
-  ["Your ask for a new look at", (r) => r.yours(yours).askReReview(pull(1), "Look again")],
+  ["Your tag on", (r) => r.yours(yours).setWaiting(pull(1), true)],
 ])("says why once more when the inbox starts anew: %s", async (what, send) => {
   const { say, refused, inbox } = start();
   // The view still hears it, and says it where you sent from.

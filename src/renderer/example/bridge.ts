@@ -807,7 +807,7 @@ export function installBridge(data: BridgeData): void {
       target: refused,
       bringIn: refused,
       merge: refused,
-      askReReview: refused,
+      setWaiting: refused,
       suggest: async () => data.suggestions ?? [],
       onComments: (fn) => {
         fn(data.comments ?? []);

@@ -764,7 +764,8 @@ press for it. Each step is one PR, and its issue's *Depends on* says what comes 
   ([#472](https://github.com/snuffish-labs/moonvane/issues/472)).
 
 - ✓ **YP7.** Ask for re-review (⇧⌘R): a comment that names the reviewers and the threads that changed, posted only on
-  Post ([#473](https://github.com/snuffish-labs/moonvane/issues/473)).
+  Post ([#473](https://github.com/snuffish-labs/moonvane/issues/473)). Since 2026-12-28 it sets a tag instead
+  ([#2246](https://github.com/snuffish-labs/moonvane/issues/2246)).
 
 - ✓ **YP8.** A new comment on your pull request lands in Needs you
   ([#474](https://github.com/snuffish-labs/moonvane/issues/474)).

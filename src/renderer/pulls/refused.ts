@@ -83,7 +83,7 @@ export function useRefused(inbox: Inbox, say: (why: string) => void) {
       ...actions,
       reply: sending("Your reply on", actions.reply),
       push: sending("Your push to", actions.push),
-      askReReview: sending("Your ask for a new look at", actions.askReReview),
+      setWaiting: sending("Your tag on", actions.setWaiting),
     }),
   };
 }

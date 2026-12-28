@@ -33,6 +33,7 @@ export { isShown, landingOf, type Newer } from "./review/landing.js";
 export type { SentReview } from "./review/posting.js";
 export type { PullIteration, PushRange } from "./review/pushes.js";
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./review/review.js";
+export { WAITING_FOR_REVIEWER } from "./review/reviewer-tag.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./review/threads.js";
 export type { ViewedFile } from "./review/viewed.js";
 export type {

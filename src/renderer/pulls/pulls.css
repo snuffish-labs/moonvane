@@ -2008,10 +2008,20 @@
 .kd-yours-moved {
   color: var(--warning);
 }
+.kd-yours-turn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+}
 .kd-yours-push {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+/* Nothing to push yet: no gap for it either. */
+.kd-yours-push:empty {
+  display: none;
 }
 .kd-yours-push > .kd-yours-note {
   text-align: left;

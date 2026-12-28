@@ -71,7 +71,7 @@ function openPull(files: FileDiff[]) {
           failedBuilds: [],
           buildsTrouble: null,
           fixBuild: refused,
-          askReReview: refused,
+          setWaiting: refused,
           suggest: refused,
           ringOf: () => null,
           seen: () => Promise.resolve(),

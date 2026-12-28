@@ -103,11 +103,11 @@ import { askEnd, type LeftPull, openPull } from "./pulls/ends.js";
 import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
 import { type Placement, placeOnGitHub } from "./pulls/place.js";
 import {
-  askReReview,
   type GitHubLeft,
   type GitHubReview,
   postReply,
   postToGitHub,
+  postWaiting,
   stepOnGitHub,
 } from "./pulls/post.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pulls/pushes.js";
@@ -762,11 +762,15 @@ export class GitHub {
     return this.write(key, what, (pull, token) => postReply(pull, reply, token, this.deps.fetch));
   }
 
-  // A write to GitHub: only your Post in the re-review sheet sends it.
-  async reReview(key: PullKey, words: string): Promise<void> {
-    const ask = (pull: ReadPull & InboxPull, token: string) => askReReview(pull, words, token, this.deps.fetch);
-    await this.write(key, "asking for a new look", ask);
-    this.readNow();
+  // A write to GitHub: only you set the label Waiting for Reviewer on your own pull request, or take it off.
+  async setWaiting(key: PullKey, on: boolean): Promise<void> {
+    const what = on ? "setting Waiting for Reviewer" : "taking off Waiting for Reviewer";
+    try {
+      await this.write(key, what, (pull, token) => postWaiting(pull, on, token, this.deps.fetch));
+    } finally {
+      // Without an answer, the read tells whether the label is there.
+      this.readNow();
+    }
   }
 
   // A write to GitHub: only the button of the merge dialog sends it, for your own pull request (decision 0061).
