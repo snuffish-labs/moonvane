@@ -1,12 +1,16 @@
 // The sprint as a board (plan DO7 and BD; boards sprint-board, sprint-board-scrum, sprint-board-custom): its tasks in the
 // columns of the team's own taskboard, side by side. A click shows a task beside them, ↵ opens its page, and M moves the
-// picked one (plan DO12, board sprint-board-move), which stays where it is until Azure DevOps has taken it.
+// picked one (plan DO12, board sprint-board-move), which stays where it is until Azure DevOps has taken it. A card dropped
+// in another column goes there at once (plan BD2, boards sprint-board-drag, sprint-board-dropped, sprint-board-refused).
 
 import type { Sprint, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import type { SprintBridge } from "../../../shared/ipc.js";
 import type { BoardGroup } from "../../../shared/settings.js";
-import { isKey } from "../../bound-keys.js";
+import { Button } from "../../../ui/components/Button.js";
+import { isKey, useKeys } from "../../bound-keys.js";
 import { Folded } from "../../find/unfold.js";
+import { isMac, modKey, windowKey } from "../../keys.js";
 import { Chevron } from "../../list/ListGroup.js";
 import { useWindow } from "../../list/room.js";
 import { ItemPanel } from "../ItemPanel.js";
@@ -15,6 +19,8 @@ import { pressedIn } from "../ours.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { boardOf, type Card, type Column } from "./board-columns.js";
+import { type Lighted, useDrag } from "./drag.js";
+import { type NotMoved, type Said, useDrops, withPlaced } from "./drops.js";
 import { asksFor } from "./keys.js";
 import { taskStill } from "./progress.js";
 import { Blocked, Person, TaskCard } from "./TaskCard.js";
@@ -35,6 +41,11 @@ type Shown = {
   stillOf: (task: SprintWork) => number | null;
   bareShown: boolean;
   onBare: (column: Column) => void;
+  drag: ReturnType<typeof useDrag>;
+  /** Whether a task can be dragged now. */
+  canDrag: (task: SprintWork) => boolean;
+  notMoved: NotMoved | null;
+  onFill: (one: NotMoved) => void;
 };
 
 /** "3 items without tasks", and the states they are in. */
@@ -44,25 +55,62 @@ function bareOf(items: SprintItem[]): [string, string] {
   return [said, states.length === 1 && items.length > 1 ? `all ${states[0]}` : states.join(", ")];
 }
 
-function ColumnTile(props: Column & Shown) {
-  const { name, groups, count, bare, organization, picked, onPick, onOpen, onBeside, stillOf, bareShown, onBare } =
-    props;
-  const card = ({ task, item }: Card) => (
-    <TaskCard
-      key={task.id}
-      organization={organization}
-      task={task}
-      of={item?.title ?? null}
-      still={stillOf(task)}
-      picked={String(task.id) === picked}
-      onFocus={() => onPick(task.id)}
-      onPick={onBeside && (() => onBeside(task))}
-      onOpen={() => {
-        onPick(task.id);
-        onOpen(task);
-      }}
-    />
+/** Under a card that Azure DevOps didn't move. */
+function Refusal({ one, onFill }: { one: NotMoved; onFill: (one: NotMoved) => void }) {
+  const { asks, why, way } = one;
+  const chips = useKeys();
+  const named = new Intl.ListFormat("en").format(asks.map((a) => a.name));
+  return (
+    <div className="kd-board-refused">
+      <p role="alert">
+        {asks.length === 0 ? (
+          why
+        ) : (
+          <>
+            Not moved. Azure DevOps wants <strong>{named}</strong> filled in to go to {way.name}.
+          </>
+        )}
+      </p>
+      {asks.length > 0 && (
+        <Button variant="secondary" kbd={chips("devops.move")} onClick={() => onFill(one)}>
+          Fill it in
+        </Button>
+      )}
+    </div>
   );
+}
+
+const whyOf = (lit: Lighted["lit"]) => (lit?.as === "no" ? lit.why : null);
+
+/** `landing`: the column's cards with the dragged one among them, while it is over the column. */
+function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }) {
+  const { name, count, bare, organization, picked, onPick, onOpen, onBeside, stillOf, bareShown, onBare } = props;
+  const { drag, landing, notMoved } = props;
+  const { lit, on } = drag.target([name]);
+  const groups = landing ?? props.groups;
+  const card = ({ task, item }: Card) =>
+    landing && task.id === drag.dragged?.task.id ? (
+      <li key={task.id} className="kd-board-slot" style={{ blockSize: drag.dragged.height }} />
+    ) : (
+      <TaskCard
+        key={task.id}
+        drag={props.canDrag(task) ? drag.source(task) : undefined}
+        away={task.id === drag.dragged?.task.id}
+        organization={organization}
+        task={task}
+        of={item?.title ?? null}
+        still={stillOf(task)}
+        picked={String(task.id) === picked}
+        onFocus={() => onPick(task.id)}
+        onPick={onBeside && (() => onBeside(task))}
+        onOpen={() => {
+          onPick(task.id);
+          onOpen(task);
+        }}
+      >
+        {notMoved?.task.id === task.id && <Refusal one={notMoved} onFill={props.onFill} />}
+      </TaskCard>
+    );
   const [said, states] = bareOf(bare);
   const withoutTasks = () => (
     <div className="kd-board-group">
@@ -76,9 +124,12 @@ function ColumnTile(props: Column & Shown) {
       aria-label={name}
       data-empty={(count === 0 && bare.length === 0) || undefined}
       data-nav-list=".kd-list-title, .kd-board-bare"
+      data-lit={lit?.as}
+      {...on}
     >
       <h3 className="kd-sprint-stage">
         <span>{name}</span> <span className="kd-list-number">{count}</span>
+        {whyOf(lit) && <span className="kd-board-why">{whyOf(lit)}</span>}
       </h3>
       {/* An empty column is its name and its count, on a narrow strip. */}
       {(count > 0 || (bareShown && bare.length > 0)) && (
@@ -220,6 +271,93 @@ function useSecondClick(onOpen: (task: SprintWork) => void) {
   return first;
 }
 
+/** The cards of the column under the dragged one as they will be with it there. */
+function landingOf(
+  { dragged, over }: ReturnType<typeof useDrag>,
+  boardWith: (at: Parameters<typeof withPlaced>[1]) => ReturnType<typeof boardOf>,
+): Column["groups"] | null {
+  if (!dragged || !over) return null;
+  const { open, done } = boardWith({ [dragged.task.id]: { column: over, state: dragged.task.state, sent: false } });
+  return [...open, ...done].find((c) => c.name === over)?.groups ?? null;
+}
+
+/** Gives the card that was dropped or came back the focus, and shows where a dragged one lands in a long column. */
+function useDropInSight(
+  board: RefObject<HTMLElement | null>,
+  at: { moved: string | number | undefined; over: string | null; toPicked: () => void },
+) {
+  const { moved, over, toPicked } = at;
+  useEffect(() => {
+    const at = document.activeElement;
+    // While it was behind the fold, another card may have got the focus.
+    if (moved !== undefined && (at === document.body || board.current?.contains(at))) toPicked();
+  }, [board, moved, toPicked]);
+  useEffect(() => {
+    if (over) board.current?.querySelector(".kd-board-slot")?.scrollIntoView({ block: "nearest" });
+  }, [board, over]);
+}
+
+/** What is done, on a strip until you open it. */
+function Fold(props: { title: string | undefined; folded: number; onShow: () => void } & Lighted) {
+  const { title, folded, onShow, lit, on } = props;
+  return (
+    <button
+      type="button"
+      className="kd-board-fold"
+      aria-label={`${title} ${folded}, show them`}
+      onClick={onShow}
+      data-lit={lit?.as}
+      {...on}
+    >
+      <span>{title}</span> <span className="kd-list-number">{folded}</span>
+      {lit?.as === "over" && <span className="kd-board-why">Drop to close it</span>}
+    </button>
+  );
+}
+
+/** How long a drop can be taken back, in ms. */
+const UNDO_FOR = 10_000;
+
+/** What a drop did, at the foot of the board, with ⌘Z to take it back. It stays while the pointer or the focus is on it. */
+function Notice(props: { said: Said; board: RefObject<HTMLElement | null>; onSeen: () => void }) {
+  const { text, undo } = props.said;
+  const [held, setHeld] = useState(false);
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(() => latest.current.onSeen(), UNDO_FOR);
+    return () => clearTimeout(timer);
+  }, [held]);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const { said, board } = latest.current;
+      if (!said.undo || e.repeat || windowKey(e, isMac()) !== "z" || !pressedIn(e, board.current)) return;
+      e.preventDefault();
+      said.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only keeps the notice from going while you are on it.
+    <div
+      className="kd-board-notice"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <span>{text}</span>
+      {undo && (
+        <Button variant="secondary" kbd={modKey(isMac(), "Z")} onClick={undo}>
+          Undo
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function Board(props: {
   organization: string;
   sprint: Sprint;
@@ -232,14 +370,38 @@ export function Board(props: {
   onPlace: (change: (was: Place) => Partial<Place>) => void;
   onOpen: (...items: Pick<SprintWork, "id" | "title">[]) => void;
   sending: Sending;
+  onDrop: SprintBridge["drop"];
   readAt: string;
 }) {
-  const { organization, sprint, items, mine, group, now, place, onPlace, onOpen, sending, readAt } = props;
+  const { organization, sprint, mine, group, now, place, onPlace, onOpen, sending, readAt } = props;
   const room = useWindow(BESIDE);
   const wide = useWindow(ULTRAWIDE);
   const board = useRef<HTMLDivElement>(null);
   const doneShown = wide || place.doneShown;
+  const toPicked = useCallback(
+    () => board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
+    [],
+  );
+  // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
+  const { ask, moveNow, sheet } = useMoves(sending, toPicked);
+  const onPick = (id: number) => onPlace(() => ({ picked: String(id) }));
+  const drops = useDrops({
+    ...{ organization, sprint, send: props.onDrop, sending, ask },
+    // What is done stands behind the fold, where nobody would see why.
+    onBack: ({ id, column }) =>
+      onPlace(() => ({
+        picked: String(id),
+        ...(sprint.columns.some((c) => c.done && c.name === column) && { doneShown: true }),
+      })),
+  });
+  const { placed, said, notMoved } = drops;
+  const drag = useDrag({ sprint, onStart: (task) => onPick(task.id), onDrop: drops.drop });
+  const { over } = drag;
+  const items = withPlaced(props.items, placed);
   const { open, done } = boardOf(sprint.columns, items, { mine, group });
+  const landing = landingOf(drag, (at) =>
+    boardOf(sprint.columns, withPlaced(props.items, { ...placed, ...at }), { mine, group }),
+  );
   const shown = doneShown ? [...open, ...done] : open;
   const tasks = shown.flatMap((c) => [
     ...c.groups.flatMap((g) => g.cards.map((card) => card.task)),
@@ -252,13 +414,8 @@ export function Board(props: {
   // What is behind the fold: the finished tasks, and the finished items without any.
   const folded = done.reduce((sum, c) => sum + c.count + c.bare.length, 0);
   const title = done.length === 1 ? done[0]?.name : "Done";
-  const toPicked = useCallback(
-    () => board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
-    [],
-  );
-  // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
-  const { moveNow, sheet } = useMoves(sending, toPicked);
   const onMove = () => {
+    if (notMoved && notMoved.asks.length > 0 && notMoved.task.id === pickedTask?.id) return drops.fill(notMoved);
     // The panel has a button for it, which its menu opens from.
     const button = board.current?.parentElement?.querySelector<HTMLElement>(".kd-item-panel .kd-board-move > button");
     if (button) button.click();
@@ -280,7 +437,7 @@ export function Board(props: {
       {...c}
       organization={organization}
       picked={picked}
-      onPick={(id) => onPlace(() => ({ picked: String(id) }))}
+      onPick={onPick}
       onOpen={onOpen}
       onBeside={
         room
@@ -293,6 +450,11 @@ export function Board(props: {
       stillOf={(task) => taskStill(task, sprint.stillBefore, now)}
       bareShown={place.bareShown}
       onBare={onBare}
+      {...{ drag, notMoved }}
+      // One on its way waits for the answer.
+      canDrag={(task) => task.column !== null && sprint.next !== undefined && placed[task.id]?.sent !== false}
+      onFill={drops.fill}
+      landing={c.name === over && c.count > 0 ? landing : null}
     />
   );
   const showDone = () => {
@@ -315,6 +477,7 @@ export function Board(props: {
     // The items stand under the tasks of their column, so the column scrolls to the first.
     if (place.bareShown && !bare) board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [place.doneShown, place.bareShown, toPicked]);
+  useDropInSight(board, { moved: notMoved?.task.id ?? said?.text, over, toPicked });
   useColumnInSight(board, columnOf(shown, picked));
   useMoveKey(board, onMove);
   const opened = useSecondClick(onOpen);
@@ -326,14 +489,7 @@ export function Board(props: {
         {doneShown
           ? done.map(tile)
           : done.length > 0 && (
-              <button
-                type="button"
-                className="kd-board-fold"
-                aria-label={`${title} ${folded}, show them`}
-                onClick={showDone}
-              >
-                <span>{title}</span> <span className="kd-list-number">{folded}</span>
-              </button>
+              <Fold {...{ title, folded }} {...drag.target(done.map((c) => c.name))} onShow={showDone} />
             )}
         {!doneShown && (
           <Folded open={false} onUnfold={showDone}>
@@ -351,6 +507,9 @@ export function Board(props: {
           {...{ readAt, onOpen }}
         />
       )}
+      <div className="kd-board-said" role="status">
+        {said && <Notice key={said.text} said={said} board={board} onSeen={drops.onSeen} />}
+      </div>
       {sheet}
     </>
   );

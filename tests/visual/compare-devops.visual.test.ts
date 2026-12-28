@@ -198,6 +198,17 @@ const toBoard = async (p: Page) => {
   await p.keyboard.press("b");
   await p.locator(".kd-board .kd-list-title").first().focus();
 };
+/** Holds the card of the retry's settings, In review, over another column. */
+const dragTo = async (p: Page, column: string) => {
+  await p.getByRole("button", { name: "Settings for how long and how often to retry" }).hover();
+  await p.mouse.down();
+  const to = p.locator(".kd-board > *").filter({ hasText: new RegExp(`^${column}`) });
+  await to.hover();
+  await p.locator("[data-lit]").first().waitFor();
+  // The first move over a column enters it, and the next is over it.
+  for (const y of [200, 210]) await to.hover({ position: { x: 20, y } });
+  await p.locator('[data-lit="over"]').waitFor();
+};
 /** The first task, which the board picks, is one with a text and a parent. */
 const inSprint = (sprint: SprintFound): BridgeData => ({
   ...{ ...base, sprint, sprintSizes: SIZES },
@@ -522,6 +533,42 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       await p.getByRole("complementary", { name: "#90402" }).getByRole("list").waitFor();
       await p.keyboard.press("m");
       await p.getByRole("menuitem").first().waitFor();
+    },
+  },
+  {
+    board: "sprint-board-drag",
+    data: inSprint(sprint51(now)),
+    open: async (p) => {
+      await toBoard(p);
+      await dragTo(p, "Doing");
+    },
+  },
+  {
+    board: "sprint-board-dropped",
+    data: { ...inSprint(sprint51(now)), dropped: { state: "sent" } },
+    open: async (p) => {
+      await toBoard(p);
+      await dragTo(p, "Doing");
+      await p.mouse.up();
+      await p.getByRole("button", { name: /^Undo/ }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+  },
+  {
+    board: "sprint-board-refused",
+    data: {
+      ...inSprint(sprint51(now)),
+      dropped: {
+        ...{ state: "refused", error: "TF401320: Tested by can't be empty.", mayNot: null },
+        asks: [{ field: "Shop.TestedBy", name: "Tested by", values: [] }],
+      },
+    },
+    open: async (p) => {
+      await toBoard(p);
+      await dragTo(p, "Done");
+      await p.mouse.up();
+      await p.getByRole("button", { name: /^Fill it in/ }).waitFor();
+      await p.mouse.move(0, 0);
     },
   },
   {

@@ -22,7 +22,7 @@ export type AskedField = { field: string; name: string; values: string[] };
 
 type Typed = WorkItemKey & { project: string; type: string };
 
-const typeUrl = ({ organization, project, type }: Typed) =>
+const typeUrl = ({ organization, project, type }: Omit<Typed, "id">) =>
   `https://dev.azure.com/${[organization, project].map(encodeURIComponent).join("/")}/_apis/wit/workitemtypes/${encodeURIComponent(type)}`;
 
 const objects = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isObject) : []);
@@ -33,7 +33,7 @@ export type TypeStates = { states: StateChoice[]; next: Record<string, string[]>
 /** Names a type in its project. */
 export const typeKey = ({ organization, project, type }: Omit<Typed, "id">) => `${organization}/${project}/${type}`;
 
-export async function typeStates(item: Typed, auth: string, get: typeof fetch): Promise<TypeStates> {
+export async function typeStates(item: Omit<Typed, "id">, auth: string, get: typeof fetch): Promise<TypeStates> {
   const { states, transitions } = await getJson(`${typeUrl(item)}?${API}`, auth, get);
   const next = Object.entries(isObject(transitions) ? transitions : {}).map(([from, to]) => [
     from,

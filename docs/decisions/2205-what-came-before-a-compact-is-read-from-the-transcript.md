@@ -25,4 +25,5 @@ The summary is a message of the session's own. A compact in the middle of a turn
 - MoonVane reads two things of the transcript's format that the SDK doesn't promise: the `compact_boundary` entry and
   its token counts. If they change, the chat is as it was before this: it starts at the summary.
 - A transcript of 110 MB with five compacts takes about 0.9 s to read, 0.3 s more than before.
-- The chat of a session that is compacted while it is open doesn't show the row until it is opened again.
+- The chat of a session that is compacted while it is open has the row too, since
+  [decision 2232](2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md).

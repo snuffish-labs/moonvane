@@ -16,4 +16,4 @@ export { upToOf } from "./work/item-words.js";
 export { linkAskOf } from "./work/links.js";
 export { type Approved, Outbox, seenOf } from "./work/outbox.js";
 export { moreOf, searchOf } from "./work/search.js";
-export { editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./work/write.js";
+export { dropOf, editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./work/write.js";

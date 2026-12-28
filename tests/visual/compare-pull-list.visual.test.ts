@@ -186,10 +186,7 @@ const BOARDS: Board[] = [
     board: "GH-one-repository",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p
-        .getByRole("radiogroup", { name: "Repository" })
-        .getByText(/^atlas/)
-        .click();
+      await pickAtlas(p);
       await p.getByRole("button", { name: /^Tiles: keep/ }).click();
     },
     data: bothData,

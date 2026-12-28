@@ -94,6 +94,7 @@ export function SprintPage(props: {
   sending: Omit<Sending, "onSent">;
   onGoTo: (id: string) => void;
   sizes: SprintBridge["sizes"];
+  onDrop: SprintBridge["drop"];
   onPickTeam: () => void;
   onSettings: () => void;
   /** Shows All items; `find` puts the cursor in its field. */
@@ -111,6 +112,7 @@ export function SprintPage(props: {
     sending,
     onGoTo,
     sizes,
+    onDrop,
     onPickTeam,
     onSettings,
     onAllItems,
@@ -186,6 +188,7 @@ export function SprintPage(props: {
         project={team.project}
         readAt={state.at}
         sending={{ ...sending, onSent: onReadNow }}
+        onDrop={onDrop}
         elsewhere={
           <div className="kd-sprint-fixes">
             {next && (

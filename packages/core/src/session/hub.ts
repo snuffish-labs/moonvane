@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
-import type { UsageUpdate } from "../agent/agent.js";
+import type { CompactEvent, UsageUpdate } from "../agent/agent.js";
 import { STOPPED_CODE, TOKEN_REJECTED } from "../agent/agui.js";
 import type { BackgroundTask } from "../agent/background-tasks.js";
 import { CardBroker } from "../cards/cards.js";
@@ -214,6 +214,8 @@ export class SessionHub {
   private stopping: string | null = null;
   /** How often the request was sent that breaks the turn now ending. */
   private tries = 1;
+  /** The turn whose chat says already that Claude Code couldn't compact in it: it can try again at each step. */
+  private saidUncompacted: string | null = null;
   /** The messages sent into the running turn that Claude hasn't read. */
   private steered: string[] = [];
   /** The tool calls of Claude's step that have no result yet. */
@@ -569,9 +571,30 @@ export class SessionHub {
     // Claude reads a queued message only now, after what the turn before it did to the surfaces.
     this.surfaces.broker.checkpoint(next);
     this.checklist.read(next);
-    this.transcript.startTurn(next, now);
+    this.startTurn(next, now);
     // One result can answer both. Its `idle` went before this, so nothing would end the work said here.
     if (this.busy) this.opts.onHostMsg?.({ type: "work" });
+  }
+
+  private startTurn(id: string, now: number): void {
+    this.transcript.startTurn(id, now, this.status.usage.context?.tokens);
+  }
+
+  /** Claude Code compacts the conversation, as you asked or by itself. How your `/compact` failed is in its own turn. */
+  onCompact(compact: CompactEvent): void {
+    const running = this.openTurns[0];
+    if (compact.state === "done") this.transcript.addCompact(compact.summary, compact.asked);
+    if (running !== undefined && compact.state !== "done")
+      this.transcript.setCompacting(running, compact.state === "runs" ? { asked: false } : null);
+    if (running !== undefined && compact.state === "ended" && compact.error !== undefined)
+      this.sayUncompacted(running, compact.error);
+    this.broadcastSnapshot();
+  }
+
+  private sayUncompacted(running: string, error: string): void {
+    if ([this.stopping, this.saidUncompacted].includes(running) || this.transcript.isYourCompact(running)) return;
+    this.saidUncompacted = running;
+    this.transcript.addNotice(`Claude Code couldn't compact the conversation: ${error}`);
   }
 
   /** Claude finished an answer in the running turn. */
@@ -975,7 +998,7 @@ export class SessionHub {
       this.saidTurn = id;
     }
     if (this.openTurns.length === 0) {
-      this.transcript.startTurn(id, this.clock.now());
+      this.startTurn(id, this.clock.now());
       this.checklist.read(id);
       this.opts.onHostMsg?.({ type: "work" });
     }

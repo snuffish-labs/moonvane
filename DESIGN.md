@@ -655,23 +655,18 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   the right end in 88px how long it takes in mono `--text-xs`, after three bars when Claude found something to look
   closer at: `--error` for a likely bug, `--warning` for a question. No column has a name over it, and a folded group's
   line has the same air. In code the second line is `under`.
-- **Repositories over the list** (boards *GH-pulls* and *GH-one-repository*). Under the lead, a pill for *All* and one
-  for each repository, with how many of the shown tab it holds: mono `--text-xs` `--fg-2`, a `--rule` `--line-control`
-  edge, `--radius-full`, `--space-half` over and `--space-2` beside the words, `--space-2` apart. The one that shows is
-  in `--fg` on `--pick-surface` with a `--pick` edge, and its rows leave its name out, so their second line starts with
-  the number. With one repository there are none, and its rows say its name. With a project picked in the title bar, each
-  of its repositories has that look.
 - **The place that shows** (boards *PW-switch*, *PW-one-place*, *PW-needs-you* and *PW-history*, `src/renderer/places/PlaceSwitch.tsx`). First in the
   breadcrumb, a secondary [button](#button) with the place's name, a chevron at `--icon-sm` and its key. While one
   place shows it has a `--pick` edge on `--pick-surface`. Its [menu](#menu) has a tick at the one that shows, and
   a project's repositories beside its name in mono `--text-xs` `--fg-2`, cut where the row ends.
-  The title bar then leaves *all projects* out. In Needs you what the place leaves out is a line under the chips: the
+  With one repository showing, a row leaves its name out, so its second line starts with the number (board
+  *GH-one-repository*). The title bar then leaves *all projects* out. In Needs you what the place leaves out is a line under the chips: the
   waiting [ring](#the-status-ring) at 12, how many in `--fg-2`, and a quiet *Show them*.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
 - **A work item's row** (board *GH-work*, in *My work* and *All items*). Two lines, as a pull request's: the type's icon,
   the title and its age; under the title the repository, or the team for an item in Azure DevOps, the number, then the
-  state and the sprint or milestone in `--text-sm`. The same repositories stand over *My work*.
+  state and the sprint or milestone in `--text-sm`.
 - **In DevOps** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*). A state that asks something of you is weight 600 in its colour: a failed build in
   `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
   tone falls under AA on `--surface-high` in Latte. *All items* (boards *all-items* and *all-items-found*,
@@ -730,6 +725,14 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   person; no other group has a heading. Items without tasks are one line at the foot of their column, over a `--rule`
   `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards at the end of
   the column's tasks, under *Without tasks* in the type of a person's name.
+  While a card is dragged (boards *sprint-board-drag*, *sprint-board-dropped* and *sprint-board-refused*), a column that
+  takes it has a `--rule` dashed `--line-control` edge, the one under it `--focus-width` `--pick` on `--pick-surface`, and
+  one that doesn't take it is at 45% with why in `--text-sm` at the right of its name. The card that follows the pointer
+  has a `--focus-width` `--pick` edge; where it came from its content is at 50% in a dashed `--line-control` edge without a
+  ground, and where it lands is a dashed `--pick` slot of its own height. Why a card didn't move stands on it under a
+  `--rule` `--line-control` rule, in `--text-sm` `--error`, over a secondary button. The notice of a drop is centred over
+  the foot of the board: `--surface-high` with a `--rule` `--line-pop` edge and `--radius-2`, its words in `--text-base`
+  and Undo as a secondary button. None of it moves.
   How far the sprint is stands in the row of its dates: a `--space-16` bar and the words in `--text-sm` `--fg-2`, whole or
   not at all.
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
@@ -855,6 +858,7 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 - An older turn is one row, and all of it a button (`src/renderer/chat/FoldRow.tsx`), inset `--space-3` `--space-6`: your words in weight 600 on your side (mono `--text-sm` for a `! <cmd>`), and on Claude's a 14px ring for how it ended (none where that isn't known), what came of it in weight 600, and its facts under that in `--text-sm` `--fg-2` ("7 steps, 3 min, 2 files changed", and in a coordinator's session " · it asked in the chat" where it ended with a question). Your words and what came of them are at most two lines each. When it ended is at the right in mono `--text-xs` `--fg-2`, with "yesterday" or the date under it when it wasn't today. What came of it is the result line, else how the reply opens, else how the turn ended ("Stopped before an answer"); of a `! <cmd>`, "Your command ran" or "Your command failed", and "You ran a command" where that isn't known. A turn that a session of a coordinator stopped in says "The session's process ended." with "14 turns in · 3 files not committed" once you started it again. One in which a coordinator decided something says "decided twice without you" in place of its facts, one in which it asked you something itself "You answered at 13:22: #4220 first", and one that a session waiting for you woke the same, or "You replied at 12:44". Hover underlines the words. In a narrow chat your words and the time stand over the rest, inset `--space-2` `--space-4`.
 - Opened, the turn stands in full under its row, which then says only "Fold this turn", underlined, on your side.
 - Where Claude Code compacted the conversation stands a row of the same make (`src/renderer/chat/CompactRow.tsx`, boards `CT-compact` and `CT-compact-open`): "Compacted" on `--surface-high`, as it isn't yours, and at its right, without a ring, "Claude goes on from a summary" over "142k tokens became 18k", and when. Opened it says "Fold the summary", then "Compacted" in weight 600 with when and the tokens in `--text-sm` `--fg-2` under it, beside the summary as Claude's Markdown under the title "What Claude goes on from". It has no Rewind to here, Copy or Preview.
+- While your `/compact` runs (board `CT-compacting`) its turn stands on `--surface-high` too: "Compacting" in weight 600 over "142k tokens so far" in `--text-sm` `--fg-2` in place of your words, then Working and Stop as in any turn, and "Summing up the conversation" on Claude's side. The turn before it stays open. When Claude Code compacts by itself, its turn says "Compacting the conversation" there (board `CT-compacting-itself`). A `/compact` that you stopped or that failed is your message again, in a turn that ended so; the band of a failed one says "The conversation wasn't compacted." and has no Rewind to here.
 - Landing on the newest turn leaves up to two folded rows over it, when they take less than a third of the log.
 - While you read older turns, what ends or waits under them shows in a strip over the message box, across both sides: a 2px rule in the state's colour over its surface (`--done-surface`, `--error-surface`, `--waiting-surface`, and `--surface` under `--line-frame` for a stop), a 16px ring, "Done 10:19" (for a `! <cmd>`, "Your command failed") in weight 600, what came of it in `--fg-2` cut with an ellipsis, and Jump to latest (secondary). The message box is one line under it.
 - The New plan sheet (boards `PN-goal` to `PN-own`, `src/renderer/new-plan/`) opens on the goal, as wide as a dialog (`--dialog`) and as tall as what it holds: a mono caps label over a box of at least 96px in `--text-md` on `--surface` in a `--line-control` edge. While Claude drafts, the goal is plain `--text-base` over the working spinner with its words and time. With a plan it has the handoff sheet's frame: the file and "4 phases · 10 steps" in mono `--text-xs` over the plan on `--surface` in a `--line-control` edge, and the chips of its first session on the right. The plan reads as text until you type in it, as a handoff does: its name in `--text-lg` 700, then each phase between `--line` rules, inset `--space-3` `--space-2`, with its number in mono `--text-sm` `--fg-2`, its name in weight 600 and its steps in `--text-base` beside empty 12px boxes, indented `--space-6`. The phase you are in lies on `--pick-surface` with `--radius-1` and no rules, and has the row "Add a step" and quiet Up, Down and Remove. The goal heads the right side and scrolls past a quarter of the window's height; the side scrolls too when it doesn't fit over the foot. Under the plan, a one-line box in `--text-sm`, `--control-md` high and up to four lines, stands beside its secondary button. While Claude changes the plan, its lines are `--fg-3` and no phase is lit, with the working line over that box; after it, a phase has a New or Changed pill (`--info` on `--info-surface`, 600 `--text-xs`, `--pill-h`) at the right of its name, and what Claude did stands over the box in `--text-sm` `--fg-2` with a quiet Undo the change. Before a plan with text is discarded or replaced, or an undo takes your own edits, the foot asks, with Discard, Replace it or Undo it (quiet) and Keep writing (primary, Esc).

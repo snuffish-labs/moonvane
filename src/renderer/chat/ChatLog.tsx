@@ -1,4 +1,4 @@
-import { type Noted, type ProposalCard, STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { type Noted, type ProposalCard, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -8,7 +8,7 @@ import type { Land } from "../window/route.js";
 import { AgentsContext } from "./agents.js";
 import { useArrival } from "./arrival.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
-import { CompactRow } from "./CompactRow.js";
+import { Compacting, CompactRow } from "./CompactRow.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { FoldRow } from "./FoldRow.js";
 import { newsOf } from "./folded.js";
@@ -30,6 +30,7 @@ import {
   elapsed,
   groupTurns,
   idOf,
+  isCompacting,
   leadLine,
   nowDoing,
   type ToolResults,
@@ -47,8 +48,11 @@ const TICK_MS = 500;
 
 /** What Claude is doing now, from the newest part of the conversation. */
 export function phaseOf(messages: readonly UIMessage[], results: ToolResults, quietMs: number): string {
-  // Your message sent into the running turn doesn't change what Claude is doing.
-  const last = messages.findLast((m) => !m.metadata?.[STEERED_FLAG]);
+  // Your message sent into the running turn doesn't change what Claude is doing, nor does a notice in it.
+  const last = messages.findLast((m) => m.role !== "system" && !m.metadata?.[STEERED_FLAG]);
+  const asked = messages.findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+  const compacting = (asked?.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.compacting;
+  if (compacting) return compacting.asked ? "Summing up the conversation" : "Compacting the conversation";
   const part = last?.role === "assistant" ? last.parts.at(-1) : undefined;
   if (!part) return "Starting";
   if (part.type === "tool-call" || part.type === "tool-result") {
@@ -214,7 +218,9 @@ export function ChatLog(props: ChatLogProps) {
     waits: props.waiting !== null,
     news: news && `${newest?.user?.id} ${news.what}`,
   });
-  const must = turns.filter((t) => t === newest || t === live || asksOn(t)).map(idOf);
+  // Your `/compact` becomes a row, so the turn before it stays the one you read.
+  const reads = newest && isCompacting(newest) ? turns.at(-2) : newest;
+  const must = turns.filter((t) => [newest, live, reads].includes(t) || asksOn(t)).map(idOf);
   const replied = Boolean(newest?.user && surfaceReplyOf(newest.user));
   const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
   const { onScroll, missed } = place;
@@ -281,6 +287,24 @@ export function ChatLog(props: ChatLogProps) {
     </>
   );
 
+  /** Your side of a turn; a `/compact` that runs says so in place of your words. */
+  const mine = (t: Turn) => {
+    const compacting = isCompacting(t);
+    return (
+      <div
+        className="kd-turn-mine"
+        data-said={t.user && saidBy(t.user)?.who}
+        data-compact={compacting ? "" : undefined}
+      >
+        <div className="kd-turn-stick">
+          {compacting && <Compacting tokens={t.info?.compacting?.tokens} />}
+          {words(compacting ? { ...t, user: null } : t)}
+          {state(t)}
+        </div>
+      </div>
+    );
+  };
+
   const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
@@ -290,12 +314,7 @@ export function ChatLog(props: ChatLogProps) {
     const its = noted.get(t);
     return (
       <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
-        <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
-          <div className="kd-turn-stick">
-            {words(t)}
-            {state(t)}
-          </div>
-        </div>
+        {mine(t)}
         <div className="kd-turn-claude">
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}

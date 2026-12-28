@@ -13,6 +13,7 @@ import type {
 } from "@moonvane/pulls/protocol";
 import type { DevOpsAccount, DevOpsSignIn } from "./account/account.js";
 import type { NearItem } from "./work/item.js";
+import type { TypeStates } from "./work/moves.js";
 
 export * from "@moonvane/pulls/protocol";
 export type { InboxRepo, NamedRepo } from "./account/never-read.js";
@@ -41,7 +42,7 @@ export {
 export type { AskedField, StateChoice } from "./work/moves.js";
 export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./work/outbox.js";
 export type { SprintChoice } from "./work/sprint.js";
-export type { Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./work/write.js";
+export type { Drop, Dropped, Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./work/write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** What a read or a send says without network, which is all that is left of its error in a window. */
@@ -295,8 +296,16 @@ export type SprintWork = {
   url: string;
 };
 
-/** A column of the team's taskboard. `done`: what is in it is finished. */
-export type SprintColumn = { name: string; done: boolean; states?: readonly string[] };
+/**
+ * A column of the team's taskboard. `done`: what is in it is finished. `takes`: the state a task gets there, by its type;
+ * no task of another type can go there, nor any where a copy from before this was read doesn't say.
+ */
+export type SprintColumn = {
+  name: string;
+  done: boolean;
+  states?: readonly string[];
+  takes?: Readonly<Record<string, string>>;
+};
 
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
 export type SprintItem = SprintWork & {
@@ -331,6 +340,8 @@ export type Sprint = SprintName & {
   stillBefore: string;
   /** The columns of the team's taskboard, first to last; none but for the current sprint, the only one that shows as a board. */
   columns: SprintColumn[];
+  /** Where each type of task can go from each state, by the team's process; with `columns` only. */
+  next?: Readonly<Record<string, TypeStates["next"]>>;
   items: SprintItem[];
 };
 

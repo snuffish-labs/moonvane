@@ -671,73 +671,37 @@ describe("the pull request inbox", () => {
     expect(headings()[0]).toBe("Review now, 3");
   });
 
-  it("keeps the focus on the repository pressed when that empties the list, and when it fills it again", async () => {
-    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
-    const chip = (name: string) => screen.getByRole("radio", { name });
-    const press = (name: string) => act(async () => void fireEvent.click(chip(name)));
-    view(synced([pull(1, "waiting"), pull(3, "yours", api)]));
-    await press("Yours · 1");
-    await press("web-shop 0");
-    expect(document.activeElement).toBe(chip("web-shop 0"));
-    await press("shop-api 1");
-    expect(document.activeElement).toBe(chip("shop-api 1"));
-  });
-
-  it("shows only one repository with a press over the list, and all of them with another", async () => {
-    const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole("radio", { name })));
-    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
-    const chips = () =>
-      within(screen.getByRole("radiogroup", { name: "Repository" }))
-        .getAllByRole("radio")
-        .map((r) => `${r.closest("label")?.textContent}${r.getAttribute("aria-checked") === "true" ? " on" : ""}`);
-    const row = (name: string) => screen.queryByRole("button", { name });
-    const pulls = [pull(1, "waiting"), pull(2, "waiting", api), pull(3, "yours", { ...api, conflicts: true })];
-    view(synced(pulls));
-    expect(chips()).toEqual(["All 3 on", "shop-api 2", "web-shop 1"]);
-    await click("shop-api 2");
-    expect([row("Change 1"), row("Change 2") !== null, row("Change 3") !== null]).toEqual([null, true, true]);
-    // The others keep their counts, which are the shown tab's.
-    expect(chips()).toEqual(["All 3", "shop-api 2 on", "web-shop 1"]);
-    await click("Yours · 1");
-    expect(chips()).toEqual(["All 1", "shop-api 1 on", "web-shop 0"]);
-    // A tab with none in the chosen repository still has the way back over it.
-    await click("web-shop 0");
-    expect(row("Change 3")).toBeNull();
-    await click("All 1");
-    expect(row("Change 3")).toBeTruthy();
-    cleanup();
-    view(synced(pulls.slice(1)));
-    expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
-  });
-
-  it("shows all of a project's repositories when the window is narrowed to it, and one with a press", () => {
+  it("shows all of a project's repositories when the window is narrowed to it, and one with View", async () => {
+    const click = (el: Element) => act(async () => void fireEvent.click(el));
     const api = { repository: "shop-api", repositoryId: "r-shop-api" };
     const hub = { host: "github", organization: "example-labs", repository: "atlas", repositoryId: "501" } as const;
-    const lit = () => [...document.querySelectorAll(".kd-place-chip[data-shown]")].map((c) => c.textContent);
     const row = (name: string) => screen.queryByRole("button", { name }) !== null;
+    const rows = () => [row("Change 1"), row("Change 2"), row("Change 3")];
     view(synced([pull(1, "waiting"), pull(2, "waiting", api), pull(3, "waiting", hub)]));
+    expect(screen.queryByRole("radiogroup", { name: "Repository" })).toBeNull();
     act(() => narrowTo(placeOfPull(pull(1, "waiting"))));
-    expect(lit()).toEqual(["shop-api 1", "web-shop 1"]);
-    expect([row("Change 1"), row("Change 2"), row("Change 3")]).toEqual([true, true, false]);
-    fireEvent.click(screen.getByRole("radio", { name: "shop-api 1" }));
-    expect(lit()).toEqual(["shop-api 1"]);
-    expect([row("Change 1"), row("Change 2"), row("Change 3")]).toEqual([false, true, false]);
+    expect(rows()).toEqual([true, true, false]);
+    await click(screen.getByRole("button", { name: /^Group by/ }));
+    await click(await screen.findByRole("menuitem", { name: /^Only one repository/ }));
+    await click(await screen.findByRole("menuitem", { name: "shop-api" }));
+    expect(rows()).toEqual([false, true, false]);
+    await click(screen.getByRole("button", { name: "Only shop-api" }));
+    expect(rows()).toEqual([true, true, false]);
     act(() => narrowTo(placeOfPull(pull(3, "waiting", { ...hub, repository: "docs" }))));
-    fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
-    expect(lit()).toEqual(["All 3"]);
+    await click(screen.getByRole("button", { name: "Show everywhere" }));
+    expect(rows()).toEqual([true, true, true]);
   });
 
-  it("names the repository on the rows of all of them, and not on those of the one that shows", async () => {
-    const api = { repository: "shop-api", repositoryId: "r-shop-api" };
-    view(synced([pull(1, "waiting"), pull(2, "waiting", api)]));
-    const under = () => document.getElementById(at("Change 2").getAttribute("aria-describedby")?.split(" ")[0] ?? "");
+  it("names the repository on the rows of all of them, and not on those of the one that shows", () => {
+    const hub = { host: "github", organization: "example-labs", repository: "atlas", repositoryId: "501" } as const;
+    view(synced([pull(1, "waiting"), pull(2, "waiting", hub)]));
     const at = (name: string) => screen.getByRole("button", { name });
-    const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("radio", { name })));
-    expect(under()?.textContent).toMatch(/^shop-api !2 /);
-    await press("shop-api 1");
-    expect(under()?.textContent).toMatch(/^!2 /);
-    await press("All 2");
-    expect(under()?.textContent).toMatch(/^shop-api !2 /);
+    const under = () => document.getElementById(at("Change 2").getAttribute("aria-describedby")?.split(" ")[0] ?? "");
+    expect(under()?.textContent).toMatch(/^atlas #2 /);
+    act(() => narrowTo(placeOfPull(pull(2, "waiting", hub))));
+    expect(under()?.textContent).toMatch(/^#2 /);
+    act(() => narrowTo(null));
+    expect(under()?.textContent).toMatch(/^atlas #2 /);
   });
 
   it("says what is still being read, and claims nothing of it yet", () => {
@@ -813,7 +777,7 @@ describe("the pull request inbox", () => {
       }),
     );
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
-    expect(screen.getByRole("radio", { name: "old-shop 0" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("button", { name: "Only old-shop" })).toBeTruthy();
     expect(screen.getByText("The view leaves out every pull request here, 2 in all.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show them" }));
     expect(screen.getByRole("button", { name: "Change 1" })).toBeTruthy();

@@ -38,7 +38,8 @@ const sprint = {
       ...name,
       days: null,
       stillBefore: "2026-01-15",
-      columns: [{ name: "To do", done: false }],
+      columns: [{ name: "To do", done: false, takes: { Task: "New" } }],
+      next: { Task: { New: ["Done"] } },
       items: [{ ...work, assigned: null, blocked: false, column: null, tasks: [task], epic: null }],
     },
   },
@@ -146,6 +147,13 @@ it("reads a copy from before the taskboard was, without its sprint", async () =>
 
 it.each([
   ["a sprint without its team", JSON.stringify({ ...copy, sprint: { at, read: { ...sprint.read, team: null } } })],
+  [
+    "a sprint that says wrongly where a task can go",
+    JSON.stringify({
+      ...copy,
+      sprint: { at, read: { ...sprint.read, sprint: { ...sprint.read.sprint, next: { Task: ["Done"] } } } },
+    }),
+  ],
   ["half a file", '{"account":"me","items":[{'],
   ["no list", JSON.stringify({ ...copy, items: null })],
   ["an item without a title", JSON.stringify({ ...copy, items: [{ ...item, title: undefined }] })],
