@@ -40,6 +40,7 @@ type Shown = {
   /** Shows a task beside the columns, where the window has room. */
   onBeside: ((task: SprintWork) => void) | undefined;
   stillOf: (task: SprintWork) => number | null;
+  /** Whether the column's items without tasks show. */
   bareShown: boolean;
   onBare: (column: Column) => void;
   onFold: (column: Column, byKeys: boolean) => void;
@@ -115,9 +116,10 @@ function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }
     );
   const [said, states] = bareOf(bare);
   const withoutTasks = () => (
-    <div className="kd-board-group">
-      <p className="kd-board-of">Without tasks</p>
-      <ul>{bare.map((item) => card({ task: item, item: null }))}</ul>
+    <div className="kd-board-tasks">
+      <div className="kd-board-group">
+        <ul>{bare.map((item) => card({ task: item, item: null }))}</ul>
+      </div>
     </div>
   );
   return (
@@ -141,7 +143,7 @@ function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }
         </button>
         {whyOf(lit) && <span className="kd-board-why">{whyOf(lit)}</span>}
       </h3>
-      {(count > 0 || landing || (bareShown && bare.length > 0)) && (
+      {(count > 0 || landing) && (
         <div className="kd-board-tasks">
           {groups.map((g) => (
             <div key={g.key} className="kd-board-group">
@@ -149,13 +151,7 @@ function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }
               <ul>{g.cards.map(card)}</ul>
             </div>
           ))}
-          {bareShown && bare.length > 0 && withoutTasks()}
         </div>
-      )}
-      {!bareShown && bare.length > 0 && (
-        <Folded open={false} onUnfold={() => onBare(props)}>
-          {withoutTasks}
-        </Folded>
       )}
       {bare.length > 0 && (
         <button type="button" className="kd-board-bare" aria-expanded={bareShown} onClick={() => onBare(props)}>
@@ -163,6 +159,11 @@ function ColumnTile(props: Column & Shown & { landing: Column["groups"] | null }
           <strong>{said}</strong>
           <span>{states}</span>
         </button>
+      )}
+      {bare.length > 0 && (
+        <Folded open={bareShown} onUnfold={() => onBare(props)}>
+          {withoutTasks}
+        </Folded>
       )}
     </section>
   );
@@ -357,7 +358,7 @@ function useFolds(
       folds: { ...was.folds, [c.name]: false },
       ...(byKeys && first && { picked: String(first.id) }),
       // One without a single task opens on its items.
-      ...(c.count === 0 && first && { bareShown: true }),
+      ...(c.count === 0 && first && { bareShown: [...was.bareShown, c.name] }),
     }));
   };
   const onFold = (c: Column, byKeys: boolean) => {
@@ -478,7 +479,7 @@ export function Board(props: {
   );
   const tasks = shown.flatMap((c) => [
     ...c.groups.flatMap((g) => g.cards.map((card) => card.task)),
-    ...(place.bareShown ? c.bare : []),
+    ...(place.bareShown.includes(c.name) ? c.bare : []),
   ]);
   const ids = tasks.map((t) => String(t.id));
   const picked = place.picked !== null && ids.includes(place.picked) ? place.picked : ids[0];
@@ -492,14 +493,16 @@ export function Board(props: {
     else if (pickedTask)
       moveNow({ organization, id: pickedTask.id }, board.current?.querySelector(".kd-sprint-task[data-picked]"));
   };
-  // Opening the line of a column moves to the first item it shows. Closing it leaves the focus on the line, and
-  // a pick that it hides goes to the column's last task.
+  // The pick stays where it is, unless it was on an item that folds away: then it goes to the column's last task.
   const onBare = (c: Column) =>
     onPlace((was) => {
-      if (!was.bareShown) return { bareShown: true, picked: String(c.bare[0]?.id) };
+      if (!was.bareShown.includes(c.name)) return { bareShown: [...was.bareShown, c.name] };
       const last = c.groups.at(-1)?.cards.at(-1)?.task;
-      const hidden = shown.some((of) => of.bare.some((i) => String(i.id) === was.picked));
-      return { bareShown: false, ...(hidden && last ? { picked: String(last.id) } : {}) };
+      const hidden = c.bare.some((i) => String(i.id) === was.picked);
+      return {
+        bareShown: was.bareShown.filter((name) => name !== c.name),
+        ...(hidden && { picked: last ? String(last.id) : null, besideShown: false }),
+      };
     });
   const tile = (c: Column) => (
     <ColumnTile
@@ -518,7 +521,7 @@ export function Board(props: {
           : undefined
       }
       stillOf={(task) => taskStill(task, sprint.stillBefore, now)}
-      bareShown={place.bareShown}
+      bareShown={place.bareShown.includes(c.name)}
       onBare={onBare}
       onFold={folds.onFold}
       {...{ drag, notMoved }}
@@ -528,16 +531,6 @@ export function Board(props: {
       landing={c.name === over ? landing : null}
     />
   );
-  // Opening a line shows items under it, and the first one shown gets the focus.
-  const wasBare = useRef(place.bareShown);
-  useEffect(() => {
-    const opened = place.bareShown && !wasBare.current;
-    wasBare.current = place.bareShown;
-    // ⌘F opened it, and goes on.
-    if (!opened || document.activeElement?.closest(".kd-find")) return;
-    // The items stand under the tasks of their column, so the column scrolls to the first.
-    board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
-  }, [place.bareShown]);
   useDropInSight(board, { moved: notMoved?.task.id ?? said?.text, over, toPicked });
   useColumnInSight(board, columnOf(shown, picked));
   useMoveKey(board, onMove);

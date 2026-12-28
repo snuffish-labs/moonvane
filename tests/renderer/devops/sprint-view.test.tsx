@@ -747,9 +747,14 @@ it("shows the sprint as the team's board with B, and as its list again", async (
   expect(screen.queryByRole("menu")).toBeNull();
   fireEvent.click(line);
   expect(tasksIn("Building")).toEqual(["Task 31", "Item 2"]);
-  expect(within(column("Building")).getByText("Without tasks")).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
   expect(line.getAttribute("aria-expanded")).toBe("true");
+  // They stand under the line. The pick stays, and J goes on from the line to them.
+  expect(line.compareDocumentPosition(screen.getByRole("button", { name: "Item 2" }))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(screen.getByRole("button", { name: "Task 11" }).getAttribute("aria-current")).toBe("true");
+  expect(document.activeElement).toBe(line);
+  act(() => screen.getByRole("button", { name: "Item 2" }).focus());
   // Closed again, the pick it hides goes to the column's last task.
   fireEvent.click(line);
   expect(tasksIn("Building")).toEqual(["Task 31"]);
@@ -757,6 +762,25 @@ it("shows the sprint as the team's board with B, and as its list again", async (
   await press("b");
   expect(screen.queryByRole("region", { name: "Ready" })).toBeNull();
   expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
+});
+
+it("opens the items without tasks of one column alone, and closes the panel of one that folds away", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const shown = boardSprint();
+  await show(readOf({ ...shown, items: [...shown.items, item(9, 1, { category: "proposed", state: "New" })] }));
+  await press("b");
+  const line = (name: string) => within(column(name)).getByRole("button", { name: /without tasks/ });
+  fireEvent.click(line("Ready"));
+  expect(tasksIn("Ready").at(-1)).toBe("Item 9");
+  expect(line("Building").getAttribute("aria-expanded")).toBe("false");
+  expect(tasksIn("Building")).toEqual(["Task 31"]);
+  fireEvent.click(screen.getByRole("button", { name: "Item 9" }), { detail: 1 });
+  expect(screen.getByRole("complementary", { name: "#9" })).toBeTruthy();
+  fireEvent.click(line("Building"));
+  expect(screen.getByRole("complementary", { name: "#9" })).toBeTruthy();
+  fireEvent.click(line("Ready"));
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(tasksIn("Building")).toEqual(["Task 31", "Item 2"]);
 });
 
 describe("a card dragged on the board", () => {

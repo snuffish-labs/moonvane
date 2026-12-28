@@ -728,8 +728,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   picked one `--focus-width` `--focus`, also while the focus is elsewhere. Yours has your picture in the accent and the
   same ground as any other. Cards of one person stand under the name in `--text-xs` `--fg-2` when the board is grouped by
   person; no other group has a heading. Items without tasks are one line at the foot of their column, over a `--rule`
-  `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards at the end of
-  the column's tasks, under *Without tasks* in the type of a person's name.
+  `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards
+  under it, and the chevron then points down (board *sprint-board-bare*).
   While a card is dragged (boards *sprint-board-drag*, *sprint-board-dropped* and *sprint-board-refused*), a column that
   takes it has a `--rule` dashed `--line-control` edge, the one under it `--focus-width` `--pick` on `--pick-surface`, and
   one that doesn't take it is at 45% with why in `--text-sm` at the right of its name. The card that follows the pointer

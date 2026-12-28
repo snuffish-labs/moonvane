@@ -13,8 +13,8 @@ export type Place = {
   doneShown: boolean;
   /** The board's columns you folded (true) or opened, by name. */
   folds: Readonly<Record<string, boolean>>;
-  /** The board's items without tasks show under their lines. */
-  bareShown: boolean;
+  /** The board's columns whose items without tasks show under their line, by name. */
+  bareShown: readonly string[];
   /** The picked task shows beside the board, since you clicked one. */
   besideShown: boolean;
 };
@@ -23,7 +23,7 @@ export const START: Place = {
   picked: null,
   doneShown: false,
   folds: {},
-  bareShown: false,
+  bareShown: [],
   besideShown: false,
 };
 
