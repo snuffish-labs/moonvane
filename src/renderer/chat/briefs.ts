@@ -3,6 +3,8 @@ import { useMemo, useSyncExternalStore } from "react";
 
 /** The briefs as you edited them, by proposal, for as long as the window lives: a card you leave keeps your words. */
 const edited = new Map<string, readonly string[]>();
+/** The pictures you took from each session of a proposal, kept as the briefs are. */
+const leftOut = new Map<string, readonly (readonly number[])[]>();
 const listeners = new Set<() => void>();
 
 const subscribe = (fn: () => void) => {
@@ -27,4 +29,21 @@ export function useBriefs(card: ProposalCard): [readonly string[], (at: number, 
     for (const fn of listeners) fn();
   };
   return [briefs, set];
+}
+
+/**
+ * The pictures you took from each session of a proposal, in its order, and how to take one more. Shared as the briefs
+ * are, and apart from them, so a brief you change after that brings none back.
+ */
+export function useLeftOut(card: ProposalCard): [readonly (readonly number[])[], (at: number, image: number) => void] {
+  const none = useMemo(() => card.sessions.map((): number[] => []), [card]);
+  const left = useSyncExternalStore(subscribe, () => leftOut.get(card.id)) ?? none;
+  const leave = (at: number, image: number) => {
+    leftOut.set(
+      card.id,
+      left.map((images, i) => (i === at ? [...images, image] : images)),
+    );
+    for (const fn of listeners) fn();
+  };
+  return [left, leave];
 }

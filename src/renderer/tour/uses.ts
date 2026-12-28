@@ -268,6 +268,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("{briefs.edit} · ⌘↵", { in: `${CHAT} .kd-proposal-actions, .kd-band .kd-proposal-actions` }),
     inside(".kd-proposal-actions"),
   ],
+  "its-pictures": [...press("{briefs.picture}", { in: ".kd-lines-picture" }), inside(".kd-lines-picture")],
   "its-sessions": [inside(".kd-workspace-led")],
   "its-overview": [inside(".kd-coordinator-overview")],
   wakes: [inside(".kd-wake")],

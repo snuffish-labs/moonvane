@@ -61,7 +61,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landing-pulls.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it and open their pull requests when you press its button. Keep the notes of a repository. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/pictures.ts` (`Pictures`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landing-pulls.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it and open their pull requests when you press its button. Keep the notes of a repository. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -186,7 +186,7 @@ adds the answer to what Claude reads ([decision 1791](decisions/1791-a-coordinat
 `list_sessions` returns then, and the facts no wake has told yet (`Wakes.catchUp`). The chat doesn't show it. When main
 can't answer, Claude is told so. Claude Code cuts what a hook adds at 10,000 characters, so main gives at most 9,000: a
 list over half of that is left for Claude to ask for, and the facts that don't fit wait for the wake. A message sent into a running turn (Send now) has no such hook, so its facts wait for the
-next wake.
+next wake, and the numbers of its pictures for the next message.
 
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
 with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
@@ -202,9 +202,20 @@ time, each session whole and in one of the coordinator's folders), makes a propo
 `proposed`, which shows it in the chat and reports it to Needs you as any card. Only the user's own Start goes on, from the
 chat or from Needs you: the window sends it to `needsYou.answer`, and main hands an answer with `start` to
 `Coordinators.startProposal`, never to a session. A host has no message that starts one. The answer holds a brief per
-session and nothing else, so folders, branches and paths are the ones main kept. When a check fails, main sends the card
+session and the numbers of the pictures you left out (`leftOut`), and nothing else, so folders, branches and paths are the ones main kept. When a check fails, main sends the card
 again with the problem. When it worked, `started` closes the card and the tool returns. Stop closes the card in the host,
 `card-closed` drops the proposal in main, and the worktrees already made are taken back.
+
+**A coordinator's pictures.** A coordinator names the pictures of your messages by number in `start_sessions`, and main
+puts the picture itself in the session's first message ([decision 2213](decisions/2213-main-keeps-a-coordinators-pictures.md)).
+The host of a coordinator sends the images with `sent`. `Pictures` (`src/main/coordinator/pictures.ts`) gives each the
+next number, which is never used again, and writes it to `coordinator-pictures` in the profile. `catch_up` tells Claude the
+numbers and which message they came with. `Coordinators` refuses a proposal that names a number there isn't, more than
+`IMAGE_CAPS.images` for one session or more than fits in one message, and says which there are. The card carries each
+picture 96 pixels tall (`images`), since it goes to every window. On Start main reads the files again, and `Sessions`
+keeps their paths with the brief until Claude Code has the conversation, so a session that waits in the queue or starts
+after a restart gets them too. A file that has gone by then is logged and shown, and the session starts without it. A
+phone is told of the proposal, never of its pictures.
 
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
 the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then

@@ -133,7 +133,12 @@ export interface ChatLogProps {
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
   /** What the running turn waits for you with, since when, and the sessions it proposes; null while nothing does. */
-  waiting: { since: number | undefined; what: string; proposal?: ProposalCard | null } | null;
+  waiting: {
+    since: number | undefined;
+    what: string;
+    /** `keys` and `held` as its card in the band has them. */
+    proposal?: { card: ProposalCard; keys: boolean; held: boolean } | null;
+  } | null;
   /** The session's checklist and the choices Claude made, each part shown in its turn. */
   checklist?: readonly Noted[] | undefined;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
@@ -318,7 +323,7 @@ export function ChatLog(props: ChatLogProps) {
               folderGone={t === gone}
             />
           )}
-          {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
+          {props.waiting?.proposal && t === live && <ProposedSessions {...props.waiting.proposal} />}
           {did}
           {under(t)}
         </div>

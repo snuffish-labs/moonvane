@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProposedSessions } from "../../../src/renderer/chat/Proposal.js";
 import { WaitingBand } from "../../../src/renderer/chat/WaitingBand.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 
 let made = 0;
 /** A card of its own each time: what you edited is kept by the card's id. */
@@ -30,19 +31,20 @@ const proposal = (more: Partial<ProposalCard> = {}): ProposalCard => ({
 });
 
 /** The chat's two halves: the list in the turn, and the band under it. */
-function chat(card: ProposalCard, keys = true) {
+function chat(card: ProposalCard, keys = true, held = false) {
   const answer = vi.fn();
   const stop = vi.fn();
   const view = (shown: ProposalCard) => (
     // biome-ignore lint/a11y/noStaticElementInteractions: stands in for the view that stops the turn on Esc.
     <div onKeyDown={(e) => e.key === "Escape" && stop()}>
-      <ProposedSessions card={shown} />
+      <ProposedSessions card={shown} keys={keys} held={held} />
       <WaitingBand
         childId=""
         cards={[shown]}
         since={undefined}
         answer={answer}
         keys={keys}
+        held={held}
         onReview={vi.fn()}
         onHandOff={vi.fn()}
       >
@@ -188,6 +190,99 @@ describe("a coordinator's proposal", () => {
     fireEvent.click(button(/^Edit a brief/));
     press(enter, screen.getByRole("textbox", { name: "#4215 Report export" }));
     expect(answer.mock.calls).toEqual([[card.id, { start: ["Fix it, with a test.", "Add a PDF export."] }]]);
+  });
+
+  describe("with pictures", () => {
+    const image = (number: number) => ({ number, mimeType: "image/png", data: `p${number}` });
+    const pictured = (more: Partial<ProposalCard> = {}) => {
+      const card = proposal({ images: [image(1), image(2)], ...more });
+      const [filter, report] = card.sessions;
+      if (!filter || !report) throw new Error("No sessions");
+      return {
+        ...card,
+        sessions: [
+          { ...filter, images: [1, 2] },
+          { ...report, images: [2] },
+        ],
+      };
+    };
+    const rows = () => screen.getAllByRole("listitem").map((li) => li.textContent?.match(/Gets image \d/g) ?? []);
+    const leave = (image: number, session: RegExp) =>
+      button(new RegExp(`^Leave out image ${image} for ${session.source}`));
+
+    it("shows each under the session that gets it, and starts with all of them", () => {
+      const { answer } = chat(pictured());
+      expect(rows()).toEqual([["Gets image 1", "Gets image 2"], ["Gets image 2"]]);
+      const shown = [...document.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+      expect(shown).toEqual(["p1", "p2", "p2"].map((data) => `data:image/png;base64,${data}`));
+      press(enter);
+      expect(answer.mock.calls[0]?.[1]).toEqual({ start: ["Fix the date filter.", "Add a PDF export."] });
+    });
+
+    it("leaves one out of its session alone, also once you edited a brief, wherever the card is shown", () => {
+      const card = pictured();
+      const { answer } = chat(card);
+      fireEvent.click(leave(2, /#4211/));
+      press({ key: "e" });
+      fireEvent.change(screen.getByLabelText("#4211 Date filter"), { target: { value: "Move the menu." } });
+      press({ key: "Escape" }, screen.getByLabelText("#4211 Date filter"));
+      expect(rows()).toEqual([["Gets image 1"], ["Gets image 2"]]);
+      cleanup();
+      chat(card);
+      expect(rows()).toEqual([["Gets image 1"], ["Gets image 2"]]);
+      cleanup();
+      const again = chat(card);
+      press(enter);
+      expect(answer).not.toHaveBeenCalled();
+      expect(again.answer.mock.calls[0]?.[1]).toEqual({
+        start: ["Move the menu.", "Add a PDF export."],
+        leftOut: [[2], []],
+      });
+    });
+
+    it("goes from one to the next with P, says so on the × it goes to and ↵ on its own, and keeps the focus there", () => {
+      chat(pictured());
+      const chips = () => screen.getAllByRole("button", { name: /^Leave out/ }).map((b) => b.textContent);
+      expect(chips()).toEqual(["×P", "×", "×"]);
+      press({ key: "p" });
+      expect(document.activeElement).toBe(leave(1, /#4211/));
+      expect(chips()).toEqual(["×↵", "×P", "×"]);
+      press({ key: "p" });
+      press({ key: "p" });
+      expect(chips()).toEqual(["×P", "×", "×↵"]);
+      fireEvent.click(leave(2, /#4215/));
+      expect(document.activeElement).toBe(leave(2, /#4211/));
+      fireEvent.click(leave(2, /#4211/));
+      fireEvent.click(leave(1, /#4211/));
+      expect(rows()).toEqual([[], []]);
+      expect(document.activeElement).toBe(screen.getByRole("list", { name: "Proposed sessions" }));
+    });
+
+    it("goes to the next with the key you gave that in Settings, and shows it", () => {
+      bindKeys({ "briefs.picture": "X" });
+      chat(pictured());
+      press({ key: "p" });
+      expect(document.activeElement).toBe(document.body);
+      expect(leave(1, /#4211/).textContent).toBe("×X");
+      press({ key: "x" });
+      expect(document.activeElement).toBe(leave(1, /#4211/));
+    });
+
+    it("keeps them as they are once it starts or is held in Needs you, and has no key in a session that isn't shown", () => {
+      const card = pictured();
+      const { again } = chat(card);
+      again({ ...card, starting: true });
+      expect(leave(1, /#4211/).disabled).toBe(true);
+      expect(leave(1, /#4211/).textContent).toBe("×");
+      cleanup();
+      chat(card, true, true);
+      expect(leave(1, /#4211/).disabled).toBe(true);
+      cleanup();
+      chat(card, false);
+      expect(leave(1, /#4211/).textContent).toBe("×");
+      press({ key: "p" });
+      expect(document.activeElement).toBe(document.body);
+    });
   });
 
   it("can't start with an empty brief, nor while it already starts", () => {

@@ -1,7 +1,15 @@
 // The sessions a coordinator proposes: the list under its words, and the card that waits for Start (board CO-proposes).
 
-import type { ProposalCard, StartAnswer } from "@moonvane/core/protocol";
-import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
+import type { ProposalCard, ProposedImage, StartAnswer } from "@moonvane/core/protocol";
+import {
+  Fragment,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { startWords } from "../../shared/cards.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
@@ -15,17 +23,93 @@ import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
 import { isMac, modKey, windowKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
-import { useBriefs } from "./briefs.js";
+import { useBriefs, useLeftOut } from "./briefs.js";
+import { dataUrl } from "./images.js";
 
 /** The folders its sessions go to, each once. */
 const foldersIn = ({ sessions }: ProposalCard) => [...new Set(sessions.map((s) => s.folder))];
 
-/** The proposed sessions, each with its brief as you left it, and where it works. */
-export function ProposedSessions({ card }: { card: ProposalCard }) {
+/** The pictures the sessions of a proposal get, but those you left out, in the order they are shown. */
+function usePictures(card: ProposalCard) {
+  const [left, leave] = useLeftOut(card);
+  const pictures = card.sessions.flatMap(({ images = [] }, at) =>
+    images.flatMap((number) => {
+      const image = card.images?.find((one) => one.number === number);
+      return image && !left[at]?.includes(number) ? [{ at, image }] : [];
+    }),
+  );
+  return { pictures, leave };
+}
+
+/** A picture a session gets, and × to leave it out: the key goes to the next ×, and ↵ presses the one you are on. */
+function Picture(props: {
+  image: ProposedImage;
+  session: string;
+  fixed: boolean;
+  kbd: string | undefined;
+  button: Ref<HTMLButtonElement>;
+  onFocus: () => void;
+  onBlur: () => void;
+  onLeave: () => void;
+}) {
+  const { image, session, fixed, kbd, button, onFocus, onBlur, onLeave } = props;
+  return (
+    <span className="kd-lines-picture">
+      <img src={dataUrl(image)} alt="" />
+      Gets image {image.number}
+      <Button
+        ref={button}
+        variant="quiet"
+        aria-label={`Leave out image ${image.number} for ${session}`}
+        title="Leave out"
+        disabled={fixed}
+        {...(kbd ? { kbd } : {})}
+        {...{ onFocus, onBlur }}
+        onClick={onLeave}
+      >
+        ×
+      </Button>
+    </span>
+  );
+}
+
+/** The proposed sessions, each with its brief as you left it, where it works and the pictures it gets. */
+export function ProposedSessions(props: {
+  card: ProposalCard;
+  /** The key that goes to the next picture acts from anywhere in the window. */
+  keys: boolean;
+  /** Started from Needs you, which still holds it. */
+  held: boolean;
+  mac?: boolean | undefined;
+}) {
+  const { card, keys, held, mac = isMac() } = props;
   const [briefs] = useBriefs(card);
+  const { pictures, leave } = usePictures(card);
+  const chips = useKeys(mac);
+  const list = useRef<HTMLUListElement>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  /** The picture whose × has the focus; -1 for none. */
+  const [on, setOn] = useState(-1);
+  /** The picture you left out last, until the focus is on the one in its place. */
+  const gone = useRef<number | null>(null);
+  const next = pictures.length === 0 ? -1 : (on + 1) % pictures.length;
+  const fixed = card.starting === true || held;
+  const acts = keys && !fixed;
+  useShortcut(acts && next >= 0, "briefs.picture", () => buttons.current[next]?.focus(), mac);
+  useLayoutEffect(() => {
+    if (gone.current === null) return;
+    // With the last one gone too, the focus stays in the list rather than back at the window's start.
+    (buttons.current[Math.min(gone.current, pictures.length - 1)] ?? list.current)?.focus();
+    gone.current = null;
+  }, [pictures.length]);
+  const chipOf = (n: number) => {
+    if (!acts) return undefined;
+    if (n === on) return "↵";
+    return n === next ? chips("briefs.picture") : undefined;
+  };
   const folders = foldersIn(card);
   return (
-    <ul className="kd-lines" aria-label="Proposed sessions">
+    <ul ref={list} className="kd-lines" aria-label="Proposed sessions" tabIndex={-1}>
       {card.sessions.map((s, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the card's order is fixed, and two may ask for one branch.
         <li key={i}>
@@ -38,6 +122,29 @@ export function ProposedSessions({ card }: { card: ProposalCard }) {
               owns {s.owns} · branch {s.branch}
               {folders.length > 1 && ` · in ${shortPath(s.folder)}`}
             </p>
+            {pictures.some(({ at }) => at === i) && (
+              <div className="kd-lines-pictures">
+                {pictures.map(
+                  ({ at, image }, n) =>
+                    at === i && (
+                      <Picture
+                        key={image.number}
+                        {...{ image, fixed, session: s.name, kbd: chipOf(n) }}
+                        button={(el) => {
+                          buttons.current[n] = el;
+                        }}
+                        onFocus={() => setOn(n)}
+                        onBlur={() => setOn(-1)}
+                        onLeave={() => {
+                          gone.current = n;
+                          setOn(-1);
+                          leave(at, image.number);
+                        }}
+                      />
+                    ),
+                )}
+              </div>
+            )}
           </div>
         </li>
       ))}
@@ -208,12 +315,15 @@ export function Proposal(props: {
 }) {
   const { card, keys, held, onSkip, onOpen, band, mac = isMac() } = props;
   const [briefs] = useBriefs(card);
+  const [leftOut] = useLeftOut(card);
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const going = card.starting === true || held;
   const ready = !going && briefs.every((b) => b.trim() !== "");
   const start = () => {
-    if (ready) props.onStart({ start: [...briefs] });
+    if (!ready) return;
+    const left = leftOut.map((images) => [...images]);
+    props.onStart({ start: [...briefs], ...(left.some((images) => images.length > 0) ? { leftOut: left } : {}) });
   };
   const done = () => {
     setEditing(false);
@@ -229,7 +339,7 @@ export function Proposal(props: {
           Nothing started. {card.problem}
         </p>
       )}
-      {!band && !editing && <ProposedSessions card={card} />}
+      {!band && !editing && <ProposedSessions {...{ card, keys, held, mac }} />}
       {editing && <Briefs card={card} mac={mac} going={going} onStart={start} onDone={done} />}
       {held ? (
         <p className="kd-card-note">You started this from Needs you, where you can still undo it.</p>

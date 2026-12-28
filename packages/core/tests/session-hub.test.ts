@@ -631,6 +631,23 @@ describe("what MoonVane says to a session", () => {
     expect(host.sent.at(-1)).toEqual({ type: "turn" });
   });
 
+  it("gives Claude and the chat the pictures that come with it, and main none of an ordinary session's", () => {
+    const { hub, tab, posted, host } = saying();
+    const { agent } = fakeAgent();
+    const send = vi.spyOn(agent, "send");
+    hub.attachAgent(agent);
+    const images = [{ mimeType: "image/png", data: "aGk=" }];
+    host.emitter.emit("message", { data: { type: "say", text: "Move the button.", by: BRIEF, images } });
+    expect(send.mock.calls[0]?.slice(0, 3)).toEqual([`${LINE}Move the button.`, undefined, images]);
+    const late: SessionServerMsg[] = [];
+    hub.connect({ send: (m) => void late.push(m) });
+    expect(JSON.stringify(late)).toContain('"value":"aGk="');
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    hub.handle(tab, { type: "send", text: "See", images });
+    expect(posted.filter((m) => m.type === "sent")).toEqual([{ type: "sent", text: "See" }]);
+  });
+
   it("waits until the running turn has ended, and runs one at a time after it", () => {
     const { hub, tab, posted, say, chat } = saying();
     const { agent, calls } = fakeAgent();

@@ -11,6 +11,7 @@ import type { CoordinateCall, HostMsg, MainMsg, SaidBy } from "@moonvane/core/pr
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
+import { Pictures } from "../../../src/main/coordinator/pictures.js";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
@@ -106,6 +107,10 @@ async function launch() {
     limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
+    pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
+      throw err;
+    }),
+    thumbnail: (image) => image,
     ...{ ...about, worktrees: new Worktrees(join(root, "worktrees")) },
     notes: new Notes(join(root, "notes"), () => undefined),
     catchUp: (id, room) => wakes.catchUp(id, room),

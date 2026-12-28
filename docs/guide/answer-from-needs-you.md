@@ -27,7 +27,8 @@ flowchart LR
    can also type your own answer.
 3. For an approval, read the command or the change it asks for. A long change shows its first lines; press E for the rest.
 4. Press ⌘↵ to answer: allow, send your pick, trust and load, or hand off a session whose context is full.
-5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), and start the sessions with ⌘↵.
+5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), press × on a
+   picture a session shouldn't get, and start the sessions with ⌘↵.
 6. For a surface, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
    session.
 

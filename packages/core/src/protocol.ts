@@ -84,7 +84,11 @@ export type ProposedSession = {
   owns: string;
   /** The person said that it shouldn't commit; without it, it commits its work on its own branch. */
   uncommitted?: boolean | undefined;
+  /** The pictures of the person's that its first message has, by the numbers main gave them; absent for none. */
+  images?: number[] | undefined;
 };
+/** A picture of the person's as a proposal shows it: small, as main keeps the one a session gets. */
+export type ProposedImage = ImageInput & { number: number };
 /**
  * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own, in `mode` and on `model`
  * (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
@@ -95,6 +99,8 @@ export type ProposalCard = {
   mode: PermissionMode | null;
   model: string | null;
   sessions: ProposedSession[];
+  /** Each picture its sessions name, once; absent while they name none. */
+  images?: ProposedImage[];
   /** How many of a coordinator's sessions run at a time, when more are proposed than there are places free. */
   atATime?: number;
   /** The dollars the coordinator and its sessions spent today, while that lets none of them start before midnight. */
@@ -114,8 +120,11 @@ export type QuestionAnswer = { answers: Record<string, string>; annotations?: Re
 export type TrustAnswer = { trusted: boolean; remember?: boolean };
 /** `compact`: true lets Claude compact and continue now; false blocks compact and stops the turn for a handoff. */
 export type CompactAnswer = { compact: boolean };
-/** `start`: the brief each proposed session starts with, in the card's order, as the user left it. */
-export type StartAnswer = { start: string[] };
+/**
+ * `start`: the brief each proposed session starts with, in the card's order, as the user left it. `leftOut`, in the same
+ * order: the pictures they took from each one; absent when they took none.
+ */
+export type StartAnswer = { start: string[]; leftOut?: number[][] };
 export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer | StartAnswer;
 /** How a card closed: with the answer the session took, or cancelled (interrupted, stopped, its tab lost) and why. */
 export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
@@ -157,8 +166,11 @@ export type HostMsg =
   | { type: "phase-done"; ask?: number }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
   | { type: "work" }
-  /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
-  | { type: "sent"; text: string }
+  /**
+   * A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. A
+   * coordinator's has its `images`, which main may pass on to a session it starts.
+   */
+  | { type: "sent"; text: string; images?: ImageInput[] }
   /** How many user messages are currently queued behind the running turn across connected clients. */
   | { type: "queued"; count: number }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
@@ -321,7 +333,7 @@ export type PhaseDoneReplyMsg =
  */
 export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidBy };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
-export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
+export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string; images?: ImageInput[] };
 /** A message the user wrote outside the window, on a phone: it goes to Claude as theirs once nothing runs. */
 export type WriteMsg = { type: "write"; id: string; text: string };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
@@ -377,7 +389,7 @@ export type CoordinatedMsg = { type: "coordinated"; ask: number } & (
 /** The card for a coordinator's `start_sessions`, its `ask`: a new one, or the open one as it is now. */
 export type ProposedMsg = { type: "proposed"; ask: number; card: ProposalCard };
 /** The user started proposal `id` with these briefs, and nothing can take that back any more: its card closes. */
-export type StartedMsg = { type: "started"; id: string } & StartAnswer;
+export type StartedMsg = { type: "started"; id: string } & Pick<StartAnswer, "start">;
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -426,8 +438,20 @@ function spentOf(usd: unknown, tokens: unknown): HostMsg | null {
   return typeof tokens === "number" && Number.isFinite(tokens) && tokens >= 0 ? { type: "spent", usd, tokens } : null;
 }
 
-function sentOf(text: unknown): HostMsg | null {
-  return typeof text === "string" ? { type: "sent", text } : null;
+/** The pictures of a message between main and a session's host; null when one isn't whole. */
+function imagesOf(images: unknown): { images?: ImageInput[] } | null {
+  if (images === undefined) return {};
+  if (!Array.isArray(images)) return null;
+  const whole = images.flatMap((image: unknown): ImageInput[] => {
+    const { mimeType, data } = (image ?? {}) as Record<string, unknown>;
+    return IMAGE_TYPES.some((type) => type === mimeType) && isText(data) ? [{ mimeType: String(mimeType), data }] : [];
+  });
+  return whole.length === images.length ? { images: whole } : null;
+}
+
+function sentOf({ text, images }: Record<string, unknown>): HostMsg | null {
+  const carried = imagesOf(images);
+  return typeof text === "string" && carried ? { type: "sent", text, ...carried } : null;
 }
 
 function failedOf({ error, tries, gone }: Record<string, unknown>): HostMsg | null {
@@ -462,11 +486,14 @@ function feedAskOf(m: Record<string, unknown>): HostMsg | null {
 
 const isText = (v: unknown): v is string => typeof v === "string";
 
+const isNumbers = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => typeof n === "number");
+
 function wantedSessionOf(v: unknown): ProposedSession | null {
   if (typeof v !== "object" || v === null) return null;
-  const { name, brief, folder, branch, owns, uncommitted } = v as Record<string, unknown>;
+  const { name, brief, folder, branch, owns, uncommitted, images } = v as Record<string, unknown>;
   const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);
-  return ok ? { name, brief, folder, branch, owns, ...(uncommitted === true && { uncommitted }) } : null;
+  if (!ok || (images !== undefined && !isNumbers(images))) return null;
+  return { name, brief, folder, branch, owns, ...(uncommitted === true && { uncommitted }), ...(images && { images }) };
 }
 
 type Tool = CoordinateCall["tool"];
@@ -661,7 +688,7 @@ function queuedOf(count: unknown): HostMsg | null {
 }
 
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
-  ["sent", (m) => sentOf(m.text)],
+  ["sent", sentOf],
   ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],
@@ -854,10 +881,11 @@ export function saidByOf(data: unknown): SaidBy | null {
 /** What main says to a session, checked where it enters the host; null for anything else. */
 export function sayMsgOf(data: unknown): SayMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, text, by, id } = data as Record<string, unknown>;
+  const { type, text, by, id, images } = data as Record<string, unknown>;
   const said = saidByOf(by);
-  if (type !== "say" || typeof text !== "string" || !said || (id !== undefined && !isText(id))) return null;
-  return { type, text, by: said, ...(id === undefined ? {} : { id }) };
+  const carried = imagesOf(images);
+  if (type !== "say" || typeof text !== "string" || !said || !carried || (id !== undefined && !isText(id))) return null;
+  return { type, text, by: said, ...(id === undefined ? {} : { id }), ...carried };
 }
 
 /** What the user wrote on a phone, checked where it enters the host; null for anything else. */

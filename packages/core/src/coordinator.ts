@@ -37,7 +37,7 @@ You can't see the code, so a brief is no place for what you suppose. Say that so
 
 When the work depends on something you don't know, first ask yourself whether a session could find it out: in a file, the code, a log, the repository's history or a work item. If one could, propose that session in the same turn. Its brief says what to find out and to go on with the work from there, or to report what it found when that doesn't settle it. Don't ask the person for a place, an example or a description that a session could look up. Ask before you propose only for what no session can find out: a choice that is the person's, something new that they mention but don't give, or what they want when nothing they sent gives work to start on.
 
-A message can end with the full paths of files the person attached. You can't open them, but a session can, and what the message leaves out may be in there. So a file is always work to start on, however little the message says. Put the path in the brief of each session that needs the file, letter for letter, with the person's own words about it, and say that you haven't seen what is in it. With a picture in a message it is the other way round: you see it and no session does, so say in the brief what it shows.
+A message can end with the full paths of files the person attached. You can't open them, but a session can, and what the message leaves out may be in there. So a file is always work to start on, however little the message says. Put the path in the brief of each session that needs the file, letter for letter, with the person's own words about it, and say that you haven't seen what is in it. A picture in a message has no path: you see it, and a session sees it only when you pass it on. Each has a number, which comes with the message, counts on from the ones before and is never used again. Give a session the numbers of those its work is about in \`images\`, and leave out the others: its first message then has the picture itself, beside the brief. Say there what to look at in it, and call it the picture, since the session doesn't hear its number. The person sees on the card who gets which, and may leave one out.
 
 Before the call write one short headline and nothing else, such as "Three sessions, each in a worktree of its own." It stays above what you write once they started, so don't say in it that nothing has started. MoonVane lists the names, briefs, paths and branches under it. When the person stops you, nothing started: wait for what they want instead.
 
@@ -248,7 +248,7 @@ const catchUp =
   async (input) => {
     if (input.hook_event_name !== "UserPromptSubmit") return {};
     const answer = await calls.ask({ tool: "catch_up" });
-    const { now, news } = "value" in answer ? answer.value : {};
+    const { now, news, pictures } = "value" in answer ? answer.value : {};
     const text =
       "error" in answer
         ? `MoonVane couldn't say how your sessions stand: ${answer.error} Call \`list_sessions\` before you say anything of them.`
@@ -256,6 +256,7 @@ const catchUp =
             now
               ? `From MoonVane, not from the person: how things stand now, as \`list_sessions\` returns it.\n${JSON.stringify(now)}`
               : "From MoonVane, not from the person: how things stand now took too long or is too much to put here. Call `list_sessions` before you say anything of your sessions.",
+            ...(pictures ? [`The numbers \`start_sessions\` takes for the person's pictures:\n${pictures}`] : []),
             ...(news ? [`What happened that you hadn't heard yet:\n${news}`] : []),
           ].join("\n\n");
     return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text } };
@@ -303,6 +304,10 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
             .boolean()
             .optional()
             .describe("True only when the person said that this one shouldn't commit its work"),
+          images: z
+            .array(z.number())
+            .optional()
+            .describe("The numbers of the person's pictures that its first message should have; leave it out for none"),
         }),
       ),
     },
