@@ -92,6 +92,40 @@ describe("the component gallery", () => {
     await box.fill("");
   });
 
+  it("keeps Escape and Enter as they are for a path, in a ``` block and for a new line", async () => {
+    const box = page.locator('[data-theme="mocha"] .kd-composer-box:not(.kd-home *)').first();
+    const menu = page.getByRole("listbox", { name: "Slash commands" });
+    // Escape reaches the window, which leaves the box, only when nothing took it.
+    await box.evaluate((el) => {
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") el.dataset.escapeTaken = String(e.defaultPrevented);
+      });
+    });
+    const escapeTaken = async (text: string) => {
+      await box.fill("");
+      await box.pressSequentially(text);
+      await box.press("Escape");
+      return box.getAttribute("data-escape-taken");
+    };
+    expect(await escapeTaken("look in /re")).toBe("true");
+    const free = await escapeTaken("look in it");
+    expect(await escapeTaken("look in /tmp/foo")).toBe(free);
+
+    await box.fill("");
+    await box.pressSequentially("look at /re");
+    await menu.waitFor();
+    await box.press("Control+Enter");
+    expect(await box.inputValue()).toBe("look at /re\n");
+    await expect.poll(() => menu.count()).toBe(0);
+
+    await box.fill("```\n");
+    await box.pressSequentially("ls /re");
+    await expect.poll(() => menu.count()).toBe(0);
+    await box.press("Enter");
+    expect(await box.inputValue()).toBe("```\nls /re\n");
+    await box.fill("");
+  });
+
   // Issue 377: ↑ and ↓ past the rows that fit left the highlight off screen, or on a row the menu never drew.
   it.each(["mocha", "latte"])(
     "lists every slash command, and shows the highlighted one in full as ↓ and the pointer move, in %s",

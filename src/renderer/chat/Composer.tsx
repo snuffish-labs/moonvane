@@ -1,5 +1,6 @@
 import type { SlashCommandInfo } from "@moonvane/core/protocol";
 import {
+  createTriggerMenuController,
   type TriggerDefinition,
   TriggerMenu,
   TriggerMenuContent,
@@ -50,13 +51,16 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
  */
 const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "word", pattern: /\S/, maxLength: 200, filter: false }];
 
-/**
- * In a shell line, where `/` starts a path, and before Claude Code has said which commands it has: a menu with nothing
- * in it would keep Enter from sending.
- */
+/** A menu with nothing in it would keep Enter from sending, and one that lists nothing would keep Escape. */
 const NO_TRIGGERS: TriggerDefinition[] = [];
-const triggersFor = (commands: readonly SlashCommandInfo[], shell: boolean) =>
-  commands.length > 0 && !shell ? SLASH : NO_TRIGGERS;
+/** `before` is the text up to the caret. In a shell line and in an open ``` block, `/` starts a path. */
+function triggersFor(before: string, commands: readonly SlashCommandInfo[], shell: boolean): TriggerDefinition[] {
+  const word = /\/\S*$/.exec(before)?.[0];
+  const isCommand = word !== undefined && matchCommands(word, commands).length > 0;
+  return isCommand && !shell && !insideOpenFence(before) ? SLASH : NO_TRIGGERS;
+}
+
+const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 
 const plain = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey);
@@ -404,6 +408,9 @@ export function Composer(props: ComposerProps) {
   // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
   const menuOpen = useRef(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [menu] = useState(createTriggerMenuController);
+  // Where you last typed. The menu looks for its trigger only then, once this is drawn.
+  const [caret, setCaret] = useState(0);
   const recall = useRecall(history, value, (text) => {
     onChange(text);
     // Once React has written the value: the caret at the end, like a shell.
@@ -439,10 +446,18 @@ export function Composer(props: ComposerProps) {
     if (onEscape()) e.preventDefault();
   };
 
+  // The menu has taken its keys by now. It stops ⌘/Ctrl+Enter too, but does nothing with it.
+  const onMenuKey = (e: KeyEvent<HTMLTextAreaElement>) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    menu.close();
+    onEnter(e);
+  };
+
   const onKey = (e: KeyEvent<HTMLTextAreaElement>) => {
-    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
-    if (menuOpen.current && ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"].includes(e.key)) return;
-    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && recall.step(e)) {
+    if (e.nativeEvent.isComposing) return;
+    if (menuOpen.current && MENU_KEYS.includes(e.key)) return onMenuKey(e);
+    if (e.defaultPrevented) return;
+    if (recall.step(e)) {
       e.preventDefault();
     } else if (e.key === "Escape") {
       onEscapeKey(e);
@@ -504,7 +519,8 @@ export function Composer(props: ComposerProps) {
         data-line={(props.oneLine && !shell && bare) || undefined}
       >
         <TriggerMenu
-          triggers={triggersFor(commands, shell)}
+          controller={menu}
+          triggers={triggersFor(value.slice(0, caret), commands, shell)}
           onSelect={onSelect}
           onHighlight={setHighlighted}
           onOpenChange={(open) => {
@@ -526,6 +542,7 @@ export function Composer(props: ComposerProps) {
               onChange={(e) => {
                 // Typing makes the recalled text the new draft.
                 recall.forget();
+                setCaret(e.target.selectionStart);
                 onChange(e.target.value);
               }}
               onKeyDown={onKey}
