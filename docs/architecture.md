@@ -356,8 +356,9 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - The files you attached are kept there too, by their full paths. `Words.withPaths` puts such a path right in a proposal's
-  briefs when only the kind of a space differs: macOS puts a narrow no-break space before AM and PM in the name of a
-  screenshot, and the model writes an ordinary one. A path that could be two of the files stays as the coordinator wrote it.
+  briefs, in a message to a session and in why a question is passed on, when only the kind of a space differs: macOS puts
+  a narrow no-break space before AM and PM in the name of a screenshot, and the model writes an ordinary one. A path that
+  could be two of the files stays as the coordinator wrote it.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
