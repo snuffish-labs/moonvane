@@ -35,6 +35,7 @@
     "@moonvane/azure-devops": "0.1.0",
     "@moonvane/core": "0.1.0",
     "@moonvane/dsl": "0.1.0",
+    "@moonvane/github": "0.1.0",
     "@moonvane/pulls": "0.1.0"
   },
   "devDependencies": {

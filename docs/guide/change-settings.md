@@ -100,6 +100,13 @@ ask and deny rules; you can remove a rule here, not add one.
 Under **Accounts**, as [review a teammate's pull request](review-a-teammates-pr.md#sign-in-once) explains. The same
 section turns off Claude's first read of pull requests, for every repository or for one.
 
+## Track GitHub repositories
+
+Under **Accounts**, press **Use the GitHub CLI**. MoonVane uses the account you signed in to with `gh auth login` and says
+what to run when it can't. Then type a part of a repository's name under **Repositories you track** and tick it (↑ and ↓,
+then ↵). MoonVane reads only those, and says how many open pull requests are yours in each. They don't show in Pull
+requests yet. **Stop using it** forgets what was read and keeps your ticks for later.
+
 ## Pick your team
 
 Once you are signed in, **Your team** in the same section lists the teams you are in, each with its sprint and size.

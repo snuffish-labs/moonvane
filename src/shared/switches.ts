@@ -17,6 +17,7 @@
  * `vimKeys`: Space, f, :, j/k and gg/G act in normal mode (decision 0016). `modeChip`: the status bar's NORMAL, INSERT…
  * chip. `listWrap`: j on a list's last row goes to its first, k on its first to its last.
  * `tourMarks`: the Tour marks what you haven't tried and what is new, by a file in the profile (plan TR15).
+ * `gitHub`: MoonVane uses the GitHub CLI's sign-in and reads the repositories you track (decision 2054).
  */
 export const SWITCHES = [
   "systemJump",
@@ -39,5 +40,6 @@ export const SWITCHES = [
   "modeChip",
   "listWrap",
   "tourMarks",
+  "gitHub",
 ] as const;
 export type Switch = (typeof SWITCHES)[number];

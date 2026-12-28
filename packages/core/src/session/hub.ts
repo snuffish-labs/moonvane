@@ -300,6 +300,11 @@ export class SessionHub {
     return this.settings.current();
   }
 
+  /** The model the user picked; null when Claude Code chose it. */
+  pickedModel(): string | null {
+    return this.settings.picked();
+  }
+
   /** The model a resumed conversation ran on last: Claude Code goes on with it. */
   goesOnWith(model: string | null): void {
     this.settings.goesOnWith(model);
@@ -349,6 +354,7 @@ export class SessionHub {
 
   attachAgent(agent: SessionAgent): void {
     this.agent = agent;
+    // It fails only with Claude Code's start, which the session says itself.
     void this.settings.loadModels(agent).catch(() => undefined);
     for (const run of this.held.splice(0)) run();
     this.sayNext();

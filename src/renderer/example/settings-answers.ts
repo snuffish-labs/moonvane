@@ -1,6 +1,7 @@
 // Settings in the example: a change is kept in the example's own page and shows in it, as main would have it, and is
 // gone with the frame. Nothing of it reaches the settings you have.
 
+import type { GitHubState } from "@moonvane/github/protocol";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
 import type { MoonVaneBridge, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
@@ -8,7 +9,16 @@ import type { PhoneState } from "../../shared/phone.js";
 import { codeLookOf, DEFAULT_SETTINGS, type Settings, vimOf } from "../../shared/settings.js";
 import { isDark, wearOwn } from "./look.js";
 import { works } from "./phone-data.js";
-import { claudeAccount, devOpsAccount, effort, projects, settings, teams } from "./settings-data.js";
+import {
+  claudeAccount,
+  devOpsAccount,
+  effort,
+  gitHubRepositories,
+  gitHubState,
+  projects,
+  settings,
+  teams,
+} from "./settings-data.js";
 
 /** Tells who listens what `read` gives, now and at each `tell`. */
 function told<T>(read: () => T) {
@@ -56,6 +66,12 @@ export function answerSettings(
   const warning = told(() => now.usageWarning);
   const handoffAt = told(() => now.handoffAt);
   const phones = told(() => its);
+  let onGitHub = gitHubState();
+  const gitHub = told(() => onGitHub);
+  const usesGitHub = (state: GitHubState) => {
+    onGitHub = state;
+    gitHub.tell();
+  };
   const save = (change: Partial<SettingsSnapshot>) => {
     now = { ...now, ...change };
     const { theme, accent, density, codeFont } = change;
@@ -144,6 +160,14 @@ export function answerSettings(
       ...bridge.settings.devOps,
       account: async () => devOpsAccount,
       teams: async () => ({ teams, failures: [] }),
+    },
+    gitHub: {
+      onChange: gitHub.on,
+      use: async () => usesGitHub(gitHubState()),
+      stop: async () => usesGitHub({ state: "off" }),
+      repositories: async () => gitHubRepositories(),
+      track: async ({ id, name }) => save({ trackedRepositories: { ...now.trackedRepositories, [id]: name } }),
+      stopTracking: async (id) => save({ trackedRepositories: without(now.trackedRepositories, id) }),
     },
     phone: {
       ...bridge.settings.phone,

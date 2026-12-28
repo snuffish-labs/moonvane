@@ -18,7 +18,7 @@ const SKIPPED = `button:not(.kd-file-link, .kd-session-link), .kd-sr-only, [aria
   .kd-turn-now, .kd-turn-state, .kd-noting`;
 /** What the turn did, which grows, opens and folds beside what Claude says. */
 const ASIDE = ".kd-receipt, .kd-steps";
-const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, div, td, th";
+const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, div, td, th, dt, dd";
 
 const elementOf = (node: Node | null) => (node instanceof Element ? node : (node?.parentElement ?? null));
 const turnOf = (node: Node | null) => elementOf(node)?.closest<HTMLElement>("[data-turn]") ?? null;

@@ -1,5 +1,5 @@
-// Settings › Accounts: the Claude subscription token and Azure DevOps sign-in. Main checks and keeps both; this page
-// sees who each signs in as, never a token once it is sent.
+// Settings › Accounts: the Claude subscription token, the Azure DevOps sign-in and GitHub. Main checks and keeps the
+// first two and asks the GitHub CLI for the third; this page sees who each signs in as, never a token once it is sent.
 
 import type {
   DevOpsState,
@@ -11,9 +11,10 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
-import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../shared/ipc.js";
+import type { ClaudeAccountBridge, DevOpsBridge, GitHubBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
+import { GitHubAccount } from "./GitHubAccount.js";
 import { TeamList, TeamRow } from "./TeamPicker.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;
@@ -344,11 +345,16 @@ function WaitingRow({
 export function Accounts({
   claude,
   devOps,
+  gitHub,
+  tracked,
   team,
   follow,
 }: {
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
+  gitHub: GitHubBridge;
+  /** The GitHub repositories you track, by id, each with its name. */
+  tracked: Record<string, string>;
   /** The team whose sprint you follow, and what follows another. */
   team: Team | null;
   follow: (team: Team) => Promise<void>;
@@ -519,6 +525,7 @@ export function Accounts({
           </div>
         </div>
       )}
+      <GitHubAccount gitHub={gitHub} tracked={tracked} />
     </>
   );
 }

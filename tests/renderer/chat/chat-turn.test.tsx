@@ -520,6 +520,10 @@ describe("ClaudeTurn", () => {
   const rowsOf = (container: HTMLElement) =>
     [...container.querySelectorAll(".kd-receipt-row")].map((r) => r.textContent);
 
+  /** Each part of the report in it, by name. */
+  const partsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll("dt")].map((t) => [t.textContent, t.nextElementSibling?.textContent]);
+
   const reported = (id: string, input: object, state: "complete" | "error" = "complete") =>
     [call(id, REPORT_TOOL, { ...input }), result(id, state)] as const;
   const report = { done: "src/**/*.ts,\nlib/**", left: "", learned: "The version is `pinned`." };
@@ -536,22 +540,37 @@ describe("ClaudeTurn", () => {
     const container = turnOf(claude("m", parts), toolResults([claude("m", parts)]));
     expect(rowsOf(container)).toEqual(["✓npm testdone"]);
     expect(screen.getByRole("button", { name: "Show the step" })).toBeTruthy();
-    expect([...container.querySelectorAll(".kd-read")].map((r) => r.textContent)).toEqual([
-      "It is in.The rest.",
-      "Report to the coordinator. Done: src/**/*.ts, lib/**. Left: nothing. Learned: The version is pinned.",
+    expect(container.lastElementChild?.textContent).toMatch(/^Report · to the coordinator/);
+    expect(container.querySelector(".kd-read")?.textContent).toBe("It is in.The rest.");
+    expect(partsOf(container)).toEqual([
+      ["Done", "src/**/*.ts,\nlib/**"],
+      ["Left", "Nothing."],
+      ["Learned", "The version is pinned."],
     ]);
-    expect(container.querySelector(".kd-report code")?.textContent).toBe("pinned");
-    expect(container.querySelector(".kd-report strong")?.textContent).toBe("Report to the coordinator.");
+    expect(container.querySelector("dd code")?.textContent).toBe("pinned");
+  });
+
+  it("marks what a report says is left, and not that nothing is", () => {
+    const marked = (left: string) => {
+      const parts = [...reported("r", { ...report, left })];
+      const container = turnOf(claude("m", parts), toolResults([claude("m", parts)]));
+      return [partsOf(container)[1]?.[1], container.querySelectorAll("dd[data-open]").length];
+    };
+    expect(marked("Merge #4211 first.")).toEqual(["Merge #4211 first.", 1]);
+    for (const none of [" ", "nothing", "Nothing.", "None"]) {
+      cleanup();
+      expect(marked(none)).toEqual(["Nothing.", 0]);
+    }
   });
 
   it("shows a report only once it went, and one that was refused as a failed call", () => {
     const [asked] = reported("r", report);
     const waiting = turnOf(claude("m", [asked]), new Map(), true);
-    expect([waiting.querySelector(".kd-report"), rowsOf(waiting)]).toEqual([null, []]);
+    expect([partsOf(waiting), rowsOf(waiting)]).toEqual([[], []]);
     cleanup();
     const parts = [...reported("r", { ...report, done: "" }, "error")];
     const refused = turnOf(claude("m", parts), toolResults([claude("m", parts)]));
-    expect(refused.querySelector(".kd-report")).toBeNull();
+    expect(partsOf(refused)).toEqual([]);
     expect(rowsOf(refused)).toEqual(["✗reportfailed"]);
   });
 

@@ -110,6 +110,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
   const onReadSettingsChanged = vi.fn();
+  const onGitHubChanged = vi.fn();
   const onClaudeDefaultsChanged = vi.fn();
   /** The key held for the whole system, and those another app has. */
   const held = new Set<string>();
@@ -160,6 +161,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
+    onGitHubChanged,
     onClaudeDefaultsChanged,
     env: {},
     claudeModels: async () => [
@@ -211,6 +213,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onSettingsChanged,
     onQueueSettingsChanged,
     onReadSettingsChanged,
+    onGitHubChanged,
     onClaudeDefaultsChanged,
     held,
     onKeysChanged,
@@ -275,6 +278,8 @@ describe("MainSettings", () => {
     await h.store.set("countBuilds", "off");
     await h.store.set("readCode", "off");
     await h.store.set("statusRing", "off");
+    await h.store.set("gitHub", "on");
+    await h.store.set("track", { id: "501", name: "harbor/web" });
     await h.store.set("systemJump", "off");
 
     expect(h.store.current.theme).toBe("mocha");
@@ -285,6 +290,7 @@ describe("MainSettings", () => {
     expect(h.limits).toHaveBeenCalledTimes(4);
     expect(h.onQueueSettingsChanged).toHaveBeenCalledTimes(2);
     expect(h.onReadSettingsChanged).toHaveBeenCalledTimes(1);
+    expect(h.onGitHubChanged).toHaveBeenCalledTimes(2);
     expect(h.applyStatusRing).toHaveBeenCalledTimes(1);
     expect([...h.held]).toEqual([]);
     expect(h.snapshots.length).toBeGreaterThan(0);

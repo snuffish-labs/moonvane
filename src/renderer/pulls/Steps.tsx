@@ -10,8 +10,8 @@ import { errorText } from "../error-text.js";
 import { WithCode } from "../parts/WithCode.js";
 import { CodeLooks } from "../review/code-look.js";
 import { Drafts, type FileComments } from "../review/Drafts.js";
-import { hangOf } from "../review/FileDiffView.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
+import { hangOf } from "../review/indent.js";
 
 /** What to look at in a step, in words and as bars: three for a likely bug, two for a question. */
 function RemarkMark({ kind }: { kind: Remark["kind"] }) {
