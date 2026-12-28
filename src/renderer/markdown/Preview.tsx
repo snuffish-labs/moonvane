@@ -21,6 +21,9 @@ const HINTS = {
 /** What stays in sight around the caret: under it, what the text is saved or posted with. */
 const ROOM = { top: 5, right: 5, bottom: 80, left: 5 };
 
+/** An end you may be about to go on from, which reads as nothing by itself: a space, a new line, or a mark such as # or -. */
+const UNFINISHED = /(?:^|\n) *(?:[-*+]|\d{1,9}[.)]|#{1,6})$|[ \n]$/;
+
 /** A picture once `read` has it, which never asks its address from the page; until then, and if it can't, its name. */
 const pictureView =
   (read: () => FieldProps["picture"]): NodeViewConstructor =>
@@ -69,6 +72,7 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
   /** The text the view shows, and what writes it. */
   const shown = useRef<Pick<ReturnType<typeof textOf>, "text" | "write">>({ text: value, write: () => value });
   const lists = useRef<ReturnType<typeof signsIn> | null>(null);
+  const unfinished = useRef(false);
   const now = useRef({ onChange, picture, label, hint, disabled, marked, quiet });
   useLayoutEffect(() => {
     now.current = { onChange, picture, label, hint, disabled, marked, quiet };
@@ -82,8 +86,10 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
         lists.current?.moved();
         draw();
       });
-    const { doc, ...text } = textOf(value, format);
-    shown.current = text;
+    // It is read as if a letter came after it, which goes again below.
+    unfinished.current = early.current && (caret.current ?? value.length) === value.length && UNFINISHED.test(value);
+    const { doc, write } = textOf(unfinished.current ? `${value}x` : value, format);
+    shown.current = { text: value, write };
     const made: EditorView = new EditorView(
       { mount: host.current },
       {
@@ -166,8 +172,11 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
     if (focus.current && dom.offsetHeight < window.innerHeight / 2) dom.scrollIntoView?.({ block: "nearest" });
     const at = caret.current ?? value.length;
     const tr = state.tr.setSelection(caretAt(state.doc, value, format, at));
-    // A text is read without the spaces at its end, where you may be between two words.
-    if (early.current && at === value.length) tr.insertText(/ *$/.exec(value)?.[0] ?? "");
+    if (unfinished.current) {
+      const { to } = tr.setSelection(Selection.atEnd(state.doc)).selection;
+      tr.delete(to - 1, to);
+      unfinished.current = false;
+    }
     view.dispatch(tr.scrollIntoView());
     if (focus.current) view.focus();
     focus.current = true;
