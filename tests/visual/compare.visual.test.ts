@@ -11,6 +11,7 @@ import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
+  cartChecklist,
   cartFolder,
   cartHello,
   phaseHello as cartPhaseHello,
@@ -2372,6 +2373,30 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       said: { "1": [cartHello(now, false), receipts] },
     },
   },
+  ...(
+    [
+      ["CK-working", cartHello(now, true), cartChecklist(4), "4 of 8"],
+      ["CK-long", cartHello(now, true), cartChecklist(11, true), "11 of 19"],
+      ["CK-done", cartHello(now, false), cartChecklist(8), "8 done"],
+      ["CK-plan", agentsHello(now, false), cartChecklist(4), "4 of 8"],
+    ] as const
+  ).map(([board, said, checklist, shows]) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p.locator(".kd-noted").getByText(shows).waitFor();
+      if (board === "CK-plan") await p.locator(".kd-plan-where").click();
+      // The boards stand at the top of the chat, not at the end of what Claude wrote.
+      await p.locator(".kd-chat").evaluate((log) => {
+        log.scrollTop = 0;
+      });
+    },
+    data: {
+      ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      ...(board === "CK-plan" && { plans: { "1": underWay } }),
+      said: { "1": [{ ...said, checklist }] },
+    },
+  })),
   ...(
     [
       ["SG-agents", agentsHello(now, true), "2 work"],

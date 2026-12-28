@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { REPORT_TOOL, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import { CHECKLIST_TOOL, CHOICE_TOOL, REPORT_TOOL, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -362,6 +362,8 @@ describe("a question of a coordinator's own", () => {
 describe("nowDoing", () => {
   it("says that a session reports to its coordinator", () => {
     expect(nowDoing(call("r", REPORT_TOOL, {}))).toBe("Reporting to the coordinator");
+    expect(nowDoing(call("l", CHECKLIST_TOOL, {}))).toBe("Updating the checklist");
+    expect(nowDoing(call("c", CHOICE_TOOL, {}))).toBe("Noting a choice");
   });
 
   it("says that a coordinator or its session reads the notes", () => {
@@ -527,6 +529,14 @@ describe("ClaudeTurn", () => {
   const reported = (id: string, input: object, state: "complete" | "error" = "complete") =>
     [call(id, REPORT_TOOL, { ...input }), result(id, state)] as const;
   const report = { done: "src/**/*.ts,\nlib/**", left: "", learned: "The version is `pinned`." };
+
+  it("has no row or step for the checklist's calls, which stand over the receipt themselves", () => {
+    const kept = [call("l", CHECKLIST_TOOL, { items: [] }), result("l", "complete"), call("c", CHOICE_TOOL, {})];
+    const parts = [bash("npm test"), result("npm test", "complete"), ...kept, result("c", "complete")];
+    const container = turnOf(claude("m", parts), toolResults([claude("m", parts)]));
+    expect(rowsOf(container)).toEqual(["✓npm testdone"]);
+    expect(screen.getByRole("button", { name: "Show the step" })).toBeTruthy();
+  });
 
   it("ends the answer with what it reported to the coordinator, and has no row or step for it nor for work_done", () => {
     const parts = [

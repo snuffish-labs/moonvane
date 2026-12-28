@@ -183,6 +183,48 @@
   outline-offset: var(--focus-offset);
 }
 
+/* What Claude set out to do and what it settled for the user, over the receipt, whose own rule comes next. */
+.kd-noted .kd-receipt-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 0;
+}
+.kd-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-item,
+.kd-choices > li {
+  color: var(--fg);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.kd-item > svg {
+  flex: none;
+  margin-top: calc((1lh - var(--ring-md)) / 2);
+}
+.kd-item[data-status="done"] {
+  color: var(--fg-2);
+}
+.kd-item[data-status="done"] > span {
+  text-decoration: line-through;
+}
+.kd-item[data-status="doing"] {
+  font-weight: 600;
+}
+.kd-choices p {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
 .kd-step {
   display: flex;
   align-items: baseline;
@@ -242,5 +284,15 @@
   }
   .kd-receipt-group[data-kind="ran"] {
     flex-grow: 1.4;
+  }
+  .kd-noted .kd-receipt-groups {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* A folded list needs no more than a column of the receipt under it. */
+  .kd-noted[data-folded] .kd-receipt-groups {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3.7fr);
+  }
+  .kd-noted .kd-receipt-group:only-child {
+    grid-column: 1 / -1;
   }
 }

@@ -6,6 +6,7 @@ import type {
   EffortLevel,
   McpServerInfo,
   ModelOption,
+  Noted,
   SubagentInfo,
   UsageInfo,
 } from "@moonvane/core/protocol";
@@ -80,6 +81,8 @@ export interface ChatSlotProps {
   cards: readonly Card[];
   answer: (id: string, answer: CardAnswer) => void;
   subagents: SubagentSlot;
+  /** What Claude set out to do and the choices it made, by the message each part came after. */
+  checklist?: readonly Noted[];
   /** `slot="inline"` surfaces and their answered pills, drawn in the conversation. */
   inlineSurfaces?: ReactNode;
 }

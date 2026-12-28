@@ -82,7 +82,8 @@ export const USES: Record<string, readonly Use[]> = {
   "drop-a-folder": [drop(".kd-folder-drop[data-folder-over], .kd-sidebar-empty")],
   "trust-a-folder": [...click("Trust and load"), ...press("⌘↵", { in: ".kd-trust-list" })],
   "setup-checks": [inside(".kd-setup")],
-  receipt: [inside(".kd-steps-toggle, .kd-receipt")],
+  receipt: [inside(".kd-steps-toggle, .kd-receipt:not(.kd-noted)")],
+  checklist: [inside(".kd-noted")],
   "message-box": [
     ...press("{session.message}", { in: SESSION }),
     ...press("{leader} {space.message}", { in: COMPOSER }),

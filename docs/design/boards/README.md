@@ -303,6 +303,13 @@ them, `SG-many` fourteen, `SG-open` one at work with a step quoted, `SG-done` on
 any and `SG-narrow` a window 800 wide. They win over *Subagents* on the canvas. The chat in them is the standing example, so
 it names only one agent.
 
+The `CK-*` boards show Claude's checklist and the choices it made, over the receipt of a turn. They are drawn over the
+build in Mocha and Latte on 2026-12-28 after direction A, *In the turn*, that Snuffish picked from
+[three](https://claude.ai/artifact/H1fMcEQaEiWS8Hf5eDoRM9) for [#2153](https://github.com/snuffish-labs/moonvane/issues/2153).
+`CK-working` is four of eight done, `CK-long` a list of nineteen, `CK-done` the turn once it is over and `CK-plan` a
+session that runs a plan's phase. "4 of 8" on the session's row in the sidebar is
+[#2154](https://github.com/snuffish-labs/moonvane/issues/2154)'s.
+
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which
 two need you, and the tools of one. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction 1, *An
 item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096).

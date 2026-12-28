@@ -29,8 +29,8 @@ const items = z.array(
 );
 const choice = {
   choice: text.describe("What you chose, in one short sentence"),
-  over: text.describe("What you chose it over, in words that follow “Instead of”"),
-  why: text.describe("Why, in one short sentence"),
+  over: text.describe("What you chose it over, as it would go on after “Instead of”: “one row per item”"),
+  why: text.describe("Why, in one short sentence that goes on after a colon"),
 };
 const kept = z.array(
   z.object({ message: z.string(), items: items.exactOptional(), choices: z.array(z.object(choice)) }),

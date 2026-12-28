@@ -9,6 +9,7 @@ import {
   type ImageInput,
   type McpServerInfo,
   MESSAGE_CHARS,
+  type Noted,
   type SlashCommandInfo,
   type SubagentInfo,
   type UsageInfo,
@@ -66,6 +67,7 @@ export type SessionClientState = {
   resumable: boolean;
   settings: SessionSettings | null;
   subagents: SubagentInfo[];
+  checklist: readonly Noted[];
   noteSent: { id: string; n: number } | null;
   mcp: McpState;
 };
@@ -137,6 +139,7 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   resumable: false,
   settings: null,
   subagents: [],
+  checklist: [],
   noteSent: null,
   mcp: { servers: null, said: null },
 };
@@ -243,6 +246,8 @@ function newLocalId(prefix: string): string {
 }
 
 const serversOf = (list: unknown) => (Array.isArray(list) ? (list as McpServerInfo[]) : null);
+/** Left out while there is none, as after a rewind to before it. */
+const notedOf = (list: unknown) => (Array.isArray(list) ? (list as Noted[]) : []);
 
 function reduceHello(state: SessionClientState, msg: Record<string, unknown>): SessionClientState {
   const threadId = typeof msg.threadId === "string" ? msg.threadId : state.threadId;
@@ -264,6 +269,7 @@ function reduceHello(state: SessionClientState, msg: Record<string, unknown>): S
     resumable: typeof msg.resumable === "boolean" ? msg.resumable : state.resumable,
     settings: isObject(msg.settings) ? (msg.settings as SessionSettings) : state.settings,
     subagents: Array.isArray(msg.subagents) ? (msg.subagents as SubagentInfo[]) : state.subagents,
+    checklist: notedOf(msg.checklist),
     mcp: { servers: serversOf(msg.mcpServers), said: null },
   };
 }
@@ -326,6 +332,8 @@ function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknow
       return isObject(msg.settings) ? { ...state, settings: msg.settings as SessionSettings } : state;
     case "commands":
       return Array.isArray(msg.commands) ? { ...state, commands: msg.commands as SlashCommandInfo[] } : state;
+    case "checklist":
+      return { ...state, checklist: notedOf(msg.checklist) };
     case "stopped":
       return { ...state, stopped: true, busy: false, resumable: Boolean(msg.resumable) };
     case "error":
