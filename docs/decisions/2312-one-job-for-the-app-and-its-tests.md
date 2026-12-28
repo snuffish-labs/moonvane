@@ -1,7 +1,7 @@
 # 2312. The app launch and the unit tests share a CI job again
 
 - **Status:** Accepted
-- **Date:** 2026-12-29
+- **Date:** 2026-12-28
 
 ## Context
 
