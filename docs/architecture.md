@@ -1722,8 +1722,10 @@ comes from GitHub, with no file of MoonVane's own.
 
 When GitHub asks MoonVane to wait, nothing is read until then. A read that fails keeps the last one that worked, and
 Settings says why and what to do. A pull request that can't be read is left out alone. What GitHub left out, such as
-an organization that asks for its own sign-in, is said beside what came. The list of pull requests doesn't show them
-yet ([#2044](https://github.com/snuffish-labs/moonvane/issues/2044)).
+an organization that asks for its own sign-in, is said beside what came. The window puts both places' pull requests in
+one inbox (`bothInboxes` in `src/renderer/pulls/host.ts`), and says which of the two failed or is still being read.
+Try again in the list (`pulls:sync`) reads GitHub again too. A pull request's `host` says that it is on GitHub;
+Azure DevOps's have none. What needs the code, as a review does, takes only Azure DevOps's until GH4.
 
 ## Logs and feedback
 
