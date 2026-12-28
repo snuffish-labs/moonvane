@@ -1472,7 +1472,8 @@ describe("Plans", () => {
       await ask.cleanup();
 
       // 6. Superseding a session waiting on turn end via run() cancels its timer so it never fires later.
-      const superseded = makeHarness({ phaseEnd: "auto", turnWaitMs: 50 });
+      // Superseding reads and writes files, which can take more than 50 ms on a busy machine.
+      const superseded = makeHarness({ phaseEnd: "auto", turnWaitMs: 1000 });
       await superseded.plans.run({ cwd: superseded.cwd });
       await superseded.learn("1", CLAUDE);
       superseded.plans.turnStarted("1");
@@ -1481,7 +1482,7 @@ describe("Plans", () => {
       writeFileSync(superseded.plan, PLAN);
       const taken = await superseded.plans.run({ cwd: superseded.cwd });
       expect(taken?.id).toBe("2");
-      await new Promise((r) => setTimeout(r, 80));
+      await new Promise((r) => setTimeout(r, 1100));
       expect(superseded.phaseNexts).toEqual([]);
       await superseded.cleanup();
     });
