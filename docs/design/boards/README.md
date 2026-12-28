@@ -319,8 +319,7 @@ The `CK-*` boards show Claude's checklist and the choices it made, over the rece
 build in Mocha and Latte on 2026-12-28 after direction A, *In the turn*, that Snuffish picked from
 [three](https://claude.ai/artifact/H1fMcEQaEiWS8Hf5eDoRM9) for [#2153](https://github.com/snuffish-labs/moonvane/issues/2153).
 `CK-working` is four of eight done, `CK-long` a list of nineteen, `CK-done` the turn once it is over, `CK-stopped` one you
-stopped halfway and `CK-plan` a session that runs a plan's phase. "4 of 8" on the session's row in the sidebar is
-[#2154](https://github.com/snuffish-labs/moonvane/issues/2154)'s.
+stopped halfway and `CK-plan` a session that runs a plan's phase.
 
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which
 two need you, and the tools of one. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction 1, *An

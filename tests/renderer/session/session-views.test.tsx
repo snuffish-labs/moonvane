@@ -9,6 +9,8 @@ const sent = vi.hoisted(() => [] as unknown[]);
 const busy = vi.hoisted(() => new Set<string>());
 /** The sessions with a subagent that works on beside their turns. */
 const helped = vi.hoisted(() => new Set<string>());
+/** What each session has on its checklist. */
+const lists = vi.hoisted(() => new Map<string, unknown[]>());
 /** The sessions that have their process on the line. */
 const online = vi.hoisted(() => new Set<string>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
@@ -33,6 +35,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
         ...(helped.has(id) ? [{ id: "s", status: "running", startedAt: 5 }] : []),
       ],
       waitingSurfaces: 0,
+      checklist: lists.get(id) ?? [],
       context: null,
       mcp: { servers: null, said: null },
       settings: { model: "sonnet", effort: "high", mode: "plan", models: [] } as Record<string, unknown>,
@@ -127,6 +130,29 @@ describe("SessionViews", () => {
     views.sync([info("a", "running")]);
     expect(views.getSnapshot()[0]).toMatchObject({ ring: "working", status: "1 subagent works", since: 5 });
     helped.clear();
+  });
+
+  it("says how far the checklist is while an item on it is under way, and Claude works", () => {
+    const item = (status: string) => ({ text: status, status });
+    const under = (...items: string[]) => ({ message: "m", items: items.map(item), choices: [] });
+    const older = under("doing", "waiting");
+    lists.set("works", [older, under("done", "doing", "waiting"), { message: "n", choices: [{ chose: "A" }] }]);
+    // Its last list is from an earlier turn, whose end left nothing under way.
+    lists.set("asked something else", [older, under("done", "waiting")]);
+    lists.set("idle", [under("done", "doing", "waiting")]);
+    for (const id of ["works", "asked something else", "no list"]) busy.add(id);
+    const ids = ["works", "asked something else", "no list", "idle"];
+    for (const id of ids) online.add(id);
+    const views = new SessionViews();
+    views.sync(ids.map((id) => info(id, "running")));
+    busy.clear();
+    lists.clear();
+    expect(views.getSnapshot().map((s) => [s.status, s.steps])).toEqual([
+      ["Working", "1 of 3"],
+      ["Working", undefined],
+      ["Working", undefined],
+      ["Idle", undefined],
+    ]);
   });
 
   it("says a session has been idle since its last turn, which may be before the window opened", () => {

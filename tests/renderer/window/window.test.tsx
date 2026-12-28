@@ -2553,6 +2553,18 @@ describe("one sidebar row per plan", () => {
     expect(rows[1]?.earlierPhases?.map((e) => [e.id, e.status])).toEqual([["1", "Phase 2/5 · Done"]]);
   });
 
+  it("says how far the checklist is before the status in the sidebar, and the phase in its place in a plan", () => {
+    const works = { ...shop("1", "Working"), steps: "4 of 8" };
+    win(true, [works], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { route: onSession("1") });
+    expect(screen.getByText("4 of 8 · Working · now").className).toBe("kd-session-status");
+    // The bar at the foot is about the session you see, whose list is in its chat.
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWorking · now");
+    cleanup();
+    const [phase] = planRows([works], new Map([["1", plan(3)]]));
+    win(true, phase ? [phase] : [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { route: HOME });
+    expect(screen.getByText("Phase 3/5 · Working · now").className).toBe("kd-session-status");
+  });
+
   it("knows a run by its plan file's full path, whatever folder a phase runs in", () => {
     const plans = new Map([
       ["1", plan(2)],
@@ -3658,7 +3670,8 @@ describe("a review session's row", () => {
       path: "web @ x",
     });
     expect(reviewRow(row, pull, { ...said, drafts: 1, files: null }).status).toBe("Reviewing · 1 draft");
-    expect(reviewRow({ ...row, status: "Working" }, pull, undefined).status).toBe("Reviewing");
+    const works = reviewRow({ ...row, status: "Working", steps: "4 of 8" }, pull, undefined);
+    expect([works.status, works.steps]).toEqual(["Reviewing", undefined]);
     expect(reviewRow({ ...row, status: "Done" }, pull, said).status).toBe("Done · 3 drafts");
     expect(reviewRow({ ...row, status: "Done" }, pull, { ...said, drafts: 0 }).status).toBe("Done");
     for (const status of ["Stopped", "Starting"]) expect(reviewRow({ ...row, status }, pull, said).status).toBe(status);

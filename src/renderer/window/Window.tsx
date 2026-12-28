@@ -70,6 +70,8 @@ export interface SessionEntry {
   status: string;
   /** How long its status has read so; absent where the status says all there is, as a coordinator's on its sessions. */
   age?: string;
+  /** How far its checklist is while Claude works on it, "4 of 8", which its row says before the status. */
+  steps?: string | undefined;
   path: string;
   /** Its whole folder, on hover, where `path` names a repository and branch in its place. */
   folder?: string;

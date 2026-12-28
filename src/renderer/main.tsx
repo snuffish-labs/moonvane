@@ -1045,6 +1045,7 @@ function useRows(
         ring: s.ring,
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
+        steps: s.steps,
         path: placeOf(s.info),
         ...((s.info.worktreeOf ?? s.info.branch) !== undefined && { folder: shortPath(s.info.cwd) }),
         branch: branchLines(s.info, now),

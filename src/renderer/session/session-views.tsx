@@ -5,6 +5,7 @@ import type { UnsentMessage } from "../../shared/ipc.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
+import { stepsOf } from "../chat/noted.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
@@ -34,6 +35,8 @@ export interface SessionSnapshot extends SessionStatus {
   /** Several reconnects in a row failed: its process is likely gone. */
   unreachable: boolean;
   since: number;
+  /** How far its checklist is while Claude works on it, "4 of 8". */
+  steps?: string | undefined;
   /** For the footer's usage meters. */
   usage: UsageInfo;
   /** The tool of the session's first approval card waiting for an answer, or null. */
@@ -57,6 +60,7 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.info === b.info &&
   a.ring === b.ring &&
   a.status === b.status &&
+  a.steps === b.steps &&
   a.connected === b.connected &&
   a.unreachable === b.unreachable &&
   a.usage === b.usage &&
@@ -422,6 +426,7 @@ export class SessionViews {
       ring,
       status,
       since,
+      steps: status === "Working" ? stepsOf(state.checklist) : undefined,
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
       card: state.cards[0] ?? null,
