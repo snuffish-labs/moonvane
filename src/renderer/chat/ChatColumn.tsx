@@ -316,6 +316,7 @@ export function ChatColumn(props: ChatColumnProps) {
                 onMissed={setMissed}
                 onRewind={props.rewind}
                 waiting={waitOf(props, since)}
+                checklist={props.checklist}
                 rest={props.rest}
                 did={props.did}
                 lookAt={props.lookAt}

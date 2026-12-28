@@ -12,6 +12,7 @@ import type { StoredSession } from "@moonvane/core/protocol";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
+import { trustedAlso } from "../../shared/pull-trust.js";
 import {
   archiveChange,
   type CodeLook,
@@ -593,7 +594,9 @@ export class MainSettings {
   /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
   rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
     this.inTurn(async () => {
-      await this.saveSettings({ trustedFolders: { ...this.settings.trustedFolders, [cwd]: fingerprint } });
+      const { trustedFolders } = this.settings;
+      const kept = trustedAlso(cwd, trustedFolders[cwd], fingerprint);
+      await this.saveSettings({ trustedFolders: { ...trustedFolders, [cwd]: kept } });
       then();
       await this.pushSettings();
     }).catch((err: unknown) => {

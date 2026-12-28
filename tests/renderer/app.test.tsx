@@ -932,15 +932,18 @@ describe("going from one view to another", () => {
 
   describe("your own pull request without a session", () => {
     const launch = async (own: () => Promise<string | null>, sessions = two) => {
+      let push: (inbox: Inbox) => void = () => undefined;
       const onChange = (fn: (inbox: Inbox) => void) => {
+        push = fn;
         fn(inbox("yours"));
         return () => undefined;
       };
+      const inboxIs = (now: Inbox) => act(async () => push(now));
       const start = vi.fn(own);
       const fixes = { threads: async () => [question] };
       const w = await open({ sessions }, { pulls: { own: start, onChange, ...fixes } });
       const comes = () => w.list([...two, info("c", { own: { ...pullOf("yours") } })]);
-      return { start, comes };
+      return { start, comes, w, inboxIs };
     };
     const page = () => screen.findByRole("region", { name: "Your PR !7" });
 
@@ -1018,6 +1021,55 @@ describe("going from one view to another", () => {
       start.mockClear();
       await click("Start again");
       expect(start).toHaveBeenCalledOnce();
+    });
+
+    it("asks on the page whether to load its settings, and its row stays there while it does", async () => {
+      const { comes, w } = await launch(async () => "c");
+      await run("Retry the payment");
+      await page();
+      await clickLate(/^Fix in a session/);
+      await comes();
+      await w.say("c", { ...hello, auth: "starting", threadId: "t3" });
+      const hooks = [{ event: "Stop", matcher: null, command: "npm run format" }];
+      const settings = { files: [".claude/settings.json"], hooks, mcpServers: [], unreadable: [] };
+      const card = { id: "k", kind: "trust", cwd: "/clones/r-fix-7", settings, repository: "web-shop" };
+      await w.say("c", { type: "card", card });
+      const view = await page();
+      const asks = await within(view).findByRole("region", { name: "Load this folder's settings?" });
+      expect(asks.textContent).toContain("npm run format");
+      expect(asks.textContent).not.toContain("/clones");
+      await within(view).findByText("waits for your answer");
+      await act(async () => void fireEvent.click(row("Session b")));
+      await act(async () => void fireEvent.click(row("Session c")));
+      // A click meant for what stood there before doesn't answer it.
+      const trust = within(await page()).getByRole("button", { name: /^Trust and load/ });
+      await act(async () => void fireEvent.click(trust, { detail: 1 }));
+      expect(w.heard).not.toContainEqual(["c", expect.objectContaining({ type: "answer" })]);
+      await click(/^Trust and load/, await page());
+      expect(w.heard).toContainEqual(["c", { type: "answer", id: "k", answer: { trusted: true } }]);
+    });
+
+    it("goes to the chat for that question once the pull request left the inbox, or its session stopped", async () => {
+      const { comes, w, inboxIs } = await launch(async () => "c");
+      await run("Retry the payment");
+      await page();
+      await clickLate(/^Fix in a session/);
+      await comes();
+      await w.say("c", { ...hello, auth: "starting", threadId: "t3" });
+      const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+      await w.say("c", { type: "card", card: { id: "k", kind: "trust", cwd: "/clones/r-fix-7", settings } });
+      const asks = { name: "Load this folder's settings?" };
+      await within(await page()).findByRole("region", asks);
+      await act(async () => void fireEvent.click(row("Session b")));
+      await inboxIs({ ...inbox("yours"), pulls: [] } as Inbox);
+      await act(async () => void fireEvent.click(row("Session c")));
+      expect(screen.queryByRole("region", { name: "Your PR !7" })).toBeNull();
+      expect(screen.getByRole("region", asks)).toBeTruthy();
+      await inboxIs(inbox("yours"));
+      await click("Pull request");
+      await within(await page()).findByRole("region", asks);
+      await w.list([...two, info("c", { own: { ...pullOf("yours") }, state: "stopped", error: "Killed" })]);
+      expect(within(await page()).queryByRole("region", asks)).toBeNull();
     });
 
     it("stays, and says why, when there can be none or it doesn't start", async () => {

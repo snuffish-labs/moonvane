@@ -11,6 +11,7 @@ import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import {
+  cartChecklist,
   cartFolder,
   cartHello,
   phaseHello as cartPhaseHello,
@@ -2423,6 +2424,31 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   },
   ...(
     [
+      ["CK-working", cartHello(now, true), cartChecklist(4), "4 of 8"],
+      ["CK-long", cartHello(now, true), cartChecklist(11, true), "11 of 19"],
+      ["CK-done", cartHello(now, false), cartChecklist(8), "8 done"],
+      ["CK-stopped", endedHello(now, "stopped"), cartChecklist(4), "4 of 8"],
+      ["CK-plan", agentsHello(now, false), cartChecklist(4), "4 of 8"],
+    ] as const
+  ).map(([board, said, checklist, shows]) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p.locator(".kd-noted").getByText(shows).waitFor();
+      if (board === "CK-plan") await p.locator(".kd-plan-where").click();
+      // The boards stand at the top of the chat, not at the end of what Claude wrote.
+      await p.locator(".kd-chat").evaluate((log) => {
+        log.scrollTop = 0;
+      });
+    },
+    data: {
+      ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      ...(board === "CK-plan" && { plans: { "1": underWay } }),
+      said: { "1": [{ ...said, checklist }] },
+    },
+  })),
+  ...(
+    [
       ["SG-agents", agentsHello(now, true), "2 work"],
       [
         "SG-open",
@@ -2531,6 +2557,40 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: authorData,
+  },
+  {
+    board: "F-Author-trust",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("button", { name: /^Fix in a session/ }).click();
+      await p.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+      await p.getByText("waits for your answer").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...authorData,
+      said: {
+        own: [
+          {
+            ...phaseHello,
+            context: { cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507", forkOf: null, sessionId: null },
+            auth: "starting",
+            cards: [
+              {
+                ...{ id: "t1", kind: "trust", repository: "web-shop" },
+                cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+                settings: {
+                  files: [".claude/settings.json"],
+                  hooks: [{ event: "After edits", matcher: null, command: "npm run format" }],
+                  ...{ mcpServers: [], unreadable: [] },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
   },
   {
     board: "F-Author-palette",

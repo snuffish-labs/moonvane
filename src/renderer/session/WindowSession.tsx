@@ -8,7 +8,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
-import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
+import type { ChatColumnProps } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
 import { CoordinatorChat, type Decisions } from "../coordinator/CoordinatorChat.js";
 import { CoordinatorOverview } from "../coordinator/Overview.js";
@@ -24,6 +24,7 @@ import { ArchiveAsk } from "./ArchiveAsk.js";
 import { infoOf, SessionChat } from "./SessionChat.js";
 import { SessionView } from "./SessionView.js";
 import type { SessionViews } from "./session-views.js";
+import { waitsOf } from "./waits-of.js";
 
 const FromCloud = lazyView(async () => (await import("../cloud/FromCloud.js")).FromCloud);
 
@@ -64,11 +65,6 @@ const decided: Decisions = {
 /** What session `id`'s view is handed, made once for its life: the chat subscribes to some of it, and links to others. */
 function linksOf(id: string, cwd: string, named: string | undefined, acts: RefObject<SessionActs>) {
   const review = (ask: ReviewAsk) => acts.current.go(reviewOf(id, ask));
-  const watchWaits: WatchWaits = (fn) =>
-    bridge().needsYou.onQueue((waiting, sending) => {
-      const own = (cards: readonly Waiting[]) => cards.filter((w) => w.sessionId === id);
-      fn(new Map(own(cardsOf(waiting)).map((w) => [w.card.id, w.since])), new Set(own(sending).map((w) => w.card.id)));
-    });
   const follow: FollowSource = {
     watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
     link: (item, pull) => bridge().items.link(item, pull),
@@ -92,7 +88,7 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     onAsked: review,
     empty,
     watchPhases: (fn) => bridge().plan.onPhaseDone(id, fn),
-    watchWaits,
+    watchWaits: waitsOf(id),
     follow,
     onLanded: () => acts.current.landed(),
     onWriteHandoff: (fromCompact?: boolean) => acts.current.writeHandoff(id, fromCompact),

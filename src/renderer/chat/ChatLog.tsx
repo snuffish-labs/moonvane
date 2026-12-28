@@ -1,4 +1,4 @@
-import { type ProposalCard, STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { type Noted, type ProposalCard, STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -17,6 +17,8 @@ import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
 import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
+import { NotedGroups } from "./NotedGroups.js";
+import { notedIn } from "./noted.js";
 import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
@@ -132,6 +134,8 @@ export interface ChatLogProps {
   onRewind: ((message: UIMessage) => void) | undefined;
   /** What the running turn waits for you with, since when, and the sessions it proposes; null while nothing does. */
   waiting: { since: number | undefined; what: string; proposal?: ProposalCard | null } | null;
+  /** The session's checklist and the choices Claude made, each part shown in its turn. */
+  checklist?: readonly Noted[] | undefined;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
   cards: ReactNode;
   /** The turn in which you ask an earlier phase's session, after the newest. */
@@ -161,6 +165,8 @@ export interface ChatLogProps {
   ended?: Stopped | undefined;
 }
 
+const NOTHING_NOTED: readonly Noted[] = [];
+
 /** Whether what stopped the session also cut its newest turn short, so that the turn says so. */
 const cutShort = (turn: Turn | undefined, ended: Stopped | undefined): boolean =>
   ended !== undefined && turn?.info?.end === "error" && [undefined, ended.error].includes(turn.info.error);
@@ -170,9 +176,10 @@ const cutShort = (turn: Turn | undefined, ended: Stopped | undefined): boolean =
  * Claude did on the right, the older ones folded. It follows new output only while the reader is at the bottom.
  */
 export function ChatLog(props: ChatLogProps) {
-  const { messages, busy, working } = props;
+  const { messages, busy, working, checklist = NOTHING_NOTED } = props;
   const results = useMemo(() => toolResults(messages), [messages]);
   const turns = useMemo(() => groupTurns(messages), [messages]);
+  const noted = useMemo(() => notedIn(turns, checklist), [turns, checklist]);
   // A `! <cmd>` run has no turn times, so its line counts from when the chat went busy.
   const [busySince, setBusySince] = useState(() => Date.now());
   useEffect(() => {
@@ -274,6 +281,7 @@ export function ChatLog(props: ChatLogProps) {
     const result = turnResult(t) ?? leadLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     const did = props.did?.(t, t === newest) ?? null;
+    const its = noted.get(t);
     return (
       <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
         <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
@@ -297,6 +305,7 @@ export function ChatLog(props: ChatLogProps) {
               onRewind={props.onRewind}
             />
           )}
+          {its && <NotedGroups noted={its} live={t === live} />}
           {claudes.length > 0 && (
             <ClaudeTurn
               messages={claudes}

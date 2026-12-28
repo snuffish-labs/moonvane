@@ -61,7 +61,8 @@ without Claude's note, beside the reviewers.
 On 2026-12-28 these four were taken from the build again: your own pull request opens without a session, with *Start with
 Claude* in its head, after direction *C · You choose in the palette* that Snuffish picked from three for
 [#2138](https://github.com/snuffish-labs/moonvane/issues/2138). `F-Author-session` is the same page over its session once one
-started, and `F-Author-palette` the palette's keys on it.
+started, and `F-Author-palette` the palette's keys on it. `F-Author-trust` is that page while its session asks whether to load the
+repository's settings, as the same drawing has it.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
@@ -313,6 +314,13 @@ direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/mo
 them, `SG-many` fourteen, `SG-open` one at work with a step quoted, `SG-done` one that ended, `SG-empty` a session without
 any and `SG-narrow` a window 800 wide. They win over *Subagents* on the canvas. The chat in them is the standing example, so
 it names only one agent.
+
+The `CK-*` boards show Claude's checklist and the choices it made, over the receipt of a turn. They are drawn over the
+build in Mocha and Latte on 2026-12-28 after direction A, *In the turn*, that Snuffish picked from
+[three](https://claude.ai/artifact/H1fMcEQaEiWS8Hf5eDoRM9) for [#2153](https://github.com/snuffish-labs/moonvane/issues/2153).
+`CK-working` is four of eight done, `CK-long` a list of nineteen, `CK-done` the turn once it is over, `CK-stopped` one you
+stopped halfway and `CK-plan` a session that runs a plan's phase. "4 of 8" on the session's row in the sidebar is
+[#2154](https://github.com/snuffish-labs/moonvane/issues/2154)'s.
 
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which
 two need you, and the tools of one. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction 1, *An

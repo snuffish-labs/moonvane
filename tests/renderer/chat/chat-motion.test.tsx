@@ -8,6 +8,7 @@ import { AgentsContext } from "../../../src/renderer/chat/agents.js";
 import { ChatLog } from "../../../src/renderer/chat/ChatLog.js";
 import { Missed, type News } from "../../../src/renderer/chat/Missed.js";
 import { slideOut } from "../../../src/renderer/chat/motion.js";
+import { NotedGroups } from "../../../src/renderer/chat/NotedGroups.js";
 import { Receipt } from "../../../src/renderer/chat/Receipt.js";
 import type { Group, Row } from "../../../src/renderer/chat/turn-steps.js";
 import { WaitingBand } from "../../../src/renderer/chat/WaitingBand.js";
@@ -88,6 +89,27 @@ describe("what moves in the chat", () => {
     render(receipt(ran("Ran 1 command", row("a")), { opened: false }));
     vi.stubGlobal("matchMedia", windowOf(false));
     render(receipt(ran("Ran 1 command", row("a"))));
+    expect(moved).toEqual([]);
+  });
+
+  it("is an item or a choice Claude adds, and the count it changes", () => {
+    const noted = (live: boolean, choices: string[], ...items: string[]) => (
+      <div data-opened="">
+        <NotedGroups
+          live={live}
+          noted={{
+            items: items.map((text) => ({ text, status: "waiting" })),
+            choices: choices.map((choice) => ({ choice, over: "b", why: "c" })),
+          }}
+        />
+      </div>
+    );
+    const { rerender } = render(noted(true, ["Round once"], "Read", "Fix"));
+    moved = [];
+    rerender(noted(true, ["Round once", "Keep the old"], "Read", "Fix", "Test"));
+    expect(texts()).toEqual(["0 of 3", "Test", "2", "Keep the oldInstead of b: c"]);
+    moved = [];
+    rerender(noted(false, ["Round once", "Keep the old"], "Read", "Fix", "Test"));
     expect(moved).toEqual([]);
   });
 

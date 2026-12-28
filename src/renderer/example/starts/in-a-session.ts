@@ -6,7 +6,7 @@ import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
-import { cartHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
+import { cartChecklist, cartHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -243,6 +243,25 @@ export const starts: Record<string, () => Start> = {
               ]);
             },
           );
+        },
+      },
+    };
+  },
+  "Claude keeps a checklist": () => {
+    const says = { ...working(), checklist: cartChecklist(4) };
+    const session = playedSession(CART, says.messages);
+    const isAt = (done: number) => say(CART, { type: "checklist", checklist: cartChecklist(done) });
+    return {
+      data: withCart(says),
+      happens: {
+        "The refund screen is done": () => isAt(5),
+        "All of it is done": () => {
+          isAt(8);
+          session.goesOn(writes("m9", "All of it is in, and the tests pass."), () => {
+            for (const s of says.subagents)
+              say(CART, { type: "subagent", subagent: { ...s, status: "completed", endedAt: Date.now() } });
+            session.ends();
+          });
         },
       },
     };

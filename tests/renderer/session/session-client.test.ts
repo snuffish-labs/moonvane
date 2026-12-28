@@ -983,6 +983,23 @@ describe("dialSessionPort", () => {
   });
 });
 
+it("has the checklist the session last said, and none after a hello without one", () => {
+  const sock = makeSocket();
+  const client = new SessionClient(() => sock);
+  const checklist = () => client.getSnapshot().state.checklist;
+  client.open();
+  sock.openNow();
+  const noted = [{ message: "m1", items: [{ text: "Read", status: "doing" }], choices: [] }];
+  sock.receive(hello("t1", { checklist: noted }));
+  expect(checklist()).toEqual(noted);
+  const done = [{ message: "m1", items: [{ text: "Read", status: "done" }], choices: [] }];
+  sock.receive({ type: "checklist", checklist: done });
+  expect(checklist()).toEqual(done);
+  // As after a rewind to before it.
+  sock.receive(hello("t2"));
+  expect(checklist()).toEqual([]);
+});
+
 describe("a session's MCP servers", () => {
   it("follows them, opens the page to sign in on, and forgets an answer at the next ask", () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
