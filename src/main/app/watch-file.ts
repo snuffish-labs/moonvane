@@ -5,8 +5,8 @@ import { basename, dirname } from "node:path";
 
 /**
  * When to look at every file again after a watcher starts or stops. On macOS all watchers of the process share one
- * stream, which each start and stop opens again a little later on another thread, and a change made in between is never
- * told, whichever file it was in. Twice, since a busy machine can take longer than the first.
+ * stream, which each start and stop closes and opens again on another thread. A change made just before or after is
+ * never told, whichever file it was in. Twice, since a busy machine can take longer than the first.
  */
 const LOOK_AGAIN_MS = [300, 2000];
 
@@ -36,9 +36,9 @@ function versionOf(file: string): string {
 }
 
 /**
- * Calls `changed` after each change to `file`, sometimes more than once for the same one. Watches its folder, not the file: an
- * editor that saves by renaming a new file over it would end a watch on the file. Throws when the folder can't be
- * watched. Returns how to stop.
+ * Calls `changed` after each change to `file`, sometimes more than once for the same one. Watches its folder, not the
+ * file: an editor that saves by renaming a new file over it would end a watch on the file. Throws when the folder can't
+ * be watched. Returns how to stop.
  */
 export function watchFile(file: string, changed: () => void, onError: (err: Error) => void): () => void {
   let version = versionOf(file);

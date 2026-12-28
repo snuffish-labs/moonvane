@@ -1296,7 +1296,7 @@ several phases; its last one is what it comes back to and what a handoff goes on
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
 window on each change. `watchFile` (`src/main/app/watch-file.ts`) does the watching, for `keys.json` too. On macOS a
-change made in the moment after any watcher starts or stops is never told, so it looks at every watched file again a
+change made just before or after any watcher starts or stops may never be told, so it looks at every watched file again a
 little later.
 
 **Drafting a plan.** `PlanDrafts` (`src/main/plans/drafts.ts`) has Claude split a goal into phases. `plan.draft` runs
