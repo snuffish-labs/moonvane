@@ -757,7 +757,7 @@ describe("waking a coordinator", () => {
       await s.wait(WAKE_MS);
       const first = await s.lines(1);
       expect(first).toHaveLength(3);
-      expect(first[2]).toBe(`08:58 ${DONE} 2 branches wait to be pushed, which only the person does.`);
+      expect(first[2]).toBe(`08:58 ${DONE} 2 branches wait to be pushed, which is the person's to do or to ask for.`);
       s.wakeTurn();
       s.settle();
       await s.wait(2 * WAKE_MS);

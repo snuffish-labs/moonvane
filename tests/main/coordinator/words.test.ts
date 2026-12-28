@@ -328,6 +328,50 @@ describe("a word", () => {
     expect((await note(by, quote)).error).toContain("stands in no message");
   });
 
+  it.each(["open PR", "Push it!", "push", "pr"])("can be shorter when it asks for a push: %s", async (typed) => {
+    const { by, note, type } = await atWork();
+    type(by, typed);
+    expect(await note(by, typed.toUpperCase())).toMatchObject({ quote: typed });
+  });
+
+  it.each([
+    ["a message about something else", "ok do it", "do it", "too short to be a word"],
+    ["no message at all", "Thanks.", "open PR", "stands in no message"],
+    ["one that only begins with the letters", "Print", "Print", "too short to be a word"],
+  ])("can't be as short for %s", async (_what, typed, quote, why) => {
+    const { by, note, type } = await atWork();
+    type(by, typed);
+    expect((await note(by, quote)).error).toContain(why);
+  });
+
+  it.each([
+    ["Don't push it before noon. Thanks!", "push it before noon", "Don't push it before noon"],
+    ["Looks good.\n\nNo, never\npush that", "PUSH", "No, never push that"],
+    ["- open PR\n\nThe rest can wait.", "open pr", "open PR"],
+    [withFiles("open PR", ["/tmp/text.md"]), "open PR", "open PR"],
+  ])("is the whole sentence when it asks for a push: %s", async (typed, quote, whole) => {
+    const { by, note, type } = await atWork();
+    type(by, typed);
+    expect(await note(by, quote)).toMatchObject({ quote: whole });
+  });
+
+  it("is over once a short one is taken back, until you type it again", async () => {
+    const { by, report, note, tell, type, coordinators } = await atWork();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    type(by, "Open PR!");
+    type(by, "Reopen PR 12 first.");
+    type(by, "open PR");
+    const { word } = await note(by, "open PR");
+    vi.setSystemTime(Date.now() + 1000);
+    const { decision } = await tell(by, report, word);
+    coordinators.takeBack(String(decision));
+    expect((await note(by, "open PR")).error).toMatch(/^The person took “open PR” back/);
+    expect(await note(by, "reopen PR 12")).toHaveProperty("word");
+    vi.setSystemTime(Date.now() + 1000);
+    type(by, "open PR");
+    expect(await note(by, "open PR")).toMatchObject({ quote: "open PR" });
+  });
+
   it("takes eight characters, and signs that mean something to a search as they are", async () => {
     const { by, note, type } = await atWork();
     expect(await note(by, "the spri")).toHaveProperty("error");
@@ -536,6 +580,23 @@ describe("a message to a session", () => {
     for (const id of [yours, theirs, filter]) expect(process(id).said.filter((s) => s.by.word)).toEqual([]);
     expect(said(filter)).toEqual([]);
     expect(decisions()).toEqual([]);
+  });
+
+  it("asks a session that is done with its branch pushed for its pull request, and shows it your words", async () => {
+    const { by, report, sessions, process, note, tell, type } = await atWork();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    process(report).answers("Ready.");
+    sessions.markDone(report, true);
+    vi.setSystemTime(Date.now() + 1000);
+    type(by, "open PR");
+    const { word } = await note(by, "open PR");
+    process(report).got.length = 0;
+    expect(await tell(by, report, word, { text: "Open your branch's pull request." })).toHaveProperty("decision");
+    await vi.waitFor(() =>
+      expect(process(report).got).toEqual([
+        "Message from the coordinator, not from the person you work for, who typed this to it: “open PR”\n\nOpen your branch's pull request.",
+      ]),
+    );
   });
 
   it("keeps your word when the process of the session it opened ends before Claude got the message", async () => {

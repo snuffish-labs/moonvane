@@ -186,7 +186,7 @@ describe("a coordinator's host", () => {
     expect(initialize?.sdkMcpServers).toEqual(["moonvane-coordinator"]);
     expect(JSON.stringify(initialize?.systemPrompt)).toContain("You are a coordinator in MoonVane");
     expect(JSON.stringify(initialize?.systemPrompt)).toContain("take back what you told a session");
-    expect(JSON.stringify(initialize?.systemPrompt)).toContain("Never tell a session to push, merge");
+    expect(JSON.stringify(initialize?.systemPrompt)).toContain("Never tell a session to merge");
     expect(host.posted.some((m) => m.type === "card")).toBe(false);
     await host.stop();
   }, 20_000);

@@ -369,7 +369,9 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   could be two of the files stays as the coordinator wrote it.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
-  8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
+  8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message. One
+  that names a push or a PR, such as "open PR", may be shorter, and is widened to its whole sentence
+  ([decision 2260](decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
 
 - `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
   you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or
@@ -653,7 +655,7 @@ doesn't have. It says instead what became of a rule you made of a question.
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`
 ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
-Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
+Claude gets it under a line that names who wrote it and quotes your `word` when it went under one, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
 that back when the session is opened again. Main sends five kinds: the briefs of a coordinator's sessions, a
 coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word` or when you `answered`, that such a message no longer
