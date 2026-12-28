@@ -158,6 +158,14 @@ describe("noticing what you use", () => {
     expect(await press("k", document.body, { metaKey: true })).toEqual([]);
   });
 
+  it("doesn't search the page for the letters you write", async () => {
+    const field = draw("<textarea></textarea>", "textarea");
+    const search = vi.spyOn(document, "querySelectorAll");
+    for (const letter of ["u", "e", "r", "c"]) await press(letter, field);
+    expect(search).not.toHaveBeenCalled();
+    search.mockRestore();
+  });
+
   it("notices the command line's picked row while its name is half typed", async () => {
     takes = ["Enter"];
     const line = draw(

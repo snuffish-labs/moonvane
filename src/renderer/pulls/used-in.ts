@@ -128,7 +128,7 @@ export function usesOf(name: string, path: string, files: readonly FileDiff[]): 
     .flatMap((f) =>
       f.hunks.flatMap((h) =>
         h.lines.flatMap((l) =>
-          l.kind === "add" && l.new && word.test(code(l.text, f.path))
+          l.kind === "add" && l.new && word.test(l.text) && word.test(code(l.text, f.path))
             ? [{ path: f.path, line: l.new, text: l.text }]
             : [],
         ),
@@ -151,13 +151,15 @@ function reaches(file: FileDiff, name: string): boolean {
 export function usedIn(file: FileDiff, files: readonly FileDiff[]): UsedName[] {
   const uses = new Map<string, Use[]>(declaredIn(file).map((name) => [name, []]));
   if (uses.size === 0) return [];
-  const word = new RegExp(wordOf([...uses.keys()]), "gu");
+  const word = wordOf([...uses.keys()]);
+  const every = new RegExp(word, "gu");
   const language = namesOf(file.path);
   for (const f of files) {
     if (f.path === file.path || namesOf(f.path) !== language) continue;
     for (const l of f.hunks.flatMap((h) => h.lines)) {
-      if (l.kind !== "add" || l.new === undefined) continue;
-      for (const name of new Set(code(l.text, f.path).match(word)))
+      // Its text is looked at first: reading a line as code takes much longer, and few have one of the names.
+      if (l.kind !== "add" || l.new === undefined || !word.test(l.text)) continue;
+      for (const name of new Set(code(l.text, f.path).match(every)))
         uses.get(name)?.push({ path: f.path, line: l.new, text: l.text });
     }
   }
