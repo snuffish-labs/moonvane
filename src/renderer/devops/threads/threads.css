@@ -213,7 +213,7 @@
   border-top: var(--rule) solid var(--line);
 }
 /* Two lines before you write, so the field says that it is one. */
-.kd-thread-comments .kd-write textarea {
+.kd-thread-comments .kd-prose-rest > textarea {
   min-height: calc(2lh + 2 * var(--space-2) + 2 * var(--rule));
 }
 /* Claude's draft joins the comment that it answers. */

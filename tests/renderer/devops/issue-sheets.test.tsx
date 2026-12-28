@@ -4,7 +4,7 @@ import type { Edit, Move, Moved, ReplyTo, Sent, WorkItemDetails } from "@moonvan
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { useRef, useState } from "react";
+import { createRef, useRef, useState } from "react";
 import { type Editing, Editor, useEdits } from "../../../src/renderer/devops/item/Edit.js";
 import { MoveMenu, useChangeSheet } from "../../../src/renderer/devops/item/Move.js";
 import { type Draft, Reply } from "../../../src/renderer/devops/item/Reply.js";
@@ -33,6 +33,7 @@ function Page({ items, issue }: { items: ItemsBridge; issue: WorkItemDetails }) 
       <Reply
         {...{ draft, items, root, ...nothing }}
         onDraft={setDraft}
+        organization={issue.organization}
         id={issue.id}
         item={issue}
         comments={[]}
@@ -99,4 +100,17 @@ it("writes an issue's first text as Markdown", async () => {
   press(/^Send 1 change/);
   await waitFor(() => expect(edit).toHaveBeenCalledOnce());
   expect(edit.mock.calls[0]?.[1]).toMatchObject({ what: "description", from: "", to: "**Paste** it", markdown: true });
+});
+
+it("writes a comment as Markdown also before the issue is read", async () => {
+  const none = () => undefined;
+  render(
+    <Reply
+      {...{ item: null, comments: [], organization: ISSUE.organization, id: ISSUE.id, items: {} as ItemsBridge }}
+      draft={{ id: "1", text: "| a | b |\n| - | - |\n| 1 | 2 |" }}
+      root={createRef()}
+      {...{ onDraft: none, onLate: none, onChanged: none, onLeave: none }}
+    />,
+  );
+  expect(await screen.findByRole("table")).toBeTruthy();
 });

@@ -710,6 +710,9 @@ const boardSprint = () => {
   });
 };
 const column = (name: string) => screen.getByRole("region", { name });
+/** A folded column, and the heading that folds an open one, by name and count. */
+const strip = (name: string) => screen.getByRole("button", { name, expanded: false });
+const heading = (name: string) => screen.getByRole("button", { name, expanded: true });
 const tasksIn = (name: string) =>
   within(column(name))
     .queryAllByRole("button")
@@ -902,6 +905,27 @@ describe("a card dragged on the board", () => {
     expect(card("Task 11").dataset.picked).toBe("true");
   });
 
+  it("shows in its own column again when a folded one had to take it back", async () => {
+    const { drop: send } = await show11();
+    let answer: (moved: Dropped) => void = () => {};
+    send.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    await drag("Task 11");
+    fireEvent.click(heading("Building 1"));
+    await drop(column("Test"));
+    await act(async () => answer({ state: "refused", error: "No", mayNot: null, asks: [] }));
+    expect(within(column("Building")).getByRole("alert").textContent).toBe("Not moved. No");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 11" }));
+  });
+
+  it("goes into a folded column, which stays folded", async () => {
+    await show11();
+    fireEvent.click(heading("Test 2"));
+    await drag("Task 11");
+    await drop(strip("Test 2"));
+    expect(strip("Test 3")).toBeTruthy();
+    expect(said()).toContain("#11 is now in Test");
+  });
+
   it("asks on the sheet first where the process has no way back, since Undo couldn't take it back", async () => {
     const { drop: send, items } = await show11();
     items.read.mockResolvedValue(details(11, { state: "Doing" }));
@@ -918,8 +942,7 @@ describe("a card dragged on the board", () => {
     items.read.mockResolvedValue(details(11, { state: "Doing" }));
     items.move.mockResolvedValue({ state: "sent" });
     await drag("Task 11");
-    fireEvent.click(screen.getByRole("button", { name: /show them/ }));
-    await drop(column("Archived"));
+    await drop(strip("Archived 0"));
     const sheet = await screen.findByRole("dialog", { name: "Move Payments #11 to Shipped" });
     fireEvent.click(within(sheet).getByRole("button", { name: /^Send 1 change/ }));
     await waitFor(() =>
@@ -996,7 +1019,7 @@ describe("a card dragged on the board", () => {
     const { drop: send } = await show11();
     send.mockResolvedValueOnce({ state: "waits" });
     await drag("Task 10");
-    await drop(column("Review"));
+    await drop(strip("Review 0"));
     expect(said()).toBe("#10 waits to go to Doing with your other changes. Drop it in Review after that");
     expect(tasksIn("Ready")).toEqual(["Task 10"]);
   });
@@ -1067,9 +1090,9 @@ it("reaches each of a team's seven columns with L and H in the team's order, and
   });
   await show(readOf(seven));
   await press("b");
-  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent?.replace(/ \d+$/, ""))).toEqual(names);
+  expect([...document.querySelectorAll<HTMLElement>("[data-column]")].map((c) => c.dataset.column)).toEqual(names);
   // An item without tasks stands in the column named as its state, else by what its state means.
-  const line = (name: string) => within(column(name)).getByRole("button", { expanded: false }).textContent;
+  const line = (name: string) => within(column(name)).getByRole("button", { name: /without tasks/ }).textContent;
   expect(line("New")).toBe("1 item without tasksIdea");
   expect(line("Released")).toBe("2 items without tasksall Shipped");
   const at = () => document.activeElement?.textContent;
@@ -1209,7 +1232,7 @@ it("says why a task on the board can't be moved, in its menu, and goes back to t
 it("unfolds what is done, opens a task's page, and comes back to the task", async () => {
   await show(readOf(boardSprint()));
   await press("b");
-  fireEvent.click(screen.getByRole("button", { name: "Released 1, show them" }));
+  fireEvent.click(screen.getByRole("button", { name: "Released 1" }));
   expect(tasksIn("Released")).toEqual(["Task 13"]);
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 13" }));
   fireEvent.click(screen.getByRole("button", { name: "Task 12" }));
@@ -1230,8 +1253,8 @@ it("shows only your tasks on the board, and groups them by person or not at all"
   // Nothing on the board is hidden by what the list hides.
   expect(screen.queryByRole("menuitemcheckbox", { name: "Bugs only", hidden: true })).toBeNull();
   await pick("menuitemcheckbox", "Only mine");
-  // An empty column stays, as its name and its count alone.
-  expect(column("Building").textContent).toBe("Building 0");
+  // An empty column stays, as a strip with its name and its count alone.
+  expect(strip("Building 0").textContent).toBe("Building 0");
   expect(tasksIn("Ready")).toEqual(["Alone"]);
   expect(tasksIn("Test")).toEqual(["Task 12"]);
 });
@@ -1244,7 +1267,7 @@ it("counts the finished items without tasks behind the fold, and opens on them w
   ];
   await show(readOf(sprint({ columns, items: [item(1, 0, { tasks: [on("Ready", 11)] }), item(2, 0, finished)] })));
   await press("b");
-  fireEvent.click(screen.getByRole("button", { name: "Released 1, show them" }));
+  fireEvent.click(screen.getByRole("button", { name: "Released 1" }));
   expect(tasksIn("Released")).toEqual(["Item 2"]);
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
 });
@@ -1254,7 +1277,65 @@ it("shows every column beside the others in an ultrawide window, what is done to
   await show(readOf(boardSprint()));
   await press("b");
   expect(tasksIn("Released")).toEqual(["Task 13"]);
-  expect(screen.queryByRole("button", { name: "Released 1, show them" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Released 1", expanded: false })).toBeNull();
+  fireEvent.click(heading("Released 1"));
+  expect(strip("Released 1")).toBeTruthy();
+});
+
+it("folds any column at its heading and opens it again, with the pick going to the next one", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 11" }));
+  fireEvent.click(heading("Ready 3"));
+  expect(screen.queryByRole("region", { name: "Ready" })).toBeNull();
+  // The strip took the place of the heading, and has the focus.
+  expect(document.activeElement).toBe(strip("Ready 3"));
+  expect(screen.getByRole("button", { name: "Task 31" }).getAttribute("aria-current")).toBe("true");
+  // Only the one you pressed: its neighbours stay, and folding one without the pick leaves the pick.
+  fireEvent.click(heading("Test 1"));
+  expect(tasksIn("Building")).toEqual(["Task 31"]);
+  expect(screen.getByRole("button", { name: "Task 31" }).getAttribute("aria-current")).toBe("true");
+  fireEvent.click(strip("Ready 3"));
+  expect(tasksIn("Ready")).toEqual(["Task 11", "Task 41", "Alone"]);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 11" }));
+  expect(strip("Test 1")).toBeTruthy();
+});
+
+it("folds what is done again once it was opened, and opens an empty column", async () => {
+  await show(readOf(boardSprint()));
+  await press("b");
+  fireEvent.click(strip("Released 1"));
+  fireEvent.click(heading("Released 1"));
+  expect(strip("Released 1")).toBeTruthy();
+  await pick("menuitemcheckbox", "Only mine");
+  fireEvent.click(strip("Building 0"));
+  expect(column("Building").textContent).toBe("Building 0");
+  expect(document.activeElement).toBe(heading("Building 0"));
+});
+
+it("closes the panel with the column of the task it shows", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  await show(readOf(boardSprint()));
+  await press("b");
+  fireEvent.click(screen.getByRole("button", { name: "Task 11" }), { detail: 1 });
+  fireEvent.click(heading("Test 1"));
+  expect(screen.getByRole("complementary", { name: "#11" })).toBeTruthy();
+  // The mouse opens a column without taking the pick, or the panel, from the task you read.
+  fireEvent.click(strip("Test 1"), { detail: 1 });
+  expect(screen.getByRole("complementary", { name: "#11" })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Task 11" }));
+  fireEvent.click(heading("Ready 3"));
+  expect(screen.queryByRole("complementary")).toBeNull();
+});
+
+it("keeps the columns folded while you look at another sprint", async () => {
+  await show(readOf(boardSprint()), readOf(sprint(name(52))), readOf(boardSprint()));
+  await press("b");
+  fireEvent.click(heading("Ready 3"));
+  await press("]");
+  expect(await screen.findByRole("button", { name: "Sprint: Sprint 52" })).toBeTruthy();
+  await press("[");
+  expect(await screen.findByRole("button", { name: "Ready 3", expanded: false })).toBeTruthy();
 });
 
 it("shows a task beside the board once it is clicked in a wide window, with what it is for, and moves it from there", async () => {

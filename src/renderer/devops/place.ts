@@ -9,13 +9,23 @@ export type Place = {
   /** The team and its sprint: teams in one project share their sprints. */
   sprint: string | null;
   picked: string | null;
+  /** What is done shows in the list. */
   doneShown: boolean;
+  /** The board's columns you folded (true) or opened, by name. */
+  folds: Readonly<Record<string, boolean>>;
   /** The board's items without tasks show under their lines. */
   bareShown: boolean;
   /** The picked task shows beside the board, since you clicked one. */
   besideShown: boolean;
 };
-export const START: Place = { sprint: null, picked: null, doneShown: false, bareShown: false, besideShown: false };
+export const START: Place = {
+  sprint: null,
+  picked: null,
+  doneShown: false,
+  folds: {},
+  bareShown: false,
+  besideShown: false,
+};
 
 /** What All items looks for, and the row last moved to, by its item's key. */
 export type AllAt = WorkSearch & { picked: string | null };

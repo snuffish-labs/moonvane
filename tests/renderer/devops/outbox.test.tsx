@@ -263,9 +263,12 @@ it("puts the comment that went with an edit in the reply's field", async () => {
   const said = { change: { ...edit.change, comment: { text: "Please check", mentions: [] } } };
   show([unsent("a", said)]);
   fireEvent.keyDown(await list(), { key: "e" });
-  const field = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Write to the team on #9012" });
-  expect(field.value).toBe("Please check");
-  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "The description of #9012" }).value).toBe("Mine");
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Write to the team on #9012" }).textContent).toBe("Please check"),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "The description of #9012" }).textContent).toBe("Mine"),
+  );
 });
 
 it("still says that you are offline when a change may have arrived, without claiming it wasn't sent", async () => {

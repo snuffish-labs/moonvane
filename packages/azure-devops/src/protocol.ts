@@ -11,23 +11,40 @@ import type {
   SyncedPull,
   SyncFailure,
 } from "@moonvane/pulls/protocol";
-import type { DevOpsAccount, DevOpsSignIn } from "./account.js";
-import type { NearItem } from "./item.js";
-import type { TypeStates } from "./moves.js";
+import type { DevOpsAccount, DevOpsSignIn } from "./account/account.js";
+import type { NearItem } from "./work/item.js";
+import type { TypeStates } from "./work/moves.js";
 
 export * from "@moonvane/pulls/protocol";
-export type { CriteriaCheck, CriterionCheck } from "./criteria.js";
-export type { Follow, FollowChange } from "./follow.js";
-export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./history.js";
+export type { InboxRepo, NamedRepo } from "./account/never-read.js";
+export type { MergeAsk, MergeState } from "./pulls/merge.js";
+export type { PostVote } from "./pulls/post.js";
+export type { CriteriaCheck, CriterionCheck } from "./work/criteria.js";
+export type { Follow, FollowChange } from "./work/follow.js";
+export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./work/history.js";
 export type {
   ItemPull,
   NearItem,
   WorkItemDetails,
   WorkItemKey,
-} from "./item.js";
-export type { ReplyDraft, Summary } from "./item-words.js";
-export type { KnownItem } from "./known-items.js";
-export type { Link, LinkAsk, Linkable } from "./links.js";
+} from "./work/item.js";
+export type { ReplyDraft, Summary } from "./work/item-words.js";
+export type { KnownItem } from "./work/known-items.js";
+export {
+  escaped,
+  IN_LINK,
+  type Line,
+  linesTyped,
+  outsideCode,
+  PLAIN,
+  type Run,
+  shapeOfLines,
+  trimmed,
+  typedHtml,
+  typedLines,
+  typedPlain,
+} from "./work/lines.js";
+export type { Link, LinkAsk, Linkable } from "./work/links.js";
 export {
   ambiguousMentionsIn,
   type Mention,
@@ -35,14 +52,11 @@ export {
   type Person,
   type Reference,
   referencesIn,
-} from "./mentions.js";
-export type { MergeAsk, MergeState } from "./merge.js";
-export type { AskedField, StateChoice } from "./moves.js";
-export type { InboxRepo, NamedRepo } from "./never-read.js";
-export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./outbox.js";
-export type { PostVote } from "./post.js";
-export type { SprintChoice } from "./sprint.js";
-export type { Drop, Dropped, Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";
+} from "./work/mentions.js";
+export type { AskedField, StateChoice } from "./work/moves.js";
+export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./work/outbox.js";
+export type { SprintChoice } from "./work/sprint.js";
+export type { Drop, Dropped, Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./work/write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** What a read or a send says without network, which is all that is left of its error in a window. */

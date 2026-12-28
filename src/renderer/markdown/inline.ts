@@ -43,11 +43,14 @@ const escapedAround = (text: string) =>
     .map((part, i) => (i % 2 === 1 ? part : escaped(part)))
     .join("");
 
-/** Text with a backslash before all that markdown could read as a mark. */
+/**
+ * Text with a backslash before all that markdown could read as a mark. An _ inside a word and a # before a number are
+ * none, and GitHub finds no one named @a\_b.
+ */
 const escaped = (text: string) =>
   text
-    .replace(/[\\`*_[\]<~]|&(?=#?\w+;)/g, "\\$&")
-    .replace(/^(\s*)([-+>#=])/gm, "$1\\$2")
+    .replace(/[\\`*[\]<~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|&(?=#?\w+;)/gu, "\\$&")
+    .replace(/^(\s*)([-+>=]|#(?=#*(?:\s|$)))/gm, "$1\\$2")
     .replace(/^(\s*\d+)([.)])/gm, "$1\\$2");
 
 const isPlain = (m: Mark) => m.type === marks.code || m.type === marks.link;

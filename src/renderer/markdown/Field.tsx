@@ -1,6 +1,16 @@
 // The field every longer text is written in (plan ME): as it will look, or as the markdown it is. Both are the same text.
 
-import { type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { TextEditorAdapter, TriggerMenuInput } from "@ui-sdk/react/trigger-menu";
+import {
+  type ChangeEvent,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { lazyView } from "../lazy-view.js";
@@ -17,51 +27,104 @@ export type FieldProps = {
   field: RefObject<HTMLElement | null>;
   /** Reads a picture in the text, as a data URL. */
   picture?: ((src: string) => Promise<string>) | undefined;
+  /** What an empty field asks for, in place of what it can do. */
+  hint?: string;
+  disabled?: boolean;
+  /** What signs such as @ list, and what they mark. */
+  signs?: Signs;
+};
+
+export type Signs = {
+  /** The field as markdown, with its lists. */
+  input: (props: ComponentProps<typeof TriggerMenuInput>) => ReactNode;
+  /** The lists over the text as it looks. */
+  lists: (editor: TextEditorAdapter) => ReactNode;
+  /** Whom `text` names, by where it says so. */
+  marked: (text: string) => { from: number; to: number }[];
+};
+
+/** What the ways a text shows share. */
+export type Shared = {
+  caret: RefObject<number | null>;
+  /** The next to show takes the focus. */
+  focus: RefObject<boolean>;
+  /** You typed before the preview was there, which then lists what a sign you typed asks for. */
+  early: RefObject<boolean>;
+  /** It shows without taking the focus. */
+  quiet: boolean;
 };
 
 const Preview = lazyView(async () => (await import("./Preview.js")).Preview);
 
-/** Takes the focus while the code for the preview loads, so that what you type isn't a shortcut. */
-function Loading({ value, label }: { value: string; label: string }) {
+/** Stands in for the preview while its code loads: what you type is in the text, and isn't a shortcut. */
+function Loading({ value, onChange, label, field, caret, focus, early, disabled }: FieldProps & Shared) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus({ preventScroll: true }), []);
-  return <textarea ref={ref} className="kd-prose-loading" readOnly value={value} aria-label={label} aria-busy="true" />;
+  useLayoutEffect(() => {
+    const { current } = ref;
+    if (!current) return;
+    field.current = current;
+    if (focus.current) current.focus({ preventScroll: true });
+    current.setSelectionRange(current.value.length, current.value.length);
+    return () => {
+      caret.current = current.selectionStart;
+    };
+  }, [field, caret, focus]);
+  return (
+    <textarea
+      ref={ref}
+      className="kd-prose-loading"
+      value={value}
+      disabled={disabled}
+      aria-label={label}
+      aria-busy="true"
+      onChange={(e) => {
+        early.current = true;
+        onChange(e.target.value);
+      }}
+      onFocus={() => {
+        focus.current = true;
+      }}
+    />
+  );
 }
 
-function Markdown(props: FieldProps & { caret: RefObject<number | null> }) {
-  const { value, onChange, label, field, caret } = props;
+function Markdown(props: FieldProps & Shared) {
+  const { value, onChange, label, field, caret, focus, hint, disabled, signs } = props;
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const { current } = ref;
     if (!current) return;
     field.current = current;
     const at = caret.current ?? current.value.length;
-    current.focus();
+    if (focus.current) current.focus();
+    focus.current = true;
     current.setSelectionRange(at, at);
     return () => {
       caret.current = current.selectionStart;
     };
-  }, [field, caret]);
-  return (
-    <textarea
-      ref={ref}
-      className="kd-prose-markdown"
-      rows={5}
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  );
+  }, [field, caret, focus]);
+  const input = {
+    ...{ ref, className: "kd-prose-markdown", rows: 5, "aria-label": label, value },
+    ...{ placeholder: hint ?? "", disabled: disabled === true },
+    onChange: (e: ChangeEvent<HTMLTextAreaElement>) => onChange(e.target.value),
+  };
+  return signs ? signs.input(input) : <textarea {...input} />;
 }
 
-export function MarkdownField({ asMarkdown, ...props }: FieldProps & { asMarkdown: boolean }) {
+export function MarkdownField({
+  asMarkdown,
+  quiet = false,
+  ...props
+}: FieldProps & { asMarkdown: boolean; quiet?: boolean }) {
   const caret = useRef<number | null>(null);
+  const focus = useRef(!quiet);
+  const shared = { ...props, quiet, caret, focus, early: useRef(false) };
   return (
     <>
-      <Suspense fallback={!asMarkdown && <Loading value={props.value} label={props.label} />}>
-        <Preview {...props} caret={caret} hidden={asMarkdown} />
+      <Suspense fallback={!asMarkdown && <Loading {...shared} />}>
+        <Preview {...shared} hidden={asMarkdown} />
       </Suspense>
-      {asMarkdown && <Markdown {...props} caret={caret} />}
+      {asMarkdown && <Markdown {...shared} />}
     </>
   );
 }

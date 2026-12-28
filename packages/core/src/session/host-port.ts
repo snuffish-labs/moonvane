@@ -2,8 +2,6 @@
 // to SessionHub, projecting cards, blocking DSL surfaces, turns, sessions, and spend to main.
 
 import { existsSync, realpathSync } from "node:fs";
-import { writeStderr } from "../lifecycle.js";
-import type { HostPort, TabPort } from "../pool.js";
 import {
   answerMsgOf,
   type ContextMsg,
@@ -25,6 +23,8 @@ import {
   unsayMsgOf,
   writeMsgOf,
 } from "../protocol.js";
+import { writeStderr } from "../runtime/lifecycle.js";
+import type { HostPort, TabPort } from "../runtime/pool.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
 import type { SessionClient } from "./hub-core.js";

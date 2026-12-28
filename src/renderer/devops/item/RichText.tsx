@@ -61,6 +61,12 @@ function Picture({ src = "", alt }: { src?: string; alt?: string }) {
   );
 }
 
+/** Which cells it stands over, or what number its list starts with. */
+function placeOf(el: Element) {
+  if (el instanceof HTMLTableCellElement) return { colSpan: el.colSpan, rowSpan: el.rowSpan };
+  return el instanceof HTMLOListElement ? { start: el.start } : {};
+}
+
 function nodeOf(node: Node, key: number): ReactNode {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent;
   if (!(node instanceof Element)) return null;
@@ -81,11 +87,7 @@ function nodeOf(node: Node, key: number): ReactNode {
     );
   }
   if (!MARKS.has(tag)) return <Fragment key={key}>{children}</Fragment>;
-  if (tag === "td" || tag === "th") {
-    const { colSpan, rowSpan } = node as HTMLTableCellElement;
-    return createElement(tag, { key, colSpan, rowSpan }, children);
-  }
-  return createElement(tag, { key }, children);
+  return createElement(tag, { key, ...placeOf(node) }, children);
 }
 
 const nodesOf = (nodes: Iterable<Node>): ReactNode[] => [...nodes].map(nodeOf);

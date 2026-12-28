@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { issuePage } from "../../src/renderer/example/issue-page.js";
@@ -40,14 +40,40 @@ const data: BridgeData = {
   items: { 187: { ...issuePage(now), description: { format: "markdown", text: TEXT } } },
 };
 
-/** The description of #187 as you write in it. */
-async function toText(p: Page) {
+async function toItem(p: Page) {
   await p
     .locator(".kd-list")
     .getByRole("button", { name: "Paste coordinates into search", exact: true })
     .first()
     .press("Enter");
   await p.getByRole("complementary", { name: "Details" }).waitFor();
+}
+
+/** Selects `words` in `text` with the mouse, whose menu then shows. */
+async function selectIn(p: Page, text: Locator, words: string) {
+  const at = await text.evaluate((el, said) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const from = node.textContent?.indexOf(said) ?? -1;
+      if (from < 0) continue;
+      range.setStart(node, from);
+      range.setEnd(node, from + said.length);
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      return { left, right, y: (top + bottom) / 2 };
+    }
+    throw new Error("The words to select aren't there");
+  }, words);
+  await p.mouse.move(at.left + 1, at.y);
+  await p.mouse.down();
+  await p.mouse.move(at.right, at.y, { steps: 4 });
+  await p.mouse.up();
+  await p.getByRole("toolbar", { name: "Format" }).waitFor();
+}
+
+/** The description of #187 as you write in it. */
+async function toText(p: Page) {
+  await toItem(p);
   await p.keyboard.press("i");
   const text = p.getByRole("textbox", { name: "The description of #187" });
   await text.getByRole("cell", { name: "Decimal degrees" }).waitFor();
@@ -58,22 +84,7 @@ const BOARDS: Pick<Board, "board" | "open">[] = [
   {
     board: "ME-select",
     open: async (p) => {
-      const text = await toText(p);
-      const words = await text.getByText("Paste coordinates in any").evaluate((el) => {
-        const range = document.createRange();
-        const said = el.firstChild;
-        const at = said?.textContent?.indexOf("the map goes there") ?? -1;
-        if (!said || at < 0) throw new Error("The words to select aren't there");
-        range.setStart(said, at);
-        range.setEnd(said, at + "the map goes there".length);
-        const { left, right, top, bottom } = range.getBoundingClientRect();
-        return { left, right, y: (top + bottom) / 2 };
-      });
-      await p.mouse.move(words.left + 1, words.y);
-      await p.mouse.down();
-      await p.mouse.move(words.right, words.y, { steps: 4 });
-      await p.mouse.up();
-      await p.getByRole("toolbar", { name: "Format" }).waitFor();
+      await selectIn(p, await toText(p), "the map goes there");
     },
   },
   {
@@ -107,6 +118,21 @@ const BOARDS: Pick<Board, "board" | "open">[] = [
       await toText(p);
       await p.keyboard.press("Meta+/");
       await p.getByRole("button", { name: "Markdown", pressed: true }).waitFor();
+    },
+  },
+  {
+    board: "ME-comment",
+    open: async (p) => {
+      await toItem(p);
+      await p.keyboard.press("r");
+      await p.locator(".kd-prose").waitFor();
+      const lines = ["Yes, both. I read it in this order:", "1. **Decimal degrees**, as `59.33, 18.07`"];
+      for (const line of [...lines, "Degrees and minutes", ""]) {
+        await p.keyboard.type(line);
+        await p.keyboard.press("Enter");
+      }
+      await p.keyboard.type("@mira is a comma as the decimal sign enough?");
+      await selectIn(p, p.locator(".kd-prose"), "comma as the decimal sign");
     },
   },
 ];

@@ -270,31 +270,36 @@ function pickIn(field: HTMLSelectElement, text: string): void {
 const isField = (el: Element) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 
-/** Types `text` over all that the formatted text `into` holds, a letter at a time, as the keys do. */
+/** Types `text` over all that the formatted text `into` holds, or on from it, a letter at a time, as the keys do. */
 async function writeFormatted(into: HTMLElement, text: string): Promise<void> {
+  const from = goesOnFrom(into.textContent, text);
   getSelection()?.selectAllChildren(into);
+  if (from > 0) getSelection()?.collapseToEnd();
   // The editor hears of a selection a moment after it is made.
   await rest(LETTER_MS);
-  for (const letter of text) {
+  for (const letter of text.slice(from)) {
     const key = { key: letter, charCode: letter.charCodeAt(0), bubbles: true, cancelable: true };
     if (into.dispatchEvent(new KeyboardEvent("keypress", key))) document.execCommand("insertText", false, letter);
     await rest(Math.min(LETTER_MS, TEXT_MS / text.length));
   }
 }
 
+/** How much of `text` stands there already when it goes on from that; else it takes its place, as over a selection. */
+const goesOnFrom = (there: string, text: string): number =>
+  text.startsWith(there) && text !== there ? there.length : 0;
+
 async function write(text: string): Promise<void> {
   // A sheet, a palette or the editor of formatted text that opened just now may still be loading.
   const field = await until(() => {
     const el = focused();
-    return el.matches(":read-write, select") ? el : undefined;
+    return el.matches(":read-write:not([aria-busy]), select") ? el : undefined;
   }, "No field was open to write in.");
   if (!isField(field)) return writeFormatted(field as HTMLElement, text);
   if (field instanceof HTMLSelectElement) {
     pickIn(field, text);
     return;
   }
-  // On from what stands there when the text goes on from it, and else in its place, as typed over a selection.
-  let typed = text.startsWith(field.value) && text !== field.value ? field.value.length : 0;
+  let typed = goesOnFrom(field.value, text);
   while (typed < text.length) {
     typed += 1;
     const now = focused();

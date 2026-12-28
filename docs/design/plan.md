@@ -2312,6 +2312,9 @@ issue for both steps is [#2231](https://github.com/snuffish-labs/moonvane/issues
 
 - ✓ **BD2.** Drag a card to another column.
 
+- ✓ **BD3.** Every column folds to a strip at its name and opens again
+  ([#2272](https://github.com/snuffish-labs/moonvane/issues/2272)).
+
 ## MC · MCP servers and their tools
 
 Which MCP servers a session has, whether each works, and which tools it gives Claude. Snuffish asked for it on
@@ -2365,7 +2368,7 @@ to the markdown. The boards are `ME-*`, and why it is built as it is stands in
 - ✓ **ME2.** An item's description and criteria
   ([#2236](https://github.com/snuffish-labs/moonvane/issues/2236)).
 
-- **ME3.** Comments and sub-issues
+- ✓ **ME3.** Comments and sub-issues
   ([#2237](https://github.com/snuffish-labs/moonvane/issues/2237)).
 
 - **ME4.** Comments on pull requests

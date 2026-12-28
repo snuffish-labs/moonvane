@@ -18,6 +18,7 @@ import type { Draft } from "../../../src/renderer/devops/item/Reply.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { ONLINE } from "./no-outbox.js";
+import { writingField } from "./writing.js";
 
 afterEach(cleanup);
 
@@ -142,7 +143,7 @@ async function open(...answers: (() => Promise<Sent | Waits>)[]) {
   };
 }
 
-const field = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+const field = writingField;
 const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
 const postKey = (on: Element, over = {}) => fireEvent.keyDown(on, { key: "Enter", ctrlKey: true, ...over });
 const sheet = () => screen.findByRole("dialog", { name: "Comment on Payments #9012" });
@@ -151,13 +152,14 @@ const alert = async () => (await screen.findByRole("alert")).textContent;
 it("shows all of the comment and who gets an email, and sends only that, on Send", async () => {
   const { sent, read } = await open(async () => ({ state: "sent" }));
   fireEvent.keyDown(document.body, { key: "r" });
-  expect(document.activeElement).toBe(field());
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
   write("  @Anna L. in the customer's.\nYes ");
   postKey(field());
   const facts = [...(await sheet()).querySelectorAll("dd")].map((d) => d.textContent);
   expect(facts).toEqual([
     "#9012 Retry card payments",
-    "@Anna L. in the customer's.\nYes",
+    // Each line stands apart, as Azure DevOps will show it.
+    "@Anna L. in the customer's.Yes",
     "@Anna L., who gets an email from Azure DevOps",
   ]);
   expect(sent).toEqual([]);
@@ -166,6 +168,8 @@ it("shows all of the comment and who gets an email, and sends only that, on Send
     { draft: expect.any(String), text: "@Anna L. in the customer's.\nYes", mentions: [{ ...ANNA, at: 0 }] },
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  // The field is one line again, in an effect that can run after the sheet has gone.
+  await waitFor(() => expect(document.querySelector(".kd-prose-rest > textarea")).toBe(field()));
   expect(field().value).toBe("");
   // The discussion is read again, with the comment.
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
@@ -277,7 +281,7 @@ it("leaves Esc and ⌘↵ to an input method while it suggests", async () => {
   field().focus();
   write("Yes");
   fireEvent.keyDown(field(), { key: "Escape", isComposing: true });
-  expect(document.activeElement).toBe(field());
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
   postKey(field(), { isComposing: true });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -287,7 +291,7 @@ it("leaves the field on Esc before the page, with the text kept", async () => {
   field().focus();
   write("Yes");
   fireEvent.keyDown(field(), { key: "Escape" });
-  expect(document.activeElement).not.toBe(field());
+  expect(document.activeElement).not.toBe(screen.getByRole("textbox"));
   expect(onBack).not.toHaveBeenCalled();
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
   expect(onBack).toHaveBeenCalledOnce();

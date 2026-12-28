@@ -54,6 +54,14 @@ const openStory = async (window: Page) => {
   await window.getByRole("menu").getByRole("menuitem", { name: "Open" }).click();
 };
 
+/** The comment being written, as the field's own switch shows it. */
+const written = async (window: Page) => {
+  await window.keyboard.press("Meta+/");
+  const text = await window.locator(".kd-prose-markdown").inputValue();
+  await window.keyboard.press("Meta+/");
+  return text;
+};
+
 const SIZES = [
   { width: 900, height: 812 },
   { width: 1440, height: 900 },
@@ -115,6 +123,7 @@ it.each([
       await shoot(window, name);
       if (name === "item") {
         await window.keyboard.press("r");
+        await window.locator(".kd-prose").waitFor();
         await window.keyboard.type("@jo");
         const people = window.getByRole("listbox", { name: "People" });
         // Who is on the item comes by the name it shows, before the rest of the team.
@@ -127,18 +136,18 @@ it.each([
         await check(window, "the people to name");
         await window.keyboard.press("ArrowDown");
         await window.keyboard.press("Enter");
-        expect(await window.getByRole("textbox").inputValue()).toBe("@Johanna Ek ");
+        expect(await written(window)).toBe("@Johanna Ek ");
         await people.waitFor({ state: "detached" });
         // Nobody to pick, so ↵ is the field's.
         await window.keyboard.type("@nobody");
         await window.keyboard.press("Enter");
-        expect(await window.getByRole("textbox").inputValue()).toBe("@Johanna Ek @nobody\n");
+        expect(await written(window)).toBe("@Johanna Ek @nobody\n");
         await window.keyboard.type("@Jon");
         await people.waitFor();
         // Esc closes the list, and only then leaves the field; ⌘↵ posts what is written, also over the list.
         await window.keyboard.press("Escape");
         await people.waitFor({ state: "detached" });
-        expect(await window.evaluate(() => document.activeElement?.tagName)).toBe("TEXTAREA");
+        expect(await window.evaluate(() => document.activeElement?.role)).toBe("textbox");
         await window.keyboard.type(" @mi");
         await people.waitFor();
         await window.keyboard.press("Meta+Enter");
@@ -157,7 +166,7 @@ it.each([
         await check(window, "the items to link");
         await window.keyboard.press("ArrowDown");
         await window.keyboard.press("Enter");
-        expect(await window.getByRole("textbox").inputValue()).toBe("As in #9052 ");
+        expect(await written(window)).toBe("As in #9052 ");
         await window.keyboard.type("and !1493");
         await window
           .getByRole("listbox", { name: "Pull requests" })
@@ -170,13 +179,14 @@ it.each([
         await found.getByRole("option", { name: /9052/ }).waitFor();
         await window.keyboard.type("1");
         await window.keyboard.press("Enter");
-        expect(await window.getByRole("textbox").inputValue()).toMatch(/ #90521\n?$/);
+        expect(await written(window)).toMatch(/ #90521\n?$/);
         await window.getByRole("textbox").fill("As in #9052 and !1493 ");
+        await window.keyboard.press("End");
         // What comes after a number is the sentence, so ↵ is the field's.
         await window.keyboard.type("too");
         await window.getByRole("listbox").waitFor({ state: "detached" });
         await window.keyboard.press("Enter");
-        expect(await window.getByRole("textbox").inputValue()).toBe("As in #9052 and !1493 too\n");
+        expect(await written(window)).toBe("As in #9052 and !1493 too\n");
         await window.keyboard.press("Meta+Enter");
         await window.getByRole("dialog").getByText("!1493 Retry declined card payments").waitFor();
         await window.screenshot({ path: resolve(shots, `item-link-send-1440-${mode}.png`) });
@@ -216,7 +226,7 @@ it.each([
           expect(await window.evaluate(() => document.activeElement?.textContent)).toBe("ActiveM"),
         );
         await window.keyboard.press("i");
-        await window.locator(".kd-prose").waitFor();
+        await window.locator(".kd-edit .kd-prose").waitFor();
         await window.screenshot({ path: resolve(shots, `item-edit-1440-${mode}.png`) });
         await check(window, "the edit");
         await window.keyboard.press("Meta+/");

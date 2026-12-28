@@ -392,7 +392,8 @@ The `ME-*` boards show the description of an item being edited as it looks: `ME-
 `ME-add` the menu / opens, `ME-table` a table with its controls and `ME-markdown` the same text as markdown. They are drawn
 over the build in Mocha and Latte on 2026-12-28 after direction A, *The text and nothing else*, that Snuffish picked for
 [#2234](https://github.com/snuffish-labs/moonvane/issues/2234), with the switch between Preview and Markdown Snuffish asked
-for. They win over *item-edit* for the field and what is under it.
+for. They win over *item-edit* for the field and what is under it. `ME-comment` is a comment being written on the same item,
+after the same direction, drawn the same day.
 
 `LO-menu` shows *Lands on* open in a session row's right-click menu, 562×502, cut from the drawing in Mocha and Latte of
 direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/snuffish-labs/moonvane/issues/1320).

@@ -114,6 +114,8 @@ To change anything else, such as who has it, press **Open in Azure DevOps**.
    name, pick them with ↑ and ↓, and press ↵ or ⇥. The list has the people on the item first, then the team you follow,
    or the project's own team for an item of another project. You can also write the whole name yourself.
    To link a work item, type `#`, and for a pull request `!`, then its number or words from its title.
+   The comment looks as it will be read, and you give it lists, bold words or a link [as in an item's
+   text](#edit-a-work-item).
 2. Press ⌘↵. A sheet shows the item with its project, the comment and who gets an email, and what each number links. Nothing is sent yet.
 3. Press **Send** (⌘↵). The comment is posted as you.
 
@@ -230,7 +232,7 @@ remembers what you pick for each team.
 
 Press **B** to see the sprint as a board, in the columns of your team's own taskboard, or one for each state when the
 team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. An empty column is a
-narrow strip, and so is what is done until you open it. A task that hasn't moved for days says so on its card. **V**
+narrow strip, and so is what is done. Click a column's name to fold it to a strip too, and click a strip to open it. A task that hasn't moved for days says so on its card. **V**
 groups the tasks by item or person, or not at all. Items without tasks wait on one line at the foot of a column, by
 their state; click the line, or go to it with J and press ↵, to see them.
 

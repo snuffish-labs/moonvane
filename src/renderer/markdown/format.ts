@@ -1,11 +1,11 @@
 // The two ways a text is kept that the editor reads and writes: markdown, and the lines of a text in HTML.
 
+import { type Line, linesTyped, PLAIN, type Run, typedLines } from "@moonvane/azure-devops/protocol";
 import type { Mark, Node } from "prosemirror-model";
 import { safeHref } from "../parts/safe-href.js";
 import { childrenOf } from "./inline.js";
 import { readMarkdown } from "./read.js";
 import { marks, nodes, schema } from "./schema.js";
-import { type Line, linesTyped, PLAIN, type Run, typedLines } from "./typed-lines.js";
 import { writeMarkdown } from "./write.js";
 
 export type Format = {
@@ -34,7 +34,7 @@ function marksOf({ bold, italic, code, href }: Run): Mark[] {
 
 function docOf(lines: readonly Line[]): Node {
   const blocks: Node[] = [];
-  lines.forEach(({ mark, runs }, i) => {
+  lines.forEach(({ mark, runs, number = 1 }, i) => {
     const text = runs.map((run) => schema.text(run.text, marksOf(run)));
     const last = blocks.at(-1);
     if (mark !== "-" && mark !== "1.") {
@@ -44,7 +44,7 @@ function docOf(lines: readonly Line[]): Node {
     }
     const item = nodes.item.create(null, nodes.paragraph.create(null, text));
     if (last && lines[i - 1]?.mark === mark) blocks[blocks.length - 1] = last.copy(last.content.addToEnd(item));
-    else blocks.push(nodes.list.create({ ordered: mark === "1." }, item));
+    else blocks.push(nodes.list.create({ ordered: mark === "1.", start: number }, item));
   });
   return nodes.doc.create(null, blocks.length > 0 ? blocks : nodes.paragraph.create());
 }
@@ -98,7 +98,11 @@ function linesOf(parent: Node, mark: Line["mark"] = ""): Line[] {
     if (block.type === nodes.source)
       return block.attrs.text.split("\n").map((text: string) => ({ mark: own, runs: [{ ...PLAIN, text }] }));
     if (block.type === nodes.list)
-      return childrenOf(block).flatMap((item) => linesOf(item, block.attrs.ordered ? "1." : "-"));
+      return childrenOf(block).flatMap((item, at) =>
+        linesOf(item, block.attrs.ordered ? "1." : "-").map((line) =>
+          line.mark === "1." ? { ...line, number: block.attrs.start + at } : line,
+        ),
+      );
     if (!block.isTextblock) return linesOf(block, own);
     const head = block.type === nodes.heading ? ("#".repeat(Math.min(block.attrs.level, 3)) as Line["mark"]) : "";
     return runsIn(block).map((runs) => ({ mark: own || head, runs }));

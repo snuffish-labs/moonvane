@@ -1,7 +1,7 @@
-import type { Clock } from "../lifecycle.js";
-import type { McpServers } from "../mcp.js";
+import type { McpServers } from "../agent/mcp.js";
+import type { Transcript } from "../conversation/transcript.js";
 import type { EffortLevel, ImageInput, ModelOption, PermissionMode } from "../protocol.js";
-import type { Transcript } from "../transcript.js";
+import type { Clock } from "../runtime/lifecycle.js";
 import type { AuthState } from "./agent-status.js";
 
 export type ErrorMsg = { type: "error"; message: string };

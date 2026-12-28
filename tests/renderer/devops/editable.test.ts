@@ -38,6 +38,10 @@ it.each([
   ["a mention", '<div><a href="#" data-vss-mention="version:2.0,1">@Anna L.</a></div>'],
   ["a list in a list", "<ul><li>One<ul><li>Two</li></ul></li></ul>"],
   ["two lines in one point", "<ul><li>One<br>Two</li></ul>"],
+  [
+    "two numbered lists in a row, the second with its own number",
+    '<ol><li>One</li></ol><ol start="5"><li>Five</li></ol>',
+  ],
   ["a bold link", '<div><b><a href="https://example.com/">Here</a></b></div>'],
 ])("leaves %s to Azure DevOps", (_, text) => {
   expect(toEdit(html(text))).toBeNull();
@@ -51,6 +55,16 @@ it.each([
 ])("keeps %s as they are with a backslash", (_, text, typed) => {
   expect(toEdit(html(text))).toBe(typed);
   expect(fromEdit(typed, "html")).toBe(text);
+});
+
+it("keeps what a numbered list starts with, and the first line's indent", () => {
+  for (const [text, typed] of [
+    ['<ol start="3"><li>Third</li><li>Fourth</li></ol>', "3. Third\n4. Fourth"],
+    ["<div>&nbsp;&nbsp;foo</div><div>bar</div>", "  foo\nbar"],
+  ] as const) {
+    expect(toEdit(html(text))).toBe(typed);
+    expect(fromEdit(typed, "html")).toBe(text);
+  }
 });
 
 it("edits a heading elsewhere when it has two lines, which would be two", () => {

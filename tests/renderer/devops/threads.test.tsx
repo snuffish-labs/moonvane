@@ -29,6 +29,7 @@ import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
+import { writingField } from "./writing.js";
 
 // As the window does for every view.
 beforeAll(keepFocus);
@@ -406,7 +407,7 @@ it("dates a comment by its weekday while it is recent", () => {
   expect(dayOf("2025-11-04T12:00:00Z", NOW)).toBe("4 Nov 2025");
 });
 
-const field = () => screen.getByRole<HTMLTextAreaElement>("textbox");
+const field = writingField;
 const goTo = (name: string) => act(() => row(name).focus());
 
 /** The Threads tab where each item can be read, to write in the discussions. */
@@ -429,7 +430,7 @@ it("writes to the picked discussion with R, and sends what its sheet shows", asy
   });
   goTo("Item 4");
   press("r");
-  expect(document.activeElement).toBe(field());
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
   fireEvent.change(field(), { target: { value: "Thanks" } });
   const post = screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #4/ });
   await waitFor(() => expect(post.disabled).toBe(false));
@@ -453,12 +454,12 @@ it("keeps what you write with its discussion, also as a read moves that one or y
   fireEvent.mouseDown(field());
   field().focus();
   fireEvent.mouseUp(field());
-  expect(document.activeElement).toBe(field());
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
   fireEvent.change(field(), { target: { value: "In the customer's" } });
   // It is answered elsewhere, so it is quiet now and another comes first.
   becomes([ALL[3] as Discussion, { ...(ALL[0] as Discussion), waits: "nobody", mention: null }]);
   expect(screen.getByRole("region", { name: "Item 1" }).contains(field())).toBe(true);
-  expect(document.activeElement).toBe(field());
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
   expect(field().value).toBe("In the customer's");
   fireEvent.keyDown(field(), { key: "Escape" });
   expect(document.activeElement).toBe(row("Item 1"));
@@ -519,7 +520,7 @@ it("stays on the discussion you write to when a read no longer has it, until you
   expect(screen.getByRole("region", { name: "Item 1" }).textContent).toContain(
     "Item 1No longer among your discussions",
   );
-  expect(document.activeElement).toBe(field());
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
   expect(field().value).toBe("In the ");
   fireEvent.keyDown(field(), { key: "Escape" });
   expect(document.activeElement).toBe(row("Item 4"));
@@ -599,11 +600,22 @@ describe("Claude's draft", () => {
     await waitFor(() => expect(field().value).toBe(""));
   });
 
+  it("keeps the signs Claude wrote, which are no marks", async () => {
+    const { sent } = await drafting(async () => ({ ...from, text: "Use 2*3*4." }));
+    await screen.findByText("Use 2*3*4.");
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #1/ }).disabled).toBe(false),
+    );
+    fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true });
+    fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(sent).toEqual(["Use 2\\*3\\*4."]));
+  });
+
   it("is edited with E, until you are done or it is gone", async () => {
     await drafting(async () => ({ ...from, text }));
     await screen.findByText(text);
     fireEvent.keyDown(document.body, { key: "e" });
-    expect(document.activeElement).toBe(field());
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
     expect(field().value).toBe(text);
     expect(screen.getByText("#1 gets exactly this text, as you.")).toBeTruthy();
     fireEvent.change(field(), { target: { value: `${text} Yes.` } });
@@ -864,9 +876,9 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     expect(foot()).toContain(`${chip}reply`);
     expect(field().closest(".kd-write")?.textContent).toContain(chip);
     press("r");
-    expect(document.activeElement).not.toBe(field());
+    expect(document.activeElement).not.toBe(screen.getByRole("textbox"));
     pressNew();
-    expect(document.activeElement).toBe(field());
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
   });
 
   it("has Claude draft the answer, and edits it", async () => {
@@ -885,7 +897,7 @@ describe.each(NEW_KEYS)("a shortcut changed to %s", (key) => {
     press("e");
     expect(screen.queryByRole("textbox")).toBeNull();
     pressNew();
-    expect(document.activeElement).toBe(field());
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
   });
 
   it("unfolds the earlier messages", async () => {

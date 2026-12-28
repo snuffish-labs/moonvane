@@ -5,12 +5,21 @@
   font: var(--text-md) / var(--leading-read) var(--font-ui);
   white-space: break-spaces;
 }
+/* In a sheet it is as small as what is around it. */
+.kd-sheet .kd-prose.kd-md {
+  padding: var(--space-2);
+  font-size: var(--text-sm);
+}
 .kd-prose[data-hint] > p:first-child::before {
   content: attr(data-hint);
   float: left;
   height: 0;
   color: var(--fg-2);
   pointer-events: none;
+}
+.kd-prose-named {
+  color: var(--accent);
+  font-weight: 600;
 }
 .kd-prose ::selection {
   background: var(--code-selection);

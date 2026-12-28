@@ -1,13 +1,14 @@
 // The text you write in as it will look (plan ME, boards ME-select, ME-add and ME-table). It loads when you first write.
 
 import { EditorView, type NodeViewConstructor } from "prosemirror-view";
-import { type RefObject, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { sendKey } from "../parts/SendFrame.js";
 import { AddMenu } from "./AddMenu.js";
 import { addingIn, boxClick, caretAt, isEmpty, offsetOf, propsOf, stateOf } from "./editor.js";
-import type { FieldProps } from "./Field.js";
+import type { FieldProps, Shared } from "./Field.js";
 import { LINES, MARKDOWN } from "./format.js";
 import { SelectionMenu } from "./SelectionMenu.js";
+import { markedIn, signsIn } from "./signs.js";
 import { TableTools } from "./TableTools.js";
 import "./write.css";
 
@@ -16,6 +17,9 @@ const HINTS = {
   markdown: "Write, or press / for a table, a task list or code",
   lines: "Write, or press / for a heading or a list",
 };
+
+/** What stays in sight around the caret: under it, what the text is saved or posted with. */
+const ROOM = { top: 5, right: 5, bottom: 80, left: 5 };
 
 /** A picture once `read` has it, which never asks its address from the page; until then, and if it can't, its name. */
 const pictureView =
@@ -39,8 +43,24 @@ const pictureView =
     return { dom, ignoreMutation: () => true };
   };
 
-export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<number | null> }) {
-  const { value, onChange, label, lines, field, hidden, caret, picture } = props;
+export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
+  const {
+    value,
+    onChange,
+    label,
+    lines,
+    field,
+    hidden,
+    caret,
+    focus,
+    early,
+    picture,
+    hint,
+    disabled = false,
+    signs,
+    quiet,
+  } = props;
+  const marked = signs?.marked;
   const format = lines ? LINES : MARKDOWN;
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView | null>(null);
@@ -48,13 +68,20 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
   const [pressing, setPressing] = useState(false);
   /** The text the view shows, and what writes it. */
   const shown = useRef<Pick<ReturnType<typeof textOf>, "text" | "write">>({ text: value, write: () => value });
-  const now = useRef({ onChange, picture, label });
+  const lists = useRef<ReturnType<typeof signsIn> | null>(null);
+  const now = useRef({ onChange, picture, label, hint, disabled, marked, quiet });
   useLayoutEffect(() => {
-    now.current = { onChange, picture, label };
+    now.current = { onChange, picture, label, hint, disabled, marked, quiet };
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: one view for as long as the field stands; what it reads later is in refs
   useLayoutEffect(() => {
     if (!host.current) return;
+    // The view knows only after this whether it has the focus.
+    const moved = () =>
+      queueMicrotask(() => {
+        lists.current?.moved();
+        draw();
+      });
     const { doc, ...text } = textOf(value, format);
     shown.current = text;
     const made: EditorView = new EditorView(
@@ -63,12 +90,17 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
         ...propsOf(format),
         state: stateOf(doc, format.onlyLines),
         nodeViews: { image: pictureView(() => now.current.picture) },
+        scrollMargin: ROOM,
+        scrollThreshold: ROOM,
+        editable: () => !now.current.disabled,
+        decorations: (state) => now.current.marked && markedIn(state, now.current.marked),
         attributes: (state) => {
           const adding = addingIn(state, format.onlyLines);
-          const hint = HINTS[format.onlyLines ? "lines" : "markdown"];
+          const hint = now.current.hint ?? HINTS[format.onlyLines ? "lines" : "markdown"];
           return {
             ...{ class: "kd-prose kd-md kd-comment-md", role: "textbox", "aria-multiline": "true" },
             "aria-label": now.current.label,
+            ...(now.current.disabled && { "aria-disabled": "true" }),
             ...(isEmpty(state.doc) && { "data-hint": hint, "aria-placeholder": hint }),
             ...(adding && {
               "aria-controls": "kd-prose-adds",
@@ -85,6 +117,7 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
               now.current.onChange(text);
             }
           }
+          lists.current?.changed(tr);
           draw();
         },
         handleDOMEvents: {
@@ -92,15 +125,17 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
           keydown: (_, e) =>
             !e.isComposing && (sendKey(e) || (e.key === "Escape" && !addingIn(made.state, format.onlyLines))),
           click: (view, e) => boxClick(view, e.target),
-          focus: () => draw(),
-          blur: () => draw(),
+          focus: () => moved(),
+          blur: () => moved(),
         },
       },
     );
+    lists.current = signsIn(made);
     setView(made);
     return () => {
       // The field stands on, without its view, while another of the window's views shows.
       caret.current = offsetOf(made.state, shown.current.write);
+      focus.current = !now.current.quiet;
       made.destroy();
       setView(null);
     };
@@ -115,19 +150,37 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
     draw();
   }, [view, hidden, value, format]);
 
+  // Whom it names is known once they are read, and it is off while what it says is sent.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the view asks for both itself
+  useLayoutEffect(() => {
+    if (view) view.updateState(view.state);
+  }, [view, marked, disabled]);
+
   // It takes the caret from the markdown it was, and gives it back before that is drawn.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only as it is shown and hidden, not as the text changes
   useLayoutEffect(() => {
     if (!view || hidden) return;
     field.current = view.dom;
-    const { state } = view;
+    const { state, dom } = view;
+    // What it is posted with stands under it, so a field that isn't long shows whole.
+    if (focus.current && dom.offsetHeight < window.innerHeight / 2) dom.scrollIntoView?.({ block: "nearest" });
     const at = caret.current ?? value.length;
-    view.dispatch(state.tr.setSelection(caretAt(state.doc, value, format, at)).scrollIntoView());
-    view.focus();
+    const tr = state.tr.setSelection(caretAt(state.doc, value, format, at));
+    // A text is read without the spaces at its end, where you may be between two words.
+    if (early.current && at === value.length) tr.insertText(/ *$/.exec(value)?.[0] ?? "");
+    view.dispatch(tr.scrollIntoView());
+    if (focus.current) view.focus();
+    focus.current = true;
     return () => {
       if (!view.isDestroyed) caret.current = offsetOf(view.state, shown.current.write);
     };
   }, [view, hidden]);
+
+  useEffect(() => {
+    if (!view) return;
+    if (early.current) lists.current?.typed();
+    early.current = false;
+  }, [view, early]);
 
   // The menus stand by the words, which move as the window's width changes.
   useEffect(() => {
@@ -154,6 +207,7 @@ export function Preview(props: FieldProps & { hidden: boolean; caret: RefObject<
           <SelectionMenu view={view} onlyLines={format.onlyLines} pressing={pressing} />
           <AddMenu view={view} onlyLines={format.onlyLines} />
           {!format.onlyLines && <TableTools view={view} />}
+          {signs && lists.current && signs.lists(lists.current.editor)}
         </>
       )}
     </div>
