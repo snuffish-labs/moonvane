@@ -63,7 +63,7 @@ it("shows whom a comment tells and what it links as GitHub reads them, and sends
   const text = "Thanks @tove and @jane_acme, see #12. Not `@param`, nor me@example.com.";
   type("Write to the team on #187", text);
   press(/^Post to #187/);
-  const sheet = await screen.findByRole("dialog", { name: "Comment on #187" });
+  const sheet = await screen.findByRole("dialog", { name: "Comment on example-labs/atlas #187" });
   await screen.findByText("Copy a place", { exact: false });
   expect(sheet.textContent).toContain("@tove and @jane_acme, who get a notification from GitHub");
   press(/^Send/);
@@ -76,7 +76,7 @@ it("asks which issue it is a duplicate of before it can be sent", async () => {
   const { move } = show();
   press(/^Move/);
   fireEvent.click(await screen.findByRole("menuitem", { name: /^Duplicate/, hidden: true }));
-  const sheet = await screen.findByRole("dialog", { name: "Move #187 to Duplicate" });
+  const sheet = await screen.findByRole("dialog", { name: "Move example-labs/atlas #187 to Duplicate" });
   expect(sheet.textContent).toContain("StatusIn progress to Duplicate");
   expect(sheet.textContent).toContain("One of its sub-issues isn't done: #189. It stays open.");
   const send = () => screen.getByRole<HTMLButtonElement>("button", { name: /^Send 2 changes/ });
@@ -94,7 +94,7 @@ it("writes an issue's first text as Markdown", async () => {
   expect(screen.getByText(/GitHub keeps the old text/)).toBeTruthy();
   type("The description of #187", "**Paste** it");
   press(/^Save to #187/);
-  await screen.findByRole("dialog", { name: "Edit #187's description" });
+  await screen.findByRole("dialog", { name: "Edit example-labs/atlas #187's description" });
   press(/^Send 1 change/);
   await waitFor(() => expect(edit).toHaveBeenCalledOnce());
   expect(edit.mock.calls[0]?.[1]).toMatchObject({ what: "description", from: "", to: "**Paste** it", markdown: true });

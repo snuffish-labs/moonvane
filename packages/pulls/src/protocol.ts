@@ -142,6 +142,21 @@ export type HowToMerge = {
   queue: { state: "out" } | { state: "in"; place: number | null } | { state: "thrown"; why: string | null } | null;
 };
 
+/**
+ * What someone else put on your own pull request after it was approved, and nobody approved since. `pushed`: they pushed
+ * it; else only who wrote its commits is known. `since` is the approved commit, null when it is gone, and `head` the last
+ * one of theirs. `commits` is 0 when it isn't known how many are new, and `subject` one of theirs. `at` is ISO.
+ */
+export type LatePush = {
+  by: string[];
+  pushed: boolean;
+  since: string | null;
+  head: string;
+  commits: number;
+  subject: string | null;
+  at: string | null;
+};
+
 /** One open pull request where you review or are the author. */
 export type Pull = {
   /** Where it lives; absent for Azure DevOps. */
@@ -187,6 +202,8 @@ export type Pull = {
    * still waits on you. Null for your own pull request.
    */
   askedAs: string | null;
+  /** Absent when nobody else pushed to your own since it was approved; or why that isn't known. */
+  late?: LatePush | { error: string };
 };
 
 /**

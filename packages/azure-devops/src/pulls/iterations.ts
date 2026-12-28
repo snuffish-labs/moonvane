@@ -27,13 +27,18 @@ const headOf = (it: Json) =>
 const authorOf = (it: Json) =>
   isObject(it.author) && typeof it.author.displayName === "string" ? it.author.displayName : null;
 
+/** The id of who pushed it; null when Azure DevOps doesn't say. */
+const authorIdOf = (it: Json) => (isObject(it.author) && typeof it.author.id === "string" ? it.author.id : null);
+
 /** When it was pushed (ISO); null when Azure DevOps doesn't say. */
 const createdOf = (it: Json) => (typeof it.createdDate === "string" ? it.createdDate : null);
 
 /** The pull request's pushes, oldest first, without their commits and files. */
 export async function pushesOf(ref: PullRef, auth: string, fetcher: typeof fetch) {
   return (await listIterations(ref, auth, fetcher)).flatMap((it) =>
-    typeof it.id === "number" ? [{ id: it.id, head: headOf(it), by: authorOf(it), at: createdOf(it) }] : [],
+    typeof it.id === "number"
+      ? [{ id: it.id, head: headOf(it), by: authorOf(it), byId: authorIdOf(it), at: createdOf(it) }]
+      : [],
   );
 }
 

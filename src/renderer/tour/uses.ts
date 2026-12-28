@@ -93,6 +93,7 @@ export const USES: Record<string, readonly Use[]> = {
   "slash-commands": [
     inside(`${COMPOSER} [aria-label="Slash commands"]`),
     ...press("⇥ · ↵", { at: COMPOSER, typed: "/" }),
+    ...press("⇥ · ↵", { at: COMPOSER, in: '[aria-label="Slash commands"]' }),
   ],
   "shell-command": [...press("↵", { at: COMPOSER, typed: "!" })],
   "attach-files": [...click("Attach files"), drop(COMPOSER)],
@@ -315,6 +316,7 @@ export const USES: Record<string, readonly Use[]> = {
   "stacked-pull-requests": [inside(".kd-list-row:has(.kd-pull-elbow)")],
   "dependency-updates": [inside(".kd-list-together"), ...press("↵", { at: ".kd-list-together" })],
   "merge-your-own": [...press("{pulls.merge}", { in: PULLS }), ...click("Merge", PULLS), inside(".kd-merge")],
+  "see-the-push": [...click("See the push")],
   "solve-with-claude": [
     ...press("{pulls.start}", { in: PULLS }),
     ...click("Solve with Claude · Find the cause · Draft answers"),

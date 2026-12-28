@@ -46,6 +46,11 @@ boards on those three. They were taken again on 2026-12-26 with underlined tabs
 `PL-reading-second` is the list while Claude reads the second review, drawn over the build on 2026-12-28 after direction A,
 *How far Claude is*, that Snuffish picked from three for [#2038](https://github.com/snuffish-labs/moonvane/issues/2038).
 
+`PL-pushed` is the list with one of yours that a teammate pushed to after the approval, drawn over the build on 2026-12-28
+after direction B, *Goes to Needs you until you have seen it*, that Snuffish picked from three for
+[#1859](https://github.com/snuffish-labs/moonvane/issues/1859). It stands last in its group in the build, after comments to
+answer.
+
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
@@ -329,6 +334,12 @@ after direction A that Snuffish picked for [#2024](https://github.com/snuffish-l
 *Threads*, and *All items*, Needs you and History narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
 that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206). They win over the DevOps mockups
 and `GH-work` on the head of Work, where only *Sprint* names the team, and on the rows of *Threads*.
+
+The `WH-*` boards show which repository or project you write to: `WH-issue` an issue's page, `WH-comment`, `WH-status` and
+`WH-title` its sheets, `WH-item` a work item's, and `WH-narrow` a long name in a window 900 wide. They are drawn over the
+build in Mocha and Latte after direction A that Snuffish picked for
+[#2216](https://github.com/snuffish-labs/moonvane/issues/2216). They win over the DevOps mockups on the head of an item's
+page and the titles of its sheets, and `GH-sub-issues` was drawn again with the same title.
 
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and

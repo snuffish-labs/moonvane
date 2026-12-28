@@ -20,7 +20,7 @@ const READ = "2026-01-20T09:12:00Z";
 const never = () => new Promise<never>(() => {});
 
 const unsent = (key: string, approved: Unsent["approved"], held: Held | null = null, id = 9012): Unsent => ({
-  ...{ key, organization: "shop", id, title: "Retry card payments", rev: 1, approved, held },
+  ...{ key, organization: "shop", project: "Payments", id, title: "Retry card payments", rev: 1, approved, held },
 });
 const reply = (text: string): Unsent["approved"] => ({ comment: { draft: "d1", text, mentions: [] } });
 const nothing = { rev: 1, comment: null, filled: [] };
@@ -147,10 +147,16 @@ it("says over an item that you are offline and what waits, and lists it as it wa
   // The band says it, so the page doesn't as well.
   expect(screen.queryByRole("alert")).toBeNull();
   expect(lines(await list())).toEqual([
-    "Reply#9012: In the customer's",
-    "Move#9012 Retry card payments, New to Active",
-    "Edit#9012 Retry card payments: the description becomesMine",
+    "ReplyPayments #9012: In the customer's",
+    "MovePayments #9012 Retry card payments, New to Active",
+    "EditPayments #9012 Retry card payments: the description becomesMine",
   ]);
+});
+
+it("names the repository of an issue that waits, and only the number of one kept without its project", async () => {
+  const { project: _, ...old } = unsent("b", reply("Old"));
+  show([{ ...unsent("a", reply("Hi"), null, 187), organization: "example-labs/atlas" }, old]);
+  expect(lines(await list())).toEqual(["Replyexample-labs/atlas #187: Hi", "Reply#9012: Old"]);
 });
 
 it("formats filled field names in readable words instead of raw Azure DevOps names", async () => {
@@ -165,7 +171,7 @@ it("formats filled field names in readable words instead of raw Azure DevOps nam
     },
   };
   show([unsent("a", withHours)], { opened: true });
-  expect(lines(await list())).toEqual(["Move#9012 Retry card payments, Active to Closed, Remaining work: 0"]);
+  expect(lines(await list())).toEqual(["MovePayments #9012 Retry card payments, Active to Closed, Remaining work: 0"]);
 });
 
 it("offers to read again while you are offline and nothing waits", async () => {
@@ -182,7 +188,7 @@ it("removes the one picked with the keys, and closes once nothing waits", async 
   fireEvent.keyDown(sheet, { key: "j" });
   fireEvent.keyDown(sheet, { key: "Backspace" });
   expect(outbox.drop).toHaveBeenLastCalledWith("b");
-  await waitFor(() => expect(lines(sheet)).toEqual(["Reply#9012: One"]));
+  await waitFor(() => expect(lines(sheet)).toEqual(["ReplyPayments #9012: One"]));
   fireEvent.click(screen.getByRole("button", { name: /^Remove it/ }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.queryByText(/to go out/)).toBeNull();

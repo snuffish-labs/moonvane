@@ -86,6 +86,19 @@ const PULL: Record<Exclude<keyof GroupedPull, "host" | "fork" | "merging">, Chec
   url: text,
   me: text,
   askedAs: orNull(text),
+  late: orNone(
+    orError(
+      having({
+        by: listOf(text),
+        pushed: flag,
+        since: orNull(text),
+        head: text,
+        commits: number,
+        subject: orNull(text),
+        at: orNull(text),
+      }),
+    ),
+  ),
   group: text,
 };
 const isKept = having({ at: text, pulls: listOf(having(PULL)), failures: listOf(failure) });

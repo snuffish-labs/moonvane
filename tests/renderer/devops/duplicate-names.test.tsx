@@ -162,7 +162,7 @@ describe("duplicate display names in @ mentions and Split", () => {
     };
     render(
       <TasksSheet
-        item={{ organization: "shop", id: 9012, title: "Retry card payments" }}
+        item={{ organization: "shop", project: "Payments", id: 9012, title: "Retry card payments" }}
         items={items as never}
         found={{
           sprint: "Payments\\Sprint 50",

@@ -52,6 +52,7 @@ const STOPS: Partial<Record<Why, string>> = {
   against: "a vote against",
   policy: "a failed policy",
   reviewers: "too few reviewers",
+  late: "a push after the approval",
 };
 
 function whatStops(stuck: NextPull[]): string {

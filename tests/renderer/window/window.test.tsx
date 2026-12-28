@@ -3469,6 +3469,27 @@ describe("the sidebar's workspaces", () => {
       expect(screen.queryByText("Drop here for its own row")).toBeNull();
     });
 
+    it("offers a coordinator's session no row of its own and no pane of another workspace", () => {
+      const newId = counter();
+      const w = sync([], ["l", "m", "n"], newId);
+      const rows = workspaceRows(join(w, "m", "l", newId), [
+        { ...entry("l", "lead"), coordinator: true },
+        { ...entry("m", "lane"), startedBy: "l" },
+        entry("n", "other"),
+      ]);
+      const shows = (id: string) => {
+        win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows, route: onSession(id) });
+        const row = list().getByRole("button", { name: /^lane/ }).closest(".kd-workspace") as HTMLElement;
+        grab(row);
+        expect(screen.queryByText("Drop here for its own row")).toBeNull();
+      };
+      shows("n");
+      expect(screen.getByText("It stays with its coordinator")).toBeTruthy();
+      cleanup();
+      shows("l");
+      expect(screen.getByText("Drop on a pane's edge to split it, or in its middle to add a tab")).toBeTruthy();
+    });
+
     it("drags a row with several sessions as one, which no pane takes", () => {
       const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "notes2")])];
       const hint = "Drop on a pane's edge to split it, or in its middle to add a tab";

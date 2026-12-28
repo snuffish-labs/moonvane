@@ -44,7 +44,7 @@ function Page({ onClose, ...props }: Omit<ComponentProps<typeof TasksSheet>, "it
     );
   return (
     <TasksSheet
-      item={{ organization: "shop", id: 9063, title: "Pay with two cards" }}
+      item={{ organization: "shop", project: "Payments", id: 9063, title: "Pay with two cards" }}
       {...{ found, onFound, ...props }}
       onClose={() => {
         onClose();
@@ -182,7 +182,7 @@ it("says what came of it when the sheet was gone by then", async () => {
   unmount();
   answer({ state: "refused", error: "No.", mayNot: null, made: [] });
   await waitFor(() =>
-    expect(onLate).toHaveBeenCalledWith("Tasks for #9063: Azure DevOps didn't take “Read the balance”. No."),
+    expect(onLate).toHaveBeenCalledWith("Tasks for Payments #9063: Azure DevOps didn't take “Read the balance”. No."),
   );
 });
 

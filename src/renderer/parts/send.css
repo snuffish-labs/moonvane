@@ -2,6 +2,28 @@
 .kd-send > .kd-sheet-bar {
   padding: 0 var(--space-2) 0 var(--space-4);
 }
+/* The place alone gives way, down to its first letters: it starts narrow and grows to its own width. */
+.kd-send-title {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  white-space: pre;
+}
+.kd-send-title > span {
+  flex: none;
+}
+.kd-send-title > span:nth-child(2) {
+  flex: 1 0 var(--space-16);
+  max-width: max-content;
+}
+.kd-send-title > span:nth-child(3) {
+  flex: 0 1 auto;
+}
+.kd-send-title > span:nth-child(n + 2) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .kd-send > .kd-sheet-body {
   padding: var(--space-4);
   outline: none;

@@ -397,7 +397,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       const field = p.getByRole("textbox", { name: "The description of #9012" });
       await field.fill((await field.inputValue()).replace("for a while", "for up to three days"));
       await p.keyboard.press("Meta+Enter");
-      await p.getByRole("dialog", { name: "Edit #9012's description" }).waitFor();
+      await p.getByRole("dialog", { name: "Edit Payments #9012's description" }).waitFor();
       await p.keyboard.press("Meta+Enter");
       await p.getByRole("button", { name: /^Keep theirs/ }).waitFor();
     },
