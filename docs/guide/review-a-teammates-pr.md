@@ -177,6 +177,10 @@ says so, such as *Claude couldn't read these 10 files* or *Claude read 1 file on
 closer yourself. Hover over it to see which files. When a whole chapter is missing, the rail says why, and **Read again** (R) there has Claude read just
 what it missed.
 
+For the whole picture, press *Claude read 37 of 48 files* at the bottom of Files. It opens which chapters Claude couldn't read
+and why, which files it saw only in part, and how many it read whole or only the changes of. While Claude is still
+reading, it shows how far it is with each chapter.
+
 On Files, Vim's motions move through the diffs: ]c and [c go to the next or previous change, ]t and [t to a thread, ]s
 and [s to one of Claude's suggestions, and ]f and [f to a file. gg and G go to the top and bottom of the file you are
 in. The cursor goes along to the line, which lights up for a moment. zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such

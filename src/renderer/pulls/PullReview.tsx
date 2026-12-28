@@ -121,6 +121,7 @@ import { arrowTab } from "./tab-keys.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
+import { inClaudeRead, WhatClaudeRead } from "./WhatClaudeRead.js";
 import { ZenBelow } from "./ZenBelow.js";
 
 export type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
@@ -1218,6 +1219,13 @@ export function PullReview({
     else onKeyDown(e);
   };
 
+  const onReviewKey = motions.keys(
+    peek.keys(
+      // The box under a line has the focus, so its key comes before those of the review around it.
+      (e) => askLines.onKey(e) || onSuggestionKey(e),
+    ),
+  );
+
   // Generated files leave the count (decision 0037): "n of m viewed" counts only the files to read.
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
@@ -1274,6 +1282,7 @@ export function PullReview({
   );
   // Esc lets a selection go before it leaves zen.
   const onSuggestionKey = suggestions.keys((e) => letGo(e) || onZenKey(e));
+  const readRest = readAgain?.bind(null, { organization, repositoryId, id });
   const chapterBlock = (
     <ChapterBlock
       {...{ chapters, files, reading: reading.reading, ticked: checks.ticked, onTick: checks.toggle }}
@@ -1282,7 +1291,7 @@ export function PullReview({
       file={current}
       isViewed={(f) => isViewed(viewed, f)}
       firstRead={pull.firstRead}
-      onReadAgain={readAgain?.bind(null, { organization, repositoryId, id })}
+      onReadAgain={readRest}
       onRead={(at) => {
         reading.narrow(at);
         if (!narrow.walkOpen) return;
@@ -1334,12 +1343,9 @@ export function PullReview({
       // A tab without the reply's box keeps its words, which when-synced.ts asks about.
       data-replying={replyText.trim() !== "" || undefined}
       tabIndex={-1}
-      onKeyDown={motions.keys(
-        peek.keys(
-          // The box under a line has the focus, so its key comes before those of the review around it.
-          (e) => askLines.onKey(e) || onSuggestionKey(e),
-        ),
-      )}
+      onKeyDown={(e) => {
+        if (!inClaudeRead(e.target)) onReviewKey(e);
+      }}
       onFocus={(e) => {
         peek.onFocus();
         setFocusOn(focusOf(e.target));
@@ -1584,7 +1590,13 @@ export function PullReview({
           >
             {askBox}
           </AskSheet>
-          {zen.outside(<Tally left={suggestions.left} drafts={sendable.length} />)}
+          {zen.outside(
+            <Tally
+              left={suggestions.left}
+              drafts={sendable.length}
+              read={(isAlone) => <WhatClaudeRead firstRead={pull.firstRead} isAlone={isAlone} onReadAgain={readRest} />}
+            />,
+          )}
         </div>
       )}
       {peek.view}
@@ -2227,7 +2239,7 @@ function keysFor(
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** Under the diffs (board V-PR): how many of Claude's suggestions are left, and what your review holds so far. */
-function Tally({ left, drafts }: { left: number; drafts: number }) {
+function Tally({ left, drafts, read }: { left: number; drafts: number; read: (isAlone: boolean) => ReactNode }) {
   const chips = useKeys();
   return (
     <p className="kd-pull-tally">
@@ -2238,6 +2250,7 @@ function Tally({ left, drafts }: { left: number; drafts: number }) {
           <b>{chips("pull.nextSuggestion")}</b> next suggestion
         </span>
       )}
+      {read(left === 0)}
       <span className="kd-pull-tally-yours">
         Your review: {drafts} {drafts === 1 ? "comment" : "comments"} drafted
       </span>

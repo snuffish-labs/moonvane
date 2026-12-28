@@ -7,12 +7,14 @@ import type { OpenedFile } from "@moonvane/core/read-only";
 
 /**
  * What Claude saw of a changed file. `changes`: how much of its changes, in what it was given or by opening the whole
- * file when only added lines were left out. `file`: how much of the file as it is now Claude opened itself.
+ * file when only added lines were left out. `file`: how much of the file as it is now Claude opened itself. `left`: how
+ * many added and removed lines it saw neither way; there when it saw some of the changes, and absent in reads kept from
+ * before that was noted.
  */
-export type Seen = { changes: "all" | "some" | "none"; file: "whole" | "part" | "none" };
+export type Seen = { changes: "all" | "some" | "none"; file: "whole" | "part" | "none"; left?: number };
 
-/** How much of a file's changes stood in what Claude was given, and whether a removed line was left out. */
-export type Told = { changes: Seen["changes"]; removedLeftOut: boolean };
+/** How much of a file's changes stood in what Claude was given, how many lines didn't, and how many of those were removed. */
+export type Told = { changes: Seen["changes"]; left: number; leftRemoved: number };
 
 /** Most characters of changes in one ask, about 15,000 to 20,000 tokens: room for Claude to open files beside them. */
 export const CHANGES_CHARS = 60_000;
@@ -48,15 +50,20 @@ function fitting(lines: string[], room: number): string[] {
 /** The least a file gets while there is room, so thousands of files don't leave each with too little to show. */
 const LEAST = 1_000;
 const isRemoved = (line: string) => line.startsWith(`\t${MARK.del}`);
+const isAdded = (line: string) => /^\d+\t\+/.test(line);
 
 /** Every file to read, with none of its changes given. */
 export const untold = (files: readonly FileDiff[]): Map<string, Told> =>
-  new Map(toRead(files).map((f) => [f.path, { changes: "none", removedLeftOut: f.removed > 0 }]));
+  new Map(toRead(files).map((f) => [f.path, { changes: "none", left: f.added + f.removed, leftRemoved: f.removed }]));
 
 /** One path can have two changes, as when a file becomes a link: together they are given only as far as both are. */
 const both = (a: Told | undefined, b: Told): Told =>
   a
-    ? { changes: a.changes === b.changes ? a.changes : "some", removedLeftOut: a.removedLeftOut || b.removedLeftOut }
+    ? {
+        changes: a.changes === b.changes ? a.changes : "some",
+        left: a.left + b.left,
+        leftRemoved: a.leftRemoved + b.leftRemoved,
+      }
     : b;
 
 /**
@@ -80,7 +87,9 @@ export function changesOf(
     const shown = fits.length > 1 || lines.length === 1 ? fits : [];
     const left = lines.slice(Math.max(shown.length, 1));
     const changes = left.length === 0 ? "all" : shown.length > 0 ? "some" : "none";
-    told.set(file.path, both(told.get(file.path), { changes, removedLeftOut: left.some(isRemoved) }));
+    const leftRemoved = left.filter(isRemoved).length;
+    const cut = leftRemoved + left.filter(isAdded).length;
+    told.set(file.path, both(told.get(file.path), { changes, left: cut, leftRemoved }));
     if (shown.length === 0) return;
     const text = shown.join("") + (left.length > 0 ? `(${left.length} more lines of changes aren't shown here)\n` : "");
     room = Math.max(0, room - text.length);
@@ -108,10 +117,11 @@ function coverOf(opened: OpenedFile[]): Seen["file"] {
 /** What Claude saw of each file to read: the changes it was `told`, and the files it `opened`, by their changed path. */
 export const seenOf = (told: ReadonlyMap<string, Told>, opened: readonly OpenedFile[]): Record<string, Seen> =>
   Object.fromEntries(
-    [...told].map(([path, { changes, removedLeftOut }]) => {
+    [...told].map(([path, { changes: given, left, leftRemoved }]) => {
       const file = coverOf(opened.filter((o) => o.path === path));
       // What was removed isn't in the file any more, so opening it doesn't make up for that.
-      return [path, { changes: file === "whole" && !removedLeftOut ? "all" : changes, file }];
+      const changes = file === "whole" && leftRemoved === 0 ? "all" : given;
+      return [path, { changes, file, ...(changes === "some" && { left: file === "whole" ? leftRemoved : left }) }];
     }),
   );
 
@@ -123,9 +133,12 @@ export function mostSeen(reads: readonly Record<string, Seen>[]): Record<string,
   const most: Record<string, Seen> = {};
   for (const [path, seen] of reads.flatMap((r) => Object.entries(r))) {
     const had = most[path] ?? seen;
+    const changes = CHANGES[seen.changes] > CHANGES[had.changes] ? seen.changes : had.changes;
+    const left = [had, seen].flatMap((s) => (s.changes === changes ? (s.left ?? []) : []));
     most[path] = {
-      changes: CHANGES[seen.changes] > CHANGES[had.changes] ? seen.changes : had.changes,
+      changes,
       file: FILE[seen.file] > FILE[had.file] ? seen.file : had.file,
+      ...(left.length > 0 && { left: Math.min(...left) }),
     };
   }
   return most;
