@@ -38,7 +38,9 @@ flowchart TD
 7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also run `/design-review` on the
    side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
-   red, since `main` is protected. The agent keeps it mergeable: it merges `main` in and fixes conflicts and failures.
+   red, since `main` is protected. The agent keeps it mergeable: it merges `main` in when the PR conflicts or fails in the
+   queue, and fixes it. A failing test the PR doesn't touch has
+   [steps of its own](../AGENTS.md#when-a-test-you-didnt-touch-fails).
    The shared pages are shaped so that this rarely conflicts, and the docs check catches a clash of decision numbers
    ([*Keeping parallel PRs mergeable*](../AGENTS.md#keeping-parallel-prs-mergeable)).
    Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings (CI permissions and secrets
@@ -99,7 +101,7 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | App launch | `npm run test:smoke` under xvfb ([App launch](#app-launch)) | Any failing smoke test |
 | Startup budget | `scripts/startup-budget.ts` ([Performance budgets](#performance-budgets)) | A startup time over its budget in `perf-budgets.json` |
 | Memory budget | `scripts/memory-budget.ts` ([Performance budgets](#performance-budgets)) | Memory over its budget in `perf-budgets.json` |
-| Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's JS over its budget in `perf-budgets.json` |
+| Bundle budget | `scripts/bundle-budget.ts` ([Performance budgets](#performance-budgets)) | The renderer's first paint, largest chunk or syntax colours over their budgets in `perf-budgets.json`; its total JS only reports |
 | Performance trend | `scripts/perf-trend.ts`, on pushes to `main` only ([Performance budgets](#performance-budgets)) | Nothing: a trend only reports |
 | Visual and accessibility | `npm run test:visual` ([Visual and accessibility checks](#visual-and-accessibility-checks)) | A serious or critical axe issue, or a view that throws a page error |
 | Dependencies | `npm audit --omit=dev` | A high-severity advisory in what MoonVane or `@moonvane/core` ships |
@@ -169,11 +171,13 @@ one is over its budget. Why budgets fail the build and trends don't is in
 - **Memory budget.** `scripts/memory-budget.ts` runs after the smoke test and checks main, the window's renderer and
   the largest session in `dist/perf/memory.json`. The first budgets are about 1.5 × the first CI run, until at least
   10 CI runs on `main` give the numbers decision 0021 asks for.
-- **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's total JS and its
-  largest chunk in `dist/renderer/assets`. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
+- **Bundle budget.** `scripts/bundle-budget.ts` runs after `npm run build` and checks the renderer's JS at first paint and
+  its largest chunk in `dist/renderer/assets`. The total has no budget: the script prints it and writes it to
+  `dist/perf/bundle.json` for the trend ([decision 2176](decisions/2176-total-js-only-reports.md)). A PR that has to
+  raise a size budget sets it about 5 % over the new size, not just above it, so the next PR doesn't hit it. Shiki and its grammars, in `dist/renderer/assets/highlight`, load only
   when code is first coloured, so they have a budget of their own.
 - **Performance trend.** On pushes to `main` only, `scripts/perf-trend.ts` downloads the `perf` artifacts of `main`'s
-  last 10 finished runs (the MoonVane job reads Actions for this). It writes each startup and memory number, its median
+  last 10 finished runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
 CI uploads `dist/perf` as the `perf` artifact, so each run keeps its numbers. To check the bundle locally after

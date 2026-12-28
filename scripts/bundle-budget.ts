@@ -1,8 +1,8 @@
 // Checks the renderer's JavaScript, as `npm run build` wrote it to dist/renderer/assets, against the bundle budgets in
 // perf-budgets.json (decision 0021). Prints the sizes as a Markdown table, which CI adds to the job summary, and exits
-// 1 when either is over its budget.
+// 1 when one is over its budget. The total has none (decision 2176): it goes to dist/perf for the trend on main.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { budgetCheck, budgetsOf, finish } from "./perf-budget.ts";
 
@@ -18,14 +18,12 @@ export function initialPaintAssets(html: string): string[] {
     .filter((asset) => asset.endsWith(".js"));
 }
 
-/** The report for the build in `root`: a Markdown table of sizes and budgets, and each budget the build is over. */
-export function bundleCheck(root: string): { report: string; problems: string[] } {
-  const budget = budgetsOf(root, "bundle", [
-    "totalJsBytes",
-    "largestChunkBytes",
-    "highlightJsBytes",
-    "initialPaintJsBytes",
-  ]);
+/**
+ * The report for the build in `root`: a Markdown table of sizes and budgets, each budget the build is over, and the
+ * renderer's total JS, which has no budget.
+ */
+export function bundleCheck(root: string): { report: string; problems: string[]; totalJsBytes: number } {
+  const budget = budgetsOf(root, "bundle", ["largestChunkBytes", "highlightJsBytes", "initialPaintJsBytes"]);
   const chunksIn = (dir: string) =>
     readdirSync(dir)
       .filter((file) => file.endsWith(".js"))
@@ -45,11 +43,19 @@ export function bundleCheck(root: string): { report: string; problems: string[] 
       value: sum(initialPaint),
       limit: budget.initialPaintJsBytes,
     },
-    { name: `Total JS (${chunks.length} files)`, value: sum(chunks), limit: budget.totalJsBytes },
     { name: `Largest chunk (${largest.file})`, value: largest.bytes, limit: budget.largestChunkBytes },
     { name: `Syntax colours (${highlight.length} files)`, value: sum(highlight), limit: budget.highlightJsBytes },
   ];
-  return budgetCheck("Renderer bundle", "bytes", rows, (bytes) => `${(bytes / 1000).toFixed(1)} kB`);
+  const show = (bytes: number) => `${(bytes / 1000).toFixed(1)} kB`;
+  const { report, problems } = budgetCheck("Renderer bundle", "bytes", rows, show);
+  const totalJsBytes = sum(chunks);
+  const total = `| Total JS (${chunks.length} files) | ${show(totalJsBytes)} | only reported |`;
+  return { report: `${report}\n${total}`, problems, totalJsBytes };
 }
 
-if (import.meta.main) finish(bundleCheck(process.cwd()));
+if (import.meta.main) {
+  const check = bundleCheck(process.cwd());
+  mkdirSync("dist/perf", { recursive: true });
+  writeFileSync("dist/perf/bundle.json", JSON.stringify({ totalJsBytes: check.totalJsBytes }));
+  finish(check);
+}

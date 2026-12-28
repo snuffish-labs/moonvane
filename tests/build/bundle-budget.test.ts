@@ -20,7 +20,7 @@ function build(budgets: unknown, assets: Record<string, number>, initial: readon
 }
 
 const budgets = {
-  bundle: { totalJsBytes: 1000, largestChunkBytes: 600, highlightJsBytes: 900, initialPaintJsBytes: 600 },
+  bundle: { largestChunkBytes: 600, highlightJsBytes: 900, initialPaintJsBytes: 600 },
 };
 
 describe("bundleCheck", () => {
@@ -42,11 +42,12 @@ describe("bundleCheck", () => {
         "| Renderer bundle | Measured | Budget |",
         "| --- | --- | --- |",
         "| Initial paint JS (1 files) | 0.5 kB | 0.6 kB |",
-        "| Total JS (2 files) | 0.8 kB | 1.0 kB |",
         "| Largest chunk (index-a.js) | 0.5 kB | 0.6 kB |",
         "| Syntax colours (2 files) | 0.6 kB | 0.9 kB |",
+        "| Total JS (2 files) | 0.8 kB | only reported |",
       ].join("\n"),
       problems: [],
+      totalJsBytes: 800,
     });
   });
 
@@ -63,7 +64,6 @@ describe("bundleCheck", () => {
     );
     expect(bundleCheck(root).problems).toEqual([
       "Initial paint JS (2 files) is 1100 bytes, over its budget of 600 in perf-budgets.json",
-      "Total JS (2 files) is 1100 bytes, over its budget of 1000 in perf-budgets.json",
       "Largest chunk (tsx-c.js) is 700 bytes, over its budget of 600 in perf-budgets.json",
       "Syntax colours (2 files) is 1000 bytes, over its budget of 900 in perf-budgets.json",
     ]);
@@ -77,7 +77,7 @@ describe("bundleCheck", () => {
   it("fails loudly when perf-budgets.json has no bundle budget", () => {
     const root = build({ startup: {} }, { "index-a.js": 1 });
     expect(() => bundleCheck(root)).toThrow(
-      "perf-budgets.json's bundle needs totalJsBytes and largestChunkBytes and highlightJsBytes and initialPaintJsBytes",
+      "perf-budgets.json's bundle needs largestChunkBytes and highlightJsBytes and initialPaintJsBytes",
     );
   });
 });
