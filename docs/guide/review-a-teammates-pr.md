@@ -336,6 +336,7 @@ When the pull request is still open and only stopped asking you, you can also se
 them as comments, without a vote or a verdict, and then archives the session. Threads you settled go too. The button counts only what
 will be sent. A reply whose thread is gone stays, and so does a comment that doesn't say which push it was written on,
 or a draft you wrote signed in as someone else than when you began the review; a line says so. If someone pushed since you wrote them, the first press posts nothing and shows where each comment goes
-now, as in Finish review. MoonVane asks Azure DevOps or GitHub first whether the pull request is still open and whether you are
+now, as in Finish review. It does so too when GitHub takes some of them on no line, and says that they go in the review's
+own text. MoonVane asks Azure DevOps or GitHub first whether the pull request is still open and whether you are
 signed in as who began the review; if not, nothing is sent, and it says why. A review or a draft from before
 MoonVane kept who wrote it can't be posted this way.

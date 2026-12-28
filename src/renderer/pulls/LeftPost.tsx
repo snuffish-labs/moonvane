@@ -106,6 +106,8 @@ export function useLeftPost(props: {
   const [error, setError] = useState(unsure);
   /** The push that stopped the last Post, and where each of `comments` goes on it. */
   const [newer, setNewer] = useState<Newer | null>(null);
+  /** The comments GitHub takes on no line, which stopped the last Post though nobody pushed. */
+  const [aside, setAside] = useState<PostOutcome["aside"] | null>(null);
   const gone = useGone();
   const seen = useRef(shown);
   seen.current = shown;
@@ -124,11 +126,18 @@ export function useLeftPost(props: {
         calls.say(`Your drafts on ${numberOf(pull)} weren't posted yet: someone pushed since you wrote them.`);
       return;
     }
+    if (outcome.aside) {
+      setAside(outcome.aside);
+      if (isUnseen())
+        calls.say(`Your drafts on ${numberOf(pull)} weren't posted yet: ${inItsText(outcome.aside.quoted)}`);
+      return;
+    }
     // What is left of a post that stopped is placed anew by the next one.
     setNewer(null);
+    setAside(null);
     const sent = { comments: comments.slice(0, outcome.posted).map(toPost), settles: states.slice(0, outcome.settled) };
     try {
-      putAway([{ pull, ...sent, unsure: outcome.unsure ? outcome.error : null }]);
+      putAway([{ pull, ...sent, unsure: outcome.unsure ? outcome.error : null, voteless: true }]);
     } catch (err) {
       return fail(`Posted, but MoonVane couldn't drop the drafts, so don't post them again: ${errorText(err)}`);
     }
@@ -146,7 +155,7 @@ export function useLeftPost(props: {
     setPosting(true);
     setError(null);
     const settled = now.states.map(({ thread, status }) => ({ thread, status }));
-    calls.post(pull, now.comments.map(toPost), settled, newer?.head).then(
+    calls.post(pull, now.comments.map(toPost), settled, (newer ?? aside)?.head).then(
       (outcome) => ended(outcome, now),
       (err: unknown) => {
         setPosting(false);
@@ -163,8 +172,8 @@ export function useLeftPost(props: {
     send,
     /** Its lines changed in the newer push. */
     changed: newer?.landings.filter((to, i) => to === null && !newer.quoted?.[i]).length ?? 0,
-    /** Comments GitHub takes on no line of the newer push. */
-    quoted: newer?.quoted?.filter(Boolean).length ?? 0,
+    /** Comments GitHub takes on no line. */
+    quoted: newer ? (newer.quoted?.filter(Boolean).length ?? 0) : (aside?.quoted ?? 0),
     reading,
     host: hostOf(pull),
     unread: threads !== null && "error" in threads ? threads.error : null,

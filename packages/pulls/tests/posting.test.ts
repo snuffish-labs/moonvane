@@ -25,6 +25,15 @@ it("tells the next launch how far a review had come when MoonVane closed", async
   ]);
 });
 
+it("tells the next launch that what went out had no verdict with it", async () => {
+  const file = newFile();
+  const { sent } = await launch(file).reviews.start(pull, comments, [], "never");
+  await sent(1, 0);
+  expect(await launch(file).reviews.left()).toMatchObject([{ voteless: true, unsure: expect.any(String) }]);
+  await sent(2, 0);
+  expect(await launch(file).reviews.left()).toMatchObject([{ voteless: true, unsure: null }]);
+});
+
 it("has the window put away a review only once it has ended, and forgets it then", async () => {
   const file = newFile();
   const { reviews } = launch(file);

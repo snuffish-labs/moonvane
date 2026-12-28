@@ -546,7 +546,7 @@ describe("a pull request in the list", () => {
   });
 
   it("gets your comments with no verdict once it no longer asks you, while it is open and you are who began", async () => {
-    const { gitHub, head, fetched, unlisted, sync, now } = await reviewing();
+    const { gitHub, head, fetched, unlisted, sync, listed, now } = await reviewing();
     await gitHub.iterations(key);
     const answer = fetched.getMockImplementation();
     const sent: { url: string; body: Record<string, unknown> }[] = [];
@@ -555,6 +555,11 @@ describe("a pull request in the list", () => {
       if (path === "user") return Response.json(account);
       if (path === "graphql") return answer?.(url, init) ?? Response.json({});
       if (init?.method === "GET") return Response.json([]);
+      // It is listed again while the replies go, but the window hears of it only once they are out.
+      if (path.endsWith("/replies")) {
+        sync();
+        expect(listed()).toBeUndefined();
+      }
       sent.push({ url: path, body: JSON.parse(String(init?.body)) });
       return Response.json({ id: 9 });
     });
@@ -584,6 +589,35 @@ describe("a pull request in the list", () => {
       { url: "repos/harbor/web/pulls/7/reviews", body: { event: "COMMENT", comments: [{ body: "Why two?" }] } },
       { url: "repos/harbor/web/pulls/7/comments/41/replies", body: { body: "Agreed." } },
     ]);
+    expect(await gitHub.postedReviews()).toMatchObject([{ comments: [comment, reply], unsure: null, voteless: true }]);
+    expect(listed()).toMatchObject({ id: 7 });
+  });
+
+  it("says first which leftover comments go in the review's own text, and asks nothing once GitHub is off", async () => {
+    const { gitHub, head, fetched, sync, settings } = await reviewing();
+    await gitHub.iterations(key);
+    sync([]);
+    const answer = fetched.getMockImplementation();
+    const sent: unknown[] = [];
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      if (String(url).endsWith("/user")) return Response.json(account);
+      if (String(url).endsWith("/graphql")) return answer?.(url, init) ?? Response.json({});
+      if (init?.method !== "GET") sent.push(JSON.parse(String(init?.body)));
+      return Response.json(init?.method === "GET" ? [] : { id: 9 });
+    });
+    const left = { ...key, repository: "web", source: "pay", me: "sam-l" };
+    const far = { path: "elsewhere.ts", line: 90, removed: false, text: "And here?", head };
+    const drafts = { comments: [far], settles: [] };
+    expect(await gitHub.postLeft(left, drafts)).toMatchObject({ posted: 0, error: null, aside: { head, quoted: 1 } });
+    expect(sent).toEqual([]);
+    expect(await gitHub.postLeft(left, { ...drafts, seen: head })).toMatchObject({ posted: 1, error: null });
+    expect(sent).toMatchObject([{ event: "COMMENT", body: expect.stringContaining("And here?") }]);
+    settings.gitHub = false;
+    gitHub.follow();
+    fetched.mockClear();
+    await expect(gitHub.leftThreads(left)).rejects.toThrow("GitHub is turned off in Settings");
+    await expect(gitHub.postLeft(left, drafts)).rejects.toThrow("GitHub is turned off in Settings");
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it("finds a review that got no answer by the login you have now, and waits when GitHub asks to", async () => {

@@ -46,7 +46,10 @@ it("knows that a post on GitHub which was cut off sent the verdict with its firs
   const review = { pull, settles: [], unsure: "Your next reply may have been posted." };
   putAway([{ ...review, comments: [] }]);
   expect(readVoted("harbor/501/7")).toBe(false);
-  putAway([{ ...review, comments: [{ path: "cart.ts", line: 3, removed: false, text: "Why?" }] }]);
+  const comments = [{ path: "cart.ts", line: 3, removed: false, text: "Why?" }];
+  putAway([{ ...review, comments, voteless: true }]);
+  expect(readVoted("harbor/501/7")).toBe(false);
+  putAway([{ ...review, comments }]);
   expect(readVoted("harbor/501/7")).toBe(true);
 });
 

@@ -7,17 +7,28 @@ import { readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type PullKey, pullKeyOf } from "./inbox.js";
 import { commentOf, type PostComment, type PostSettle, settleOf, stepOf } from "./review.js";
 
-/** What of a review is sent, and what to say of the rest when nobody knows whether it is there too. */
-export type SentReview = { pull: PullKey; comments: PostComment[]; settles: PostSettle[]; unsure: string | null };
+/**
+ * What of a review is sent, and what to say of the rest when nobody knows whether it is there too. `voteless`: it went to
+ * GitHub without your verdict, which otherwise goes with the comments on lines.
+ */
+export type SentReview = {
+  pull: PullKey;
+  comments: PostComment[];
+  settles: PostSettle[];
+  unsure: string | null;
+  voteless?: true;
+};
 
 function sentOf(value: unknown): SentReview {
-  const { pull, comments, settles, unsure } = (typeof value === "object" && value !== null ? value : {}) as Record<
-    string,
-    unknown
-  >;
+  const { pull, comments, settles, unsure, voteless } = (
+    typeof value === "object" && value !== null ? value : {}
+  ) as Record<string, unknown>;
   if (!Array.isArray(comments) || !Array.isArray(settles) || (typeof unsure !== "string" && unsure !== null))
     throw new Error("a posted review has its comments, its thread states and what is unsure");
-  return { pull: pullKeyOf(pull), comments: comments.map(commentOf), settles: settles.map(settleOf), unsure };
+  return {
+    ...{ pull: pullKeyOf(pull), comments: comments.map(commentOf), settles: settles.map(settleOf), unsure },
+    ...(voteless === true && { voteless }),
+  };
 }
 
 const same = (a: PullKey, b: PullKey) =>
@@ -42,20 +53,27 @@ export class PostingReviews {
 
   /**
    * Keeps that this review is on its way, before its first request; `sent` keeps how far it has come after each, and
-   * `ended` that it stopped, with what is unsure. `votes`: a vote goes after them.
+   * `ended` that it stopped, with what is unsure. `votes`: a vote goes after them, or "never" on GitHub, where one goes
+   * with the comments.
    */
-  async start(pull: PullKey, comments: readonly PostComment[], settles: readonly PostSettle[], votes: boolean) {
+  async start(
+    pull: PullKey,
+    comments: readonly PostComment[],
+    settles: readonly PostSettle[],
+    votes: boolean | "never",
+  ) {
+    const voteless = votes === "never" && { voteless: true as const };
     this.active.add(pull);
     const keep = (posted: number, settled: number, unsure: string | null) =>
       this.change((all) => [
         ...all.filter((e) => !same(e.pull, pull)),
-        { pull, comments: comments.slice(0, posted), settles: settles.slice(0, settled), unsure },
+        { pull, comments: comments.slice(0, posted), settles: settles.slice(0, settled), unsure, ...voteless },
       ]);
     const sent = (posted: number, settled: number) =>
       keep(
         posted,
         settled,
-        !votes && posted === comments.length && settled === settles.length
+        votes !== true && posted === comments.length && settled === settles.length
           ? null
           : `MoonVane closed while it posted this review, so ${this.step(posted, comments.length, settled, settles.length)} may have been posted. Check the pull request before posting again.`,
       );

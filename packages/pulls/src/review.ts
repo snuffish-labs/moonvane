@@ -28,7 +28,9 @@ export type PostSettle = { thread: number; status: "fixed" | "wontFix" };
 /**
  * How a Post went, for the window: how many comments and thread states are there, and why it stopped if it
  * did. With `newer`, nothing went out: someone pushed since you read, and a post that says it has seen that push goes.
- * `voted`: it stopped after your verdict, which GitHub takes with the comments on lines, so only the rest is left.
+ * `voted`: it stopped after your verdict, which GitHub takes with the comments on lines, so only the rest is left. With
+ * `aside`, nothing went out either: GitHub takes that many of the comments on no line, and a post that says it has seen
+ * `head` puts them in the review's own text.
  */
 export type PostOutcome = {
   posted: number;
@@ -37,6 +39,7 @@ export type PostOutcome = {
   unsure: boolean;
   voted?: true;
   newer?: Newer;
+  aside?: { head: string; quoted: number };
 };
 
 /** The push the window shows (`read`), and the newer one it told you of (`seen`), if any, each by its commit. */

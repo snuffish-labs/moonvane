@@ -128,7 +128,7 @@ const isSame = (d: PullDraft, c: PostComment) =>
 
 /** Drops the drafts and thread states that a post sent before MoonVane closed. Throws when they can't be kept without. */
 export function putAway(reviews: readonly SentReview[]): void {
-  for (const { pull, comments, settles, unsure } of reviews) {
+  for (const { pull, comments, settles, unsure, voteless } of reviews) {
     const key = draftsKey(pull);
     const drafts = readDrafts(key);
     for (const c of comments) {
@@ -142,6 +142,6 @@ export function putAway(reviews: readonly SentReview[]): void {
     );
     writeUnsure(key, unsure);
     // The verdict goes with the first comments there, so what a cut-off post left comes after it.
-    if (hostOfKey(pull) === "github" && unsure !== null && comments.length > 0) writeVoted(key, true);
+    if (hostOfKey(pull) === "github" && !voteless && unsure !== null && comments.length > 0) writeVoted(key, true);
   }
 }

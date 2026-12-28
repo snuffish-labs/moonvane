@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pullsWords } from "../../../src/renderer/pulls/count.js";
-import { draftsKey, writeDrafts } from "../../../src/renderer/pulls/drafts.js";
+import { draftsKey, readDrafts, readVoted, writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { endWords } from "../../../src/renderer/pulls/ended.js";
 import { type BothInbox, bothInboxes } from "../../../src/renderer/pulls/host.js";
 import { votesOn } from "../../../src/renderer/pulls/PostSheet.js";
@@ -103,6 +103,28 @@ it("posts the drafts you never sent once it no longer asks you, comments on line
   const [, comments, settles, seen] = post.mock.lastCall as unknown as [unknown, { text: string }[], unknown[], string];
   expect(comments.map((c) => c.text)).toEqual(["Why?", "And this?", "Agreed."]);
   expect([settles, seen]).toEqual([[], "c2"]);
+});
+
+it("says first which leftover drafts go in the review's own text, and forgets no verdict you haven't given", async () => {
+  const at = { path: "pay.ts", line: 90, removed: false, before: [], me: "me" };
+  writeDrafts(draftsKey(hub), [
+    { ...at, text: "Why?", head: "c1" },
+    { ...at, text: "Agreed.", thread: 41, head: null },
+  ]);
+  const post = vi
+    .fn(async (): Promise<PostOutcome> => ({ posted: 1, settled: 0, error: "No answer came.", unsure: true }))
+    .mockResolvedValueOnce({ ...sent, aside: { head: "c1", quoted: 1 } });
+  const threads = async () => [thread(41, "active", "pay.ts")];
+  review({ inbox: azure(), ended: "left", pull: { ...hub, me: "me" }, leftCalls: { post, threads, say: vi.fn() } });
+  const view = await screen.findByRole("region", { name: "Review #87" });
+  fireEvent.click(await within(view).findByRole("button", { name: /^Post 2 comments/ }));
+  await waitFor(() => expect(view.textContent).toContain("in the review's own text"));
+  expect(readDrafts(draftsKey(hub))).toHaveLength(2);
+  fireEvent.click(within(view).getByRole("button", { name: /^Post 2 comments/ }));
+  await waitFor(() => expect(view.textContent).toContain("No answer came."));
+  expect((post.mock.lastCall as unknown as unknown[])[3]).toBe("c1");
+  expect(readDrafts(draftsKey(hub)).map((d) => d.text)).toEqual(["Agreed."]);
+  expect(readVoted(draftsKey(hub))).toBe(false);
 });
 
 it("lists what was said on the whole pull request apart, which nobody settles", async () => {

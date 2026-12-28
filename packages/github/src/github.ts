@@ -274,7 +274,9 @@ export class GitHub {
     // What you stopped tracking is gone at once, not at the next read.
     const { tracked } = this.deps.settings();
     const pulls = Object.fromEntries(this.read.tracked.filter((id) => id in tracked).map((id) => [id, 0]));
-    const open = this.read.pulls.filter((p) => p.repositoryId in tracked).map((p) => this.inInbox(p));
+    // One your drafts are going to isn't listed until they are out: its review would offer what is sent already.
+    const isListed = (p: GroupedPull) => p.repositoryId in tracked && !this.postingLeft.has(viewedKey(p));
+    const open = this.read.pulls.filter(isListed).map((p) => this.inInbox(p));
     for (const { repositoryId: id } of open) pulls[id] = (pulls[id] ?? 0) + 1;
     return { state: "on", read: { account, at, pulls, open, missing }, error: this.error };
   }
@@ -400,11 +402,17 @@ export class GitHub {
   }
 
   /** Sends a review that has its place, keeping how far it has come. */
-  private async sendReview(pull: ReadPull, at: Placement, review: GitHubReview, token: string): Promise<PostOutcome> {
+  private async sendReview(
+    pull: ReadPull,
+    at: Placement,
+    review: GitHubReview,
+    token: string,
+    votes: true | "never" = true,
+  ): Promise<PostOutcome> {
     const { comments, settles } = review;
     const { organization, repositoryId, id } = pull;
     const name = `${pull.organization}/${pull.repository} #${pull.id}`;
-    const progress = await this.posting.start({ organization, repositoryId, id }, comments, settles, true);
+    const progress = await this.posting.start({ organization, repositoryId, id }, comments, settles, votes);
     const { until, ...went } = await postToGitHub(pull, at, review, token, this.deps.fetch, progress.sent).catch(
       async (err: unknown) => {
         await progress.ended(0, 0, null);
@@ -422,7 +430,8 @@ export class GitHub {
   }
 
   /** The threads on an open pull request that no longer asks you: your drafts can answer some of them. */
-  leftThreads(left: LeftPull): Promise<PullThread[]> {
+  async leftThreads(left: LeftPull): Promise<PullThread[]> {
+    this.needOn();
     return this.sync.unlessHeld(async () => {
       const token = await this.deps.token();
       const pull = await openPull(left, await this.stillYou(token), token, this.deps.fetch);
@@ -433,7 +442,9 @@ export class GitHub {
   // A write to GitHub: only Post on a review whose pull request no longer asks you sends it (#2148), with no verdict. The
   // list doesn't have that one, so GitHub says now whether it is open.
   async postLeft(left: LeftPull, review: GitHubLeft): Promise<PostOutcome> {
+    this.needOn();
     const at = viewedKey(left);
+    if (this.find(left)) throw new Error(`#${left.id} asks you for a review again: post from its review`);
     if (this.postingLeft.has(at)) throw new Error(`Your drafts on #${left.id} are being posted already`);
     this.postingLeft.add(at);
     try {
@@ -448,14 +459,23 @@ export class GitHub {
         const comments = { ...review, vote: "comment" as const };
         const placed = await this.placed(pull, comments, token);
         if (!("commit" in placed)) return placed;
-        if (this.find(left)) throw new Error(`#${left.id} asks you for a review again: post from its review`);
-        return this.sendReview(pull, placed, comments, token);
+        // Its window doesn't have the code, so only here can it learn that a comment won't stand on its line.
+        const quoted = placed.quoted.length;
+        if (quoted > 0 && !placed.newer && review.seen !== placed.commit)
+          return { posted: 0, settled: 0, error: null, unsure: false, aside: { head: placed.commit, quoted } };
+        return this.sendReview(pull, placed, comments, token, "never");
       });
     } finally {
       this.postingLeft.delete(at);
-      // It can have been merged, or ask you again.
+      // It can have been merged, or ask you again. The list is read before it is told, so the window has dropped what went
+      // out by then.
       this.readNow();
     }
+  }
+
+  /** A pull request that left the list is asked about only while Settings says that GitHub may be. */
+  private needOn(): void {
+    if (!this.on) throw new Error("GitHub is turned off in Settings");
   }
 
   /** Your own pull request in the list. */
