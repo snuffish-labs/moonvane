@@ -121,4 +121,57 @@ describe("A review of 40 files and 12,000 lines", () => {
     await last.getByRole("button", { name: /^Wrap/ }).evaluate((wrap: HTMLElement) => wrap.click());
     expect(Math.abs((await wide()) - undrawn)).toBeLessThan(10);
   });
+
+  it("leaves out files you have been past, holds their room, and has them again as you go back", async () => {
+    const page = await openWindow("mocha", "mac", data);
+    await page.keyboard.press("Meta+Shift+p");
+    await page.getByRole("button", { name: "Start review" }).click();
+    await page.getByRole("tab", { name: /^Files/ }).click();
+    await page.locator(".kd-review-diffs .kd-code").first().waitFor();
+    await drawAll(page);
+    const frames = () =>
+      page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r)))));
+    const kept = () =>
+      page
+        .locator(".kd-review-row")
+        .evaluateAll((rows) => rows.filter((row) => row.checkVisibility({ contentVisibilityAuto: true })).length);
+    /** The diffs' height as it is, and with every file laid out. */
+    const heights = () =>
+      page.locator(".kd-review-diffs").evaluate((pane) => {
+        const far = [...pane.querySelectorAll<HTMLElement>("[data-far]")];
+        const now = pane.scrollHeight;
+        for (const file of far) delete file.dataset.far;
+        const whole = pane.scrollHeight;
+        for (const file of far) file.dataset.far = "";
+        return { now, whole };
+      });
+    await frames();
+    expect(await page.locator(".kd-review-row").count()).toBe(12_000);
+    expect(await kept()).toBeLessThan(3000);
+    let { now, whole } = await heights();
+    expect(Math.abs(now - whole)).toBeLessThanOrEqual(1);
+    // Narrower, more lines wrap.
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await frames();
+    await frames();
+    expect(await kept()).toBeLessThan(3000);
+    const wide = whole;
+    ({ now, whole } = await heights());
+    expect(whole).toBeGreaterThan(wide);
+    expect(Math.abs(now - whole)).toBeLessThanOrEqual(1);
+    // To a line in the middle of a file that is left out.
+    const line = page.locator('.kd-review-file[data-far] .kd-review-row[data-side="new"][data-at="100"]').first();
+    const row = await line.elementHandle();
+    await row?.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await frames();
+    const at = await row?.evaluate((el) => {
+      const [box, pane] = [el, el.closest(".kd-review-diffs")].map((e) => e?.getBoundingClientRect());
+      return {
+        off: (box?.top ?? 0) - (pane?.top ?? 0) - (pane?.height ?? 0) / 2,
+        far: el.closest("[data-far]") !== null,
+      };
+    });
+    expect(at?.far).toBe(false);
+    expect(Math.abs(at?.off ?? 999)).toBeLessThan(40);
+  });
 });
