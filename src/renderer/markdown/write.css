@@ -1,0 +1,271 @@
+/* A text as it is written (boards ME-select, ME-add and ME-table). Role tokens only. */
+@import "prosemirror-view/style/prosemirror.css";
+
+.kd-prose.kd-md {
+  font: var(--text-md) / var(--leading-read) var(--font-ui);
+  white-space: break-spaces;
+}
+.kd-prose[data-hint] > p:first-child::before {
+  content: attr(data-hint);
+  float: left;
+  height: 0;
+  color: var(--fg-2);
+  pointer-events: none;
+}
+.kd-prose ::selection {
+  background: var(--code-selection);
+}
+.kd-prose a {
+  cursor: text;
+}
+.kd-prose .ProseMirror-selectednode {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 0;
+}
+.kd-prose li[data-checked] {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-prose :is(ul, ol):has(> li[data-checked]) {
+  padding-left: 0;
+}
+.kd-prose li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+.kd-prose.kd-md li p {
+  margin: 0;
+}
+.kd-prose.kd-md li p + p {
+  margin-top: var(--space-2);
+}
+.kd-prose-box {
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  /* In the middle of its first line. */
+  margin-top: calc((1lh - var(--space-4)) / 2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  cursor: pointer;
+}
+.kd-prose-box[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.kd-prose-box[aria-checked="true"]::after {
+  content: "";
+  width: var(--space-1);
+  height: var(--space-2);
+  margin-top: calc(-1 * var(--space-half));
+  border: solid var(--on-primary);
+  border-width: 0 calc(2 * var(--rule)) calc(2 * var(--rule)) 0;
+  rotate: 45deg;
+}
+.kd-prose-source {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: var(--rule) dashed var(--line-control);
+  border-radius: var(--radius-1);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-read) var(--font-mono);
+  font-variant-ligatures: none;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.kd-prose-source > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+.kd-prose > [data-source] {
+  margin-bottom: var(--space-2);
+}
+.kd-prose-picture {
+  color: var(--fg-2);
+  text-decoration: underline dashed;
+  text-underline-offset: var(--space-half);
+}
+.kd-prose-picture:has(img) {
+  text-decoration: none;
+}
+
+/* A table scrolls in its place when it is wider than the field. */
+.kd-prose-table {
+  margin-bottom: var(--space-2);
+  overflow-x: auto;
+}
+.kd-prose-table[data-tools] {
+  /* The bar that adds a row stands here. */
+  margin-bottom: calc(var(--space-4) + 2 * var(--space-1));
+  margin-right: calc(var(--space-4) + var(--space-1));
+}
+.kd-prose-table > table {
+  display: table;
+  margin: 0;
+  overflow: visible;
+}
+.kd-prose :is(th, td) {
+  position: relative;
+  min-width: var(--space-12);
+  padding: var(--space-1) var(--space-3);
+  border-color: var(--line-frame);
+}
+.kd-prose :is(th, td)[data-on] {
+  outline: calc(2 * var(--rule)) solid var(--focus);
+  outline-offset: calc(-1 * var(--rule));
+}
+.kd-prose .selectedCell {
+  background: var(--pick-surface);
+}
+.kd-prose-around {
+  position: absolute;
+  pointer-events: none;
+}
+.kd-prose-around > * {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-1);
+  background: var(--surface-high);
+  color: var(--fg-2);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.kd-prose-around > :hover {
+  color: var(--fg);
+}
+.kd-prose-around > :focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-prose-bar[data-of="row"] {
+  top: calc(100% + var(--space-1));
+  left: 0;
+  width: 100%;
+  height: var(--space-4);
+}
+.kd-prose-bar[data-of="column"] {
+  top: 0;
+  left: calc(100% + var(--space-1));
+  width: var(--space-4);
+  height: 100%;
+}
+.kd-prose-handle[data-of="column"] {
+  top: calc(-1 * var(--space-2));
+  left: var(--column);
+  width: var(--space-6);
+  height: var(--space-4);
+  translate: -50% 0;
+}
+.kd-prose-handle[data-of="row"] {
+  top: var(--row);
+  left: calc(-1 * var(--space-2));
+  width: var(--space-4);
+  height: var(--space-6);
+  translate: 0 -50%;
+}
+
+/* What floats over the text: the menu over a selection, and the one / opens. */
+:is(.kd-prose-tools, .kd-prose-menu) {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: var(--space-1);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-prose-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-half);
+  background: var(--surface-high);
+  white-space: nowrap;
+}
+.kd-prose-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-sm);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / 1 var(--font-ui);
+  cursor: pointer;
+}
+.kd-prose-tool:hover {
+  color: var(--fg);
+}
+.kd-prose-tool[aria-pressed="true"] {
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+.kd-prose-tool:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-prose-kind-now {
+  margin-left: var(--space-1);
+  padding-left: var(--space-2);
+  border-left: var(--rule) solid var(--line-frame);
+  border-radius: 0 var(--radius-1) var(--radius-1) 0;
+}
+.kd-prose-link {
+  width: var(--menu);
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+.kd-prose-link::placeholder {
+  color: var(--fg-2);
+}
+.kd-prose-menu {
+  width: var(--menu);
+  background: var(--surface-raised);
+  /* It isn't hidden by the row of buttons under the field. */
+  scroll-margin-block: var(--space-16);
+}
+.kd-prose-kind {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-1);
+  cursor: default;
+}
+.kd-prose-kind > svg {
+  flex: none;
+  color: var(--fg-2);
+}
+.kd-prose-kind > span:first-of-type {
+  flex: 1;
+}
+.kd-prose-kind > span:last-child {
+  color: var(--fg-2);
+  font: var(--text-xs) / 1 var(--font-mono);
+  font-variant-ligatures: none;
+}
+.kd-prose-kind[aria-selected="true"] {
+  background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
+}

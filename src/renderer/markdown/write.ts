@@ -127,7 +127,8 @@ class Writer {
     if (kept !== null) return kept;
     const own = fits ? lead : `${wanted} `;
     const box = checked === null ? "" : checked ? "[x] " : "[ ] ";
-    return (own + box + this.blocks(item, prefix + " ".repeat((fits && width) || own.length))).trimEnd();
+    const said = this.blocks(item, prefix + " ".repeat((fits && width) || own.length));
+    return said === "" ? (own + box).trimEnd() : own + box + said;
   }
 
   private table(table: Node): string {

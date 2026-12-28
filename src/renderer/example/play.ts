@@ -259,12 +259,25 @@ function pickIn(field: HTMLSelectElement, text: string): void {
 const isField = (el: Element) =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 
+/** Types `text` over all that the formatted text `into` holds, a letter at a time, as the keys do. */
+async function writeFormatted(into: HTMLElement, text: string): Promise<void> {
+  getSelection()?.selectAllChildren(into);
+  // The editor hears of a selection a moment after it is made.
+  await rest(LETTER_MS);
+  for (const letter of text) {
+    const key = { key: letter, charCode: letter.charCodeAt(0), bubbles: true, cancelable: true };
+    if (into.dispatchEvent(new KeyboardEvent("keypress", key))) document.execCommand("insertText", false, letter);
+    await rest(Math.min(LETTER_MS, TEXT_MS / text.length));
+  }
+}
+
 async function write(text: string): Promise<void> {
   // A sheet or a palette that opened just now may still be loading.
   const field = await until(() => {
     const el = focused();
-    return isField(el) ? el : undefined;
+    return isField(el) || (el instanceof HTMLElement && el.isContentEditable) ? el : undefined;
   }, "No field was open to write in.");
+  if (!isField(field)) return writeFormatted(field as HTMLElement, text);
   if (field instanceof HTMLSelectElement) {
     pickIn(field, text);
     return;

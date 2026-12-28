@@ -2,13 +2,18 @@
 // goes back as HTML. Only for a text that comes back as it was: any other is edited in Azure DevOps.
 
 import type { RichText } from "@moonvane/azure-devops/protocol";
-import { parsed, safeHref } from "./RichText.js";
+import {
+  type Line,
+  linesTyped,
+  PLAIN,
+  type Run,
+  shapeOfLines,
+  trimmed,
+  typedLines,
+} from "../../markdown/typed-lines.js";
+import { safeHref } from "../../parts/safe-href.js";
+import { parsed } from "./RichText.js";
 
-type Run = { text: string; bold: boolean; italic: boolean; code: boolean; href: string | null };
-/** `mark`: what stands before the line. A numbered line is "1." whatever its number. */
-type Line = { mark: "" | "-" | "1." | "#" | "##" | "###"; runs: Run[] };
-
-const PLAIN: Omit<Run, "text"> = { bold: false, italic: false, code: false, href: null };
 const STYLES: Record<string, Partial<Run>> = {
   b: { bold: true },
   strong: { bold: true },
@@ -119,89 +124,14 @@ function linesOf(html: string): Line[] {
   return trimmed(page.lines);
 }
 
-const isEmpty = ({ mark, runs }: Line) => mark === "" && runs.every((r) => r.text.trim() === "");
-
-/** Without the spaces HTML doesn't show at the ends of a line, and without empty lines at the text's ends. */
-function trimmed(lines: Line[]): Line[] {
-  for (const line of lines) {
-    const last = line.runs.at(-1);
-    if (last) last.text = last.text.trimEnd();
-    line.runs = line.runs.filter((r) => r.text !== "");
-  }
-  const first = lines.findIndex((l) => !isEmpty(l));
-  return first === -1 ? [] : lines.slice(first, lines.findLastIndex((l) => !isEmpty(l)) + 1);
-}
-
-function typedRun({ text, bold, italic, code, href }: Run): string {
-  if (code) return `\`${text}\``;
-  if (href) return `[${text}](${href})`;
-  const marks = `${bold ? "**" : ""}${italic ? "*" : ""}`;
-  return `${marks}${text}${marks}`;
-}
-
-function typedOf(lines: Line[]): string {
-  let number = 0;
-  return lines
-    .map(({ mark, runs }) => {
-      number = mark === "1." ? number + 1 : 0;
-      const before = mark === "1." ? `${number}. ` : mark && `${mark} `;
-      return before + runs.map(typedRun).join("");
-    })
-    .join("\n");
-}
-
-const RUNS = /`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*/g;
-
-/** The run a mark in the typed text stands for; null for a link to what isn't an address. */
-function markedRun([, code, name, href, both, bold, italic]: RegExpExecArray): Run | null {
-  if (code !== undefined) return { ...PLAIN, text: code, code: true };
-  if (name !== undefined) {
-    const address = safeHref(href ?? null);
-    return address === null ? null : { ...PLAIN, text: name, href: address };
-  }
-  const text = both ?? bold ?? italic ?? "";
-  return { ...PLAIN, text, bold: italic === undefined, italic: bold === undefined };
-}
-
-function runsOf(text: string): Run[] {
-  const runs: Run[] = [];
-  let from = 0;
-  const plain = (to: number) => to > from && runs.push({ ...PLAIN, text: text.slice(from, to) });
-  for (const found of text.matchAll(RUNS)) {
-    const run = markedRun(found);
-    if (!run) continue;
-    plain(found.index);
-    from = found.index + found[0].length;
-    runs.push(run);
-  }
-  plain(text.length);
-  return runs;
-}
-
-const POINT = /^(?:([-*])|(\d+[.)])|(#{1,3})) /;
-
-/** The lines of what was typed. */
-function readTyped(typed: string): Line[] {
-  const lines = typed.split(/\r?\n/).map((said): Line => {
-    const [all = "", bullet, number, head = ""] = POINT.exec(said) ?? [];
-    const mark = bullet ? "-" : number ? "1." : (head as Line["mark"]);
-    return { mark, runs: runsOf(said.slice(all.length)) };
-  });
-  return trimmed(lines);
-}
-
-/** What tells two texts apart. */
-const shapeOf = (lines: Line[]) =>
-  JSON.stringify(lines.map(({ mark, runs }) => [mark, ...runs.map((r) => [r.text, r.bold, r.italic, r.code, r.href])]));
-
 /** The text to edit, or null for one with something in it that would be lost. */
 export function toEdit(text: RichText | null): string | null {
   if (!text) return "";
   if (text.format === "markdown") return text.named ? null : text.text;
   try {
     const lines = linesOf(text.text);
-    const typed = typedOf(lines);
-    return shapeOf(readTyped(typed)) === shapeOf(lines) ? typed : null;
+    const typed = typedLines(lines);
+    return shapeOfLines(linesTyped(typed)) === shapeOfLines(lines) ? typed : null;
   } catch (err) {
     if (err instanceof CannotKeep) return null;
     throw err;
@@ -223,7 +153,7 @@ function htmlRun({ text, bold, italic, code, href }: Run): string {
 /** What was typed, in the format the item has the text in. */
 export function fromEdit(typed: string, format: RichText["format"]): string {
   if (format === "markdown") return typed.trimEnd();
-  const lines = readTyped(typed);
+  const lines = linesTyped(typed);
   return lines
     .map(({ mark, runs }, at) => {
       const said = runs.map(htmlRun).join("");

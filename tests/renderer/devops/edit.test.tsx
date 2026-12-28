@@ -85,7 +85,12 @@ async function open(item: WorkItemDetails, ...answers: (() => Promise<Moved>)[])
 }
 
 const key = (k: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k });
-const field = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+/** The field as markdown: jsdom can't type in its preview, which markdown-field.visual.test.ts does. */
+const field = (name: string) => {
+  const markdown = screen.queryByRole("button", { name: "Markdown", pressed: false });
+  if (markdown) fireEvent.click(markdown);
+  return screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+};
 const write = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const send = () => fireEvent.click(screen.getByRole("button", { name: /^Send 1 change/ }));
 const DESCRIPTION = "The description of #9012";
@@ -93,7 +98,7 @@ const DESCRIPTION = "The description of #9012";
 it("edits the description on I, shows how it was and will be, and sends it only from the sheet", async () => {
   const { sent, items } = await open(STORY, async () => ({ state: "sent" }));
   key("i");
-  expect(document.activeElement).toBe(field(DESCRIPTION));
+  expect(field(DESCRIPTION)).toBe(document.activeElement);
   expect(field(DESCRIPTION).value).toBe("Try the card **again**.");
   write(DESCRIPTION, "Try the card **again**.\n- At most three times");
   fireEvent.keyDown(field(DESCRIPTION), { key: "Enter", ctrlKey: true });
@@ -288,7 +293,7 @@ describe("a text that changed while you wrote", () => {
     items.read.mockResolvedValue({ ...THEIRS, state: "Active" });
     fireEvent.keyDown(window, { key: "r", ctrlKey: true });
     await screen.findByText("Active", { selector: "dd" });
-    expect(document.activeElement).toBe(field(DESCRIPTION));
+    expect(field(DESCRIPTION)).toBe(document.activeElement);
     write(DESCRIPTION, "Half a thought");
     press(/^Save/);
     await screen.findByRole("region", { name: "It changed while you wrote" });
@@ -339,7 +344,7 @@ describe("a text that changed while you wrote", () => {
     key("i");
     expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "%", shiftKey: true });
-    expect(document.activeElement).toBe(field(DESCRIPTION));
+    expect(field(DESCRIPTION)).toBe(document.activeElement);
     cleanup();
     await open({ ...STORY, description: html("<table><tr><td>Bank</td></tr></table>") });
     expect(screen.getByRole("link", { name: /^Edit in Azure DevOps/ }).textContent).toBe("Edit in Azure DevOps ↗%");

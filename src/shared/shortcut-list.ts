@@ -441,6 +441,10 @@ const devops: Row[] = [
   change("devops.earlier", "Show or hide the earlier messages of a long discussion, in Threads", ["discussions"]),
   change("devops.editDraft", "Edit Claude's draft, on a work item's page and in Threads", ANSWERS),
   change("devops.edit", "Edit the text of the work item, on its page", ["work item"]),
+  change("write.markdown", "Show the text you write as markdown, or as it will look", ["work item"]),
+  fixed("typed", "⌘B / ⌘I / ⌘E", "Make the selected words bold, italic or code, while you write", ["work item"]),
+  fixed("typed", "⌘K", "Link the selected words, while you write", ["work item"]),
+  fixed("typed", "/", "Add a table, a list, code or another block, while you write", ["work item"]),
   fixed(
     "app",
     "→ / ←",
