@@ -2,18 +2,18 @@
 // files, threads and pushes, posting, fix checkouts, Claude's reads and new reviewer comments. The window gets only
 // `./protocol`'s types.
 
-export { signInFile, signInOf } from "./account.js";
-export { avatarRefOf } from "./avatar.js";
+export { signInFile, signInOf } from "./account/account.js";
+export { inboxRepos, neverReadChange } from "./account/never-read.js";
+export { avatarRefOf } from "./api/avatar.js";
 export { AzureDevOps } from "./azure-devops.js";
-export { criteriaToCheck } from "./criteria.js";
-export { beforeOf } from "./history.js";
-export { pictureOf, sessionItemOf, setAsideOf, workItemKeyOf } from "./item.js";
-export { upToOf } from "./item-words.js";
-export { linkAskOf } from "./links.js";
-export { mergeOf } from "./merge.js";
-export { inboxRepos, neverReadChange } from "./never-read.js";
-export type { DraftPull } from "./open-pull.js";
-export { type Approved, Outbox, seenOf } from "./outbox.js";
-export { postLeftOf, postOf } from "./post.js";
-export { moreOf, searchOf } from "./search.js";
-export { editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./write.js";
+export { mergeOf } from "./pulls/merge.js";
+export type { DraftPull } from "./pulls/open-pull.js";
+export { postLeftOf, postOf } from "./pulls/post.js";
+export { criteriaToCheck } from "./work/criteria.js";
+export { beforeOf } from "./work/history.js";
+export { pictureOf, sessionItemOf, setAsideOf, workItemKeyOf } from "./work/item.js";
+export { upToOf } from "./work/item-words.js";
+export { linkAskOf } from "./work/links.js";
+export { type Approved, Outbox, seenOf } from "./work/outbox.js";
+export { moreOf, searchOf } from "./work/search.js";
+export { editOf, linkedPullOf, moveOf, newTasksOf, replyToOf } from "./work/write.js";

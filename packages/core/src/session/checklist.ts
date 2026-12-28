@@ -4,9 +4,9 @@
 
 import { createSdkMcpServer, type McpSdkServerConfigWithInstance, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { atRest } from "../checklist-store.js";
 import type { ChecklistItem, Choice, Noted } from "../protocol.js";
 import { extractToolUseId } from "../surfaces/feature.js";
+import { atRest } from "./checklist-store.js";
 import type { PendingAsker } from "./pending-work.js";
 
 export const CHECKLIST_SERVER = "moonvane-checklist";

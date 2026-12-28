@@ -70,17 +70,16 @@ import type {
   PushRange,
   SetAside,
 } from "@moonvane/pulls/protocol";
-import { whoAmI } from "./account.js";
-import { RateLimited } from "./ask.js";
-import { readChanged } from "./changed.js";
-import { askEnd, type LeftPull, openPull } from "./ends.js";
-import { readIssue } from "./issue.js";
-import { linkablesFor, peopleOf } from "./issue-names.js";
-import { type Changed, type Commented, changeIssue, commentOn } from "./issue-write.js";
-import { KeptIssues } from "./kept-issues.js";
-import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./merge.js";
-import { type Placement, placeOnGitHub } from "./place.js";
-import { askReReview, type GitHubLeft, type GitHubReview, postReply, postToGitHub, stepOnGitHub } from "./post.js";
+import { whoAmI } from "./account/account.js";
+import { readRepositories } from "./account/repositories.js";
+import { RateLimited } from "./api/ask.js";
+import { readChanged } from "./issues/changed.js";
+import { readIssue } from "./issues/issue.js";
+import { linkablesFor, peopleOf } from "./issues/issue-names.js";
+import { type Changed, type Commented, changeIssue, commentOn } from "./issues/issue-write.js";
+import { KeptIssues } from "./issues/kept-issues.js";
+import { searchIssues } from "./issues/search.js";
+import { makeSubIssues, suggestedOf, suggestRequest } from "./issues/sub-issues.js";
 import type {
   ChangeTry,
   CommentTries,
@@ -100,13 +99,21 @@ import type {
   SubIssuesMade,
   SuggestedIssue,
 } from "./protocol.js";
-import { branchOf, gitOf, PullPushes, type ReadPull } from "./pushes.js";
-import { readRepositories } from "./repositories.js";
-import { searchIssues } from "./search.js";
-import { makeSubIssues, suggestedOf, suggestRequest } from "./sub-issues.js";
+import { askEnd, type LeftPull, openPull } from "./pulls/ends.js";
+import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
+import { type Placement, placeOnGitHub } from "./pulls/place.js";
+import {
+  askReReview,
+  type GitHubLeft,
+  type GitHubReview,
+  postReply,
+  postToGitHub,
+  stepOnGitHub,
+} from "./pulls/post.js";
+import { branchOf, gitOf, PullPushes, type ReadPull } from "./pulls/pushes.js";
+import { pullThreads } from "./pulls/threads.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
-import { pullThreads } from "./threads.js";
-import { Waits } from "./waits.js";
+import { Waits } from "./waits/waits.js";
 
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type GitHubLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };

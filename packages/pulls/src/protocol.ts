@@ -1,10 +1,12 @@
 // What is true of a pull request wherever it lives (decision 2054), as main and the window read it. Browser-safe (no Node
 // imports), so the window and each source's sync process can import it.
 
-import type { FirstRead } from "./first-read.js";
+import type { FirstRead } from "./reads/first-read.js";
 
-export type { NewComment } from "./comments.js";
-export type { PullEnd } from "./ends.js";
+export type { FixState, Unpushed } from "./clones/pull-clones.js";
+export type { NewComment } from "./inbox/comments.js";
+export type { PullEnd } from "./inbox/ends.js";
+export { hostOfKey, numberOf, numberOfKey } from "./number.js";
 export type {
   Chapter,
   FirstRead,
@@ -13,11 +15,8 @@ export type {
   Remark,
   Step,
   SuggestedComment,
-} from "./first-read.js";
-export { isFirstReadContext, signalsOf } from "./first-read.js";
-export { isShown, landingOf, type Newer } from "./landing.js";
-export { hostOfKey, numberOf, numberOfKey } from "./number.js";
-export type { SentReview } from "./posting.js";
+} from "./reads/first-read.js";
+export { isFirstReadContext, signalsOf } from "./reads/first-read.js";
 export type {
   AskThread,
   BranchNews,
@@ -28,13 +27,14 @@ export type {
   ThreadNote,
   ThreadSuggestion,
   ThreadsAsk,
-} from "./pull-ask.js";
-export { NEXT_STEPS, newsOf } from "./pull-ask.js";
-export type { FixState, Unpushed } from "./pull-clones.js";
-export type { PullIteration, PushRange } from "./pushes.js";
-export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./review.js";
-export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
-export type { ViewedFile } from "./viewed.js";
+} from "./reads/pull-ask.js";
+export { NEXT_STEPS, newsOf } from "./reads/pull-ask.js";
+export { isShown, landingOf, type Newer } from "./review/landing.js";
+export type { SentReview } from "./review/posting.js";
+export type { PullIteration, PushRange } from "./review/pushes.js";
+export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./review/review.js";
+export type { PullThread, ThreadComment, ThreadStatus } from "./review/threads.js";
+export type { ViewedFile } from "./review/viewed.js";
 export type {
   BuildCause,
   CauseState,
@@ -47,7 +47,7 @@ export type {
   RichText,
   SetAside,
   WorkItemPerson,
-} from "./waits.js";
+} from "./waits/waits.js";
 
 const BOT = /\b(renovate|dependabot)\b/i;
 /** By the bot's name, or its branch: it can run as a pipeline's own account. */

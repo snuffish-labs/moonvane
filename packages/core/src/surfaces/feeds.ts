@@ -2,9 +2,9 @@
 // with no turn for Claude ([decision 0045](../../../../docs/decisions/0045-surface-feeds.md)).
 
 import type { FeedName, JsonValue } from "@moonvane/dsl";
-import type { BackgroundTask } from "../background-tasks.js";
-import type { Clock } from "../lifecycle.js";
+import type { BackgroundTask } from "../agent/background-tasks.js";
 import type { FeedMsg, MainFeed } from "../protocol.js";
+import type { Clock } from "../runtime/lifecycle.js";
 import { gitDiffStat, gitStatus } from "./git-feeds.js";
 
 /** How long after one read of the feeds the next one starts. */

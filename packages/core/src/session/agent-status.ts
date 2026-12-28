@@ -1,4 +1,4 @@
-import type { UsageUpdate } from "../agent.js";
+import type { UsageUpdate } from "../agent/agent.js";
 import {
   EMPTY_USAGE,
   type McpServerInfo,

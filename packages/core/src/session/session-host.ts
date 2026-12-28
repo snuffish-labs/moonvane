@@ -10,13 +10,12 @@ import {
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { UIMessage } from "@tanstack/ai";
-import { Agent, type AgentConfig } from "../agent.js";
-import { keepChecklist, readChecklist } from "../checklist-store.js";
-import { coordinatorFeature, STARTED_PROMPT, startedTools } from "../coordinator.js";
-import { sessionCwd } from "../cwd.js";
-import { buildSdkEnv, claudePath, loadToken } from "../env.js";
-import type { Feature } from "../feature.js";
-import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder-settings.js";
+import { Agent, type AgentConfig } from "../agent/agent.js";
+import { storedSubagents } from "../agent/stored-subagents.js";
+import { askBeforeSending } from "../cards/sends.js";
+import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
+import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
+import { sessionCwd } from "../conversation/cwd.js";
 import {
   historyMessages,
   lastModel,
@@ -25,9 +24,10 @@ import {
   sessionTitle,
   storedMessages,
   toUIMessages,
-} from "../history.js";
-import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
-import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
+} from "../conversation/history.js";
+import { keepSaid, keepSaidOfCopy, unattributed } from "../conversation/said.js";
+import { newestPart } from "../conversation/whole-conversation.js";
+import type { Feature } from "../feature.js";
 import {
   COMPACT_FLAG,
   type ContextMsg,
@@ -39,9 +39,13 @@ import {
   SAID_FLAG,
   type SubagentInfo,
 } from "../protocol.js";
-import { keepSaid, keepSaidOfCopy, unattributed } from "../said.js";
-import { askBeforeSending } from "../sends.js";
-import { storedSubagents } from "../stored-subagents.js";
+import {
+  currentSessionContext,
+  installStopHandlers,
+  runInSessionContext,
+  type SessionContext,
+} from "../runtime/lifecycle.js";
+import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../runtime/pool.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -51,12 +55,13 @@ import {
   readStage,
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
-import { nextSession } from "../switch.js";
-import { newestPart } from "../whole-conversation.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
+import { keepChecklist, readChecklist } from "./checklist-store.js";
+import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
+import { nextSession } from "./switch.js";
 
 type ParsedArgs = {
   permissionMode: PermissionMode | null;

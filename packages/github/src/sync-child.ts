@@ -4,10 +4,10 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import type { GroupedPull } from "@moonvane/pulls";
-import { RateLimited } from "./ask.js";
-import type { BuildsRead } from "./builds.js";
-import type { DiscussionsRead } from "./discussions.js";
+import { RateLimited } from "./api/ask.js";
 import type { GitHubAccount, IssueRow } from "./protocol.js";
+import type { BuildsRead } from "./waits/builds.js";
+import type { DiscussionsRead } from "./waits/discussions.js";
 
 /** `tracked`: the repositories you ticked, their names by id. */
 export type SyncRequest = { token: string; tracked: Record<string, string> };
