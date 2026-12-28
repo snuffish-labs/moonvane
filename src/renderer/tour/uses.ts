@@ -315,6 +315,7 @@ export const USES: Record<string, readonly Use[]> = {
   "stacked-pull-requests": [inside(".kd-list-row:has(.kd-pull-elbow)")],
   "dependency-updates": [inside(".kd-list-together"), ...press("↵", { at: ".kd-list-together" })],
   "merge-your-own": [...press("{pulls.merge}", { in: PULLS }), ...click("Merge", PULLS), inside(".kd-merge")],
+  "see-the-push": [...click("See the push")],
   "solve-with-claude": [
     ...press("{pulls.start}", { in: PULLS }),
     ...click("Solve with Claude · Find the cause · Draft answers"),

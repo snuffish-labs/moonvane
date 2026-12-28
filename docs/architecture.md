@@ -1650,6 +1650,14 @@ with someone else's word last (`comments` on `Pull`, the package's `comment-coun
 pull request at every sync, six at a time: a new comment changes nothing in Azure DevOps' list of pull requests and the
 threads carry no ETag, so there is no telling which ones to skip. One that can't be read has no count and says why.
 
+**A push after the approval.** On your own pull request a sync also finds what someone else pushed since the newest
+approval that stands (`late` on `Pull`). Azure DevOps tells it from the vote notes in the threads and the pushes
+(`late-push.ts` in `@moonvane/azure-devops`), GitHub from the approved commits, the commits and the force pushes
+(`late-push.ts` in `@moonvane/github`), asked only when an approved one has moved. When it can't be told, `late` says why.
+The window keeps the last of those commits you have seen, as `moonvane.pushesSeen` in the page's `localStorage`, and leaves a
+seen one out of its inbox (`useUnseen` in `src/renderer/pulls/late-push.ts`), so the list, the counts and the palette agree
+([decision 2242](decisions/2242-a-push-after-the-approval-is-yours-to-see.md)).
+
 **Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
 file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change
 (`viewed`, `markViewed`). The inbox carries how many of a pull request's files to read you have viewed (`viewed` on

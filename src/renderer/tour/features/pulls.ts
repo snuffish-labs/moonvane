@@ -271,6 +271,16 @@ export const PULLS: FeatureGroup = {
       },
     },
     {
+      id: "see-the-push",
+      name: "See a push after the approval",
+      does: "Says when someone else pushed to yours after it was approved, and shows only those changes. Then it is ready to merge again.",
+      wayIn: "See the push, on your own under Yours, needs you.",
+      keys: "↵",
+      needs: EITHER,
+      place: "pulls",
+      noDemonstration: "It takes a teammate who pushes to your branch after the approval.",
+    },
+    {
       id: "solve-with-claude",
       name: "Solve with Claude",
       does: "Has Claude start on a conflict, a failed build or the comments on a pull request of yours. Nothing is pushed.",

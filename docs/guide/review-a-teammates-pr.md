@@ -28,7 +28,8 @@ there:
 - **Review now.** New pushes since your vote come first, wherever you voted and also when the push reset your vote,
   then those where only your vote is missing, then the ones that have waited longest, then those that ask your team. One that builds on another stands right under it, with
   **Review !n first**: its branch starts from the other one's.
-- **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
+- **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, no reviewers, or a
+  [push after the approval](#when-someone-pushed-after-the-approval).
   [Have Claude start on it](#have-claude-start-on-your-own) from here.
 - **Yours, ready to merge.** Approved, with every policy passed and no conflict. [Merge it](#merge-your-own) from here.
 - **Waiting for others.** You have voted, or someone else has something to fix or a vote to cast.
@@ -131,6 +132,16 @@ about the branch only where GitHub doesn't delete it itself, and never touches o
 Where the branch you target has a merge queue, the button is **Put in the queue**. GitHub then tests the pull request
 with those ahead of it and merges it. Its row says *In the merge queue, 2nd in line* under *Waiting for others* until it
 is merged. If GitHub throws it out, it moves to *Yours, needs you* with the reason, and **Merge…** puts it back.
+
+### When someone pushed after the approval
+
+A pull request of yours that a teammate pushed to after it was approved stands under *Yours, needs you*. The panel says who
+pushed what. **See the push** (↵) shows only the changes since the approval, and then the pull request is ready to merge
+again. **Merge…** works before that too.
+
+GitHub often doesn't say who pushed, so there the row names who wrote the new commit. When MoonVane can't tell what came
+after the approval, the row stays under *Yours, ready to merge* and says *Approved, pushes since not known*. Look at its
+pushes under **Iterations** before you merge.
 
 ## Find your way in
 
