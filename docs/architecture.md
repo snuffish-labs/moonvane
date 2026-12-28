@@ -301,7 +301,7 @@ from again before anything in History goes on in it. Both wait their turn behind
 work or worked in that `worktrees/<repository>-<hash>` names, and the branch from git's own list of worktrees, or by the folder's name once git has
 forgotten it. `session:make-folder` calls `Worktrees.makeAgain`, which leaves what `bringBack` reads, and starts
 the session again. Claude then hears that what it hadn't committed is most likely lost. A session that never ran since the launch has no process to tell its conversation, so the window reads
-it with `session:conversation`.
+it with `session:conversation`, and the checklist that was kept with it.
 
 With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
@@ -915,9 +915,9 @@ MoonVane's own, `checklist` and `note_choice` (`packages/core/src/session/checkl
 [decision 2160](decisions/2160-claude-keeps-the-checklist-with-moonvanes-tools.md)). The server is always loaded,
 since behind tool search Claude never looks them up, and a call from a subagent is refused. `SessionHub` holds each
 under the message Claude had read last when it said it, sends all of it as `checklist`, and writes it at each change to
-`~/.moonvane/checklists/<sessionId>.json`, which only the user can read. A resumed or copied session goes on with what
-was kept, a rewind takes away what was said after the message, and `/clear` starts an empty one. A coordinator and a
-read-only session have neither tool. When a turn ends, however it does, nothing is under
+`~/.moonvane/checklists/<sessionId>.json` (`packages/core/src/checklist-store.ts`), which only the user can read. A
+resumed or copied session goes on with what was kept, a rewind takes away what was said after the message, and
+`/clear` starts an empty one. A coordinator and a read-only session have neither tool. When a turn ends, however it does, nothing is under
 way any more. `src/renderer/chat/noted.ts` decides in which turn each part stands. Claude Code's own task list isn't
 shown: it starts over in a copy and after a rewind.
 
@@ -1832,7 +1832,8 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 (`@moonvane/core/json-file`), and the generic session-host runtime primitives (`lifecycle.ts`, `lock.ts`, `process.ts`,
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
-and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
+and renderer. Main, `@moonvane/pulls` and `@moonvane/azure-devops` import core's lean subpaths
+(`checklist-store`, `cwd`, `default-model`, `diff`, `env`,
 `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `plan-draft`, `process`,
 `protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).

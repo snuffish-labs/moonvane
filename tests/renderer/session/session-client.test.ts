@@ -2,7 +2,7 @@
 import { EventEmitter } from "node:events";
 import { connectHostPort, SessionHub, Transcript } from "@moonvane/core";
 import type { HostPort, TabPort } from "@moonvane/core/pool";
-import type { SubagentInfo } from "@moonvane/core/protocol";
+import type { Noted, SubagentInfo } from "@moonvane/core/protocol";
 import type { StreamChunk, UIMessage } from "@tanstack/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -147,14 +147,22 @@ describe("SessionClient outbound queue and reconnect", () => {
   it("shows what was said before in a session without a process, until its process tells it", () => {
     const sock = makeSocket(0);
     const client = new SessionClient(() => sock);
-    client.showPast([{ id: "u", role: "user", parts: [] }]);
-    expect(client.getSnapshot()).toMatchObject({ messages: [{ id: "u" }], state: { started: true, stopped: true } });
+    const checklist: Noted[] = [{ message: "u", items: [{ text: "Add the row", status: "done" }], choices: [] }];
+    client.showPast({ messages: [{ id: "u", role: "user", parts: [] }], checklist, problem: "Half of it is gone" });
+    expect(client.getSnapshot()).toMatchObject({
+      messages: [{ id: "u" }],
+      state: { started: true, stopped: true, checklist, error: "Half of it is gone" },
+    });
     client.open();
     sock.openNow();
     sock.receive({ ...hello("t1"), messages: [], stopped: false });
-    expect(client.getSnapshot()).toMatchObject({ messages: [], state: { threadId: "t1", stopped: false } });
-    client.showPast([{ id: "late", role: "user", parts: [] }]);
-    expect(client.getSnapshot().messages).toEqual([]);
+    // What couldn't be read then is the session's own to say now.
+    expect(client.getSnapshot()).toMatchObject({
+      messages: [],
+      state: { threadId: "t1", stopped: false, error: null },
+    });
+    client.showPast({ messages: [{ id: "late", role: "user", parts: [] }], checklist, problem: null });
+    expect(client.getSnapshot()).toMatchObject({ messages: [], state: { checklist: [] } });
   });
 
   it("queues prompts sent before the port opens or hello arrives, then flushes them in order on hello", () => {

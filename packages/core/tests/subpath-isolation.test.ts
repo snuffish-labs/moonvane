@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@anthropic-ai/claude-agent-sdk", () => {
   throw new Error("@anthropic-ai/claude-agent-sdk must not be imported eagerly by lean @moonvane/core subpaths");
 });
+vi.mock("zod", () => {
+  throw new Error("zod must not be imported eagerly by lean @moonvane/core subpaths");
+});
 vi.mock("@tanstack/ai", () => {
   throw new Error("@tanstack/ai must not be imported eagerly by lean @moonvane/core subpaths");
 });
@@ -16,6 +19,7 @@ vi.mock("@tanstack/ai-sandbox", () => {
 });
 
 const LEAN_SUBPATHS = [
+  "checklist-store",
   "cwd",
   "default-model",
   "diff",
@@ -43,8 +47,9 @@ describe("@moonvane/core lean subpath isolation", () => {
     }
   });
 
-  it("imports every lean subpath without loading the Agent SDK or TanStack AI", async () => {
+  it("imports every lean subpath without loading the Agent SDK, zod or TanStack AI", async () => {
     const mods = await Promise.all([
+      import("../src/checklist-store.js"),
       import("../src/cwd.js"),
       import("../src/default-model.js"),
       import("../src/diff.js"),
