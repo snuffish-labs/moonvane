@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { CanUseTool, HookCallback, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { CardBroker, SENDS_REASON } from "../../src/cards/cards.js";
@@ -5,7 +9,7 @@ import { askBeforeSending } from "../../src/cards/sends.js";
 import type { ApprovalCard, Card } from "../../src/protocol.js";
 
 /** The hooks of a session a coordinator started, with the real broker its cards go to. */
-function session() {
+function session(cwd = "/") {
   const cards: Card[] = [];
   let n = 0;
   const broker = new CardBroker(
@@ -21,7 +25,7 @@ function session() {
   const abort = new AbortController();
   const input = (name: string, given: unknown, more: object = {}) =>
     ({
-      ...{ session_id: "s", transcript_path: "", cwd: "/", hook_event_name: "PreToolUse" },
+      ...{ session_id: "s", transcript_path: "", cwd, hook_event_name: "PreToolUse" },
       ...{ tool_name: name, tool_input: given, tool_use_id: "t1", ...more },
     }) as Parameters<HookCallback>[0];
   return {
@@ -360,10 +364,13 @@ describe("the card before something is sent", () => {
   });
 
   it("lets the same kind through without a card once you pressed Always, but no other", async () => {
-    const s = session();
+    const repo = mkdtempSync(join(tmpdir(), "sends-"));
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/shop-web.git"], { cwd: repo });
+    const s = session(repo);
     const merge = { command: "gh pr merge 12 --squash" };
     const said = s.before("Bash", merge);
-    expect((s.cards[0] as ApprovalCard).rule).toBe("gh pr merge");
+    expect((s.cards[0] as ApprovalCard).rule).toBe("gh pr merge on github.com/acme/shop-web");
     s.broker.answer("c1", { decision: "always" });
     expect(decision(await said)).toBe("ask");
     const next = { command: "gh pr merge 13 --squash" };
@@ -382,6 +389,17 @@ describe("the card before something is sent", () => {
     await s.before("Bash", merge, { tool_use_id: "t2" });
     void s.canUse("Bash", merge, "t2");
     expect(s.cards).toHaveLength(2);
+  });
+
+  it("asks for a rule of your own too when an Always on another card answered this one", async () => {
+    const s = session();
+    const merge = { command: "gh pr merge 12" };
+    void s.before("Bash", merge);
+    const waiting = s.before("Bash", merge, { tool_use_id: "t2" });
+    s.broker.answer("c1", { decision: "always" });
+    expect(decision(await waiting)).toBe("ask");
+    void s.canUse("Bash", merge, "t2");
+    expect(s.cards).toHaveLength(3);
   });
 
   it("asks again, with no rule, when what would run isn't what you allowed", async () => {

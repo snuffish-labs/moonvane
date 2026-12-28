@@ -26,8 +26,8 @@ function git(cwd: string, ...args: string[]): string | null {
 export const branchIn = (cwd: string): string | null => git(cwd, "symbolic-ref", "--short", "-q", "HEAD") || null;
 
 /** Settings that make a push send more than its words say. */
-const SENDS_MORE =
-  /^(remote\..*\.(push|mirror)|push\.(default matching|followtags true|recursesubmodules (?!no|check)))/i;
+const SENDS_MORE = /^(remote\..*\.(push|mirror)|push\.(default matching|recursesubmodules (?!no|check)))/i;
+const SENDS_MORE_IF = ["push.followTags", "submodule.recurse"];
 
 const LONG: Record<string, "force" | "delete" | null> = {
   ...{ "--set-upstream": null, "--quiet": null, "--verbose": null, "--progress": null, "--no-progress": null },
@@ -115,7 +115,7 @@ function followed(named: string | undefined, own: string | null, cwd: string): {
   return to === null ? null : { remote, to };
 }
 
-/** Branches that are a repository's default when it doesn't say which is. */
+/** Branches that are never a session's own, whatever the repository's default is. */
 const MAINS = new Set(["main", "master", "trunk"]);
 
 /** An address without its sign-in, as one reads it. */
@@ -124,6 +124,18 @@ const addressOf = (url: string): string =>
     .replace(/^[a-z+]+:\/\/([^/@]*@)?/i, "")
     .replace(/^[^/@:]+@([^:/]+):/, "$1/")
     .replace(/\.git$/, "");
+
+/** The repositories that the remotes in `cwd` are, and which of them `gh` was told to use; null when there is none. */
+export function remotesIn(cwd: string): Kind | null {
+  const said = git(cwd, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$");
+  if (!said) return null;
+  const rows = said.split("\n").map((row) => {
+    const [name = "", ...value] = row.split(" ");
+    return { name, at: addressOf(value.join(" ")) };
+  });
+  const urls = rows.filter(({ name }) => name.endsWith(".url")).map(({ at }) => at);
+  return { key: JSON.stringify(rows.map(({ name, at }) => [name, at])), text: [...new Set(urls)].join(" or ") };
+}
 
 const WORDS = {
   push: { own: "pushes of a session's own branch", other: (to: string) => `pushes to ${to}` },
@@ -153,6 +165,7 @@ export function pushKinds(args: string[], cwd: string): Kind[] | null {
   if (options === null) return null;
   const settings = git(cwd, "config", "--get-regexp", "^(remote|push)\\.");
   if (settings?.split("\n").some((line) => SENDS_MORE.test(line))) return null;
+  if (SENDS_MORE_IF.some((name) => git(cwd, "config", "--type=bool", name) === "true")) return null;
   const own = branchIn(cwd);
   const goes = sentTo(options.rest, options.does, own, cwd);
   if (goes === null) return null;
@@ -162,7 +175,8 @@ export function pushKinds(args: string[], cwd: string): Kind[] | null {
   if (!url) return null;
   const at = url.split("\n").map(addressOf).join(" and ");
   const head = git(cwd, "symbolic-ref", "--short", "-q", `refs/remotes/${remote}/HEAD`)?.slice(remote.length + 1);
-  const isOwn = (to: string) => to === own && to !== head && !MAINS.has(to);
+  // A remote that wasn't cloned doesn't say which branch is its default: any could be, so each is then named.
+  const isOwn = (to: string) => head !== undefined && to === own && to !== head && !MAINS.has(to);
   const kinds = goes.sent.flatMap((one) => (one ? [kindOf(one, isOwn(one.to), at)] : []));
   return kinds.length === goes.sent.length ? kinds : null;
 }

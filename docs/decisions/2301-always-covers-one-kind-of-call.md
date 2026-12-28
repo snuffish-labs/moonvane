@@ -25,21 +25,23 @@ and a push to `main` too. For `gh pr merge` it is `gh pr *`.
   `gh pr merge --delete-branch`. `push-kinds.ts` asks git which branch and address a push means, since the words often
   don't say.
 - **A session's own branch is the one checked out when it pushes,** unless that is the default branch. Its name doesn't
-  count, since the next session has another.
-- **A command line passes only when each part of it does.** Where Claude Code names a rule for each part, those count for
-  what doesn't send. In a coordinator's session it names none, so there only a commit and commands that just look are
-  known.
+  count, since the next session has another. Where the remote doesn't say which branch is its default, as when you added
+  it by hand, any could be, so there an Always covers that one branch by name.
+- **Known options only.** A command of `gh` or `az` is a kind only with options from a list, in the repository that the
+  folder's remotes name. Any other option can send elsewhere, post a file or skip what protects a branch.
+- **A command line passes only when each part of it does.** Beside what sends, only a commit and commands that just look
+  are known. Any other could change what is sent after it was read.
 - **What can't be told is remembered as itself:** the same text, on the same branch.
 - **An edit covers the session's folder,** but not `.git`, `.claude`, `.mcp.json` and such, which decide what may run.
-- **Claude Code doesn't say that a rule of yours made it ask,** and says as little of a long command line. So the host reads
-  the "ask" rules itself before each turn, to tell the two apart.
+- **An "ask" rule of yours stands.** Claude Code mostly doesn't say that one made it ask, and says as little of a long
+  command line. So the host reads those rules itself before each turn, to tell the two apart.
 - **For anything else the rule Claude Code suggests is the kind,** such as `Bash(npm test *)`.
 
 ## Consequences
 
 - **Three cards have no Always.** One is where an "ask" rule of yours in Claude Code's settings made it ask: that rule
-  stands. It is missing too while those rules can't be read. One is a plan that Claude wants to leave plan mode with. The last is a call that a hook of yours changed after
-  you allowed it.
+  stands. It is missing too while those rules can't be read. One is a plan that Claude wants to leave plan mode with. The
+  last is a call that a hook of yours changed after you allowed it.
 - In plan mode an edit still asks, whatever you allowed. A push in a coordinator's session passes there.
 - What 0090 can't see, such as a script that pushes, still goes as the permission mode says.
 - A git hook of the repository runs with a push that passes, as it does after an Allow.

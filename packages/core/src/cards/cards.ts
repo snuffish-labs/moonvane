@@ -32,6 +32,8 @@ type Pending = {
   kinds?: Kind[] | undefined;
   /** Whether an Always on another card answers it too. */
   passes?: boolean | undefined;
+  /** Told when it does. */
+  onPassed?: (() => void) | undefined;
   /** The answer as the session took it, or null when it is malformed; the card then stays open. */
   settle: (answer: unknown) => CardAnswer | null;
   cancel: (reason: string) => void;
@@ -66,6 +68,7 @@ type About = {
   kinds?: Kind[] | undefined;
   /** Whether what the user allowed for good may answer it. */
   passes?: boolean | undefined;
+  onPassed?: (() => void) | undefined;
 };
 
 /**
@@ -104,7 +107,7 @@ export class CardBroker {
     settle: Pending["settle"],
     cancel: Pending["cancel"],
     signal?: AbortSignal,
-    { kinds, passes }: Pick<About, "kinds" | "passes"> = {},
+    held: Pick<About, "kinds" | "passes" | "onPassed"> = {},
   ): void {
     const abortReason = () =>
       typeof signal?.reason === "string" && signal.reason.length > 0 ? signal.reason : "The request was interrupted.";
@@ -113,7 +116,7 @@ export class CardBroker {
       cancel(abortReason());
       return;
     }
-    this.pending.set(card.id, { card, settle, cancel, kinds, passes });
+    this.pending.set(card.id, { card, settle, cancel, ...held });
     signal?.addEventListener("abort", () => this.cancel(card.id, abortReason()), { once: true });
     this.events.onCard(card);
   }
@@ -168,7 +171,7 @@ export class CardBroker {
     if (allowed !== undefined) {
       this.allowed.delete(opts.toolUseID);
       // Another reason than MoonVane's own is an "ask" rule of the user's, which an Always doesn't answer.
-      const stands = !allowed.always || opts.decisionReason === SENDS_REASON;
+      const stands = !allowed.always || (opts.decisionReason === SENDS_REASON && !opts.matchedAskRule);
       if (stands && allowed.input === JSON.stringify(input)) {
         return Promise.resolve({ behavior: "allow", updatedInput: input });
       }
@@ -188,6 +191,7 @@ export class CardBroker {
     // An "ask" rule of the user's comes with neither, but so does a long command line, and anything in plan mode.
     const unsaid = !plans && opts.suggestions === undefined && opts.decisionReason === undefined;
     const rules = this.askRules();
+    if (opts.matchedAskRule) return {};
     // Unknown rules count as one: the card then only offers no Always.
     if (unsaid && (rules === null || rules.some((rule) => rulesOn(rule, tool)))) return {};
     const kinds = kindsOf({
@@ -218,8 +222,11 @@ export class CardBroker {
     { cwd = this.cwd, ...agent }: { agent?: string; cwd?: string },
   ): Promise<string | null> {
     const kinds = kindsOf({ tool, input, cwd, folder: this.cwd });
-    const always = this.covers(kinds);
-    const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true };
+    let always = this.covers(kinds);
+    const onPassed = () => {
+      always = true;
+    };
+    const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true, onPassed };
     const result = await this.askUnlessAllowed(tool, input, signal, about);
     if (result.behavior === "deny") return result.message;
     this.allowed.set(toolUseId, { input: JSON.stringify(input), always });
@@ -245,7 +252,9 @@ export class CardBroker {
   private remember(kinds: readonly Kind[]): void {
     for (const kind of kinds) this.always.set(kind.key, kind);
     for (const [id, waiting] of [...this.pending]) {
-      if (waiting.passes && waiting.kinds && this.covers(waiting.kinds)) this.answer(id, { decision: "allow" });
+      if (!waiting.passes || !waiting.kinds || !this.covers(waiting.kinds)) continue;
+      waiting.onPassed?.();
+      this.answer(id, { decision: "allow" });
     }
   }
 
@@ -259,7 +268,7 @@ export class CardBroker {
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-    { kinds, passes, ...more }: About = {},
+    { kinds, passes, onPassed, ...more }: About = {},
   ): Promise<PermissionResult> {
     const change = changeOf(tool, input, this.cwd);
     const card: ApprovalCard = {
@@ -278,7 +287,7 @@ export class CardBroker {
         return taken?.answer ?? null;
       };
       const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
-      this.open(card, settle, cancel, signal, { kinds, passes });
+      this.open(card, settle, cancel, signal, { kinds, passes, onPassed });
     });
   }
 
@@ -373,10 +382,10 @@ export class CardBroker {
   }
 }
 
-/** Whether a rule such as `Edit(src/**)` is about `tool`: one for Edit holds for each tool that changes a file. */
+/** Whether a rule such as `Bash(git push *)` can be about `tool`: one for Read or Edit holds for whatever opens the file. */
 function rulesOn(rule: string, tool: string): boolean {
   const on = rule.replace(/\(.*$/s, "").replace(/\*$/, "");
-  return tool.startsWith(on) || (on === "Edit" && /^(MultiEdit|NotebookEdit|Write)$/.test(tool));
+  return tool.startsWith(on) || (/^(Read|Edit)$/.test(on) && !tool.startsWith("mcp__"));
 }
 
 /** A tool of an MCP server says beside its address what it does there, so its card shows it all. */

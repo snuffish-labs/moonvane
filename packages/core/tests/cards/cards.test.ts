@@ -196,8 +196,16 @@ describe("cards.ts CardBroker approvals", () => {
     expect(b.answer("id-2", { decision: "always" })).toBe(false);
   });
 
+  it("offers none either where Claude Code names that rule, or it is one for reading a file", async () => {
+    const { b, cards } = broker(["Read(secrets/**)"]);
+    const matchedAskRule = { source: "userSettings", toolName: "Bash", ruleContent: "npm test *" };
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *"), matchedAskRule });
+    void callIn(b, "Grep", { pattern: "key", path: "secrets" }, { decisionReason: undefined });
+    expect(cards.map((c) => (c as { rule: string | null }).rule)).toEqual([null, null]);
+  });
+
   it("offers Always on a long command line, where Claude Code says no more than for such a rule", async () => {
-    const { b, cards } = broker(["Edit(*.md)"]);
+    const { b, cards } = broker(["WebFetch(*)"]);
     void callIn(b, "Bash", { command: "a && b && c" }, { decisionReason: undefined });
     expect(cards).toHaveLength(1);
     b.answer("id-1", { decision: "always" });

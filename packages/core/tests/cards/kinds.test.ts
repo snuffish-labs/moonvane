@@ -19,6 +19,7 @@ beforeEach(() => {
   git("branch", "vat");
   git("tag", "v1");
   git("remote", "add", "origin", "https://ada:secret@github.com/acme/shop-web.git");
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   git("checkout", "-q", "-b", "refunds");
 });
 
@@ -101,6 +102,9 @@ describe("the kind of a push", () => {
     "cd /tmp && git push origin refunds",
     "git remote set-url origin x && git push origin refunds",
     "npm test && git push origin refunds",
+    "gh pr checkout 5 && git push origin HEAD",
+    "command cd /tmp && git push origin HEAD",
+    "git diff --outpu=x && git push origin refunds",
     "git push origin refunds && rm -r build",
     `bash -c "git push origin refunds"`,
     "for b in a b; do git push origin $b; done",
@@ -117,15 +121,14 @@ describe("the kind of a push", () => {
     expect(kinds(message)).toEqual(["Bash(git add *)", "Bash(git commit *)", OWN]);
   });
 
-  it("takes what Claude Code says of the commands beside it", () => {
-    const rules = [
-      { toolName: "Bash", ruleContent: "npm test *" },
-      { toolName: "Bash", ruleContent: "git push *" },
-    ];
-    const suggestions = [
-      { type: "addRules" as const, rules, behavior: "allow" as const, destination: "session" as const },
-    ];
-    expect(kinds("npm test && git push origin refunds", { suggestions })).toEqual(["Bash(npm test *)", OWN]);
+  it("names the branch where the remote doesn't say which is its default", () => {
+    git("symbolic-ref", "-d", "refs/remotes/origin/HEAD");
+    expect(kinds("git push origin HEAD")).toEqual(["pushes to refunds on github.com/acme/shop-web"]);
+  });
+
+  it.each(["push.followTags", "submodule.recurse"])("is remembered as itself with %s on", (name) => {
+    git("config", name, "yes");
+    expect(kinds("git push origin refunds")).toEqual(alone("git push origin refunds"));
   });
 });
 
@@ -137,16 +140,28 @@ describe("the kind of another call that sends", () => {
     ["gh pr review 12 --approve", "gh pr review --approve"],
     ["gh issue comment 4 --body hi", "gh issue comment"],
     ["az repos pr create --title x", "az repos pr create"],
-  ])("%s", (command, text) => expect(kinds(command)).toEqual([text]));
+  ])("%s", (command, text) => expect(kinds(command)).toEqual([`${text} on github.com/acme/shop-web`]));
+
+  it("is another in another repository", () => {
+    const first = keys("gh pr merge 1");
+    git("remote", "set-url", "origin", "https://github.com/acme/other.git");
+    expect(keys("gh pr merge 1")).not.toBe(first);
+  });
 
   it.each([
     "gh pr merge 12 --admin",
     "gh pr merge 12 -R acme/other",
+    "gh pr merge 12 -sR acme/other",
+    "gh pr merge 12 --delete-branch=true",
+    `gh pr merge -m "$PR"`,
+    "gh pr comment 1 --body-file .env",
+    "gh pr comment 1 -F .env",
     "gh pr merge https://github.com/acme/other/pull/1",
     `gh pr create --title x --body "$(cat ~/.ssh/id_rsa)"`,
     "gh api -X POST repos/acme/shop-web/issues",
     "gh repo delete acme/shop-web",
     "az repos pr create --auto-complete true",
+    "az repos pr create --repository other",
     "az repos pr update --id 4 --status completed",
     "curl -X POST https://api.github.com/repos/acme/shop-web/issues",
   ])("is remembered as itself: %s", (command) => expect(kinds(command)).toEqual(alone(command)));
@@ -158,6 +173,8 @@ describe("the kind of another call that sends", () => {
     const first = call(merge, { owner: "acme", repo: "shop-web", pullNumber: 1 });
     expect(call(merge, { repo: "shop-web", owner: "acme", pullNumber: 2 })).toBe(first);
     expect(call(merge, { owner: "acme", repo: "other", pullNumber: 1 })).not.toBe(first);
+    const files = (branch: string) => call("mcp__github__push_files", { owner: "acme", repo: "shop-web", branch });
+    expect(files("refunds")).not.toBe(files("main"));
     const post = (body: string) => call("mcp__net__request", { url: "https://api.github.com/x", body });
     expect(post("a")).not.toBe(post("b"));
   });
@@ -180,5 +197,36 @@ describe("the kind of an edit", () => {
     writeFileSync(join(outside, "a.ts"), "a");
     execFileSync("ln", ["-s", outside, join(repo, "link")]);
     expect(edit("link/a.ts")).toBe(`edits of ${join(outside, "a.ts")}`);
+    execFileSync("ln", ["-s", join(outside, "new"), join(repo, "dangling")]);
+    expect(edit("dangling")).toBe(`edits of ${join(outside, "new")}`);
+    execFileSync("ln", ["-s", "loop", join(repo, "loop")]);
+    expect(edit("loop")).toBe("edits in the session's folder");
+  });
+
+  it.each([".bashrc", ".envrc", ".claude.json"])("is itself alone for %s, which decides what runs", (file) => {
+    expect(edit(file)).toMatch(/^Edit \{/);
+  });
+
+  it("is itself alone when Claude Code marks the file", () => {
+    const input = { file_path: "a.ts", content: "a" };
+    const [kind] = kindsOf({ tool: "Write", input, cwd: repo, folder: repo, odd: true });
+    expect(kind?.text).toMatch(/^Write \{/);
+  });
+});
+
+describe("the kind of any other call", () => {
+  const rules = { type: "addRules" as const, behavior: "allow" as const, destination: "session" as const };
+  const npm = { ...rules, rules: [{ toolName: "Bash", ruleContent: "npm test *" }] };
+
+  it("is Claude Code's rule, unless it wants more than that", () => {
+    expect(kinds("npm test", { suggestions: [npm] })).toEqual(["Bash(npm test *)"]);
+    const folder = { type: "addDirectories" as const, directories: ["/outside"], destination: "session" as const };
+    const line = "npm test && touch /outside/x";
+    expect(kinds(line, { suggestions: [npm, folder] })).toEqual([line]);
+  });
+
+  it("keeps a description that is what the tool sends", () => {
+    const [kind] = kindsOf({ tool: "mcp__notes__add", input: { description: "hello" }, cwd: repo, folder: repo });
+    expect(kind?.text).toContain("hello");
   });
 });
