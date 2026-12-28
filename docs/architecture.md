@@ -1779,7 +1779,7 @@ first reads when they change. An answer about a worktree that moved to another c
   since Claude's tools can't show what was removed: up to 60,000 characters, the smallest files first, and generated
   files by name only. The read also keeps what Claude saw of each file, from its Read calls and not from what it says. A
   big pull request, with more than 20 files to read or too many changes for one prompt, is read in parts (`big-read.ts`,
-  [decision NNNN](decisions/NNNN-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
+  [decision 2284](decisions/2284-big-pull-requests-are-read-in-chapters.md)): one ask splits it into chapters, each
   chapter gets an ask of its own, three at a time, and a last one looks across them. A chapter that fails says so in its
   note and leaves the others, and Read again asks only for what is missing. Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull

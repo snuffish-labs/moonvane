@@ -168,6 +168,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2250. The packages have a folder per domain, as `src/main` has](2250-the-packages-have-a-folder-per-domain.md) | Accepted | 2026-12-28 |
 | [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted | 2026-12-28 |
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
+| [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

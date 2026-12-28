@@ -1,4 +1,4 @@
-# NNNN. Claude reads a big pull request one chapter at a time
+# 2284. Claude reads a big pull request one chapter at a time
 
 - **Status:** Accepted
 - **Date:** 2026-12-28

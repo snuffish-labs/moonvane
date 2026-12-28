@@ -1,4 +1,4 @@
-// Claude's first read of a big pull request (decision NNNN): one ask splits it into chapters, each chapter is read by an
+// Claude's first read of a big pull request (decision 2284): one ask splits it into chapters, each chapter is read by an
 // ask of its own, and a last one looks across them and writes what is about the whole. Browser-safe: no Node imports.
 
 import type { FileDiff } from "@moonvane/core/diff";
