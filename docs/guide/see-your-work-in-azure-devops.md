@@ -300,11 +300,11 @@ looks in descriptions and comments.
 Once you [track repositories on GitHub](change-settings.md#track-github-repositories), the open issues assigned to you
 there stand in **My work** too, in the same groups. Under the title a row names its repository.
 
-![My work with issues on GitHub among the work items: the repositories and the team over the list with how many each has, then the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work.png#gh-dark-mode-only)
-![My work with issues on GitHub among the work items: the repositories and the team over the list with how many each has, then the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work-latte.png#gh-light-mode-only)
+![My work with issues on GitHub among the work items: the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work.png#gh-dark-mode-only)
+![My work with issues on GitHub among the work items: the groups, each row with its whole title over the repository or the team, and the picked issue beside the list](images/github-work-latte.png#gh-light-mode-only)
 
-- **One repository at a time.** Click a repository over the list to see only its items, without its name on each row,
-  and **All** to bring the rest back.
+- **One repository at a time.** Press ⇧F, or the first button in the title bar, and pick it to see only its items,
+  without its name on each row. **Everywhere** brings the rest back.
 - **The group.** It goes by the issue's status on GitHub. A repository without statuses goes by the pull requests that
   close the issue: none means **Next**, a draft **In progress**, and one ready for review **Waiting for others**.
 - **The page.** It has the description, the sub-issues, the discussion, the milestone, and the branches and pull
