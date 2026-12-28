@@ -1,7 +1,8 @@
-import type { FoundWork, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { FoundWork, Team, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
 import type { FoundIssues } from "@moonvane/github/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SearchBridge } from "../../../shared/ipc.js";
+import { gitHubName, type Place, placeOfItem } from "../../../shared/place.js";
 import { errorText } from "../../error-text.js";
 import { saidBy } from "../WorkBand.js";
 import { nextOf } from "./both.js";
@@ -40,8 +41,13 @@ const askAzure = async (bridge: SearchBridge, on: boolean, asked: WorkSearch): P
   if (found && "refused" in found) return { found: null, error: { text: found.refused, refused: true } };
   return { found, error: null };
 };
-const askGitHub = async (bridge: SearchBridge, on: boolean, asked: WorkSearch): Promise<Asked<FoundIssues>> => {
-  const found = on ? await bridge.issues(asked, null) : null;
+const askGitHub = async (
+  bridge: SearchBridge,
+  on: boolean,
+  asked: WorkSearch,
+  within: string | null,
+): Promise<Asked<FoundIssues>> => {
+  const found = on ? await bridge.issues(asked, null, within) : null;
   const left = found && found.missing.length > 0 ? { text: found.missing.join(" "), refused: false } : null;
   return { found, error: left };
 };
@@ -64,11 +70,18 @@ export function useSearch(props: {
   /** Which places are asked. */
   azure: boolean;
   gitHub: boolean;
+  /** The one place to look in; null for all that there is. */
+  place: Place | null;
+  /** The team you follow: Azure DevOps is asked for its project alone. */
+  team: Team | null;
   from: string;
   work: Work;
   asked: WorkSearch;
 }) {
-  const { bridge, shown, azure, gitHub, from, work } = props;
+  const { bridge, shown, place, team, from, work } = props;
+  const within = place && gitHubName(place);
+  const azure = props.azure && (!place || (team !== null && placeOfItem(team).id === place.id));
+  const gitHub = props.gitHub && (!place || within !== null);
   const { words, order, done } = props.asked;
   const [search, setSearch] = useState<Search>({ state: "reading" });
   const latest = useRef(0);
@@ -78,11 +91,11 @@ export function useSearch(props: {
       const turn = latest.current;
       const [work, issues] = await Promise.all([
         askAzure(bridge, azure, asked).catch(failed),
-        askGitHub(bridge, gitHub, asked).catch(failed),
+        askGitHub(bridge, gitHub, asked, within).catch(failed),
       ]);
       if (turn !== latest.current) return;
       const places = [...(azure ? [work] : []), ...(gitHub ? [issues] : [])];
-      if (places.every((p) => p.found === null && p.error)) {
+      if (places.length > 0 && places.every((p) => p.found === null && p.error)) {
         const error = work.error ?? issues.error ?? { text: "", refused: false };
         setSearch((was) => (was.state === "found" ? { ...was, error } : { state: "failed", error }));
       } else
@@ -91,7 +104,7 @@ export function useSearch(props: {
           ...{ error: troubleIn(work, issues), more: "idle" },
         });
     },
-    [bridge, azure, gitHub],
+    [bridge, azure, gitHub, within],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: another account or team makes what was found stale.
   useEffect(() => {
@@ -125,7 +138,7 @@ export function useSearch(props: {
       );
     const next = async (): Promise<Partial<typeof search>> => {
       if (issues && nextOf(search, asked.order) === "issues") {
-        const page = await bridge.issues(asked, issues.next);
+        const page = await bridge.issues(asked, issues.next, within);
         return { issues: page && { ...page, items: [...issues.items, ...page.items] } };
       }
       if (!work) return {};
@@ -137,7 +150,7 @@ export function useSearch(props: {
       (page) => settle({ more: "idle", ...page }),
       (err: unknown) => settle({ more: { error: errorText(err) } }),
     );
-  }, [bridge, search]);
+  }, [bridge, search, within]);
 
   const readNow = useCallback(() => {
     setSearch((was) => (was.state === "failed" ? { state: "reading" } : was));

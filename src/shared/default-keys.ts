@@ -18,6 +18,7 @@ export const DEFAULT_KEYS = {
   "window.pulls": "Mod+Shift+P",
   "window.devops": "Mod+Shift+D",
   "window.history": "Mod+Y",
+  "window.place": "Shift+F",
   "window.nextCard": "Mod+J",
   "window.nextCardAnywhere": "Mod+Alt+J",
   "window.sidebar": "Mod+Shift+B",

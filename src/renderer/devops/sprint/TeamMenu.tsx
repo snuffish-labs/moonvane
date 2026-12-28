@@ -17,15 +17,13 @@ function aboutOf(yours: TeamChoice["yours"]): string {
 
 export function TeamMenu(props: {
   team: Team;
-  /** What its button says; the team's name without it. */
-  name?: string;
   teams: () => Promise<TeamChoices>;
   open: boolean;
   onOpen: (open: boolean) => void;
   onFollow: (team: Team) => void;
   onSettings: () => void;
 }) {
-  const { team, name = team.name, teams, open, onOpen, onFollow, onSettings } = props;
+  const { team, teams, open, onOpen, onFollow, onSettings } = props;
   // null while Azure DevOps is asked, which starts when the menu opens.
   const [yours, setYours] = useState<{ teams: TeamChoice[]; errors: string[] } | null>(null);
   const read = useRef(false);
@@ -45,7 +43,7 @@ export function TeamMenu(props: {
   return (
     <Menu open={open} onOpenChange={onOpen}>
       <MenuTrigger className="kd-button kd-work-team" data-variant="quiet" aria-label={`Team: ${nameOf(team)}`}>
-        <span>{name}</span>
+        <span>{team.name}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </MenuTrigger>
       <MenuContent className="kd-ctx" aria-label="Team" align="start" sideOffset={4}>

@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
+import { type Place, placeOfItem } from "../../../shared/place.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Divider } from "../../../ui/components/Divider.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
@@ -24,8 +25,9 @@ import { clicks } from "../../list/clicks.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
+import { Nowhere } from "../../places/Nowhere.js";
 import { useWrittenBack, WrittenOn } from "../../written.js";
-import { onGitHub } from "../host.js";
+import { inPlace, onGitHub } from "../host.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { linksTo, ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
@@ -47,6 +49,8 @@ type Picks = {
 
 function Row(props: {
   thread: Discussion;
+  /** Whether it says which project or repository it is in. */
+  named: boolean;
   now: number;
   picked: boolean;
   /** Gets the focus when the view does. */
@@ -56,7 +60,7 @@ function Row(props: {
   onPick: () => void;
   onOpen: () => void;
 }) {
-  const { thread, now, picked, focused, rests, onPick, onOpen } = props;
+  const { thread, named, now, picked, focused, rests, onPick, onOpen } = props;
   const { comment, comments } = thread;
   return (
     <li className="kd-thread-row" data-picked={picked || undefined}>
@@ -80,6 +84,7 @@ function Row(props: {
           </span>
         </div>
         <p className="kd-item-note">
+          {named && <b className="kd-list-place">{thread.project}</b>}
           {comment.author.you && "You: "}
           {comment.text}
         </p>
@@ -384,9 +389,15 @@ function useShown(
 /** The list's share of the view, in percent. */
 const LIST = { usual: 50, min: 30, max: 65 };
 
+/** Whether a row says where it is. With one place shown, naming it on every row is noise. */
+const isNamed = (threads: readonly Discussion[], place: Place | null) =>
+  place === null && new Set(threads.map((d) => placeOfItem(d).id)).size > 1;
+
 export function Threads(
   props: Picks & {
     threads: readonly Discussion[];
+    /** The place whose discussions alone show, null for all of them. */
+    place: Place | null;
     readAt: string;
     now: number;
     items: ItemsBridge;
@@ -397,8 +408,9 @@ export function Threads(
     linked: number | string | null;
   },
 ) {
-  const { threads, now, items, picked, linked, onPick, onOpen, onSetAside } = props;
-  const groups = groupThreads(threads);
+  const { threads, place, now, items, picked, linked, onPick, onOpen, onSetAside } = props;
+  const groups = groupThreads(inPlace(threads, place));
+  const named = isNamed(threads, place);
   const { you, others, quiet } = groups;
   const { lead, rest } = threadLead(groups, now);
   const [unfolded, setUnfolded] = useState<boolean | null>(null);
@@ -431,6 +443,7 @@ export function Threads(
     <Row
       key={threadKey(d)}
       thread={d}
+      named={named}
       now={now}
       picked={d === shown}
       focused={d === shown && !onLink}
@@ -439,6 +452,8 @@ export function Threads(
       onOpen={() => onOpen(itemOf(d))}
     />
   );
+  if (place && rows.length === 0 && !gone)
+    return <Nowhere line={`No discussion in ${place.name} mentions you, and none is on your items there.`} />;
   return (
     <div ref={root} className="kd-threads-view" style={{ "--threads-list": `${list.value}%` } as CSSProperties}>
       <div className="kd-threads-list" data-nav-list=".kd-thread-title, .kd-threads-quiet">

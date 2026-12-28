@@ -67,6 +67,9 @@
   overflow-wrap: anywhere;
 }
 /* Two lines at most (board threads-long): the title and the last words are each cut to one. */
+.kd-thread-row .kd-list-place {
+  margin-right: var(--space-2);
+}
 .kd-thread-row .kd-item-note,
 .kd-thread-title {
   overflow: hidden;

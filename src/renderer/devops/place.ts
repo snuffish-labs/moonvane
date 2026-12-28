@@ -40,8 +40,6 @@ export type DevOpsAt = {
   /** The row picked in My work, and the failed build whose row is unfolded there, by key. */
   picked: string | null;
   unfolded: string | null;
-  /** The repository or project whose items alone My work shows, by `placeKey`; null for all of them. */
-  only: string | null;
   /** What the first of them was opened from, when that was a pull request; null for the tab. */
   from: CameFrom | null;
   /** The link that gets the focus, as you came back to it: a pull request by its number, or a written one's address. */
@@ -57,7 +55,6 @@ export const DEVOPS_START: DevOpsAt = {
   open: [],
   picked: null,
   unfolded: null,
-  only: null,
   from: null,
   linked: null,
   place: START,

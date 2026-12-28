@@ -964,8 +964,11 @@ export type SearchBridge = {
    * team, and why when Azure DevOps refuses the sign-in. The next call ends the one before, which rejects.
    */
   find(search: WorkSearch): Promise<SearchRead>;
-  /** A page of the issues found in the GitHub repositories you track, after where the one before ended; null without GitHub. */
-  issues(search: WorkSearch, after: string | null): Promise<FoundIssues | null>;
+  /**
+   * A page of the issues found in the GitHub repositories you track, or `within` one of them by its full name, after
+   * where the one before ended; null without GitHub, or for one you don't track.
+   */
+  issues(search: WorkSearch, after: string | null, within: string | null): Promise<FoundIssues | null>;
   /** The items with these numbers of a search's `rest`, at most 200. */
   more(project: Pick<Team, "organization" | "projectId">, ids: readonly number[]): Promise<FoundItem[]>;
 };

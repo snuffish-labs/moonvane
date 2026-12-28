@@ -93,3 +93,10 @@ export function pageOf(value: unknown): string | null {
   if (after === null || typeof after === "string") return after;
   throw new Error("A page of issues is asked for by where it starts");
 }
+
+/** The repository to look for issues in, checked where it enters main; null for all you track. */
+export function withinOf(value: unknown): string | null {
+  const within = isObject(value) ? value.within : undefined;
+  if (within === null || typeof within === "string") return within;
+  throw new Error("Issues are searched in one repository, or in all you track");
+}

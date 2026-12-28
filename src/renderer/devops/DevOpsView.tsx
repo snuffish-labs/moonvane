@@ -26,6 +26,7 @@ import {
 } from "react";
 import { buildId } from "../../shared/cards.js";
 import type { ItemsBridge, OutboxBridge, SearchBridge, SprintBridge, WorkBridge } from "../../shared/ipc.js";
+import type { Place } from "../../shared/place.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
@@ -45,6 +46,8 @@ import { useRoom } from "../list/room.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { fixable } from "../parts/FailedBuild.js";
 import { TypeIcon } from "../parts/TypeIcon.js";
+import { Nowhere } from "../places/Nowhere.js";
+import { narrowTo, useNarrowedPlace } from "../places/narrowed.js";
 import { stepTabs } from "../tabs.js";
 import { FailedRow } from "./FailedRow.js";
 import {
@@ -59,7 +62,7 @@ import {
   type TabWords,
   type WorkGroup,
 } from "./groups.js";
-import { type BothWork, inPlace, onGitHub, placesOf } from "./host.js";
+import { type BothWork, inPlace, onGitHub, placesOf, readInPlace } from "./host.js";
 import { type Beside, BesideContext, ItemPanel, useBeside } from "./ItemPanel.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
@@ -129,10 +132,8 @@ function headOf(read: ReadAt | null, team: Team | null, page: string, synced: Re
 
 /** The one row over every tab (board my-work): the team you follow, the tabs, when what shows was read, the way out. */
 function Head(props: {
-  /** The team you follow, whose menu follows another; null shows the area's name. */
+  /** The team whose sprint shows, whose menu follows another; null shows the area's name. */
   team: Team | null;
-  /** Whether what shows is of more than that team. */
-  everything: boolean;
   /** Whose teams the menu has asked for: another account's are asked for anew. */
   signed: boolean;
   menu: Omit<ComponentProps<typeof TeamMenu>, "team">;
@@ -143,14 +144,14 @@ function Head(props: {
   onStandUp: (() => void) | null;
   children: ReactNode;
 }) {
-  const { team, everything, signed, menu, when, href, onStandUp, children } = props;
+  const { team, signed, menu, when, href, onStandUp, children } = props;
   const chips = useKeys(mac);
   return (
     <header className="kd-work-head">
       {team ? (
         <>
-          <h1 className="kd-sr-only">{everything ? "Everything" : team.name}</h1>
-          <TeamMenu key={String(signed)} team={team} {...(everything && { name: "Everything" })} {...menu} />
+          <h1 className="kd-sr-only">{team.name}</h1>
+          <TeamMenu key={String(signed)} team={team} {...menu} />
         </>
       ) : (
         <h1 className="kd-work-title">Work</h1>
@@ -249,17 +250,29 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 /** My work's share of the view beside an item, in percent: five parts of eleven at first. */
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
-/** The place that shows alone. One whose last item is gone has nothing to press, so then they all show. */
-const onlyIn = (items: readonly WorkItemRow[], only: string | null) =>
-  placesOf(items).some((p) => p.id === only) ? only : null;
+function Places({ places, place }: { places: ReturnType<typeof placesOf>; place: Place | null }) {
+  const show = (id: string | null) => narrowTo(places.find((p) => p.id === id) ?? null);
+  return <PlaceChips places={places} shown={place && [place.id]} onShow={show} />;
+}
 
-export function MyWork(
+/** Your work, or that there is none in the one place shown. */
+export function MyWork(props: ComponentProps<typeof MyList>) {
+  const { place, mine, builds } = props;
+  if (!place || inPlace(mine, place).length + inPlace(builds, place).length > 0) return <MyList {...props} />;
+  return (
+    <div className="kd-work-page kd-work-mine">
+      <Places places={placesOf(mine, place)} place={place} />
+      <Nowhere line={`Nothing in ${place.name} is yours right now.`} />
+    </div>
+  );
+}
+
+function MyList(
   props: Rows & {
     mine: readonly WorkItemRow[];
     waiting: readonly Discussion[] | null;
     /** The place whose items alone show, null for all of them. */
-    only: string | null;
-    onOnly: (place: string | null) => void;
+    place: Place | null;
     readAt: string;
     /** When the issues on GitHub were read, beside the other items. */
     gitHubAt?: string | undefined;
@@ -290,10 +303,10 @@ export function MyWork(
   const wide = useWide();
   const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
-  const places = placesOf(props.mine);
-  const only = onlyIn(props.mine, props.only);
-  const mine = inPlace(props.mine, only);
-  const builds = inPlace(props.builds, only);
+  const { place } = props;
+  const places = placesOf(props.mine, place);
+  const mine = inPlace(props.mine, place);
+  const builds = inPlace(props.builds, place);
   const waiting = props.waiting ?? [];
   const groups = groupWork(mine, now, sessions, builds, kept, waiting);
   const rows = groups.flatMap(keysOf);
@@ -318,8 +331,7 @@ export function MyWork(
   // Keep the split open and single-line rows steady in ultrawide even when an orphan failed build is picked.
   const cut = wide || room;
   // With one place shown, naming it on every row is noise.
-  const named = only === null;
-  const placeOf = (i: WorkItemRow) => (named ? i.project : null);
+  const named = place === null;
   /** What a row that opens in place needs. */
   const unfolds = (key: string) => ({
     picked: key === shownKey,
@@ -391,7 +403,7 @@ export function MyWork(
           </p>
         )}
       </div>
-      <PlaceChips places={places} shown={only} onShow={props.onOnly} />
+      <Places places={places} place={place} />
       <GroupedList columns={COLUMNS} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
           <ListGroup
@@ -425,7 +437,7 @@ export function MyWork(
                   title={i.title}
                   number={`#${i.id}`}
                   under={{
-                    place: placeOf(i),
+                    place: named ? i.project : null,
                     note: (
                       <Standing item={i}>
                         {waits ? (
@@ -577,13 +589,13 @@ function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens
 /** Whether My work has a row that opens in place. */
 function opensIn(
   work: BothWork,
-  props: Pick<ComponentProps<typeof DevOpsView>, "discussions" | "now" | "claude" | "builds" | "at">,
+  props: Pick<ComponentProps<typeof DevOpsView>, "discussions" | "now" | "claude" | "builds">,
   kept: Rows["kept"] | null,
+  place: Place | null,
 ) {
-  const { discussions, now, claude, at } = props;
+  const { discussions, now, claude } = props;
   if (work.state !== "synced" || kept === null) return false;
-  const only = onlyIn(work.items, at.only);
-  const [items, builds] = [inPlace(work.items, only), inPlace(props.builds, only)];
+  const [items, builds] = [inPlace(work.items, place), inPlace(props.builds, place)];
   return unfoldable(groupWork(items, now, claude.sessions, builds, kept, waitingIn(discussions) ?? []));
 }
 
@@ -614,8 +626,6 @@ const TABS: readonly DevOpsTab[] = ["work", "sprint", "threads", "all"];
 /** GitHub has no sprints. */
 const TABS_ALONE: readonly DevOpsTab[] = ["work", "threads", "all"];
 const azureOf = (work: BothWork): Work => work.azure ?? work;
-/** Whether a tab shows more than the team you follow. */
-const isEverything = ({ gitHub }: BothWork, tab: DevOpsTab) => gitHub === "too" && tab !== "sprint";
 const tabsOf = ({ gitHub }: BothWork) => (gitHub === "alone" ? TABS_ALONE : TABS);
 
 /** The refresh key reads what shows again, and ⇥ steps the tabs. */
@@ -780,8 +790,7 @@ function ReadPage(
       kept: Rows["kept"] | null;
       shown: DevOpsTab;
       work: BothWork;
-      only: string | null;
-      onOnly: (place: string | null) => void;
+      place: Place | null;
       discussions: Discussions;
       now: number;
       thread: string | null;
@@ -813,6 +822,7 @@ function ReadPage(
         {discussions.state === "synced" && (
           <Threads
             threads={discussions.items}
+            place={rows.place}
             readAt={discussions.at}
             now={rows.now}
             items={rows.items}
@@ -867,6 +877,7 @@ function ReadPage(
 function useReads(
   props: Actions & {
     work: Work;
+    place: Place | null;
     /** The tabs there are; only My work while neither place has a sign-in. */
     tabs: readonly DevOpsTab[];
     /** Whether MoonVane reads GitHub. */
@@ -887,7 +898,9 @@ function useReads(
     shown: shown === "all" && (signed || props.gitHub),
     azure: signed,
     gitHub: props.gitHub,
-    from: `${signed} ${team?.organization}/${team?.id} ${props.gitHub}`,
+    place: props.place,
+    team,
+    from: `${signed} ${team?.organization}/${team?.id} ${props.gitHub} ${props.place?.id}`,
     work,
     asked: at.all,
   });
@@ -900,7 +913,12 @@ function useReads(
       page: boardOf(sprint.state, team),
       readNow: sprint.readNow,
     },
-    threads: { read: null, words: threadWords(props.discussions), page: "_workitems/mentioned", readNow: onReadNow },
+    threads: {
+      read: null,
+      words: threadWords(readInPlace(props.discussions, props.place)),
+      page: "_workitems/mentioned",
+      readNow: onReadNow,
+    },
     all: { read: readOf(search), words: allWords(search), page: "_workitems/recentlycreated", readNow: all.readNow },
   };
   return { shown, sprint, all, ...tabs[shown] };
@@ -1034,6 +1052,7 @@ export function DevOpsView(
     builds,
   } = props;
   const { tab, thread, open, picked, unfolded } = at;
+  const place = useNarrowedPlace();
   const azure = azureOf(work);
   const { onOpen, onBack, backTo } = useWayBack(at, onAt);
   const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to, linked: null })), [onAt]);
@@ -1046,13 +1065,13 @@ export function DevOpsView(
     (key: string) => onAt((was) => (was.thread === key ? was : { ...was, thread: key, linked: null })),
     [onAt],
   );
-  const onOnly = (only: string | null) => onAt((was) => ({ ...was, only }));
   const onUnfold = (key: string | null) => onAt((was) => ({ ...was, unfolded: key }));
   const actions = { onReadNow, onSignIn };
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
   const reads = useReads({
     ...props,
+    place,
     work: azure,
     gitHub: work.gitHub !== undefined,
     tabs: readable ? tabsOf(work) : [],
@@ -1163,6 +1182,7 @@ export function DevOpsView(
       {shown === "all" && (
         <AllItems
           search={reads.all.search}
+          place={place}
           at={at.all}
           now={now}
           onAt={(change) => onAt((was) => ({ ...was, all: { ...was.all, ...change } }))}
@@ -1198,8 +1218,7 @@ export function DevOpsView(
             ...keep,
             unfolded,
             onUnfold,
-            only: at.only,
-            onOnly,
+            place,
             linked: at.linked,
             onFix: props.onFix,
             onLate: onError,
@@ -1216,16 +1235,15 @@ export function DevOpsView(
   return (
     <section ref={view} className="kd-work" aria-label="Work" tabIndex={-1} data-focus-back>
       <Head
-        team={signed ? team : null}
-        everything={isEverything(work, shown)}
+        team={shown === "sprint" ? team : null}
         signed={signed}
         menu={{ teams: sprint.teams, open: picking, onOpen: onPicking, onFollow: follow, onSettings: () => onSignIn() }}
         {...headOf(read, team, page, synced, work, now)}
         onStandUp={standUp.onOpen}
       >
         <Tabs
-          work={work}
-          discussions={discussions}
+          work={readInPlace(work, place)}
+          discussions={readInPlace(discussions, place)}
           shown={shown}
           onTab={setTab}
           onArrowTab={() => {
@@ -1250,7 +1268,7 @@ export function DevOpsView(
       {moves.sheet}
       {standUp.sheet}
       {outbox.sheet}
-      {readable && <Foot on={footOf(shown, state, look, opensIn(work, props, keep.kept))} />}
+      {readable && <Foot on={footOf(shown, state, look, opensIn(work, props, keep.kept, place))} />}
     </section>
   );
 }

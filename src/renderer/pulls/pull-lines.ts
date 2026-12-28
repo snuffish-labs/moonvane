@@ -3,16 +3,28 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { placeOfPull } from "../../shared/place.js";
 import { actOf, isKey } from "../bound-keys.js";
 import { typing } from "../keys.js";
 import { useRoom, useWindow } from "../list/room.js";
+import { narrowTo, useNarrowed } from "../places/narrowed.js";
 import { stepTabs } from "../tabs.js";
 import type { CameFrom } from "../window/came-from.js";
 import { foundIn, wordsOf } from "./find.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextGroup, type NextPull } from "./next.js";
 import { canFold, type Folds, foldKey, type Line, linesOf, type Room, unfolded } from "./PullList.js";
-import { inView, readView, repositoryCounts, sectionsOf, type View, writeView } from "./view.js";
+import {
+  inView,
+  readView,
+  repositoriesIn,
+  repositoryCounts,
+  repositoryOf,
+  sectionsOf,
+  shows,
+  type View,
+  writeView,
+} from "./view.js";
 
 /** The list's tabs (board PL-list): every pull request, those to review now, or your own. */
 export const TABS = [
@@ -95,6 +107,21 @@ function useLed(linked: CameFrom | null, show: () => void): void {
   if (linked) show();
 }
 
+const EVERYWHERE = { place: null, repository: null };
+
+/** Narrows the window to what the view was set to, when that is another place or repository than before. */
+function narrow(all: readonly NextPull[], was: View, { place, repository }: Pick<View, "place" | "repository">) {
+  if (repository?.id === was.repository?.id && place?.id === was.place?.id) return;
+  const its = repository && all.find((e) => repositoryOf(e.pull).id === repository.id);
+  narrowTo(its ? placeOfPull(its.pull) : place, repository);
+}
+
+function shownOf(all: readonly NextPull[], view: View): string[] | null {
+  if (!view.place) return null;
+  if (view.repository) return [view.repository.id];
+  return repositoriesIn(all.filter((e) => shows(view, e.pull))).map((r) => r.id);
+}
+
 /**
  * `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. `shown`: whether
  * the list is, and no review over it. `linked`: a link led to the picked one, so it shows though the view leaves it out.
@@ -106,7 +133,8 @@ export function usePullLines(
   shown: boolean,
   linked: CameFrom | null,
 ) {
-  const [view, setView] = useState(readView);
+  const [kept, setView] = useState(readView);
+  const view: View = { ...kept, ...(useNarrowed() ?? EVERYWHERE) };
   const [viewOpen, setViewOpen] = useState(false);
   const [ledTo, setLedTo] = useState(() => (linked ? picked : null));
   const entries = inView(all, view, ledTo);
@@ -274,9 +302,10 @@ export function usePullLines(
   const find = { box, query, setQuery, words, of: inTab.length, clear, onKeyDown: onFindKey };
   const viewing = {
     view,
-    set: (next: View) => {
+    set: ({ place, repository, ...next }: View) => {
       writeView(next);
       setView(next);
+      narrow(all, view, { place, repository });
       // What you leave out yourself goes, also when a link led to it.
       setLedTo(null);
     },
@@ -290,9 +319,11 @@ export function usePullLines(
     /** Every repository with how many of the shown tab are in it, whichever of them the view shows. */
     repositories: repositoryCounts(
       all,
-      inView(all, { ...view, repository: null }, ledTo).filter(tab.fits),
+      inView(all, { ...view, place: null, repository: null }, ledTo).filter(tab.fits),
       view.repository,
     ),
+    /** The repositories of the place the window is narrowed to, or the one of them picked here; null for all. */
+    shownRepositories: shownOf(all, view),
     /** How many of the shown tab it leaves out. */
     hides: all.filter(tab.fits).length - inTab.length,
   };

@@ -397,7 +397,7 @@ it("follows another of your teams from the header", async () => {
   expect(read).toHaveBeenCalledTimes(2);
 });
 
-it("keeps the team beside the tabs on every tab, and names five keys with the way to all of them", async () => {
+it("has the menu of teams on the sprint alone, and names five keys with the way to all of them", async () => {
   await show(readOf(sprint()));
   const head = () => screen.getByRole("tablist").closest("header") as HTMLElement;
   const foot = () => screen.getByText("all keys").closest("footer")?.textContent;
@@ -405,8 +405,9 @@ it("keeps the team beside the tabs on every tab, and names five keys with the wa
   expect(foot()).toBe("JKnext, previous[]sprint before, afterVgroup, filter↵openSstart with Claude?all keys");
   fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
   expect(screen.getByRole("tab", { name: /^My work/ }).getAttribute("aria-selected")).toBe("true");
-  expect(within(head()).getByRole("button", { name: "Team: shop / Payments" })).toBeTruthy();
-  expect(within(head()).getByRole("heading", { name: "Payments" })).toBeTruthy();
+  // Every other tab has more than that team's.
+  expect(within(head()).queryByRole("button", { name: "Team: shop / Payments" })).toBeNull();
+  expect(within(head()).getByRole("heading", { name: "Work" })).toBeTruthy();
   expect(foot()).toBe("JKnext, previous↵openSstart with ClaudeUstand-up?all keys");
 });
 

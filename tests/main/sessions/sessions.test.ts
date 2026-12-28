@@ -440,6 +440,7 @@ describe("Sessions", () => {
       {
         id: "1",
         cwd: "/work/a",
+        place: { id: "/work/a", name: "a" },
         state: "stopped",
         startedAt: expect.any(Number),
         stoppedAt: expect.any(Number),
@@ -1955,6 +1956,16 @@ describe("starting from a handoff", () => {
     last().emit("exit", 1);
     void sessions.restart(id);
     expect(sessions.list()[0]).not.toHaveProperty("worktreeOf");
+  });
+
+  it("says which place a session works in, for a worktree the one it is of", async () => {
+    const { sessions, trees, last } = setup();
+    trees.set("/trees/web-1a2b/dates", { checkout: "/work/web", folder: "/work/web/app" });
+    for (const cwd of ["/trees/web-1a2b/dates", "/work/api"]) {
+      void sessions.start(cwd, null);
+      last().ready();
+    }
+    expect(sessions.list().map((s) => s.place?.name)).toEqual(["web", "api"]);
   });
 
   it("ends with why when its worktree can't be read, and the others start", async () => {

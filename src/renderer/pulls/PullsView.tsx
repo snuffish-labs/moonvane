@@ -26,6 +26,7 @@ import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { PlaceChips } from "../list/PlaceChips.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
+import { Nowhere } from "../places/Nowhere.js";
 import type { CameFrom } from "../window/came-from.js";
 import { AskMerge, type Merge } from "./AskMerge.js";
 import type { Reviewing } from "./count.js";
@@ -161,6 +162,9 @@ function Find({ find }: { find: PullLines["find"] }) {
 
 /** Where the list would be when it has none to show: nothing found, all left out by the view, or an empty tab. */
 function NoRows({ tab, setTab, find, viewing }: PullLines) {
+  const { place } = viewing.view;
+  if (place && viewing.shownRepositories?.length === 0)
+    return <Nowhere line={`No pull request is open in ${place.name} right now.`} />;
   if (find.of === 0 && viewing.hides > 0)
     return (
       <EmptyState scene="same" line={`The view leaves out every pull request here, ${viewing.hides} in all.`}>
@@ -249,10 +253,10 @@ function Repositories({ viewing, onPress }: Pick<PullLines, "viewing"> & { onPre
   const { view, repositories } = viewing;
   const show = (id: string | null) => {
     const one = repositories.find((r) => r.id === id);
-    viewing.set({ ...view, repository: one ? { id: one.id, name: one.name } : null });
+    viewing.set({ ...view, repository: one ? { id: one.id, name: one.name } : null, ...(!one && { place: null }) });
     onPress();
   };
-  return <PlaceChips places={repositories} shown={view.repository?.id ?? null} onShow={show} />;
+  return <PlaceChips places={repositories} shown={viewing.shownRepositories} onShow={show} />;
 }
 
 /** The keys that act now. */
@@ -503,7 +507,7 @@ function InboxList(props: {
           <PullList
             sections={lines.sections}
             by={viewing.view.group}
-            repository={viewing.view.repository}
+            named={viewing.shownRepositories?.length !== 1}
             lead={finding ? findLead(lines.ordered, find.of, find.query) : leadOf(lines.ordered, left, isWhole(inbox))}
             words={find.words}
             now={now}

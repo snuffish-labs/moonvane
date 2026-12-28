@@ -1,6 +1,6 @@
 import type { Unsent, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { expect, it, vi } from "vitest";
-import { bothItems, pageOf } from "../../../src/main/github/issues.js";
+import { bothItems, pageOf, withinOf } from "../../../src/main/github/issues.js";
 
 const asked = (host: string) => vi.fn((key: unknown) => Promise.reject(new Error(`${host} ${JSON.stringify(key)}`)));
 
@@ -89,6 +89,13 @@ it("lists what waits in one place when the other's can't be read", () => {
     throw new Error("It is set aside");
   };
   expect(both.waiting()).toMatchObject({ waits: [{ key: "g" }], lost: new Error("It is set aside") });
+});
+
+it("takes one repository to search, or null for all you track", () => {
+  expect(withinOf({ within: null })).toBeNull();
+  expect(withinOf({ within: "harbor/web" })).toBe("harbor/web");
+  expect(() => withinOf({ within: ["harbor/web"] })).toThrow();
+  expect(() => withinOf({})).toThrow();
 });
 
 it("takes only a page's start, or null for the first", () => {

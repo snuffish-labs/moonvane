@@ -271,7 +271,9 @@ one worktree the same way ([decision 1601](decisions/1601-a-session-can-start-in
 branch from that message's first line, with a number after it when the name is taken here or on a remote, and gives the picked subfolder's
 place in the worktree. `Sessions` then starts an ordinary session there. When the worktree can't be made, nothing starts.
 At each start `worktreeOf` says from git's files which of your checkouts a session's worktree is of, and which folder in it. `SessionInfo.worktreeOf` has it
-for the row, the title bar and New session's folder, and nothing keeps it. `Worktrees.startedIn` puts that folder in
+for the row, the title bar and New session's folder, and nothing keeps it. `SessionInfo.place` is the
+repository on GitHub or the project in Azure DevOps that this checkout, or any other session's folder, is pushed to
+(`placeOfFolder`), or the folder's repository itself when it is on neither. `Worktrees.startedIn` puts that folder in
 place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
 
 Before that, `folders:read` answers New session with what it says of a worktree. `Worktrees.offer` makes the same checks
@@ -1753,7 +1755,7 @@ An issue has a work item's shape, with `owner/repository` for its organization
 ([decision 2110](decisions/2110-an-issue-goes-through-works-own-code.md)), so it goes through the channels and views of
 Work. `bothItems` in `src/main/github/issues.ts` asks GitHub about an issue (`issue.ts`) and Azure DevOps about any other
 item. The window joins both lists (`bothWork` in `src/renderer/devops/host.ts`). *All items* asks each place for itself:
-`search:issues` pages through the repositories you track (`search.ts`), and `src/renderer/devops/search/both.ts` puts
+`search:issues` pages through the repositories you track, or one of them (`search.ts`), and `src/renderer/devops/search/both.ts` puts
 the two in one order, no further than both have been read. The last list and the issues you opened are kept in the
 profile's `github/issues.json` (`kept-issues.ts`) and shown until GitHub answers.
 

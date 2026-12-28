@@ -172,6 +172,37 @@ body,
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
   white-space: nowrap;
 }
+/* What every list is narrowed to. While that is one place it has the picked look, as it hides the rest. */
+.kd-button.kd-place-switch {
+  flex: none;
+  max-width: 240px;
+  margin: 0;
+}
+.kd-place-switch > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-place-switch > svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.kd-place-switch[data-narrowed] {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kd-place-holds {
+  overflow: hidden;
+  max-width: 240px;
+  margin-right: auto;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /*
  * The folder and its slash give way before the name, which the sidebar's rail doesn't show. The share is so large that
  * the name loses no part of a pixel to it, which would end it in an ellipsis.

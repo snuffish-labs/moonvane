@@ -15,6 +15,7 @@ import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
 import { myWork } from "../../src/renderer/example/devops-data.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { ItemLink, Linked, PullLink } from "../../src/renderer/linked.js";
+import { narrowTo } from "../../src/renderer/places/narrowed.js";
 import { Details } from "../../src/renderer/pulls/About.js";
 import { PullsView } from "../../src/renderer/pulls/PullsView.js";
 import { PLAIN, writeView } from "../../src/renderer/pulls/view.js";
@@ -142,6 +143,7 @@ beforeEach(() => {
   // Room for the panel beside the list.
   vi.stubGlobal("matchMedia", windowAt(2560));
 });
+afterEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   writeView(PLAIN);
@@ -221,7 +223,7 @@ describe("a work item's pull request", () => {
   });
 
   it("names its repository when the list shows only another", async () => {
-    writeView({ ...PLAIN, repository: { id: "contoso/r-docs", name: "docs" } });
+    narrowTo({ id: "dev.azure.com/contoso/docs", name: "Docs" });
     show({ view: "devops", open: [item] });
     await onItem();
     fireEvent.click(button(/^!1482 Checkout/));

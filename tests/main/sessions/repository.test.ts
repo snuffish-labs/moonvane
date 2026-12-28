@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { repositoryOf } from "../../../src/main/sessions/repository.js";
+import { placeOfFolder, repositoryOf } from "../../../src/main/sessions/repository.js";
 
 let root: string;
 const git = (cwd: string, ...args: string[]) =>
@@ -41,5 +41,29 @@ describe("repositoryOf", () => {
     git(bare, "worktree", "add", "-q", "--detach", checkout, commit);
     expect(repositoryOf(checkout)).toBe(bare);
     expect(repositoryOf(join(root, "notes"))).toBe(join(root, "notes"));
+  });
+});
+
+describe("placeOfFolder", () => {
+  it("is where the repository is pushed, else the repository itself", () => {
+    const repo = join(root, "my-copy");
+    mkdirSync(join(repo, "src"), { recursive: true });
+    git(repo, "init", "-q");
+    expect(placeOfFolder(join(repo, "src"))).toEqual({ id: repo, name: "my-copy" });
+    git(repo, "remote", "add", "fork", "git@github.com:sam-l/web-fork.git");
+    git(repo, "remote", "add", "origin", "https://github.com/Harbor/web.git");
+    expect(placeOfFolder(join(repo, "src"))).toEqual({ id: "github.com/harbor/web", name: "web" });
+    const at = (url: string) => {
+      git(repo, "remote", "set-url", "origin", url);
+      return placeOfFolder(repo);
+    };
+    const map = { id: "dev.azure.com/harbor/map app", name: "Map app" };
+    expect(at("https://harbor@dev.azure.com/harbor/Map%20app/_git/tiles")).toEqual(map);
+    expect(at("git@ssh.dev.azure.com:v3/harbor/Map%20app/tiles")).toEqual(map);
+    expect(at("https://harbor.visualstudio.com/DefaultCollection/Map%20app/_git/tiles")).toEqual(map);
+    expect(at("https://harbor.visualstudio.com/_git/Map%20app")).toEqual(map);
+    expect(at("https://dev.azure.com/harbor/100%/_git/tiles").name).toBe("100%");
+    git(repo, "remote", "remove", "fork");
+    expect(at("https://git.example.com/harbor/web.git")).toEqual({ id: repo, name: "my-copy" });
   });
 });

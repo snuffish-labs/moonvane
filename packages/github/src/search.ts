@@ -48,7 +48,7 @@ async function numbered(number: number, names: readonly string[], token: string,
   });
 }
 
-/** `names`: the repositories you track, by their full names. `after`: where the page before ended. */
+/** `names`: the repositories to look in, by their full names. `after`: where the page before ended. */
 export async function searchIssues(
   names: readonly string[],
   { words, order, done }: IssueSearch,

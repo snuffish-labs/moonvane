@@ -28,6 +28,8 @@ import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
 import { modKey, pressed, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
+import { PlaceSwitch } from "../places/PlaceSwitch.js";
+import type { Choice } from "../places/places.js";
 import { CursorPlace } from "../review/CursorPlace.js";
 import { TOGGLE_ZEN } from "../review/toggle-zen.js";
 import { partOfSettings } from "../settings/place.js";
@@ -185,6 +187,8 @@ interface WindowProps {
   homeStatus?: string | null;
   /** The breadcrumb's words while a work item is open in Work (board item): its number and title. */
   workCrumb: string | null;
+  /** The places the shown list can be narrowed to; null for a view that is no such list. */
+  places?: readonly Choice[] | null;
   /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
   pullsStatus: string | null;
   /** The breadcrumb's words while a teammate's pull request is open in Pull requests (board V-PR): "!1482 Title". */
@@ -916,6 +920,7 @@ function Breadcrumb(
     zen: string | null | undefined;
     /** The part of Settings or the Tour that shows. */
     part: string;
+    places: WindowProps["places"];
   },
 ) {
   const { mac, view, shown, waiting, over, onOver } = props;
@@ -934,6 +939,7 @@ function Breadcrumb(
   const placed = !(view === "pulls" && props.fromBoth && props.pull === null);
   return (
     <nav className="kd-crumb" aria-label="Where you are">
+      <PlaceSwitch places={props.places} mac={mac} />
       {shown && <StatusRing state={shown.ring} size={14} />}
       {view === "needs-you" && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
       {placed && (
@@ -1282,6 +1288,7 @@ export function Window(props: WindowProps) {
           item={props.workCrumb}
           zen={props.zenCrumb}
           part={partShown(props)}
+          places={props.places}
         />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">

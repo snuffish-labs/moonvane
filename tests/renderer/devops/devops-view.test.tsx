@@ -35,10 +35,12 @@ import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { gitHubIssues } from "../../../src/renderer/example/github-issues.js";
 import { issuePage } from "../../../src/renderer/example/issue-page.js";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
 import { keyText } from "../../../src/shared/key-map.js";
+import { placeOfItem } from "../../../src/shared/place.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { windowAt } from "../../helpers/setup-ui-sdk.js";
@@ -53,6 +55,7 @@ const wide = (is: boolean) =>
   vi.stubGlobal("matchMedia", () => ({ matches: is, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 
 beforeEach(() => wide(false));
+afterEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -810,8 +813,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
         onLate={vi.fn()}
         onMove={vi.fn()}
         mine={[item(1, 1), item(2, 2)]}
-        only={null}
-        onOnly={vi.fn()}
+        place={null}
         readAt=""
         items={ITEMS}
         now={NOW}
@@ -1550,6 +1552,18 @@ describe("with issues on GitHub", () => {
     ]);
     expect(screen.getByRole("heading", { name: "1 in progress, 1 to start next." })).toBeTruthy();
     fireEvent.click(chips.getByRole("radio", { name: /^All/ }));
+    expect(rows()).toHaveLength(5);
+  });
+
+  it("counts on its tabs what the one place shown has, and says so with nothing of yours there", async () => {
+    show(both);
+    expect(screen.getByRole("tab", { name: "My work · 5" })).toBeTruthy();
+    act(() => narrowTo(placeOfItem({ organization: "example-labs/atlas", project: "atlas" })));
+    expect(screen.getByRole("tab", { name: "My work · 3" })).toBeTruthy();
+    act(() => narrowTo(placeOfItem({ organization: "example-labs/docs", project: "docs" })));
+    expect(screen.getByText("Nothing in docs is yours right now.")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "docs 0" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
     expect(rows()).toHaveLength(5);
   });
 

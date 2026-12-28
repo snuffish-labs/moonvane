@@ -116,7 +116,7 @@ import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { IssueWrites } from "./github/issue-writes.js";
-import { bothItems, pageOf } from "./github/issues.js";
+import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
@@ -2218,7 +2218,7 @@ app.whenReady().then(async () => {
     handle(ITEM_SUM_UP, (ask) => devOps.sumUp(workItemKeyOf(ask), upToOf(ask)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
-    handle(SEARCH_ISSUES, (search) => gitHub.findIssues(searchOf(search), pageOf(search)));
+    handle(SEARCH_ISSUES, (search) => gitHub.findIssues(searchOf(search), pageOf(search), withinOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));
     handle(ITEM_PICTURE, (picture) => {
       const { organization, src } = pictureOf(picture);

@@ -2,6 +2,7 @@
 // page's own storage, so the next start shows the same.
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import { type Place, placeOfPull } from "../../shared/place.js";
 import { minutesOf } from "./found.js";
 import { keyOf, NEXT_GROUPS, type NextPull, shortName, together } from "./next.js";
 
@@ -25,37 +26,34 @@ export type View = {
   sort: (typeof SORTS)[number]["value"];
   updates: boolean;
   drafts: boolean;
+  /** What every list of the window is narrowed to, and which of its repositories shows here; null for all. */
+  place: Place | null;
   repository: Only | null;
   person: Only | null;
 };
-export const PLAIN: View = {
-  group: "next",
-  sort: "next",
-  updates: true,
-  drafts: true,
-  repository: null,
-  person: null,
-};
+/** The view but for what the whole window is narrowed to (`narrowed.ts`), which is kept apart. */
+export type KeptView = Omit<View, "place" | "repository">;
+const KEPT: KeptView = { group: "next", sort: "next", updates: true, drafts: true, person: null };
+export const PLAIN: View = { ...KEPT, place: null, repository: null };
 
 /** What was kept, field by field: one that a later version wrote and this one doesn't know is as if never chosen. */
-export function readView(): View {
+export function readView(): KeptView {
   const text = localStorage.getItem(STORE);
   const data: unknown = text === null ? null : JSON.parse(text);
-  if (typeof data !== "object" || data === null) return PLAIN;
+  if (typeof data !== "object" || data === null) return KEPT;
   const kept = data as Partial<Record<keyof View, unknown>>;
   const only = (v: unknown): Only | null =>
     typeof v === "object" && v !== null && "id" in v && "name" in v ? { id: String(v.id), name: String(v.name) } : null;
   return {
-    group: GROUPINGS.find((g) => g.value === kept.group)?.value ?? PLAIN.group,
-    sort: SORTS.find((s) => s.value === kept.sort)?.value ?? PLAIN.sort,
+    group: GROUPINGS.find((g) => g.value === kept.group)?.value ?? KEPT.group,
+    sort: SORTS.find((s) => s.value === kept.sort)?.value ?? KEPT.sort,
     updates: kept.updates !== false,
     drafts: kept.drafts !== false,
-    repository: only(kept.repository),
     person: only(kept.person),
   };
 }
 
-export const writeView = (view: View) => localStorage.setItem(STORE, JSON.stringify(view));
+export const writeView = (view: KeptView) => localStorage.setItem(STORE, JSON.stringify(view));
 
 /** `full` tells apart two with the same name. */
 type Named = Only & { full: string };
@@ -96,6 +94,10 @@ export function standing(entries: NextPull[]): NextPull[] {
   return entries.map((e) => (e.on && !keys.has(keyOf(e.on)) ? { ...e, on: null } : e));
 }
 
+/** Whether a pull request is where the window is narrowed to. */
+export const shows = ({ place, repository }: Pick<View, "place" | "repository">, pull: InboxPull) =>
+  (!place || place.id === placeOfPull(pull).id) && (!repository || repository.id === repositoryOf(pull).id);
+
 /** The entries that the view doesn't leave out. */
 export function inView(entries: NextPull[], view: View, ledTo: string | null = null): NextPull[] {
   return standing(
@@ -104,7 +106,7 @@ export function inView(entries: NextPull[], view: View, ledTo: string | null = n
         keyOf(pull) === ledTo ||
         ((view.updates || group !== "deps") &&
           (view.drafts || !pull.draft) &&
-          (!view.repository || view.repository.id === repositoryOf(pull).id) &&
+          shows(view, pull) &&
           (!view.person || view.person.id === personOf(pull).id)),
     ),
   );

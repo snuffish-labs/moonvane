@@ -409,6 +409,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "a-long-discussion": [...press("{devops.earlier}", { in: THREADS }), inside(".kd-thread-earlier")],
   "all-items": [...press("{devops.find} · {devops.itemsView}", { in: SEARCH }), ...click("All items", ".kd-work-tabs")],
+  "one-place": [...press("{window.place}"), inside(".kd-place-switch")],
   "stand-up": [...press("{devops.standUp}", { in: WORK }), ...click("Stand-up", WORK)],
   "a-failed-build-on-my-work": [
     ...press("L · {devops.log} · {devops.start}", { in: ".kd-work-failed" }),
