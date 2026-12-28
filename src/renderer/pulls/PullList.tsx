@@ -15,7 +15,7 @@ import { numberOf } from "./host.js";
 import { foldOf, type Lead } from "./lead.js";
 import { keyOf, NEXT_GROUPS, type NextGroup, type NextPull, type Reason, together } from "./next.js";
 import { ViewedRing } from "./ViewedRing.js";
-import type { Section, View } from "./view.js";
+import { repositoryOf, type Section, type View } from "./view.js";
 import "./pull-list.css";
 
 /** Their names aren't written over them: each says what it is. */
@@ -148,6 +148,8 @@ export function PullList(props: {
   /** The groups as the view arranges them, narrowed to the shown tab. */
   sections: Section[];
   by: View["group"];
+  /** The one that shows, if not all of them do: naming it on every row is noise. */
+  repository: View["repository"];
   /** The sentence on top, and the line under it. */
   lead: Lead;
   /** The words you look for, marked in the titles; none while you don't. */
@@ -178,6 +180,7 @@ export function PullList(props: {
   const {
     sections,
     by,
+    repository,
     lead,
     words,
     children,
@@ -236,7 +239,7 @@ export function PullList(props: {
         title={p.title}
         marked={words.length > 0 && <Marked runs={markedRuns(p.title, words)} />}
         number={numberOf(p)}
-        under={{ place: p.repository, note: note(entry) }}
+        under={{ place: repositoryOf(p).id === repository?.id ? null : p.repository, note: note(entry) }}
         picked={key === picked}
         onFocus={() => onPick(key)}
         onOpen={() => (room.beside ? onReview(p) : onOpen(key))}

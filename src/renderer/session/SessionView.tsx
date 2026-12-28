@@ -418,6 +418,7 @@ export function SessionView({
                       else client.send({ type: "answer", id, answer });
                     },
                     subagents: { ...subagents, ...agents.slot, noteSent: snap.state.noteSent },
+                    checklist: snap.state.checklist,
                   })}
                 </SurfaceLinksContext.Provider>
               </div>

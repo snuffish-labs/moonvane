@@ -16,7 +16,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { historyPreview, listHistory } from "../src/history.js";
 import type { HostPort } from "../src/pool.js";
-import { type HostMsg, SAID_FLAG, type SubagentInfo } from "../src/protocol.js";
+import { type HostMsg, type Noted, SAID_FLAG, type SubagentInfo } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
 import { readStage, summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
 
@@ -33,7 +33,7 @@ const project = join(dir, "project");
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
  * "hang" is never answered, "die" ends it, "close <id>" closes a surface, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
- * with the surface tools before the answer. With a file "slow" in the home folder it takes a while to get ready.
+ * with the surface tools before the answer. "checklist {…}" and "note_choice {…}" call that tool. With a file "slow" in the home folder it takes a while to get ready.
  */
 const CLI = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -43,7 +43,7 @@ const value = (flag) => argv.find((a) => a.startsWith(flag + "="))?.slice(flag.l
 const folder = process.env.HOME + "/.claude/projects/" + process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
 mkdirSync(folder, { recursive: true });
 const from = value("--resume");
-const id = from ?? randomUUID();
+const id = argv.includes("--fork-session") || !from ? randomUUID() : from;
 let mode = value("--permission-mode");
 appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model: value("--model") }) + "\\n");
 const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
@@ -53,9 +53,9 @@ const keep = (type, uuid, message) => {
   writeFileSync(folder + "/" + id + ".jsonl", entries.map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
 };
 let toolDone = null;
-const useTool = (name, args) => {
+const useTool = (name, args, server_name = "kladler_ui") => {
   const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
-  say({ type: "control_request", request_id: randomUUID(), request: { subtype: "mcp_message", server_name: "kladler_ui", message } });
+  say({ type: "control_request", request_id: randomUUID(), request: { subtype: "mcp_message", server_name, message } });
   return new Promise((resolve) => { toolDone = resolve; });
 };
 createInterface({ input: process.stdin }).on("line", async (line) => {
@@ -78,6 +78,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     if (m.message.content.startsWith("close ")) await useTool("surface_close", { id: m.message.content.slice(6) });
     const tool = /^(surface|patch) "/.exec(m.message.content)?.[1];
     if (tool) await useTool(tool === "surface" ? "surface_open" : "surface_patch", { dsl: m.message.content });
+    const [, own, input] = /^(checklist|note_choice) (.*)$/.exec(m.message.content) ?? [];
+    if (own) await useTool(own, JSON.parse(input), "moonvane-checklist");
     const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
     const uuid = randomUUID();
     keep("assistant", uuid, message);
@@ -99,6 +101,7 @@ const starts = (): Start[] =>
 type SurfaceEvent = { id: string; surface?: unknown; data?: unknown; previousReply?: unknown };
 type Shown = {
   type: string;
+  checklist?: Noted[];
   messages?: UIMessage[];
   subagents?: SubagentInfo[];
   subagent?: SubagentInfo;
@@ -158,6 +161,20 @@ function session(argv: string[] = []) {
       since.flatMap((m) => [...(m.subagents ?? []), ...(m.subagent ? [m.subagent] : [])]).map((a) => [a.id, a]),
     );
   };
+  /** The checklist a tab that started over at the last hello has, each part under what the user wrote before it. */
+  const checklist = () => {
+    const since = shown.slice(shown.findLastIndex((m) => m.type === "hello"));
+    const noted = since.findLast((m) => m.checklist)?.checklist ?? [];
+    const wordsOf = (id: string) => {
+      const part = messages().find((m) => m.id === id)?.parts[0];
+      return part?.type === "text" ? part.content : undefined;
+    };
+    return noted.map((n) => ({
+      after: wordsOf(n.message)?.split(" ")[0],
+      ...(n.items && { items: n.items.map((i) => `${i.text} ${i.status}`) }),
+      choices: n.choices.map((c) => c.choice),
+    }));
+  };
   const wait = (check: () => void) => vi.waitFor(check, { timeout: 10_000 });
   /** Has Claude answer what `ask` sends, and waits for the turn's end. */
   const turnOf = async (ask: () => void) => {
@@ -177,6 +194,7 @@ function session(argv: string[] = []) {
     shown,
     words,
     surfaces,
+    checklist,
     agents,
     send,
     wait,
@@ -664,5 +682,112 @@ describe("a resumed session", () => {
     expect(twice).toMatchObject({ status: "stopped", result: null, summary: null });
     expect(Number(twice?.endedAt) - Number(twice?.startedAt)).toBe(2000);
     await s.stop();
+  }, 30_000);
+});
+
+describe("the checklist", () => {
+  const items = (...of: [string, string][]) =>
+    `checklist ${JSON.stringify({ items: of.map(([text, status]) => ({ text, status })) })}`;
+  const chose = (choice: string) => `note_choice ${JSON.stringify({ choice, over: "the other", why: "it fits" })}`;
+  const PLANNED = items(["Read", "doing"], ["Fix", "waiting"]);
+  const FIXING = items(["Read", "done"], ["Fix", "doing"]);
+  /** As the two turns left it: nothing is under way once they are over. */
+  const kept = [
+    { after: "checklist", items: ["Read waiting", "Fix waiting"], choices: [] },
+    { after: "note_choice", choices: ["Round once"] },
+    { after: "checklist", items: ["Read done", "Fix waiting"], choices: [] },
+  ];
+  const three = async () => {
+    const s = session();
+    for (const text of [PLANNED, chose("Round once"), FIXING]) await s.turn(text);
+    expect(s.checklist()).toEqual(kept);
+    return s;
+  };
+
+  it("is the one from before when the session is resumed, also once a compact took the calls out of its transcript", async () => {
+    const s = await three();
+    const id = String(s.ids().at(-1));
+    await s.stop();
+    expect(statSync(join(home, ".moonvane", "checklists", `${id}.json`)).mode & 0o777).toBe(0o600);
+
+    const resumed = session(["--resume", id]);
+    await resumed.started(2);
+    expect(resumed.checklist()).toEqual(kept);
+    await resumed.stop();
+
+    const transcript = join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"), `${id}.jsonl`);
+    const summary = { type: "user", uuid: randomUUID(), parentUuid: null, isCompactSummary: true, isSidechain: false };
+    const message = { role: "user", content: "This session is being continued." };
+    writeFileSync(transcript, `${JSON.stringify({ ...summary, sessionId: id, cwd: project, message })}\n`);
+    const compacted = session(["--resume", id]);
+    await compacted.started(3);
+    expect(compacted.checklist()).toEqual(kept.map((n) => ({ ...n, after: undefined })));
+    // Nothing is left of the conversation before the first message, nor of what was said in it.
+    compacted.rewind("This session is being continued.");
+    await compacted.started(4);
+    expect(compacted.checklist()).toEqual([]);
+    await compacted.stop();
+  }, 30_000);
+
+  it("goes along into a copy, which then keeps its own", async () => {
+    const s = await three();
+    const id = String(s.ids().at(-1));
+    await s.stop();
+    const copy = session(["--fork", id]);
+    await copy.started(2);
+    expect(copy.checklist()).toEqual(kept);
+    await copy.turn(chose("Drop the export"));
+    const own = String(copy.ids().at(-1));
+    expect(own).not.toBe(id);
+    await copy.stop();
+
+    for (const [i, [from, more]] of [[own, 1] as const, [id, 0] as const].entries()) {
+      const again = session(["--resume", from]);
+      await again.started(3 + i);
+      expect(again.checklist()).toEqual(
+        [...kept, { after: "note_choice", choices: ["Drop the export"] }].slice(0, 3 + more),
+      );
+      await again.stop();
+    }
+  }, 30_000);
+
+  it("goes back with a rewind to what it was before the message, and stays so after a restart", async () => {
+    const s = await three();
+    s.rewind(FIXING);
+    await s.started(2);
+    expect(s.checklist()).toEqual(kept.slice(0, 2));
+    // Its message got a new id in the first rewind.
+    s.rewind(chose("Round once"));
+    await s.started(3);
+    expect(s.checklist()).toEqual(kept.slice(0, 1));
+    const id = String(s.ids().at(-1));
+    await s.stop();
+
+    const resumed = session(["--resume", id]);
+    await resumed.started(4);
+    expect(resumed.checklist()).toEqual(kept.slice(0, 1));
+    resumed.rewind(PLANNED);
+    await resumed.started(5);
+    expect(resumed.checklist()).toEqual([]);
+    await resumed.stop();
+  }, 30_000);
+
+  it("says so when it can't be read or kept, and the session goes on", async () => {
+    const s = await three();
+    const id = String(s.ids().at(-1));
+    await s.stop();
+    writeFileSync(join(home, ".moonvane", "checklists", `${id}.json`), "[{}]");
+    const resumed = session(["--resume", id]);
+    await resumed.started(2);
+    expect(resumed.words()).toContainEqual(expect.stringMatching(/^The session's checklist can't be shown: /));
+    await clear([join(home, ".moonvane", "checklists")]);
+    writeFileSync(join(home, ".moonvane", "checklists"), "");
+    await resumed.turn(PLANNED);
+    // The list and the turn's end both changed it, and it says so once.
+    expect(resumed.words().filter((w) => w?.startsWith("A resumed session won't have this checklist: "))).toHaveLength(
+      1,
+    );
+    expect(resumed.checklist().at(-1)?.items).toEqual(["Read waiting", "Fix waiting"]);
+    await resumed.stop();
   }, 30_000);
 });

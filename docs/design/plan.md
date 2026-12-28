@@ -2290,6 +2290,30 @@ Which MCP servers a session has, whether each works, and which tools it gives Cl
 - ✓ **MC3.** The item in the status bar and its menu, the direction Snuffish picked on 2026-12-27
   ([#2096](https://github.com/snuffish-labs/moonvane/issues/2096)).
 
+## CK · Claude's checklist and choices
+
+What Claude set out to do in a session, how far it is, and the choices it made on the way. Snuffish asked for it on
+2026-12-28 and picked *In the turn* from [three directions](https://claude.ai/artifact/H1fMcEQaEiWS8Hf5eDoRM9). The
+tracking issue, with what was tried first, is [#2151](https://github.com/snuffish-labs/moonvane/issues/2151). In order.
+
+- ✓ **CK1.** Claude keeps a checklist and notes its choices, kept over a resume, a copy and a rewind
+  ([#2152](https://github.com/snuffish-labs/moonvane/issues/2152)).
+
+- ✓ **CK2.** Both stand over the receipt, boards `CK-working`, `CK-long`, `CK-done`, `CK-stopped` and `CK-plan`
+  ([#2153](https://github.com/snuffish-labs/moonvane/issues/2153)).
+
+- [ ] **CK3.** How far it is on the session's row in the sidebar
+  ([#2154](https://github.com/snuffish-labs/moonvane/issues/2154)).
+
+- [ ] **CK4.** The guide's pictures
+  ([#2155](https://github.com/snuffish-labs/moonvane/issues/2155)).
+
+- [ ] **CK5.** Try it for real on a Mac
+  ([#2156](https://github.com/snuffish-labs/moonvane/issues/2156)).
+
+- [ ] **CK6.** Show it in a session whose folder is gone, which can only be read
+  ([#2162](https://github.com/snuffish-labs/moonvane/issues/2162)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2368,6 +2392,13 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Change the checklist yourself**, after CK: add, reword or drop an item, and Claude goes by it.
+
+- **A checklist over several sessions**, after CK: what is left of the work when it goes on in a new session.
+
+- **Claude's choices in History's Decisions**, after CK: beside what you decided on surfaces, and for a coordinator to
+  read.
 
 - **Show me where**, after the Tour (TR): when a feature's button has taken you from the Tour to the real view, a ring
   points at the real control once. It was part of a direction Snuffish didn't pick, *Pointers on your own window*.

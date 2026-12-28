@@ -323,6 +323,17 @@ describe("MainSettings", () => {
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
   });
 
+  it("keeps each settings you trusted in your pull requests, and only a folder's last", async () => {
+    const h = harness();
+    const key = "pull-requests/contoso/r-1/web-shop";
+    for (const fp of ["one", "two", "one"]) {
+      h.store.rememberTrust(key, fp, () => undefined);
+      h.store.rememberTrust("/tmp/repo", fp, () => undefined);
+    }
+    await h.store.flushed();
+    expect(h.store.current.trustedFolders).toEqual({ [key]: "one two", "/tmp/repo": "one" });
+  });
+
   it("tells the main window which team you follow, and only when it changes", async () => {
     const h = harness();
     const team = { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" };

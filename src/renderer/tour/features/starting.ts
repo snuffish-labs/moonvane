@@ -343,7 +343,7 @@ export const STARTING: FeatureGroup = {
       id: "trust-a-folder",
       name: "Trust a folder",
       does: "Lists the hooks, MCP servers and CLAUDE.md a folder would load, before it loads them. You can start without them.",
-      wayIn: "A card on the first session in a folder with settings of its own.",
+      wayIn: "A card on the first session in a folder with settings of its own, and on your own pull request's page.",
       keys: "⌘↵ trusts and loads",
       needs: "A folder with Claude Code settings.",
       place: "session",

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-16
+- **Amended by:** [2178. Trust in your own pull requests is remembered by repository](2178-trust-in-your-own-pull-requests-is-remembered-by-repository.md)
 
 ## Context
 

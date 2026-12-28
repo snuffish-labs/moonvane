@@ -30,7 +30,7 @@ export function Mark({ status }: { status: ToolStatus }) {
 }
 
 /** Words that take the place of others as the turn goes on; keyed by what they say. */
-function Word({ status, children }: { status?: ToolStatus; children: string }) {
+export function Word({ status, children }: { status?: ToolStatus; children: string }) {
   const ref = useArrival<HTMLSpanElement>("word");
   return (
     <span ref={ref} data-status={status}>

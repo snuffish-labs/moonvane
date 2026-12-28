@@ -13,6 +13,8 @@ do.
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
 | Bring home | Takes a cloud session's work to this computer: a worktree on its branch in the profile, and a session there that goes on with it. |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
+| Checklist | What Claude set out to do in a session and how far it is, as Claude keeps it itself, on top of the turn it was last changed in. Its lines are *items*. Not a DevOps task, a background task or a plan's phase. |
+| Choice | Something Claude settled for you that you could have wanted another way: what it chose, over what and why. It stands beside the checklist, under *Choices Claude made*. |
 | Cloud session | A session that claude.ai runs on a clone from GitHub or Azure DevOps. MoonVane shows it as a row that takes its state from there alone, and its chat stays on claude.ai ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
 | Context rail | The column right of a teammate's pull request's diffs (⌘\\): the chapter you are in with its checks to tick, then for the file in view why Claude put it there, where its names are used in the pull request and its threads. |
@@ -71,7 +73,7 @@ do.
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Queued | How a session stands that you started for a coordinator and that waits for a free place, for the next day's dollars or for the 5-hour window to reset. It has a brief but no worktree, and MoonVane starts it at its turn ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
 | Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings or memory, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
-| Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. |
+| Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. The checklist and the choices stand over it. |
 | Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
