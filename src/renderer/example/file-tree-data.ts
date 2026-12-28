@@ -1,4 +1,4 @@
-import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullThread, Seen } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { BridgeData } from "./bridge.js";
 import { allocator } from "./diff-data.js";
@@ -246,6 +246,16 @@ const readAs = (firstRead: InboxPull["firstRead"]): BridgeData => ({
 const read = pull.firstRead?.state === "read" ? pull.firstRead.read : undefined;
 if (!read?.chapters) throw new Error("The boards' pull request has no chapters");
 const { order, chapters } = read;
+/** What Claude saw of each file to read: none of the third chapter, 16 by their changes alone and one in part. */
+const seen = Object.fromEntries(
+  listed
+    .filter((f) => f.chapter !== "-")
+    .map((f, i): [string, Seen] => {
+      if (f.chapter === "3") return [f.path, { changes: "none", file: "none" }];
+      if (f.path.endsWith("/ColdChainImpact.cs")) return [f.path, { changes: "some", file: "part", left: 40 }];
+      return [f.path, { changes: "all", file: i % 5 < 2 ? "none" : "whole" }];
+    }),
+);
 // The third chapter is the one Claude hasn't read, so it has no suggestion there.
 const comments = read.comments.filter((c) => !c.path.startsWith("web/"));
 export const missed = readAs({
@@ -254,12 +264,12 @@ export const missed = readAs({
     ...read,
     comments,
     missed: [{ chapter: 2, why: "it took longer than 10 minutes" }],
-    seen: { "server/src/Orchard.Api/Common/ColdChainImpact.cs": { changes: "some", file: "part" } },
+    seen,
   },
 });
 export const reading = readAs({
   state: "reading",
-  so: { order, chapters, comments, at: ["read", "read", "reading", "in line"] },
+  so: { order, chapters, comments, seen, at: ["read", "read", "reading", "in line"] },
 });
 
 /**

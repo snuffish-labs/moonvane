@@ -818,6 +818,78 @@
   align-items: center;
   gap: var(--space-2);
 }
+.kd-claude-read-open {
+  height: auto;
+  min-height: 0;
+  /* High enough to click, without making the foot higher. */
+  margin: calc(-1 * var(--space-1)) 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  /* --accent falls under 4.5:1 on the foot's fill in Latte. */
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+  cursor: pointer;
+}
+.kd-claude-read {
+  width: var(--dialog);
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  /* ui-sdk's web.css would add a shadow. */
+  box-shadow: none;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-claude-read-title {
+  margin: 0;
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-claude-read-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+.kd-claude-read-rows > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.kd-claude-read-rows dt {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-claude-read-rows [data-warns] dt {
+  color: var(--waiting);
+}
+.kd-claude-read-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-claude-read-rows dd:nth-child(2):last-child {
+  grid-column: 2 / -1;
+}
+/* Why it couldn't be read again stands under the row, not in the button's column. */
+.kd-claude-read-rows .kd-claude-read-again {
+  display: contents;
+}
+.kd-claude-read-again [role="alert"] {
+  grid-column: 2 / -1;
+  margin-top: var(--space-1);
+}
+.kd-claude-read-rows p {
+  margin: 0;
+}
 .kd-pull-tally-yours {
   margin-left: auto;
   color: var(--fg-2);

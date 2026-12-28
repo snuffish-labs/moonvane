@@ -2422,6 +2422,9 @@ Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **BR4.** The review shows what Claude read, after Snuffish's pick from three directions
   ([#2282](https://github.com/snuffish-labs/moonvane/issues/2282)).
 
+- ✓ **BR5.** The review's foot says how many files Claude read, and opens what it read of them
+  ([#2293](https://github.com/snuffish-labs/moonvane/issues/2293)).
+
 ## AL · Always on every approval card
 
 A coordinator's session asked before every push, and its card offered no Always. Snuffish asked on 2026-12-28 for one on
