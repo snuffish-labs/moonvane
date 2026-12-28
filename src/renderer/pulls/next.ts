@@ -151,16 +151,14 @@ function updateStop(p: InboxPull): { rank: number; reason: Reason } | null {
 function update(p: InboxPull): Place {
   const stop = updateStop(p);
   if (stop) return { group: "deps", ...stop };
-  // Azure DevOps's go together, first of them all.
-  const rank = onGitHub(p) ? 1 : 0;
   const read = p.viewed ? `${p.viewed.seen} of ${p.viewed.files} read` : null;
   if (p.group === "updated")
     return {
       group: "deps",
-      rank,
+      rank: 0,
       reason: plain(read ? `New push, ${read}` : "New push since your review", "pushed"),
     };
-  return { group: "deps", rank, reason: read ? plain(read) : null };
+  return { group: "deps", rank: 0, reason: read ? plain(read) : null };
 }
 
 /** What a teammate's pull request waits for after your vote. */
@@ -348,11 +346,9 @@ export function byNext(pulls: InboxPull[], now: number): NextPull[] {
   });
 }
 
-/** The updates that can be reviewed in one go; none when only one could. MoonVane can't send a review to GitHub yet. */
+/** The updates that can be reviewed in one go; none when only one could. */
 export function together(entries: NextPull[]): InboxPull[] {
-  const passed = entries
-    .filter((e) => e.group === "deps" && !onGitHub(e.pull) && !updateStop(e.pull))
-    .map((e) => e.pull);
+  const passed = entries.filter((e) => e.group === "deps" && !updateStop(e.pull)).map((e) => e.pull);
   return passed.length > 1 ? passed : [];
 }
 

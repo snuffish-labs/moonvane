@@ -3,7 +3,7 @@ import type { GitHubState } from "@moonvane/github/protocol";
 import { describe, expect, it } from "vitest";
 import { newsOf, standingHeading, standingOf } from "../../../src/renderer/pulls/detail.js";
 import { bothInboxes } from "../../../src/renderer/pulls/host.js";
-import { byNext, type NextPull } from "../../../src/renderer/pulls/next.js";
+import { byNext, type NextPull, together } from "../../../src/renderer/pulls/next.js";
 import { azurePulls, gitHubRead } from "../../visual/github-data.js";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
@@ -115,16 +115,12 @@ describe("a pull request on GitHub in the list", () => {
     ).toEqual(["Tove approved, and you haven't reviewed", "test failed", "2 checks are running"]);
   });
 
-  it("stands after the updates on Azure DevOps that go together", () => {
+  it("goes together with the updates on Azure DevOps, the oldest first", () => {
     const one = azure.pulls.find(byBot);
     if (!one) throw new Error("the example has a bot's update");
     const old = { ...review, author: one.author, created: "2020-01-01T00:00:00Z" };
-    const entries = byNext([old, one, { ...one, id: 1 }], NOW);
-    expect(entries.map((e) => [e.group, e.pull.id])).toEqual([
-      ["deps", 1],
-      ["deps", one.id],
-      ["deps", review.id],
-    ]);
+    const entries = byNext([one, { ...one, id: 1 }, old], NOW);
+    expect(together(entries).map((p) => p.id)).toEqual([review.id, 1, one.id]);
   });
 
   it("says how it stands in GitHub's words", () => {

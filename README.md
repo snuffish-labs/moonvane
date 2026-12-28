@@ -2,8 +2,8 @@
 
 MoonVane is a desktop app for running many Claude Code sessions at once. Each session works in a folder of its own,
 and everything that waits on you, from every session, lands in one queue that you answer from the keyboard. You read
-what Claude changed in a review page like a pull request's, and you review your team's Azure DevOps pull requests in
-the same window, with Claude's help.
+what Claude changed in a review page like a pull request's, and you review your team's pull requests on Azure DevOps
+and GitHub in the same window, with Claude's help.
 
 It uses the Claude Code you already have, signed in to your subscription. MoonVane adds what a terminal can't give
 you: many sessions in view at once, one place to answer them all, and a diff to review before you accept a change.
@@ -28,7 +28,7 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 - **Cloud sessions.** Send a task to claude.ai from home and close the lid. The session's row says what it pushed, when
   it asks you and when it is done, from what GitHub or Azure DevOps shows. Review its branch here, or bring it home to a
   worktree and go on with it in a local session.
-- **Teammates' pull requests.** Sign in to Azure DevOps and the inbox lists the pull requests that wait on you.
+- **Teammates' pull requests.** Sign in to Azure DevOps or GitHub, and one list has the pull requests that wait on you.
   Claude reads each one first: a summary, chapters, the order to read the files in and suggested comments. Only you
   post.
 - **Your own pull requests.** Work through reviewers' comments one by one. Claude suggests a next step for each, a fix

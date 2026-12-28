@@ -381,7 +381,7 @@ export const THE_APP: FeatureGroup = {
       name: "What Claude can read",
       does: "Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository.",
       wayIn: "Settings › Accounts.",
-      needs: "An Azure DevOps sign-in.",
+      needs: "An Azure DevOps sign-in, or repositories you track on GitHub.",
       settings: ["readCode", "readDiscussions"],
       place: "settings:accounts",
       demonstration: {

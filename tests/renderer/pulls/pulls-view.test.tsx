@@ -19,6 +19,7 @@ import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls
 import { readDrafts, readSettles } from "../../../src/renderer/pulls/drafts.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import type { BothInbox } from "../../../src/renderer/pulls/host.js";
+import { keyOf } from "../../../src/renderer/pulls/next.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
@@ -3743,6 +3744,7 @@ describe("the pull request inbox", () => {
     // The report goes out in an effect, which can run just after the file is on screen.
     await waitFor(() =>
       expect(onReviewing).toHaveBeenLastCalledWith({
+        key: keyOf(pull(1, "waiting")),
         id: 1,
         title: pull(1, "waiting").title,
         drafts: 0,
@@ -3754,6 +3756,7 @@ describe("the pull request inbox", () => {
     );
     fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
     expect(onReviewing).toHaveBeenLastCalledWith({
+      key: keyOf(pull(1, "waiting")),
       id: 1,
       title: pull(1, "waiting").title,
       drafts: 1,
@@ -3771,7 +3774,16 @@ describe("the pull request inbox", () => {
     });
     expect(
       pullsWords(
-        { id: 1482, title: "Checkout retry", drafts: 4, comments: 3, files: null, landed: null, zen: "change 2 of 6" },
+        {
+          key: "a/b/1482",
+          id: 1482,
+          title: "Checkout retry",
+          drafts: 4,
+          comments: 3,
+          files: null,
+          landed: null,
+          zen: "change 2 of 6",
+        },
         synced([]),
       ),
     ).toEqual({
@@ -3781,7 +3793,16 @@ describe("the pull request inbox", () => {
     });
     expect(
       pullsWords(
-        { id: 1482, title: "Checkout retry", drafts: 1, comments: 1, files: null, landed: "change 3 of 9", zen: null },
+        {
+          key: "a/b/1482",
+          id: 1482,
+          title: "Checkout retry",
+          drafts: 1,
+          comments: 1,
+          files: null,
+          landed: "change 3 of 9",
+          zen: null,
+        },
         synced([]),
       ).status,
     ).toBe("Reviewing !1482 · 1 comment drafted · change 3 of 9");

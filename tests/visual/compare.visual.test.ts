@@ -3426,10 +3426,12 @@ describe("the Settings boards beside the build", () => {
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
       if (section === "Accounts") {
         await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");
-        await page.locator(".kd-settings-row", { hasText: "example-labs/tidy-cli" }).scrollIntoViewIfNeeded();
+        const account = page.getByRole("heading", { name: "GitHub", exact: true });
+        await account.evaluate((heading) => heading.scrollIntoView({ block: "start" }));
       }
       expect(await brokenLabels(page)).toEqual([]);
-      const build = await page.screenshot();
+      // The guide pictures the build alone (scripts/docs-screenshots.ts).
+      const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
       await page.close();

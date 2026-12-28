@@ -106,7 +106,7 @@ section turns off Claude's first read of pull requests, for every repository or 
 Under **Accounts**, press **Use the GitHub CLI**. MoonVane uses the account you signed in to with `gh auth login` and
 says what to run when it can't. Then type a part of a repository's name under **Repositories you track** and tick it
 (↑ and ↓, then ↵). MoonVane reads only those, and says how many open pull requests and issues are
-yours in each. The pull requests stand among the others in [Pull requests](review-a-teammates-pr.md#pull-requests-on-github). **Stop using it** forgets what was
+yours in each. The pull requests stand among the others in [Pull requests](review-a-teammates-pr.md#pull-requests-on-github), and [Work with GitHub](work-with-github.md) says what else you can do. **Stop using it** forgets what was
 read and keeps your ticks for later.
 
 ## Pick your team

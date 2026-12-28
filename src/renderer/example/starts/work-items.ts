@@ -11,8 +11,9 @@ import {
   type WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
 import { TURN_FLAG } from "@moonvane/core/protocol";
+import type { GitHubState } from "@moonvane/github/protocol";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
-import type { MoonVaneBridge } from "../../../shared/ipc.js";
+import type { MoonVaneBridge, SettingsSnapshot } from "../../../shared/ipc.js";
 import type { BridgeData } from "../bridge.js";
 import { hello, start } from "../demo-data.js";
 import {
@@ -28,7 +29,7 @@ import {
   TEAMMATES,
 } from "../devops-data.js";
 import { ITEMS, itemData, LONG_DESCRIPTION, readsOf } from "../item-data.js";
-import { settings, teams } from "../settings-data.js";
+import { claudeAccount, devOpsAccount, gitHubRepositories, gitHubState, settings, teams } from "../settings-data.js";
 import { type Start, say } from "../start.js";
 import { DRAFT, discussions, SUMMARY, THREADS } from "../thread-data.js";
 
@@ -240,6 +241,52 @@ const signedOut = (): Start => {
   };
 };
 
+/** The GitHub CLI is signed in, and MoonVane doesn't use it yet. */
+const gitHubOff = (): Start => ({
+  data: team(),
+  answers: ({ settings: on }) => {
+    on.claude.account = async () => claudeAccount;
+    on.devOps.account = async () => devOpsAccount;
+    on.devOps.teams = async () => ({ teams, failures: [] });
+    let tracked: Record<string, string> = {};
+    let used = false;
+    let given = settings;
+    const { onChange } = on;
+    onChange((now) => {
+      given = now;
+    })();
+    const now = (): SettingsSnapshot => ({ ...given, gitHub: used, trackedRepositories: tracked });
+    const read = (): GitHubState => {
+      const all = gitHubState();
+      if (!used || all.state === "off" || !all.read) return { state: "off" };
+      const issues = all.read.issues.filter((i) => i.repositoryId in tracked);
+      return { ...all, read: { ...all.read, issues } };
+    };
+    on.onChange = (fn) => {
+      fn(now());
+      return () => undefined;
+    };
+    on.gitHub.onChange = (fn) => {
+      fn(read());
+      return () => undefined;
+    };
+    const [tellSettings, tellGitHub] = [tells(on), tells(on.gitHub)];
+    const tell = () => {
+      tellSettings(now());
+      tellGitHub(read());
+    };
+    on.gitHub.repositories = async () => gitHubRepositories();
+    on.gitHub.use = async () => {
+      used = true;
+      tell();
+    };
+    on.gitHub.track = async ({ id, name }) => {
+      tracked = { ...tracked, [id]: name };
+      tell();
+    };
+  },
+});
+
 /** A teammate asks you something on a task of yours. */
 const asks = (): Start => {
   const happens: Start["happens"] = {};
@@ -432,6 +479,7 @@ const readBefore = (): Start => {
 
 export const starts: Record<string, () => Start> = {
   "signed out": signedOut,
+  "GitHub not used yet": gitHubOff,
   "a team's work": () => {
     const data = team();
     return { data, answers: (bridge) => void takes(data, bridge) };

@@ -3673,7 +3673,7 @@ describe("a review session's row", () => {
     source: "x",
   };
   const files = { viewed: 12, all: 40 };
-  const said = { id: 1482, title: "Retry", drafts: 3, comments: 2, files, landed: null, zen: null };
+  const said = { key: "a/b/1482", id: 1482, title: "Retry", drafts: 3, comments: 2, files, landed: null, zen: null };
 
   it("is named after the pull request, and says how many files are viewed and how many drafts wait", () => {
     expect(nameOf({ cwd: "/clones/r1-pr-1482", task: "Reads the pull request", pull })).toBe("!1482 Retry");

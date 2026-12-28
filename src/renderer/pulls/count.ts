@@ -21,6 +21,8 @@ export function pullsStatus(inbox: Inbox): string | null {
 
 /** The teammate's pull request open in the review, as the window's breadcrumb and status bar name it. */
 export type Reviewing = {
+  /** As `keyOf` names it: two repositories can have the same number. */
+  key: string;
   id: number;
   /** Set when it is on GitHub. */
   host?: "github" | undefined;

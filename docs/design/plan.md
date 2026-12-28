@@ -2276,6 +2276,9 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
   ([#2052](https://github.com/snuffish-labs/moonvane/issues/2052)). In two parts: what is sent to an issue you have, and
   adding sub-issues (board `GH-sub-issues`).
 
+- ✓ **Dependency updates of both places in one go.** GitHub's go with Azure DevOps's in *Review n together*
+  ([#2193](https://github.com/snuffish-labs/moonvane/issues/2193)).
+
 - [ ] **GH12.** The guide, its pictures and the Tour for GitHub
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
 
