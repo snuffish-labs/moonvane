@@ -57,20 +57,6 @@ function failuresOf({ read, error }: Extract<GitHubState, { state: "on" }>): Syn
   ];
 }
 
-/**
- * The places your items are in, the one with the most of them first. The one that shows alone (`narrowed`) stays among
- * them with none.
- */
-export function placesOf(items: readonly WorkItemRow[], narrowed: Place | null): (Place & { count: number })[] {
-  const places = new Map<string, Place & { count: number }>();
-  if (narrowed) places.set(narrowed.id, { ...narrowed, count: 0 });
-  for (const i of items) {
-    const at = placeOfItem(i);
-    places.set(at.id, { ...at, count: (places.get(at.id)?.count ?? 0) + 1 });
-  }
-  return [...places.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-}
-
 /** Those of `some` in the place that shows alone; null shows them all. */
 export const inPlace = <T extends Parameters<typeof placeOfItem>[0]>(some: readonly T[], place: Place | null) =>
   place === null ? [...some] : some.filter((s) => placeOfItem(s).id === place.id);

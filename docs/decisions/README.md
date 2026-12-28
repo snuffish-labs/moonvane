@@ -153,6 +153,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
 | [2178. Trust in your own pull requests is remembered by repository](2178-trust-in-your-own-pull-requests-is-remembered-by-repository.md) | Accepted | 2026-12-28 |
 | [2218. One pick narrows every list to a repository or project](2218-one-place-for-the-whole-window.md) | Accepted | 2026-12-28 |
+| [2243. Only the title bar picks the place](2243-only-the-title-bar-picks-the-place.md) | Accepted | 2026-12-28 |
 | [2118. The merge button says how it merges on GitHub](2118-the-merge-button-says-how-it-merges-on-github.md) | Accepted | 2026-12-27 |
 | [2205. What came before a compact is read from the transcript](2205-what-came-before-a-compact-is-read-from-the-transcript.md) | Accepted | 2026-12-28 |
 | [2232. An open chat shows a compact as a reopened one does](2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md) | Accepted | 2026-12-28 |

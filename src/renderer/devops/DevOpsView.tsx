@@ -41,13 +41,12 @@ import { Findable } from "../find/Findable.js";
 import { typing } from "../keys.js";
 import { Linked } from "../linked.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
-import { PlaceChips } from "../list/PlaceChips.js";
 import { useRoom } from "../list/room.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { fixable } from "../parts/FailedBuild.js";
 import { TypeIcon } from "../parts/TypeIcon.js";
 import { Nowhere } from "../places/Nowhere.js";
-import { narrowTo, useNarrowedPlace } from "../places/narrowed.js";
+import { useNarrowedPlace } from "../places/narrowed.js";
 import { stepTabs } from "../tabs.js";
 import { FailedRow } from "./FailedRow.js";
 import {
@@ -62,7 +61,7 @@ import {
   type TabWords,
   type WorkGroup,
 } from "./groups.js";
-import { type BothWork, inPlace, onGitHub, placesOf, readInPlace } from "./host.js";
+import { type BothWork, inPlace, onGitHub, readInPlace } from "./host.js";
 import { type Beside, BesideContext, ItemPanel, useBeside } from "./ItemPanel.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
@@ -250,18 +249,12 @@ const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organi
 /** My work's share of the view beside an item, in percent: five parts of eleven at first. */
 const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
 
-function Places({ places, place }: { places: ReturnType<typeof placesOf>; place: Place | null }) {
-  const show = (id: string | null) => narrowTo(places.find((p) => p.id === id) ?? null);
-  return <PlaceChips places={places} shown={place && [place.id]} onShow={show} />;
-}
-
 /** Your work, or that there is none in the one place shown. */
 export function MyWork(props: ComponentProps<typeof MyList>) {
   const { place, mine, builds } = props;
   if (!place || inPlace(mine, place).length + inPlace(builds, place).length > 0) return <MyList {...props} />;
   return (
     <div className="kd-work-page kd-work-mine">
-      <Places places={placesOf(mine, place)} place={place} />
       <Nowhere line={`Nothing in ${place.name} is yours right now.`} />
     </div>
   );
@@ -304,7 +297,6 @@ function MyList(
   const room = useBeside();
   const width = usePanelSize("devops-work", LIST);
   const { place } = props;
-  const places = placesOf(props.mine, place);
   const mine = inPlace(props.mine, place);
   const builds = inPlace(props.builds, place);
   const waiting = props.waiting ?? [];
@@ -403,7 +395,6 @@ function MyList(
           </p>
         )}
       </div>
-      <Places places={places} place={place} />
       <GroupedList columns={COLUMNS} {...(unfoldable(groups) ? { mark: MARK } : {})} roomy={!cut}>
         {groups.map((g) => (
           <ListGroup
