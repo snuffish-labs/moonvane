@@ -1,6 +1,6 @@
 // Posting to GitHub (plan GH5): your comments and verdict as one review, then your replies, then the threads you resolved.
 // On your own pull request (GH6): a reply, and the label Waiting for Reviewer. Beside merge.ts,
-// issue-write.ts and the push of a fix the only module that writes to GitHub; nothing calls it but the user's Post, Reply and Waiting for Reviewer. No Electron import: callers pass `fetch` in.
+// issue-write.ts, open-pull.ts and the push of a fix the only module that writes to GitHub; nothing calls it but the user's Post, Reply and Waiting for Reviewer. No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
 import {

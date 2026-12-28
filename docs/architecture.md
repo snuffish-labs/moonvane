@@ -109,7 +109,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `merge.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `discussions.ts`, `builds.ts`, `waits.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `merge.ts`, `open-pull.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `discussions.ts`, `builds.ts`, `waits.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
 - **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `review.ts`, `landing.ts`, `posting.ts`, `waiting.ts`, `mention-notes.ts`, `build-causes.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
@@ -550,7 +550,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
 
-- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either;
+- a branch you pushed from Landing (`Wakes.pushed`), which wakes nobody either. The session itself gets a `context`
+  message (`Sessions.tellPushed`), which starts no turn. It is sent again at each start until the host answers `told`;
 
 - what you took back (`Wakes.tookBack`);
 
@@ -1854,6 +1855,12 @@ Claude's first read, its read of a push and the review session are Azure DevOps'
 Claude, and each class gives it the checkout and the changed files. Claude reads in a worktree of the clone in the
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
+
+**Opening a draft.** `GitHub.openDraft` (`open-pull.ts`) opens a draft pull request from a branch that is on GitHub, or gives
+the one that is open from it into the same target already, so a branch never gets two. The repository needn't be one you
+track. When GitHub refuses, it says that the repository doesn't allow drafts, which branch isn't there, or GitHub's own
+reason. When no answer comes, it looks whether the pull request is there. Nothing in the window calls it yet
+([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
 
 Only what you press sends anything to GitHub (`post.ts` and `merge.ts` for pull requests). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
 of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when
