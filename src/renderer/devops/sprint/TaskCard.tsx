@@ -1,7 +1,7 @@
 // A task on the sprint's board: its title and number, the item it belongs to, and who has it.
 
 import type { SprintWork } from "@moonvane/azure-devops/protocol";
-import { type MouseEvent, useRef } from "react";
+import { type HTMLAttributes, type MouseEvent, type ReactNode, useRef } from "react";
 import { clicks } from "../../list/clicks.js";
 import { Avatar } from "../../parts/Avatar.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
@@ -31,8 +31,14 @@ export function TaskCard(props: {
   onPick: (() => void) | undefined;
   picked: boolean;
   onFocus: () => void;
+  /** What makes it one that can be dragged. */
+  drag: HTMLAttributes<HTMLElement> | undefined;
+  /** It is dragged now, and this is where it came from. */
+  away: boolean;
+  /** Why it is back where it was. */
+  children: ReactNode;
 }) {
-  const { organization, task, of, still, onOpen, onPick, picked, onFocus } = props;
+  const { organization, task, of, still, onOpen, onPick, picked, onFocus, drag, away, children } = props;
   const key = { organization, id: task.id };
   const startKey = useStartKey();
   const name = useRef<HTMLButtonElement>(null);
@@ -43,7 +49,7 @@ export function TaskCard(props: {
     pressed.onClick(e);
   };
   return (
-    <li className="kd-sprint-task" data-picked={picked || undefined}>
+    <li className="kd-sprint-task" data-picked={picked || undefined} data-away={away || undefined} {...drag}>
       <button
         ref={name}
         type="button"
@@ -70,6 +76,7 @@ export function TaskCard(props: {
         {task.blocked && <Blocked />}
         {task.assigned && <Person person={task.assigned} />}
       </span>
+      {children}
     </li>
   );
 }

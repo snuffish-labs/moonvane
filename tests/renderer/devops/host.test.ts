@@ -8,8 +8,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { GitHubState, IssueRow } from "@moonvane/github/protocol";
 import { describe, expect, it } from "vitest";
-import { bothBuilds, bothDiscussions, bothWork, placesOf } from "../../../src/renderer/devops/host.js";
-import { onGitHub } from "../../../src/shared/place.js";
+import { bothBuilds, bothDiscussions, bothWork } from "../../../src/renderer/devops/host.js";
 
 const NONE = { error: null, signInRefused: false, offline: false, next: null } as const;
 const item = (id: number, changed: string): WorkItemRow => ({
@@ -83,17 +82,6 @@ it("says why GitHub's issues are old, and what GitHub left out", () => {
       { organization: "GitHub", error: "No access to harbor", partial: true },
     ],
   });
-});
-
-it("counts the items in each place, the fullest first, and two of one name apart", () => {
-  const items = [issue(1, "a"), issue(2, "a", "tidy"), issue(3, "a", "tidy"), { ...item(4, "a"), project: "atlas" }];
-  expect(placesOf(items, null).map((p) => [p.id, p.name, p.count])).toEqual([
-    ["github.com/example-labs/tidy", "tidy", 2],
-    ["github.com/example-labs/atlas", "atlas", 1],
-    ["dev.azure.com/shop/atlas", "atlas", 1],
-  ]);
-  // The one that shows alone keeps its chip with nothing in it.
-  expect(placesOf(items, onGitHub("example-labs", "docs")).at(-1)).toMatchObject({ name: "docs", count: 0 });
 });
 
 describe("what waits for you in both places", () => {

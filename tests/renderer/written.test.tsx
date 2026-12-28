@@ -123,7 +123,7 @@ const devOps = {
   work: { state: "synced", at: inbox.at, items: [], failures: [], error: null, next: null } as unknown as Work,
   sprint: {
     ...{ onTeam: () => () => {}, onLooks: () => () => {} },
-    ...{ read: never, known: never, sizes: never, teams: never, follow: never, look: never },
+    ...{ read: never, known: never, sizes: never, drop: never, teams: never, follow: never, look: never },
   },
   search: { find: never, issues: async () => null, more: never },
   claude: { sessions: [], onStart: () => {}, onSession: () => {} },

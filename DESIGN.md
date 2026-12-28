@@ -656,23 +656,18 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   the right end in 88px how long it takes in mono `--text-xs`, after three bars when Claude found something to look
   closer at: `--error` for a likely bug, `--warning` for a question. No column has a name over it, and a folded group's
   line has the same air. In code the second line is `under`.
-- **Repositories over the list** (boards *GH-pulls* and *GH-one-repository*). Under the lead, a pill for *All* and one
-  for each repository, with how many of the shown tab it holds: mono `--text-xs` `--fg-2`, a `--rule` `--line-control`
-  edge, `--radius-full`, `--space-half` over and `--space-2` beside the words, `--space-2` apart. The one that shows is
-  in `--fg` on `--pick-surface` with a `--pick` edge, and its rows leave its name out, so their second line starts with
-  the number. With one repository there are none, and its rows say its name. With a project picked in the title bar, each
-  of its repositories has that look.
 - **The place that shows** (boards *PW-switch*, *PW-one-place*, *PW-needs-you* and *PW-history*, `src/renderer/places/PlaceSwitch.tsx`). First in the
   breadcrumb, a secondary [button](#button) with the place's name, a chevron at `--icon-sm` and its key. While one
   place shows it has a `--pick` edge on `--pick-surface`. Its [menu](#menu) has a tick at the one that shows, and
   a project's repositories beside its name in mono `--text-xs` `--fg-2`, cut where the row ends.
-  The title bar then leaves *all projects* out. In Needs you what the place leaves out is a line under the chips: the
+  With one repository showing, a row leaves its name out, so its second line starts with the number (board
+  *GH-one-repository*). The title bar then leaves *all projects* out. In Needs you what the place leaves out is a line under the chips: the
   waiting [ring](#the-status-ring) at 12, how many in `--fg-2`, and a quiet *Show them*.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
 - **A work item's row** (board *GH-work*, in *My work* and *All items*). Two lines, as a pull request's: the type's icon,
   the title and its age; under the title the repository, or the team for an item in Azure DevOps, the number, then the
-  state and the sprint or milestone in `--text-sm`. The same repositories stand over *My work*.
+  state and the sprint or milestone in `--text-sm`.
 - **In DevOps** (boards *my-work*, *my-build-failed*, *my-untouched* and *sprint*). A state that asks something of you is weight 600 in its colour: a failed build in
   `--error`, a comment that waits for you in `--waiting`, which is `--fg` on a hovered or picked row, since the
   tone falls under AA on `--surface-high` in Latte. *All items* (boards *all-items* and *all-items-found*,
@@ -731,6 +726,14 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   person; no other group has a heading. Items without tasks are one line at the foot of their column, over a `--rule`
   `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards at the end of
   the column's tasks, under *Without tasks* in the type of a person's name.
+  While a card is dragged (boards *sprint-board-drag*, *sprint-board-dropped* and *sprint-board-refused*), a column that
+  takes it has a `--rule` dashed `--line-control` edge, the one under it `--focus-width` `--pick` on `--pick-surface`, and
+  one that doesn't take it is at 45% with why in `--text-sm` at the right of its name. The card that follows the pointer
+  has a `--focus-width` `--pick` edge; where it came from its content is at 50% in a dashed `--line-control` edge without a
+  ground, and where it lands is a dashed `--pick` slot of its own height. Why a card didn't move stands on it under a
+  `--rule` `--line-control` rule, in `--text-sm` `--error`, over a secondary button. The notice of a drop is centred over
+  the foot of the board: `--surface-high` with a `--rule` `--line-pop` edge and `--radius-2`, its words in `--text-base`
+  and Undo as a secondary button. None of it moves.
   How far the sprint is stands in the row of its dates: a `--space-16` bar and the words in `--text-sm` `--fg-2`, whole or
   not at all.
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,

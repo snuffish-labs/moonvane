@@ -4,11 +4,13 @@
 import {
   type AzureDevOps,
   avatarRefOf,
+  dropOf,
   inboxRepos,
   mergeOf,
   postLeftOf,
   postOf,
   signInOf,
+  workItemKeyOf,
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull, NamedRepo, NewComment, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
@@ -463,7 +465,7 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
 /** The sprint of the team you follow, for MoonVane's page. */
 export function serveSprint(deps: {
   handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
-  devOps: Pick<AzureDevOps, "sprint" | "sprintSizes" | "knownSprint" | "teams">;
+  devOps: Pick<AzureDevOps, "sprint" | "sprintSizes" | "knownSprint" | "teams" | "drop">;
   settings: Pick<MainSettings, "current" | "set">;
 }): void {
   const { handle, devOps, settings } = deps;
@@ -479,6 +481,7 @@ export function serveSprint(deps: {
     const { team } = settings.current;
     return team ? devOps.sprintSizes(team, ids) : {};
   });
+  handle("sprint:drop", (key, drop) => devOps.drop(workItemKeyOf(key), dropOf(drop)));
   handle("sprint:known", () => {
     const { team } = settings.current;
     return team ? devOps.knownSprint(team) : null;
