@@ -1,4 +1,4 @@
-// The pictures the user sent a coordinator, which it can pass on to a session it starts (decision NNNN). It names one by
+// The pictures the user sent a coordinator, which it can pass on to a session it starts (decision 2213). It names one by
 // its number and never holds the picture. Kept in the profile, a folder by the coordinator's link and a file by the
 // number, so a proposal put up again after a quit and a session that waits in the queue still have theirs. No Electron
 // import, so tests drive it directly.

@@ -207,7 +207,7 @@ again with the problem. When it worked, `started` closes the card and the tool r
 `card-closed` drops the proposal in main, and the worktrees already made are taken back.
 
 **A coordinator's pictures.** A coordinator names the pictures of your messages by number in `start_sessions`, and main
-puts the picture itself in the session's first message ([decision NNNN](decisions/NNNN-main-keeps-a-coordinators-pictures.md)).
+puts the picture itself in the session's first message ([decision 2213](decisions/2213-main-keeps-a-coordinators-pictures.md)).
 The host of a coordinator sends the images with `sent`. `Pictures` (`src/main/coordinator/pictures.ts`) gives each the
 next number, which is never used again, and writes it to `coordinator-pictures` in the profile. `catch_up` tells Claude the
 numbers and which message they came with. `Coordinators` refuses a proposal that names a number there isn't, more than
