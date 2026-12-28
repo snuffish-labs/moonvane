@@ -2422,6 +2422,7 @@ describe("the pull request inbox", () => {
     const asked = { ...thread(4, "src/link.ts", 2, "Still needed?"), removed: true };
     render(
       <PullsView
+        startOwn={() => undefined}
         {...{ merge: noMerge, onMergeFailed: () => undefined, startStep: () => undefined, starting: [] }}
         {...{ onReviewing: () => undefined, inbox: synced([pull(7, "waiting")]), now: NOW }}
         {...{ onSignIn: vi.fn(), onSyncNow: vi.fn(), diff: () => Promise.resolve(became), iterations: noIterations }}
