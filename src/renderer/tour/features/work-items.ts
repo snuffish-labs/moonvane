@@ -693,7 +693,7 @@ export const WORK_ITEMS: FeatureGroup = {
     {
       id: "one-place",
       name: "One repository or project",
-      does: "Shows one repository or project in Work and Pull requests, until you pick everywhere again.",
+      does: "Shows one repository or project in every list, until you pick everywhere again.",
       wayIn: "The first button in the title bar, once your work is in more than one place.",
       keys: "{window.place}",
       needs: EITHER,

@@ -86,6 +86,14 @@
   color: var(--fg-2);
   font-size: var(--text-sm);
 }
+/* What the picked place leaves out (board PW-needs-you). */
+.kd-needs-elsewhere {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+}
 .kd-needs-empty {
   margin: 0;
   color: var(--fg-2);

@@ -194,6 +194,10 @@ body,
   border-color: var(--pick);
   background: var(--pick-surface);
 }
+/* The switch says it. */
+.kd-place-switch ~ .kd-crumb-path[data-all] {
+  display: none;
+}
 .kd-place-holds {
   overflow: hidden;
   max-width: 240px;

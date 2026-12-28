@@ -2,6 +2,7 @@
 
 import { Check, MessageSquare, PanelTop } from "lucide-react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import type { Place } from "../../shared/place.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { ageOf } from "../clock.js";
@@ -42,7 +43,15 @@ const KeptMark = ({ why }: { why: string }) => (
   </span>
 );
 
-function lineOf(row: HistoryRow, now: number, kept: string | undefined): Line {
+/** Where a row's session ran, without the name of the one place that shows (`only`). */
+function whereOf(name: string, only: Place | null): string {
+  // One that shares its name with another place is picked as `owner/name`.
+  const place = only?.name.split("/").at(-1);
+  if (name === place) return "";
+  return place !== undefined && name.startsWith(`${place} @ `) ? name.slice(place.length + 3) : name;
+}
+
+function lineOf(row: HistoryRow, now: number, only: Place | null, kept: string | undefined): Line {
   const { session, snippet, screen, decision, plan } = row;
   if (plan) return planLine(plan, session, now);
   const age = ageOf(Math.max(0, now - rowTime(row)));
@@ -50,21 +59,21 @@ function lineOf(row: HistoryRow, now: number, kept: string | undefined): Line {
     return {
       icon: <PanelTop />,
       title: screenName(screen.file),
-      number: folderName(session.cwd),
+      number: whereOf(folderName(session.cwd), only),
       cells: [session.title, age],
     };
   if (decision)
     return {
       icon: <Check />,
       title: decision.status === "active" ? decision.topic : `${decision.topic} (${decision.status})`,
-      number: folderName(session.repository),
+      number: whereOf(folderName(session.repository), only),
       cells: [decision.picked.length > 0 ? `Picked ${decision.picked.join(", ")}` : session.title, age],
     };
   const left = [...count(session.screens, "surface"), ...count(session.decisions, "decision")].join(" · ");
   return {
     icon: session.review ? <PullIcon /> : <MessageSquare />,
     title: session.title,
-    number: session.review ? session.review.where : folderName(session.cwd),
+    number: whereOf(session.review ? session.review.where : folderName(session.cwd), only),
     cells: [snippet ?? (kept === undefined ? left || undefined : <KeptMark why={kept} />), age],
   };
 }
@@ -104,6 +113,8 @@ export function HistoryList(props: {
   settled: boolean;
   query: string;
   now: number;
+  /** The one place whose rows these are, which then don't name it; null for every place. */
+  only: Place | null;
   /** Why a session's worktree is still there, by its id; null until that is read. */
   kept: Readonly<Record<string, string>> | null;
   /** The session that is being reopened, whose rows say so. */
@@ -113,10 +124,10 @@ export function HistoryList(props: {
   onKeyDown: (e: KeyboardEvent, row: HistoryRow) => void;
   menuOf: (row: HistoryRow) => MenuAction[][];
 }) {
-  const { list, rows, shown, settled, query, now, kept, opening, onPick, onOpen, onKeyDown, menuOf } = props;
+  const { list, rows, shown, settled, query, now, only, kept, opening, onPick, onOpen, onKeyDown, menuOf } = props;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const drawn = (row: HistoryRow) => {
-    const { icon, title, number, cells } = lineOf(row, now, kept?.[row.session.sessionId]);
+    const { icon, title, number, cells } = lineOf(row, now, only, kept?.[row.session.sessionId]);
     return (
       <ListRow
         key={rowKey(row)}

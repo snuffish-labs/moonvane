@@ -70,6 +70,7 @@ import { Entries } from "../shared/entries.js";
 import { EXAMPLE_SCHEME } from "../shared/example.js";
 import { waitsOnGitHub } from "../shared/github-waits.js";
 import { costs } from "../shared/limits.js";
+import { placeOfPull } from "../shared/place.js";
 import { givenName, nameOf } from "../shared/session-name.js";
 import { codeLookOf } from "../shared/settings.js";
 import { onScreenWith } from "../shared/workspaces.js";
@@ -457,12 +458,15 @@ const workspaceStore = new WorkspaceStore({
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
-function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSession: string | null } {
+function sessionMeta(id: string): { sessionName: string; cwd: string; place?: string; claudeSession: string | null } {
   const info = sessions?.list().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
+  const pull = info && (info.pull ?? info.own) ? hosts.reviewedIn(cwd)?.pull : null;
+  const place = pull ? placeOfPull(pull) : info?.place;
   return {
     sessionName: plans.planTitleFor(id) ?? (info ? nameOf(info) : `Session ${id}`),
     cwd,
+    ...(place && { place: place.id }),
     claudeSession: sessions && info ? sessions.claudeSession(id) : null,
   };
 }

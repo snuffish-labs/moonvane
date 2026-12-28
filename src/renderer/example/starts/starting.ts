@@ -59,7 +59,7 @@ function startsThere(bridge: MoonVaneBridge): void {
 
 const fromTerminal: PastSession = {
   ...{ sessionId: "5e1f7a3c-2b4d-4c6e-9f80-1a2b3c4d5e6f", title: "Speed up the product search", cwd: FOLDER },
-  ...{ lastModified: now - 40 * MIN, gitBranch: "main", screens: 0, decisions: 0, repository: FOLDER },
+  ...{ lastModified: now - 40 * MIN, gitBranch: "main", screens: 0, decisions: 0, repository: FOLDER, place: null },
 };
 
 /** A folder with nothing in it to go on with, for all but shop-web. */

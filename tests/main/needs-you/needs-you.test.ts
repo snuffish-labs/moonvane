@@ -717,12 +717,18 @@ describe("Earlier history inside NeedsYou", () => {
       {},
       {
         file,
-        sessionMeta: (id) => ({ sessionName: `s-${id}`, cwd: `/w/${id}`, claudeSession: null }),
+        sessionMeta: (id) => ({
+          sessionName: `s-${id}`,
+          cwd: `/w/${id}`,
+          place: "github.com/harbor/web",
+          claudeSession: null,
+        }),
       },
     );
     await q.loadHistory(NOW);
     openCard("s3", "trust");
     q.onHostMessage("s3", { type: "card-closed", id: "trust", outcome: { answer: { trusted: true } } });
+    expect(earlierEvents.at(-1)?.[0]).toMatchObject({ id: "trust", place: "github.com/harbor/web" });
     openCard("s4", "other");
     q.onHostMessage("s4", { type: "card-closed", id: "other", outcome: { answer: { trusted: true } } });
 

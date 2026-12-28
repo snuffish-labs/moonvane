@@ -45,6 +45,7 @@ const data: BridgeData = {
       screens: 0,
       decisions: 0,
       repository: "/Users/me/work/shop-web",
+      place: null,
     },
   ],
   decisions: "[]",

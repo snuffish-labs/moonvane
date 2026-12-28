@@ -120,6 +120,7 @@ const past = (sessionId: string, title: string, cwd: string): PastSession => ({
   screens: 0,
   decisions: 1,
   repository: cwd,
+  place: null,
 });
 
 const decided = (sessionId: string, id: string, topic: string, over: Partial<PastDecision> = {}): PastDecision => ({
@@ -355,6 +356,7 @@ describe("the palette", () => {
       screens: 1,
       decisions: 1,
       repository: "/w/shop",
+      place: null,
     };
     const cart = decided("s-shop", "0004", "Cart", { status: "superseded" });
     const records = pastRecords(
@@ -377,7 +379,7 @@ describe("the palette", () => {
     items[0]?.run();
     expect(c.reopen).toHaveBeenCalledWith("s-shop");
     items[1]?.run();
-    expect(c.openDecision).toHaveBeenCalledWith(cart);
+    expect(c.openDecision).toHaveBeenCalledWith({ ...cart, place: null });
     expect(c.reopen).toHaveBeenCalledOnce();
     expect(findItems(withoutFeatures(c), "cart").map((i) => i.label)).toEqual([
       "0004 Cart (superseded)",
@@ -452,6 +454,7 @@ describe("the palette", () => {
       screens: 1,
       decisions: 0,
       repository: "/w/shop",
+      place: null,
     };
     const history = {
       list: vi.fn(async () => [shop]),

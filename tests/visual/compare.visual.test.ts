@@ -154,7 +154,7 @@ import type { PastSession } from "../../src/shared/ipc.js";
 import { agentsHello } from "./agents-board.js";
 import { azurePulls, gitHubRead, mergingOnGitHub, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
-import { issuesOfAtlas, pagesOf, threadsInPlaces } from "./place-data.js";
+import { issuesOfAtlas, needsInPlaces, pagesOf, pastInPlaces, threadsInPlaces } from "./place-data.js";
 import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
@@ -260,6 +260,7 @@ const past: PastSession[] = [
   screens: 0,
   decisions: 0,
   repository: cwd,
+  place: null,
 }));
 
 /** The C-queue board's sessions, in its sidebar's order. */
@@ -730,7 +731,7 @@ const newSession: BridgeData = (() => {
   return {
     past: folders.map(([title, cwd, lastModified], i) => ({
       ...{ sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${i}`, title, cwd, lastModified },
-      ...{ gitBranch: "main", screens: 0, decisions: 0, repository: cwd },
+      ...{ gitBranch: "main", screens: 0, decisions: 0, repository: cwd, place: null },
     })),
     sessions: [
       { id: "1", title: "Refund emails", cwd: "/Users/me/work/shop-web", state: "running", startedAt: at },
@@ -876,6 +877,12 @@ const inPlaces: BridgeData = {
   found: foundWork(now),
   foundIssues: { items: issuesOfAtlas(now), total: 38, old: 6, next: null, missing: [] },
   items: { ...pagesOf(threadsInPlaces(now)), ...pagesOf(issuesOfAtlas(now)), ...bothWork.items },
+};
+
+const { talks, ...asked } = needsInPlaces(now);
+const pickAtlas = async (p: Page) => {
+  await p.keyboard.press("Shift+F");
+  await p.getByRole("menuitemradio", { name: "atlas" }).click();
 };
 
 /** What waits in both places: a review's push, and comments on a pull request of yours in each. */
@@ -2138,6 +2145,26 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("No description.").waitFor();
     },
     data: inPlaces,
+  },
+  {
+    board: "PW-needs-you",
+    keys: ["Meta+0"],
+    open: async (p) => {
+      await pickAtlas(p);
+      await p.getByText("4 more wait in other places").waitFor();
+    },
+    data: withEntries({ ...inPlaces, ...asked, discussions: discussions(talks) }),
+  },
+  {
+    board: "PW-history",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByRole("radio", { name: "Sessions · 7" }).waitFor({ state: "attached" });
+      await pickAtlas(p);
+      await p.getByText("Sessions · 5").click();
+      await p.getByText("Let people paste").waitFor();
+    },
+    data: { ...inPlaces, sessions: asked.sessions, discussions: discussions([]), ...pastInPlaces(now) },
   },
   {
     board: "GH-sub-issues",

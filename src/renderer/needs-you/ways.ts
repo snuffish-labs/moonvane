@@ -4,6 +4,7 @@
 import { type BuildEntry, type CloudEntry, type CommentsEntry, counted, type Entry } from "../../shared/cards.js";
 import { threadKey } from "../devops/place.js";
 import { chatOf, type Route, sessionOf, type To } from "../window/route.js";
+import type { Split } from "./belongs.js";
 import { filtered, type Listed, listed, type NeedsYouAt, opening, shownCard } from "./place.js";
 
 /** The entry you land on from outside: the open one among those the filter shows, else the first. */
@@ -37,6 +38,23 @@ export function nextAt(waiting: readonly Entry[], from: Route, outside?: { id: s
   const named = entries.find((e) => e.card.id === outside?.id);
   const to = outside ? (named ?? landing(entries, at)) : after(entries, at, from.view === "needs-you");
   return to ? { view: "needs-you", ...opening(to.card, at) } : null;
+}
+
+/**
+ * `nextAt` while the window may show one place alone. What was named outside the window opens wherever it is, and
+ * `everywhere` says that every place has to show for that. With nothing here Needs you says how many wait elsewhere.
+ */
+export function nextIn(
+  { here, away }: Split,
+  from: Route,
+  outside?: { id: string | null },
+): { to: To | null; everywhere: boolean } {
+  const isAway = away.some((e) => e.card.id === outside?.id);
+  const to = nextAt(isAway ? [...here, ...away] : here, from, outside);
+  if (isAway) return { to, everywhere: to !== null };
+  if (!to && listed(here).length === 0 && listed(away).length > 0)
+    return { to: { view: "needs-you" }, everywhere: false };
+  return { to, everywhere: false };
 }
 
 /**

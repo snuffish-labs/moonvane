@@ -20,7 +20,7 @@ import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { questionText } from "../../src/renderer/review/question.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
-import type { Waiting } from "../../src/shared/cards.js";
+import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
@@ -529,7 +529,7 @@ describe("starting a session", () => {
     if (!surface) throw new Error("Invalid test DSL");
     const past = { sessionId: "p", title: "Old work", cwd: "/work/a", lastModified: 1, gitBranch: null };
     const history = {
-      list: async () => [{ ...past, screens: 1, decisions: 0, repository: "/work/a" }],
+      list: async () => [{ ...past, screens: 1, decisions: 0, repository: "/work/a", place: null }],
       screens: async () => [{ sessionId: "p", file: "/work/a/pick.json", at: 2, surfaceId: "pick", surface }],
     };
     const coordinator = info("b", { coordinator: { mode: null, model: null } });
@@ -877,10 +877,11 @@ describe("going from one view to another", () => {
       },
     };
     const history = {
-      list: async () => [{ ...past, screens: 0, decisions: 1, repository: "/work/a" }],
+      list: async () => [{ ...past, screens: 0, decisions: 1, repository: "/work/a", place: null }],
       decisions: async () => [decision],
     };
-    await open({ sessions: two }, { history });
+    const at = (name: string) => ({ place: { id: `github.com/harbor/${name}`, name } });
+    await open({ sessions: [info("a", at("web")), info("b", at("api"))] }, { history });
     await press("y", { ctrlKey: true });
     const search = () => screen.findByRole<HTMLInputElement>("searchbox");
     fireEvent.change(await search(), { target: { value: "cart" } });
@@ -891,6 +892,14 @@ describe("going from one view to another", () => {
     expect((await search()).value).toBe("");
     screen.getByRole("radio", { name: /^Decisions/, checked: true });
     expect(front()).toBeUndefined();
+    // Also from a place that the list was narrowed away from.
+    onTestFinished(() => localStorage.removeItem("moonvane.place"));
+    await press("F", { shiftKey: true });
+    const web = await screen.findByRole("menuitemradio", { name: "web" });
+    await act(async () => void fireEvent.click(web));
+    expect(screen.queryByRole("radio", { name: /^Decisions/ })).toBeNull();
+    await run("Rate limiter");
+    screen.getByRole("radio", { name: /^Decisions/, checked: true });
   });
 
   it("opens a pull request from the palette in its session, or in Pull requests where it can have none", async () => {
@@ -1882,6 +1891,60 @@ describe("a card in Needs you", () => {
     await screen.findByText("Undone. The card is open again.");
     await screen.findByText("npm test");
     expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("narrows Needs you, its jump key and History to the picked place, and shows all for what the palette opens", async () => {
+    const web = { id: "github.com/harbor/web", name: "web" };
+    const api = { id: "github.com/harbor/api", name: "api" };
+    const inWeb = info("a", { place: web });
+    const inApi = info("b", { place: api });
+    const ask = (sessionId: string, detail: string): Waiting => ({
+      ...{ sessionId, since: 0 },
+      card: { id: `c-${sessionId}`, kind: "approval", tool: "Bash", detail, rule: null },
+    });
+    const gone = { ...{ kind: "approval", outcome: "approved", said: null, cwd: "/w", claudeSession: null }, since: 0 };
+    const earlier = [
+      { ...gone, id: "e1", asked: "Bash in web", sessionName: "Old web", place: web.id, at: 1 },
+      { ...gone, id: "e2", asked: "Bash somewhere", sessionName: "Old one", at: 2 },
+    ] as PastAsk[];
+    const past = (n: number, title: string, place: typeof web) => ({
+      ...{ sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${n}`, title, cwd: `/w/${place.name}`, lastModified: 1 },
+      ...{ gitBranch: null, screens: 0, decisions: 0, repository: `/w/${place.name}`, place },
+    });
+    const dots = { id: "/w/dots", name: "dots" };
+    await open({
+      ...{ sessions: [inWeb, inApi], waiting: [ask("a", "npm test"), ask("b", "npm ci")], earlier },
+      past: [past(1, "Dates in web", web), past(2, "Aliases", dots)],
+    });
+    onTestFinished(() => localStorage.removeItem("moonvane.place"));
+    const pick = async (name: string) => {
+      await press("F", { shiftKey: true });
+      const item = await screen.findByRole("menuitemradio", { name });
+      await act(async () => void fireEvent.click(item));
+    };
+    await press("0", { ctrlKey: true });
+    await screen.findByText("npm test");
+    await pick("web");
+    expect(await screen.findByText("1 more waits in another place")).toBeTruthy();
+    expect(screen.queryByText(/npm ci/)).toBeNull();
+    expect(screen.getByText("Old web")).toBeTruthy();
+    expect(screen.queryByText("Old one")).toBeNull();
+    await press("j", { ctrlKey: true });
+    expect(screen.queryByText(/npm ci/)).toBeNull();
+    await press("y", { ctrlKey: true });
+    await screen.findByRole("button", { name: /^Dates in web/ });
+    expect(screen.queryByRole("button", { name: /^Aliases/ })).toBeNull();
+    // Only History knows of this one.
+    await pick("dots");
+    await screen.findByRole("button", { name: /^Aliases/ });
+    await press("0", { ctrlKey: true });
+    await screen.findByText("Nothing in dots needs you. 2 wait in other places.");
+    await press("k", { ctrlKey: true });
+    const search = await screen.findByRole("combobox", { name: /^Jump to/ });
+    fireEvent.change(search, { target: { value: "approve session b" } });
+    await act(async () => void fireEvent.keyDown(search, { key: "Enter" }));
+    expect(await screen.findByRole("region", { name: "Approve Bash?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show: Everywhere" })).toBeTruthy();
   });
 
   describe("with a push to a review and a comment on your own pull request waiting", () => {

@@ -70,7 +70,7 @@ export const beforeCoordinator: BridgeData = {
   past: [
     {
       ...{ sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a80", title: "Sprint board cleanup", cwd: WEB },
-      ...{ lastModified: now - 2 * DAY, gitBranch: "main", screens: 0, decisions: 0, repository: WEB },
+      ...{ lastModified: now - 2 * DAY, gitBranch: "main", screens: 0, decisions: 0, repository: WEB, place: null },
     },
   ],
   sessions: [login],

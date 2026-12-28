@@ -2,7 +2,6 @@
 
 import type { Inbox, Work, WorkItemDetails, WorkItemKey, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
-import type { PastDecision } from "../../shared/ipc.js";
 import type { Zoom } from "../../shared/settings.js";
 import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
@@ -211,7 +210,7 @@ export interface PaletteContext {
   /** Goes on with a past session, as History's Reopen does. */
   reopen(sessionId: string): void;
   /** Opens History on a past decision. */
-  openDecision(decision: PastDecision): void;
+  openDecision(decision: NonNullable<PastRecord["decision"]>): void;
   openCard(item: Waiting): void;
   go: Go;
   newSession(): void;

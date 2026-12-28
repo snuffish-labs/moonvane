@@ -105,7 +105,7 @@ const OUTCOMES: readonly unknown[] = ["answered", "approved", "denied", "dismiss
 
 function pastAskOf(v: unknown): PastAsk | null {
   if (!isObject(v)) return null;
-  const { id, kind, asked, outcome, said, sessionName, cwd, claudeSession, since, at } = v;
+  const { id, kind, asked, outcome, said, sessionName, cwd, place, claudeSession, since, at } = v;
   const ok =
     typeof id === "string" &&
     KINDS.includes(kind) &&
@@ -114,6 +114,7 @@ function pastAskOf(v: unknown): PastAsk | null {
     (said === null || typeof said === "string") &&
     typeof sessionName === "string" &&
     typeof cwd === "string" &&
+    (place === undefined || typeof place === "string") &&
     (claudeSession === null || typeof claudeSession === "string") &&
     typeof since === "number" &&
     typeof at === "number";
@@ -155,7 +156,7 @@ export type QueueRules = {
 /** Where Earlier keeps past asks and how `NeedsYou` reads each session's details as an ask leaves. */
 export type NeedsYouHistory = {
   file: string;
-  sessionMeta(sessionId: string): { sessionName: string; cwd: string; claudeSession: string | null };
+  sessionMeta(sessionId: string): { sessionName: string; cwd: string; place?: string; claudeSession: string | null };
   onError(err: unknown): void;
 };
 
@@ -493,6 +494,7 @@ export class NeedsYou {
       ...resolutionOf(item.card.kind, how),
       sessionName: meta.sessionName,
       cwd: meta.cwd,
+      ...(meta.place !== undefined && { place: meta.place }),
       claudeSession: meta.claudeSession,
       since: item.since,
       at: now,

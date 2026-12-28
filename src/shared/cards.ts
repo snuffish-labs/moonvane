@@ -109,6 +109,8 @@ export type PastAsk = {
   /** The session's name and folder when the ask left. */
   sessionName: string;
   cwd: string;
+  /** The place its session was in then, by its id; absent when that wasn't known, or from before MoonVane kept it. */
+  place?: string;
   /** The Claude Code session it ran, which opens it again; null when it closed before the session had one. */
   claudeSession: string | null;
   /** When it started waiting and when it left, in ms since the epoch. */

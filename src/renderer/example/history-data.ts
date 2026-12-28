@@ -21,6 +21,7 @@ export const historyPast: PastSession[] = [
   screens: Number(screens),
   decisions: 0,
   repository: String(cwd),
+  place: null,
 }));
 
 const RETRIES = `surface "retries" title="How long a failed payment is tried again" slot=stage wait=true {
