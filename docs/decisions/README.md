@@ -158,6 +158,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2232. An open chat shows a compact as a reopened one does](2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md) | Accepted | 2026-12-28 |
 | [2213. Main keeps a coordinator's pictures, and the coordinator names them by number](2213-main-keeps-a-coordinators-pictures.md) | Accepted | 2026-12-28 |
 | [2230. Drafts follow their lines only on screen](2230-drafts-follow-their-lines-only-on-screen.md) | Accepted | 2026-12-28 |
+| [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

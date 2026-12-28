@@ -199,9 +199,8 @@ export function foldedTurn(
 }
 
 /**
- * What the newest turn says to a reader who is among the older ones: how it ended, what it waits for you with, or what it started
- * that still `runs`. Null
- * while neither is known, as before it starts.
+ * What the newest turn says to a reader who is among the older ones: how it ended, what it waits for you with, or
+ * what it started that still `runs`. Null while none is known, as before it starts.
  */
 export function newsOf(
   turn: Turn,

@@ -1,4 +1,4 @@
-// What a session started that runs on once its turn is over, in words for its row, its chat and a phone (board BG-runs).
+// What a session started that runs on once its turn is over, in words for its row, its chat and a phone (board CO-still-runs).
 
 import type { RunningTask } from "@moonvane/core/protocol";
 

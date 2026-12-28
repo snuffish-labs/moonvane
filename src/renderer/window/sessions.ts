@@ -205,9 +205,8 @@ function worksOn(agents: number, commands: readonly RunningTask[]): SessionStatu
 
 /**
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
- * where it would say Idle: a card, a screen, a turn, or a subagent or command that runs on after one still shows, since each is
- * something going on in it. A push you
- * haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
+ * where it would say Idle: a card, a screen, a turn, or a subagent or command that runs on after one still
+ * shows, since each is something going on in it. A push you haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
  * A coordinator's session that asks in its chat waits for you, where another's question is only in Needs you.
  */
 export function rowStatus(
@@ -243,8 +242,7 @@ export function rowStatus(
   const works = worksOn(agents, commandsIn(info.background));
   if (works) return works;
   if (info.done) return { ring: "done", status: "Done" };
-  // Those that are left are servers.
-  const server = info.background ? " · server runs" : "";
+  const server = info.background?.some((t) => t.server) ? " · server runs" : "";
   return { ring: "idle", status: `${idleWords(info, cut, drafted)}${server}` };
 }
 

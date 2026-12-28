@@ -297,10 +297,10 @@ what a build makes again. It reads names, never a file's contents. `src/main/coo
 a turn or wait for you, as their states change after the read.
 
 **Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
-subagent works on after one. The window keeps the
+subagent or a background command that isn't a server works on after one. The window keeps the
 answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
 (`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
-hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after a subagent, since
+hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after one of those, since
 Claude then takes a turn that shows only with its first word.
 
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
@@ -1157,6 +1157,12 @@ main as typed `HostMsg`s (`@moonvane/core/protocol`). `Sessions` parses each mes
 with the renderer and IPC, and one table (`WORDS`) of what each kind is called in its row, the menu bar and its notification. When a session exits or restarts under the same id,
 `NeedsYou.onSessionEnded` closes its open cards and surfaces as ended.
 
+What runs beside a session's turns comes the same way, as `background` with the whole list whenever it changes.
+`BackgroundTaskTracker` in core follows it from what Claude Code reports, and marks a server by its command
+(`server-command.ts`). `Sessions` keeps it on `SessionInfo.background` until the host ends, and `src/shared/still-runs.ts` has
+the words and says which of it Claude goes on after
+([decision 2258](decisions/2258-a-background-command-counts-as-work.md)).
+
 `NeedsYou` orders the queue as Settings › Needs you & alerts says (least sure first, then oldest; or oldest first).
 An answer from the window waits in an outbox for the undo window (8 s by default) before main checks it
 (`answerMsgOf`) and sends it through `Sessions.send`. While an answer sits in the outbox, `NeedsYou.card` and
@@ -1205,7 +1211,7 @@ from main:
 
 - **Dock.** One waiting count, the length of the list, drives the badge, the Dock icon and the Status ring. The Dock
   icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
-  working. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
+  working, which also counts what a session started and goes on after once its turn is over. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
   builds waited before: those can wait for days.
 
 - **Menu bar.** The Spark shows a dot while something waits, the count in its tooltip, and a menu that answers a card as its notification would, or opens

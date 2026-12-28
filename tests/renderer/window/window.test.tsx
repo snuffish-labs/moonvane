@@ -2440,6 +2440,8 @@ describe("a row from main's process state", () => {
     expect(rowStatus(done, idle, { cut: null, drafted: false, agents: 1 }).status).toBe("1 subagent works");
     expect(rowStatus(done, { ...idle, cards: [question] }).status).toBe("Question");
     expect(rowStatus({ ...done, background: [{ ...tests, server: true }] }, idle).status).toBe("Done");
+    // Main can hear of a subagent before the chat does.
+    expect(rowStatus({ state: "running", background: [{ ...tests, kind: "agent" }] }, idle).status).toBe("Idle");
   });
 
   it("counts as working while only subagents do, also when it is marked done, but not over what asks you", () => {

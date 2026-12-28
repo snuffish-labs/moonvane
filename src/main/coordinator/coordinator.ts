@@ -144,7 +144,7 @@ type SessionNow = {
   /** Why the branch couldn't be read; absent when it could. */
   branchError?: string;
   state: "queued" | "starting" | "working" | "idle" | "stopped";
-  /** What it started that still runs beside its turns, which leaves it `working` unless it is a server, in its Claude's words; absent for nothing. */
+  /** What it started that still runs, in its Claude's words; all but a server leave it `working`. Absent for nothing. */
   stillRuns?: string[];
   /** Why a queued one couldn't start at its turn: it waits for the user to try again, no longer for a place. */
   cantStart?: string;

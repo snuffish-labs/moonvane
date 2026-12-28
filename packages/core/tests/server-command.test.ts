@@ -10,6 +10,8 @@ it.each([
   "cd web && PORT=3000 npx vite --port 3000",
   "npm run build && npm run preview > /tmp/log 2>&1",
   "vite",
+  "vite &> /tmp/log",
+  "npm run dev -w api & npm run dev -w web",
   "next dev",
   "npx vitest --watch",
   "tsc -p . --watch",
@@ -23,6 +25,8 @@ it.each([
 
 it.each([
   "npm test",
+  "npm run dev & npm test",
+  "npm run dev > /tmp/log 2>&1 & sleep 3; curl -s localhost:5173",
   "npm run check",
   "npm run build",
   "npm run start-checks",

@@ -35,7 +35,7 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two
   don't write to one conversation. History (⌘Y) can reopen it. While messages wait for Claude it does nothing and says
   so.
-- **Archive** (⌘⌫) asks first while Claude or one of its subagents is working: stop and archive now, archive when that
+- **Archive** (⌘⌫) asks first while Claude, one of its subagents or a command it started is working: stop and archive now, archive when that
   is done, or keep the session. When nothing is working, it says when messages still wait for Claude. Archive again to drop them.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
@@ -50,6 +50,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   on** for a session on `main` itself, one that only reads, or a folder outside git.
 - Two sessions of one name are told apart by a number: "Fix the build" and "Fix the build (2)". Rename one (⌘R) to drop it.
 - A session whose turn has ended while a subagent goes on says so: "1 subagent works · 4m".
+- When a command goes on in the background, such as the full tests, the row says which: "Run the full tests · 4m". Claude
+  goes on by itself once it ends. A dev server runs until it is stopped, so then the row says "Idle · server runs".
 
 ## Share a folder between sessions
 

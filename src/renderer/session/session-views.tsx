@@ -297,9 +297,8 @@ export class SessionViews {
   }
 
   /**
-   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn, or a subagent or a command it goes on after
-   * runs on.
-   * Not a review, which has no chat and changes nothing, nor one you archive a second time.
+   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn, or a subagent or a
+   * command it goes on after runs on. Not a review, which has no chat and changes nothing, nor one you archive a second time.
    */
   asksToArchive(id: string): boolean {
     const view = this.views.get(id);

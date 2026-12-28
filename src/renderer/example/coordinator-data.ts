@@ -2,6 +2,7 @@ import {
   type ProposalCard,
   type QuestionCard,
   REPORT_TOOL,
+  type RunningTask,
   SAID_FLAG,
   type SaidBy,
   TURN_FLAG,
@@ -275,6 +276,49 @@ export function briefedSessions(): BridgeData {
         }),
       ),
     },
+  };
+}
+
+type Hello = Omit<ReturnType<typeof workingHello>, "messages"> & { messages: UIMessage[] };
+
+/** #4211's tests and #4215's dev server run on after their turns, and #4220 is in a turn (board CO-still-runs). */
+export function stillRunning(): BridgeData {
+  const before = briefedSessions();
+  const said = before.said as Record<string, Hello[]>;
+  const answers: Record<string, { endedAt: number; words: string; runs: RunningTask }> = {
+    "3": {
+      endedAt: clockAt(8, 54),
+      words:
+        "The end date is included now, with a test for it. The full test run is still going, and I report when it ends.",
+      runs: { id: "tests", kind: "shell", description: "Run the full tests", startedAt: clockAt(8, 54) },
+    },
+    "4": {
+      endedAt: clockAt(8, 52),
+      words: "The export button is in the toolbar. The dev server is up at localhost:5173, so you can try it.",
+      runs: { id: "dev", kind: "shell", description: "Start the dev server", startedAt: clockAt(8, 52), server: true },
+    },
+  };
+  const done = (id: string, hello: Hello) => {
+    const its = answers[id];
+    const [brief, answer] = hello.messages;
+    if (!its || !brief || !answer) return hello;
+    const turn: TurnInfo = { startedAt: clockAt(8, 41), endedAt: its.endedAt, end: "done" };
+    return {
+      ...hello,
+      busy: false,
+      messages: [
+        { ...brief, metadata: { ...brief.metadata, [TURN_FLAG]: turn } },
+        { ...answer, parts: [...answer.parts, { type: "text", content: its.words }] },
+      ],
+    };
+  };
+  return {
+    ...before,
+    sessions: before.sessions.map((s) => {
+      const its = answers[s.id];
+      return its ? { ...s, activeAt: its.endedAt, background: [its.runs] } : s;
+    }),
+    said: Object.fromEntries(Object.entries(said).map(([id, hellos]) => [id, hellos.map((h) => done(id, h))])),
   };
 }
 
