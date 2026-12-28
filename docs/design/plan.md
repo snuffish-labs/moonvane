@@ -2373,6 +2373,27 @@ to the markdown. The boards are `ME-*`, and why it is built as it is stands in
 - **ME5.** Pull request descriptions and handoffs
   ([#2239](https://github.com/snuffish-labs/moonvane/issues/2239)).
 
+## OP · Where a coordinator's pull request is opened
+
+After a coordinator's sessions were done, nothing said where their pull requests are opened, and on GitHub MoonVane
+couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
+[#2252](https://github.com/snuffish-labs/moonvane/issues/2252).
+
+- ✓ **OP1.** The coordinator passes on a push or a pull request you ask it for
+  ([#2253](https://github.com/snuffish-labs/moonvane/issues/2253)).
+
+- **OP2.** Three directions for where it is opened, and Snuffish's pick
+  ([#2254](https://github.com/snuffish-labs/moonvane/issues/2254)).
+
+- **OP3.** Open a draft pull request on GitHub
+  ([#2255](https://github.com/snuffish-labs/moonvane/issues/2255)).
+
+- **OP4.** A session knows that its branch was pushed from Landing
+  ([#2256](https://github.com/snuffish-labs/moonvane/issues/2256)).
+
+- **OP5.** The picked direction, on both hosts
+  ([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

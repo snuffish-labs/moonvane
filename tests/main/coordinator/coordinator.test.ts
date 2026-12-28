@@ -991,6 +991,20 @@ describe("a coordinator's tools", () => {
       },
     });
 
+    const tests = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 1 };
+    const server = { ...tests, description: "Start the dev server", server: true as const };
+    say(timeouts, { type: "background", tasks: [tests] });
+    say(upgrade, { type: "background", tasks: [server] });
+    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
+      value: {
+        sessions: [
+          { state: "working", stillRuns: ["Run the tests"] },
+          { state: "idle", stillRuns: ["Start the dev server"] },
+        ],
+      },
+    });
+    say(timeouts, { type: "background", tasks: [] });
+    say(upgrade, { type: "background", tasks: [] });
     sessions.describe(timeouts, "Retry the payment");
     say(timeouts, { type: "turn" });
     cards.add(timeouts);

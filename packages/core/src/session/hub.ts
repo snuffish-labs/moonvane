@@ -2,6 +2,7 @@
 // AgentStatus, Tabs, SettingsController, and SubagentController over AG-UI StreamChunks.
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import type { CompactEvent, UsageUpdate } from "../agent.js";
 import { STOPPED_CODE, TOKEN_REJECTED } from "../agui.js";
@@ -25,6 +26,7 @@ import {
   READ_NOTES_TOOL,
   READ_ONLY_REASON,
   REPORT_TOOL,
+  type RunningTask,
   type SaidBy,
   type SayMsg,
   type SlashCommandInfo,
@@ -457,13 +459,20 @@ export class SessionHub {
   }
 
   setBackgroundTasks(tasks: BackgroundTask[]): void {
-    const ran = this.runsBackground();
+    const ran = this.runningTasks();
     this.backgroundTasks = tasks;
-    if (this.runsBackground() !== ran) this.opts.onHostMsg?.({ type: "background", running: !ran });
+    const running = this.runningTasks();
+    // Claude Code tells each step a subagent takes, which changes nothing here.
+    if (!isDeepStrictEqual(running, ran)) this.opts.onHostMsg?.({ type: "background", tasks: running });
   }
 
-  private runsBackground(): boolean {
-    return this.backgroundTasks.some((t) => t.status === "running");
+  private runningTasks(): RunningTask[] {
+    return this.backgroundTasks
+      .filter((t) => t.status === "running")
+      .map(({ id, kind, description, startedAt, server }) => ({
+        ...{ id, kind, description, startedAt: Date.parse(startedAt) },
+        ...(server && { server }),
+      }));
   }
 
   setSubagent(subagent: SubagentInfo): void {

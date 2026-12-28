@@ -7,6 +7,9 @@ import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
+const TESTS = { id: "b1", kind: "shell", description: "Run the tests", startedAt: 5 };
+const SERVER = { ...TESTS, id: "b2", description: "Start the dev server", server: true as const };
+
 const NOW = new Date(2026, 11, 26, 9, 0).getTime();
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -129,6 +132,19 @@ describe("archiving a session at work", () => {
     now({ what: "later", agents: 2 });
     expect(words()).toMatch(/^Archived when its subagents are done\./);
     expect(onArchive).not.toHaveBeenCalled();
+  });
+
+  it("asks while only a command it started runs, and waits for its end and what Claude then does", () => {
+    const { now, onArchive } = ask("asks", { busy: false, info: { ...its, background: [TESTS, SERVER] } });
+    expect(words()).toBe("A command it started still runs. 3 files are not committed. Archive it anyway?");
+    expect(screen.getByRole("button", { name: /^Archive when it is done/ })).toBeTruthy();
+    now({ what: "later", busy: false, info: { ...its, background: [TESTS, SERVER] } });
+    expect(words()).toMatch(/^Archived when what it started is done\./);
+    now({ what: "later", busy: false, info: { ...its, background: [SERVER] } });
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(onArchive).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(onArchive).toHaveBeenCalledOnce();
   });
 
   it("waits for a subagent that works on after the turn, and for what Claude then does with its answer", () => {
