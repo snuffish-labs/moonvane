@@ -1031,6 +1031,8 @@ export type PullsBridge = {
   read(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /** Claude's first read of the pull request again, next in line, after one that failed. */
   readAgain(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
+  /** You show the review of a teammate's pull request again: Claude's first read of it comes next when it is in line. */
+  readNext(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<void>;
   /**
    * Readies your own pull request's branch for its session to merge the target into (PL7): fetches the target, whose
    * ref it resolves with, and brings in commits pushed from elsewhere. Rejects when the target is merged there already.

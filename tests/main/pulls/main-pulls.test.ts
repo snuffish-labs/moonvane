@@ -168,6 +168,7 @@ describe("servePulls IPC handlers", () => {
       seen: vi.fn(async () => {}),
       readYours: vi.fn(async () => {}),
       readAgain: vi.fn(async () => {}),
+      readNext: vi.fn(() => {}),
       readPullsNow: vi.fn(),
       suggest: vi.fn(async () => []),
       target: vi.fn(async () => "refs/kladler/targets/7"),
@@ -347,6 +348,7 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:seen", VALID_PULL_KEY);
     await h.invoke("pulls:read", VALID_PULL_KEY);
     await h.invoke("pulls:read-again", VALID_PULL_KEY);
+    await h.invoke("pulls:read-next", VALID_PULL_KEY);
     await h.invoke("pulls:suggest", VALID_PULL_KEY);
     await h.invoke("pulls:bring-in", VALID_PULL_KEY);
     expect(await h.invoke("pulls:target", VALID_PULL_KEY)).toBe("refs/kladler/targets/7");
@@ -357,6 +359,7 @@ describe("servePulls IPC handlers", () => {
     expect(h.devOps.seen).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readYours).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readAgain).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(h.devOps.readNext).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.suggest).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.bringIn).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.target).toHaveBeenCalledWith(VALID_PULL_KEY);
