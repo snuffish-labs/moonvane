@@ -79,52 +79,13 @@ import {
   readable,
 } from "@moonvane/pulls/code-reads";
 import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
-import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
-import { avatarPicture, type avatarRefOf } from "./avatar.js";
-import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
-import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
-import { pullDiff } from "./diff.js";
-import { askEnd, openPull } from "./ends.js";
-import { type Follow, itemsOf, whenMerged, whenOpened } from "./follow.js";
-import { type PullRef, remoteOf, SignInRefused, Unreachable } from "./get.js";
-import { type ItemHistory, readHistory } from "./history.js";
-import {
-  itemPicture,
-  linkedPull,
-  PullClosed,
-  readItem,
-  type WorkItemDetails,
-  type WorkItemKey,
-  yourId,
-} from "./item.js";
-import {
-  commentsIn,
-  draftOf,
-  draftRequest,
-  type ReplyDraft,
-  type Summary,
-  summaryOf,
-  summaryRequest,
-} from "./item-words.js";
-import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
-import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
-import { placeReview } from "./landing.js";
-import { type LinkAsk, type Linkable, linkables } from "./links.js";
-import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
-import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
-import type { NamedRepo } from "./never-read.js";
-import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
-import { type Approved, meaningOf, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
-import {
-  PostError,
-  type PostLeft,
-  type PostReview,
-  type PostVote,
-  postReply,
-  postReview,
-  postWaiting,
-  VOTES,
-} from "./post.js";
+import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account/account.js";
+import type { NamedRepo } from "./account/never-read.js";
+import { tokenRights } from "./account/rights.js";
+import { type Held, itemAt, NO_TROUBLE, SignedIn, type Unread } from "./account/signed-in.js";
+import { avatarPicture, type avatarRefOf } from "./api/avatar.js";
+import { type PullRef, remoteOf, SignInRefused, Unreachable } from "./api/get.js";
+import { heeding } from "./api/retry-after.js";
 import type {
   BuildCause,
   Builds,
@@ -155,30 +116,24 @@ import type {
   WorkSearch,
   WorkTrouble,
 } from "./protocol.js";
-import { heeding } from "./retry-after.js";
-import { tokenRights } from "./rights.js";
-import { findWork, type moreOf, moreWork } from "./search.js";
-import { type Held, itemAt, NO_TROUBLE, SignedIn, type Unread } from "./signed-in.js";
-import { splitRequest, splitsIn, tasksOf } from "./split.js";
+import { type BranchOf, type PullOf, pullFrom } from "./pulls/branch-pull.js";
+import { pullDiff } from "./pulls/diff.js";
+import { askEnd, openPull } from "./pulls/ends.js";
+import { isLatestPush, pullIterations, pushesSince } from "./pulls/iterations.js";
+import { placeReview } from "./pulls/landing.js";
+import { type MergeAsk, type MergeState, mergePull } from "./pulls/merge.js";
+import { type DraftPull, type OpenedPull, openDraft } from "./pulls/open-pull.js";
 import {
-  defaultTeamOf,
-  membersOf,
-  NoAccess,
-  readSprint,
-  readTeams,
-  type SprintChoice,
-  sprintSizes,
-  sprintsFrom,
-} from "./sprint.js";
-import {
-  gapsIn,
-  hasFacts,
-  lastWorkday,
-  type StandUpPlace,
-  type StandUpSession,
-  standUpOf,
-  standUpRequest,
-} from "./stand-up.js";
+  PostError,
+  type PostLeft,
+  type PostReview,
+  type PostVote,
+  postReply,
+  postReview,
+  postWaiting,
+  VOTES,
+} from "./pulls/post.js";
+import { pullThreads } from "./pulls/threads.js";
 import {
   type Asked,
   type Built,
@@ -188,9 +143,54 @@ import {
   type Synced,
   type Worked,
 } from "./sync-child.js";
-import { pullThreads } from "./threads.js";
-import { readChanged } from "./work.js";
-import { type WorkCopy, workCopyFile } from "./work-copy.js";
+import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./work/criteria.js";
+import { type Follow, itemsOf, whenMerged, whenOpened } from "./work/follow.js";
+import { type ItemHistory, readHistory } from "./work/history.js";
+import {
+  itemPicture,
+  linkedPull,
+  PullClosed,
+  readItem,
+  type WorkItemDetails,
+  type WorkItemKey,
+  yourId,
+} from "./work/item.js";
+import {
+  commentsIn,
+  draftOf,
+  draftRequest,
+  type ReplyDraft,
+  type Summary,
+  summaryOf,
+  summaryRequest,
+} from "./work/item-words.js";
+import { KEPT_ITEMS, type KnownItem } from "./work/known-items.js";
+import { type LinkAsk, type Linkable, linkables } from "./work/links.js";
+import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./work/moves.js";
+import { type Approved, meaningOf, Outbox, seenOf, type Unsent, type Waits } from "./work/outbox.js";
+import { findWork, type moreOf, moreWork } from "./work/search.js";
+import { splitRequest, splitsIn, tasksOf } from "./work/split.js";
+import {
+  defaultTeamOf,
+  membersOf,
+  NoAccess,
+  readSprint,
+  readTeams,
+  type SprintChoice,
+  sprintSizes,
+  sprintsFrom,
+} from "./work/sprint.js";
+import {
+  gapsIn,
+  hasFacts,
+  lastWorkday,
+  type StandUpPlace,
+  type StandUpSession,
+  standUpOf,
+  standUpRequest,
+} from "./work/stand-up.js";
+import { readChanged } from "./work/work.js";
+import { type WorkCopy, workCopyFile } from "./work/work-copy.js";
 import {
   type Drop,
   type Dropped,
@@ -209,7 +209,7 @@ import {
   type ReplyTo,
   type Sent,
   type SentBefore,
-} from "./write.js";
+} from "./work/write.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;

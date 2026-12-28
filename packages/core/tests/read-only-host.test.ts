@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { STOP, STOP_GRACE_MS } from "../src/host-ask.js";
-import type { ReadOnlyRequest } from "../src/read-only.js";
+import { STOP, STOP_GRACE_MS } from "../src/read-only/host-ask.js";
+import type { ReadOnlyRequest } from "../src/read-only/read-only.js";
 
 const homes: string[] = [];
 afterEach(() => {

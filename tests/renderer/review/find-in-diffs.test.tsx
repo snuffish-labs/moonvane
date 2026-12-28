@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { DiffLine, FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { openFiles } from "../../helpers/open-files.js";
+import { writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 import { orchard } from "../../../src/renderer/example/file-tree-data.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
@@ -91,7 +93,7 @@ function find(text: string) {
   pressFind();
   const field = box();
   if (!field) throw new Error("No find box");
-  fireEvent.change(field, { target: { value: text } });
+  writeIn(field, text);
   return field;
 }
 const marked = (name: string) => [...((CSS.highlights.get(name) as Iterable<Range> | undefined) ?? [])];
@@ -166,10 +168,10 @@ describe.each(["session", "pull"] as const)("⌘F in a %s's review", (kind) => {
     fireEvent.click(within(await article("b-viewed.txt")).getByRole("checkbox"));
     fireEvent.keyDown(find("viewed"), { key: "Escape" });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "c" });
-    const comment = screen.getByRole("textbox", { name: "Comment on src/b-viewed.txt line 1" });
-    fireEvent.change(comment, { target: { value: "Half a thought" } });
+    const box = screen.getByRole("textbox", { name: "Comment on src/b-viewed.txt line 1" });
+    const comment = writeIn(box, "Half a thought");
     const field = find("e-last");
-    fireEvent.change(field, { target: { value: "the last" } });
+    writeIn(field, "the last");
     expect(at()).toEqual([["src/e-last.txt", "the last"]]);
     fireEvent.keyDown(field, { key: "Escape" });
     expect(document.activeElement).toBe(comment);
@@ -187,7 +189,7 @@ describe.each(["session", "pull"] as const)("⌘F in a %s's review", (kind) => {
     fireEvent.click(within(viewed).getByRole("checkbox"));
     const field = find("viewed pallet");
     expect(viewed.querySelector(".kd-review-row")).not.toBeNull();
-    fireEvent.change(field, { target: { value: "last" } });
+    writeIn(field, "last");
     expect(viewed.querySelector(".kd-review-row")).toBeNull();
   });
 });

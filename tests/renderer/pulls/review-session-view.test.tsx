@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import type { Inbox, InboxPull, PostOutcome, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
@@ -6,8 +7,8 @@ import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { firstReadContext } from "../../../packages/pulls/src/first-read.js";
-import { pushContext } from "../../../packages/pulls/src/pull-ask.js";
+import { firstReadContext } from "../../../packages/pulls/src/reads/first-read.js";
+import { pushContext } from "../../../packages/pulls/src/reads/pull-ask.js";
 import { Linked } from "../../../src/renderer/linked.js";
 import {
   draftsKey,
@@ -30,6 +31,7 @@ import { openFiles } from "../../helpers/open-files.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import { running } from "../../helpers/running-session.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { writeIn } from "../../helpers/write-in.js";
 
 // As the window does for every view.
 beforeAll(keepFocus);
@@ -235,7 +237,7 @@ describe("a review session's view", () => {
       await waitFor(() => expect(codeLine(1)).toBeTruthy());
       commentOnLine(1);
       const box = await screen.findByRole("textbox", { name: /^Comment on/ });
-      fireEvent.change(box, { target: { value: "Why a brace?" } });
+      writeIn(box, "Why a brace?");
       view.rerender(<ReviewSession {...props} asked={{ part: "new" }} />);
       expect((await screen.findByText(/once you are done with your comment/)).getAttribute("role")).toBe("status");
       expect((box as HTMLTextAreaElement).value).toBe("Why a brace?");
@@ -403,7 +405,7 @@ describe("a review session's view", () => {
     openFiles();
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const box = screen.getByPlaceholderText(/^Ask Claude about this PR/);
-    fireEvent.change(box, { target: { value: "Why this?" } });
+    writeIn(box, "Why this?");
     view.rerender(<ReviewSession {...base(1)} inbox={synced([], "timed out")} />);
     expect(screen.getByRole("alert").textContent).toContain("timed out");
     expect(screen.getByDisplayValue("Why this?")).toBe(box);
@@ -750,7 +752,7 @@ describe("Ask Claude about picked lines", () => {
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !1" }), { key: "l", ctrlKey: true });
   };
   const ask = (question: string) => {
-    fireEvent.change(box(), { target: { value: question } });
+    writeIn(box(), question);
     press("Enter");
   };
   const open = async (over: Partial<Props>) => {
@@ -965,7 +967,7 @@ describe("Ask Claude about picked lines", () => {
     ask("Why this name?");
     starts();
     const chat = within(screen.getByRole("region", { name: "Ask Claude" }));
-    fireEvent.change(chat.getByRole("textbox"), { target: { value: "Is there a test?" } });
+    writeIn(chat.getByRole("textbox"), "Is there a test?");
     fireEvent.keyDown(chat.getByRole("textbox"), { key: "Enter" });
     act(() => fireEvent.click(chat.getByRole("button", { name: "Send now" })));
     writes("No test yet.");
@@ -1091,7 +1093,7 @@ describe("Ask Claude about picked lines", () => {
     askLines();
     const nine = await screen.findByRole("region", { name: "Ask Claude about lines 1–9" });
     await within(file()).findByText("line 5");
-    fireEvent.change(within(nine).getByRole("textbox"), { target: { value: "Why?" } });
+    writeIn(within(nine).getByRole("textbox"), "Why?");
     fireEvent.keyDown(within(nine).getByRole("textbox"), { key: "Enter" });
     const read = `About \`package.json\`, lines 1–9, which read:\n\n\`\`\`\n${text.join("\n")}\n\`\`\`\n\nWhy?`;
     expect(agent.send.mock.calls[0]?.[0]).toBe(read);
@@ -1126,7 +1128,7 @@ describe("Ask Claude in a review session", () => {
   const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Ask Claude about this PR" });
   const chat = () => within(screen.getByRole("region", { name: "Ask Claude" }));
   const ask = (question: string) => {
-    fireEvent.change(box(), { target: { value: question } });
+    writeIn(box(), question);
     act(() => void fireEvent.keyDown(box(), { key: "Enter" }));
   };
   const open = async (over: Partial<Props>) => {
@@ -1429,7 +1431,7 @@ describe("Ask Claude in a review session", () => {
     const { claude } = running();
     await open({ claude });
     box().focus();
-    fireEvent.change(box(), { target: { value: "Why this?" } });
+    writeIn(box(), "Why this?");
     fireEvent.keyDown(box(), { key: "\\", ctrlKey: true });
     const sheet = screen.getByRole("region", { name: "Ask Claude about this PR" });
     expect(sheet.contains(box())).toBe(true);

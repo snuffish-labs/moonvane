@@ -7,6 +7,7 @@ import { isKey } from "../bound-keys.js";
 import { cursorRow, inCode, OPEN_ROW, reveal, takesComment } from "../code/code-field.js";
 import { pathAt } from "../code/file-at.js";
 import { typing } from "../keys.js";
+import { wordsIn } from "../markdown/Box.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
 
 const ROW = ".kd-review-row[data-at]";
@@ -95,11 +96,11 @@ export function usePickRange(
  * False when no box holds any.
  */
 export function backToWriting(review: HTMLElement | null): boolean {
-  const box = review?.querySelector<HTMLTextAreaElement>("textarea[data-writing]");
-  if (!box?.value.trim()) return false;
+  const field = wordsIn(review?.querySelector("[data-writing]") ?? null);
+  if (!field) return false;
   // Zen mode hides what isn't in the change that shows.
-  reveal(box);
-  box.focus();
+  reveal(field);
+  field.focus();
   return true;
 }
 

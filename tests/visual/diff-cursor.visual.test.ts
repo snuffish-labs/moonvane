@@ -202,7 +202,7 @@ describe("the cursor in a review's code", () => {
     await page.keyboard.press("Control+c");
     await page.keyboard.press("End");
     await page.keyboard.press("Control+v");
-    expect(await box.inputValue()).toBe("Why v?かWhy v?か");
+    expect(await box.innerText()).toBe("Why v?かWhy v?か");
     expect(await codeOf(page)).toEqual(before);
     await page.close();
   });
@@ -216,6 +216,16 @@ describe("the cursor in a review's code", () => {
     await click();
     await page.keyboard.press("Shift+Tab");
     expect(await focused(page)).toBe("Show 14 unchanged lines");
+    // A comment you are writing under a line comes before its buttons.
+    await click();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("c");
+    const box = article.getByRole("textbox", { name: `Comment on ${PATH} line 38` });
+    await box.and(page.locator(".kd-prose")).waitFor();
+    await click();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Tab");
+    expect(await box.evaluate((el) => el === document.activeElement)).toBe(true);
     await page.close();
   });
 

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { codeLine, commentOnLine, cursorLine, selectLines } from "../../helpers/code-lines.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { AskedScope } from "../../../src/main/sessions/review.js";
 import { type ReviewAsk, ReviewView } from "../../../src/renderer/review/ReviewView.js";
@@ -106,7 +108,7 @@ describe("the Review tab once a review is sent", () => {
     const { rerender } = render(review({ shown: true }));
     await waitFor(() => expect(codeLine(1)).toBeTruthy());
     commentOnLine(1);
-    fireEvent.change(screen.getByRole("textbox", { name: /^Comment on/ }), { target: { value: "Why?" } });
+    writeIn(screen.getByRole("textbox", { name: /^Comment on/ }), "Why?");
     rerender(review({ shown: false }));
     // Claude added lines above, so the hunk is another one.
     diff.mockResolvedValue([{ ...ADDED, blob: "2", hunks: [{ ...HUNK, newStart: 5, lines: [{ ...LINE, new: 5 }] }] }]);
@@ -196,14 +198,13 @@ describe("the Review tab asked for from the chat", () => {
     rerender(view(null));
     await waitFor(() => expect(codeLine(1)).toBeTruthy());
     commentOnLine(1);
-    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
-    fireEvent.change(comment, { target: { value: "Why?" } });
+    const comment = () => screen.getByRole("textbox", { name: /^Comment on/ });
+    writeIn(comment(), "Why?");
     const read = diff.mock.calls.length;
     rerender(view("uncommitted"));
     await waitFor(() => expect(diff.mock.calls.length).toBeGreaterThan(read));
     await act(async () => {});
-    expect(comment.isConnected).toBe(true);
-    expect(comment.value).toBe("Why?");
+    expect(heldBy(comment())).toBe("Why?");
     diff.mockResolvedValue([]);
   });
 
@@ -359,14 +360,14 @@ describe("Since they parted, for a row whose work would conflict", () => {
     const { rerender } = render(review([other, main], { ask: { path: "a.ts", clash: "2" } }));
     await waitFor(() => expect(codeLine(1)).toBeTruthy());
     commentOnLine(1);
-    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
-    fireEvent.change(comment, { target: { value: "Why?" } });
-    comment.blur();
+    const comment = () => screen.getByRole("textbox", { name: /^Comment on/ });
+    writeIn(comment(), "Why?");
+    comment().blur();
     rerender(review([other, main], { ask: { path: "a.ts", clash: "branch main" } }));
     await act(async () => {});
     expect(diff).toHaveBeenLastCalledWith("1", { parted: "a1" });
-    expect(document.activeElement).toBe(comment);
-    expect(comment.value).toBe("Why?");
+    expect(document.activeElement).toBe(comment());
+    expect(heldBy(comment())).toBe("Why?");
   });
 
   it("stays while a comment is being written, and goes once that is done", async () => {
@@ -375,15 +376,15 @@ describe("Since they parted, for a row whose work would conflict", () => {
     const { rerender } = render(review([other], { ask }));
     await waitFor(() => expect(codeLine(1)).toBeTruthy());
     commentOnLine(1);
-    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
-    fireEvent.change(comment, { target: { value: "Why?" } });
+    const comment = () => screen.getByRole("textbox", { name: /^Comment on/ });
+    writeIn(comment(), "Why?");
     rerender(review([main], { ask }));
     await act(async () => {});
-    expect(comment.isConnected).toBe(true);
+    expect(heldBy(comment())).toBe("Why?");
     expect(pressed()).toBe("Since they parted");
     fireEvent.click(screen.getByRole("button", { name: "Since they parted" }));
     await act(async () => {});
-    expect(comment.isConnected).toBe(true);
+    expect(heldBy(comment())).toBe("Why?");
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
     await read("branch");
   });

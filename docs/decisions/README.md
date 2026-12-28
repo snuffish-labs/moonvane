@@ -165,6 +165,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2247. A tag says it is the reviewers' turn](2247-a-tag-says-it-is-the-reviewers-turn.md) | Accepted | 2026-12-28 |
 | [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
+| [2250. The packages have a folder per domain, as `src/main` has](2250-the-packages-have-a-folder-per-domain.md) | Accepted | 2026-12-28 |
 | [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted | 2026-12-28 |
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |

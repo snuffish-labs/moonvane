@@ -209,6 +209,18 @@ const dragTo = async (p: Page, column: string) => {
   for (const y of [200, 210]) await to.hover({ position: { x: 20, y } });
   await p.locator('[data-lit="over"]').waitFor();
 };
+/** With three items that have no tasks yet, as on its board. */
+const withBare = (found: SprintFound): SprintFound => {
+  const { sprint } = found;
+  const [first] = sprint?.items ?? [];
+  if (!sprint || !first) throw new Error("The sprint has no items");
+  const titles = ["Refund an order in parts", "Show the fee before you pay", "Print a receipt from the order"];
+  const bare = titles.map((title, i) => ({
+    ...first,
+    ...{ id: 9170 + i, title, state: "New", category: "proposed" as const, column: null, tasks: [] },
+  }));
+  return { ...found, sprint: { ...sprint, items: [...sprint.items, ...bare] } };
+};
 /** The first task, which the board picks, is one with a text and a parent. */
 const inSprint = (sprint: SprintFound): BridgeData => ({
   ...{ ...base, sprint, sprintSizes: SIZES },
@@ -521,6 +533,24 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     },
   },
   { board: "sprint-board", data: inSprint(sprint51(now)), open: toBoard },
+  {
+    board: "sprint-board-folded",
+    data: inSprint(sprint51(now)),
+    open: async (p) => {
+      await toBoard(p);
+      await p.getByRole("button", { name: /^Doing \d/, expanded: true }).click();
+      await p.locator(".kd-board .kd-list-title").first().focus();
+    },
+  },
+  {
+    board: "sprint-board-bare",
+    data: inSprint(withBare(sprint51(now))),
+    open: async (p) => {
+      await toBoard(p);
+      await p.getByRole("button", { name: /^3 items without tasks/ }).click();
+      await p.mouse.move(0, 0);
+    },
+  },
   {
     board: "sprint-board-move",
     data: {

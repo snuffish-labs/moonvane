@@ -3,6 +3,7 @@
 import type { PushRange } from "@moonvane/azure-devops/protocol";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { Linked } from "../linked.js";
+import { wordsIn } from "../markdown/Box.js";
 import type { Spot } from "../review/comments.js";
 import { backToWriting } from "../review/range.js";
 import type { PullKey } from "../window/came-from.js";
@@ -102,14 +103,13 @@ export function useHoldsLinks(holds: () => boolean): void {
   });
 }
 
-/** Where words are written that only the review keeps: a question on lines, and a suggestion or a draft being edited. */
-const WORDS = ".kd-ask-under-input, [data-suggestion] textarea, textarea[data-editing]";
-
-/** Gives the focus back to a comment or other `WORDS` being written in `review`; whether there are any. */
+/** Gives the focus back to words being written that only `review` keeps; whether there are any. */
 export function backToWords(review: HTMLElement | null): boolean {
   if (backToWriting(review)) return true;
-  const boxes = review?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(WORDS) ?? [];
-  const box = [...boxes].find((b) => b.value.trim());
+  // A question on lines, and a suggestion or a draft being edited.
+  const question = review?.querySelector<HTMLInputElement | HTMLTextAreaElement>(".kd-ask-under-input");
+  const edited = [...(review?.querySelectorAll("[data-suggestion], [data-editing]") ?? [])].map(wordsIn);
+  const box = question?.value.trim() ? question : edited.find((el) => el !== null);
   box?.focus();
   return box !== undefined;
 }

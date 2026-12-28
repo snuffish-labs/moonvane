@@ -26,6 +26,7 @@ import {
 } from "../../helpers/followed-drafts.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 
 beforeEach(() => void vi.stubGlobal("matchMedia", windowOf(false)));
 afterEach(() => {
@@ -103,7 +104,7 @@ it("posts each draft from the line and the commit it was written on, wherever it
   });
   review(drafts, { post });
   const box = await edit(LOGS);
-  fireEvent.change(box, { target: { value: "Log the attempt's number." } });
+  writeIn(box, "Log the attempt's number.");
   fireEvent.keyDown(box, { key: "Enter", metaKey: true });
   fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
   const sheet = within(await screen.findByRole("dialog"));
@@ -122,15 +123,15 @@ it("changes a draft's words in place, with no push too: Save keeps them, Esc doe
   review([own]);
   let box = await edit(LOGS);
   expect(document.activeElement).toBe(box);
-  fireEvent.change(box, { target: { value: "Other words" } });
+  writeIn(box, "Other words");
   fireEvent.keyDown(box, { key: "Escape" });
   expect(await card(LOGS)).toBeTruthy();
   expect(readDrafts(key)).toEqual([own]);
   box = await edit(LOGS);
-  fireEvent.change(box, { target: { value: " " } });
+  writeIn(box, " ");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Save/ }).disabled).toBe(true);
   fireEvent.keyDown(box, { key: "Enter", metaKey: true });
-  fireEvent.change(box, { target: { value: "Better words" } });
+  writeIn(box, "Better words");
   fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
   expect(over(await card("Better words"))).toContain("retrying");
   expect(readDrafts(key)).toEqual([{ ...own, text: "Better words" }]);
@@ -138,8 +139,8 @@ it("changes a draft's words in place, with no push too: Save keeps them, Esc doe
 
 it("keeps what you typed when another is edited, and lists it in Finish review", async () => {
   review(drafts);
-  fireEvent.change(await edit(LOGS), { target: { value: "First again" } });
-  fireEvent.change(await edit(WAIT), { target: { value: "Third again" } });
+  writeIn(await edit(LOGS), "First again");
+  writeIn(await edit(WAIT), "Third again");
   fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
   const sheet = await screen.findByRole("dialog");
   expect(sheet.textContent).toContain("First again");
@@ -151,11 +152,11 @@ it("holds what you type while a push comes in, and moves the box with its line",
   const at = { ...pull, head: HEADS[0] as string };
   const list = vi.fn(async () => pushes.slice(0, 1));
   const { rerender } = review(drafts, { pull: at, diff: async () => [before], iterations: list });
-  fireEvent.change(await edit(LOGS), { target: { value: "Half a sen" } });
+  writeIn(await edit(LOGS), "Half a sen");
   rerender({ pull, diff: changes, iterations: async () => pushes });
   await waitFor(() => expect(others()?.textContent).toContain(WAIT));
   const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Edit your draft" });
-  expect(box.value).toBe("Half a sen");
+  expect(heldBy(box)).toBe("Half a sen");
   expect(document.activeElement).toBe(box);
   expect(box.closest("article")?.textContent).toContain("was line 10");
 });
@@ -166,7 +167,7 @@ it("edits a reply in its thread", async () => {
     comments: [{ id: 1, author: "Jonas", text: "Which attempt?", published: "2026-12-28T10:00:00Z" }],
   };
   review([draft(14, "The first.", "", { thread: 7 })], { threads: async () => [thread] });
-  fireEvent.change(await edit("The first."), { target: { value: "The second." } });
+  writeIn(await edit("The first."), "The second.");
   fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
   expect(await card("The second.")).toBeTruthy();
   expect(readDrafts(key)).toMatchObject([{ thread: 7, text: "The second." }]);
@@ -212,7 +213,7 @@ it("puts a comment written on an earlier push's lines on that push", async () =>
   fireEvent.click(screen.getByRole("button", { name: /^Open in Files/ }));
   const file = await screen.findByRole("article", { name: PATH });
   commentOnLine(14, { within: file });
-  fireEvent.change(within(file).getByRole("textbox", BOX), { target: { value: "On the second" } });
+  writeIn(within(file).getByRole("textbox", BOX), "On the second");
   fireEvent.keyDown(within(file).getByRole("textbox", BOX), { key: "Enter", metaKey: true });
   expect(readDrafts(key)).toMatchObject([{ line: 14, head: HEADS[1] }]);
 });

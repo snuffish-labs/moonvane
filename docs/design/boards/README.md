@@ -388,7 +388,8 @@ The `ME-*` boards show the description of an item being edited as it looks: `ME-
 over the build in Mocha and Latte on 2026-12-28 after direction A, *The text and nothing else*, that Snuffish picked for
 [#2234](https://github.com/snuffish-labs/moonvane/issues/2234), with the switch between Preview and Markdown Snuffish asked
 for. They win over *item-edit* for the field and what is under it. `ME-comment` is a comment being written on the same item,
-after the same direction, drawn the same day.
+after the same direction, drawn the same day. `ME-review` is a comment being written on a line of a pull request, drawn that
+way too. It wins over the other boards that show such a box, for the field and the switch.
 
 `LO-menu` shows *Lands on* open in a session row's right-click menu, 562×502, cut from the drawing in Mocha and Latte of
 direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/snuffish-labs/moonvane/issues/1320).

@@ -1,4 +1,4 @@
-import type { CardBroker } from "../cards.js";
+import type { CardBroker } from "../cards/cards.js";
 import type { SubagentInfo, SubagentStep } from "../protocol.js";
 import { AGENT_STOPPED, type ErrorMsg, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 

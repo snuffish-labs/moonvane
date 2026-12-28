@@ -4,7 +4,7 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { SESSION_ID } from "../history.js";
+import { SESSION_ID } from "../conversation/history.js";
 
 const marksDir = () => join(homedir(), ".moonvane", "read-only");
 

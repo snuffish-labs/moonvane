@@ -286,8 +286,9 @@ describe("a full sprint", () => {
     const tile = (name: string) => board.getByRole("region", { name, exact: true }).boundingBox();
     const [all, todo, doing, review, test, done] = await Promise.all([
       board.boundingBox(),
-      ...["To do", "Doing", "In review", "Test"].map(tile),
-      page.getByRole("button", { name: /^Done \d+, show them/ }).boundingBox(),
+      ...["To do", "Doing", "In review"].map(tile),
+      page.getByRole("button", { name: /^Test \d+/ }).boundingBox(),
+      page.getByRole("button", { name: /^Done \d+/ }).boundingBox(),
     ]);
     for (const column of [todo, doing, review]) {
       expect(column?.width).toBeGreaterThanOrEqual(240);
@@ -313,13 +314,21 @@ describe("a full sprint", () => {
     await column.locator(".kd-list-title").last().focus();
     await page.keyboard.press("j");
     expect(await line.evaluate((l) => l === document.activeElement)).toBe(true);
+    const tops = await column.locator(".kd-list-title").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().y));
     await page.keyboard.press("Enter");
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement?.textContent))
-      .toMatch(/^Move the monthly payout/);
-    // The column scrolls to the first item it showed.
-    const [first, around] = await Promise.all([page.locator(":focus"), column].map((l) => l.boundingBox()));
-    expect(first && first.y + first.height).toBeLessThanOrEqual((around?.y ?? 0) + (around?.height ?? 0));
+    const items = line.locator("xpath=following-sibling::*");
+    await items.waitFor();
+    // Its tasks don't move, and the items stand under the line, inside the column.
+    const after = await column
+      .locator(".kd-list-title")
+      .evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().y));
+    expect(after.slice(0, tops.length)).toEqual(tops);
+    const [at, under, around] = await Promise.all([line, items, column].map((l) => l.boundingBox()));
+    expect(under?.y).toBeGreaterThanOrEqual((at?.y ?? 0) + (at?.height ?? 0));
+    expect(under && under.y + under.height).toBeLessThanOrEqual((around?.y ?? 0) + (around?.height ?? 0));
+    expect(under?.height).toBeGreaterThan(200);
+    await page.keyboard.press("j");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Move the monthly payout/);
     await page.screenshot({ path: resolve(shots, "full-board-bare-1440.png") });
     await page.close();
   });
@@ -366,7 +375,7 @@ describe("a full sprint", () => {
     const board = page.locator(".kd-board");
     await board.locator(".kd-list-title").first().click();
     await page.getByRole("complementary").waitFor();
-    expect(await board.getByRole("region").count()).toBe(5);
+    expect(await board.locator("[data-column]").count()).toBe(5);
     expect(await board.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     await page.screenshot({ path: resolve(shots, "full-board-panel-2200.png") });
     await page.close();

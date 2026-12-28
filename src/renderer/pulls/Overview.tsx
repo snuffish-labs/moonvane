@@ -5,6 +5,7 @@ import type { ShortcutId } from "../../shared/default-keys.js";
 import { Button } from "../../ui/components/Button.js";
 import { actOf, useKeys } from "../bound-keys.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
+import { FIELDS } from "../keys.js";
 import { Avatar } from "../parts/Avatar.js";
 import { WithCode } from "../parts/WithCode.js";
 import type { FileComments } from "../review/Drafts.js";
@@ -110,7 +111,7 @@ const onKeys =
     const target = e.target as Element;
     const plain = !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
     const act = actOf(e.nativeEvent, acts, mac) ?? (plain ? keys[e.key.toLowerCase()] : undefined);
-    if (!act || target.closest("input, textarea")) return;
+    if (!act || target.closest(FIELDS)) return;
     if (e.key === "Enter" && target.closest("button, a, summary")) return;
     e.preventDefault();
     e.stopPropagation();

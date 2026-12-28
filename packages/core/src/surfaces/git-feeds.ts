@@ -1,7 +1,7 @@
 // The git feeds: the branch, the changed files and the diff totals of a session's folder, as surfaces show them.
 
 import { join } from "node:path";
-import { git } from "../diff.js";
+import { git } from "../review/diff.js";
 
 /** Files past this many are counted but not listed, so a surface's data stays small. */
 const MAX_FILES = 200;

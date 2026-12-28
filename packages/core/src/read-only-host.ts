@@ -2,10 +2,10 @@
 // over its parent port, and gets the result or why it failed; then the process ends.
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { buildSdkEnv, claudePath, loadToken } from "./env.js";
-import { STOP } from "./host-ask.js";
+import { buildSdkEnv, claudePath, loadToken } from "./claude-code/env.js";
 import { isObject } from "./json-file.js";
-import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly } from "./read-only.js";
+import { STOP } from "./read-only/host-ask.js";
+import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly } from "./read-only/read-only.js";
 
 type ParentPort = {
   postMessage(msg: ReadOnlyReply): void;

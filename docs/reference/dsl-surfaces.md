@@ -256,7 +256,7 @@ A surface with `feeds=["<name>"]` shows live data that MoonVane reads itself, wi
 - **Who reads.** The session host runs the git feeds. Main reads `azdo.prChecks` (`src/main/pulls/pull-checks.ts`), because the
   account lives there: the host sends a `feed` message and main answers with the value, from the inbox's last sync. So
   it is as fresh as the PR inbox, and a surface never makes Azure DevOps answer more often. No answer in 10 seconds is
-  an error. `process.task` runs nothing: `BackgroundTaskTracker` (`packages/core/src/background-tasks.ts`) follows the
+  an error. `process.task` runs nothing: `BackgroundTaskTracker` (`packages/core/src/agent/background-tasks.ts`) follows the
   messages Claude Code sends about its tasks.
 
 History keeps the data a surface last showed; a replay doesn't read feeds.

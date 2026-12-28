@@ -256,6 +256,26 @@ const BOARDS: Board[] = [
     data: rangeData,
   },
   {
+    board: "ME-review",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await startReview(p);
+      const file = p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" });
+      await file.locator(".kd-code").first().waitFor();
+      await file.locator('.kd-review-row[data-side="new"][data-at="42"]').hover({ position: { x: 40, y: 10 } });
+      await p.mouse.down();
+      await p.mouse.up();
+      await p.locator(".kd-review-box .kd-prose").waitFor();
+      const lines = ["Two things before this goes out:", "1. Read the wait from `retryPolicy`, **not here**"];
+      for (const line of [...lines, "Say in the log which try it was", ""]) {
+        await p.keyboard.type(line);
+        await p.keyboard.press("Enter");
+      }
+      await p.keyboard.type("The rest reads well.");
+    },
+    data: reviewData,
+  },
+  {
     board: "PRD-Threads",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

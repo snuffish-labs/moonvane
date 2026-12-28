@@ -495,7 +495,7 @@
 .kd-review-diffs:not([data-selects-notes]) .kd-review-span {
   user-select: none;
 }
-.kd-review-lines textarea {
+.kd-review-lines :is(textarea, .kd-prose) {
   user-select: text;
 }
 .kd-review-lines .kd-diff-code::selection,
@@ -702,11 +702,6 @@
   gap: var(--space-2);
   align-self: stretch;
 }
-.kd-review-comment {
-  margin: 0;
-  font-size: var(--text-sm);
-  white-space: pre-wrap;
-}
 /* A suggested change (RX17): a mini diff under the comment's words, its lines tinted and signed as the diff's are. */
 .kd-suggested {
   margin: 0;
@@ -750,31 +745,27 @@
 }
 .kd-review-box-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
 }
 .kd-review-draft .kd-review-box-actions {
   justify-content: flex-start;
 }
-.kd-review-input {
-  min-height: calc(var(--diff-row) * 3);
-  padding: var(--space-2);
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-1);
-  background: var(--surface);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-sm);
-  resize: vertical;
+/* What a comment is written in is its size, and no larger than the lines around it. */
+:is(.kd-review-box, .kd-draft-edit) .kd-prose-short :is(.kd-prose, .kd-prose-loading, .kd-prose-markdown) {
+  min-height: calc(3lh + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-3);
 }
-.kd-review-input:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
-}
-.kd-review-box .kd-review-input {
-  box-sizing: border-box;
-  min-height: calc(var(--control-md) * 2);
+:is(.kd-review-box, .kd-draft-edit) .kd-prose.kd-md {
   font-size: var(--text-base);
+}
+/* Beside the buttons, wherever those stand. */
+.kd-review-box-actions > .kd-prose-switch {
+  margin-left: 0;
+}
+.kd-review-draft .kd-review-box-actions > .kd-prose-switch {
+  margin-left: auto;
 }
 
 /* Split: old on the left, new on the right, half the width each. Long lines wrap rather than scroll, so both sides of
@@ -867,7 +858,7 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-review-suggestion .kd-review-comment {
+.kd-review-suggestion .kd-comment-md {
   color: var(--fg-2);
 }
 /* Under its line, from where the line's code starts (.kd-diff-line's gutter, in the diff's font, whose size may differ

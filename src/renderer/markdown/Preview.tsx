@@ -1,11 +1,12 @@
 // The text you write in as it will look (plan ME, boards ME-select, ME-add and ME-table). It loads when you first write.
 
+import { Selection } from "prosemirror-state";
 import { EditorView, type NodeViewConstructor } from "prosemirror-view";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { sendKey } from "../parts/SendFrame.js";
 import { AddMenu } from "./AddMenu.js";
-import { addingIn, boxClick, caretAt, isEmpty, offsetOf, propsOf, stateOf } from "./editor.js";
-import type { FieldProps, Shared } from "./Field.js";
+import { addingIn, boxClick, caretAt, isEmpty, offsetOf, propsOf, stateOf, underCaret } from "./editor.js";
+import { type FieldProps, isFree, type Shared, takesFocus } from "./Field.js";
 import { LINES, MARKDOWN } from "./format.js";
 import { SelectionMenu } from "./SelectionMenu.js";
 import { markedIn, signsIn } from "./signs.js";
@@ -20,6 +21,9 @@ const HINTS = {
 
 /** What stays in sight around the caret: under it, what the text is saved or posted with. */
 const ROOM = { top: 5, right: 5, bottom: 80, left: 5 };
+
+/** An end you may be about to go on from, which reads as nothing by itself: a space, a new line, or a mark such as # or -. */
+const UNFINISHED = /(?:^|\n) *(?:[-*+]|\d{1,9}[.)]|#{1,6})$|[ \n]$/;
 
 /** A picture once `read` has it, which never asks its address from the page; until then, and if it can't, its name. */
 const pictureView =
@@ -54,11 +58,13 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
     caret,
     focus,
     early,
+    left,
     picture,
     hint,
     disabled = false,
     signs,
     quiet,
+    selected,
   } = props;
   const marked = signs?.marked;
   const format = lines ? LINES : MARKDOWN;
@@ -69,6 +75,7 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
   /** The text the view shows, and what writes it. */
   const shown = useRef<Pick<ReturnType<typeof textOf>, "text" | "write">>({ text: value, write: () => value });
   const lists = useRef<ReturnType<typeof signsIn> | null>(null);
+  const unfinished = useRef(false);
   const now = useRef({ onChange, picture, label, hint, disabled, marked, quiet });
   useLayoutEffect(() => {
     now.current = { onChange, picture, label, hint, disabled, marked, quiet };
@@ -82,8 +89,10 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
         lists.current?.moved();
         draw();
       });
-    const { doc, ...text } = textOf(value, format);
-    shown.current = text;
+    // It is read as if a letter came after it, which goes again below.
+    unfinished.current = early.current && (caret.current ?? value.length) === value.length && UNFINISHED.test(value);
+    const { doc, write } = textOf(unfinished.current ? `${value}x` : value, format);
+    shown.current = { text: value, write };
     const made: EditorView = new EditorView(
       { mount: host.current },
       {
@@ -98,7 +107,7 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
           const adding = addingIn(state, format.onlyLines);
           const hint = now.current.hint ?? HINTS[format.onlyLines ? "lines" : "markdown"];
           return {
-            ...{ class: "kd-prose kd-md kd-comment-md", role: "textbox", "aria-multiline": "true" },
+            ...{ class: "kd-prose kd-md kd-comment-md", role: "textbox", "aria-multiline": "true", tabindex: "0" },
             "aria-label": now.current.label,
             ...(now.current.disabled && { "aria-disabled": "true" }),
             ...(isEmpty(state.doc) && { "data-hint": hint, "aria-placeholder": hint }),
@@ -135,7 +144,7 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
     return () => {
       // The field stands on, without its view, while another of the window's views shows.
       caret.current = offsetOf(made.state, shown.current.write);
-      focus.current = !now.current.quiet;
+      focus.current = takesFocus(now.current.quiet);
       made.destroy();
       setView(null);
     };
@@ -147,27 +156,40 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
     const { doc, ...text } = textOf(value, format);
     shown.current = text;
     view.updateState(stateOf(doc, format.onlyLines));
+    // What was put in, such as a suggestion, is what you go on with.
+    view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
     draw();
   }, [view, hidden, value, format]);
 
-  // Whom it names is known once they are read, and it is off while what it says is sent.
+  // Whom it names is known once they are read, it is off while what it says is sent, and a reply can become another.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the view asks for both itself
   useLayoutEffect(() => {
     if (view) view.updateState(view.state);
-  }, [view, marked, disabled]);
+  }, [view, marked, disabled, label, hint]);
+
+  useLayoutEffect(() => {
+    if (!view) return;
+    if (left.current && !hidden) focus.current = false;
+    left.current = false;
+  }, [view, hidden, left, focus]);
 
   // It takes the caret from the markdown it was, and gives it back before that is drawn.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only as it is shown and hidden, not as the text changes
   useLayoutEffect(() => {
     if (!view || hidden) return;
     field.current = view.dom;
+    focus.current ??= isFree();
+    if (selected) selected.current = () => underCaret(view.state, shown.current.write);
     const { state, dom } = view;
     // What it is posted with stands under it, so a field that isn't long shows whole.
     if (focus.current && dom.offsetHeight < window.innerHeight / 2) dom.scrollIntoView?.({ block: "nearest" });
     const at = caret.current ?? value.length;
     const tr = state.tr.setSelection(caretAt(state.doc, value, format, at));
-    // A text is read without the spaces at its end, where you may be between two words.
-    if (early.current && at === value.length) tr.insertText(/ *$/.exec(value)?.[0] ?? "");
+    if (unfinished.current) {
+      const { to } = tr.setSelection(Selection.atEnd(state.doc)).selection;
+      tr.delete(to - 1, to);
+      unfinished.current = false;
+    }
     view.dispatch(tr.scrollIntoView());
     if (focus.current) view.focus();
     focus.current = true;

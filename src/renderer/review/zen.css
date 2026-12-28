@@ -182,7 +182,7 @@
 .kd-zen-said-what > :is(textarea, .kd-review-box, .kd-suggested, .kd-comment-md) {
   align-self: stretch;
 }
-.kd-zen-said-what :is(.kd-review-comment, .kd-comment-md) {
+.kd-zen-said-what .kd-comment-md {
   color: var(--fg);
   font-size: inherit;
 }
