@@ -243,7 +243,7 @@ export const THE_APP: FeatureGroup = {
               { click: "Settings", in: "More" },
               { click: "Needs you", in: "Settings sections" },
             ],
-            shows: "When a build fails on a branch of yours",
+            shows: "When a build, or a check on GitHub, fails on a branch of yours",
           },
           {
             says: "Turn Failed builds off. The count in the title bar goes from 2 to 1.",
