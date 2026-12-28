@@ -404,3 +404,63 @@ describe("what Claude read of each chapter", () => {
     expect(rail().getByRole("button", { name: /Read again/ })).toBeTruthy();
   });
 });
+
+describe("what the foot says Claude read", () => {
+  const all = { changes: "all", file: "whole" } as const;
+  const given = { changes: "all", file: "none" } as const;
+  const none = { changes: "none", file: "none" } as const;
+  const missed = [{ chapter: 0, why: "it took longer than 10 minutes" }];
+  const foot = () => screen.queryByRole("button", { name: /^Claude (has )?read / });
+  const rows = () => {
+    const panel = within(screen.getByRole("dialog", { name: /^What Claude/ }));
+    return panel.getAllByRole("term").map((t) => `${t.textContent}: ${t.nextElementSibling?.textContent}`);
+  };
+
+  it("counts the files, and opens what it missed, saw in part, by its changes and whole", async () => {
+    const seen = {
+      ...{ "src/Room.cs": none, "src/RoomList.cs": all, "docs/rooms.md": given, "src/Clock.cs": all },
+      "src/Harvest.cs": { changes: "some", file: "part", left: 40 },
+    } as const;
+    const readAgain = vi.fn(async () => undefined);
+    await open(CHAPTERS, files.map(file), {
+      firstRead: { state: "read", read: readOf(CHAPTERS, { missed, seen }) },
+      readAgain,
+    });
+    // A file of a chapter it couldn't read doesn't count, though another chapter's read opened it.
+    expect(foot()?.textContent).toBe("Claude read 2 of 5 files");
+    fireEvent.click(foot() as HTMLElement);
+    expect(rows()).toEqual([
+      "Couldn't read: 1 · Rooms count, 2 files. It took longer than 10 minutes.",
+      "Read in part: Harvest.cs: 40 of its changed lines didn't fit.",
+      "Only the changes: 1 file, which Claude didn't open whole",
+      "Whole files: 1 file",
+    ]);
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "What Claude read" }), { key: "r" });
+    expect(readAgain).toHaveBeenCalledOnce();
+  });
+
+  it("says how far it is with each chapter while it reads", async () => {
+    const seen = { "src/Room.cs": all, "src/RoomList.cs": all, "src/Harvest.cs": none, "docs/rooms.md": none };
+    const at = ["read", "reading", "in line", "in line"] as const;
+    const so = { ...readOf(CHAPTERS), chapters: CHAPTERS, seen, at: [...at] };
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "reading", so } });
+    expect(foot()?.textContent).toBe("Claude has read 2 of 4 files so far");
+    fireEvent.click(foot() as HTMLElement);
+    expect(rows()).toEqual([
+      "Read: 1 · Rooms count, 2 files",
+      "Reading: 2 · Harvests book, 1 file",
+      "In line: 4 · Docs, 1 file",
+    ]);
+  });
+
+  it("names three files it saw in part and counts the rest, and says nothing where nobody noted it", async () => {
+    const part = { changes: "some", file: "none", left: 1 } as const;
+    const seen = Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`src/${name}.ts`, part]));
+    await open(null, files.map(file), { firstRead: { state: "read", read: readOf(null, { seen }) } });
+    fireEvent.click(foot() as HTMLElement);
+    expect(rows()[0]).toMatch(/^Read in part: a\.ts: .*c\.ts: 1 of its changed lines didn't fit\.And 2 more\.$/);
+    cleanup();
+    await open();
+    expect(foot()).toBeNull();
+  });
+});

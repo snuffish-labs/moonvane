@@ -179,6 +179,8 @@ and `FT-folders`, which are older; the rest of those boards holds.
 [*What Claude read in a pull request*](https://claude.ai/artifact/SC2pTFAb49pWG4sYAg4Anz): direction B, in the file list, with
 its third wording, a sentence under the chapter ([#2282](https://github.com/snuffish-labs/moonvane/issues/2282)). They
 are for the chapters' rows and the chapter's block in the rail; the diffs are filler.
+`FT-read` and `FT-read-so-far` were drawn the same way that day, from the panel in direction C of the same drawings, which
+Snuffish asked for too ([#2293](https://github.com/snuffish-labs/moonvane/issues/2293)). They are for the foot and what it opens.
 
 The `QT-*` boards come from [*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), section *A note
 over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)), in both themes at twice the pixels. They

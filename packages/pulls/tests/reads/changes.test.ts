@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changesOf, type Seen, seenOf } from "../../src/reads/changes.js";
+import { changesOf, mostSeen, type Seen, seenOf } from "../../src/reads/changes.js";
 import { diffOf } from "./diffs.js";
 
 const long = (n: number) => Array.from({ length: n }, (_, i) => `+line ${i} of a long file`);
@@ -50,7 +50,7 @@ describe("the changes Claude is given", () => {
 });
 
 describe("what Claude saw of a file", () => {
-  const some = { changes: "some" as Seen["changes"], removedLeftOut: true };
+  const some = { changes: "some" as Seen["changes"], left: 5, removedLeftOut: true };
   const told = new Map([["a.ts", some]]);
   const fileOf = (...lines: [number, number][]) =>
     seenOf(
@@ -59,10 +59,10 @@ describe("what Claude saw of a file", () => {
     )["a.ts"];
 
   it("is the whole file once the parts it opened leave no gap, and else a part", () => {
-    expect(fileOf([41, 90], [1, 40])).toEqual({ changes: "some", file: "whole" });
-    expect(fileOf([1, 40], [42, 90])).toEqual({ changes: "some", file: "part" });
-    expect(fileOf([1, 40])).toEqual({ changes: "some", file: "part" });
-    expect(fileOf()).toEqual({ changes: "some", file: "none" });
+    expect(fileOf([41, 90], [1, 40])).toEqual({ changes: "some", file: "whole", left: 5 });
+    expect(fileOf([1, 40], [42, 90])).toEqual({ changes: "some", file: "part", left: 5 });
+    expect(fileOf([1, 40])).toEqual({ changes: "some", file: "part", left: 5 });
+    expect(fileOf()).toEqual({ changes: "some", file: "none", left: 5 });
   });
 
   it("is all its changes once it opened the whole file, unless a removed line was left out", () => {
@@ -76,7 +76,18 @@ describe("what Claude saw of a file", () => {
 
   it("leaves out files that aren't changed", () => {
     expect(seenOf(told, [{ path: "b.ts", from: 1, to: 9, total: 9 }])).toEqual({
-      "a.ts": { changes: "some", file: "none" },
+      "a.ts": { changes: "some", file: "none", left: 5 },
     });
+  });
+
+  it("says how many changed lines didn't fit, the fewest of several reads, and none once it saw them all", () => {
+    const { text, told: cut } = changesOf([diffOf("a.ts", [" kept()", ...long(100), "-gone()"])], 1_000);
+    const given = text.match(/of a long file/g)?.length ?? 0;
+    const { "a.ts": seen } = seenOf(cut, []);
+    expect(seen).toEqual({ changes: "some", file: "none", left: 101 - given });
+    const less = { changes: "some", file: "part", left: 2 } as const;
+    expect(mostSeen([{ "a.ts": less }, seenOf(cut, [])])["a.ts"]).toEqual(less);
+    const all = { changes: "all", file: "none" } as const;
+    expect(mostSeen([{ "a.ts": less }, { "a.ts": all }])["a.ts"]).toEqual({ changes: "all", file: "part" });
   });
 });

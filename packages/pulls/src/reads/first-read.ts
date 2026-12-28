@@ -429,7 +429,8 @@ function walkOf(o: Record<string, unknown>, ask?: FirstReadAsk): Walk | null {
 const isSeen = (v: unknown): v is Seen =>
   isObject(v) &&
   (v.changes === "all" || v.changes === "some" || v.changes === "none") &&
-  (v.file === "whole" || v.file === "part" || v.file === "none");
+  (v.file === "whole" || v.file === "part" || v.file === "none") &&
+  (v.left === undefined || typeof v.left === "number");
 
 /** What Claude saw of each file, as kept on disk. */
 export function keptSeen(seen: unknown): Record<string, Seen> {

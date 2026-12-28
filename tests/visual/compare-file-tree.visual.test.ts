@@ -197,10 +197,12 @@ describe("the file tree beside its boards", () => {
       await compare(folders, "pull", "FT-folders", mode);
     }, 60_000);
 
-    it(`shoots FT-missed and FT-reading in ${mode}`, async () => {
+    it(`shoots FT-missed and FT-reading, then what the foot opens as FT-read and FT-read-so-far, in ${mode}`, async () => {
       for (const [board, data] of [
         ["FT-missed", missed],
         ["FT-reading", reading],
+        ["FT-read", missed],
+        ["FT-read-so-far", reading],
       ] as const) {
         const page = await open("pull", mode, { data });
         const list = page.getByRole("navigation", { name: "Changed files" });
@@ -211,9 +213,13 @@ describe("the file tree beside its boards", () => {
           .click();
         await list.locator(".kd-tree-row[data-here]", { hasText: "HarvestRow.tsx" }).waitFor();
         expect(await measured(page)).toMatchObject({ heights: [22] });
+        if (board.startsWith("FT-read") && board !== "FT-reading") {
+          await page.getByRole("button", { name: /^Claude (has )?read / }).click();
+          await page.getByRole("dialog", { name: /^What Claude/ }).waitFor();
+        }
         await compare(page, "pull", board, mode);
       }
-    }, 60_000);
+    }, 90_000);
 
     it(`shoots FT-states in ${mode}`, async () => {
       const five = { data: states, viewed: ["RoomRegistry.cs"], changed: ["UpdatePalletTemplateSubareaEndpoint.cs"] };
