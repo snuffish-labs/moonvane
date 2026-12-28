@@ -1,7 +1,7 @@
 // What to do with each open pull request, in which order, and why (plan PL1). Fixed rules on what Azure DevOps says:
 // Claude's reads never move one, so nothing jumps when a read is done.
 
-import { byBot, type InboxPull, type Reviewer } from "@moonvane/azure-devops/protocol";
+import { byBot, type InboxPull, type LatePush, type Reviewer } from "@moonvane/azure-devops/protocol";
 import { numberOf, onGitHub } from "./host.js";
 import { baseOf, type Stacked, stacked } from "./stack.js";
 
@@ -32,6 +32,7 @@ export type Why =
   | "policy"
   | "reviewers"
   | "queue"
+  | "late"
   /* Its author's to answer. */
   | "asked"
   /* Nothing for you to do but merge or wait. */
@@ -283,9 +284,34 @@ function yours(p: InboxPull, base: InboxPull | undefined): Place {
       reason: bad(`Thrown out of the queue${queue.why === null ? "" : `, ${queue.why}`}`, "queue"),
     };
   // Merged now, it would go into the other one's branch.
-  return base && place.group !== "stuck"
-    ? { group: "others", rank: 0, reason: plain(`Builds on ${numberOf(base)}`) }
-    : place;
+  if (base && place.group !== "stuck")
+    return { group: "others", rank: 0, reason: plain(`Builds on ${numberOf(base)}`) };
+  return place.group === "ready" ? sinceApproved(p, place) : place;
+}
+
+/** What someone else pushed after the approval; null when nobody did, or that isn't known. */
+export const pushedLate = ({ late }: InboxPull): LatePush | null => (late && !("error" in late) ? late : null);
+
+/** Whose it is, by first name; from the third on they are counted. */
+const whoseOf = ({ by }: LatePush) => (by.length > 2 ? `${by.length} people` : by.map(shortName).join(" and "));
+
+/** What was pushed, in a row's words. */
+const lateRow = (late: LatePush) =>
+  `${late.pushed ? `${whoseOf(late)} pushed` : `New ${late.commits === 1 ? "commit" : "commits"} by ${whoseOf(late)}`} after the approval`;
+
+/** The same in a sentence, with how much it was. */
+export function lateWords(late: LatePush): string {
+  const who = whoseOf(late);
+  if (!late.pushed) return `${count(late.commits, "new commit")} by ${who} after they approved`;
+  return `${who} pushed ${late.commits > 0 ? `${count(late.commits, "commit")} ` : ""}after they approved`;
+}
+
+/** One ready to merge, unless someone else pushed after the approval: that is yours to look at first (issue 1859). */
+function sinceApproved(p: InboxPull, ready: Place): Place {
+  const late = pushedLate(p);
+  if (late) return { group: "stuck", rank: 5, reason: plain(lateRow(late), "late") };
+  // It may be merged, but what isn't known never looks like a pass.
+  return p.late ? { ...ready, reason: plain("Approved, pushes since not known") } : ready;
 }
 
 /** Your own pull request in one line: its build, and what it needs or waits for, `state` as the status colours are. */
@@ -298,7 +324,8 @@ export type Standing = {
 export function standingOf(p: InboxPull, pulls: InboxPull[]): Standing {
   const { group, reason } = yours(p, baseOf(p, pulls));
   const build = "error" in p.checks || p.checks.build === "none" ? null : p.checks.build;
-  if (group === "ready") return { build, last: { text: "Approved, ready to merge", state: "done" } };
+  if (group === "ready" && reason?.tone === "success")
+    return { build, last: { text: "Approved, ready to merge", state: "done" } };
   if (reason?.why === "building") return { build: "running", last: { text: "Approved", state: null } };
   const next = stoppedInReview(p);
   // The build says it failed, so what else there is to do follows. Nobody asked is no news on a draft.

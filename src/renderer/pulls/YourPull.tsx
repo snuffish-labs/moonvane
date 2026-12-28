@@ -38,8 +38,10 @@ import { inListOrder } from "../review/tree.js";
 import { isChanged, isViewed } from "../review/viewed.js";
 import { stepTabs } from "../tabs.js";
 import type { LinkPlace } from "../window/came-from.js";
+import type { Asked } from "./asked.js";
 import { type Act, CardAction, type Fix, useFixes } from "./CardAction.js";
 import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
+import { asksPush, useSeen, useSeePush } from "./late-push.js";
 import { useHoldsLinks, useLeft, useStays, YOUR_TABS, type YourTab } from "./left.js";
 import { NoCard, noFile, useLedToFile } from "./linked-place.js";
 import { asksYou, isOpen, isTalk } from "./open-threads.js";
@@ -270,7 +272,7 @@ function Reviewers({ pull }: { pull: InboxPull }) {
 }
 
 /** Where you are: the tab, the card picked, and the thread whose reply box is open, one at a time. As it was left (`left.tsx`). */
-function useWork(start: number | null, first: YourTab | null) {
+function useWork(start: number | null, first: YourTab | null, asked: Asked | null | undefined) {
   const left = useLeft();
   const [picked, setPicked] = useState(start ?? left.yours.picked ?? left.replyTo);
   const [writing, setWriting] = useState<{
@@ -283,7 +285,7 @@ function useWork(start: number | null, first: YourTab | null) {
       ? null
       : { thread: left.replyTo, pushBack: left.pushBack, resolve: left.resolve, text: left.replyText },
   );
-  const [tab, setTab] = useState(first ?? left.yours.tab);
+  const [tab, setTab] = useState(asksPush(asked) ? "files" : (first ?? left.yours.tab));
   // The pushes compared in Files, from Open in Files; null: every change.
   const [range, setRange] = useState(left.range);
   useStays({ yours: { tab, picked }, range });
@@ -308,6 +310,8 @@ export function YourPull(props: {
   start: number | null;
   /** The comment or the file a link is to. */
   place?: LinkPlace | undefined;
+  /** What the list asked it to show: what was pushed since the approval. */
+  asked?: Asked | null | undefined;
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
@@ -329,7 +333,7 @@ export function YourPull(props: {
   const { onOpenSession } = actions;
   const chips = useKeys();
   const [loaded, setLoaded] = useState<Loading>({ state: "loading" });
-  const { picked, setPicked, writing, setWriting, tab, setTab, range, setRange } = useWork(start, first);
+  const { picked, setPicked, writing, setWriting, tab, setTab, range, setRange } = useWork(start, first, props.asked);
   const [seenError, setSeenError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const fixes = useFixes(pull, actions.ringOf);
@@ -430,7 +434,9 @@ export function YourPull(props: {
     onOpenSession,
     fix: actions.fixBuild,
   });
-  const files = useFilesRead(props.diff, pull, range, shown === "files");
+  const push = useSeePush({ pull, asked: props.asked, iterations: props.iterations, setRange });
+  const files = useFilesRead(props.diff, pull, range, shown === "files", push.finding);
+  useSeen(push, shown, files.state);
   const pushes = usePushes(props.iterations, pull, shown === "iterations");
   const next = () => threadList.move(1);
   const list: CardList | null = {
@@ -574,6 +580,7 @@ export function YourPull(props: {
             lines={props.lines}
             openFile={openInCheckout}
             split={split}
+            trouble={push.trouble}
             {...led}
           />
         )}
@@ -657,13 +664,15 @@ function useFilesRead(
   pull: InboxPull,
   range: PushRange | null,
   open: boolean,
+  /** Which pushes to compare isn't known yet. */
+  finding: boolean,
 ): FilesLoading {
   const { organization, repositoryId, id, head, target } = pull;
   const [loaded, setLoaded] = useState<FilesLoading>({ state: "loading" });
   const asked = useRef<string | null>(null);
   const what = JSON.stringify([organization, repositoryId, id, head, target, range]);
   useEffect(() => {
-    if (!open || asked.current === what) return;
+    if (!open || finding || asked.current === what) return;
     asked.current = what;
     setLoaded({ state: "loading" });
     diff({ organization, repositoryId, id }, ...(range ? [range] : [])).then(
@@ -675,7 +684,7 @@ function useFilesRead(
         setLoaded({ state: "error", message: errorText(err) });
       },
     );
-  }, [diff, organization, repositoryId, id, range, open, what]);
+  }, [diff, organization, repositoryId, id, range, open, finding, what]);
   return loaded;
 }
 
@@ -691,6 +700,8 @@ function YourFiles(props: {
   lines: (blob: string) => Promise<string[]>;
   openFile?: ((path: string, line: number | null) => Promise<void>) | undefined;
   split: boolean;
+  /** Why it isn't only what See the push asked for, or that isn't kept; null when nothing is wrong. */
+  trouble: string | null;
   /** The file a link led to, which it goes to once read; it then says so (`onLed`). */
   ledTo: string | null;
   onLed: () => void;
@@ -759,6 +770,11 @@ function YourFiles(props: {
       {viewedError && (
         <p className="kd-review-error" role="alert">
           {viewedError}
+        </p>
+      )}
+      {props.trouble && (
+        <p className="kd-review-error" role="alert">
+          {props.trouble}
         </p>
       )}
       {notThere && (

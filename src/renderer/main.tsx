@@ -134,6 +134,7 @@ import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
 import { bothInboxes, hostOf as hostOfPull, numberOf, onGitHub } from "./pulls/host.js";
 import { keepPage } from "./pulls/keep-page.js";
+import { useUnseen } from "./pulls/late-push.js";
 import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import { asEnter, askedOf, type OpenAt } from "./pulls/place.js";
@@ -2288,7 +2289,7 @@ function App({ views }: { views: SessionViews }) {
   );
   const { inbox: azure, syncNow: syncPulls } = useInbox(setNotice);
   const gitHub = useGitHub();
-  const inbox = useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]);
+  const inbox = useUnseen(useMemo(() => bothInboxes(azure, gitHub), [azure, gitHub]));
   const organizations = useOrganizations(azure, setNotice);
   const azureWork = useWork(setNotice);
   const work = useMemo(() => bothWork(azureWork, gitHub), [azureWork, gitHub]);

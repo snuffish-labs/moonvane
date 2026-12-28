@@ -704,7 +704,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   `--item-panel-wide` from an 1800px window, on `--surface-raised` with a `--rule` `--line` edge at its left, `--space-3`
   over it and `--space-4` at its sides. Its parts are `--space-4` apart, each under a caps heading: a `--text-xl` title
   with what it does in `--text-md`, then `--text-sm` lines with a `--icon-sm` mark before each, the buttons, the
-  numbered reading order and the branch in mono. Only what stops it is in `--error`. From 2000px it takes the rest of
+  numbered reading order and the branch in mono. Only what stops it is in `--error`. When someone pushed to yours after the
+  approval (board `PL-pushed`), See the push is the primary button and Merge… a secondary one after it. From 2000px it takes the rest of
   the view, and what to read stands in two thirds of it with its code.
 - **Folded group.** One line with a chevron, what it holds in weight 600 and what matters in it in `--text-sm`
   `--fg-2`. Folded groups stand together at the list's end, in Pull requests under the name *Later*.
