@@ -100,7 +100,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `PullDescription.tsx` is the description in the two sheets that open a pull request, and `src/renderer/handoff/Outline.tsx` the sections of a handoff, which turn together. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
 
-- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
+- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`), `src/main/app/watch-file.ts` (`watchFile`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
@@ -1295,7 +1295,9 @@ stopped doesn't count. Of two sessions on one phase, the last to start on it has
 several phases; its last one is what it comes back to and what a handoff goes on from.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
-window on each change.
+window on each change. `watchFile` (`src/main/app/watch-file.ts`) does the watching, for `keys.json` too. On macOS a
+change made in the moment after any watcher starts or stops is never told, so it looks at every watched file again a
+little later.
 
 **Drafting a plan.** `PlanDrafts` (`src/main/plans/drafts.ts`) has Claude split a goal into phases. `plan.draft` runs
 core's `draftReadRequest` in the same read-only host as a handoff, but resumes no session: Claude reads the folder with
