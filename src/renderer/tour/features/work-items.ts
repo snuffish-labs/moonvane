@@ -121,7 +121,7 @@ export const WORK_ITEMS: FeatureGroup = {
       name: "The picked item beside its list",
       does: "Read an item, its tasks and the comment that waits for you without leaving the list.",
       wayIn: "Click a row, in a window with room for it.",
-      needs: DEVOPS,
+      needs: EITHER,
       place: "devops",
       noDemonstration:
         "The example's window is seldom wide enough for a panel beside the list, and without it a click opens the item's page.",
@@ -132,7 +132,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Its description, criteria, tasks, discussion and details. A long description folds by its headings.",
       wayIn: "Open, or double-click a row.",
       keys: "↵ · → ← unfold and fold · {devops.details} details",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Open the work item",
         "Work: Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them",
@@ -376,7 +376,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Starts a session on the item. While it is open the button goes to it, and the item's mark shows how it is doing.",
       wayIn: "On top of the details on an item's page, or in the panel beside a list.",
       keys: "{devops.start}",
-      needs: DEVOPS,
+      needs: EITHER,
       place: "devops",
       demonstration: {
         from: "a task to start",
@@ -556,7 +556,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "The discussions that wait for your answer, those where you wait for others, and the quiet ones.",
       wayIn: "The Threads tab in Work.",
       keys: "{devops.nextDiscussion} next · {devops.notNow} not now · PgUp PgDn",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Go to the next discussion that waits for you, in Threads",
         "Work: Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page",
@@ -696,7 +696,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Claude writes what you did, what you do today and what is in the way, for you to change and copy.",
       wayIn: "Stand-up, on My work.",
       keys: "{devops.standUp} · E edits · C copies",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Work: Write your stand-up, in My work"],
       place: "devops",
       demonstration: {
@@ -735,7 +735,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Stands on top with why it failed. Open the log, or fix it in a session.",
       wayIn: "Under the Needs you group on My work.",
       keys: "L opens it · {devops.log} the log · {devops.start} fixes it",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Open the log of the failed build, in My work and on a work item's page",
         "Work: Open a row in place, or close it, in My work",
@@ -811,7 +811,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "The last read stays, and what you send waits until you are back. You can change it or remove it meanwhile.",
       wayIn: "The band over the list while you are offline.",
       keys: "{devops.outbox} lists what waits",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Work: Open the waiting changes sheet (Outbox), when changes wait to go out"],
       place: "devops",
       demonstration: {
