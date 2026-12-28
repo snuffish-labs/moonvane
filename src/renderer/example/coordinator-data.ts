@@ -22,8 +22,11 @@ import { edit, read } from "./cart.js";
 const DAY = 24 * 3_600_000;
 const MINUTE = 60_000;
 
+// Read once: a run past midnight would otherwise open a board's window on the day after its data.
+const TODAY = Date.now();
+
 /** A time of the boards' made-up day, today. */
-export const clockAt = (hours: number, minutes: number): number => new Date().setHours(hours, minutes, 0, 0);
+export const clockAt = (hours: number, minutes: number): number => new Date(TODAY).setHours(hours, minutes, 0, 0);
 
 const now = clockAt(9, 0);
 const WEB = "/Users/me/code/shop-web";
