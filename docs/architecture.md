@@ -807,6 +807,12 @@ compact at a time, and has the SDK link it ([decision 2205](decisions/2205-what-
 The summary reaches the chat as a message of the session's own (`COMPACT_FLAG`), so nothing that looks for your messages
 finds it. When the transcript can't be read, the chat shows what came since the compact and says why the rest is missing.
 
+**A compact in an open chat.** `Agent` passes on what Claude Code says of a compact (`onCompact` in core's `agent.ts`), in
+order with the turn's chunks, and `SessionHub` puts it in the chat as a session opened again has it (`addCompact` in
+`transcript.ts`): the summary has the id it has in the transcript, so it never stands there twice. While it runs, the
+turn's `TurnInfo` says so (`compacting`). Claude Code ends a `/compact` that failed or that you stopped as a turn that is
+done; `Agent` ends it as those turns do, so everything that follows a turn hears of it.
+
 **Subagents after a resume.** A session that goes on with a stored conversation gets back the subagents it ran, from the
 transcripts Claude Code keeps of them (`storedSubagents` in core's `stored-subagents.ts`). It replays them through the
 same `SubagentTracker` a live agent goes through, so steps, names and who started whom read the same. All of them have

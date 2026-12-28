@@ -11,14 +11,16 @@ import {
   type SettingSource,
   query as sdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
-import { EventType, type StreamChunk } from "@tanstack/ai";
+import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
 import { Channel, isStopped, normalizeResult, resultErrorText, toAgentSdk } from "./agui.js";
 import { type BackgroundTask, BackgroundTaskTracker } from "./background-tasks.js";
 import { assertAccount, assertSubscription } from "./env.js";
 import { type Feature, featureOptions } from "./feature.js";
+import { compactMessage } from "./history.js";
 import { McpServers } from "./mcp.js";
 import {
+  asksToCompact,
   type ContextParts,
   EFFORT_LEVELS,
   type EffortLevel,
@@ -88,6 +90,10 @@ export type AgentConfig = {
 /** One reading from the agent: fields to overwrite, and/or one rate-limit window. */
 export type UsageUpdate = { fields?: Partial<Omit<UsageInfo, "rateLimits">>; rateLimit?: RateLimit };
 
+/** What Claude Code says of a compact: it runs, it ended, perhaps with an error, and its summary, with whether you asked for it. */
+export type CompactEvent =
+  { state: "runs" } | { state: "ended"; error?: string } | { state: "done"; asked: boolean; summary: UIMessage };
+
 export type AgentEvents = {
   onReady: (sessionId: string | null) => void;
   /** One AG-UI chunk of the turn at the head of the queue. */
@@ -96,6 +102,8 @@ export type AgentEvents = {
   onAnswered?: () => void;
   /** An error ends the turn at the head of the queue, after `tries` requests: before `onBusy` and its last chunk say so. */
   onFailed?: (error: string, tries: number) => void;
+  /** A compact of the conversation, in order with the chunks of the turn it comes in. */
+  onCompact?: (compact: CompactEvent) => void;
   onSessionId: (sessionId: string) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
@@ -307,7 +315,25 @@ const stamp = (uuid?: string): { uuid?: NonNullable<SDKUserMessage["uuid"]> } =>
   uuid ? { uuid: uuid as NonNullable<SDKUserMessage["uuid"]> } : {};
 
 /** One send() to result pair. Its messages go through their own translator, so each turn is one AG-UI run. */
-type Turn = { chan: Channel<AgentSdkMessage>; uuid: string | undefined };
+type Turn = {
+  chan: Channel<AgentSdkMessage>;
+  uuid: string | undefined;
+  /** For your `/compact`: whether it failed, and whether you stopped it. */
+  compact?: { failed?: true; stopped?: true };
+};
+
+/**
+ * A message of the turn. Claude Code ends a `/compact` that failed, or that you stopped, as a turn that is done: here it
+ * ends as those turns do.
+ */
+function inTurn(msg: SDKMessage, compact: Turn["compact"]): SDKMessage {
+  if (!compact) return msg;
+  if (msg.type === "system" && msg.subtype === "status" && msg.compact_result === "failed") compact.failed = true;
+  if (msg.type !== "result" || msg.is_error || !compact.failed) return msg;
+  return { ...msg, ...(compact.stopped ? { terminal_reason: "aborted_streaming" as const } : { is_error: true }) };
+}
+
+type Boundary = Extract<SDKMessage, { subtype: "compact_boundary" }>["compact_metadata"];
 
 /** One SDK query with streaming input, fed by the composer. */
 export class Agent {
@@ -330,6 +356,8 @@ export class Agent {
   private retries = 0;
   /** Turns translate one after another so their chunks never interleave. */
   private tail: Promise<void> = Promise.resolve();
+  /** What Claude Code said of the compact whose summary comes next. */
+  private boundary: Boundary | null = null;
   sessionId: string | null = null;
   /** The permission mode Claude Code last said it is in: approving a plan changes it too. Null until it says. */
   mode: string | null = null;
@@ -553,14 +581,35 @@ export class Agent {
     return only;
   }
 
-  private routeToTurn(msg: SDKMessage): void {
-    if (this.endsNoTurn(msg)) return;
+  private onCompactMessage(msg: SDKMessage): void {
+    const tell = this.events.onCompact;
+    if (!tell) return;
+    if (msg.type === "system" && msg.subtype === "status") {
+      if (msg.status === "compacting") tell({ state: "runs" });
+      else if (msg.status === null)
+        tell({ state: "ended", ...(msg.compact_error !== undefined && { error: msg.compact_error }) });
+    } else if (msg.type === "system" && msg.subtype === "compact_boundary") this.boundary = msg.compact_metadata;
+    else if (msg.type === "user" && msg.isSynthetic && msg.uuid && !isSubagentMessage(msg) && this.boundary) {
+      const { trigger, pre_tokens, post_tokens } = this.boundary;
+      this.boundary = null;
+      const summary = compactMessage({ ...msg, uuid: msg.uuid }, pre_tokens, post_tokens);
+      tell({ state: "done", asked: trigger === "manual", summary });
+    }
+  }
+
+  private routeToTurn(said: SDKMessage): void {
+    if (this.endsNoTurn(said)) return;
+    const msg = inTurn(said, this.turns[0]?.compact);
     // A turn the CLI started on its own (a finished background task, a notice a fork carried over),
     // or output after a stray result closed the waiting turn: give it a run, so it shows and counts as busy.
     // A background subagent's output is not a turn: it has no result to end one.
     const opens = (msg.type === "assistant" || msg.type === "stream_event") && !isSubagentMessage(msg);
     const head = this.turns[0] ?? (opens ? this.openTurn() : undefined);
-    if (!head) return;
+    if (!head) {
+      // A turn of Claude's own can begin with a compact.
+      this.onCompactMessage(msg);
+      return;
+    }
     this.hasTurn(msg);
     if (msg.type !== "result") {
       head.chan.push(toAgentSdk(msg));
@@ -590,8 +639,8 @@ export class Agent {
   }
 
   /** Queues a turn for the next result and starts translating it; busy until that result. */
-  private openTurn(runId?: string, uuid?: string): Turn {
-    const turn: Turn = { chan: new Channel<AgentSdkMessage>(), uuid };
+  private openTurn(runId?: string, uuid?: string, compacts = false): Turn {
+    const turn: Turn = { chan: new Channel<AgentSdkMessage>(), uuid, ...(compacts && { compact: {} }) };
     this.turns.push(turn);
     this.runTurn(turn, runId ?? `run-${randomUUID()}`);
     this.setBusy(true);
@@ -601,6 +650,7 @@ export class Agent {
   private runTurn(turn: Turn, runId: string): void {
     const onSdkMessage = (msg: AgentSdkMessage) => {
       if (endsAnswer(msg)) this.events.onAnswered?.();
+      this.onCompactMessage(msg as unknown as SDKMessage);
     };
     const ctx = { model: "claude", runId, threadId: this.cfg.threadId, genId: () => randomUUID(), onSdkMessage };
     this.tail = this.tail.then(async () => {
@@ -627,7 +677,7 @@ export class Agent {
    */
   send(text: string, runId?: string, images: ImageInput[] = [], uuid?: string, composed = false): void {
     if (this.closed) throw new Error("the agent has stopped");
-    this.openTurn(runId, uuid);
+    this.openTurn(runId, uuid, !composed && images.length === 0 && asksToCompact(text));
     this.queue.push({
       type: "user",
       message: { role: "user", content: userContent(text, images) },
@@ -672,6 +722,8 @@ export class Agent {
 
   /** Interrupts the running turn. With none it asks nothing: a CLI that hasn't finished starting never answers. */
   async interrupt(): Promise<void> {
+    const [turn] = this.turns;
+    if (turn?.compact) turn.compact.stopped = true;
     if (this.q && !this.closed && this.busy) await this.q.interrupt().catch(() => undefined);
   }
 

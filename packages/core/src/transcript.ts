@@ -4,9 +4,11 @@ import { askedLines } from "./asked-lines.js";
 import { closingQuestion } from "./chat-question.js";
 import { notice, wentOnAfter } from "./history.js";
 import {
+  asksToCompact,
   BASH_FLAG,
   type BashResult,
   type ChatQuestion,
+  type Compacting,
   type ImageInput,
   type LatestTurn,
   SAID_FLAG,
@@ -26,6 +28,13 @@ const lastPart = (m: UIMessage) =>
     p.type === "tool-call" ? !tellsOutcome(p.name) : p.type === "text" && p.content.trim() !== "",
   );
 
+/** Whether the message is your `/compact`; what someone else wrote is no command. */
+function isCompactAsk(m: UIMessage): boolean {
+  const [part, ...more] = m.parts;
+  const isYours = m.role === "user" && m.metadata?.[SAID_FLAG] === undefined;
+  return isYours && more.length === 0 && part?.type === "text" && asksToCompact(part.content);
+}
+
 /**
  * The chat transcript of the app session, built by the same state machine the browser runs.
  * Every tab starts from `snapshot()` and then applies the live chunks.
@@ -34,6 +43,8 @@ export class Transcript {
   private proc = new StreamProcessor();
   /** The user messages by id that MoonVane gave Claude to know. */
   private given = new Set<string>();
+  /** The summary your `/compact` gave, which takes its place as its turn ends. */
+  private compacted: { id: string; summary: UIMessage } | null = null;
 
   /** `history` seeds the transcript with a past session's messages (a switch to that session). */
   constructor(history: UIMessage[] = []) {
@@ -83,9 +94,60 @@ export class Transcript {
     this.given.add(id);
   }
 
-  /** The turn that user message `id` asked for starts. */
-  startTurn(id: string, at: number): void {
-    this.flag(id, TURN_FLAG, { startedAt: at } satisfies TurnInfo);
+  /** The turn that user message `id` asked for starts, in a conversation of `tokens` where that is known. */
+  startTurn(id: string, at: number, tokens?: number): void {
+    const asked = this.proc.getMessages().some((m) => m.id === id && isCompactAsk(m));
+    const compacting = { asked, ...(tokens !== undefined && { tokens }) };
+    this.flag(id, TURN_FLAG, { startedAt: at, ...(asked && { compacting }) } satisfies TurnInfo);
+  }
+
+  /** Claude Code compacts the conversation in the turn, by itself unless the turn is your `/compact`; null once it is over. */
+  setCompacting(id: string, compacting: Compacting | null): void {
+    const stands = this.infoOf(id);
+    if (!stands || stands.compacting?.asked) return;
+    const { compacting: _, ...info } = stands;
+    this.flag(id, TURN_FLAG, { ...info, ...(compacting && { compacting }) });
+  }
+
+  /** Whether the turn that runs is your `/compact`. */
+  isYourCompact(id: string): boolean {
+    return this.infoOf(id)?.compacting?.asked === true;
+  }
+
+  /**
+   * Shows the summary Claude goes on from where a chat opened again has it: in place of your `/compact`, else before the
+   * newest turn, which stays whole.
+   */
+  addCompact(summary: UIMessage, asked: boolean): void {
+    const all = this.proc.getMessages();
+    if (all.some((m) => m.id === summary.id)) return;
+    const ask = asked ? all.findLast(isCompactAsk) : undefined;
+    if (ask && (ask.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.compacting) {
+      this.compacted = { id: ask.id, summary };
+      return;
+    }
+    if (ask?.metadata?.[STEERED_FLAG]) {
+      this.endCompact({ id: ask.id, summary });
+      return;
+    }
+    const at = all.findLastIndex((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+    this.proc.setMessages([...all.slice(0, Math.max(at, 0)), summary, ...all.slice(Math.max(at, 0))]);
+    this.trim();
+  }
+
+  /** Puts the summary in place of the `/compact` whose turn is over. A message sent into that turn begins the next. */
+  private endCompact({ id, summary }: { id: string; summary: UIMessage }): void {
+    const all = this.proc.getMessages();
+    const at = all.findIndex((m) => m.id === id);
+    const next = all.findIndex((m, i) => i > at && m.role === "user");
+    this.proc.setMessages(
+      all.map((m, i) => {
+        if (i === at) return summary;
+        if (i !== next || !m.metadata?.[STEERED_FLAG]) return m;
+        const { [STEERED_FLAG]: _, ...metadata } = m.metadata;
+        return { ...m, metadata };
+      }),
+    );
   }
 
   /**
@@ -123,8 +185,14 @@ export class Transcript {
 
   /** Keeps how the turn ended; false when its message is no longer in the chat. */
   endTurn(id: string, at: number, end: TurnEnd, error?: string, tries = 1): boolean {
-    const info = this.infoOf(id);
-    if (!info) return false;
+    const stands = this.infoOf(id);
+    if (!stands) return false;
+    if (this.compacted?.id === id) {
+      this.endCompact(this.compacted);
+      this.compacted = null;
+      return true;
+    }
+    const { compacting: _, ...info } = stands;
     const broke = error === undefined ? {} : { error, ...(tries > 1 ? { tries } : {}) };
     this.flag(id, TURN_FLAG, { ...info, endedAt: at, end, ...broke } satisfies TurnInfo);
     return true;

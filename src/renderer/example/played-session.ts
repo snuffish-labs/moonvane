@@ -2,6 +2,7 @@
 // (`packages/core/src/session/hub.ts`).
 
 import {
+  asksToCompact,
   BASH_FLAG,
   type BashResult,
   STEERED_FLAG,
@@ -60,7 +61,7 @@ export function playedSession(session: string, messages: readonly UIMessage[] = 
     starts(text: string): void {
       turn = `u-${all.length}`;
       all = [...all, { id: turn, role: "user", parts: [{ type: "text", content: text }] }];
-      flag(() => ({ startedAt: Date.now() }));
+      flag(() => ({ startedAt: Date.now(), ...(asksToCompact(text) && { compacting: { asked: true } }) }));
       say(session, { type: "busy", busy: true });
       send({ type: "RUN_STARTED", runId: turn, threadId: session });
     },
@@ -98,6 +99,11 @@ export function playedSession(session: string, messages: readonly UIMessage[] = 
       all = applyChatChunk(all, next as unknown as Parameters<typeof applyChatChunk>[1], null);
       send(next);
       setTimeout(() => this.goesOn(rest, last), GAP_MS);
+    },
+    /** The `/compact` whose turn runs is over: the summary stands in its place. */
+    compacts(summary: UIMessage): void {
+      all = all.map((m) => (m.id === turn ? summary : m));
+      this.ends();
     },
     /** The turn ends, by itself or as the user or an error ended it. */
     ends(end: TurnEnd = "done", error?: string): void {
