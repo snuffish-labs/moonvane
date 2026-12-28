@@ -1,6 +1,6 @@
 import type { CanUseTool, HookCallback, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import { CardBroker } from "../../src/cards/cards.js";
+import { CardBroker, SENDS_REASON } from "../../src/cards/cards.js";
 import { askBeforeSending } from "../../src/cards/sends.js";
 import type { ApprovalCard, Card } from "../../src/protocol.js";
 
@@ -29,9 +29,9 @@ function session() {
       tool(input(name, given, more), "t1", { signal: abort.signal }),
     beforeSkill: (command: string) =>
       skill(input("Bash", { command }, { hook_event_name: "PreSkillShellCommand" }), "t1", { signal: abort.signal }),
-    canUse: (name: string, given: Record<string, unknown>, id = "t1") =>
+    canUse: (name: string, given: Record<string, unknown>, id = "t1", decisionReason?: string) =>
       broker.canUseTool(name, given, {
-        ...{ signal: abort.signal, toolUseID: id, requestId: "r" },
+        ...{ signal: abort.signal, toolUseID: id, requestId: "r", decisionReason },
         suggestions: [
           {
             type: "addRules",
@@ -324,15 +324,12 @@ describe("an MCP tool in a session a coordinator started", () => {
 describe("the card before something is sent", () => {
   const push = { command: "git push" };
 
-  it("shows the whole command, says which subagent asked, and offers no rule to remember", async () => {
+  it("shows the whole command, and says which subagent asked", async () => {
     const s = session();
     const said = s.before("Bash", push, { agent_id: "task7" });
     expect(s.cards).toEqual([
-      { id: "c1", kind: "approval", tool: "Bash", detail: "git push", rule: null, agent: "task7" },
+      { id: "c1", kind: "approval", tool: "Bash", detail: "git push", rule: "git push", agent: "task7" },
     ]);
-    // "Always" is no answer to it: it stays open.
-    expect(s.broker.answer("c1", { decision: "always" })).toBe(false);
-    expect(s.broker.has("c1")).toBe(true);
     s.broker.answer("c1", { decision: "allow" });
     expect(decision(await said)).toBe("ask");
   });
@@ -359,6 +356,31 @@ describe("the card before something is sent", () => {
     void s.canUse("Bash", push);
     void s.before("Bash", push, { tool_use_id: "t2" });
     expect(s.cards).toHaveLength(3);
+  });
+
+  it("lets the same kind through without a card once you pressed Always, but no other", async () => {
+    const s = session();
+    const merge = { command: "gh pr merge 12 --squash" };
+    const said = s.before("Bash", merge);
+    expect((s.cards[0] as ApprovalCard).rule).toBe("gh pr merge");
+    s.broker.answer("c1", { decision: "always" });
+    expect(decision(await said)).toBe("ask");
+    const next = { command: "gh pr merge 13 --squash" };
+    expect(decision(await s.before("Bash", next, { tool_use_id: "t2" }))).toBe("ask");
+    expect(await s.canUse("Bash", next, "t2", SENDS_REASON)).toMatchObject({ behavior: "allow" });
+    expect(s.cards).toHaveLength(1);
+    void s.before("Bash", { command: "gh pr merge 13 --squash --delete-branch" }, { tool_use_id: "t3" });
+    expect(s.cards).toHaveLength(2);
+  });
+
+  it("asks all the same when a rule of your own says to", async () => {
+    const s = session();
+    const merge = { command: "gh pr merge 12" };
+    void s.before("Bash", merge);
+    s.broker.answer("c1", { decision: "always" });
+    await s.before("Bash", merge, { tool_use_id: "t2" });
+    void s.canUse("Bash", merge, "t2");
+    expect(s.cards).toHaveLength(2);
   });
 
   it("asks again, with no rule, when what would run isn't what you allowed", async () => {

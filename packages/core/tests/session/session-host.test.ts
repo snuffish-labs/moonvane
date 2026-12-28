@@ -246,7 +246,6 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (m.shouldQuery === false) return;
     const [, name, input] = /^(phase_done|work_done|report|read_notes) ?(.*)$/.exec(text) ?? [];
     if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
-    else if (text.startsWith("run ") && !hooks.PreToolUse) appendFileSync("told", '"as its mode says"\\n'), done();
     else if (text.startsWith("run ")) hook("PreToolUse", { tool_name: "Bash", tool_input: { command: text.slice(4) }, tool_use_id: "t1" });
     else if (text === "compacted" || text === "compacted-manual") hook("PostCompact", { trigger: text === "compacted" ? "auto" : "manual", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
@@ -508,23 +507,29 @@ describe("Claude's report tool", () => {
 describe("a push", () => {
   const cards = (s: ReturnType<typeof sessionOn>) => s.posted.flatMap((m) => (m.type === "card" ? [m.card] : []));
 
-  it("waits for you on a card in a session a coordinator started, in Auto too, and each time anew", async () => {
+  it("waits for you on a card in a session a coordinator started, in Auto too, and each time anew until you press Always", async () => {
     const s = sessionOn(OBEDIENT_CLI, {}, ["--started-by-coordinator", "--permission-mode", "auto"]);
     for (const [i, decision] of (["allow", "deny"] as const).entries()) {
       const told = s.turn("run git push");
       await vi.waitFor(() => expect(cards(s)).toHaveLength(i + 1), { timeout: 10_000 });
-      expect(cards(s)[i]).toMatchObject({ kind: "approval", tool: "Bash", detail: "git push", rule: null });
+      expect(cards(s)[i]).toMatchObject({ kind: "approval", tool: "Bash", detail: "git push", rule: "git push" });
       s.fromMain({ type: "answer", id: cards(s)[i]?.id, answer: { decision } });
       expect(await told).toMatchObject({ hookSpecificOutput: { permissionDecision: i === 0 ? "ask" : "deny" } });
     }
     expect(await s.turn("run git status")).toEqual({});
     expect(cards(s)).toHaveLength(2);
+    const always = s.turn("run git push");
+    await vi.waitFor(() => expect(cards(s)).toHaveLength(3), { timeout: 10_000 });
+    s.fromMain({ type: "answer", id: cards(s)[2]?.id, answer: { decision: "always" } });
+    await always;
+    expect(await s.turn("run git push")).toMatchObject({ hookSpecificOutput: { permissionDecision: "ask" } });
+    expect(cards(s)).toHaveLength(3);
     await s.stop();
   }, 20_000);
 
   it("goes as its mode says in any other session", async () => {
     const s = sessionOn(OBEDIENT_CLI, {}, ["--permission-mode", "auto"]);
-    expect(await s.turn("run git push")).toBe("as its mode says");
+    expect(await s.turn("run git push")).toEqual({});
     expect(cards(s)).toEqual([]);
     await s.stop();
   }, 20_000);

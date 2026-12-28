@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import { CardBroker, sessionRule } from "../../src/cards/cards.js";
+import { CardBroker } from "../../src/cards/cards.js";
 import type { Card, CardOutcome, ProposalCard } from "../../src/protocol.js";
 
 /** A feature's own tools, allowed without a card from its in-process server. */
@@ -31,36 +31,6 @@ function broker() {
 }
 
 const signal = () => new AbortController().signal;
-
-describe("cards.ts sessionRule", () => {
-  it("keeps only the allow rule, moved to destination session (spike P6 suggestions)", () => {
-    const { suggestions } = fixture("p6-approval.json") as { suggestions: PermissionUpdate[] };
-    const rule = sessionRule(suggestions)!;
-    expect(rule.update).toEqual({
-      type: "addRules",
-      rules: [{ toolName: "Bash", ruleContent: "touch spike-p6-a.txt" }],
-      behavior: "allow",
-      destination: "session",
-    });
-    expect(rule.text).toBe("Bash(touch spike-p6-a.txt)");
-  });
-  it("rewrites localSettings and userSettings suggestions to session", () => {
-    for (const destination of ["localSettings", "userSettings", "projectSettings"] as const) {
-      const r = sessionRule([
-        { type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test" }], behavior: "allow", destination },
-      ]);
-      expect(r!.update.destination).toBe("session");
-    }
-  });
-  it("never offers setMode or addDirectories", () => {
-    expect(
-      sessionRule([
-        { type: "setMode", mode: "acceptEdits", destination: "session" },
-        { type: "addDirectories", directories: ["/"], destination: "session" },
-      ]),
-    ).toBeNull();
-  });
-});
 
 describe("cards.ts CardBroker approvals", () => {
   const ask = (b: CardBroker, suggestions?: PermissionUpdate[]) =>
@@ -128,22 +98,89 @@ describe("cards.ts CardBroker approvals", () => {
     expect(await p).toEqual({ behavior: "deny", message: "The user denied this: use a temp dir" });
   });
 
-  it("Always applies the shown rule with destination session only", async () => {
+  const callIn = (b: CardBroker, tool: string, input: Record<string, unknown>, more: object = {}) =>
+    b.canUseTool(tool, input, {
+      ...{ signal: signal(), toolUseID: "t1", decisionReason: "This command requires approval" },
+      ...more,
+    } as never) as Promise<PermissionResult>;
+  const rule = (...contents: string[]): PermissionUpdate[] => [
+    {
+      ...{ type: "addRules", behavior: "allow", destination: "localSettings" },
+      rules: contents.map((ruleContent) => ({ toolName: "Bash", ruleContent })),
+    },
+  ];
+
+  it("lets the next call through once you pressed Always for what Claude Code would ask about", async () => {
     const { b, cards } = broker();
-    const { suggestions } = fixture("p6-approval.json");
-    const p = ask(b, suggestions);
-    expect((cards[0] as { rule: string }).rule).toBe("Bash(touch spike-p6-a.txt)");
+    const p = callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    expect((cards[0] as { rule: string }).rule).toBe("Bash(npm test *)");
     b.answer("id-1", { decision: "always" });
-    const r = await p;
-    expect(r.behavior).toBe("allow");
-    expect((r as { updatedPermissions: PermissionUpdate[] }).updatedPermissions).toEqual([
-      {
-        type: "addRules",
-        rules: [{ toolName: "Bash", ruleContent: "touch spike-p6-a.txt" }],
-        behavior: "allow",
-        destination: "session",
-      },
-    ]);
+    // MoonVane keeps it: a rule given to Claude Code couldn't be taken back.
+    expect(await p).toEqual({ behavior: "allow", updatedInput: { command: "npm test" } });
+    const next = { command: "npm test -- vat" };
+    expect(await callIn(b, "Bash", next, { suggestions: rule("npm test *") })).toEqual({
+      ...{ behavior: "allow", updatedInput: next },
+    });
+    void callIn(
+      b,
+      "Bash",
+      { command: "npm test && npm publish" },
+      { suggestions: rule("npm test *", "npm publish *") },
+    );
+    expect(cards).toHaveLength(2);
+  });
+
+  it("answers the other cards that wait for the same kind of call", async () => {
+    const { b, outcomes } = broker();
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    const other = callIn(b, "Bash", { command: "npm test -- vat" }, { suggestions: rule("npm test *") });
+    void callIn(b, "Bash", { command: "npm run x" }, { suggestions: rule("npm run x") });
+    b.answer("id-1", { decision: "always" });
+    expect(await other).toMatchObject({ behavior: "allow" });
+    expect(outcomes).toEqual([{ answer: { decision: "always" } }, { answer: { decision: "allow" } }]);
+    expect(b.cards().map((c) => c.id)).toEqual(["id-3"]);
+  });
+
+  it("remembers a call alone when its rule would allow more, or it reaches outside the folder", async () => {
+    const { b, cards } = broker();
+    const wide = { suggestions: rule("rm *"), suppressAlwaysAllowRule: true };
+    void callIn(b, "Bash", { command: "rm a" }, wide);
+    b.answer("id-1", { decision: "always" });
+    expect(await callIn(b, "Bash", { command: "rm a" }, wide)).toMatchObject({ behavior: "allow" });
+    void callIn(b, "Bash", { command: "rm b" }, wide);
+    void callIn(b, "Bash", { command: "rm /x/a" }, { suggestions: rule("rm *"), blockedPath: "/x/a" });
+    expect(cards.map((c) => (c as { rule: string }).rule)).toEqual(["rm a", "rm b", "rm /x/a"]);
+  });
+
+  const edit = (file_path: string) => ({ file_path, old_string: "a", new_string: "b" });
+  const acceptEdits: PermissionUpdate[] = [{ type: "setMode", mode: "acceptEdits", destination: "session" }];
+
+  it("covers later edits in the folder, but none outside it or of what decides what may run", async () => {
+    const { b, cards } = broker();
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
+    b.answer("id-1", { decision: "always" });
+    expect(await callIn(b, "Write", { file_path: "/repo/src/b.ts", content: "" })).toMatchObject({ behavior: "allow" });
+    const others = ["/other/a.ts", "/repo-2/a.ts", "/repo/../x.ts", "/repo/.claude/settings.json", "/repo/.git/config"];
+    for (const file of [...others, "/repo/.mcp.json"]) void callIn(b, "Edit", edit(file), { suggestions: acceptEdits });
+    expect(cards).toHaveLength(7);
+  });
+
+  it("still asks in plan mode", async () => {
+    const { b, cards } = broker();
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
+    b.answer("id-1", { decision: "always" });
+    b.note("t2", { cwd: "/repo", mode: "plan" });
+    void callIn(b, "Edit", edit("/repo/a.ts"), { toolUseID: "t2", suggestions: undefined, decisionReason: undefined });
+    expect(cards).toHaveLength(2);
+  });
+
+  it("offers no Always where a rule of the user's own says to ask, and lets none answer it", async () => {
+    const { b, cards } = broker();
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    b.answer("id-1", { decision: "always" });
+    void callIn(b, "Bash", { command: "npm test" }, { decisionReason: undefined });
+    expect((cards[1] as { rule: string | null }).rule).toBeNull();
+    expect(b.answer("id-2", { decision: "always" })).toBe(false);
   });
 
   it("ignores an answer for an unknown id, and a second tab's answer", async () => {

@@ -9,11 +9,19 @@ export type ShellCommand = {
   words: string[];
   /** Its words and what a heredoc gives it. */
   text: string;
+  /** What it is redirected to or from: a file, or `&1` for another output. */
+  files: string[];
 };
 
 type Heredoc = { end: string; tabs: boolean; quoted: boolean; to: ShellCommand | null };
 /** The command being read. `word` is null between words. */
-type Line = { words: string[]; word: string | null; dropNext: boolean; heredocs: Heredoc[] };
+type Line = {
+  words: string[];
+  word: string | null;
+  dropNext: "" | "file" | "output";
+  files: string[];
+  heredocs: Heredoc[];
+};
 
 const LEADING = new Set(["{", "!", "if", "then", "else", "elif", "while", "until", "do"]);
 
@@ -33,7 +41,7 @@ class Reader {
 
   /** Reads up to `close`, or to the end for null. */
   script(close: ")" | "`" | null): void {
-    const line: Line = { words: [], word: null, dropNext: false, heredocs: [] };
+    const line: Line = { words: [], word: null, dropNext: "", files: [], heredocs: [] };
     while (this.at < this.source.length) {
       const c = this.source[this.at] ?? "";
       if (c === close) {
@@ -182,12 +190,16 @@ class Reader {
     this.endWord(line);
     if (this.source.startsWith("<<<", this.at)) this.at += 3;
     else if (this.source.startsWith("<<", this.at) && this.sums === 0) this.heredoc(line);
-    else {
-      this.at += 1;
-      if (c === ">" && this.source[this.at] === "|") this.at += 1;
-      while ("<>&".includes(this.source[this.at] ?? " ")) this.at += 1;
-      line.dropNext = true;
-    }
+    else line.dropNext = this.target(c);
+  }
+
+  /** After the start of a redirection: whether a file or another output comes next. */
+  private target(c: string): "file" | "output" {
+    this.at += 1;
+    if (c === ">" && this.source[this.at] === "|") this.at += 1;
+    const from = this.at;
+    while ("<>&".includes(this.source[this.at] ?? " ")) this.at += 1;
+    return this.source.slice(from, this.at) === "&" ? "output" : "file";
   }
 
   private heredoc(line: Line): void {
@@ -226,19 +238,20 @@ class Reader {
 
   private endWord(line: Line): void {
     if (line.word === null) return;
-    if (!line.dropNext) line.words.push(line.word);
-    line.dropNext = false;
+    if (line.dropNext === "") line.words.push(line.word);
+    else line.files.push(line.dropNext === "output" ? `&${line.word}` : line.word);
+    line.dropNext = "";
     line.word = null;
   }
 
   private endCommand(line: Line): void {
     this.endWord(line);
-    const { words, heredocs } = line;
+    const { words, files, heredocs } = line;
     while (LEADING.has(words[0] ?? "")) words.shift();
-    const command = { words, text: words.join(" ") };
-    if (words.length > 0) this.commands.push(command);
+    const command = { words, text: words.join(" "), files };
+    if (words.length > 0 || files.length > 0) this.commands.push(command);
     for (const heredoc of heredocs) this.heredocs.push({ ...heredoc, to: command });
-    Object.assign(line, { words: [], dropNext: false, heredocs: [] });
+    Object.assign(line, { words: [], dropNext: "", files: [], heredocs: [] });
   }
 }
 

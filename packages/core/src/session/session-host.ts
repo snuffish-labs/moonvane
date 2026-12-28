@@ -12,7 +12,8 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
-import { askBeforeSending } from "../cards/sends.js";
+import type { CardBroker } from "../cards/cards.js";
+import { askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
@@ -275,6 +276,7 @@ function buildCombinedFeature(
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
   checklist: ReturnType<typeof checklistServer>,
+  cards: CardBroker,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
   started: { tools: ReturnType<typeof startedTools>; hooks: ReturnType<typeof askBeforeSending> } | null,
 ): Feature {
@@ -302,6 +304,7 @@ function buildCombinedFeature(
   });
 
   const hooks: Options["hooks"] = {
+    PreToolUse: seeCalls(cards),
     ...started?.hooks,
     PreCompact: [
       {
@@ -896,6 +899,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
+          hub.cards,
           args.startedByCoordinator
             ? {
                 tools: startedTools(
