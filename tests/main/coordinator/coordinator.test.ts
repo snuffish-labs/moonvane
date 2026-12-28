@@ -18,6 +18,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { briefIn, Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
+import { Pictures } from "../../../src/main/coordinator/pictures.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
 import { GONE_MS, type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
@@ -99,6 +100,10 @@ function setup() {
   const worktrees = new Worktrees(join(root, "worktrees"));
   const notes = new Notes(join(root, "coordinator-notes"), () => undefined);
   const coordinators: Coordinators = new Coordinators({
+    pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
+      throw err;
+    }),
+    thumbnail: (image) => image,
     notes,
     sessions: () => sessions,
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
@@ -527,6 +532,148 @@ describe("a proposal", () => {
     c.broken.clear();
     await c.sessions.restart("2");
     expect(c.forked.get("2")?.posted).toMatchObject([{ type: "say", text: expect.stringContaining(FILTER.brief) }]);
+  });
+});
+
+describe("a proposal with the user's pictures", () => {
+  const FILTER = { name: "#4211 Filter", brief: "Move the menu.", branch: "lanes/4211", owns: "reports/filters" };
+  const EXPORT = { name: "#4215 Export", brief: "Add an export.", branch: "lanes/4215", owns: "reports/export" };
+  const picture = (words: string) => ({ mimeType: "image/png", data: Buffer.from(words).toString("base64") });
+  const [covered, drawn, later] = [
+    picture("covered"),
+    { ...picture("drawn"), mimeType: "image/jpeg" },
+    picture("later"),
+  ];
+
+  async function coordinator() {
+    const web = repo("shop-web");
+    const s = setup();
+    const id = await s.coordinators.start(web, PICKS);
+    const sent = (text: string, ...images: { mimeType: string; data: string }[]) =>
+      s.coordinators.heard(id, { type: "sent", text, images });
+    const heard = () => s.forked.get(id)?.posted ?? [];
+    const card = () =>
+      heard()
+        .flatMap((m) => (m.type === "proposed" ? [m.card] : []))
+        .at(-1);
+    const propose = (...wanted: (typeof FILTER & { images?: number[] })[]) =>
+      s.ask(id, { tool: "start_sessions", sessions: wanted.map((w) => ({ ...w, folder: web })) });
+    const press = (leftOut?: unknown) =>
+      s.coordinators.startProposal(
+        id,
+        card()?.id ?? "",
+        card()?.sessions.map((one) => one.brief),
+        leftOut,
+      );
+    const started = () =>
+      vi.waitFor(() => expect(heard().at(-1)).toMatchObject({ value: { startedAt: expect.any(Number) } }));
+    /** The pictures in the first message of session `session`. */
+    const got = (session: string) =>
+      s.forked
+        .get(session)
+        ?.posted.flatMap((m) => (m.type === "say" ? [m.images ?? []] : []))
+        .flat();
+    return { ...s, web, id, sent, heard, card, propose, press, started, got };
+  }
+
+  it("gives each session the pictures it names, whatever message they came with, and leaves out those you took", async () => {
+    const c = await coordinator();
+    c.sent("The menu covers two rows. Put Export where I drew it.", covered, drawn);
+    c.sent("", later);
+    // Each number is told once, with the message it came with.
+    const catchUp = { tool: "catch_up" } as const;
+    expect(await c.ask(c.id, catchUp)).toMatchObject({
+      value: {
+        pictures:
+          "images 1 and 2, with “The menu covers two rows. Put Export where I drew it.”\nimage 3, in a message without words",
+      },
+    });
+    expect(await c.ask(c.id, catchUp)).not.toHaveProperty("value.pictures");
+
+    await c.propose({ ...FILTER, images: [3, 1, 3] }, { ...EXPORT, images: [2, 1] });
+    expect(c.card()).toMatchObject({
+      images: [
+        { number: 3, ...later },
+        { number: 1, ...covered },
+        { number: 2, ...drawn },
+      ],
+      sessions: [{ images: [3, 1] }, { images: [2, 1] }],
+    });
+    // What isn't whole starts nothing: it could send a picture you took out.
+    for (const bad of [null, "1", [[1]], [[1], ["2"]], [1, 2]]) expect(c.press(bad)).toBe(false);
+    expect(c.press([[], [1]])).toBe(true);
+    await c.started();
+    expect(c.got("2")).toEqual([later, covered]);
+    expect(c.got("3")).toEqual([drawn]);
+  });
+
+  it("starts a session you left no picture as one that had none", async () => {
+    const c = await coordinator();
+    c.sent("See", covered);
+    await c.propose({ ...FILTER, images: [1] }, { ...EXPORT, images: [] });
+    expect(c.card()?.sessions[1]).not.toHaveProperty("images");
+    c.press([[1], []]);
+    await c.started();
+    expect(c.forked.get("2")?.posted[0]).not.toHaveProperty("images");
+  });
+
+  it("is refused, with the session and why, when it names one that isn't there or more than a message holds", async () => {
+    const c = await coordinator();
+    const refused = async (images: number[]) => ((await c.propose({ ...FILTER, images })) as { error?: string }).error;
+    expect(await refused([1])).toBe("#4211 Filter: there is no image 1. The person sent you none.");
+    c.sent("See", covered, drawn);
+    expect(await refused([1, 7])).toBe("#4211 Filter: there is no image 7. The person sent you images 1 and 2.");
+    expect(await refused([1.5])).toContain("there is no image 1.5");
+    c.sent("And", covered, drawn, later);
+    expect(await refused([1, 2, 3, 4, 5])).toBe("#4211 Filter: its first message has room for 4 images, not 5.");
+    const large = { mimeType: "image/png", data: "A".repeat(4_800_000) };
+    c.sent("Large", large, large);
+    expect(await refused([6, 7])).toBe(
+      "#4211 Filter: images 6 and 7 are too large for one message together. Leave one out.",
+    );
+    expect(c.card()).toBeUndefined();
+    await c.propose({ ...FILTER, images: [6] });
+    expect(c.card()).toBeDefined();
+  });
+
+  it("knows the pictures again after the coordinator restarted with it open, and not those of one that is gone", async () => {
+    const c = await coordinator();
+    c.sent("See", covered);
+    await c.propose({ ...FILTER, images: [1] });
+    await c.sessions.restart(c.id);
+    c.sent("And this", drawn);
+    await c.propose({ ...FILTER, images: [1, 2] });
+    expect(c.card()?.images).toEqual([
+      { number: 1, ...covered },
+      { number: 2, ...drawn },
+    ]);
+    const kept = join(root, "coordinator-pictures");
+    expect(readdirSync(kept)).toHaveLength(1);
+    c.coordinators.follow(c.sessions.list());
+    await c.sessions.archive(c.id);
+    c.coordinators.follow(c.sessions.list());
+    expect(readdirSync(kept)).toEqual([]);
+  });
+
+  it("keeps what you took out when nothing could start, and sends the rest again on Restart", async () => {
+    const c = await coordinator();
+    c.sent("See", covered, drawn);
+    git(c.web, "branch", FILTER.branch);
+    await c.propose({ ...FILTER, images: [1, 2] });
+    c.press([[1]]);
+    await vi.waitFor(() => expect(c.card()?.problem).toContain("already a branch"));
+    expect(c.card()?.sessions).toMatchObject([{ images: [2] }]);
+    git(c.web, "branch", "-D", FILTER.branch);
+    c.broken.add("lanes-4211");
+    c.press();
+    await c.started();
+    c.broken.clear();
+    await c.sessions.restart("2");
+    expect(c.got("2")).toEqual([drawn]);
+    // Claude Code has it now, so a restart goes on with the conversation.
+    c.say("2", { type: "session", id: CLAUDE });
+    await c.sessions.restart("2");
+    expect(c.got("2")).toEqual([]);
   });
 });
 

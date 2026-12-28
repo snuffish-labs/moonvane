@@ -33,7 +33,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
   } else if (m.type === "user") {
     calls += 1;
-    const { prompt, ...params } = JSON.parse(m.message.content);
+    const { content } = m.message;
+    const { prompt, ...params } = JSON.parse(Array.isArray(content) ? content.at(-1).text : content);
     if (prompt) {
       const input = { hook_event_name: "UserPromptSubmit", prompt };
       const request = { subtype: "hook_callback", callback_id: promptHook, input };
@@ -295,6 +296,25 @@ describe("a coordinator's host", () => {
       { tool: "pass_on", ...passed, rule: "" },
       { tool: "pass_on", ...passed, rule: "Add a dependency a session asks for" },
     ]);
+    await host.stop();
+  }, 20_000);
+
+  it("gives main the pictures of a message, tells Claude their numbers, and names them for the sessions", async () => {
+    const host = coordinator();
+    const images = [{ mimeType: "image/png", data: "aGk=" }];
+    const text = JSON.stringify({ prompt: "The filter is wrong." });
+    host.send({ type: "send", text, images });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    // Before Claude asks: main gives the numbers with what it answers then.
+    const said = host.posted.findIndex((m) => m.type === "sent");
+    expect(host.posted[said]).toEqual({ type: "sent", text, images });
+    expect(said).toBeLessThan(host.posted.findIndex((m) => m.type === "coordinate"));
+    const pictures = "Image 1, with “The filter is wrong.”";
+    host.answer({ type: "coordinated", ask: 1, value: { now: null, news: null, pictures } });
+    await vi.waitFor(() => expect(JSON.stringify(host.heard())).toContain(`person's pictures:\\n${pictures}`));
+    host.call("start_sessions", { sessions: [{ ...WANTED, images: [1] }] });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(2));
+    expect(host.asks()[1]).toMatchObject({ call: { sessions: [{ ...WANTED, images: [1] }] } });
     await host.stop();
   }, 20_000);
 

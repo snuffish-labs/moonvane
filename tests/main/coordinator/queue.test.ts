@@ -13,6 +13,7 @@ import { Landings } from "../../../src/main/coordinator/landing.js";
 import { landingPulls } from "../../../src/main/coordinator/landing-pulls.js";
 import { CoordinatorLimits } from "../../../src/main/coordinator/limits.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
+import { Pictures } from "../../../src/main/coordinator/pictures.js";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
@@ -121,6 +122,10 @@ async function launch(broken = new Set<string>()) {
   };
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
+    pictures: new Pictures(join(root, "coordinator-pictures"), (err) => {
+      throw err;
+    }),
+    thumbnail: (image) => image,
     ...{ ...about, worktrees, notes: new Notes(join(root, "notes"), () => undefined) },
     catchUp: () => null,
     tookBack: () => undefined,
@@ -328,6 +333,26 @@ it("keeps the queue across a quit, and goes on with it at the next launch", asyn
   expect(c.named("d")).toMatchObject({ brief: expect.stringContaining("Do d."), branch: { name: "lanes/d" } });
   c.sessions.markDone(c.named("c").id, true);
   await c.settles(["a running", "b running", "c done", "d running"]);
+});
+
+it("keeps the picture of a queued one across a quit, also when its coordinator sends more", async () => {
+  const picture = { mimeType: "image/png", data: Buffer.from("covered").toString("base64") };
+  const before = await launch();
+  before.limits.sessions = 0;
+  before.coordinators.heard(before.id, { type: "sent", text: "See", images: [picture] });
+  await before.call({ tool: "start_sessions", sessions: [{ ...wanted("a"), folder: web, images: [1] }] });
+  before.coordinators.startProposal(before.id, before.card()?.id ?? "", ["Do a."]);
+  await before.settles(["a queued"]);
+  await before.store.flushed();
+  before.store.freezeForQuit();
+
+  const c = await launch();
+  await c.settles(["a queued"]);
+  c.limits.sessions = 1;
+  c.coordinators.startWaiting();
+  await c.settles(["a running"]);
+  const said = c.processes.get(c.named("a").id)?.posted.find((m) => m.type === "say");
+  expect(said).toMatchObject({ images: [picture] });
 });
 
 it("says on its row and to the coordinator why one couldn't start, starts the next, and tries again when you ask", async () => {

@@ -69,6 +69,7 @@ import {
   itsRules,
   openedAgain,
   passesOn,
+  proposesPictures,
   proposesSessions,
   REOPENED_AT,
   sessionAsks,
@@ -112,6 +113,7 @@ import {
   orderDiffs,
   pullList,
   readingList,
+  readingSecondList,
 } from "../../src/renderer/example/pull-list-data.js";
 import {
   boardPushes,
@@ -1458,6 +1460,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: proposesSessions(),
   },
   {
+    board: "CO-pictures",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start 3 sessions" }).waitFor();
+      await p.getByText("on Opus 5.5 · high").waitFor();
+      await p.getByRole("button", { name: "Leave out image 1 for #4211 Date filter" }).waitFor();
+    },
+    data: proposesPictures(),
+  },
+  {
     board: "CO-working",
     keys: ["Meta+1"],
     open: async (p) => {
@@ -2180,6 +2192,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         error: null,
       },
     },
+  },
+  {
+    board: "PL-reading-second",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("heading", { name: /^Review Anna/ }).waitFor(),
+    data: { ...listData, inbox: inboxOf(readingSecondList(now)) },
   },
   { board: "PL-own", keys: ["Meta+Shift+p"], open: openOwn, data: listData },
   {

@@ -56,6 +56,8 @@ describe("protocol edge parsers", () => {
     }
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
+    const images = [{ mimeType: "image/png", data: "aGk=" }];
+    expect(hostMsgOf({ type: "sent", text: "", images })).toEqual({ type: "sent", text: "", images });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
     expect(hostMsgOf({ type: "interrupted" })).toEqual({ type: "interrupted" });
     const report = { type: "report", done: "The export", left: "", learned: "" };
@@ -91,6 +93,9 @@ describe("protocol edge parsers", () => {
       { type: "session", id: 1 },
       { type: "told" },
       { type: "sent" },
+      { type: "sent", text: "See", images: "one" },
+      { type: "sent", text: "See", images: [null] },
+      { type: "sent", text: "See", images: [{ mimeType: "text/html", data: "aGk=" }] },
       { type: "asked" },
       { type: "background" },
       { type: "doing" },
@@ -201,9 +206,15 @@ describe("protocol edge parsers", () => {
     const session = { name: "#4211 Date filter", brief: "Fix it.", folder: "/shop-web", branch: "4211", owns: "a" };
     const ask = { type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [session] } };
     expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions: [{ ...session, extra: 1 }] } })).toEqual(ask);
-    const kept = { ...ask.call, sessions: [{ ...session, uncommitted: true }] };
+    const kept = { ...ask.call, sessions: [{ ...session, uncommitted: true, images: [1, 3] }] };
     expect(hostMsgOf({ ...ask, call: kept })).toEqual({ ...ask, call: kept });
-    for (const sessions of [undefined, "all", [null], [session, { ...session, brief: 1 }]]) {
+    for (const sessions of [
+      undefined,
+      "all",
+      [null],
+      [session, { ...session, brief: 1 }],
+      [{ ...session, images: ["1"] }],
+    ]) {
       expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions } })).toBeNull();
     }
 
@@ -219,6 +230,9 @@ describe("protocol edge parsers", () => {
 
   it("parses SayMsg and refuses one that doesn't say who speaks", () => {
     const say = { type: "say", text: "Fix the date filter.", by: { who: "coordinator", label: "brief" } };
+    const images = [{ mimeType: "image/png", data: "aGk=" }];
+    expect(sayMsgOf({ ...say, images })).toEqual({ ...say, images });
+    expect(sayMsgOf({ ...say, images: [{ mimeType: "image/svg+xml", data: "aGk=" }] })).toBeNull();
     expect(sayMsgOf({ ...say, extra: 1 })).toEqual(say);
     const wake = { at: 1, headline: "#4220 ended a turn", more: 2 };
     const waking = { ...say, by: { who: "moonvane", label: "wake", wake } };

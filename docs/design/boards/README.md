@@ -35,6 +35,9 @@ that act on the picked line, and in `PL-folds` the panel of the updates that go 
 boards on those three. They were taken again on 2026-12-26 with underlined tabs
 ([decision 1852](../../decisions/1852-top-level-lists-have-underlined-tabs.md)), and win on those too.
 
+`PL-reading-second` is the list while Claude reads the second review, drawn over the build on 2026-12-28 after direction A,
+*How far Claude is*, that Snuffish picked from three for [#2038](https://github.com/snuffish-labs/moonvane/issues/2038).
+
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
@@ -107,6 +110,9 @@ direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-count
 `CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-folder-gone`, `CO-session-taken-back`, `CO-session-done` and
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
+
+`CO-pictures` was drawn over the build on 2026-12-28, after direction *A · On the session's row* that Snuffish picked from
+three for [#2158](https://github.com/snuffish-labs/moonvane/issues/2158).
 
 `CO-session-done` and `CO-session-report` were drawn over the build on 2026-12-27, after direction *A · A message of its own*
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the

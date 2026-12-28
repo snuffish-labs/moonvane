@@ -197,6 +197,8 @@ const needsYou: Row[] = [
   change("queue.skip", "Skip to the next card", ["queue"]),
   change("queue.log", "Open the log of the open failed build", ["queue"]),
   change("briefs.edit", "Edit the briefs a coordinator proposes, or show all of a long change", ["queue"]),
+  change("briefs.picture", "Go to the next picture a coordinator's proposal passes on", ["queue"]),
+  fixed("go", "↵", "Leave out the picture you are on, in a coordinator's proposal", ["queue"]),
   fixed("together", "1–9", "Pick a question's option", ["queue"]),
   change("question.recommended", "Pick the recommended option", ["queue"]),
   change("queue.undo", "Undo the last answer while it waits to send", ["queue"]),
@@ -271,6 +273,8 @@ const session: Row[] = [
 
 const coordinator: Row[] = [
   change("briefs.edit", "Edit the briefs a coordinator proposes", ["coordinator"]),
+  change("briefs.picture", "Go to the next picture a coordinator's proposal passes on", ["coordinator"]),
+  fixed("go", "↵", "Leave out the picture you are on, in a coordinator's proposal", ["coordinator"]),
   fixed("go", "⌘↵", "Start the sessions a coordinator proposes", ["coordinator"]),
   fixed("go", "↵", "Reply to the session that asks, or open the one shown, under a coordinator's turn", [
     "coordinator",

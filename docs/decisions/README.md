@@ -154,6 +154,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2178. Trust in your own pull requests is remembered by repository](2178-trust-in-your-own-pull-requests-is-remembered-by-repository.md) | Accepted | 2026-12-28 |
 | [2218. One pick narrows every list to a repository or project](2218-one-place-for-the-whole-window.md) | Accepted | 2026-12-28 |
 | [2118. The merge button says how it merges on GitHub](2118-the-merge-button-says-how-it-merges-on-github.md) | Accepted | 2026-12-27 |
+| [2213. Main keeps a coordinator's pictures, and the coordinator names them by number](2213-main-keeps-a-coordinators-pictures.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

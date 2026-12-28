@@ -34,6 +34,12 @@ function readNote(review: NextPull[]): string | null {
     const queued = review.filter((e) => e.pull.firstRead?.state === "queued").length;
     return `Claude is reading it now${queued === 0 ? "" : `, and has ${queued} more in line`}.`;
   }
+  // Claude never gets to one whose read failed, nor to one it isn't to read.
+  const reads = review.map((e) => e.pull.firstRead?.state).filter((state) => state && state !== "failed");
+  if (reads.includes("reading")) {
+    const read = reads.filter((state) => state === "read").length;
+    return `Claude has read ${read} of ${reads.length} and is reading the next.`;
+  }
   const time = toRead(review.map((e) => e.pull));
   return time && `A${time.slice(1)}.`;
 }

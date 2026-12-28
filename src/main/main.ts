@@ -109,6 +109,7 @@ import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
 import { CoordinatorLimits } from "./coordinator/limits.js";
 import { Notes } from "./coordinator/notes.js";
+import { Pictures } from "./coordinator/pictures.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktrees.js";
@@ -794,6 +795,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           return null;
         }
       },
+      pictureLost: (id, err) =>
+        showFailure("A session started without a picture you sent", `reading a picture for session ${id}`)(err),
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
         for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
@@ -1054,7 +1057,7 @@ const needsYou = new NeedsYou(
   (sessionId, msg) =>
     // Main starts a coordinator's sessions itself, on this press alone: no session is told of it to start them.
     msg.type === "answer" && "start" in msg.answer
-      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start)
+      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start, msg.answer.leftOut)
       : (sessions?.send(sessionId, msg) ?? false),
   () => ({
     outboxMs: settingsStore.current.undoWindow * 1000,
@@ -1289,6 +1292,8 @@ const words = new Words(
     queueMicrotask(countDecided);
   },
 );
+/** Pixels: a proposal shows a picture 48px tall, on a screen with two pixels to each. */
+const THUMBNAIL = 96;
 /** What a coordinator is told of its repository's sessions (decision 0071). */
 const coordinators = new Coordinators({
   sessions: () => sessions,
@@ -1307,6 +1312,17 @@ const coordinators = new Coordinators({
         showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
       }
   }),
+  pictures: new Pictures(
+    join(app.getPath("userData"), "coordinator-pictures"),
+    showFailure("MoonVane can't keep the pictures you send a coordinator", "keeping coordinator-pictures"),
+  ),
+  thumbnail(image) {
+    const full = nativeImage.createFromBuffer(Buffer.from(image.data, "base64"));
+    // Electron reads PNG and JPEG alone. Another type goes as it is, and so does a small one.
+    if (full.isEmpty() || full.getSize().height <= THUMBNAIL) return image;
+    const small = full.resize({ height: THUMBNAIL, quality: "best" });
+    return { mimeType: "image/png", data: small.toPNG().toString("base64") };
+  },
   catchUp: (id, room) => wakes.catchUp(id, room),
   tookBack: (id) => wakes.tookBack(id),
   leftQueue: (id, error) => wakes.leftQueue(id, error),

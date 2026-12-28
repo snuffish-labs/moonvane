@@ -37,8 +37,8 @@ there:
   update that failed or conflicts says so and is reviewed by itself.
 - **Your drafts.**
 
-The sentence on top names the one to review next, how many of your own need you, and, once
-Claude has read them, about how long the reviews take.
+The sentence on top names the one to review next, how many of your own need you, and, while
+Claude reads them, how far it is. Once it has read them it says about how long the reviews take.
 When the list is long, the last three groups are folded under **Later** to a line each: picking one shows its pull
 requests in the panel beside the list with **Unfold group** (↵). Click one or press L or ↵ to open it, and H on a
 closed row to fold it again.

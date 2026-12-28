@@ -94,7 +94,7 @@ claims.
 | A push to a pull request you review | Says who pushed and how many of your threads the push answers. | Under Your reviews in Needs you. | ↵ opens the review | An Azure DevOps sign-in and a review you started. |
 | New comments on your pull requests | What reviewers wrote on a pull request of yours, gathered in one card. | Under Your pull requests in Needs you. | ↵ opens it | An Azure DevOps sign-in. |
 | A cloud session that asks you | Shows what Claude asked on its pull request. You answer on claude.ai. | Under the Cloud chip in Needs you. | ↵ opens claude.ai | A cloud session. |
-| A coordinator's proposal | Read and change the briefs of the sessions a coordinator wants to start, and start them from here. | Under the Approvals chip in Needs you. | E edits a brief · ⌘↵ starts them | A coordinator. |
+| A coordinator's proposal | Read and change the briefs of the sessions a coordinator wants to start, and start them from here. | Under the Approvals chip in Needs you. | E edits a brief · P goes to the next picture · ⌘↵ starts them | A coordinator. |
 | Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you, then Look. | | A coordinator. |
 | Hand off or compact? | When a plan's session is about to compact by itself, Claude pauses until you pick a handoff or compact. | A card under the Approvals chip in Needs you. | | A plan run as phases. |
 | Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A row opens its session. | Below everything that waits in Needs you. | | |
@@ -164,6 +164,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | Coordinate | A session that splits your work into others, watches them and keeps you out of what you have already settled. | Where it runs on New session, then Coordinate (2). | | A git repository. |
 | Its proposal of sessions | A coordinator proposes sessions, each with a brief, the paths it owns and a branch. Nothing starts before you press Start. | A card in its conversation, and in Needs you. | E edits a brief · ⌘↵ starts them | A coordinator. |
+| A picture for a session it starts | The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out. | Paste a picture in a message to a coordinator. It stands under the session's brief in the proposal. | P goes to the next picture · ↵ leaves it out | A coordinator. |
 | Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
 | Overview | Its sessions by what they need, and what they cost today. It uses no tokens. | Beside the coordinator's conversation. | | A coordinator. |
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
