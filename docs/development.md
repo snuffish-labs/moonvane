@@ -223,7 +223,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`
 ([decision 1539](decisions/1539-vitest-runs-every-suite.md)). It deals out whole files by their paths, not by how long they
 take. When one job runs much longer than the others, first give its longest file
-`it.concurrent` for tests that each open a page of their own, as `compare.visual.test.ts` does. To run one job's files:
+`it.concurrent` for tests that each open a page of their own, as `compare-boards.ts` does, and then split it by area, as
+the `compare-*` files are. A new name can put a file in any of the four jobs, and a new file can move its neighbours, so
+look at how long each job took afterwards. To run one job's files:
 
 ```sh
 npm run test:visual -- --shard=2/4
@@ -235,7 +237,10 @@ The screenshots go to `dist/screenshots`. CI gathers the four jobs' in one `scre
 
 `npm run compare` opens the built window with each board's example data, shoots it at 1440×900 in Mocha and Latte, and
 writes it beside the board's render from `docs/design/boards` into `dist/screenshots/compare`. It covers the views the
-main window shows and Settings (`tests/visual/compare.visual.test.ts`), and DevOps
+main window shows and Settings, in a file for each area (`compare-chat`, `compare-coordinator`, `compare-home`,
+`compare-in-the-cloud`, `compare-pull-list`, `compare-pull-review`, `compare-settings` and `compare-window`, each
+`.visual.test.ts` in `tests/visual`), which share how a board is opened and shot (`compare-boards.ts`) and the data two
+or more of them use (`compare-data.ts`). It covers DevOps too
 (`tests/visual/compare-devops.visual.test.ts`), whose boards it draws from `docs/design/devops/mockups.html`, and a
 review's diff (`tests/visual/compare-diff.visual.test.ts`), whose line colours it also measures; the diff's states, such as a selection, are
 beside theirs in `tests/visual/compare-diff-states.visual.test.ts`, and the find box in
