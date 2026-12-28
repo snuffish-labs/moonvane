@@ -328,11 +328,14 @@ describe("a word", () => {
     expect((await note(by, quote)).error).toContain("stands in no message");
   });
 
-  it.each(["open PR", "Push it!", "push", "pr"])("can be shorter when it asks for a push: %s", async (typed) => {
-    const { by, note, type } = await atWork();
-    type(by, typed);
-    expect(await note(by, typed.toUpperCase())).toMatchObject({ quote: typed });
-  });
+  it.each(["open PR", "Push it!", "push", "pr", "merge"])(
+    "can be shorter when it asks for a push or a merge: %s",
+    async (typed) => {
+      const { by, note, type } = await atWork();
+      type(by, typed);
+      expect(await note(by, typed.toUpperCase())).toMatchObject({ quote: typed });
+    },
+  );
 
   it.each([
     ["a message about something else", "ok do it", "do it", "too short to be a word"],
@@ -349,11 +352,24 @@ describe("a word", () => {
     ["Looks good.\n\nNo, never\npush that", "PUSH", "No, never push that"],
     ["- open PR\n\nThe rest can wait.", "open pr", "open PR"],
     [withFiles("open PR", ["/tmp/text.md"]), "open PR", "open PR"],
-  ])("is the whole sentence when it asks for a push: %s", async (typed, quote, whole) => {
-    const { by, note, type } = await atWork();
-    type(by, typed);
-    expect(await note(by, quote)).toMatchObject({ quote: whole });
-  });
+    ["PRs created, don't set auto-merge yet", "set auto-merge", "PRs created, don't set auto-merge yet"],
+    ["Never automerge these. Thanks!", "automerge these", "Never automerge these"],
+    ["Not before Anna is back, set auto-complete", "set auto-complete", "Not before Anna is back, set auto-complete"],
+    ["Don't comment on #518 yet. Thanks!", "comment on #518", "Don't comment on #518 yet"],
+    ["Once Anna agrees, reply to her thread", "reply to her thread", "Once Anna agrees, reply to her thread"],
+    ["Don’t open an issue for this yet", "open an issue for this", "Don’t open an issue for this yet"],
+    ["Skapa inte någon issue än", "någon issue än", "Skapa inte någon issue än"],
+    ["dont comment on #518 yet", "comment on #518", "dont comment on #518 yet"],
+    ["Hold off, let Anna look, then reply to her", "reply to her", "Hold off, let Anna look, then reply to her"],
+    ["Vänta tills Anna har tittat och svara henne", "svara henne", "Vänta tills Anna har tittat och svara henne"],
+  ])(
+    "is the whole sentence when it asks for a push or a merge, or leaves out a condition: %s",
+    async (typed, quote, whole) => {
+      const { by, note, type } = await atWork();
+      type(by, typed);
+      expect(await note(by, quote)).toMatchObject({ quote: whole });
+    },
+  );
 
   it("is over once a short one is taken back, until you type it again", async () => {
     const { by, report, note, tell, type, coordinators } = await atWork();
@@ -370,6 +386,19 @@ describe("a word", () => {
     vi.setSystemTime(Date.now() + 1000);
     type(by, "open PR");
     expect(await note(by, "open PR")).toMatchObject({ quote: "open PR" });
+  });
+
+  it("is one item of a list, whatever the others say", async () => {
+    const { by, note, type } = await atWork();
+    type(by, "- Rename the export button\n- Don't touch the footer\n1) Add a test for the list");
+    expect(await note(by, "Add a test for the list")).toMatchObject({ quote: "Add a test for the list" });
+    expect(await note(by, "touch the footer")).toMatchObject({ quote: "Don't touch the footer" });
+  });
+
+  it("stays as short as it was quoted when the rest is about something else", async () => {
+    const { by, note, type } = await atWork();
+    type(by, "#4211 should create the filter first, #4215 can push and open its PR");
+    expect(await note(by, "create the filter first")).toMatchObject({ quote: "create the filter first" });
   });
 
   it("takes eight characters, and signs that mean something to a search as they are", async () => {

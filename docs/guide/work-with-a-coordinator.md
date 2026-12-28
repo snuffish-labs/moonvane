@@ -21,6 +21,11 @@ worktree, and runs on Sonnet at low effort, which you can change from the sessio
 coordinator already, your message goes to that one. The mode and model then show what its sessions start with. Pick
 another, and the sessions it starts from then on use it, while those that run keep theirs.
 
+You can ask it for anything. What it can't do itself, such as running a command or commenting on an issue, it has a
+session do: one that is there already, or a new one it proposes
+([decision NNNN](../decisions/NNNN-a-coordinator-has-a-session-do-what-it-cant.md)). A session shows you its card before
+it sends anything to Azure DevOps or GitHub.
+
 You can be vague. When a session could find out what you mean, the coordinator proposes one that looks first and goes on
 from there. It asks you only for what no session can find out, such as a choice that is yours.
 
@@ -193,8 +198,14 @@ the session's name, and pushes nothing. Open the row first to see what they are.
 
 You can also ask for it. Type "open PR" or "push #4215" to the coordinator, and it tells that session, also one that is
 done. When you don't say which and it could be several, it asks. The session then shows you a card with the command, and
-nothing is sent before you press Allow. A standing rule can't ask for this, and a merge you have to ask for in the session
+nothing is sent before you press Allow. A standing rule can't ask for this
 ([decision 2260](../decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
+
+Once the pull requests are open, type "set auto-merge" to have each merge by itself when its required checks and reviews
+have passed. Each session shows its card first, and one more to mark a draft ready for review, since a draft isn't
+merged. When nothing required holds a pull request back while a check still runs or has failed, auto-merge would merge it
+at once. The session then stops and tells you. To merge right away, type "merge #4215". The session looks at the checks
+first and shows its card too.
 
 Some repositories need a step more:
 

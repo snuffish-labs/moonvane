@@ -1035,6 +1035,30 @@ describe("a coordinator's tools", () => {
     });
   });
 
+  it("says which pull request a session has open, and nothing when it knows of none", async () => {
+    const { sessions, web, id, ask } = await working();
+    const report = await sessions.start(web, null);
+    const pull = async () => {
+      const said = await ask(id, { tool: "list_sessions" });
+      const { sessions: all } =
+        said && "value" in said ? (said.value as { sessions: { pull?: string }[] }) : { sessions: [] };
+      expect(all).toHaveLength(1);
+      return all[0]?.pull;
+    };
+    expect(await pull()).toBeUndefined();
+    const out = { next: "open", others: 0, opens: true } as const;
+    sessions.noteWayOut(report, out);
+    expect(await pull()).toBeUndefined();
+    const key = { host: "github", organization: "harbor", repositoryId: "501", id: 518 } as const;
+    sessions.noteWayOut(report, { ...out, next: null, pull: { key, draft: true } });
+    expect(await pull()).toBe("#518, a draft");
+    sessions.noteWayOut(report, { ...out, next: null, pull: { key, draft: false } });
+    expect(await pull()).toBe("#518, ready for review");
+    // Merged since.
+    sessions.noteWayOut(report, { ...out, next: null });
+    expect(await pull()).toBeUndefined();
+  });
+
   it("still lists a session whose folder is gone, and says why it has no branch", async () => {
     const { sessions, web, id, ask } = await working();
     const tree = join(web, "trees", "4215");

@@ -22,11 +22,13 @@ import {
   SAID_FLAG,
   type SaidBy,
 } from "@moonvane/core/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
 import { ownPart } from "../../shared/copied.js";
 import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
+import type { WayOut } from "../../shared/landing.js";
 import {
   atItsLimit,
   type Limits,
@@ -159,6 +161,8 @@ type SessionNow = {
   checked: string | null;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read. */
   left: string | null;
+  /** The open pull request from its branch, absent when MoonVane knows of none. */
+  pull?: string;
 };
 
 /** `08:58`, with the day when that isn't `now`'s. */
@@ -1171,6 +1175,7 @@ export class Coordinators {
         s.workLeft === null || s.state === "queued" || s.folderGone
           ? null
           : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
+      ...pullOf(s.wayOut),
     };
   }
 
@@ -1184,6 +1189,10 @@ export class Coordinators {
     return sessions;
   }
 }
+
+/** The open pull request Landing knows of for a session. It can miss one, such as before the host's list is read. */
+const pullOf = (out: WayOut | undefined): Pick<SessionNow, "pull"> =>
+  out?.pull ? { pull: `${numberOfKey(out.pull.key)}, ${out.pull.draft ? "a draft" : "ready for review"}` } : {};
 
 /** The branch checked out in `cwd`. A folder git can't read, such as a removed worktree, still leaves the rest to tell. */
 async function branchOf(cwd: string): Promise<Pick<SessionNow, "branch" | "branchError">> {
