@@ -46,8 +46,8 @@ GitHub is written `#214`, and one on Azure DevOps `!1482`. To open one there, pr
   [what differs on GitHub](work-through-comments-on-your-pr.md#your-pull-requests-on-github).
 - **Merge your own.** Press M. The button says how it merges, and the arrow beside it has the other ways the repository
   allows. With a merge queue, it [puts the pull request in the queue](review-a-teammates-pr.md#merge-your-own).
-- **Answer, move or edit an issue.** Press R, M or I on it in Work, as
-  [its section](see-your-work-in-azure-devops.md#issues-on-github) says.
+- **Answer, move or edit an issue.** Press R, M or I on it in Work, or T to
+  break it down into sub-issues. [Its section](see-your-work-in-azure-devops.md#issues-on-github) says how.
 - **Start a session from an issue.** Press S on it in Work.
 
 ![The merge dialog for a pull request on GitHub: who approved, that the checks passed, what will happen, and the button that says Squash and merge with the other ways to merge open beside it](images/github-merge.png#gh-dark-mode-only)
@@ -60,7 +60,8 @@ MoonVane: a session on your own pull request commits in a clone without a remote
 
 - GitHub Enterprise Server. MoonVane reads github.com only.
 - Sprints. An issue has its milestone instead, and with GitHub alone Work has no **Sprint** tab.
-- Changing an issue's milestone, who is assigned, or its sub-issues.
+- Changing an issue's milestone or who is assigned, its history, and the pictures in it.
+- Claude's drafts of answers on an issue, and its summary of a long discussion.
 - Projects on GitHub, and checking acceptance criteria.
 
 ## When it can't be read

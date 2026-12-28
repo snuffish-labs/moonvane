@@ -135,7 +135,7 @@ describe("the Tour", () => {
     expect(document.querySelector(".kd-tour-meta")?.textContent).toBe("Work items · M");
     cleanup();
     show("item-beside-the-list");
-    expect(fact("Needs")).toBe("An Azure DevOps sign-in.");
+    expect(fact("Needs")).toBe("An Azure DevOps sign-in, or repositories you track on GitHub.");
     cleanup();
     show("history", {}, false);
     expect(document.querySelector(".kd-tour-meta")?.textContent).toBe(

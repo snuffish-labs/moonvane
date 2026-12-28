@@ -2279,7 +2279,7 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **Dependency updates of both places in one go.** GitHub's go with Azure DevOps's in *Review n together*
   ([#2193](https://github.com/snuffish-labs/moonvane/issues/2193)).
 
-- [ ] **GH12.** The guide, its pictures and the Tour for GitHub
+- ✓ **GH12.** The guide, its pictures and the Tour for GitHub
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
 
 ## MC · MCP servers and their tools
