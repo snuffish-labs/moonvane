@@ -36,6 +36,7 @@ import {
   type UnsayMsg,
   type UsageInfo,
   WORK_DONE_TOOL,
+  WROTE_INSTEAD,
   type WriteMsg,
 } from "../protocol.js";
 import { type Clock, realClock } from "../runtime/lifecycle.js";
@@ -794,7 +795,11 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
-    this.submitSent(checked.value, runId, images.value, msg.now === true);
+    const now = msg.now === true;
+    this.submitSent(checked.value, runId, images.value, now);
+    // Claude Code reads the message at its next step, and an open question holds the step under way open.
+    // `answered`: the cards whose answers Needs you holds while they can be undone.
+    if (now) this.cards.cancelQuestions(WROTE_INSTEAD, Array.isArray(msg.answered) ? msg.answered : []);
   }
 
   /**

@@ -438,6 +438,25 @@ describe("a session view's message box", () => {
     expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
   });
 
+  it("closes the question that waits when you press Send now on what you wrote instead", async () => {
+    const { hub, agent } = await mount();
+    send("first");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    const questions = [{ question: "Which tests?", header: "Tests", multiSelect: true, options: [] }];
+    act(() => {
+      void hub.cards.canUseTool("AskUserQuestion", { questions }, {
+        signal: new AbortController().signal,
+        toolUseID: "ask",
+      } as never);
+    });
+    expect(screen.getByText("Which tests?")).toBeTruthy();
+    send("None of these");
+    expect(screen.getByText("Which tests?")).toBeTruthy();
+    click("Send now");
+    expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
+    expect(screen.queryByText("Which tests?")).toBeNull();
+  });
+
   it("never sends a queued message you delete, tells main of it, and keeps the others", async () => {
     const unqueued = vi.fn(async () => undefined);
     vi.stubGlobal("moonvane", { plan: { unqueued } });

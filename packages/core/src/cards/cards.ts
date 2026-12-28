@@ -133,6 +133,15 @@ export class CardBroker {
     for (const p of this.cards()) if ("agent" in p && p.agent === agent) this.cancel(p.id, reason);
   }
 
+  /**
+   * Closes the conversation's own questions, but those in `answered`. A subagent's doesn't wait for what the user tells
+   * Claude.
+   */
+  cancelQuestions(reason: string, answered: readonly unknown[]): void {
+    for (const c of this.cards())
+      if (c.kind === "question" && c.agent === undefined && !answered.includes(c.id)) this.cancel(c.id, reason);
+  }
+
   /** Denies every approval and question, declines trust. Returns how many cards were open. */
   cancelAll(reason: string): number {
     const ids = [...this.pending.keys()];
