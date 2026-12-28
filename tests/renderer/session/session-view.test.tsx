@@ -239,6 +239,10 @@ describe("a session view's message box", () => {
     await act(async () => send("And the changelog"));
     expect(agent.steer).not.toHaveBeenCalled();
     act(() => hold(new Set()));
+    act(() => hub.setCommands([{ name: "compact", description: "", argumentHint: "" }]));
+    await act(async () => send("/compact"));
+    expect(agent.steer).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Which first?" })).toBeTruthy();
     await act(async () => send("None of these"));
     expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
     expect(sent).not.toContainEqual({ type: "interrupt" });

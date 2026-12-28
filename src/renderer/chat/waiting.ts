@@ -1,4 +1,4 @@
-import type { Card } from "@moonvane/core/protocol";
+import type { Card, SlashCommandInfo } from "@moonvane/core/protocol";
 import { lasted, shortName } from "./turn.js";
 
 /** `5 min`; nothing in the first minute, or where the start isn't known. */
@@ -19,3 +19,7 @@ export function waitsFor(card: Card | undefined): string {
 /** Whether the card is a question of Claude's own, which what you write in the message box closes unanswered. */
 export const closesWithWords = (card: Card | undefined): boolean =>
   card?.kind === "question" && !card.coordinator && card.agent === undefined;
+
+/** Whether a message runs one of the session's commands: those say nothing about a question, so they wait their turn. */
+export const isCommand = (text: string, commands: readonly SlashCommandInfo[]): boolean =>
+  commands.some((c) => c.name === /^\/(\S+)/.exec(text)?.[1]);

@@ -334,6 +334,14 @@ describe("ChatColumn", () => {
     column({ cards: [asks(one)] });
     expect(says("the question")).toBeTruthy();
     cleanup();
+    // A command says nothing about the question, and waits its turn. A path isn't one.
+    const commands = [{ name: "compact", description: "", argumentHint: "" }];
+    column({ cards: [asks(one)], commands, draft: "/compact keep the plan" });
+    expect(send(/^Send instead/)).toBeNull();
+    cleanup();
+    column({ cards: [asks(one)], commands, draft: "/compactor.ts first" });
+    expect(send(/^Send instead/)).toBeTruthy();
+    cleanup();
     // A subagent asked: what you write goes to Claude, who isn't the one that waits.
     column({ cards: [{ ...asks(one), agent: "a1" }] });
     expect(says("the question")).toBeNull();

@@ -63,7 +63,8 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead, and **Delete** drops it.
 - When Claude asks you a question, you don't have to answer it. Write what you want instead and press **Send instead**:
-  that closes the question, with all its parts, and Claude goes by what you wrote.
+  that closes the question, with all its parts, and Claude goes by what you wrote. A `/` command leaves the question
+  open and goes in when Claude finishes.
 
 ## Quote part of the conversation
 
