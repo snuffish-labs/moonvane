@@ -1508,7 +1508,13 @@ export function allFourDone(): BridgeData {
       "2": [
         {
           folder: WEB,
-          ...{ onto: "main", to: "https://dev.azure.com/shop/shop/_git/shop-web", pulls: true, yours: false },
+          ...{
+            onto: "main",
+            to: "https://dev.azure.com/shop/shop/_git/shop-web",
+            host: "azure",
+            pulls: true,
+            yours: false,
+          },
           rows: [
             row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
             row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
@@ -1552,15 +1558,59 @@ export function twoUncommitted(): BridgeData {
   };
 }
 
-/** The same once you pressed Push in this order at 09:14 (board CO-landed). */
+/** The draft that was opened `i`th of the four, as Landing has it. */
+export const draftOf = (i: number, host: "github" | "azure" = "azure"): NonNullable<LandingRow["pull"]> => ({
+  key:
+    host === "github"
+      ? { organization: "shop", repositoryId: "501", id: 518 + i }
+      : { organization: "shop", repositoryId: "7c1e0d52", id: 1842 + i },
+  ...{ open: true, draft: true, at: clockAt(9, 14) + i },
+});
+
+/** The same on GitHub, with what became of each branch once you pressed the button at 09:14. */
+function onGitHub(became: (i: number) => Partial<LandingRow>): BridgeData {
+  const done = allFourDone();
+  const order = done.landing?.["2"]?.[0];
+  if (!order) throw new Error("The four have no order");
+  return {
+    ...done,
+    worksIn: [{ branch: "main", remote: "GitHub" }],
+    landing: {
+      "2": [
+        {
+          ...{ ...order, to: "https://github.com/shop/shop-web.git", host: "github" },
+          rows: order.rows.map((row, i) => ({ ...row, pushed: { at: clockAt(9, 14) + i }, ...became(i) })),
+        },
+      ],
+    },
+    sessions: done.sessions.map((s) =>
+      s.startedBy === "2" && s.branch
+        ? { ...s, branch: { ...s.branch, pushed: true }, workLeft: { commits: 0, files: 0 } }
+        : s,
+    ),
+  };
+}
+
+/** The four are pushed, and none has a pull request (board CO-pushed). */
+export const allFourPushed = () => onGitHub(() => ({}));
+
+/** GitHub didn't answer for the third, so two drafts are open (board CO-landing-failed). */
+export const twoOpened = () =>
+  onGitHub((i) => ({
+    ...(i < 2 && { pull: draftOf(i, "github") }),
+    ...(i === 2 && { failed: "GitHub didn't answer within 30 seconds." }),
+  }));
+
+/** The same once you pressed Push and open 4 drafts at 09:14 (board CO-landed). */
 export function allFourLanded(): BridgeData {
   const done = allFourDone();
   const order = done.landing?.["2"]?.[0];
   if (!order) throw new Error("The four have no order");
-  const landed = (row: LandingRow, i: number): LandingRow => {
-    const at = clockAt(9, 14) + i;
-    return { ...row, pushed: { at }, pull: { open: true, at } };
-  };
+  const landed = (row: LandingRow, i: number): LandingRow => ({
+    ...row,
+    pushed: { at: clockAt(9, 14) + i },
+    pull: draftOf(i),
+  });
   const isPushed = (s: SessionInfo): SessionInfo => ({
     ...s,
     ...(s.branch && { branch: { ...s.branch, pushed: true } }),

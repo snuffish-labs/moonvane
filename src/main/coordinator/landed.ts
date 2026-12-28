@@ -3,9 +3,15 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
+import type { PullKey } from "@moonvane/pulls";
 
 /** The branch's pull request, and when MoonVane opened it, null when you had; `ended` once completed or abandoned. */
-export type LandedPull = { organization: string; repositoryId: string; id: number; at: number | null; ended?: true };
+export type LandedPull = PullKey & {
+  at: number | null;
+  /** MoonVane opened it as one, which a sync can know better. */
+  draft?: true;
+  ended?: true;
+};
 
 /** The commit that is on the branch at the address `to`, and when MoonVane pushed it; null when that was you. */
 export type Landed = { tip: string; to: string; at: number | null; pull?: LandedPull };
@@ -19,6 +25,7 @@ const isPull = (v: unknown): v is LandedPull =>
   typeof v.repositoryId === "string" &&
   Number.isSafeInteger(v.id) &&
   (v.at === null || isTime(v.at)) &&
+  (v.draft === undefined || v.draft === true) &&
   (v.ended === undefined || v.ended === true);
 const isLanded = (v: unknown): v is Landed =>
   isObject(v) &&

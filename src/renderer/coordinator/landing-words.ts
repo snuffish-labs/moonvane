@@ -1,10 +1,18 @@
 // What a coordinator's Landing says of each session (plan CO14): why it stands where it does, from what git told main,
 // and whether it is ready to be pushed.
 
-import { isCommitted, type Landing, type LandingRow, leftOf, type Why } from "../../shared/landing.js";
+import {
+  isCommitted,
+  type Landing,
+  type LandingHost,
+  type LandingRow,
+  leftOf,
+  type Why,
+} from "../../shared/landing.js";
+import { shortName } from "../../shared/session-name.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
-import { counted } from "../window/sessions.js";
+import { counted, nameOf } from "../window/sessions.js";
 import { nowIn, taskOf } from "./overview-words.js";
 
 export type RowBadge = { tone?: "ok" | "warn" | "danger"; text: string };
@@ -90,19 +98,27 @@ function blocksOf(row: LandingRow, session: SessionSnapshot, landing: Landing, p
   return badges;
 }
 
+/** Its branch is pushed and has had no pull request, also where MoonVane can't open one. */
+const lacksPull = (row: LandingRow) => row.pushed !== undefined && leftOf(row, { pulls: true }).open;
+
+/** Where the pull request of a pushed branch stands. */
+function pullBadge(row: LandingRow, landing: Landing): RowBadge {
+  if (row.pull?.open) return { tone: "ok", text: row.pull.draft ? "draft open" : "pull request open" };
+  if (leftOf(row, landing).open) {
+    if (landing.pushing === row.session) return { text: "opening pull request" };
+    if (row.failed !== undefined) return { tone: "danger", text: "no pull request" };
+  }
+  return landing.host !== null && lacksPull(row)
+    ? { tone: "warn", text: "pushed, no pull request yet" }
+    : { tone: "ok", text: "pushed" };
+}
+
 /** Where its push stands, and after it its pull request. */
 function pushBadge(row: LandingRow, landing: Landing): RowBadge {
-  const turn = landing.pushing === row.session;
-  const failed = row.failed !== undefined;
-  if (row.pushed) {
-    if (row.pull?.open) return { tone: "ok", text: "pull request open" };
-    if (leftOf(row, landing).open && turn) return { text: "opening pull request" };
-    if (leftOf(row, landing).open && failed) return { tone: "danger", text: "no pull request" };
-    return { tone: "ok", text: "pushed" };
-  }
+  if (row.pushed) return pullBadge(row, landing);
   if (row.why?.is === "nothing") return { text: "nothing to push" };
-  if (turn) return { text: "pushing" };
-  return failed ? { tone: "danger", text: "not pushed" } : { tone: "ok", text: "ready" };
+  if (landing.pushing === row.session) return { text: "pushing" };
+  return row.failed === undefined ? { tone: "ok", text: "ready" } : { tone: "danger", text: "not pushed" };
 }
 
 /** Its badges: what is in the way, else where its push stands. One with nothing to push says so beside the first too. */
@@ -133,8 +149,14 @@ export type LandingLine = {
   /** When MoonVane pushed it and opened its pull request; null when it didn't. */
   pushedAt: number | null;
   openedAt: number | null;
-  /** The last push stopped at it, and what git or Azure DevOps said. */
+  /** Its pull request, while that is open. */
+  pull: { key: NonNullable<LandingRow["pull"]>["key"]; draft: boolean } | null;
+  /** Its branch is pushed and has had none. */
+  lacksPull: boolean;
+  /** The last push stopped at it, and what git or the host said. */
   failed: string | undefined;
+  /** That is only because the repository allows no drafts. */
+  noDrafts: boolean;
 };
 
 /** The other sessions `why` names. */
@@ -198,7 +220,10 @@ function lineOf(
     held: done ? held : "done",
     ...{ toPush: left.push, toOpen: left.open },
     ...{ pushedAt: row.pushed?.at ?? null, openedAt: row.pull?.at ?? null },
+    pull: row.pull?.open ? { key: row.pull.key, draft: row.pull.draft } : null,
+    lacksPull: lacksPull(row),
     failed: row.failed,
+    noDrafts: row.noDrafts === true,
   };
 }
 
@@ -210,7 +235,7 @@ export function readyIn(lines: readonly LandingLine[]): { leaves: string[]; read
 }
 
 /** Whose work isn't committed, and what you can do about it; null when all of it is, or something else is in the way. */
-function uncommittedWords(lines: readonly LandingLine[]): string | null {
+function uncommittedWords(lines: readonly LandingLine[], { host }: Landing): string | null {
   const now = readyIn(lines);
   const n = lines.filter((l) => l.files > 0).length;
   if (!now || n === 0) return null;
@@ -219,41 +244,147 @@ function uncommittedWords(lines: readonly LandingLine[]): string | null {
   if (now.ready === 0) return `${has} work that isn't committed. Commit it here to push it.`;
   const opens = lines.filter((l) => l.held === null && l.toOpen).length;
   const ready = `the ${now.ready} that ${now.ready === 1 ? "is" : "are"} ready`;
-  return `${has} work that isn't committed. Commit it here, or push ${ready}${opens > 0 ? `, which opens ${pullRequests(opens)}` : ""}.`;
+  return `${has} work that isn't committed. Commit it here, or push ${ready}${opens > 0 ? `, which opens ${drafts(opens, host)}` : ""}.`;
 }
 
+/** What each host is called, and where in it a pull request is. */
+export const HOSTS: Record<LandingHost, { name: string; on: string }> = {
+  github: { name: "GitHub", on: "on GitHub" },
+  azure: { name: "Azure DevOps", on: "in Azure DevOps" },
+};
+
 const branches = (n: number) => (n === 1 ? "1 branch" : `${n} branches`);
-const pullRequests = (n: number) => `${counted(n, "pull request")} in Azure DevOps`;
+const onHost = (host: LandingHost | null) => (host === null ? "" : ` ${HOSTS[host].on}`);
+const drafts = (n: number, host: LandingHost | null) => `${counted(n, "draft pull request")}${onHost(host)}`;
+const pullRequests = (n: number, host: LandingHost | null) => `${counted(n, "pull request")}${onHost(host)}`;
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** What has been done, and when; null for nothing. */
-function doneWords(lines: readonly LandingLine[], now: number): string | null {
-  const pushed = lines.filter((l) => l.pushedAt !== null).length;
-  const opened = lines.filter((l) => l.openedAt !== null).length;
-  const times = lines.map((l) => Math.max(l.pushedAt ?? 0, l.openedAt ?? 0)).filter((at) => at > 0);
-  if (times.length === 0) return null;
-  const did = [pushed > 0 && `pushed ${branches(pushed)}`, opened > 0 && `opened ${pullRequests(opened)}`];
-  // You can have moved a session since.
-  const inOrder = times.length > 1 && times.every((at, i) => at >= (times[i - 1] ?? 0));
-  const at = clockTime(Math.max(...times), now);
-  return `${upper(did.filter(Boolean).join(" and "))} at ${at}${inOrder ? ", in this order" : ""}.`;
+/** What the button does next: push, only open pull requests, or what has to be done outside this page for the next step. */
+export type Press = "push" | "open" | "sign-in" | "track" | "show" | null;
+
+export function pressOf({ host, pulls, untracked }: Landing, lines: readonly LandingLine[]): Press {
+  if (lines.some((l) => l.toPush)) return "push";
+  if (lines.some((l) => l.toOpen)) return "open";
+  if (host !== null && !pulls && lines.some((l) => l.lacksPull)) return "sign-in";
+  if (!lines.some((l) => l.pull)) return null;
+  return untracked === undefined ? "show" : "track";
 }
 
-/** What Push in this order will do or has done; `now` is the time, for when that was. */
-export function pushWords({ to, pushing, problem }: Landing, lines: readonly LandingLine[], now: number): string {
-  if (pushing !== undefined) return "Pushing in this order.";
+/** The button that leads to where you sign in. */
+export const signInWords = ({ host }: Landing) => `Sign in to ${host === null ? "" : HOSTS[host].name}`;
+
+/** What the button says. */
+export function buttonWords(landing: Landing, lines: readonly LandingLine[]): string {
+  const now = readyIn(lines);
+  const press = pressOf(landing, lines);
+  const toOpen = lines.filter((l) => l.toOpen).length;
+  if (press === "show") return "Go to Pull requests";
+  if (press === "track") return `Track ${landing.untracked}`;
+  if (press === "sign-in") return signInWords(landing);
+  if (press !== null && now && now.leaves.length > 0 && now.ready > 0)
+    return `${press === "push" ? "Push" : "Open"} the ${now.ready} ready`;
+  const draftsOf = `${toOpen} ${toOpen === 1 ? "draft" : "drafts"}`;
+  if (press === "open") return lines.some((l) => l.pull) ? `Open the ${toOpen} left` : `Open ${draftsOf}`;
+  return toOpen > 0 ? `Push and open ${draftsOf}` : "Push in this order";
+}
+
+/** What the button of `line` says that opens all there is left ready for review; null while it is itself held back. */
+export function readyWords(line: LandingLine, lines: readonly LandingLine[]): string | null {
+  if (line.held !== null || !readyIn(lines)) return null;
+  const sent = lines.filter((l) => l.held === null && l.toOpen);
+  const does = sent.some((l) => l.toPush) ? "Push and open" : "Open";
+  return `${does} ${sent.length > 1 ? `the ${sent.length}` : "it"} ready for review`;
+}
+
+/** Under the button: what it leaves alone. */
+export function footWords(landing: Landing, lines: readonly LandingLine[]): string | null {
+  const press = pressOf(landing, lines);
+  if (press === "show" || press === "track" || press === "sign-in") return null;
+  const failed = lines.find((l) => l.failed !== undefined && (l.toPush || l.toOpen));
+  if (failed)
+    return `The button goes on from ${shortName(nameOf(failed.session.info))}. Nothing is pushed or opened twice.`;
+  if (press === "open") return "Drafts ask nobody for a review until you publish them.";
+  return "The button is the only thing here that sends anything, and it is yours to press.";
+}
+
+/** What has been done, and when, also what was pushed since; null for nothing. */
+function doneWords(lines: readonly LandingLine[], host: LandingHost | null, now: number): string | null {
+  const pushed = lines.filter((l) => l.pushedAt !== null).length;
+  const opened = lines.filter((l) => l.openedAt !== null);
+  const times = lines.map((l) => (opened.length > 0 ? l.openedAt : l.pushedAt) ?? 0).filter((at) => at > 0);
+  if (times.length === 0) return null;
+  const last = Math.max(...times);
+  // One you published since, or that never was a draft, isn't called one.
+  const what = opened.every((l) => l.pull?.draft) ? drafts : pullRequests;
+  const did = opened.length > 0 ? `Opened ${what(opened.length, host)}` : `Pushed ${branches(pushed)}`;
+  // You can have moved a session since.
+  const inOrder = times.length > 1 && times.every((at, i) => at >= (times[i - 1] ?? 0));
+  const since = lines.map((l) => l.pushedAt ?? 0).filter((at) => at > last);
+  const again = since.length > 0 && ` Pushed ${branches(since.length)} at ${clockTime(Math.max(...since), now)}.`;
+  return `${did} at ${clockTime(last, now)}${inOrder ? ", in this order" : ""}.${again || ""}`;
+}
+
+/** What is next once nothing is left for the button to send; null for nothing. */
+function nextWords(landing: Landing, lines: readonly LandingLine[]): string | null {
+  const { host, untracked } = landing;
+  const open = lines.flatMap((l) => l.pull ?? []);
+  const lacking = lines.filter((l) => l.lacksPull).length;
+  const its = lacking === 1 ? "its pull request" : "their pull requests";
+  const them = open.length === 1 ? "it" : "them";
+  switch (pressOf(landing, lines)) {
+    case "sign-in":
+      return `${noSignIn(host)} Next: sign in, then open ${its} here.`;
+    case "track":
+      return `Next: track ${untracked}, to follow ${them} in Pull requests.`;
+    case "show":
+      return open.some((p) => p.draft) ? `Next: check and publish ${them}.` : `Next: follow ${them} in Pull requests.`;
+    default:
+      return lacking > 0 ? `Next: open ${its} where the repository is, as MoonVane can't there.` : null;
+  }
+}
+
+/** Azure DevOps can be signed in to and still not reach the repository's organization. */
+const noSignIn = (host: LandingHost | null) =>
+  host === "azure"
+    ? "MoonVane has no sign-in that reaches this organization in Azure DevOps."
+    : "MoonVane isn't signed in to GitHub.";
+
+/** What is left where only pull requests are to be opened. */
+function toOpenWords(lines: readonly LandingLine[]): string {
+  const open = lines.flatMap((l) => l.pull ?? []);
+  const toOpen = lines.filter((l) => l.toOpen).length;
+  if (open.length === 0)
+    return `Pushed ${branches(toOpen)}. Next: ${toOpen === 1 ? "its pull request" : "a pull request for each"}.`;
+  const all = open.length + toOpen;
+  const what = open.every((p) => p.draft) ? "drafts" : "pull requests";
+  return `${open.length} of ${all} ${what} ${open.length === 1 ? "is" : "are"} open. Next: the ${toOpen} that ${toOpen === 1 ? "is" : "are"} left.`;
+}
+
+/** What the button will do or has done, and what is next; `now` is the time, for when that was. */
+export function pushWords(landing: Landing, lines: readonly LandingLine[], now: number): string {
+  const { to, host, pushing, problem } = landing;
+  const press = pressOf(landing, lines);
+  if (pushing !== undefined) return press === "open" ? "Opening their pull requests." : "Pushing in this order.";
   if (problem !== undefined) return "Nothing can be pushed until git can tell the order.";
   if (to === null) return "There is nowhere to push to: the repository has no remote named origin.";
-  const uncommitted = uncommittedWords(lines);
+  const uncommitted = uncommittedWords(lines, landing);
   if (uncommitted) return uncommitted;
+  if (press !== "push" && press !== "open") {
+    const said = [doneWords(lines, host, now) ?? "Nothing is left to push.", nextWords(landing, lines)];
+    return said.filter(Boolean).join(" ");
+  }
+  const words = press === "open" ? toOpenWords(lines) : willPush(landing, lines);
+  if (lines.some((l) => l.held === "done")) return `${words} It waits until every session is done.`;
+  return lines.some((l) => l.held) ? `${words} It waits until nothing is in the way of any session.` : words;
+}
+
+function willPush({ host, pulls }: Landing, lines: readonly LandingLine[]): string {
   const toPush = lines.filter((l) => l.toPush).length;
   const toOpen = lines.filter((l) => l.toOpen).length;
-  const left = lines.filter((l) => l.toPush || l.toOpen).length;
-  if (left === 0) return doneWords(lines, now) ?? "Nothing is left to push.";
   const what = lines.some((l) => l.pushedAt !== null) ? `the ${branches(toPush)} left` : branches(toPush);
-  const does = [toPush > 0 && `pushes ${what}`, toOpen > 0 && `opens ${pullRequests(toOpen)}`];
-  const push = `${upper(does.filter(Boolean).join(" and "))}${left > 1 ? ", in this order" : ""}.`;
-  if (lines.some((l) => l.held === "done")) return `${push} It waits until every session is done.`;
-  return lines.some((l) => l.held) ? `${push} It waits until nothing is in the way of any session.` : push;
+  const does = [`pushes ${what}`, toOpen > 0 && `opens ${drafts(toOpen, host)}`];
+  const left = lines.filter((l) => l.toPush || l.toOpen).length;
+  const words = `${upper(does.filter(Boolean).join(" and "))}${left > 1 ? ", in this order" : ""}.`;
+  return host === null || pulls ? words : `${words} It opens no pull requests: ${noSignIn(host)}`;
 }

@@ -2,6 +2,7 @@
 // there, and the button that pushes them, for each repository it works in. Main works the order out from git and keeps
 // the one you set, and checks once more, as you press, that what stood here may be pushed.
 
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import {
   Fragment,
   type MouseEvent,
@@ -15,7 +16,8 @@ import {
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { foldersOf, startedInOf } from "../../shared/folders.js";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
-import { type Landing, shownIn } from "../../shared/landing.js";
+import { type Landing, type LandingRow, shownIn } from "../../shared/landing.js";
+import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { useAnswerKey, useShortcut, useSingleKey } from "../answer-key.js";
@@ -28,9 +30,20 @@ import { RowWords } from "../surface/primitives.js";
 import { Problem } from "../surface/States.js";
 import { nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
-import { type LandingLine, linesOf, pushWords, readyIn } from "./landing-words.js";
+import {
+  buttonWords,
+  footWords,
+  type LandingLine,
+  linesOf,
+  pressOf,
+  pushWords,
+  readyIn,
+  readyWords,
+  signInWords,
+} from "./landing-words.js";
 import { startedBy } from "./overview-words.js";
 import { PerFolder } from "./PerFolder.js";
+import "../chat/session-links.css";
 import "./rules.css";
 import "./landing.css";
 
@@ -42,10 +55,32 @@ function useLandings(source: MoonVaneBridge["landing"], id: string) {
   return { landings, unread };
 }
 
+type PullKey = NonNullable<LandingRow["pull"]>["key"];
+
+/** What the page leads to outside it. */
+export type LandingLinks = {
+  /** Shows a session. */
+  onOpen: (session: string) => void;
+  /** Shows a pull request. */
+  onPull: (pull: PullKey) => void;
+  /** Shows Pull requests. */
+  onPulls: () => void;
+  /** Shows where you sign in. */
+  onSignIn: () => void;
+  /** Tracks a repository on GitHub, so that its pull requests are listed; rejects with why it couldn't. */
+  onTrack: (repository: { id: string; name: string }) => Promise<void>;
+};
+
 function failedWords({ session, toPush, toOpen }: LandingLine): string {
-  const name = nameOf(session.info);
+  const name = shortName(nameOf(session.info));
   if (toPush) return `Couldn't push ${name}.`;
   return toOpen ? `Couldn't open the pull request of ${name}.` : `${name} was pushed, but then something failed.`;
+}
+
+/** What git or the host said, and how far it came. */
+function saidIn({ failed = "", toOpen }: LandingLine): string {
+  if (!toOpen) return failed;
+  return `${failed}${/[.!?]$/.test(failed) ? "" : "."} The branch is pushed.`;
 }
 
 /** A session's row, which opens it. A click on its number picks it for the buttons instead, as focus does. */
@@ -59,9 +94,11 @@ function Row(props: {
   busy: boolean;
   onPick: (id: string) => void;
   onOpen: (id: string) => void;
+  onPull: (pull: PullKey) => void;
   onCommit: () => void;
 }) {
-  const { line, place, picked, keyed, busy, onPick, onOpen, onCommit } = props;
+  const { line, place, picked, keyed, busy, onPick, onOpen, onPull, onCommit } = props;
+  const { pull } = line;
   const chips = useKeys();
   const { id } = line.session.info;
   const click = (e: MouseEvent) => {
@@ -89,6 +126,11 @@ function Row(props: {
         />
       </button>
       <span className="kd-surf-row-beside">
+        {pull && (
+          <button type="button" className="kd-session-link" onClick={() => onPull(pull.key)}>
+            {numberOfKey(pull.key)}
+          </button>
+        )}
         {line.badges.map(({ tone, text }) => (
           <Badge key={text} tone={tone}>
             {text}
@@ -116,43 +158,92 @@ function Push(props: {
   /** `⌘↵` presses it. */
   keys: boolean;
   onPush: (landing: Landing, leaves: readonly string[]) => Promise<void>;
+  links: LandingLinks;
   children: ReactNode;
 }) {
-  const { landing, lines, keys, onPush, children } = props;
-  const [problem, setProblem] = useState<string | null>(null);
+  const { landing, lines, keys, onPush, links, children } = props;
+  const { host } = landing;
+  const [problem, setProblem] = useState<{ title: string; why: string } | null>(null);
   /** From your press until main is done with it. */
   const [pressed, setPressed] = useState(false);
   const now = readyIn(lines);
-  const some = now !== null && now.leaves.length > 0 && now.ready > 0;
-  const can =
-    !pressed &&
+  const press = pressOf(landing, lines);
+  const sends = press === "push" || press === "open" || press === null;
+  const canSend =
+    sends &&
     landing.to !== null &&
     landing.pushing === undefined &&
     lines.length === landing.rows.length &&
     now !== null &&
     now.ready > 0;
-  const push = () => {
-    if (!now) return;
+  const can = !pressed && (canSend || !sends);
+  const attempt = (what: Promise<void>, title: string) => {
     setProblem(null);
     setPressed(true);
-    onPush(landing, now.leaves)
-      .catch((err: unknown) => setProblem(errorText(err)))
-      .finally(() => setPressed(false));
+    what.catch((err: unknown) => setProblem({ title, why: errorText(err) })).finally(() => setPressed(false));
   };
-  useAnswerKey(can && keys, isMac(), push);
+  const act = () => {
+    const pull = lines.find((l) => l.pull)?.pull;
+    if (press === "show") links.onPulls();
+    else if (press === "sign-in") links.onSignIn();
+    else if (press === "track" && pull && landing.untracked !== undefined) {
+      const { untracked: name } = landing;
+      attempt(links.onTrack({ id: pull.key.repositoryId, name }), `Couldn't track ${name}.`);
+    } else if (now) attempt(onPush(landing, now.leaves), "Nothing was sent.");
+  };
+  // The window has a key of its own for Pull requests.
+  useAnswerKey(can && keys && press !== "show", isMac(), act);
+  const chips = useKeys();
+  const kbd = press === "show" ? chips("window.pulls") : modKey(isMac(), "↵");
+  const foot = footWords(landing, lines);
   return (
     <>
-      {problem && <Problem title="Nothing was pushed.">{problem}</Problem>}
+      {problem && <Problem title={problem.title}>{problem.why}</Problem>}
       <p role="status" title={landing.to ?? undefined}>
         {pushWords(landing, lines, Date.now())}
       </p>
       <div className="kd-surf-hstack">
-        <Button variant="primary" {...(keys ? { kbd: modKey(isMac(), "↵") } : {})} disabled={!can} onClick={push}>
-          {some ? `Push the ${now.ready} ready` : "Push in this order"}
+        <Button variant="primary" {...(keys ? { kbd } : {})} disabled={!can} onClick={act}>
+          {buttonWords(landing, lines)}
         </Button>
+        {press === "push" && host !== null && !landing.pulls && (
+          <Button variant="secondary" onClick={links.onSignIn}>
+            {signInWords(landing)}
+          </Button>
+        )}
         {children}
       </div>
-      <p className="kd-surf-meta">The button is the only thing here that sends anything, and it is yours to press.</p>
+      {foot && <p className="kd-surf-meta">{foot}</p>}
+    </>
+  );
+}
+
+/** Opens what is left as pull requests that ask for a review at once, where the repository allows no drafts. */
+function OpenReady(props: {
+  landing: Landing;
+  /** The one that couldn't be a draft. */
+  line: LandingLine;
+  lines: readonly LandingLine[];
+  onPush: (landing: Landing, leaves: readonly string[], ready: true) => Promise<void>;
+}) {
+  const { landing, line, lines, onPush } = props;
+  const [problem, setProblem] = useState<string | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const now = readyIn(lines);
+  const words = readyWords(line, lines);
+  const open = () => {
+    if (!now) return;
+    setPressed(true);
+    onPush(landing, now.leaves, true)
+      .catch((err: unknown) => setProblem(errorText(err)))
+      .finally(() => setPressed(false));
+  };
+  return (
+    <>
+      {problem && <span role="alert">{problem}</span>}
+      <Button variant="secondary" disabled={pressed || words === null || landing.pushing !== undefined} onClick={open}>
+        {words ?? "Open it ready for review"}
+      </Button>
     </>
   );
 }
@@ -164,12 +255,19 @@ function Order(props: {
   lines: readonly LandingLine[];
   /** `J`, `K`, `C` and `⌘↵` act here. */
   keys: boolean;
-  onPush: (landing: Landing, leaves: readonly string[]) => Promise<void>;
+  /** `ready`: opens them ready for review, where the repository allows no drafts. */
+  onPush: (landing: Landing, leaves: readonly string[], ready?: true) => Promise<void>;
   onCommit: (session: string, files: number) => Promise<void>;
   onMove: (session: string, by: 1 | -1) => Promise<void>;
-  onOpen: (session: string) => void;
+  links: LandingLinks;
 }) {
-  const { title, note, landing, lines, keys, onPush, onCommit, onMove, onOpen } = props;
+  const { title, note, landing, lines, keys, onPush, onCommit, onMove, links } = props;
+  const { untracked } = landing;
+  // No list here has one of a repository you don't track.
+  const onPull = (pull: PullKey) =>
+    untracked === undefined
+      ? links.onPull(pull)
+      : void window.open(`https://github.com/${untracked}/pull/${pull.id}`, "_blank", "noopener");
   const card = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   /** The session you moved last, until its row stands in its new place. */
@@ -191,7 +289,9 @@ function Order(props: {
   }, [order]);
   /** With none picked, down takes the first and up the last. */
   const from = (by: 1 | -1) => (at >= 0 ? at : by === 1 ? 0 : last);
-  const can = (by: 1 | -1) => landing.pushing === undefined && last > 0 && lines[from(by) + by] !== undefined;
+  // The order is the one to push in.
+  const moves = landing.pushing === undefined && last > 0 && lines.some((l) => l.toPush);
+  const can = (by: 1 | -1) => moves && lines[from(by) + by] !== undefined;
   const move = (by: 1 | -1) => {
     const session = lines[from(by)]?.session.info;
     if (!session || !can(by)) return;
@@ -233,7 +333,9 @@ function Order(props: {
             return (
               <Fragment key={id}>
                 <Row
-                  {...{ line, onOpen, busy }}
+                  {...{ line, busy }}
+                  onOpen={links.onOpen}
+                  onPull={onPull}
                   place={i + 1}
                   picked={id === picked}
                   keyed={keys && line === next}
@@ -241,8 +343,11 @@ function Order(props: {
                   onCommit={() => commit(line)}
                 />
                 {line.failed !== undefined && (
-                  <Problem title={failedWords(line)}>
-                    <div className="kd-landing-said">{line.failed}</div>
+                  <Problem
+                    title={failedWords(line)}
+                    action={line.noDrafts && <OpenReady {...{ landing, line, lines, onPush }} />}
+                  >
+                    {line.toPush ? <div className="kd-landing-said">{line.failed}</div> : saidIn(line)}
                   </Problem>
                 )}
               </Fragment>
@@ -256,7 +361,7 @@ function Order(props: {
           <div className="kd-landing-said">{uncommitted.why}</div>
         </Problem>
       )}
-      <Push {...{ landing, lines, keys, onPush }}>
+      <Push {...{ landing, lines, keys, onPush, links }}>
         <Button variant="secondary" {...(keys ? { kbd: "J" } : {})} disabled={!can(1)} onClick={down}>
           Move down
         </Button>
@@ -282,9 +387,9 @@ function Repository(props: {
   /** Its name, where there are others. */
   name: string | null;
   keys: boolean;
-  onOpen: (session: string) => void;
+  links: LandingLinks;
 }) {
-  const { coordinator, sessions, source, landing, unread, name, keys, onOpen } = props;
+  const { coordinator, sessions, source, landing, unread, name, keys, links } = props;
   const lines = landing ? linesOf(landing, sessions) : [];
   const title = name === null ? "Order" : `Order for ${name}`;
   return (
@@ -292,9 +397,13 @@ function Repository(props: {
       {landing?.problem !== undefined && <Problem title="Couldn't tell how they merge.">{landing.problem}</Problem>}
       {landing && lines.length > 0 ? (
         <Order
-          {...{ title, landing, lines, keys, onOpen }}
-          {...(name === null ? {} : { note: landing.yours ? "your order" : "from the merge forecast" })}
-          onPush={(shown, leaves) => source.push(coordinator.id, shownIn(shown, leaves))}
+          {...{ title, landing, lines, keys, links }}
+          {...(name === null && !landing.yours
+            ? {}
+            : { note: landing.yours ? "your order" : "from the merge forecast" })}
+          onPush={(shown, leaves, ready) =>
+            source.push(coordinator.id, { ...shownIn(shown, leaves), ...(ready && { ready }) })
+          }
           onCommit={(session, files) => source.commit(coordinator.id, session, files)}
           onMove={(session, by) => source.move(coordinator.id, session, by)}
         />
@@ -305,19 +414,13 @@ function Repository(props: {
   );
 }
 
-function subtitleOf(landings: readonly Landing[], folders: readonly string[]): string {
-  if (folders.length > 1) return "One order per repository, each pushed by itself";
-  return landings[0]?.yours ? "The order to push in, your order" : "The order to push in, from the merge forecast";
-}
-
 export function LandingPage(props: {
   coordinator: SessionInfo;
   sessions: readonly SessionSnapshot[];
   source: MoonVaneBridge["landing"];
-  /** Shows a session. */
-  onOpen: (session: string) => void;
+  links: LandingLinks;
 }) {
-  const { coordinator, sessions, source, onOpen } = props;
+  const { coordinator, sessions, source, links } = props;
   const { landings, unread } = useLandings(source, coordinator.id);
   const members = startedBy(sessions, coordinator.id);
   const folders = foldersOf(coordinator);
@@ -331,14 +434,18 @@ export function LandingPage(props: {
       <div className="kd-surf">
         <header>
           <h2 className="kd-surf-title">Landing</h2>
-          <p className="kd-surf-meta">{subtitleOf(landings, folders)}</p>
+          <p className="kd-surf-meta">
+            {folders.length > 1
+              ? "Where this work goes out: one order per repository, each sent by itself"
+              : "Where this work goes out: the order, the push and the pull requests"}
+          </p>
         </header>
         {unread !== null && <Problem title="Couldn't read the order.">{unread}</Problem>}
         {landing.length === 0 && <EmptyState scene="pulls" line="Nothing to land yet. No session has started." />}
         <PerFolder folders={landing}>
           {({ folder, name, keys }) => (
             <Repository
-              {...{ coordinator, sessions, source, keys, onOpen }}
+              {...{ coordinator, sessions, source, keys, links }}
               landing={landings.find((l) => l.folder === folder)}
               unread={unread !== null}
               name={folders.length === 1 ? null : name}

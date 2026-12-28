@@ -381,18 +381,18 @@ export const COORDINATOR: FeatureGroup = {
           {
             says: "K moves the last one up. The build fix can go anywhere, so nothing is in its way.",
             does: [{ press: "K" }],
-            shows: "The order to push in, your order",
+            shows: "your order",
           },
         ],
       },
     },
     {
       id: "push-in-this-order",
-      name: "Push in this order",
-      does: "Pushes each branch after the other. In Azure DevOps it opens a draft pull request for each too.",
+      name: "Push and open drafts",
+      does: "Pushes each branch after the other, and opens a draft pull request for each on GitHub or in Azure DevOps.",
       wayIn: "The button on Landing.",
       keys: "⌘↵",
-      needs: "A coordinator; Azure DevOps for the pull requests.",
+      needs: "A coordinator; GitHub or Azure DevOps for the pull requests.",
       shortcuts: ["Coordinator: Push a coordinator's sessions in this order, on its Landing"],
       place: "home",
       demonstration: {
@@ -406,7 +406,7 @@ export const COORDINATOR: FeatureGroup = {
           {
             says: "⌘↵ pushes each branch after the other, and opens a draft pull request for each. Here nothing leaves the example.",
             does: [{ press: "⌘↵" }],
-            shows: "Pushed 4 branches",
+            shows: "Opened 4 draft pull requests",
           },
         ],
       },
