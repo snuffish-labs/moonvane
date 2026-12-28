@@ -205,8 +205,26 @@ export const NOTES_LEAD = "Notes the coordinator keeps on this repository, from 
 /** The tool Claude says with that the session's work is finished. */
 export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
 
-/** Whether a call only tells how the work went, so that what Claude wrote before it is still its last word. */
-export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || tool === WORK_DONE_TOOL;
+/** One line of the checklist: a part of what Claude set out to do. */
+export type ChecklistItem = { text: string; status: "waiting" | "doing" | "done" };
+
+/** Something Claude settled that the user could have wanted another way. */
+export type Choice = { choice: string; over: string; why: string };
+
+/**
+ * What Claude said of its work after it had read `message` and before it read the next: the checklist as it last was
+ * then, if it touched it, and the choices it made. The last one with `items` has the list as it is now.
+ */
+export type Noted = { message: string; items?: ChecklistItem[]; choices: Choice[] };
+
+/** The tools Claude keeps the checklist with, and tells the user of a choice. */
+export const CHECKLIST_TOOL = "mcp__moonvane-checklist__checklist";
+export const CHOICE_TOOL = "mcp__moonvane-checklist__note_choice";
+
+const TELLS = new Set([REPORT_TOOL, WORK_DONE_TOOL, CHECKLIST_TOOL, CHOICE_TOOL]);
+
+/** Whether a call only tells how the work goes, so that what Claude wrote before it is still its last word. */
+export const tellsOutcome = (tool: string): boolean => TELLS.has(tool);
 
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =

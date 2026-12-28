@@ -152,15 +152,15 @@ export class Transcript {
     this.trim();
   }
 
-  /** A user message and the messages before it, for a rewind; null when it is not in the transcript. */
-  rewindTo(id: string): { message: UIMessage; before: UIMessage[]; fromEnd: number } | null {
+  /** A user message, those before it and the ids from it on, for a rewind; null when it is not in the transcript. */
+  rewindTo(id: string): { message: UIMessage; before: UIMessage[]; cut: Set<string>; fromEnd: number } | null {
     const all = this.proc.getMessages();
     const i = all.findIndex((m) => m.id === id && m.role === "user");
     const copy = structuredClone(all);
     const message = copy[i];
     if (i < 0 || !message) return null;
     const fromEnd = all.slice(i + 1).filter((m) => m.role === "user").length;
-    return { message, before: copy.slice(0, i), fromEnd };
+    return { message, before: copy.slice(0, i), cut: new Set(all.slice(i).map((m) => m.id)), fromEnd };
   }
 
   addChunk(chunk: StreamChunk): void {

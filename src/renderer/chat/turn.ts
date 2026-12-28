@@ -2,6 +2,8 @@
 // Pure, so the chat log, the receipt and the tests share it.
 
 import {
+  CHECKLIST_TOOL,
+  CHOICE_TOOL,
   REPORT_TOOL,
   STEERED_FLAG,
   STOPPED_WAITING,
@@ -90,6 +92,8 @@ export function nowDoing(call: ToolCall): string {
   if (isPassOn(call.name)) return "Passing the question on";
   if (isOwnQuestion(call.name)) return isWriting(call) ? "Writing a question" : "Asking you";
   if (call.name === REPORT_TOOL) return "Reporting to the coordinator";
+  if (call.name === CHECKLIST_TOOL) return "Updating the checklist";
+  if (call.name === CHOICE_TOOL) return "Noting a choice";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
   return own ? cut(own) : `Running ${shortName(call.name)}`;
