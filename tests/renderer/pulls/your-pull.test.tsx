@@ -21,7 +21,6 @@ import type { FileDiff } from "@moonvane/core";
 import { votesLine } from "../../../src/renderer/pulls/checks.js";
 import { buildFixWords, fixMessage } from "../../../src/renderer/pulls/fix-message.js";
 import { PULLS_START } from "../../../src/renderer/pulls/place.js";
-import { reReviewDraft } from "../../../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../../../src/renderer/pulls/YourPull.js";
 import { CodeLooks } from "../../../src/renderer/review/code-look.js";
 import { codeLookOf, DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
@@ -164,7 +163,7 @@ const view = (
         fixState: () => Promise.resolve(null),
         push: nope,
         bringIn: nope,
-        askReReview: nope,
+        setWaiting: nope,
         failedBuilds: [],
         buildsTrouble: null,
         fixBuild: nope,
@@ -818,38 +817,49 @@ describe("pushing the fixes (plan M6, YP4)", () => {
   });
 });
 
-describe("asking for re-review (plan M6, YP7)", () => {
-  it("opens the sheet with ⇧⌘R, names the reviewers, and posts the note only on Post", async () => {
-    const askReReview = vi.fn((_p: unknown, _t: string) => Promise.resolve());
-    open(synced([pull({ id: 1801 })]), undefined, { askReReview });
-    const view = await screen.findByRole("region", { name: "Your PR !1801" });
-    await within(view).findByRole("heading", { name: "3 comments to work through" });
-    fireEvent.keyDown(view, { key: "R", shiftKey: true, ctrlKey: true });
-    const sheet = await screen.findByRole("dialog", { name: "Ask for re-review of !1801" });
-    expect(sheet.textContent).toContain("Azure DevOps tells Jonas B, Anna L");
-    const note = within(sheet).getByRole("textbox", { name: "The note to the reviewers" }) as HTMLTextAreaElement;
-    expect(note.value).toBe("Ready for another look. Where your threads stand:\n- Resolved: AdminTable.tsx:48");
-    fireEvent.change(note, { target: { value: "Fixed the clipping; see the new push." } });
-    expect(askReReview).not.toHaveBeenCalled();
-    fireEvent.keyDown(note, { key: "Enter", metaKey: true });
-    expect(askReReview).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 1801 }),
-      "Fixed the clipping; see the new push.",
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+describe("Waiting for Reviewer on your own pull request (#2246)", () => {
+  const shown = async (inbox: Inbox, actions: Partial<YoursActions>) => {
+    const threads = vi.fn(() => Promise.resolve(THREADS));
+    const diff = vi.fn(() => Promise.resolve([CHANGED]));
+    const { rerender } = render(view(inbox, threads, actions, diff));
+    fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
+    const own = await screen.findByRole("region", { name: /^Your PR/ });
+    return { own, sync: (next: Inbox) => rerender(view(next, threads, actions, diff)) };
+  };
+  const button = (own: HTMLElement, name: RegExp) => within(own).findByRole("button", { name });
+
+  it("is set by its key at once, stands there, and is taken off again", async () => {
+    const setWaiting = vi.fn(() => Promise.resolve());
+    const mine = pull({ id: 1801, tags: ["payments"] });
+    const { own, sync } = await shown(synced([mine]), { setWaiting });
+    await button(own, /^Set Waiting for Reviewer/);
+    fireEvent.keyDown(own, { key: "R", shiftKey: true, ctrlKey: true });
+    const key = { organization: mine.organization, repositoryId: mine.repositoryId, id: 1801 };
+    expect(setWaiting).toHaveBeenLastCalledWith(key, true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Before the next sync has it.
+    await button(own, /^Take off/);
+    expect(within(own).getByText("Waiting for Reviewer")).toBeTruthy();
+    sync(synced([{ ...mine, tags: ["payments", "Waiting for Reviewer"] }]));
+    fireEvent.click(await button(own, /^Take off/));
+    expect(setWaiting).toHaveBeenLastCalledWith(key, false);
+    await button(own, /^Set Waiting for Reviewer/);
   });
 
-  it("keeps the sheet and the note open, and says why, when the ask wasn't posted", async () => {
-    const askReReview = vi.fn(() =>
-      Promise.reject(new Error("Azure DevOps refused the sign-in: the ask wasn't posted.")),
-    );
-    open(synced([pull({ id: 1802 })]), undefined, { askReReview });
-    const view = await screen.findByRole("region", { name: "Your PR !1802" });
-    fireEvent.click(await within(view).findByRole("button", { name: /Ask for re-review/ }));
-    const sheet = await screen.findByRole("dialog");
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
-    expect((await within(sheet).findByRole("alert")).textContent).toContain("the ask wasn't posted");
-    expect(screen.getByRole("dialog")).toBeTruthy();
+  it("follows the inbox when a teammate sets it, however they write it, or takes it off", async () => {
+    const mine = pull({ id: 1802, tags: ["waiting for reviewer"] });
+    const { own, sync } = await shown(synced([mine]), {});
+    await button(own, /^Take off/);
+    sync(synced([{ ...mine, tags: [] }]));
+    await button(own, /^Set Waiting for Reviewer/);
+  });
+
+  it("says why it wasn't set, and offers it again", async () => {
+    const setWaiting = () => Promise.reject(new Error("Azure DevOps answered 403: the tag wasn't set."));
+    const { own } = await shown(synced([pull({ id: 1803 })]), { setWaiting });
+    fireEvent.click(await button(own, /^Set Waiting for Reviewer/));
+    expect((await within(own).findByRole("alert")).textContent).toContain("the tag wasn't set");
+    expect((await button(own, /^Set Waiting for Reviewer/)).hasAttribute("disabled")).toBe(false);
   });
 });
 
@@ -878,7 +888,6 @@ describe("Your PR on GitHub (plan GH6)", () => {
     open(synced([hub]), all, actions);
     const view = await screen.findByRole("region", { name: "Your PR #87" });
     await within(view).findByRole("heading", { name: "3 comments to work through" });
-    within(view).getByText(/Nothing goes to GitHub before you press\.$/);
     return view;
   };
 
@@ -897,7 +906,6 @@ describe("Your PR on GitHub (plan GH6)", () => {
   it("counts what was said on the whole pull request for no thread that is resolved", async () => {
     const view = await show();
     expect(within(view).getByText("1 of 4 resolved")).toBeTruthy();
-    expect(reReviewDraft("me", [summary])).toBe("Ready for another look.");
   });
 
   it("lists what was said on the whole pull request under the threads, to answer with one more comment", async () => {
@@ -936,16 +944,6 @@ describe("Your PR on GitHub (plan GH6)", () => {
     expect(within(view).getByRole("listitem", { name: "test" }).textContent).toBe("testfailed");
   });
 
-  it("says before you ask for re-review whom GitHub asks, which is no bot", async () => {
-    const askReReview = vi.fn(() => Promise.resolve());
-    const view = await show({ askReReview });
-    fireEvent.click(within(view).getByRole("button", { name: /Ask for re-review/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Ask for re-review of #87" });
-    expect(sheet.textContent).toContain("GitHub asks Jonas B, Anna L, Mira K for a new review");
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post/ }));
-    await waitFor(() => expect(askReReview).toHaveBeenCalledTimes(1));
-  });
-
   it("tells Claude its number, and to write nothing on GitHub", () => {
     const [asked] = THREADS;
     const build = { pipeline: "test", cause: null };
@@ -953,30 +951,6 @@ describe("Your PR on GitHub (plan GH6)", () => {
       expect(said).toContain('my pull request #87 "Show retry status');
       expect(said).toMatch(/Don't push and don't (write|reply) on GitHub/);
     }
-  });
-});
-
-describe("the first draft of Ask for re-review", () => {
-  it("lists resolved threads and threads your reply answered, and leaves out your own notes", () => {
-    const answered = thread(2, "Anna L", "Hide it?", {
-      line: 12,
-      comments: [
-        { id: 1, author: "Anna L", text: "Hide it?", published: "" },
-        { id: 2, author: "Sam K", authorId: "me", text: "Support needs it.", published: "" },
-      ],
-    });
-    expect(reReviewDraft("me", [...THREADS, answered])).toBe(
-      "Ready for another look. Where your threads stand:\n- Resolved: AdminTable.tsx:48\n- Answered, still open for you: AdminTable.tsx:12",
-    );
-  });
-
-  it("is a plain ask when nothing changed", () => {
-    expect(reReviewDraft("me", [THREADS[0] as PullThread])).toBe("Ready for another look.");
-  });
-
-  it("tells a reviewer with your display name from you (#1860)", () => {
-    expect(reReviewDraft("me", [NAMESAKE])).toBe("Ready for another look.");
-    expect(reReviewDraft("me", [{ ...NAMESAKE, status: "fixed" }])).toContain("- Resolved: AdminTable.tsx:70");
   });
 });
 
@@ -1130,7 +1104,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
           fixState: () => Promise.resolve(null),
           push: () => Promise.reject(new Error("no")),
           bringIn: () => Promise.reject(new Error("no")),
-          askReReview: () => Promise.reject(new Error("no")),
+          setWaiting: () => Promise.reject(new Error("no")),
           failedBuilds: [],
           buildsTrouble: null,
           fixBuild: () => Promise.reject(new Error("no")),

@@ -343,7 +343,7 @@ const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
 function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
   if (p.session === null) return id === "session.archive" && p.onRemoveCloud ? p.onRemoveCloud : undefined;
   if (blockedSessionKey(id, p)) return undefined;
-  // There the key asks for re-review.
+  // There the key sets Waiting for Reviewer.
   if (id === "session.review") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
   const acts = {
     "session.maximize": () => p.onPanes({ maximize: "beside" }),

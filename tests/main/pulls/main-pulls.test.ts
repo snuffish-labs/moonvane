@@ -13,7 +13,6 @@ import {
   parseBlob,
   parseErrorId,
   parsePushReadArg,
-  parseReReviewArg,
   parseUndoCardId,
   rangeIn,
   serveClaudeAccount,
@@ -87,7 +86,7 @@ function samplePull(overrides: Partial<InboxPull> = {}): InboxPull {
 }
 
 describe("main-pulls pure edge parsers and inbox filters", () => {
-  it("parses ranges, blob ids, re-review args, push-read args, error ids, answers, and undo ids", () => {
+  it("parses ranges, blob ids, push-read args, error ids, answers, and undo ids", () => {
     expect(rangeIn({ range: { from: 0, to: 2 } })).toEqual({ from: 0, to: 2 });
     expect(rangeIn({ range: null })).toBeNull();
     expect(rangeIn({})).toBeNull();
@@ -96,14 +95,6 @@ describe("main-pulls pure edge parsers and inbox filters", () => {
 
     expect(parseBlob("deadbeef")).toBe("deadbeef");
     expect(() => parseBlob(42)).toThrow(/blob id is text/);
-
-    expect(parseReReviewArg({ ...VALID_PULL_KEY, text: "Ready for another look" })).toEqual({
-      key: VALID_PULL_KEY,
-      text: "Ready for another look",
-    });
-    expect(() => parseReReviewArg({ ...VALID_PULL_KEY, text: "   " })).toThrow(/needs some text/);
-    expect(() => parseReReviewArg({ ...VALID_PULL_KEY, text: 123 })).toThrow(/needs some text/);
-    expect(() => parseReReviewArg({ organization: "contoso", repositoryId: "r", id: "bad", text: "hi" })).toThrow();
 
     expect(parsePushReadArg({ ...VALID_PULL_KEY, range: { from: 1, to: 2 } })).toEqual({
       key: VALID_PULL_KEY,
@@ -162,7 +153,7 @@ describe("servePulls IPC handlers", () => {
       postedPutAway: vi.fn(async () => undefined),
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
-      reReview: vi.fn(async () => {}),
+      setWaiting: vi.fn(async () => {}),
       merge: vi.fn(async () => "merged"),
       comments: vi.fn(() => []),
       seen: vi.fn(async () => {}),
@@ -218,7 +209,11 @@ describe("servePulls IPC handlers", () => {
       own: vi.fn(() => null),
       target: vi.fn(async () => "refs/kladler/targets/7"),
       ...{ fixState: vi.fn(async () => null), push: vi.fn(async () => {}), bringIn: vi.fn(async () => {}) },
-      ...{ reReview: vi.fn(async () => {}), reply: vi.fn(async () => {}), merge: vi.fn(async () => "queued" as const) },
+      ...{
+        setWaiting: vi.fn(async () => {}),
+        reply: vi.fn(async () => {}),
+        merge: vi.fn(async () => "queued" as const),
+      },
       ...{ suggest: vi.fn(async () => []), seen: vi.fn(async () => {}) },
     };
 
@@ -373,11 +368,11 @@ describe("servePulls IPC handlers", () => {
     const reply = { thread: 41, text: "Done.", resolve: true };
     h.invoke("pulls:own", key);
     await h.invoke("pulls:push", { ...key, head });
-    await h.invoke("pulls:re-review", { ...key, text: "Again?" });
+    await h.invoke("pulls:waiting", { ...key, on: true });
     await h.invoke("pulls:reply", { ...key, ...reply });
     for (const what of ["target", "fix-state", "bring-in", "suggest", "seen"]) await h.invoke(`pulls:${what}`, key);
     expect(h.gitHub.push).toHaveBeenCalledWith(key, head);
-    expect(h.gitHub.reReview).toHaveBeenCalledWith(key, "Again?");
+    expect(h.gitHub.setWaiting).toHaveBeenCalledExactlyOnceWith(key, true);
     expect(h.gitHub.reply).toHaveBeenCalledWith(key, reply);
     for (const what of ["own", "target", "fixState", "bringIn", "suggest", "seen"] as const) {
       expect(h.gitHub[what]).toHaveBeenCalledExactlyOnceWith(key);
@@ -387,7 +382,7 @@ describe("servePulls IPC handlers", () => {
     expect(await h.invoke("pulls:merge", { ...key, ...merge })).toBe("queued");
     expect(h.gitHub.merge).toHaveBeenCalledWith(key, merge);
     expect(() => h.invoke("pulls:merge", { ...key, head: "a".repeat(40), squash: true })).toThrow("on GitHub needs");
-    for (const what of ["push", "reReview", "reply", "merge"] as const) expect(h.devOps[what]).not.toHaveBeenCalled();
+    for (const what of ["push", "setWaiting", "reply", "merge"] as const) expect(h.devOps[what]).not.toHaveBeenCalled();
   });
 
   it("validates payloads at the edge", async () => {
@@ -408,9 +403,9 @@ describe("servePulls IPC handlers", () => {
     expect(h.devOps.image).toHaveBeenCalledExactlyOnceWith("abc");
     expect(() => h.invoke("pulls:image", 123)).toThrow(/blob id is text/);
 
-    await h.invoke("pulls:re-review", { ...VALID_PULL_KEY, text: "Updated" });
-    expect(h.devOps.reReview).toHaveBeenCalledWith(VALID_PULL_KEY, "Updated");
-    expect(() => h.invoke("pulls:re-review", { ...VALID_PULL_KEY, text: " " })).toThrow(/needs some text/);
+    await h.invoke("pulls:waiting", { ...VALID_PULL_KEY, on: false });
+    expect(h.devOps.setWaiting).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY, false);
+    expect(() => h.invoke("pulls:waiting", { ...VALID_PULL_KEY, on: "yes" })).toThrow(/set or taken off/);
 
     const merge = { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false };
     expect(await h.invoke("pulls:merge", { ...VALID_PULL_KEY, ...merge })).toBe("merged");

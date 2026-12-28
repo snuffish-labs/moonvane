@@ -1021,10 +1021,10 @@ export type PullsBridge = {
    */
   push(pull: Pick<Pull, "organization" | "repositoryId" | "id">, head: string): Promise<void>;
   /**
-   * Ask for re-review (plan M6, YP7): one thread on your own pull request that mentions every reviewer, then `text`;
-   * sent only when you press Post. Rejects with whether it went out.
+   * Sets the tag Waiting for Reviewer on your own pull request, a label on GitHub, or takes it off (`on` false); sent
+   * only when you press for it. Rejects with whether it went out.
    */
-  askReReview(pull: Pick<Pull, "organization" | "repositoryId" | "id">, text: string): Promise<void>;
+  setWaiting(pull: Pick<Pull, "organization" | "repositoryId" | "id">, on: boolean): Promise<void>;
   /**
    * Merges your own pull request at the commit you saw, in the words of its host (plans PL12 and GH7, decision 0061), or
    * puts it in GitHub's merge queue (`queued`); sent only when you press the button of its dialog. `merging` when the

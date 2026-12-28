@@ -236,6 +236,7 @@ export const starts: Record<string, () => Start> = {
       bridge.pulls.push = async () => {
         ahead = [];
       };
+      bridge.pulls.setWaiting = async () => undefined;
     },
   }),
   "a session for an item": () => {

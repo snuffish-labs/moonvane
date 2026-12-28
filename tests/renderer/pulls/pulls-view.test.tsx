@@ -116,7 +116,7 @@ const noYours = {
   fixState: nope,
   push: nope,
   bringIn: nope,
-  askReReview: nope,
+  setWaiting: nope,
   failedBuilds: [],
   buildsTrouble: null,
   fixBuild: nope,

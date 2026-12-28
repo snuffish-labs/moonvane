@@ -60,7 +60,7 @@ const PULLS_FIX_STATE = "pulls:fix-state";
 const PULLS_PUSH = "pulls:push";
 const PULLS_BRING_IN = "pulls:bring-in";
 const PULLS_TARGET = "pulls:target";
-const PULLS_RE_REVIEW = "pulls:re-review";
+const PULLS_WAITING = "pulls:waiting";
 const PULLS_MERGE = "pulls:merge";
 const PULLS_SUGGEST = "pulls:suggest";
 const PULLS_COMMENTS = "pulls:comments";
@@ -101,12 +101,12 @@ export function parseBlob(blob: unknown): string {
   return blob;
 }
 
-/** Pull key and non-empty message for `pulls:re-review`. */
-export function parseReReviewArg(value: unknown): { key: PullKey; text: string } {
+/** Pull key and whether it waits for a reviewer, for `pulls:waiting`. */
+export function parseWaitingArg(value: unknown): { key: PullKey; on: boolean } {
   const key = pullKeyOf(value);
-  const { text } = value as Record<string, unknown>;
-  if (typeof text !== "string" || text.trim() === "") throw new Error("Asking for re-review needs some text");
-  return { key, text };
+  const { on } = value as Record<string, unknown>;
+  if (typeof on !== "boolean") throw new Error("Waiting for Reviewer is set or taken off");
+  return { key, on };
 }
 
 /** Pull key and the last commit to push, for `pulls:push`. */
@@ -184,7 +184,7 @@ export interface ServePullsDeps {
     | "avatar"
     | "fixState"
     | "push"
-    | "reReview"
+    | "setWaiting"
     | "merge"
     | "seen"
     | "readYours"
@@ -237,7 +237,7 @@ export interface ServePullsDeps {
     | "fixState"
     | "push"
     | "bringIn"
-    | "reReview"
+    | "setWaiting"
     | "reply"
     | "suggest"
     | "seen"
@@ -316,9 +316,9 @@ export function servePulls(deps: ServePullsDeps): void {
     const { key, head } = parsePushArg(value);
     return at(key).push(key, head);
   });
-  handle(PULLS_RE_REVIEW, (value) => {
-    const { key, text } = parseReReviewArg(value);
-    return at(key).reReview(key, text);
+  handle(PULLS_WAITING, (value) => {
+    const { key, on } = parseWaitingArg(value);
+    return at(key).setWaiting(key, on);
   });
   handle(PULLS_MERGE, (value) => {
     const key = pullKeyOf(value);

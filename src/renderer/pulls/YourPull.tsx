@@ -43,8 +43,7 @@ import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
 import { useHoldsLinks, useLeft, useStays, YOUR_TABS, type YourTab } from "./left.js";
 import { NoCard, noFile, useLedToFile } from "./linked-place.js";
 import { asksYou, isOpen, isTalk } from "./open-threads.js";
-import { ReReviewSheet } from "./ReReviewSheet.js";
-import { reReviewDraft } from "./re-review.js";
+import { ReviewersTurn, useReviewersTurn } from "./ReviewersTurn.js";
 import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
 import { arrowTab, endKey, walk } from "./tab-keys.js";
@@ -52,7 +51,7 @@ import { useViewed } from "./viewed.js";
 import { useChecks, YourChecks } from "./YourChecks.js";
 import { pushHints, usePushes, YourPushes } from "./YourPushes.js";
 
-/** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
+/** ⇧⌘R (Ctrl⇧R off the Mac) sets the tag Waiting for Reviewer or takes it off, wherever the focus is in the view. */
 /** A key typed in a text field, or held with a modifier: not one of the view's single keys. */
 const chord = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
 type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
@@ -109,8 +108,8 @@ export type YoursActions = {
   bringIn: (pull: Ref) => Promise<void>;
   /** Claude's next step for each reviewer's open thread (YP5), read-only; rejects with why there is none. */
   suggest: (pull: Ref) => Promise<ThreadSuggestion[]>;
-  /** Ask for re-review (YP7): a note to every reviewer, posted only from its sheet. */
-  askReReview: (pull: Ref, text: string) => Promise<void>;
+  /** Sets the tag Waiting for Reviewer, or takes it off; rejects with whether it went out. */
+  setWaiting: (pull: Ref, on: boolean) => Promise<void>;
   onOpenSession: (id: string) => void;
 };
 
@@ -336,7 +335,7 @@ export function YourPull(props: {
   const { fixOf, startFix } = fixes;
   // Bumped after a reply goes out, so the threads are read again with it.
   const [replied, setReplied] = useState(0);
-  const [asking, setAsking] = useState(false);
+  const turn = useReviewersTurn(pull, actions.setWaiting);
   const [suggesting, setSuggesting] = useState<Suggesting>({ state: "reading" });
   // The window makes `actions` afresh on each render, so the read follows the pull request, not the object.
   const suggest = useRef(actions.suggest);
@@ -455,9 +454,9 @@ export function YourPull(props: {
   };
   /** The keys that act from anywhere in the view; answers whether `e` was one. */
   const headKey = (e: KeyboardEvent): boolean => {
-    if (!isKey(e.nativeEvent, "ownPull.askAgain")) return !asking && startsOn(e, props.starts);
+    if (!isKey(e.nativeEvent, "ownPull.askAgain")) return startsOn(e, props.starts);
     e.preventDefault();
-    if (loaded.state === "ready") setAsking(true);
+    turn.toggle();
     return true;
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -549,19 +548,13 @@ export function YourPull(props: {
           <aside className="kd-yours-side" aria-label="Reviewers">
             <Reviewers pull={pull} />
             <h3 className="kd-pulls-caps">When you are done</h3>
-            <p className="kd-yours-done">
-              Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to {hostOf(pull)}{" "}
-              before you press.
-            </p>
+            {!turn.on && (
+              <p className="kd-yours-done">
+                Push the fixes, reply to the rest, then tell the reviewers it is their turn.
+              </p>
+            )}
             <PushFixes pull={pull} actions={actions} busy={busy} />
-            <Button
-              variant="secondary"
-              kbd={chips("ownPull.askAgain")}
-              disabled={loaded.state !== "ready"}
-              onClick={() => setAsking(true)}
-            >
-              Ask for re-review
-            </Button>
+            <ReviewersTurn turn={turn} kbd={chips("ownPull.askAgain")} />
           </aside>
         }
       >
@@ -622,14 +615,6 @@ export function YourPull(props: {
           iterations: pushHints(pushes.count, chips),
         })}
       />
-      {asking && loaded.state === "ready" && (
-        <ReReviewSheet
-          pull={pull}
-          draft={reReviewDraft(pull.author.id, loaded.threads)}
-          post={(text) => actions.askReReview(pull, text)}
-          onClose={() => setAsking(false)}
-        />
-      )}
     </section>
   );
 }

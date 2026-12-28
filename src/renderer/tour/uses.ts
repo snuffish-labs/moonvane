@@ -374,7 +374,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Start with Claude", YOURS),
   ],
   "checks-on-your-own": [inside(`${YOURS} [aria-label="Checks"]`)],
-  "push-and-ask-again": [...press("{ownPull.askAgain}", { in: YOURS }), ...click("Push · Ask for re-review", YOURS)],
+  "push-and-ask-again": [
+    ...press("{ownPull.askAgain}", { in: YOURS }),
+    ...click("Push · Set Waiting for Reviewer", YOURS),
+  ],
   "link-a-pull-request-to-its-item": [inside(".kd-follow")],
   "pull-requests-in-the-palette": [...press("↵", { at: PALETTE, typed: "!" })],
   "connect-azure-devops": [...click("Sign in · Follow", ".kd-settings-page")],

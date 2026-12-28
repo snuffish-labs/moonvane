@@ -76,6 +76,11 @@ repository's settings, as the same drawing has it.
 ([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)). `PL-merge` was taken again the same day for the same
 reason, with the ways to merge open.
 
+`F-Author-waiting` is that page once the tag *Waiting for Reviewer* is set. It and *When you are done* on `F-Author` were drawn over
+the build on 2026-12-28, after direction *A · Its own button* that Snuffish picked from three for
+[#2246](https://github.com/snuffish-labs/moonvane/issues/2246); the other `F-Author-*` boards with the reviewers on them were
+taken from the build again with it.
+
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
 `PN-running-here` that session once it runs the phase.

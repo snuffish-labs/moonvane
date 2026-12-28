@@ -799,7 +799,7 @@ function WindowSample() {
               fixState: () => Promise.resolve(null),
               push: () => Promise.reject(new Error("no push in the gallery")),
               bringIn: () => Promise.reject(new Error("no push in the gallery")),
-              askReReview: () => Promise.reject(new Error("no re-review in the gallery")),
+              setWaiting: () => Promise.reject(new Error("no tag in the gallery")),
               failedBuilds: [],
               buildsTrouble: null,
               fixBuild: () => Promise.reject(new Error("no fix in the gallery")),

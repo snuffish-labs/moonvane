@@ -356,6 +356,17 @@ const BOARDS: Board[] = [
     data: authorData,
   },
   {
+    board: "F-Author-waiting",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByText("Amount gets clipped at 1280px with the new column.").waitFor();
+      await p.getByRole("button", { name: /^Take off/ }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...authorData, inbox: inboxOf([{ ...yourPull, tags: ["Waiting for Reviewer"] }]) },
+  },
+  {
     board: "F-Author-session",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

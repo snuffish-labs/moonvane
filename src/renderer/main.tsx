@@ -1898,7 +1898,7 @@ function yoursActions(
   showNew: (session: string, pull: InboxPull, thread: number | null) => void,
   notice: (text: string) => void,
 ): YoursActions {
-  const { seen, read, reply, fixState, push, bringIn, askReReview, suggest } = bridge().pulls;
+  const { seen, read, reply, fixState, push, bringIn, setWaiting, suggest } = bridge().pulls;
   const toSession = async (
     pull: InboxPull,
     what: string,
@@ -1919,7 +1919,7 @@ function yoursActions(
     return id;
   };
   return {
-    ...{ seen, read, reply, fixState, push, bringIn, askReReview, suggest },
+    ...{ seen, read, reply, fixState, push, bringIn, setWaiting, suggest },
     failedBuilds: waitingBuilds(builds),
     buildsTrouble: buildsTrouble(builds),
     fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine), thread.id),
