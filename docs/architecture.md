@@ -1796,7 +1796,16 @@ Claude's first read, its read of a push and the review session are Azure DevOps'
 Claude, and each class gives it the checkout and the changed files. Claude reads in a worktree of the clone in the
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
-Nothing is sent to GitHub yet.
+
+**Writing to an issue.** Only `issue-write.ts` in `packages/github` does, for what you approved on the sheet that shows
+it ([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). `IssueWrites` in `src/main/github/issue-writes.ts`
+sends one change to an issue at a time. GitHub refuses no change to an issue that is newer than the one you saw, so the
+issue is read right before: when what you change was changed, nothing is sent and you are asked. A comment or a change
+that got no answer is looked for before it is sent again. A change goes out before the comment that comes with it, so
+when only the comment fails you are told that the change is made. Without network it waits in `github/outbox.json`, under
+the rules of [changes that wait](#azure-devops) and with the same `Outbox`, but it is never dropped for you: while the
+CLI is signed in as someone else, or you don't use GitHub, it stays and nothing goes out. Nothing is
+sent to a pull request on GitHub yet.
 
 ## Logs and feedback
 

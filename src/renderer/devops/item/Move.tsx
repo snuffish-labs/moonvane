@@ -20,7 +20,8 @@ import { SendFrame } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
 import { WrittenOn } from "../../written.js";
 import { sprintOf } from "../groups.js";
-import { Linked, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
+import { childrenOf, hostOf, isFixedForYou, onGitHub } from "../host.js";
+import { Linked, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, usePeople } from "./Mention.js";
 import { RichText } from "./RichText.js";
 import "./move.css";
@@ -35,6 +36,8 @@ type Target = Pick<Move, "what" | "from" | "to"> & {
   name: string;
   /** Whether its tasks should be done by then. */
   finishes: boolean;
+  /** What it needs, known before it is sent. */
+  asks?: AskedField[];
   /** Whether it is yours now and nobody's afterwards. */
   unassign?: true;
 };
@@ -87,6 +90,11 @@ export async function lettingGo(
 
 const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B" };
 
+const MAY_NOT_MOVE = (item: WorkItemDetails) =>
+  onGitHub(item)
+    ? "Your access to its repository doesn't let you change this issue."
+    : "Your sign-in lacks Work Items (Read & write), so moves are off.";
+
 /** The button that opens to where an item can go (boards item-move, sprint-board-move). */
 export function MoveMenu(props: {
   /** What the button says. */
@@ -111,8 +119,7 @@ export function MoveMenu(props: {
   const turn = useRef(0);
   const read = async (show: (found: Choices) => void) => {
     const item = await load();
-    if (item.readOnly === "any")
-      return show({ error: "Your sign-in lacks Work Items (Read & write), so moves are off." });
+    if (isFixedForYou(item)) return show({ error: MAY_NOT_MOVE(item) });
     const reading = items
       .sprints(item)
       .catch((err: unknown) => ({ error: `Couldn't read the sprints. ${errorText(err)}` }));
@@ -162,8 +169,10 @@ export function MoveMenu(props: {
     if (!found || from === undefined || to.to === from) return;
     onPick({ item: found.item, to: { ...to, from } });
   };
-  const toState = ({ name, category }: StateChoice) =>
-    pick({ what: "state", to: name, name, finishes: category === "resolved" || category === "finished" });
+  const toState = ({ name, category, asks }: StateChoice) => {
+    const finishes = category === "resolved" || category === "finished";
+    pick({ what: "state", to: name, name, finishes, ...(asks && { asks }) });
+  };
   const toSprint = ({ name, path }: SprintChoice) => pick({ what: "sprint", to: path, name, finishes: false });
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -294,14 +303,14 @@ const COMMENT = "System.History";
 type Answer = Exclude<Moved, { state: "sent" }> | { state: "failed"; error: string };
 
 /** What the sheet says when the change didn't just arrive. */
-function saidOf(answer: Answer, to: Asking["to"]): { head: string; why: string } {
+function saidOf(answer: Answer, { item, to }: Asking): { head: string; why: string } {
   const edit = isEdit(to);
   switch (answer.state) {
     case "failed":
       return { head: `It wasn't ${edit ? "saved" : "moved"}`, why: answer.error };
     case "refused":
       return {
-        head: "Azure DevOps didn't take it",
+        head: `${hostOf(item)} didn't take it`,
         why: answer.mayNot
           ? `This sign-in may not change ${answer.mayNot === "any" ? "work items here" : "this item"}.`
           : answer.error,
@@ -337,9 +346,10 @@ function openTasks(item: WorkItemDetails, { what, finishes }: Target): string | 
   if (open.length === 0) return null;
   const named = new Intl.ListFormat("en").format(open.map((c) => `#${c.id}`));
   const [one, more] = what === "state" ? ["open", "open"] : ["in its sprint", "in their sprint"];
+  const tasks = childrenOf(item);
   return open.length === 1
-    ? `One of its tasks isn't done: ${named}. It stays ${one}.`
-    : `${open.length} of its tasks aren't done: ${named}. They stay ${more}.`;
+    ? `One of its ${tasks} isn't done: ${named}. It stays ${one}.`
+    : `${open.length} of its ${tasks} aren't done: ${named}. They stay ${more}.`;
 }
 
 /** A field that a rule of the team's process asked for. */
@@ -373,7 +383,7 @@ const titleOf = ({ item, to }: Asking) =>
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
 function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: SheetProps, comment: Move["comment"]) {
-  const [asks, setAsks] = useState<AskedField[]>([]);
+  const [asks, setAsks] = useState<AskedField[]>(isEdit(to) ? [] : (to.asks ?? []));
   const [filled, setFilled] = useState<Record<string, string>>({});
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -395,7 +405,7 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
   };
   const answered = (next: Answer) => {
     if (gone.current) {
-      const { head, why } = saidOf(next, to);
+      const { head, why } = saidOf(next, { item, to });
       onLate(`${titleOf({ item, to })}: ${head}. ${why}`);
     }
     setBusy(false);
@@ -454,12 +464,12 @@ function sends(changes: number, busy: boolean, answer: Answer | null): string {
 }
 
 /** What it is now, and what it becomes: a text as it will read. */
-function Becomes({ to }: { to: Asking["to"] }) {
+function Becomes({ item, to }: Asking) {
   if (unassignOnly(to)) return null;
   if (!isEdit(to) || to.what === "title") {
     const [name, was] = isEdit(to)
       ? ["Title", to.from]
-      : [to.what === "state" ? "State" : "Sprint", calledOf(to.what, to.from)];
+      : [to.what === "sprint" ? "Sprint" : onGitHub(item) ? "Status" : "State", calledOf(to.what, to.from)];
     return (
       <>
         <dt>{name}</dt>
@@ -496,13 +506,13 @@ function ChangeSheet(props: SheetProps) {
   const { mentions, reading: readingTeam } = namedIn(said, people);
   const { numbered, links, reading: readingLinks } = useLinks(item, said, mentions, props.items);
   const reading = readingTeam || readingLinks;
-  const sending = useSending(props, said ? { text: said, mentions, ...(links.length > 0 && { links }) } : null);
+  const sending = useSending(props, said ? { text: said, ...marksFor(item, mentions, links) } : null);
   const { asks, answer, busy, over, send } = sending;
   const stays = isEdit(to) || unassignOnly(to) ? null : openTasks(item, to);
   return (
     <SendFrame
       title={titleOf(props)}
-      wrong={answer && saidOf(answer, to)}
+      wrong={answer && saidOf(answer, { item, to })}
       {...{ busy, over }}
       note="This is everything that is sent, as you."
       send={sends((unassignOnly(to) ? 0 : 1) + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
@@ -515,7 +525,7 @@ function ChangeSheet(props: SheetProps) {
         <dd>
           #{item.id} {item.title}
         </dd>
-        <Becomes to={to} />
+        <Becomes {...{ item, to }} />
         {unassigns(to) && (
           <>
             <dt>Assigned</dt>
@@ -545,11 +555,7 @@ function ChangeSheet(props: SheetProps) {
             className="kd-move-field"
             rows={3}
             aria-label="Comment"
-            placeholder={
-              sending.wantsComment
-                ? "Needed, @ to name someone, # or ! to link"
-                : "Optional, @ to name someone, # or ! to link"
-            }
+            placeholder={`${sending.wantsComment ? "Needed" : "Optional"}, @ to name someone, ${onGitHub(item) ? "#" : "# or !"} to link`}
             value={text}
             disabled={busy || over}
             onChange={(e) => onText(e.target.value)}

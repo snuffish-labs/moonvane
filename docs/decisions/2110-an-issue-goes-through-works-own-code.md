@@ -29,8 +29,9 @@ the same fields. A view of its own for issues was turned down by 2057.
 
 ## Consequences
 
-- The type of a key doesn't say where it lives; code that sends something must ask `isIssue` first. Nothing is sent to
-  GitHub until GH11, and the buttons for it aren't shown.
+- The type of a key doesn't say where it lives; code that sends something must ask `isIssue` first.
+- What waits to go out is two files, one per account: main holds a second `Outbox` from `packages/azure-devops` for issues
+  (GH11), since a class that reads and sends either would need both sources.
 - A team's mention doesn't count: it names everyone in the team, so it would wait for you after a teammate answered.
 - A field GitHub has none of is null: acceptance criteria, hours left, severity.
 - When GitHub changes the preview, only `packages/github/src/issues.ts` and `issue.ts` change.

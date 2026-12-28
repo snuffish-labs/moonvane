@@ -161,7 +161,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "A sheet shows all that is sent and who gets an email, before anything goes.",
       wayIn: "The field on an item's page, beside a list or in Threads.",
       keys: "{devops.reply} · ⌘↵ posts",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Work: Write in the discussion, on a work item's page and in Threads"],
       place: "devops",
       demonstration: {
@@ -196,7 +196,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Pick a person, a work item or a pull request from a list as you type. Each goes out as a link.",
       wayIn: "@, # or ! in a comment on a work item.",
       keys: "@ · # · !",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Name someone, in a comment on a work item",
         "Work: Link a work item, in a comment on one",
@@ -240,7 +240,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "To another state, the next sprint or the backlog, once you have read what is sent.",
       wayIn: "Move, or the item's state on its page.",
       keys: "{devops.move}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Work: Move the work item to another state or sprint, from its page or the board"],
       place: "devops",
       demonstration: {
@@ -275,7 +275,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Change the title, the description or the criteria, and see the old beside the new before it is sent.",
       wayIn: "Edit beside each of them, on the item's page.",
       keys: "{devops.edit}",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Work: Edit the text of the work item, on its page"],
       place: "devops",
       demonstration: {

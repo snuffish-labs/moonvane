@@ -1577,22 +1577,25 @@ describe("with issues on GitHub", () => {
     expect(screen.getByRole("button", { name: /^Stand-up/ })).toBeTruthy();
   });
 
-  it("opens an issue in GitHub's words, and offers nothing that would be sent there", async () => {
+  it("opens an issue in GitHub's words, to write to, move and edit as a work item", async () => {
     const { items } = show(both, async () => issuePage(NOW));
     fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
     expect(await screen.findByText("1 of 2 sub-issues is done.")).toBeTruthy();
     expect(screen.getByText("Milestone")).toBeTruthy();
     for (const link of screen.getAllByRole("link", { name: /^Open on GitHub/ }))
       expect(link.getAttribute("href")).toBe("https://github.com/example-labs/atlas/issues/187");
-    for (const name of [/^Move/, /^Reply/, /^Post/, /^Edit/]) expect(screen.queryByRole("button", { name })).toBeNull();
-    pressKey("M");
     pressKey("R");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("textbox", { name: /reply/i })).toBeNull();
-    expect(items.states).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write to the team on #187" }));
+    // Claude reads no discussion on GitHub yet.
+    expect(screen.queryByRole("button", { name: /^Draft with Claude/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Edit the / })).toHaveLength(2);
+    items.states.mockResolvedValue(issuePage(NOW).goes);
+    items.sprints.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: /^In progress/ }));
+    expect(await screen.findByRole("menuitem", { name: /^Duplicate/, hidden: true })).toBeTruthy();
   });
 
-  it("offers no reply beside the list either, where a comment waits for you", async () => {
+  it("takes a reply beside the list, where a comment waits for you", async () => {
     vi.stubGlobal("matchMedia", windowAt(1440));
     const waits = { ...asks(187), organization: "example-labs/atlas", project: "atlas" };
     const items = { ...ITEMS, read: async () => issuePage(NOW) };
@@ -1600,7 +1603,32 @@ describe("with issues on GitHub", () => {
     render(<View work={both} now={NOW} items={items} {...OTHERS} discussions={discussed([waits])} {...does} />);
     const panel = await screen.findByRole("complementary", { name: "#187" });
     expect(await within(panel).findByRole("region", { name: "Anna Lind asks you" })).toBeTruthy();
-    expect(within(panel).queryByRole("textbox")).toBeNull();
+    expect(within(panel).getByRole("textbox", { name: "Write to the team on #187" })).toBeTruthy();
+  });
+
+  it("says when you may comment on an issue, but not change it", async () => {
+    show(both, async () => ({ ...issuePage(NOW), readOnly: "changes" as const }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect((await screen.findByText("You can comment, not change.")).parentElement?.textContent).toContain(
+      "Your access to its repository doesn't let you change this issue, so moves and edits are off.",
+    );
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Write to the team/ }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^In progress/ }).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Edit the/ })).toBeNull();
+  });
+
+  it("lets someone who may close an issue and not edit it move it alone", async () => {
+    show(both, async () => ({ ...issuePage(NOW), readOnly: "text" as const }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByText("You can comment and move, not edit.")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^In progress/ }).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: /^Edit the/ })).toBeNull();
+  });
+
+  it("takes a description for a bug without one, which has no steps on GitHub", async () => {
+    show(both, async () => ({ ...issuePage(NOW), type: "Bug", description: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByRole("button", { name: /description/ })).toBeTruthy();
   });
 
   it("says that GitHub refused the sign-in, not Azure DevOps", async () => {

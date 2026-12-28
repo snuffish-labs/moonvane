@@ -14,11 +14,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../error-text.js";
 import { ranked } from "../../fuzzy.js";
+import { onGitHub } from "../host.js";
 
 /** As many as are worth going through with the arrows. */
 const LISTED = 20;
 /** How long typing rests before a sheet asks what a number is. */
 const REST = 250;
+
+/** What is sent of whom a comment names and what it links. GitHub reads both in the text itself. */
+export const marksFor = (item: WorkItemKey, mentions: Mention[], links: Link[]) =>
+  onGitHub(item) ? { mentions: [] } : { mentions, ...(links.length > 0 && { links }) };
 
 /** Finds what a sign and `query` may mean, best first. */
 export type LinkSearch = {

@@ -115,6 +115,7 @@ import { Worktrees, worktreeOf, worktreeRepository } from "./coordinator/worktre
 import { branchOfSession, buildsWithSessions } from "./devops/build-items.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
+import { IssueWrites } from "./github/issue-writes.js";
 import { bothItems, pageOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -1778,11 +1779,21 @@ const gitHub = new GitHub({
     entries.onDiscussions(discussions, added, "gitHub");
     entries.onBuilds(builds, "gitHub");
     win?.webContents.send("github:changed", state);
+    if (state.state === "on" && state.read && state.error === null) issueWrites.goOut();
   },
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
 });
 
 const hosts = bothHosts({ devOps, gitHub });
+
+/** What you send to issues on GitHub, which waits here while there is no network (plan GH11). */
+const issueWrites = new IssueWrites({
+  profile: app.getPath("userData"),
+  gitHub,
+  onWaiting: () => tellWaiting(),
+  log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
+});
+const items = bothItems(devOps, gitHub, issueWrites);
 
 /** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
 const follows = new Follows({
@@ -1820,7 +1831,13 @@ devOps.onDiscussions((discussions, added) => {
   win?.webContents.send(DISCUSSIONS_CHANGED, discussions);
   entries.onDiscussions(discussions, added);
 });
-devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
+/** Tells the window what waits to go out to either host. */
+function tellWaiting(): void {
+  const { waits, lost } = items.waiting();
+  win?.webContents.send(OUTBOX_CHANGED, waits);
+  if (lost !== null) log.warn(`what waits to go out can't all be shown: ${String(lost)}`);
+}
+devOps.onWaiting(tellWaiting);
 const enrichBuilds = (builds: Builds) =>
   buildsWithSessions(builds, sessions?.list() ?? [], (s) =>
     branchOfSession(s, sessions?.claudeSession(s.id) ?? null, PROJECTS_ROOT),
@@ -1960,7 +1977,7 @@ app.whenReady().then(async () => {
         ),
       );
     void devOps.start();
-    void gitHub.load().then(() => gitHub.follow());
+    void Promise.all([gitHub.load(), issueWrites.load()]).then(() => gitHub.follow());
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
     const pendingOpenFiles = openFiles.ready();
@@ -2169,10 +2186,15 @@ app.whenReady().then(async () => {
       const what = setAsideOf(asked);
       return isIssue(what) ? gitHub.setAside(what) : devOps.setAside(what);
     });
-    handle(OUTBOX_GET, () => devOps.waiting());
-    handle(OUTBOX_DROP, (key) => devOps.dropWaiting(String(key)));
-    handle(OUTBOX_SEND, (key) => devOps.sendHeld(String(key)));
-    const items = bothItems(devOps, gitHub);
+    handle(OUTBOX_GET, () => {
+      const { waits, lost } = items.waiting();
+      if (lost === null) return waits;
+      // The window shows why, beside what can be read.
+      tellWaiting();
+      throw lost;
+    });
+    handle(OUTBOX_DROP, (key) => items.drop(String(key)));
+    handle(OUTBOX_SEND, (key) => items.sendHeld(String(key)));
     handle(ITEM_KNOWN, (item) => items.known(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => items.read(workItemKeyOf(item)));
     handle(ITEM_SPLIT, (item) => devOps.suggestTasks(workItemKeyOf(item), settingsStore.current.team));
@@ -2196,19 +2218,19 @@ app.whenReady().then(async () => {
       const { organization, src } = pictureOf(picture);
       return items.picture(organization, src);
     });
-    handle(ITEM_COMMENT, (ask) => devOps.comment(workItemKeyOf(ask), replyToOf(ask)));
-    handle(ITEM_STATES, (key) => devOps.itemStates(workItemKeyOf(key)));
-    handle(ITEM_SPRINTS, (key) => devOps.itemSprints(workItemKeyOf(key)));
+    handle(ITEM_COMMENT, (ask) => items.comment(workItemKeyOf(ask), replyToOf(ask)));
+    handle(ITEM_STATES, (key) => items.states(workItemKeyOf(key)));
+    handle(ITEM_SPRINTS, (key) => items.sprints(workItemKeyOf(key)));
     handle(ITEM_TEAMMATES, (item) => devOps.teammates(workItemKeyOf(item)));
-    handle(ITEM_PEOPLE, (item) => devOps.people(workItemKeyOf(item)));
-    handle(ITEM_LINKABLES, (ask) => devOps.linkables(workItemKeyOf(ask), linkAskOf(ask)));
-    handle(ITEM_EDIT, (ask) => devOps.change(workItemKeyOf(ask), editOf(ask)));
+    handle(ITEM_PEOPLE, (item) => items.people(workItemKeyOf(item)));
+    handle(ITEM_LINKABLES, (ask) => items.linkables(workItemKeyOf(ask), linkAskOf(ask)));
+    handle(ITEM_EDIT, (ask) => items.change(workItemKeyOf(ask), editOf(ask)));
     handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
     handle(ITEM_LINK, (ask) => devOps.link(workItemKeyOf(ask), linkedPullOf(ask)));
     handle(FOLLOWS_GET, () => follows.current());
     handle(FOLLOWS_ANSWER, (answer) => follows.answer(followAnswerOf(answer)));
     handle(ITEM_MOVE, async (ask) => {
-      const moved = await devOps.change(workItemKeyOf(ask), moveOf(ask));
+      const moved = await items.change(workItemKeyOf(ask), moveOf(ask));
       // An offer that waits has the item as it was before.
       if (moved.state === "changed") void follows.look(devOps.state(), true);
       return moved;

@@ -12,6 +12,33 @@ export class RateLimited extends Error {
   }
 }
 
+/** No network, or none that reaches GitHub: nothing was asked or sent. */
+export class Offline extends Error {
+  constructor() {
+    super("MoonVane can't reach GitHub");
+  }
+}
+
+/** What Node says when it finds no connection. */
+const NO_NETWORK = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+/** It says these of a connection it had too, and then what was sent may have arrived. */
+const MAYBE_NO_NETWORK = new Set(["ENETUNREACH", "ENETDOWN", "EHOSTUNREACH", "ETIMEDOUT"]);
+
+function neverConnected(cause: Error): boolean {
+  // Every address of the host was tried, and none answered.
+  if (cause instanceof AggregateError) return cause.errors.every((e) => e instanceof Error && neverConnected(e));
+  const { code = "", syscall } = cause as NodeJS.ErrnoException;
+  return NO_NETWORK.has(code) || (MAYBE_NO_NETWORK.has(code) && syscall === "connect");
+}
+
+/** `fetch`'s failure says only "fetch failed"; its cause says why. */
+function noAnswer(err: unknown): unknown {
+  if (!(err instanceof TypeError) || !(err.cause instanceof Error)) return err;
+  if (neverConnected(err.cause)) return new Offline();
+  const { code } = err.cause as NodeJS.ErrnoException;
+  return new Error(`${err.message}: ${err.cause.message || code}`, { cause: err.cause });
+}
+
 /** A minute is what GitHub asks for when it limits you without saying how long. */
 const LIMITED_MS = 60_000;
 
@@ -41,22 +68,35 @@ export async function refuse(res: Response): Promise<void> {
 /** What came back, and what GitHub says it left out, such as an organization that wants its own sign-in first. */
 export type Answer = { data: Json; missing: string[] };
 
-export async function ask(query: string, variables: Json, token: string, get: typeof fetch): Promise<Answer> {
-  const res = await get("https://api.github.com/graphql", {
+/** Puts one question or change to GitHub. Rejects with `Offline` when it can't have arrived. */
+export const post = (query: string, variables: Json, token: string, get: typeof fetch): Promise<Response> =>
+  get("https://api.github.com/graphql", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(60_000),
+  }).catch((err: unknown) => {
+    throw noAnswer(err);
   });
+
+/** What an answer says went wrong. Throws when GitHub limits you, which can come as an answer that looks fine. */
+export async function answerOf(res: Response): Promise<{ data: unknown; errors: Json[] }> {
   await refuse(res);
   const body: unknown = await res.json();
   if (!isObject(body)) throw new Error("GitHub sent an answer that can't be read");
   const errors = Array.isArray(body.errors) ? body.errors.filter(isObject) : [];
-  // A limit on points comes as an answer that looks fine.
   if (errors.some((e) => e.type === "RATE_LIMITED")) throw new RateLimited(untilOf(res.headers, Date.now()));
-  const missing = [
-    ...new Set(errors.map((e) => (typeof e.message === "string" ? e.message : "GitHub gave no reason"))),
-  ];
-  if (!isObject(body.data)) throw new Error(missing.join(" ") || "GitHub sent an answer without data");
-  return { data: body.data, missing };
+  return { data: body.data, errors };
+}
+
+/** The reasons, each once. */
+export const reasonsOf = (errors: readonly Json[]): string[] => [
+  ...new Set(errors.map((e) => (typeof e.message === "string" ? e.message : "GitHub gave no reason"))),
+];
+
+export async function ask(query: string, variables: Json, token: string, get: typeof fetch): Promise<Answer> {
+  const { data, errors } = await answerOf(await post(query, variables, token, get));
+  const missing = reasonsOf(errors);
+  if (!isObject(data)) throw new Error(missing.join(" ") || "GitHub sent an answer without data");
+  return { data, missing };
 }

@@ -52,17 +52,23 @@ import { whoAmI } from "./account.js";
 import { readChanged } from "./changed.js";
 import { askEnd } from "./ends.js";
 import { readIssue } from "./issue.js";
+import { linkablesFor, peopleOf } from "./issue-names.js";
+import { type Changed, type Commented, changeIssue, commentOn } from "./issue-write.js";
 import { KeptIssues } from "./kept-issues.js";
 import type {
+  ChangeTry,
+  CommentTries,
   FoundIssues,
   GitHubAccount,
   GitHubStandUp,
   GitHubState,
+  IssueChange,
   IssueDetails,
   IssueKey,
   IssueRow,
   IssueSearch,
   KnownIssue,
+  LinkableOnGitHub,
   Repositories,
 } from "./protocol.js";
 import { gitOf, PullPushes } from "./pushes.js";
@@ -253,10 +259,40 @@ export class GitHub {
 
   /** An issue with all its page shows, read now (plan GH8). */
   async issue(key: IssueKey): Promise<IssueDetails> {
-    if (!this.on) throw new Error("MoonVane doesn't use GitHub. Turn it on in Settings › Accounts.");
-    const issue = await this.sync.unlessHeld(async () => readIssue(key, await this.deps.token(), this.deps.fetch));
+    const issue = await this.whileOn((token) => readIssue(key, token, this.deps.fetch));
     if (this.on) this.keptIssues.opened(issue);
     return issue;
+  }
+
+  /** What `question` brings with the CLI's token, unless MoonVane doesn't use GitHub or was told to wait. */
+  private async whileOn<T>(question: (token: string) => Promise<T>): Promise<T> {
+    if (!this.on) throw new Error("MoonVane doesn't use GitHub. Turn it on in Settings › Accounts.");
+    return this.sync.unlessHeld(async () => question(await this.deps.token()));
+  }
+
+  // A write to GitHub: only your Send on the sheet that shows the comment leads here (decision 0059).
+  comment(key: IssueKey, words: string, before: CommentTries | null): Promise<Commented> {
+    return this.whileOn((token) => commentOn(key, words, before, token, this.deps.fetch));
+  }
+
+  // A write to GitHub: only your Send on the sheet that shows the change leads here (decision 0059).
+  change(key: IssueKey, change: IssueChange, before: ChangeTry[]): Promise<Changed> {
+    return this.whileOn((token) => changeIssue(key, change, before, token, this.deps.fetch));
+  }
+
+  /** The people a comment can name with its `@`: those the repository's issues can be given to. */
+  people(key: IssueKey): Promise<{ id: string; name: string }[]> {
+    return this.whileOn((token) => peopleOf(key, token, this.deps.fetch));
+  }
+
+  /** The issues and pull requests of its repository that `#` may mean: by a number, or by words in the title. */
+  linkables(key: IssueKey, query: string): Promise<LinkableOnGitHub[]> {
+    return this.whileOn((token) => linkablesFor(key, query, token, this.deps.fetch));
+  }
+
+  /** Whose issues are shown, before GitHub has said so in this launch too; null when nobody's are. */
+  login(): string | null {
+    return this.read?.account.login ?? this.keptIssues.login();
   }
 
   /** Not now to a mention, or that taken back; rejects when that couldn't be kept for the next launch. */

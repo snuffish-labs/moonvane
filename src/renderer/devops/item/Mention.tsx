@@ -29,6 +29,7 @@ import { fuzzyMatch, ranked } from "../../fuzzy.js";
 import { Avatar } from "../../parts/Avatar.js";
 import { sendKey } from "../../parts/SendFrame.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
+import { onGitHub } from "../host.js";
 import type { LinkSearch } from "./Links.js";
 import "./mention.css";
 
@@ -38,6 +39,8 @@ type Team = Teammate[] | "reading" | { error: string };
 export type People = {
   all: Teammate[];
   team: "reading" | "read" | { error: string };
+  /** They go by their logins, and a text can name anyone's: GitHub tells whoever stands after an `@`. */
+  logins?: true;
   /** People already on the item (assigned, creator, commenters), used to break ties only when none was explicitly picked. */
   ownIds?: ReadonlySet<string>;
   /** Explicit picks made from the `@` list, keyed by lowercase display name -> person id. */
@@ -50,7 +53,14 @@ export type People = {
 function onItem(item: WorkItemDetails, comments: readonly ItemComment[]): Teammate[] {
   const people = [item.assigned, item.createdBy, ...comments.map((c) => c.author)].flatMap((p) =>
     p?.id
-      ? [{ id: p.id, name: p.name, ...(p.avatar && { avatar: p.avatar }), ...(p.email && { email: p.email }) }]
+      ? [
+          {
+            id: p.id,
+            name: onGitHub(item) ? p.id : p.name,
+            ...(p.avatar && { avatar: p.avatar }),
+            ...(p.email && { email: p.email }),
+          },
+        ]
       : [],
   );
   return people.filter((p, i) => people.findIndex((q) => q.id === p.id) === i);
@@ -96,7 +106,8 @@ export function usePeople(
   const ownIds = useMemo(() => new Set(own.map((p) => p.id)), [own]);
   const activePicked = picked.of === of ? picked.byName : new Map<string, string>();
   const team = read?.of === of ? read.team : "reading";
-  if (!Array.isArray(team)) return { all: own, team, ownIds, picked: activePicked, pick };
+  const logins = item && onGitHub(item) ? ({ logins: true } as const) : {};
+  if (!Array.isArray(team)) return { all: own, team, ...logins, ownIds, picked: activePicked, pick };
   const teamById = new Map(team.map((p) => [p.id, p]));
   const mergedOwn = own.map((o) => {
     const t = teamById.get(o.id);
@@ -105,17 +116,31 @@ export function usePeople(
   return {
     all: [...mergedOwn, ...team.filter((p) => !ownIds.has(p.id))],
     team: "read",
+    ...logins,
     ownIds,
     picked: activePicked,
     pick,
   };
 }
 
+/** Every login or team after an `@` that GitHub tells of a text. It tells nobody named in code. A company's logins end in `_` and its name. */
+function loginsIn(text: string): Mention[] {
+  const said = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (code) => " ".repeat(code.length));
+  return [...said.matchAll(/(?<![\w@/.-])@([a-z\d](?:[-_]?[a-z\d]){0,38}(?:\/[a-z\d][\w-]*)?)(?![\w-])/gi)].map(
+    (found) => ({
+      ...{ id: found[1] ?? "", name: found[1] ?? "", at: found.index },
+    }),
+  );
+}
+
 /** Whom `text` names, and whether that can still change as the team is read. */
-export const namedIn = (text: string, people: People): { mentions: Mention[]; reading: boolean } => ({
-  mentions: mentionsIn(text, people.all, people.picked, people.ownIds),
-  reading: text.includes("@") && people.team === "reading",
-});
+export const namedIn = (text: string, people: People): { mentions: Mention[]; reading: boolean } =>
+  people.logins
+    ? { mentions: loginsIn(text), reading: false }
+    : {
+        mentions: mentionsIn(text, people.all, people.picked, people.ownIds),
+        reading: text.includes("@") && people.team === "reading",
+      };
 
 // A name has a few words. The list draws the matches itself, so nothing is left to filter.
 const AT: TriggerDefinition = { char: "@", spaces: 3, pattern: /\S/, filter: false };
@@ -157,6 +182,7 @@ function LinkRow({ value, label, linkable, query }: Listed) {
 }
 
 const LISTS: Record<string, string> = { "@": "People", "#": "Work items", "!": "Pull requests" };
+const LISTS_ON_GITHUB: Record<string, string> = { "@": "People", "#": "Issues and pull requests" };
 
 /** Who `query` could mean, best first; closes once `query` uniquely matches one person's whole name. */
 function suggested(query: string, people: readonly Teammate[]): Teammate[] {
@@ -170,7 +196,12 @@ function suggested(query: string, people: readonly Teammate[]): Teammate[] {
 export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { people: People; links: LinkSearch }) {
   const { people, links, onKeyDown, ...field } = props;
   const { find } = links;
-  const triggers = useMemo(() => [AT, linkTrigger("#", { find }), linkTrigger("!", { find })], [find]);
+  const { logins } = people;
+  // On GitHub a pull request is found by `#`, as an issue is.
+  const triggers = useMemo(
+    () => [AT, linkTrigger("#", { find }), ...(logins ? [] : [linkTrigger("!", { find })])],
+    [find, logins],
+  );
   const [sign, setSign] = useState("@");
   // A ref, not state: the menu's own key handler may close it before ours runs in the same event.
   const open = useRef(false);
@@ -204,7 +235,7 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
         </div>
       )}
       <TriggerMenuContent className="kd-mention" side="bottom" align="start" sideOffset={8}>
-        <TriggerMenuList aria-label={LISTS[sign]}>
+        <TriggerMenuList aria-label={(logins ? LISTS_ON_GITHUB : LISTS)[sign]}>
           {({ trigger, query, items }) =>
             trigger !== "@"
               ? (items as Listed[]).map((one) => <LinkRow key={one.value} {...one} />)
@@ -230,10 +261,12 @@ export function MentionField(props: ComponentProps<typeof TriggerMenuInput> & { 
 }
 
 /** Why only people on the item can be named, once `text` may name someone; null when the team is read or on its way. */
-const unreadTeam = (text: string, { team }: People): string | null =>
-  text.includes("@") && typeof team === "object"
-    ? `Only people on the item can be named, since the team couldn't be read: ${team.error}`
-    : null;
+const unreadTeam = (text: string, { team, logins }: People): string | null => {
+  if (!text.includes("@") || typeof team !== "object") return null;
+  return logins
+    ? `Who is in the repository couldn't be read, so write a login in full: ${team.error}`
+    : `Only people on the item can be named, since the team couldn't be read: ${team.error}`;
+};
 
 /** Says so under the field when the team can't be read. */
 export function UnreadTeam(props: { text: string; people: People }) {
@@ -261,7 +294,7 @@ export function Named({ text, people }: { text: string; people: People }) {
       }),
     ),
   ];
-  const ambiguous = ambiguousMentionsIn(text, people.all, people.picked, people.ownIds);
+  const ambiguous = people.logins ? [] : ambiguousMentionsIn(text, people.all, people.picked, people.ownIds);
   const unread = unreadTeam(text, people);
   return (
     <>
@@ -269,8 +302,8 @@ export function Named({ text, people }: { text: string; people: People }) {
         "Nobody"
       ) : (
         <>
-          <b>{new Intl.ListFormat("en").format(named)}</b>, who {named.length === 1 ? "gets" : "get"} an email from
-          Azure DevOps
+          <b>{new Intl.ListFormat("en").format(named)}</b>, who {named.length === 1 ? "gets" : "get"}{" "}
+          {people.logins ? "a notification from GitHub" : "an email from Azure DevOps"}
         </>
       )}
       {ambiguous.map(({ name, count }) => (

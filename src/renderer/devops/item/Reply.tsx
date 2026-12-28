@@ -14,9 +14,10 @@ import { errorText } from "../../error-text.js";
 import { isMac, modKey, typing } from "../../keys.js";
 import { SendFrame, sendKey } from "../../parts/SendFrame.js";
 import { useGone } from "../../use-gone.js";
+import { hostOf, isClosedToYou, onGitHub } from "../host.js";
 import { pressedIn } from "../ours.js";
 import { Claude } from "../with-claude.js";
-import { Linked, type LinkSearch, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
+import { Linked, type LinkSearch, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { MentionField, Named, namedIn, type People, UnreadTeam, usePeople } from "./Mention.js";
 import "./reply.css";
 
@@ -276,6 +277,10 @@ function Actions(props: {
   );
 }
 
+/** What an empty field asks for: on GitHub `#` links pull requests too. */
+const asksFor = (item: WorkItemDetails | null) =>
+  `Write to the team, @ to name someone, ${item && onGitHub(item) ? "#" : "# or !"} to link`;
+
 export function Reply(
   props: Drafting & {
     id: number;
@@ -301,11 +306,7 @@ export function Reply(
   },
 ) {
   const { id, item, comments, draft, onDraft, onLate, items, root, onChanged, onLeave, notNow } = props;
-  const {
-    placeholder = "Write to the team, @ to name someone, # or ! to link",
-    postShown = false,
-    draftKey = false,
-  } = props;
+  const { placeholder = asksFor(item), postShown = false, draftKey = false } = props;
   const claude = useContext(Claude);
   const field = useRef<HTMLTextAreaElement>(null);
   const [editing, setEditing] = useState(false);
@@ -313,7 +314,8 @@ export function Reply(
   const { written, empty, shows } = standing(draft, editing);
   const people = usePeople(item, comments, written, items);
   const links = useLinkSearch(item, items);
-  const off = !item || item.readOnly !== undefined;
+  const closed = item !== null && isClosedToYou(item);
+  const off = !item || closed;
   const post = draft && !empty && !off ? () => setAsking(draft) : null;
   const edit = () => {
     // The field shows first, so that it can take the focus.
@@ -325,7 +327,8 @@ export function Reply(
     onLeave();
   };
   const { askClaude, draftAnyway } = claudeAsks({
-    off: off || claude?.readDiscussions === false,
+    // Claude reads the discussion of an item of Azure DevOps only.
+    off: off || onGitHub(item) || claude?.readDiscussions === false,
     empty,
     comments,
     draft,
@@ -336,7 +339,7 @@ export function Reply(
   // Claude's draft stands as text until you edit it.
   const reads = shows === "draft";
   const acts = {
-    "devops.reply": item?.readOnly ? null : edit,
+    "devops.reply": closed ? null : edit,
     "devops.editDraft": reads ? edit : null,
     "devops.draft": draftKey ? askClaude : null,
   };
@@ -351,7 +354,7 @@ export function Reply(
       ) : (
         <Field
           {...{ id, field, written, placeholder, people, links, post }}
-          readOnly={item?.readOnly !== undefined}
+          readOnly={closed}
           onEditing={setEditing}
           onLeave={leave}
           onText={(text) =>
@@ -389,13 +392,13 @@ export function Reply(
 type Answer = Exclude<Sent, { state: "sent" }> | { state: "failed"; error: string };
 
 /** What the sheet says when the comment didn't just arrive. */
-function saidOf(answer: Answer): string {
+function saidOf(answer: Answer, host: string): string {
   switch (answer.state) {
     case "failed":
       return `This wasn't sent. ${answer.error}`;
     case "refused":
       return answer.mayNot
-        ? `This wasn't sent. Azure DevOps doesn't let this sign-in change ${answer.mayNot === "any" ? "work items here" : "this item"}.`
+        ? `This wasn't sent. ${host} doesn't let this sign-in change ${answer.mayNot === "any" ? "work items here" : "this item"}.`
         : `This wasn't sent. ${answer.error}`;
     case "arrived":
       return "This wasn't sent, because an earlier try of it had arrived after all. It is in the discussion now.";
@@ -449,7 +452,7 @@ function SendSheet(
   const gone = useGone();
 
   const answered = (next: Answer) => {
-    if (gone.current) onLate(`Your comment on #${item.id}: ${saidOf(next)}`);
+    if (gone.current) onLate(`Your comment on #${item.id}: ${saidOf(next, hostOf(item))}`);
     setBusy(false);
     setAnswer(next);
   };
@@ -457,7 +460,7 @@ function SendSheet(
     if (busy || over || reading) return;
     setBusy(true);
     setAnswer(null);
-    items.comment(item, { draft: draft.id, text, mentions, ...(links.length > 0 && { links }) }).then(
+    items.comment(item, { draft: draft.id, text, ...marksFor(item, mentions, links) }).then(
       (sent) => {
         // What waits is listed over the page.
         if (sent.state === "sent" || sent.state === "waits") {
@@ -504,7 +507,7 @@ function SendSheet(
       </dl>
       {answer && (
         <p className="kd-sheet-note kd-sheet-error" role="alert">
-          {saidOf(answer)}
+          {saidOf(answer, hostOf(item))}
         </p>
       )}
     </SendFrame>

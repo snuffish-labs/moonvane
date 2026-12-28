@@ -24,7 +24,7 @@ const issue = (id: number): IssueDetails => ({
   },
   ...{ steps: null, severity: null, foundIn: null, remaining: null, related: { parent: null, children: [] } },
   comments: [{ id: 1, author: tove, text, created: "2026-12-20T09:00:00Z", edited: false }],
-  ...{ branches: [], pulls: [], morePulls: 0, attachments: [], failed: null, url: "https://x" },
+  ...{ branches: [], pulls: [], morePulls: 0, attachments: [], failed: null, goes: [], url: "https://x" },
 });
 const file = () => join(mkdtempSync(join(tmpdir(), "issues-")), "issues.json");
 const failed = (err: unknown) => {
