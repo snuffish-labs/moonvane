@@ -730,6 +730,14 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   person; no other group has a heading. Items without tasks are one line at the foot of their column, over a `--rule`
   `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards at the end of
   the column's tasks, under *Without tasks* in the type of a person's name.
+  While a card is dragged (boards *sprint-board-drag*, *sprint-board-dropped* and *sprint-board-refused*), a column that
+  takes it has a `--rule` dashed `--line-control` edge, the one under it `--focus-width` `--pick` on `--pick-surface`, and
+  one that doesn't take it is at 45% with why in `--text-sm` at the right of its name. The card that follows the pointer
+  has a `--focus-width` `--pick` edge; where it came from its content is at 50% in a dashed `--line-control` edge without a
+  ground, and where it lands is a dashed `--pick` slot of its own height. Why a card didn't move stands on it under a
+  `--rule` `--line-control` rule, in `--text-sm` `--error`, over a secondary button. The notice of a drop is centred over
+  the foot of the board: `--surface-high` with a `--rule` `--line-pop` edge and `--radius-2`, its words in `--text-base`
+  and Undo as a secondary button. None of it moves.
   How far the sprint is stands in the row of its dates: a `--space-16` bar and the words in `--text-sm` `--fg-2`, whole or
   not at all.
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
