@@ -135,7 +135,8 @@ doesn't.
 It then launches the app again and measures it:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
-  and `dist/perf/startup.json`.
+  and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
+  any one launch and slow code slows all three.
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
 
