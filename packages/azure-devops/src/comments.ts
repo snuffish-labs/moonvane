@@ -4,8 +4,8 @@
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import type { PullThread } from "@moonvane/pulls/protocol";
 import type { Pull } from "./protocol.js";
-import type { PullThread } from "./threads.js";
 
 /** A reviewer's comment you haven't seen, with what Needs you shows and what opens it. */
 export type NewComment = {

@@ -5,6 +5,7 @@ import type { PullEnd } from "@moonvane/azure-devops/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { draftsKey, readDrafts, readSettles, writeChecks, writeDrafts, writeSettles, writeUnsure } from "./drafts.js";
+import { onGitHub } from "./host.js";
 
 type Pull = Parameters<typeof draftsKey>[0];
 
@@ -13,9 +14,10 @@ const SAID: Record<PullEnd, string> = {
   abandoned: "was abandoned",
   left: "no longer asks you for a review",
 };
+const ON_GITHUB: Record<PullEnd, string> = { ...SAID, completed: "was merged", abandoned: "was closed" };
 
 /** "was completed", after the pull request's name. */
-export const endWords = (end: PullEnd) => SAID[end];
+export const endWords = (pull: Pull, end: PullEnd) => (onGitHub(pull) ? ON_GITHUB : SAID)[end];
 
 /** What on `pull` was never sent, a line each: comments, replies and settled threads; null when they can't be read. */
 export function unsentOf(pull: Pull): { where: string; said: string }[] | null {

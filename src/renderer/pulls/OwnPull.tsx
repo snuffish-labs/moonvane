@@ -1,4 +1,4 @@
-import type { Inbox, InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
@@ -8,6 +8,7 @@ import { errorText } from "../error-text.js";
 import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
+import { type BothInbox, numberOf } from "./host.js";
 import { KeepsReview } from "./left.js";
 import { PullReview } from "./PullReview.js";
 import { Missing, NotRunning, Unsent, unread, usePull } from "./ReviewSession.js";
@@ -72,7 +73,7 @@ export function OwnPull({
 }: {
   id: string;
   pull: ReviewPull;
-  inbox: Inbox;
+  inbox: BothInbox;
   /** Whether it stands over the chat; a review is also kept behind it. */
   shown: boolean;
   asReviewer: boolean;
@@ -113,7 +114,7 @@ export function OwnPull({
   const left = unpushedWords(unpushed);
   if (!read)
     return (
-      <Missing pull={pull} label={`Your PR !${pull.id}`} shown onBack={back}>
+      <Missing pull={pull} label={`Your PR ${numberOf(pull)}`} shown onBack={back}>
         {ended ? (
           <Unsent pull={pull} end={ended} onDiscard={() => onDiscard(id)} />
         ) : (

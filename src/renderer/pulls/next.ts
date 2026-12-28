@@ -331,7 +331,7 @@ export function byNext(pulls: InboxPull[], now: number): NextPull[] {
   });
 }
 
-/** The updates that can be reviewed in one go; none when only one could. GitHub's can't be reviewed here yet. */
+/** The updates that can be reviewed in one go; none when only one could. MoonVane can't send a review to GitHub yet. */
 export function together(entries: NextPull[]): InboxPull[] {
   const passed = entries
     .filter((e) => e.group === "deps" && !onGitHub(e.pull) && !updateStop(e.pull))

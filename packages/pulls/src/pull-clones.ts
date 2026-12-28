@@ -15,7 +15,10 @@ import type { Pull } from "./protocol.js";
 export type PullCheckout = Pick<
   Pull,
   "organization" | "project" | "repository" | "repositoryId" | "id" | "source" | "head"
->;
+> & {
+  /** The ref that has its head, where the host keeps one: its source branch can be in a fork. */
+  headRef?: string;
+};
 
 /** What names a pull request's folders in the clones. */
 type Named = Pick<PullCheckout, "organization" | "repositoryId" | "id">;
@@ -23,6 +26,8 @@ type Named = Pick<PullCheckout, "organization" | "repositoryId" | "id">;
 const MAX_OUTPUT = 16 * 1024 * 1024;
 /** Caps a hung git fetch/push/merge so one stalled remote can't wedge sync or first reads forever. */
 const GIT_TIMEOUT_MS = 120_000;
+// The first fetch brings a repository's whole history, and git keeps nothing of one that was stopped.
+const FETCH_TIMEOUT_MS = 30 * 60_000;
 
 /** Serializes git operations touching the same clone directory so concurrent fetches, worktrees and pushes never race. */
 const repoQueues = new Map<string, Promise<void>>();
@@ -41,7 +46,7 @@ function inRepo<T>(repo: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<string> {
+function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}, timeout = GIT_TIMEOUT_MS): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       "git",
@@ -51,11 +56,16 @@ function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<
       {
         encoding: "utf8",
         maxBuffer: MAX_OUTPUT,
-        timeout: GIT_TIMEOUT_MS,
+        timeout,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env },
       },
       (err, out, stderr) => {
-        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
+        if (err)
+          reject(
+            new Error(
+              `git ${args.find((a, i) => a !== "-c" && args[i - 1] !== "-c")} failed in ${cwd}: ${stderr.trim() || err.message}`,
+            ),
+          );
         else resolve(out);
       },
     );
@@ -114,7 +124,9 @@ async function apart<T>(
       await git(dir, ["config", "remote.origin.url", remote], here);
       await git(dir, ["config", "remote.origin.promisor", "true"], here);
     }
-    return await run((args) => git(dir, args, here));
+    // A connection that says nothing for two minutes is given up.
+    const stalls = ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120"];
+    return await run((args) => git(dir, [...stalls, ...args], here, FETCH_TIMEOUT_MS));
   } finally {
     // Holds no sign-in, and the system empties its temporary folder: failing here would hide that a push went through.
     await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
@@ -324,7 +336,7 @@ export async function readyToSolve(
   remote: string,
 ): Promise<string> {
   const ref = targetRef(p);
-  await inRepo(repoDir(root, p), () => fetchBranch(root, p, p.target, ref, auth, remote));
+  await inRepo(repoDir(root, p), () => fetchRef(root, p, `refs/heads/${p.target}`, ref, auth, remote));
   const state = await fixState(root, p, auth, remote);
   // Its first checkout is still to come, and starts from what is on the host.
   if (!state) return ref;
@@ -335,18 +347,26 @@ export async function readyToSolve(
   return ref;
 }
 
-/** A branch fetched to `ref` in the clone (made on first use); returns the clone. */
-async function fetchBranch(root: string, p: Named, branch: string, ref: string, auth: string, remote: string) {
+/** The repository's clone, made on first use. */
+async function cloneOf(root: string, p: Named): Promise<string> {
   const repo = repoDir(root, p);
   if (!existsSync(join(repo, ".git"))) {
     await mkdir(repo, { recursive: true });
     await git(repo, ["init", "--quiet"]);
   }
+  return repo;
+}
+
+// The repository `apart` fetches in knows none of the sessions' branches, so tidying up from there would drop their
+// commits.
+const QUIETLY = ["--quiet", "--no-tags", "--no-auto-maintenance"];
+
+/** The host's ref `from` fetched to `ref` in the clone; returns the clone. */
+async function fetchRef(root: string, p: Named, from: string, ref: string, auth: string, remote: string) {
+  const repo = await cloneOf(root, p);
   // Fetched by URL each time, so the clone keeps no remote and no sign-in.
   const tip = await apart(repo, auth, remote, async (signed) => {
-    // That repository knows none of the sessions' branches, so tidying up from there would drop their commits.
-    const quietly = ["--quiet", "--no-tags", "--no-auto-maintenance"];
-    await signed(["fetch", ...quietly, remote, `+refs/heads/${branch}:${ref}`]);
+    await signed(["fetch", ...QUIETLY, remote, `+${from}:${ref}`]);
     return (await signed(["rev-parse", ref])).trim();
   });
   await git(repo, ["update-ref", ref, tip]);
@@ -358,7 +378,7 @@ async function fetchBranch(root: string, p: Named, branch: string, ref: string, 
 /** The pull request's source branch fetched into the clone: the clone, and the commit to use. */
 async function fetchPull(root: string, p: PullCheckout, auth: string, remote: string) {
   const ref = pullRef(p);
-  const repo = await fetchBranch(root, p, p.source, ref, auth, remote);
+  const repo = await fetchRef(root, p, p.headRef ?? `refs/heads/${p.source}`, ref, auth, remote);
   // The tip unless the inbox's commit is still there: a force-push since the last sync leaves it behind.
   const seen =
     p.head &&
@@ -368,6 +388,56 @@ async function fetchPull(root: string, p: PullCheckout, auth: string, remote: st
     ));
   const commit = seen && p.head ? p.head : (await git(repo, ["rev-parse", ref])).trim();
   return { repo, commit };
+}
+
+/**
+ * Keeps the commits a pull request was at in the clone, each under a ref of its own so that a force push can't lose it,
+ * and `target`, the tip of the branch it goes into. Those the clone lacks are fetched by their ids. Returns every one
+ * kept, also from earlier times: the host may have thrown some of `heads` away.
+ */
+export function keepHeads(
+  root: string,
+  p: Named,
+  heads: readonly string[],
+  target: string,
+  auth: string,
+  remote: string,
+): Promise<{ repo: string; kept: string[] }> {
+  return inRepo(repoDir(root, p), async () => {
+    const repo = await cloneOf(root, p);
+    const at = `refs/kladler/pushes/${p.id}`;
+    const kept = (await git(repo, ["for-each-ref", "--format=%(objectname)", at])).split("\n").filter(Boolean);
+    for (const commit of new Set(heads)) {
+      if (kept.includes(commit) || !(await hasCommit(repo, commit, auth, remote))) continue;
+      await git(repo, ["update-ref", `${at}/${commit}`, commit]);
+      kept.push(commit);
+    }
+    if (!(await hasCommit(repo, target, auth, remote))) throw new Error(`${remote} has no commit ${target}`);
+    await git(repo, ["update-ref", targetRef(p), target]);
+    return { repo, kept };
+  });
+}
+
+/** Whether the clone has a commit, fetched when it doesn't; false when the host has it no longer. */
+async function hasCommit(repo: string, commit: string, auth: string, remote: string): Promise<boolean> {
+  const here = await git(repo, ["cat-file", "-e", `${commit}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
+  return here || fetchCommit(repo, commit, auth, remote);
+}
+
+/** Fetches one commit by its id; false when the host has it no longer. */
+async function fetchCommit(repo: string, commit: string, auth: string, remote: string): Promise<boolean> {
+  try {
+    await apart(repo, auth, remote, (signed) => signed(["fetch", ...QUIETLY, remote, commit]));
+    return true;
+  } catch (err) {
+    // Git's words for a commit the host doesn't have; anything else, such as no network, is a failure to tell.
+    if (err instanceof Error && /not our ref|no such remote ref|couldn't find remote ref/i.test(err.message))
+      return false;
+    throw err;
+  }
 }
 
 /** The commit a worktree is at. */

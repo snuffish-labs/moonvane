@@ -3,6 +3,8 @@
 
 import type { FirstRead } from "./first-read.js";
 
+export type { PullEnd } from "./ends.js";
+
 export type {
   Chapter,
   FirstRead,
@@ -13,6 +15,7 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export { hostOfKey, numberOf, numberOfKey } from "./number.js";
 export type {
   AskThread,
   BranchNews,
@@ -26,6 +29,8 @@ export type {
 } from "./pull-ask.js";
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
+export type { PullIteration, PushRange } from "./pushes.js";
+export type { PullThread, ThreadComment, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 
 const BOT = /\b(renovate|dependabot)\b/i;

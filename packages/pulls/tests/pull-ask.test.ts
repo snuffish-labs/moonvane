@@ -150,7 +150,7 @@ describe("what a review session is told of its pull request", () => {
   };
 
   it("is a push with Claude's word on each open thread, and says which it didn't check", () => {
-    const text = pushContext(7, 2, read, ask.threads);
+    const text = pushContext({ id: 7 }, 2, read, ask.threads);
     expect(text).toContain("- src/retry.ts:12, partly answered: The default is still 100 ms.");
     expect(text).toContain("- The whole pull request, which Claude didn't check");
     expect(newsOf(text)).toMatchObject({
@@ -160,18 +160,18 @@ describe("what a review session is told of its pull request", () => {
   });
 
   it("names no threads when none are open", () => {
-    expect(newsOf(pushContext(7, 2, read, []))?.said).toBe(read.summary);
+    expect(newsOf(pushContext({ id: 7 }, 2, read, []))?.said).toBe(read.summary);
   });
 
   it("is why a push couldn't be read", () => {
-    expect(newsOf(unreadPushContext(7, 3, "Claude is signed out."))).toEqual({
+    expect(newsOf(unreadPushContext({ id: 7 }, 3, "Claude is signed out."))).toEqual({
       title: "Push 3 came",
       said: "Its changes weren't summarised: Claude is signed out.",
     });
   });
 
   it("is that the review opened again, and nothing for what you write yourself", () => {
-    expect(newsOf(reopenedContext(7))?.said).toBe("The code may have changed since the messages above.");
+    expect(newsOf(reopenedContext({ id: 7 }))?.said).toBe("The code may have changed since the messages above.");
     expect(newsOf("Push 2 to !7 came in, right?")).toBeNull();
   });
 });

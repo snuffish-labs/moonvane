@@ -1,19 +1,8 @@
-// How the pull requests you reviewed ended, asked of Azure DevOps once one has left the inbox and kept in
-// pull-ends.json in the profile, so History still says it later. No Electron import, so tests use real files.
+// Asks Azure DevOps how a pull request that left the inbox ended. No Electron import: callers pass `fetch` in.
 
-import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { PullKey } from "@moonvane/pulls";
+import { isObject } from "@moonvane/core/json-file";
+import { isEnded, type PullEnd, type PullKey } from "@moonvane/pulls";
 import { getJson, type PullRef } from "./get.js";
-
-/** How a pull request ended, or `left`: it is still open, and no longer asks you for a review. */
-export type PullEnd = "completed" | "abandoned" | "left";
-
-/** Each pull request that ended, by its key. */
-export type PullEnds = Record<string, Exclude<PullEnd, "left">>;
-
-const isEnded = (v: unknown): v is PullEnds[string] => v === "completed" || v === "abandoned";
-
-export const endKey = (p: PullKey) => `${p.organization}/${p.repositoryId}/${p.id}`;
 
 /** A pull request by its key alone, as Azure DevOps has it now, with its project's id, and whether it is over. */
 async function askPull(
@@ -42,12 +31,3 @@ export async function openPull(key: PullKey, auth: string, fetcher: typeof fetch
   if (typeof projectId !== "string") throw new Error(`Azure DevOps gave pull request ${key.id} no project`);
   return { ...key, projectId };
 }
-
-export async function readEnds(file: string): Promise<PullEnds> {
-  const data = await readJsonFile(file);
-  if (data === undefined) return {};
-  if (!isObject(data)) throw new Error(`${file} is not an object`);
-  return Object.fromEntries(Object.entries(data).filter((e): e is [string, PullEnds[string]] => isEnded(e[1])));
-}
-
-export const writeEnds = (file: string, ends: PullEnds) => writeJsonAtomic(file, ends);

@@ -27,7 +27,7 @@ import {
 } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
-import { hostOf, numberOf, onGitHub } from "./host.js";
+import { hostOf, numberOf, onGitHub, opensOnGitHub, openThere } from "./host.js";
 import { LinkedBox, type LinkedTo } from "./linked-place.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
@@ -38,7 +38,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {
-  if (onGitHub(pull)) return "Open on GitHub";
+  if (opensOnGitHub(pull)) return "Open on GitHub";
   if (pull.group === "yours") return hasToWorkThrough(pull) ? "Work through comments" : "Open";
   if (hasNews(pull)) return "Review what's new";
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
@@ -131,17 +131,16 @@ function Do({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & A
   const { pull } = entry;
   const chips = useKeys(mac);
   const line = readLine(pull.firstRead);
-  const here = !onGitHub(pull);
   return (
     <div className="kd-pull-part">
       <span className="kd-pulls-actions">
         <Main {...{ entry, picked, step, onReview, linkedTo }} />
-        {here && hasNews(pull) && (
+        {hasNews(pull) && (
           <Button variant="secondary" {...(picked ? { kbd: chips("pulls.whole") } : {})} onClick={onWhole}>
             Whole pull request
           </Button>
         )}
-        {here && pull.group === "yours" && (
+        {!opensOnGitHub(pull) && pull.group === "yours" && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review
           </Button>
@@ -253,10 +252,10 @@ export function PullBody({ entry, picked, ...acts }: { entry: NextPull; picked: 
         {look && <Look kind={look.kind} label={LABELS[look.kind]} text={look.text} />}
       </Stands>
       <Do entry={entry} picked={picked} {...acts} />
-      {/* On GitHub the button does it. */}
-      {!onGitHub(pull) && (
+      {/* For one that opens there the button does it. */}
+      {!opensOnGitHub(pull) && (
         <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
-          Open in Azure DevOps
+          {openThere(pull)}
         </a>
       )}
     </div>

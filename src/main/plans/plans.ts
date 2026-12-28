@@ -19,6 +19,7 @@ import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type Plan, type PlanPhase, readPlan } from "@moonvane/core/plan";
 import { isMarkedReadOnly, type ReadOnlyRequest } from "@moonvane/core/read-only";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { PlanNeed } from "../../shared/cards.js";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
@@ -1507,7 +1508,7 @@ export class Plans {
     const holder = this.#holder(file, target);
     if (!holder || holder.info.id === id || this.#hasEnded(holder.running)) return null;
     const { info } = holder;
-    return info.own && !info.title ? `!${info.own.id} ${info.own.title}` : sessionName(info);
+    return info.own && !info.title ? `${numberOfKey(info.own)} ${info.own.title}` : sessionName(info);
   }
 
   /** The session that has `target`: the last to start on it of those that haven't stopped. */

@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cliToken, whoAmI } from "../src/account.js";
 
 const missing = () => Promise.reject(Object.assign(new Error("spawn gh ENOENT"), { code: "ENOENT" }));
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("the GitHub CLI's sign-in", () => {
   it("is github.com's, also when the app has no shell PATH to find gh in", async () => {
@@ -13,6 +18,22 @@ describe("the GitHub CLI's sign-in", () => {
     expect(token).toBe("made-up");
     expect(asked.at(-1)).toEqual(["auth", "token", "--hostname", "github.com"]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "is asked of the gh on the PATH, whose own words say why it failed",
+    async () => {
+      const folder = mkdtempSync(join(tmpdir(), "gh-cli-"));
+      const gh = (script: string) => {
+        writeFileSync(join(folder, "gh"), `#!/bin/sh\n${script}\n`);
+        chmodSync(join(folder, "gh"), 0o755);
+      };
+      vi.stubEnv("PATH", `${folder}${delimiter}${process.env.PATH}`);
+      gh("echo made-up");
+      expect(await cliToken()).toBe("made-up");
+      gh("echo 'no oauth token found' >&2; exit 1");
+      await expect(cliToken()).rejects.toThrow("then try again. no oauth token found");
+    },
+  );
 
   it("says what to install when there is no gh, and what to run when it isn't signed in", async () => {
     await expect(cliToken(missing)).rejects.toThrow("can't find the GitHub CLI (gh). Install it and run gh auth login");

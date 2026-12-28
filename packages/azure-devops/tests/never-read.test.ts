@@ -1,5 +1,6 @@
+import { readable } from "@moonvane/pulls/code-reads";
 import { describe, expect, it } from "vitest";
-import { inboxRepos, neverReadChange, readable } from "../src/never-read.js";
+import { inboxRepos, neverReadChange } from "../src/never-read.js";
 import type { Pull } from "../src/protocol.js";
 
 const pull = (id: number, repositoryId: string, repository: string) =>
@@ -13,6 +14,11 @@ describe("the per-repo opt out", () => {
       { key: "shop/r1", name: "shop / Payments / api" },
       { key: "shop/r2", name: "shop / Payments / web" },
     ]);
+  });
+
+  it("names one on GitHub as GitHub does, which has no project", () => {
+    const onGitHub = { ...pull(4, "501", "atlas"), host: "github" as const, organization: "harbor" };
+    expect(inboxRepos([onGitHub])).toEqual([{ key: "harbor/501", name: "harbor/atlas" }]);
   });
 
   it("leaves an opted-out repo's pull requests unread", () => {

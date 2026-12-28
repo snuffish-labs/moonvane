@@ -9,56 +9,59 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobBase64, blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
-import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
-import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
+import type { HostProcess } from "@moonvane/core/host-ask";
 import {
-  type AskThread,
   type BranchNews,
   bringInFix,
   checkoutFix,
   checkoutPull,
   type DefinitionAsk,
+  type Ended,
+  endKey,
   type FirstRead,
-  type FirstReadAsk,
   FirstReads,
   findDefinitions,
   firstReadContext,
-  firstReadOf,
-  firstReadRequest,
   fixDir,
   fixState,
   type GroupedPull,
   groupPulls,
-  headOf,
   inPullWorktree,
+  KeptEnds,
   KeptInbox,
   keepVote,
   type PullCheckout,
+  type PullEnd,
   type PullKey,
   type PushRead,
   pruneCheckouts,
   pullOfWorktree,
-  pushContext,
   pushFix,
-  pushReadOf,
-  pushReadRequest,
   readSeen,
   readyToSolve,
   reopenedContext,
   repairCheckouts,
   reviewedHead,
-  suggestionsOf,
   type ThreadSuggestion,
-  threadsReadRequest,
   type Unpushed,
   unpushed,
-  unreadPushContext,
   type ViewedFile,
   ViewedFiles,
   viewedKey,
   worktreeDir,
   writeSeen,
 } from "@moonvane/pulls";
+import {
+  askThreads,
+  type CheckedOut,
+  CodeReads,
+  NO_READING,
+  type PullCode,
+  type PullSession,
+  type ReadPush,
+  readable,
+} from "@moonvane/pulls/code-reads";
+import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
 import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import { type BranchOf, type PullOf, pullFrom } from "./branch-pull.js";
@@ -74,8 +77,8 @@ import {
   writeSeenComments,
 } from "./comments.js";
 import { type CriteriaCheck, criteriaOf, criteriaRequest } from "./criteria.js";
-import { type PushRange, pullDiff } from "./diff.js";
-import { askEnd, endKey, openPull, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
+import { pullDiff } from "./diff.js";
+import { askEnd, openPull } from "./ends.js";
 import { type Follow, itemsOf, whenMerged, whenOpened } from "./follow.js";
 import { type PullRef, remoteOf, SignInRefused, Unreachable } from "./get.js";
 import { type ItemHistory, readHistory } from "./history.js";
@@ -104,7 +107,7 @@ import { type LinkAsk, type Linkable, linkables } from "./links.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
-import { type NamedRepo, readable } from "./never-read.js";
+import type { NamedRepo } from "./never-read.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
 import { type Approved, Outbox, seenOf, type Unsent, type Waits } from "./outbox.js";
 import {
@@ -176,7 +179,7 @@ import {
   type Synced,
   type Worked,
 } from "./sync-child.js";
-import { type PullThread, pullThreads } from "./threads.js";
+import { pullThreads } from "./threads.js";
 import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 import {
@@ -211,21 +214,8 @@ const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).m
 /** A pull request in the inbox, the sign-in it was read with and whose inbox it is. */
 type SignedPull = { pull: InboxPull; auth: string; person: SignedIn };
 
-/** Claude's read of a push, and the open threads it was asked about. */
-type ReadPush = { read: PushRead; threads: AskThread[] };
-
-/** A pull request to open in a session: the folder its worktree has, and what puts its branch there. */
-export type PullSession = { pull: InboxPull; cwd: string; checkout: () => Promise<string> };
-
 const notYours = (id: number) => `!${id} isn't yours: only your own pull requests are worked on here`;
 
-/** A pull request's branch in MoonVane's worktree: the folder, the commit it is at and the files it changes. */
-type CheckedOut = { cwd: string; head: string; files: FirstReadAsk["files"] };
-
-/** The worktree moved on to newer commits while Claude read it, so the answer may mix the two. */
-class BranchMoved extends Error {}
-
-const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 const NO_DISCUSSIONS = "Settings › Accounts has Claude read no discussions";
 const SIGNED_IN_ANEW = "You are signed in anew since you opened the item, so nothing was sent. Open it again.";
 
@@ -320,14 +310,13 @@ export class AzureDevOps {
   /** The search for a definition running now or last. */
   private search: AbortController | null = null;
   private readonly firstReads: FirstReads;
+  private readonly reads: CodeReads;
   /** The reviewers' comments you have seen on each of your own pull requests. */
   private readonly commentsFile: string;
   /** Settles once the last change of that file is written, or has failed. */
   private seenChanged: Promise<void> = Promise.resolve();
   /** How the pull requests that left the inbox under review ended, kept for History. */
-  private readonly endsFile: string;
-  private ends: PullEnds = {};
-  private endsKept: Promise<void> = Promise.resolve();
+  private readonly ends: KeptEnds;
   /** The files you marked viewed in each pull request. */
   private readonly viewed: ViewedFiles;
   /** How far each review you posted has come, until the window has put its drafts away. */
@@ -359,7 +348,7 @@ export class AzureDevOps {
   ) {
     this.seenFile = join(deps.profile, "pull-reviews.json");
     this.commentsFile = join(deps.profile, "pull-comments.json");
-    this.endsFile = join(deps.profile, "pull-ends.json");
+    this.ends = new KeptEnds(join(deps.profile, "pull-ends.json"));
     this.clones = join(deps.profile, "pull-clones");
     this.keptInbox = new KeptInbox(join(deps.profile, "pull-list.json"));
     this.workCopy = workCopyFile(join(deps.profile, "devops-work.json"));
@@ -371,6 +360,7 @@ export class AzureDevOps {
     this.posting = new PostingReviews(join(deps.profile, "pull-posting.json"), (what, err) =>
       deps.log.error(what, err),
     );
+    this.reads = new CodeReads({ forkHost: deps.forkHost, log: deps.log, mayRead: (pull) => this.mayRead(pull) });
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
       (pull) =>
@@ -407,11 +397,7 @@ export class AzureDevOps {
     const { person } = this;
     // Kept reads load before the first sync asks for new ones; without them every waiting PR would be read again.
     await this.firstReads.load().catch((err: unknown) => this.deps.log.error("reading first-reads.json", err));
-    try {
-      this.ends = await readEnds(this.endsFile);
-    } catch (err) {
-      this.deps.log.error("reading pull-ends.json", err);
-    }
+    await this.ends.load().catch((err: unknown) => this.deps.log.error("reading pull-ends.json", err));
     await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading pull-viewed.json", err));
     await this.mentions.load().catch((err: unknown) => this.deps.log.error("reading devops-mentions.json", err));
     await this.outbox.load().catch((err: unknown) => this.deps.log.error("reading devops-outbox.json", err));
@@ -774,7 +760,7 @@ export class AzureDevOps {
     };
     const kept = { since: since.toISOString(), gaps: gapsIn(failures, work, inbox) };
     if (!hasFacts(facts)) return { ...kept, text: null };
-    const text = await this.askAlone("stand-up", (cwd) => this.askRead(standUpRequest(cwd, facts), standUpOf));
+    const text = await this.askAlone("stand-up", (cwd) => this.reads.ask(standUpRequest(cwd, facts), standUpOf));
     return { ...kept, text };
   }
 
@@ -862,7 +848,7 @@ export class AzureDevOps {
     const { person } = this;
     const check = await this.askLinked(key, pullId, async ({ cwd, files, pull, head }) => {
       const ask = { id: pullId, title: pull.title, source: pull.source, files, criteria };
-      const found = await this.askRead(criteriaRequest(cwd, ask), (output) => criteriaOf(output, cwd, criteria));
+      const found = await this.reads.ask(criteriaRequest(cwd, ask), (output) => criteriaOf(output, cwd, criteria));
       return { at: new Date().toISOString(), pull: pullId, repositoryId: pull.repositoryId, head, criteria: found };
     });
     person.checked(key, check);
@@ -888,7 +874,7 @@ export class AzureDevOps {
       const reading = { tree: worktreeDir(this.clones, pull) };
       this.checking.add(reading);
       try {
-        return await this.readCode(pull, null, auth, (at) => ask({ ...at, pull }));
+        return await this.reads.read(pull, this.codeOf(pull, null, auth), (at) => ask({ ...at, pull }));
       } finally {
         this.checking.delete(reading);
       }
@@ -913,7 +899,7 @@ export class AzureDevOps {
           (p) => !("error" in p) && p.status === "active" && this.mayRead({ ...p, organization: key.organization }),
         );
       const draft = (cwd: string, source: string | null) =>
-        this.askRead(draftRequest(cwd, item, source, anyway), (output) => draftOf(output, cwd, item, anyway));
+        this.reads.ask(draftRequest(cwd, item, source, anyway), (output) => draftOf(output, cwd, item, anyway));
       const alone = () => this.askAlone("reply", (cwd) => draft(cwd, null));
       if (!pull) return alone();
       return this.askLinked(key, pull.id, ({ cwd, pull: { source } }) => draft(cwd, source)).catch((err: unknown) => {
@@ -935,7 +921,7 @@ export class AzureDevOps {
       const kept = summaries.get(itemAt(key));
       if (kept?.of === of && kept.summary.upTo === upTo) return kept.summary;
       const summary = await this.askAlone("summary", (cwd) =>
-        this.askRead(summaryRequest(cwd, item, upTo), (output) => summaryOf(output, upTo)),
+        this.reads.ask(summaryRequest(cwd, item, upTo), (output) => summaryOf(output, upTo)),
       );
       summaries.set(itemAt(key), { of, summary });
       return summary;
@@ -974,7 +960,7 @@ export class AzureDevOps {
     const changed = "The Azure DevOps sign-in changed while Claude split the item.";
     const { item, like } = await person.read(() => this.splitLike(key, team), changed);
     const tasks = await person.read(
-      () => this.askAlone("split", (cwd) => this.askRead(splitRequest(cwd, item, like), tasksOf)),
+      () => this.askAlone("split", (cwd) => this.reads.ask(splitRequest(cwd, item, like), tasksOf)),
       changed,
     );
     return { tasks, like: like.map((l) => l.id) };
@@ -1728,12 +1714,10 @@ export class AzureDevOps {
    * The pull request a folder is the worktree of, as the inbox has it now: `pull` is null once it has left the inbox,
    * and until the inbox is `synced`; `ended` is how it ended, when its review saw that. Null for any other folder.
    */
-  reviewedIn(
-    folder: string,
-  ): { key: PullKey; pull: InboxPull | null; ended: PullEnds[string] | null; synced: boolean } | null {
+  reviewedIn(folder: string): { key: PullKey; pull: InboxPull | null; ended: Ended | null; synced: boolean } | null {
     const key = pullOfWorktree(this.clones, folder);
     if (!key) return null;
-    const ended = this.ends[endKey(key)] ?? null;
+    const ended = this.ends.of(key);
     return { key, pull: this.find(key) ?? null, ended, synced: this.inbox.state === "synced" && !this.inbox.kept };
   }
 
@@ -1756,7 +1740,7 @@ export class AzureDevOps {
     try {
       const end = this.find(key) ? null : await this.askedEnd(key, this.inbox);
       // Open, whatever was kept of it.
-      if (end !== "unsure") await this.keepEnd(key, end === "left" ? null : end);
+      if (end !== "unsure") await this.ends.keep(key, end === "left" ? null : end);
       return end;
     } catch (err) {
       this.deps.log.error(`asking how pull request ${key.id} ended`, err);
@@ -1782,19 +1766,6 @@ export class AzureDevOps {
     return end === "left" && failures.length > 0 ? "unsure" : end;
   }
 
-  /** Keeps how a pull request ended, or forgets it: one write at a time, since they share a file. */
-  private keepEnd(key: PullKey, end: PullEnds[string] | null): Promise<void> {
-    const kept = this.endsKept.then(async () => {
-      const { [endKey(key)]: old = null, ...rest } = this.ends;
-      if (old === end) return;
-      const ends = end ? { ...rest, [endKey(key)]: end } : rest;
-      await writeEnds(this.endsFile, ends);
-      this.ends = ends;
-    });
-    this.endsKept = kept.catch(() => undefined);
-    return kept;
-  }
-
   /** What a review session's Claude is told first: the first read the sync made; null until there is one. */
   reviewContext(key: PullKey): string | null {
     if (this.inbox.state === "synced" && this.inbox.kept) return null;
@@ -1815,40 +1786,14 @@ export class AzureDevOps {
    */
   async branchNews(key: PullKey, since: string | null): Promise<BranchNews | null> {
     const { pull, auth, person } = await this.signed(key);
-    const { id, head } = pull;
+    const { head } = pull;
     if (!head) return null;
     const pushed = since === null ? null : await pushesSince(pull, since, head, auth, this.deps.fetch);
     if (since !== null && !pushed) return null;
     await checkoutPull(this.clones, pull, auth, remoteOf(pull));
-    if (!pushed) return { head, text: reopenedContext(id), push: null };
-    const { range, by, at } = pushed;
-    const iteration = range.to;
-    try {
-      const { read, threads } = await this.pushRead(key, range);
-      if (person.isOver) return null;
-      const answered = read.threads.filter((t) => t.answered === "yes").length;
-      const text = pushContext(id, iteration, read, threads);
-      return { head, text, push: { iteration, answered, threads: read.threads.length, by, at } };
-    } catch (err) {
-      // Another push came meanwhile, maybe before a sync said so: the next read is of both.
-      if (person.isOver || err instanceof BranchMoved) return null;
-      const why = this.deps.log.error(`Claude's read of push ${iteration} to pull request ${id}`, err);
-      const text = unreadPushContext(id, iteration, why);
-      return { head, text, push: { iteration, answered: null, threads: 0, by, at } };
-    }
-  }
-
-  /** The open threads, as Claude is told them. */
-  private async openThreads(pull: InboxPull, auth: string): Promise<AskThread[]> {
-    const threads = await pullThreads(pull, auth, this.deps.fetch);
-    return threads
-      .filter((t) => t.status === "active" || t.status === "pending")
-      .map((t) => ({
-        id: t.id,
-        path: t.path,
-        line: t.line,
-        said: t.comments.map((c) => `${c.author}: ${c.text}`),
-      }));
+    if (!pushed) return { head, text: reopenedContext(pull), push: null };
+    const news = await this.reads.news(pull, head, pushed, () => this.pushRead(key, pushed.range));
+    return person.isOver ? null : news;
   }
 
   /**
@@ -1915,23 +1860,7 @@ export class AzureDevOps {
     if (threads.length === 0) return [];
     const said = threads.map((t) => [t.id, t.comments.length]);
     return person.askForGood(["next steps", endKey(pull), pull.head, said], () =>
-      this.forYou(() =>
-        this.readCode(pull, null, auth, ({ cwd, files }) => {
-          const ask = {
-            title: pull.title,
-            source: pull.source,
-            target: pull.target,
-            files,
-            threads: threads.map((t) => ({
-              id: t.id,
-              path: t.path,
-              line: t.line,
-              said: t.comments.map((c) => `${c.author}: ${c.text}`),
-            })),
-          };
-          return this.askRead(threadsReadRequest(cwd, ask), (output) => suggestionsOf(output, ask));
-        }),
-      ),
+      this.forYou(() => this.reads.nextSteps(pull, askThreads(threads), this.codeOf(pull, null, auth))),
     );
   }
 
@@ -1955,28 +1884,14 @@ export class AzureDevOps {
     const { pull, auth } = await this.signed(found);
     if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
       throw new Error("Claude reads only the latest push: MoonVane's copy of the branch is at that one");
-    const threads = await this.openThreads(pull, auth);
-    const read = await this.readCode(pull, range, auth, ({ cwd, files }) => {
-      const { from, to } = range;
-      const ask = { title: pull.title, author: pull.author.name, from, to, files, threads };
-      return this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
-    });
-    return { read, threads };
+    const threads = askThreads(await pullThreads(pull, auth, this.deps.fetch));
+    return this.reads.push(pull, range, threads, this.codeOf(pull, range, auth));
   }
 
   /** Checks the pull request out in MoonVane's clone, lists its changed files, and asks Claude for a first read. */
   private async firstRead(pull: GroupedPull): Promise<FirstRead> {
     const { auth } = await this.signed(pull);
-    return this.readCode(pull, null, auth, ({ cwd, files }) => {
-      const ask: FirstReadAsk = {
-        title: pull.title,
-        author: pull.author.name,
-        source: pull.source,
-        target: pull.target,
-        files,
-      };
-      return this.askRead(firstReadRequest(cwd, ask), (output) => firstReadOf(output, ask));
-    });
+    return this.reads.firstRead(pull, this.codeOf(pull, null, auth));
   }
 
   /** Asks Claude in an empty folder of its own: Claude Code starts in one, and the prompt holds all it needs. */
@@ -1989,39 +1904,12 @@ export class AzureDevOps {
     }
   }
 
-  /** Runs one read-only Claude query on a pull request in its own process (decision 0007): it answers once and ends. */
-  private askRead<T>(request: ReadOnlyRequest, parse: (output: unknown) => T): Promise<T> {
-    const host: Host = {
-      name: request.what,
-      fork: (dir) => this.deps.forkHost(dir),
-      log: this.deps.log,
+  /** A pull request's code for Claude to read. `range` leaves out the files other pushes changed. */
+  private codeOf(pull: PullCheckout & PullRef, range: PushRange | null, auth: string): PullCode {
+    return {
+      checkout: () => checkoutPull(this.clones, pull, auth, remoteOf(pull)),
+      files: async () => pullDiff(pull, range, auth, this.deps.fetch, await this.blobs()),
     };
-    return askHost(host, request, (value) => parse(readOnlyReplyOf(value).structuredOutput));
-  }
-
-  /**
-   * Has Claude read a pull request's code, checked out in MoonVane's worktree: every read of code goes through here, so
-   * none starts, or is answered, where Settings says no by then. `range` leaves out the files other pushes changed.
-   */
-  private async readCode<T>(
-    pull: PullCheckout & PullRef,
-    range: PushRange | null,
-    auth: string,
-    ask: (at: CheckedOut) => Promise<T>,
-  ): Promise<T> {
-    if (!this.mayRead(pull)) throw new Error(NO_READING);
-    const cwd = await checkoutPull(this.clones, pull, auth, remoteOf(pull));
-    const head = await headOf(cwd);
-    const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
-    // The clone may have taken minutes, and Settings can say no meanwhile.
-    if (!this.mayRead(pull)) throw new Error(NO_READING);
-    const changed = files.map(({ path, status, added, removed }) => ({ path, status, added, removed }));
-    const answer = await ask({ cwd, head, files: changed });
-    if (!this.mayRead(pull)) throw new Error(NO_READING);
-    // Reads of one pull request share its worktree, and the next one moves it to what was pushed since.
-    if ((await headOf(cwd)) !== head)
-      throw new BranchMoved(`!${pull.id} got new commits while Claude read it. Ask Claude again.`);
-    return answer;
   }
 
   /** The pull requests Claude may read: none with Code in PRs and branches off, and none in an opted-out repository. */
@@ -2361,7 +2249,7 @@ export class AzureDevOps {
 
   private causeOfBuild({ step }: FailedBuild): Promise<BuildCause> {
     if (!step || "error" in step) throw new Error("A build without a log has nothing to read");
-    return this.askAlone("build", (cwd) => this.askRead(causeRequest(cwd, step), causeOf));
+    return this.askAlone("build", (cwd) => this.reads.ask(causeRequest(cwd, step), causeOf));
   }
 
   private buildsFailed(error: string, next: Date | null): Builds {

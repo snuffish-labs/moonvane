@@ -130,13 +130,14 @@ export function BiggestFiles(props: { files: FileDiff[]; at: number; onShow: (pa
   );
 }
 
-/** Every file is viewed: what is left is your comments and the vote, and nothing goes out before Finish review. */
-export function FinishedNote({ drafts, voted }: { drafts: number; voted: boolean }) {
+/** Every file is viewed: what is left is your comments and the vote, by its `word`, and nothing goes out before Finish review. */
+export function FinishedNote({ drafts, voted, word }: { drafts: number; voted: boolean; word: string }) {
   return (
     <StateNote tone="done" title="You've viewed every file">
       {drafts > 0 && `Your ${drafts === 1 ? "comment isn't" : "comments aren't"} posted yet. `}
       {drafts > 0 && `Read ${drafts === 1 ? "it" : "them"} through, then finish the review.`}
-      {drafts === 0 && (voted ? "Your vote is in, and you have no comments to post." : "Choose a vote to finish.")}
+      {drafts === 0 &&
+        (voted ? `Your ${word} is in, and you have no comments to post.` : `Choose a ${word} to finish.`)}
     </StateNote>
   );
 }

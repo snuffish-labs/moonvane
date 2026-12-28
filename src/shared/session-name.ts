@@ -1,5 +1,6 @@
 // What a session is called: its name, and a short one where that is too much, as in a coordinator's wake.
 
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { SessionInfo } from "../main/sessions/sessions.js";
 
 type Named = Pick<SessionInfo, "cwd" | "title" | "task" | "pull" | "own" | "item">;
@@ -9,8 +10,8 @@ type Named = Pick<SessionInfo, "cwd" | "title" | "task" | "pull" | "own" | "item
  * request it works on, else the work item it was started from, else what Claude Code says it is about, else its folder.
  */
 export function givenName(info: Named): string {
-  if (info.pull) return `!${info.pull.id} ${info.pull.title}`;
-  if (info.own && !info.title) return `!${info.own.id} ${info.own.title}`;
+  if (info.pull) return `${numberOfKey(info.pull)} ${info.pull.title}`;
+  if (info.own && !info.title) return `${numberOfKey(info.own)} ${info.own.title}`;
   return info.title ?? info.item?.title ?? info.task ?? info.cwd.split(/[/\\]/).filter(Boolean).at(-1) ?? info.cwd;
 }
 
