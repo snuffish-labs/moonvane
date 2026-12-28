@@ -391,17 +391,6 @@ describe("the card before something is sent", () => {
     expect(s.cards).toHaveLength(2);
   });
 
-  it("asks for a rule of your own too when an Always on another card answered this one", async () => {
-    const s = session();
-    const merge = { command: "gh pr merge 12" };
-    void s.before("Bash", merge);
-    const waiting = s.before("Bash", merge, { tool_use_id: "t2" });
-    s.broker.answer("c1", { decision: "always" });
-    expect(decision(await waiting)).toBe("ask");
-    void s.canUse("Bash", merge, "t2");
-    expect(s.cards).toHaveLength(3);
-  });
-
   it("asks again, with no rule, when what would run isn't what you allowed", async () => {
     const s = session();
     const said = s.before("Bash", push);

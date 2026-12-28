@@ -1,25 +1,21 @@
 // What a `git push` does, as far as its words and the repository say before it runs: which branch goes where, and
 // whether it overwrites or deletes one. Always on such a card covers the same kind of push, not every push.
 
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { UNKNOWN } from "./shell-commands.js";
 
 /** What Always remembers of a call, and what the user reads of it. */
 export type Kind = { key: string; text: string };
 
-/** What git says in `cwd`; null when it says no, isn't there or takes too long, so that nothing is taken for granted. */
+/** Git took too long or broke off, so what a call would do isn't known. */
+export class NoAnswer extends Error {}
+
+/** What git says in `cwd`; null when it says no, or isn't there. */
 function git(cwd: string, ...args: string[]): string | null {
-  try {
-    const said = execFileSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      timeout: 2000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return said.trim();
-  } catch {
-    return null;
-  }
+  const { status, stdout, error } = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 2000 });
+  if (status === 0) return stdout.trim();
+  if (status === null && (error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw new NoAnswer();
+  return null;
 }
 
 /** The branch checked out in `cwd`; null for none, as in a folder that isn't a repository. */
@@ -64,17 +60,24 @@ function optionsOf(args: string[]): { does: Set<"force" | "delete">; rest: strin
 
 type Sent = { to: string; does: "push" | "force" | "delete" };
 
+/** A `<from>:<to>` taken apart; null for a pattern, and for what isn't a branch. */
+function endsOf(spec: string, own: string | null) {
+  const [whole, plus, from = "", to] = /^(\+?)([^:*^~?[\\]*)(?::([^:*^~?[\\]*))?$/.exec(spec) ?? [];
+  const isHead = from === "HEAD" || from === "@";
+  const branch = (to ?? (isHead ? own : from))?.replace(/^refs\/heads\//, "") ?? "";
+  if (whole === undefined || /^(refs\/.*|HEAD|)$/.test(branch)) return null;
+  // Given alone it goes where git's settings say: null for HEAD.
+  const alone = to === undefined ? { name: isHead ? null : branch } : undefined;
+  return { branch, alone, forced: plus === "+", deletes: from === "" };
+}
+
 /** What one `<from>:<to>` sends to which branch; null when that can't be told. */
 function sentBy(spec: string, own: string | null, does: Set<"force" | "delete">, cwd: string): Sent | null {
-  const forced = spec.startsWith("+");
-  const [from = "", to, more] = (forced ? spec.slice(1) : spec).split(":");
-  if (more !== undefined || /[*^~?[\\]/.test(spec)) return null;
-  const isHead = from === "HEAD" || from === "@";
-  const named = to ?? (isHead ? own : from);
-  const branch = named?.replace(/^refs\/heads\//, "") ?? "";
-  if (/^(refs\/.*|HEAD|)$/.test(branch)) return null;
-  if (does.has("delete") || (from === "" && to !== undefined)) return { to: branch, does: "delete" };
-  if (to === undefined && !goesToItsName(isHead ? null : branch, cwd)) return null;
+  const ends = endsOf(spec, own);
+  if (ends === null) return null;
+  const { branch, alone, forced, deletes } = ends;
+  if (deletes || does.has("delete")) return { to: branch, does: "delete" };
+  if (alone && !goesToItsName(alone.name, cwd)) return null;
   return { to: branch, does: forced || does.has("force") ? "force" : "push" };
 }
 

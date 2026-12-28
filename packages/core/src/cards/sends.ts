@@ -40,7 +40,7 @@ const AZ_READS = /^(checkout|list|list-[a-z-]+|query|show|version)$/;
 
 const HOSTS = /github\.com|ghcr\.io|dev\.azure\.com|visualstudio\.com/i;
 const ELSEWHERE = new RegExp(
-  String.raw`^(https?://[\w.-]+|localhost|127\.0\.0\.1|\[::1\])(:(\d+|${UNKNOWN}))?([/?#]|$)`,
+  String.raw`^(https?://[\w.-]+|localhost|127\.0\.0\.1|\[::1\])(:(\d+|${UNKNOWN}(\$\w+)?))?([/?#]|$)`,
   "i",
 );
 const WRITES = /\b(delete|merge|patch|post|publish|push|put|upload)\b|\b(body|data|json)\s*[=:]/i;

@@ -339,8 +339,8 @@ hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellC
 
 **Always.** `kindsOf` in core's `cards/kinds.ts` says which kinds of call a tool call is
 ([decision 2301](decisions/2301-always-covers-one-kind-of-call.md)), and `push-kinds.ts` asks git what a push sends where. `CardBroker` keeps the
-kinds the user pressed Always for, and lets a call through when it has every one of the call's, also one that waits on
-another card. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
+kinds the user pressed Always for, and lets a call through when it has every one of the call's.
+A card that waits already stays, since what it is about can have changed. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
 notes both for each call.
 
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,

@@ -5,9 +5,9 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import { branchIn, type Kind, pushKinds, remotesIn } from "./push-kinds.js";
+import { branchIn, type Kind, NoAnswer, pushKinds, remotesIn } from "./push-kinds.js";
 import { callSends, sends, toolNamesHost } from "./sends.js";
-import { commandsIn, type ShellCommand, UNKNOWN } from "./shell-commands.js";
+import { commandsIn, hasVariable, type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
 /** A tool call that asks, and what Claude Code says of why. */
 export type Asked = {
@@ -164,21 +164,23 @@ const LINES: Record<string, Line> = {
 };
 
 /** What is left to tell of one word: nothing of `--title=x`, and each of the short options that stand together in `-sd`. */
-function apart(word: string, { text, value = [] }: Line): string[] {
+function apart(word: string, line: Line): string[] {
   if (/^-\w{2,}$/.test(word)) return [...word.slice(1)].map((letter) => `-${letter}`);
-  const [, name = ""] = /^(--[\w-]+)=/.exec(word) ?? [];
-  return text.includes(name) || (value.includes(name) && !word.includes(UNKNOWN)) ? [] : [word];
+  const [, name, value] = /^(--[\w-]+)=([\s\S]*)$/.exec(word) ?? [];
+  return name !== undefined && value !== undefined && takes(name, value, line) ? [] : [word];
 }
 
-/** `args` without the options that take a value; null when a value that counts can't be told. */
-function bareOf(args: string[], line: Line): string[] | null {
+/** Whether the option `name` takes a value and `value` says enough. The commands in a text are read by themselves. */
+const takes = (name: string, value: string, { text, value: others = [] }: Line): boolean =>
+  text.includes(name) ? !hasVariable(value) : others.includes(name) && !value.includes(UNKNOWN);
+
+/** `args` without the options that take a value. */
+function bareOf(args: string[], line: Line): string[] {
   const bare: string[] = [];
-  const words = args.values();
-  for (const word of words) {
-    if (line.text.includes(word)) words.next();
-    else if (line.value?.includes(word)) {
-      if (words.next().value?.includes(UNKNOWN)) return null;
-    } else if (!line.numbered || !/^#?\d+$/.test(word)) bare.push(...apart(word, line));
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i] ?? "";
+    if (takes(word, args[i + 1] ?? UNKNOWN, line)) i += 1;
+    else if (!line.numbered || !/^#?\d+$/.test(word)) bare.push(...apart(word, line));
   }
   return bare;
 }
@@ -186,8 +188,8 @@ function bareOf(args: string[], line: Line): string[] | null {
 /** The options among `args` that make it another kind of call; null when one of `args` isn't known. */
 function moreOf(args: string[], line: Line): string[] | null {
   const { flags = [], more = {} } = line;
-  const options = bareOf(args, line)?.filter((one) => !flags.includes(one));
-  if (!options?.every((one) => Object.hasOwn(more, one))) return null;
+  const options = bareOf(args, line).filter((one) => !flags.includes(one));
+  if (!options.every((one) => Object.hasOwn(more, one))) return null;
   return [...new Set(options.map((one) => more[one] ?? one))].sort();
 }
 
@@ -204,8 +206,8 @@ function toolLine(words: string[], cwd: string): Kind | null {
   return { key: JSON.stringify([text, at.key]), text: `${text} on ${at.text}` };
 }
 
-function sendKinds({ words, splits }: ShellCommand, cwd: string): Kind[] | null {
-  if (splits) return null;
+function sendKinds({ words, grows }: ShellCommand, cwd: string): Kind[] | null {
+  if (grows) return null;
   if (words[0] === "git" && words[1] === "push") return pushKinds(words.slice(2), cwd);
   const kind = toolLine(words, cwd);
   return kind && [kind];
@@ -223,12 +225,12 @@ const LOOKS_AT = /^(?!--(ou|no-i))(?!.*\.\.\/)[\w.@:^-][\w.@:^~=,%/ -]*$/;
  * What a command beside the one that sends is: nothing for one that only looks, null for any that could change what is
  * sent or where, since that is read before the line runs.
  */
-function besides({ words, splits }: ShellCommand): Kind[] | null {
+function besides({ words, grows }: ShellCommand): Kind[] | null {
   const [program = "", ...args] = words;
   const named = words.slice(0, 2).join(" ");
   if (/^(echo|true|pwd)$/.test(program)) return [];
   if (COMMITS.test(named)) return [ruleKind({ toolName: "Bash", ruleContent: `${named} *` })];
-  if (splits || words.some((word) => word.includes(UNKNOWN))) return null;
+  if (grows || words.some((word) => word.includes(UNKNOWN))) return null;
   // At the end of a pipe, where they read no file.
   if (/^(cat|head|tail|wc)$/.test(program)) return args.every((arg) => /^-[a-z]?\d*$|^\d+$/.test(arg)) ? [] : null;
   return LOOKS.test(named) && args.every((arg) => LOOKS_AT.test(arg)) ? [] : null;
@@ -265,18 +267,25 @@ function mcpKind(asked: Asked): Kind {
   return { key: JSON.stringify(["mcp", tool, told]), text: where ? `${tool} (${where})` : tool };
 }
 
-/** The kinds of call `asked` is, each once. */
+/** The kinds of call `asked` is, each once; none when git doesn't say in time what it would do. */
 export function kindsOf(asked: Asked): Kind[] {
-  const { tool, input, suggestions, odd, alone } = asked;
-  const kinds = (): Kind[] => {
-    if (alone) return [itself(asked, callSends(tool, input))];
-    if (EDITS.has(tool)) return [editKind(asked)];
-    if (callSends(tool, input)) {
-      if (tool.startsWith("mcp__")) return [mcpKind(asked)];
-      return (tool === "Bash" && !odd && lineKinds(asked)) || [itself(asked, true)];
-    }
-    const rules = odd ? [] : wholeRules(suggestions);
-    return rules.length > 0 ? rules.map(ruleKind) : [itself(asked, false)];
-  };
-  return [...new Map(kinds().map((kind) => [kind.key, kind])).values()];
+  try {
+    return [...new Map(kindsIn(asked).map((kind) => [kind.key, kind])).values()];
+  } catch (err) {
+    if (err instanceof NoAnswer) return [];
+    throw err;
+  }
+}
+
+function kindsIn(asked: Asked): Kind[] {
+  const { tool, input, suggestions, odd } = asked;
+  // Outside Claude Code's sandbox it isn't the kind of call that was allowed.
+  if (asked.alone || input.dangerouslyDisableSandbox === true) return [itself(asked, callSends(tool, input))];
+  if (EDITS.has(tool)) return [editKind(asked)];
+  if (callSends(tool, input)) {
+    if (tool.startsWith("mcp__")) return [mcpKind(asked)];
+    return (tool === "Bash" && !odd && lineKinds(asked)) || [itself(asked, true)];
+  }
+  const rules = odd ? [] : wholeRules(suggestions);
+  return rules.length > 0 ? rules.map(ruleKind) : [itself(asked, false)];
 }

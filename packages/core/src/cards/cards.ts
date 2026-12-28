@@ -30,10 +30,6 @@ type Pending = {
   card: Card;
   /** An approval's: what Always on it covers. */
   kinds?: Kind[] | undefined;
-  /** Whether an Always on another card answers it too. */
-  passes?: boolean | undefined;
-  /** Told when it does. */
-  onPassed?: (() => void) | undefined;
   /** The answer as the session took it, or null when it is malformed; the card then stays open. */
   settle: (answer: unknown) => CardAnswer | null;
   cancel: (reason: string) => void;
@@ -68,7 +64,6 @@ type About = {
   kinds?: Kind[] | undefined;
   /** Whether what the user allowed for good may answer it. */
   passes?: boolean | undefined;
-  onPassed?: (() => void) | undefined;
 };
 
 /**
@@ -107,7 +102,7 @@ export class CardBroker {
     settle: Pending["settle"],
     cancel: Pending["cancel"],
     signal?: AbortSignal,
-    held: Pick<About, "kinds" | "passes" | "onPassed"> = {},
+    kinds?: Kind[],
   ): void {
     const abortReason = () =>
       typeof signal?.reason === "string" && signal.reason.length > 0 ? signal.reason : "The request was interrupted.";
@@ -116,7 +111,7 @@ export class CardBroker {
       cancel(abortReason());
       return;
     }
-    this.pending.set(card.id, { card, settle, cancel, ...held });
+    this.pending.set(card.id, { card, settle, cancel, kinds });
     signal?.addEventListener("abort", () => this.cancel(card.id, abortReason()), { once: true });
     this.events.onCard(card);
   }
@@ -136,7 +131,10 @@ export class CardBroker {
     if (!took) return false;
     this.pending.delete(id);
     this.events.onClosed(id, { answer: took });
-    if (p?.kinds && "decision" in took && took.decision === "always") this.remember(p.kinds);
+    if (p?.kinds && "decision" in took && took.decision === "always") {
+      // Cards that wait already stay: what they are about can have changed since, and the user may be denying one.
+      for (const kind of p.kinds) this.always.set(kind.key, kind);
+    }
     return true;
   }
 
@@ -197,8 +195,8 @@ export class CardBroker {
     const kinds = kindsOf({
       ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
       odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
-      // It comes so from a hook of the user's as well, which asks about more than an earlier Always knew.
-      alone: !plans && opts.suggestions === undefined,
+      // Without suggestions it can come from a hook of the user's, which asks about more than an earlier Always knew.
+      alone: (!plans && opts.suggestions === undefined) || opts.defaultToNo === true,
     });
     // Whoever plans hasn't asked for a change yet.
     return { kinds, passes: !plans };
@@ -224,11 +222,8 @@ export class CardBroker {
     { cwd = this.cwd, ...agent }: { agent?: string; cwd?: string },
   ): Promise<string | null> {
     const kinds = kindsOf({ tool, input, cwd, folder: this.cwd });
-    let always = this.covers(kinds);
-    const onPassed = () => {
-      always = true;
-    };
-    const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true, onPassed };
+    const always = this.covers(kinds);
+    const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true };
     const result = await this.askUnlessAllowed(tool, input, signal, about);
     if (result.behavior === "deny") return result.message;
     this.allowed.set(toolUseId, { input: JSON.stringify(input), always });
@@ -250,16 +245,6 @@ export class CardBroker {
     return this.askApproval(tool, input, signal, about);
   }
 
-  /** The user pressed Always: these kinds pass from now on, also those that wait on another card. */
-  private remember(kinds: readonly Kind[]): void {
-    for (const kind of kinds) this.always.set(kind.key, kind);
-    for (const [id, waiting] of [...this.pending]) {
-      if (!waiting.passes || !waiting.kinds || !this.covers(waiting.kinds)) continue;
-      waiting.onPassed?.();
-      this.answer(id, { decision: "allow" });
-    }
-  }
-
   /** An approval card the app asks itself (no rule to remember): true when the user allows it. */
   async confirm(tool: string, detail: string): Promise<boolean> {
     const r = await this.askApproval(tool, { url: detail }, new AbortController().signal);
@@ -270,8 +255,9 @@ export class CardBroker {
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-    { kinds, passes, onPassed, ...more }: About = {},
+    { kinds: found, passes: _passes, ...more }: About = {},
   ): Promise<PermissionResult> {
+    const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
     const card: ApprovalCard = {
       id: this.newId(),
@@ -289,7 +275,7 @@ export class CardBroker {
         return taken?.answer ?? null;
       };
       const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
-      this.open(card, settle, cancel, signal, { kinds, passes, onPassed });
+      this.open(card, settle, cancel, signal, kinds);
     });
   }
 

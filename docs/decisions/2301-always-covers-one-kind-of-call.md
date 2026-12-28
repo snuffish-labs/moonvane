@@ -40,6 +40,8 @@ and a push to `main` too. For `gh pr merge` it is `gh pr *`.
 
 ## Consequences
 
+- A card that waits already stays when you press Always on another. What it is about can have changed since, and you may
+  be denying it.
 - **Three cards have no Always.** One is where an "ask" rule of yours in Claude Code's settings made it ask: that rule
   stands. It is missing too while those rules can't be read. One is a plan that Claude wants to leave plan mode with. The
   last is a call that a hook of yours changed after you allowed it.

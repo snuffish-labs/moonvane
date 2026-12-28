@@ -132,24 +132,22 @@ describe("cards.ts CardBroker approvals", () => {
     expect(await callIn(b, "Bash", next, { suggestions: rule("npm test *") })).toEqual({
       ...{ behavior: "allow", updatedInput: next },
     });
+    void callIn(b, "Bash", next, { suggestions: rule("npm test *"), defaultToNo: true });
     void callIn(
       b,
       "Bash",
       { command: "npm test && npm publish" },
       { suggestions: rule("npm test *", "npm publish *") },
     );
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(3);
   });
 
-  it("answers the other cards that wait for the same kind of call", async () => {
-    const { b, outcomes } = broker();
+  it("leaves a card that waits already to the user, who may be denying it", () => {
+    const { b } = broker();
     void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
-    const other = callIn(b, "Bash", { command: "npm test -- vat" }, { suggestions: rule("npm test *") });
-    void callIn(b, "Bash", { command: "npm run x" }, { suggestions: rule("npm run x") });
+    void callIn(b, "Bash", { command: "npm test -- vat" }, { suggestions: rule("npm test *") });
     b.answer("id-1", { decision: "always" });
-    expect(await other).toMatchObject({ behavior: "allow" });
-    expect(outcomes).toEqual([{ answer: { decision: "always" } }, { answer: { decision: "allow" } }]);
-    expect(b.cards().map((c) => c.id)).toEqual(["id-3"]);
+    expect(b.cards().map((c) => c.id)).toEqual(["id-2"]);
   });
 
   it("remembers a call alone when its rule would allow more, or it reaches outside the folder", async () => {
