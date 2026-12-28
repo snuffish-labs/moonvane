@@ -8,7 +8,7 @@ import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
-import { numberOf, onGitHub } from "../pulls/host.js";
+import { numberOf } from "../pulls/host.js";
 import { byNext, keyOf } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
@@ -323,7 +323,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       label: p.title,
       detail: `${p.repository} · ${p.author.name}`,
       run: () => c.openPull(key),
-      ...(p.group === "yours" && !onGitHub(p) && { start: () => c.startPull(key) }),
+      ...(p.group === "yours" && { start: () => c.startPull(key) }),
     };
   });
   const work = c.work.state === "synced" ? c.work.items.map((i) => workItem(i, c)) : [];

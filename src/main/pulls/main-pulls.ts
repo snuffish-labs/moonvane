@@ -8,13 +8,12 @@ import {
   mergeOf,
   postLeftOf,
   postOf,
-  readReply,
   signInOf,
 } from "@moonvane/azure-devops";
-import type { Inbox, InboxPull, NamedRepo, SprintRead } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, NamedRepo, NewComment, SprintRead } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
-import type { GitHub } from "@moonvane/github";
-import { definitionAskOf, hostOfKey, pullKeyOf, rangeOf, viewedMarkOf } from "@moonvane/pulls";
+import { type GitHub, gitHubLeftOf, gitHubMergeOf, gitHubReviewOf } from "@moonvane/github";
+import { definitionAskOf, hostOfKey, numberOfKey, pullKeyOf, rangeOf, readReply, viewedMarkOf } from "@moonvane/pulls";
 import type { Entries } from "../../shared/entries.js";
 import type { CodeLook } from "../../shared/settings.js";
 import type { ErrorBannerQueue } from "../app/error-banner.js";
@@ -187,7 +186,6 @@ export interface ServePullsDeps {
     | "push"
     | "reReview"
     | "merge"
-    | "comments"
     | "seen"
     | "readYours"
     | "readAgain"
@@ -215,6 +213,7 @@ export interface ServePullsDeps {
     GitHub,
     | "readNow"
     | "diff"
+    | "merge"
     | "hasBlob"
     | "lines"
     | "image"
@@ -228,10 +227,26 @@ export interface ServePullsDeps {
     | "readNext"
     | "readPush"
     | "review"
+    | "post"
+    | "leftThreads"
+    | "postLeft"
+    | "postedReviews"
+    | "postedPutAway"
+    | "own"
+    | "target"
+    | "fixState"
+    | "push"
+    | "bringIn"
+    | "reReview"
+    | "reply"
+    | "suggest"
+    | "seen"
   >;
+  /** The reviewers' new comments on your own pull requests in both places. */
+  comments: () => NewComment[];
   /** Shows or starts the read-only session of a pull request `review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
-  /** Shows or starts the session that works on your own pull request `devOps.own` found; its id. */
+  /** Shows or starts the session that works on your own pull request `own` found; its id. */
   startOwn: (found: NonNullable<ReturnType<AzureDevOps["own"]>>) => string;
   /** A review went out whole, vote and all. */
   reviewSent: (pull: PullKey) => void;
@@ -251,6 +266,7 @@ export function servePulls(deps: ServePullsDeps): void {
     handle,
     devOps,
     gitHub,
+    comments,
     startReview,
     startOwn,
     reviewSent,
@@ -292,18 +308,27 @@ export function servePulls(deps: ServePullsDeps): void {
     return at(key).threads(key);
   });
   handle(PULLS_AVATAR, (value) => devOps.avatar(avatarRefOf(value)));
-  handle(PULLS_FIX_STATE, (value) => devOps.fixState(pullKeyOf(value)));
+  handle(PULLS_FIX_STATE, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).fixState(key);
+  });
   handle(PULLS_PUSH, (value) => {
     const { key, head } = parsePushArg(value);
-    return devOps.push(key, head);
+    return at(key).push(key, head);
   });
   handle(PULLS_RE_REVIEW, (value) => {
     const { key, text } = parseReReviewArg(value);
-    return devOps.reReview(key, text);
+    return at(key).reReview(key, text);
   });
-  handle(PULLS_MERGE, (value) => devOps.merge(pullKeyOf(value), mergeOf(value)));
-  handle(PULLS_COMMENTS, () => devOps.comments());
-  handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
+  handle(PULLS_MERGE, (value) => {
+    const key = pullKeyOf(value);
+    return hostOfKey(key) === "github" ? gitHub.merge(key, gitHubMergeOf(value)) : devOps.merge(key, mergeOf(value));
+  });
+  handle(PULLS_COMMENTS, () => comments());
+  handle(PULLS_SEEN, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).seen(key);
+  });
   handle(PULLS_READ, (value) => {
     const key = pullKeyOf(value);
     return at(key).readYours(key);
@@ -316,12 +341,25 @@ export function servePulls(deps: ServePullsDeps): void {
     const key = pullKeyOf(value);
     return at(key).readNext(key);
   });
-  handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
-  handle(PULLS_TARGET, (value) => devOps.target(pullKeyOf(value)));
-  handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
-  handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
+  handle(PULLS_SUGGEST, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).suggest(key);
+  });
+  handle(PULLS_TARGET, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).target(key);
+  });
+  handle(PULLS_BRING_IN, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).bringIn(key);
+  });
+  handle(PULLS_REPLY, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).reply(key, readReply(value));
+  });
   handle(PULLS_OWN, (value) => {
-    const found = devOps.own(pullKeyOf(value));
+    const key = pullKeyOf(value);
+    const found = at(key).own(key);
     return found && startOwn(found);
   });
   handle(PULLS_REVIEW, (value) => {
@@ -347,29 +385,35 @@ export function servePulls(deps: ServePullsDeps): void {
   });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
-    const outcome = await devOps.post(key, postOf(value));
+    const outcome =
+      hostOfKey(key) === "github"
+        ? await gitHub.post(key, gitHubReviewOf(value))
+        : await devOps.post(key, postOf(value));
     if (outcome.error === null && !outcome.newer) reviewSent(key);
     return outcome;
   });
-  // The window can only name a review of yours; whether it is open and yours to post, `postLeft` asks Azure DevOps.
+  // The window can only name a review of yours; whether it is open and yours to post, `postLeft` asks where it lives.
   const left = (key: PullKey): ReviewPull => {
     const pull = leftPull(key);
-    if (!pull) throw new Error(`!${key.id} isn't a review whose pull request is open and no longer asks you`);
+    if (!pull) throw new Error(`${numberOfKey(key)} isn't a review whose pull request is open and no longer asks you`);
     return pull;
   };
   handle(PULLS_LEFT_THREADS, (value) => {
     const key = pullKeyOf(value);
-    left(key);
-    return devOps.leftThreads(key);
+    const pull = left(key);
+    return hostOfKey(key) === "github" ? gitHub.leftThreads(pull) : devOps.leftThreads(key);
   });
   handle(PULLS_POST_LEFT, (value) => {
     const key = pullKeyOf(value);
-    return devOps.postLeft(key, left(key).me, postLeftOf(value));
+    const pull = left(key);
+    return hostOfKey(key) === "github"
+      ? gitHub.postLeft(pull, gitHubLeftOf(value))
+      : devOps.postLeft(key, pull.me, postLeftOf(value));
   });
-  handle(PULLS_POSTED, () => devOps.postedReviews());
-  handle(PULLS_POSTED_PUT_AWAY, () => {
+  handle(PULLS_POSTED, async () => (await Promise.all([devOps.postedReviews(), gitHub.postedReviews()])).flat());
+  handle(PULLS_POSTED_PUT_AWAY, async () => {
     keepPageStorage();
-    return devOps.postedPutAway();
+    await Promise.all([devOps.postedPutAway(), gitHub.postedPutAway()]);
   });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());

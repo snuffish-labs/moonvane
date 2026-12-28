@@ -67,6 +67,30 @@ const read = async (pulls: Made[], where?: Record<string, [number, number?][]>) 
 const one = async (extra: object) => (await read([pull(1, extra)]))[0];
 
 describe("your pull requests on GitHub", () => {
+  it("say which fork has their branch, and whether it is there still", async () => {
+    expect(await one({})).not.toHaveProperty("fork");
+    const fork = { isCrossRepository: true, headRepository: { nameWithOwner: "sam-l/web" } };
+    expect(await one(fork)).toMatchObject({ fork: "sam-l/web" });
+    expect(await one({ ...fork, headRepository: null })).toMatchObject({ fork: null });
+    const { pulls, missing } = await readPulls(
+      WEB,
+      "sam-l",
+      "made-up",
+      github([pull(1, { ...fork, headRepository: { nameWithOwner: "sam-l/../web?x" } })]).get,
+    );
+    expect([pulls, missing]).toEqual([[], [expect.stringContaining("isn't one")]]);
+  });
+
+  it("say which of their reviewers is a bot", async () => {
+    const latest = (...of: [string, string][]) =>
+      list(...of.map(([login, __typename]) => ({ state: "COMMENTED", author: { ...by(login), __typename } })));
+    const found = await one({ latestReviews: latest(["review-bot", "Bot"], ["mira", "User"]) });
+    expect(found?.reviewers.map((r) => [r.id, r.bot])).toEqual([
+      ["review-bot", true],
+      ["mira", undefined],
+    ]);
+  });
+
   it("are those of every search and page in the repositories you track, each once, newest first", async () => {
     const { asked, get } = github([pull(1), pull(2), pull(3), pull(4)], {
       "author:@me": [[1], [3, 777]],
@@ -84,6 +108,27 @@ describe("your pull requests on GitHub", () => {
     const { asked, get } = github([pull(1)]);
     expect(await readPulls({}, "sam-l", "made-up", get)).toEqual({ tracked: [], pulls: [], missing: [] });
     expect(asked).toEqual([]);
+  });
+
+  it("say how each may be merged, and where it stands with the merge queue", async () => {
+    const repository = (extra: object) => ({ databaseId: 501, name: "web", owner: { login: "harbor" }, ...extra });
+    const ways = { squashMergeAllowed: true, rebaseMergeAllowed: true, viewerDefaultMergeMethod: "REBASE" };
+    const plain = await one({ repository: repository({ ...ways, deleteBranchOnMerge: true }) });
+    expect(plain?.merging).toEqual({ ways: ["squash", "rebase"], first: "rebase", deletesBranch: true, queue: null });
+    // What you used last may not be allowed any more.
+    const gone = await one({ repository: repository({ ...ways, viewerDefaultMergeMethod: "MERGE" }) });
+    expect(gone?.merging).toMatchObject({ first: "squash", deletesBranch: false });
+
+    const queueOf = async (extra: object) => (await one({ isMergeQueueEnabled: true, ...extra }))?.merging?.queue;
+    expect(await queueOf({})).toEqual({ state: "out" });
+    expect(await queueOf({ mergeQueueEntry: { position: 2 } })).toEqual({ state: "in", place: 2 });
+    const thrown = (reason: string | null) =>
+      queueOf({ timelineItems: list({ __typename: "RemovedFromMergeQueueEvent", reason }) });
+    expect(await thrown("failed_checks")).toEqual({ state: "thrown", why: "checks failed" });
+    expect(await thrown("MERGE_CONFLICT")).toEqual({ state: "thrown", why: "merge conflict" });
+    expect(await thrown(null)).toEqual({ state: "thrown", why: null });
+    // A push since, or a new try, is what counts.
+    expect(await queueOf({ timelineItems: list({ __typename: "PullRequestCommit" }) })).toEqual({ state: "out" });
   });
 
   it("leaves out one merged since the search was made", async () => {

@@ -1,23 +1,16 @@
 // Dependency updates reviewed one after another (plan PL5): each opens once you have voted on the one before.
 
-import type {
-  Inbox,
-  InboxPull,
-  PostAt,
-  PostComment,
-  PostOutcome,
-  PostSettle,
-  PostVote,
-} from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, PostAt, PostComment, PostOutcome, PostSettle } from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef } from "react";
 import type { News } from "../window/messages.js";
 import { keyOf } from "./next.js";
+import type { Vote } from "./PostSheet.js";
 
 type Post = (
   pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
   comments: PostComment[],
   settles: PostSettle[],
-  vote: PostVote,
+  vote: Vote,
   at: PostAt,
 ) => Promise<PostOutcome>;
 

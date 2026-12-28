@@ -1,7 +1,13 @@
-// Asks GitHub how a pull request that left the list ended. No Electron import: callers pass `fetch` in.
+// Asks GitHub about a pull request that left the list: how it ended, and where it is while it is still open. No Electron import: callers pass `fetch` in.
 
 import type { PullEnd } from "@moonvane/pulls";
-import { askOfPull } from "./pushes.js";
+import type { Pull } from "@moonvane/pulls/protocol";
+import { commit } from "./parts.js";
+import { askOfPull, type ReadPull } from "./pushes.js";
+
+const NOW = `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { state headRefOid } }
+}`;
 
 const ENDS: Record<string, PullEnd> = { MERGED: "completed", CLOSED: "abandoned", OPEN: "left" };
 
@@ -11,11 +17,18 @@ export async function askEnd(
   token: string,
   get: typeof fetch,
 ): Promise<PullEnd> {
-  const query = `query ($owner: String!, $name: String!, $number: Int!) {
-    repository(owner: $owner, name: $name) { pullRequest(number: $number) { state } }
-  }`;
-  const { state } = await askOfPull(query, pull, null, token, get);
+  const { state } = await askOfPull(NOW, pull, null, token, get);
   const end = ENDS[String(state)];
   if (!end) throw new Error(`GitHub gave pull request ${pull.id} no state`);
   return end;
+}
+
+/** A pull request that left the list, as its review keeps it: `me` is your login as the review began. */
+export type LeftPull = Pick<Pull, "organization" | "repositoryId" | "id" | "repository" | "source"> & { me?: string };
+
+/** One that left the list, to read and post on as `me`; throws unless GitHub says that it is open. */
+export async function openPull(pull: LeftPull, me: string, token: string, get: typeof fetch): Promise<ReadPull> {
+  const { state, headRefOid } = await askOfPull(NOW, pull, null, token, get);
+  if (state !== "OPEN") throw new Error(`#${pull.id} isn't open any more`);
+  return { ...pull, project: pull.organization, head: commit(headRefOid), me };
 }

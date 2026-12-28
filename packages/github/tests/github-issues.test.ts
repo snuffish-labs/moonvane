@@ -65,7 +65,11 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
       });
       return host as unknown as HostProcess;
     },
-    ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
+    ...{
+      readSettings: () => ({ readCode: false, neverRead: {} }),
+      reviewFolders: () => [],
+      onComments: () => undefined,
+    },
     fetch:
       get ??
       ((async (_url: string, init: RequestInit) => {

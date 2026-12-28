@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import type { InboxPull, PullThread, ThreadStatus } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { InboxPull, PostOutcome, PullThread, ThreadStatus } from "@moonvane/azure-devops/protocol";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pullsWords } from "../../../src/renderer/pulls/count.js";
-import { draftsKey, writeDrafts } from "../../../src/renderer/pulls/drafts.js";
+import { draftsKey, readDrafts, readVoted, writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { endWords } from "../../../src/renderer/pulls/ended.js";
 import { type BothInbox, bothInboxes } from "../../../src/renderer/pulls/host.js";
+import { votesOn } from "../../../src/renderer/pulls/PostSheet.js";
 import { ReviewSession, unread } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
@@ -72,14 +73,58 @@ it("names the pull request as GitHub does, and its reviews in GitHub's words", a
   expect(pullsWords(said, azure())).toMatchObject({ crumb: "#87 Pay by card", host: "GitHub" });
 });
 
-it("lists the drafts you never sent once it no longer asks you, without a way to post them", async () => {
+it("posts the drafts you never sent once it no longer asks you, comments on lines before replies", async () => {
+  const at = { path: "pay.ts", line: 4, removed: false, before: [], me: "me" };
   writeDrafts(draftsKey(hub), [
-    { path: "pay.ts", line: 4, removed: false, text: "Why?", before: [], head: "c1", me: "me" },
+    { ...at, text: "Agreed.", thread: 41, head: null },
+    { ...at, text: "Why?", head: "c1" },
+    { ...at, line: 9, text: "And this?", head: "c1" },
   ]);
-  review({ inbox: azure(), ended: "left" });
+  const newer = { head: "c2", by: "Mira Holm", commits: ["Ship it"], range: { from: 1, to: 2 } };
+  const landings = [{ path: "pay.ts", line: 5 }, null, { path: "pay.ts", line: 4 }];
+  const post = vi
+    .fn(async (): Promise<PostOutcome> => ({ posted: 3, settled: 0, error: null, unsure: false }))
+    .mockResolvedValueOnce({ ...sent, newer: { ...newer, landings, quoted: [false, true, false] } });
+  const say = vi.fn();
+  const threads = async () => [thread(41, "active", "pay.ts")];
+  const { onDiscard } = review({
+    inbox: azure(),
+    ended: "left",
+    pull: { ...hub, me: "me" },
+    leftCalls: { post, threads, say },
+  });
   const view = await screen.findByRole("region", { name: "Review #87" });
-  const buttons = within(view).getAllByRole("button");
-  expect(buttons.map((b) => b.textContent)).toEqual(["Discard 1 draft and archive", "Pull requestsEsc"]);
+  fireEvent.click(await within(view).findByRole("button", { name: /^Post 3 comments/ }));
+  await waitFor(() => expect(view.textContent).toContain("Mira Holm pushed 1 commit"));
+  expect(view.textContent).toContain("in the review's own text");
+  expect(view.textContent).not.toContain("goes on the version you read");
+  fireEvent.click(within(view).getByRole("button", { name: /^Post 3 comments/ }));
+  await waitFor(() => expect(onDiscard).toHaveBeenCalledOnce());
+  const [, comments, settles, seen] = post.mock.lastCall as unknown as [unknown, { text: string }[], unknown[], string];
+  expect(comments.map((c) => c.text)).toEqual(["Why?", "And this?", "Agreed."]);
+  expect([settles, seen]).toEqual([[], "c2"]);
+});
+
+it("says first which leftover drafts go in the review's own text, and forgets no verdict you haven't given", async () => {
+  const at = { path: "pay.ts", line: 90, removed: false, before: [], me: "me" };
+  writeDrafts(draftsKey(hub), [
+    { ...at, text: "Why?", head: "c1" },
+    { ...at, text: "Agreed.", thread: 41, head: null },
+  ]);
+  const post = vi
+    .fn(async (): Promise<PostOutcome> => ({ posted: 1, settled: 0, error: "No answer came.", unsure: true }))
+    .mockResolvedValueOnce({ ...sent, aside: { head: "c1", quoted: 1 } });
+  const threads = async () => [thread(41, "active", "pay.ts")];
+  review({ inbox: azure(), ended: "left", pull: { ...hub, me: "me" }, leftCalls: { post, threads, say: vi.fn() } });
+  const view = await screen.findByRole("region", { name: "Review #87" });
+  fireEvent.click(await within(view).findByRole("button", { name: /^Post 2 comments/ }));
+  await waitFor(() => expect(view.textContent).toContain("in the review's own text"));
+  expect(readDrafts(draftsKey(hub))).toHaveLength(2);
+  fireEvent.click(within(view).getByRole("button", { name: /^Post 2 comments/ }));
+  await waitFor(() => expect(view.textContent).toContain("No answer came."));
+  expect((post.mock.lastCall as unknown as unknown[])[3]).toBe("c1");
+  expect(readDrafts(draftsKey(hub)).map((d) => d.text)).toEqual(["Agreed."]);
+  expect(readVoted(draftsKey(hub))).toBe(false);
 });
 
 it("lists what was said on the whole pull request apart, which nobody settles", async () => {
@@ -98,15 +143,104 @@ it("lists what was said on the whole pull request apart, which nobody settles", 
   }
 });
 
-it("sends nothing yet, and says where to finish the review", async () => {
-  const { post } = review();
+const sent = { posted: 0, settled: 0, error: null, unsure: false };
+const draft = (line: number, extra: object = {}) => ({
+  ...{ path: "pay.ts", line, removed: false, code: "", text: `Line ${line}`, head: "c1", ...extra },
+});
+
+/** Finish review of #87, open with these drafts. */
+async function finishing(drafts: object[], over: Parameters<typeof review>[0] = {}) {
+  localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "harbor/501/87": drafts }));
+  const props = review(over);
   const view = await screen.findByRole("region", { name: "Review #87" });
-  expect(within(view).queryByRole("button", { name: "Finish with a vote" })).toBeNull();
+  await within(view).findByRole("tab", { name: /^Threads · 3/ });
   fireEvent.click(within(view).getAllByRole("button", { name: /^Finish review/ })[0] as HTMLElement);
   const sheet = await screen.findByRole("dialog", { name: "Finish review of #87" });
-  expect(within(sheet).getByRole("link", { name: "on GitHub" }).getAttribute("href")).toBe(hub.url);
-  fireEvent.keyDown(sheet, { key: "Enter", ctrlKey: true });
-  expect(post).not.toHaveBeenCalled();
+  const pick = (name: RegExp) => fireEvent.click(within(sheet).getByRole("radio", { name }));
+  const button = () => within(sheet).getByRole<HTMLButtonElement>("button", { name: /^Post/ });
+  return { ...props, sheet, pick, button };
+}
+
+it("sends your comments with one of GitHub's verdicts as one review, and the replies after it", async () => {
+  const post = vi.fn(async () => ({ ...sent, posted: 2 }));
+  const { sheet, pick, button } = await finishing([draft(1, { thread: 41 }), draft(3)], { post });
+  expect(sheet.textContent).toContain("Nothing goes to GitHub until you post.");
+  expect(sheet.textContent).toContain("1 comment goes to GitHub with your verdict, as one review, then 1 reply.");
+  expect(within(sheet).getAllByRole("radio")).toHaveLength(3);
+  expect(button().disabled).toBe(true);
+  pick(/^Request changes/);
+  expect(button().textContent).toContain("Post 2 comments and verdict");
+  fireEvent.click(button());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const [, comments, , vote] = post.mock.lastCall as unknown as [unknown, { line: number }[], unknown, string];
+  expect([comments.map((c) => c.line), vote]).toEqual([[3, 1], "changes"]);
+});
+
+it("doesn't send what GitHub would refuse: changes asked for without a comment on the code, or nothing at all", async () => {
+  const { sheet, pick, button } = await finishing([]);
+  pick(/^Request changes/);
+  expect(button().disabled).toBe(true);
+  expect(sheet.textContent).toContain("only with a comment on the code");
+  pick(/^Comment/);
+  expect(button().disabled).toBe(true);
+  pick(/^Approve/);
+  expect(button().disabled).toBe(false);
+});
+
+it("sends only what is left after a verdict that went out before a reply stopped", async () => {
+  const stopped = { ...sent, posted: 1, voted: true as const, error: "reply 1 of 1 wasn't posted." };
+  const post = vi.fn(async () => stopped);
+  const { sheet, pick, button } = await finishing([draft(3), draft(1, { thread: 41 })], { post });
+  pick(/^Approve/);
+  fireEvent.click(button());
+  await within(sheet).findByText("reply 1 of 1 wasn't posted.");
+  fireEvent.click(button());
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  const [, comments, , vote] = post.mock.lastCall as unknown as [unknown, { line: number }[], unknown, string];
+  expect([comments.map((c) => c.line), vote]).toEqual([[1], "comment"]);
+});
+
+it("says which comments go in the review's own text after a push", async () => {
+  const newer = { head: "c2", by: "Mira Holm", commits: ["Pay twice"], range: { from: 1, to: 2 }, landings: [null] };
+  const post = vi.fn(async () => ({ ...sent, newer: { ...newer, quoted: [true] } }));
+  const { sheet, pick, button } = await finishing([draft(3)], { post });
+  pick(/^Approve/);
+  fireEvent.click(button());
+  await within(sheet).findByText(/^1 comment goes in the review's own text, with the file and line/);
+  expect(sheet.textContent).toContain("Your verdict, Approve, would count for it too.");
+});
+
+it("says before Post which comments are on lines GitHub doesn't show among the changes", async () => {
+  const lines = [{ kind: "add" as const, text: "three", new: 3 }];
+  const hunk = { ...{ oldStart: 2, oldLines: 0, newStart: 3, newLines: 1, section: "" }, lines };
+  const file = { ...{ path: "pay.ts", status: "modified" as const, binary: false, added: 1, removed: 0 }, blob: "b1" };
+  const { sheet } = await finishing([draft(3), draft(30), draft(1, { thread: 41 })], {
+    diff: async () => [{ ...file, hunks: [hunk] }],
+  });
+  expect(sheet.textContent).toContain("1 comment goes in the review's own text");
+});
+
+it("remembers that your verdict went out when you close the sheet, and sends only the rest", async () => {
+  const stopped = { ...sent, posted: 1, voted: true as const, error: "reply 1 of 1 wasn't posted." };
+  const post = vi.fn(async () => stopped);
+  const { sheet, pick, button } = await finishing([draft(3), draft(1, { thread: 41 })], { post });
+  pick(/^Approve/);
+  fireEvent.click(button());
+  await within(sheet).findByText("reply 1 of 1 wasn't posted.");
+  cleanup();
+  const left = [draft(1, { thread: 41 })];
+  const again = await finishing(left, { post: vi.fn(async () => ({ ...sent, posted: 1 })) });
+  expect(again.sheet.textContent).toContain("Your verdict is on GitHub already");
+  fireEvent.click(again.button());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect((again.post as unknown as { mock: { lastCall: unknown[] } }).mock.lastCall[3]).toBe("comment");
+  cleanup();
+  const next = await finishing(left);
+  expect(next.button().disabled).toBe(true);
+});
+
+it("takes only comments on your own", () => {
+  expect(votesOn({ ...hub, group: "yours" }).map((v) => v.label)).toEqual(["Comment"]);
 });
 
 it("says why the list can't tell whether it still has a pull request, by the place it is in", () => {

@@ -1,11 +1,10 @@
-// New reviewer comments on your own pull requests (plan M6, YP8): what Needs you lists until you open the PR. The
-// AzureDevOps class remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No
+// New reviewer comments on your own pull requests (plan M6, YP8): what Needs you lists until you open the PR. Each
+// host's class remembers, per pull request, the comments you have seen, in pull-comments.json in the profile. No
 // Electron import, so tests use real files.
 
 import { rename } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import type { PullThread } from "@moonvane/pulls/protocol";
-import type { Pull } from "./protocol.js";
+import type { Pull, PullThread } from "./protocol.js";
 
 /** A reviewer's comment you haven't seen, with what Needs you shows and what opens it. */
 export type NewComment = {
@@ -80,7 +79,7 @@ export const toWorkThrough = (pull: Pull, threads: PullThread[]) =>
 export const allSeen = (pull: Pull, threads: PullThread[]) => reviewerComments(pull, threads).map((x) => x.key);
 
 async function quarantine(file: string, reason: string): Promise<SeenComments> {
-  console.warn(`azure devops: quarantining corrupt ${file}: ${reason}`);
+  console.warn(`pull requests: quarantining corrupt ${file}: ${reason}`);
   await rename(file, `${file}.corrupt`).catch(() => undefined);
   return {};
 }

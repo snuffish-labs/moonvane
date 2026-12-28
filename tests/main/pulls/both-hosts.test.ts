@@ -13,6 +13,7 @@ function made() {
     reviewedIn: (cwd: string) => (cwd === `/${name}` ? { name } : null),
     ...{ mayRead: vi.fn(() => true), reviewContext: vi.fn(() => name), branchOf: vi.fn(() => null) },
     ...{ branchNews: vi.fn(async () => null), review: vi.fn(() => null), endOf: vi.fn(async () => null) },
+    ...{ unpushed: vi.fn(async () => null), comments: () => [name] },
   });
   const devOps = { ...host("devops"), state: () => ({ state: "synced", at: "1" }) };
   const gitHub = { ...host("github"), readAt: () => "2" };
@@ -31,12 +32,14 @@ it("asks each pull request's own host, and the other nothing", async () => {
     await both.branchNews(pull, "c1");
     both.review(pull);
     await both.endOf(pull);
-    for (const what of ["mayRead", "reviewContext", "branchOf", "branchNews", "review", "endOf"] as const) {
+    await both.unpushed(pull);
+    for (const what of ["mayRead", "reviewContext", "branchOf", "branchNews", "review", "endOf", "unpushed"] as const) {
       expect(own[what]).toHaveBeenCalledOnce();
       expect(other[what]).not.toHaveBeenCalled();
       own[what].mockClear();
     }
   }
+  expect(both.comments()).toEqual(["devops", "github"]);
   expect([both.readAt(onDevOps), both.readAt(onGitHub)]).toEqual(["1", "2"]);
 });
 

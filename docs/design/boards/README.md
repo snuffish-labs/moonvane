@@ -64,6 +64,11 @@ Claude* in its head, after direction *C · You choose in the palette* that Snuff
 started, and `F-Author-palette` the palette's keys on it. `F-Author-trust` is that page while its session asks whether to load the
 repository's settings, as the same drawing has it.
 
+`F-Author-reply` is its reply box with the ways to reply open, taken from the build on 2026-12-27 after direction B of
+[#2048](https://github.com/snuffish-labs/moonvane/issues/2048), which Snuffish picked here too
+([#2117](https://github.com/snuffish-labs/moonvane/issues/2117)). `PL-merge` was taken again the same day for the same
+reason, with the ways to merge open.
+
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
 `PN-running-here` that session once it runs the phase.
@@ -309,6 +314,11 @@ after one press on a repository, whose rows then leave its name out (Snuffish, 2
 Settings › Accounts, and `GH-sub-issues` adding sub-issues to an issue, after directions B and C together that Snuffish
 picked for [#2052](https://github.com/snuffish-labs/moonvane/issues/2052). `GH-pulls` and `GH-one-repository` win over `PL-*` and `F-Author` on the rows of the
 list, the repositories over it and the panel's head. `GH-work` wins over the DevOps mockups on the rows of *My work* and *All items*.
+`GH-yours` is your own pull request on GitHub with the comments on the whole of it, drawn the same way after direction A
+that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047). `GH-merge` is the merge dialog for
+one on GitHub with its ways to merge open, after direction B that Snuffish picked for
+[#2048](https://github.com/snuffish-labs/moonvane/issues/2048), and `GH-queue` the same dialog where the target has a merge
+queue.
 
 The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
 direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of

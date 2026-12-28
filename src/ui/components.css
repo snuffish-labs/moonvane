@@ -74,6 +74,34 @@
   border-color: transparent;
 }
 
+/* One action with its other ways behind the arrow (DESIGN.md, Split button). */
+.kd-split-button {
+  display: inline-flex;
+  gap: var(--rule);
+}
+.kd-split-button > .kd-button:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.kd-split-button > .kd-button:last-child {
+  padding: 0 var(--space-2);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.kd-split-ways .kd-ctx-item {
+  gap: var(--space-2);
+  justify-content: flex-start;
+}
+.kd-split-tick {
+  flex: none;
+  display: inline-flex;
+  width: var(--icon-sm);
+}
+/* ui-sdk lays the tick over the item's padding; here it has a place of its own. */
+.kd-split-tick > * {
+  position: static;
+}
+
 .kd-ring {
   flex: none;
   fill: none;

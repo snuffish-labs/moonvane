@@ -19,7 +19,8 @@ import {
   readUnsure,
 } from "./drafts.js";
 import { unsentOf } from "./ended.js";
-import { Moved, NewerNotice, onChanged, toPost, whatGoes } from "./PostSheet.js";
+import { hostOf, numberOf, onGitHub } from "./host.js";
+import { inItsText, Moved, NewerNotice, onChanged, toPost, whatGoes } from "./PostSheet.js";
 
 /** What it asks of main, and `say`, the window's word for what comes back while you don't see the review. */
 export type LeftCalls = {
@@ -45,7 +46,7 @@ function kept(key: string): { drafts: PullDraft[]; settles: PullSettle[]; unsure
 }
 
 /**
- * The threads your replies and thread states are for: Azure DevOps refuses one in a thread that is gone. Read again when
+ * The threads your replies and thread states are for: the pull request's host refuses one in a thread that is gone. Read again when
  * `asked` changes, with the ones from before shown meanwhile.
  */
 function useThreads(pull: ReviewPull, needed: boolean, asked: string, read: LeftCalls["threads"]) {
@@ -65,9 +66,15 @@ function useThreads(pull: ReviewPull, needed: boolean, asked: string, read: Left
   return threads;
 }
 
+/** Why nothing went out yet, though nothing went wrong; null when it did go. */
+function whyHeld({ newer, aside }: PostOutcome): string | null {
+  if (newer) return "someone pushed since you wrote them.";
+  return aside ? inItsText(aside.quoted) : null;
+}
+
 /**
  * Post on such a review: what goes, what stays and why, and how it went. `syncedAt` is when the inbox was last read, and
- * `onSent` says that all of it is in Azure DevOps.
+ * `onSent` says that all of it is out.
  */
 export function useLeftPost(props: {
   pull: ReviewPull;
@@ -89,39 +96,47 @@ export function useLeftPost(props: {
   // Someone else can have signed in and written on it since: theirs never goes out in your name.
   const isYours = ({ me }: { me?: string }) => me === pull.me;
   /** Of what is kept, what goes. */
-  const goOf = (now: ReturnType<typeof kept>) => ({
+  const goOf = (now: ReturnType<typeof kept>) => {
     // Without its push a comment would go on the latest one, where its line can be other code.
-    comments: now.drafts.filter((d) => isYours(d) && (d.thread === undefined ? d.head !== null : isThere(d.thread))),
-    states: now.settles.filter((s) => isYours(s) && isThere(s.thread)),
-  });
+    const go = now.drafts.filter((d) => isYours(d) && (d.thread === undefined ? d.head !== null : isThere(d.thread)));
+    const isReply = (d: PullDraft) => d.thread !== undefined;
+    return {
+      // GitHub takes the comments on lines as one review, and the replies after it.
+      comments: onGitHub(pull) ? [...go.filter((d) => !isReply(d)), ...go.filter(isReply)] : go,
+      states: now.settles.filter((s) => isYours(s) && isThere(s.thread)),
+    };
+  };
   const { comments, states } = goOf({ drafts, settles, unsure });
 
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(unsure);
   /** The push that stopped the last Post, and where each of `comments` goes on it. */
   const [newer, setNewer] = useState<Newer | null>(null);
+  /** The comments GitHub takes on no line, which stopped the last Post though nobody pushed. */
+  const [aside, setAside] = useState<PostOutcome["aside"] | null>(null);
   const gone = useGone();
   const seen = useRef(shown);
   seen.current = shown;
   const isUnseen = () => gone.current || !seen.current;
+  const tell = (what: string) => {
+    if (isUnseen()) calls.say(`Your drafts on ${numberOf(pull)}${what}`);
+  };
   const fail = (why: string) => {
     setError(why);
-    if (isUnseen()) calls.say(`Your drafts on !${pull.id}: ${why}`);
+    tell(`: ${why}`);
   };
   const goes = whatGoes(comments.length, states.length);
 
   const ended = (outcome: PostOutcome, { comments, states }: ReturnType<typeof goOf>) => {
     setPosting(false);
-    if (outcome.newer) {
-      setNewer(outcome.newer);
-      if (isUnseen()) calls.say(`Your drafts on !${pull.id} weren't posted yet: someone pushed since you wrote them.`);
-      return;
-    }
     // What is left of a post that stopped is placed anew by the next one.
-    setNewer(null);
+    setNewer(outcome.newer ?? null);
+    setAside(outcome.aside ?? null);
+    const why = whyHeld(outcome);
+    if (why !== null) return tell(` weren't posted yet: ${why}`);
     const sent = { comments: comments.slice(0, outcome.posted).map(toPost), settles: states.slice(0, outcome.settled) };
     try {
-      putAway([{ pull, ...sent, unsure: outcome.unsure ? outcome.error : null }]);
+      putAway([{ pull, ...sent, unsure: outcome.unsure ? outcome.error : null, voteless: true }]);
     } catch (err) {
       return fail(`Posted, but MoonVane couldn't drop the drafts, so don't post them again: ${errorText(err)}`);
     }
@@ -139,7 +154,7 @@ export function useLeftPost(props: {
     setPosting(true);
     setError(null);
     const settled = now.states.map(({ thread, status }) => ({ thread, status }));
-    calls.post(pull, now.comments.map(toPost), settled, newer?.head).then(
+    calls.post(pull, now.comments.map(toPost), settled, (newer ?? aside)?.head).then(
       (outcome) => ended(outcome, now),
       (err: unknown) => {
         setPosting(false);
@@ -155,8 +170,11 @@ export function useLeftPost(props: {
     newer,
     send,
     /** Its lines changed in the newer push. */
-    changed: newer?.landings.filter((to) => to === null).length ?? 0,
+    changed: newer?.landings.filter((to, i) => to === null && !newer.quoted?.[i]).length ?? 0,
+    /** Comments GitHub takes on no line. */
+    quoted: newer ? (newer.quoted?.filter(Boolean).length ?? 0) : (aside?.quoted ?? 0),
     reading,
+    host: hostOf(pull),
     unread: threads !== null && "error" in threads ? threads.error : null,
     /** Comments nobody knows the push of. */
     unplaced: drafts.filter((d) => isYours(d) && d.thread === undefined && d.head === null).length,
@@ -181,12 +199,13 @@ const waits = (n: number, one: string, more: string) =>
 
 /** What Post would do, what of your drafts it leaves out, and why the last one stopped. */
 export function LeftNotes({ left }: { left: LeftPost }) {
-  const { newer, changed, reading, unread, unplaced, others, orphans, error } = left;
+  const { newer, changed, quoted, reading, host, unread, unplaced, others, orphans, error } = left;
   return (
     <>
       {newer && <NewerNotice newer={newer} vote={null} />}
       {changed > 0 && <p className="kd-pulls-note">{onChanged(changed)}</p>}
-      {reading && <p className="kd-pulls-note">Reading the threads you answered from Azure DevOps…</p>}
+      {quoted > 0 && <p className="kd-pulls-note">{inItsText(quoted)}</p>}
+      {reading && <p className="kd-pulls-note">Reading the threads you answered from {host}…</p>}
       {unread !== null && (
         <p className="kd-pulls-error" role="alert">
           Couldn't read the threads you answered, so what you wrote in them can't be posted until the next sync reads

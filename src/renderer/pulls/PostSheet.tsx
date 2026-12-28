@@ -1,5 +1,5 @@
-// Finish review (plan M3 slice 3, T3; RX5): your draft comments on a teammate's pull request and your vote, sent to
-// Azure DevOps in one go. Nothing reaches Azure DevOps before Post, and no vote is picked for you.
+// Finish review (plan M3 slice 3, T3; RX5; GH5): your draft comments on a teammate's pull request and your vote, or your
+// verdict on GitHub, sent in one go. Nothing leaves MoonVane before Post, and no vote is picked for you.
 
 import type {
   InboxPull,
@@ -10,6 +10,7 @@ import type {
   PostVote,
   PushRange,
 } from "@moonvane/azure-devops/protocol";
+import type { Verdict } from "@moonvane/github/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
@@ -26,16 +27,46 @@ import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { linesOf, type Part, placeKey } from "../review/comments.js";
-import { numberOf } from "./host.js";
+import { hostOf, numberOf, onGitHub, verdictWord } from "./host.js";
 import { useLate } from "./refused.js";
 
+/** What you say of the whole: a vote in Azure DevOps, a verdict on GitHub. */
+export type Vote = PostVote | Verdict;
+type Choice = { vote: Vote; label: string; note: string };
+
 /** The votes, in Azure DevOps' words, from the kindest. */
-const VOTES: { vote: PostVote; label: string; note: string }[] = [
+const VOTES: Choice[] = [
   { vote: "approve", label: "Approve", note: "The changes can go in as they are." },
   { vote: "suggestions", label: "Approve with suggestions", note: "They can go in; your comments are worth a look." },
   { vote: "wait", label: "Wait for author", note: "The author should answer your comments first." },
   { vote: "reject", label: "Reject", note: "These changes shouldn't go in." },
 ];
+
+/** The verdicts, in GitHub's. */
+const COMMENT: Choice = { vote: "comment", label: "Comment", note: "What you wrote goes, without a verdict." };
+const VERDICTS: Choice[] = [
+  { vote: "approve", label: "Approve", note: "The changes can go in as they are." },
+  { vote: "changes", label: "Request changes", note: "The author should answer your comments first." },
+  COMMENT,
+];
+
+type Reviewed = Pick<InboxPull, "repositoryId" | "group">;
+
+/** What the pull request's host takes from you: on your own, GitHub takes only comments. */
+export function votesOn(pull: Reviewed): Choice[] {
+  if (!onGitHub(pull)) return VOTES;
+  return pull.group === "yours" ? [COMMENT] : VERDICTS;
+}
+
+/** Why GitHub would refuse the review as it is; null when it wouldn't. */
+function lacks(pull: Reviewed, vote: Vote | null, comments: Listed[], settles: number): string | null {
+  if (!onGitHub(pull)) return null;
+  if (vote === "changes" && comments.every((c) => c.thread !== undefined))
+    return "GitHub takes Request changes only with a comment on the code. Write one, or pick another verdict.";
+  if (vote === "comment" && comments.length + settles === 0)
+    return "There is no comment to send. Pick another verdict.";
+  return null;
+}
 
 /** A draft the sheet lists: the code it is on, when that isn't its lines whole, names it among others on its line. */
 export type Listed = Omit<PostComment, "head"> & { part?: Part; head: string | null };
@@ -45,6 +76,19 @@ function whereOf(c: Listed): string {
   const line = c.line > 0 ? `${c.path}:${linesOf(c)}${c.removed ? " (removed)" : ""}` : c.path;
   if (c.thread === undefined) return c.part ? `${line} · ${c.part.text}` : line;
   return line ? `reply in ${line}` : "reply on the pull request";
+}
+
+/** What goes to GitHub: one review with the verdict, then what stands in threads that are there already. */
+function toGitHub(comments: Listed[], settles: number): string {
+  const replies = comments.filter((c) => c.thread !== undefined).length;
+  const onLines = comments.length - replies;
+  const after = [
+    ...(replies > 0 ? [replies === 1 ? "1 reply" : `${replies} replies`] : []),
+    ...(settles > 0 ? [settles === 1 ? "1 resolved thread" : `${settles} resolved threads`] : []),
+  ].join(" and ");
+  const review =
+    onLines === 0 ? "Your verdict goes to GitHub" : `${going(onLines)} to GitHub with your verdict, as one review`;
+  return `${review}${after && `, then ${after}`}.`;
 }
 
 /** How the comments go: new threads on their lines, replies in teammates' threads, or both. */
@@ -65,11 +109,25 @@ const going = (n: number) => (n === 1 ? "1 comment goes" : `${n} comments go`);
 export const staying = (n: number) =>
   n === 1 ? "1 other draft stays, above the files" : `${n} other drafts stay, above the files`;
 
+function toAzure(comments: Listed[], settles: number): string {
+  const what =
+    comments.length === 0
+      ? "Your vote goes to Azure DevOps, with no comments."
+      : `${going(comments.length)} to Azure DevOps ${asWhat(comments)}, then your vote.`;
+  return settles > 0 ? `${what} ${settling(settles)}.` : what;
+}
+
 /** A thread state to post, with where its thread is, as the sheet lists it. */
 export type SheetSettle = PostSettle & { where: string };
 
 /** Where a comment's lines are after a newer push; null when they changed or are gone. */
 type Landing = Newer["landings"][number];
+
+/** The vote a sheet opens with: none, but for what is left after a verdict that is in. */
+const voteFor = (voted: boolean, left: number): Vote | null => (voted && left > 0 ? "comment" : null);
+
+/** The push that stopped a Post, where each comment goes on it, and which go in the review's own text. */
+type Told<C> = { push: Newer; to: Map<C, Landing>; quoted: Set<C> };
 
 /** Where a comment goes after a newer push: "src/pay.ts:10 → 14", or that its line changed. */
 export function Moved({ c, to }: { c: Listed; to: Landing }) {
@@ -84,16 +142,21 @@ export function Moved({ c, to }: { c: Listed; to: Landing }) {
   return to.line === c.line ? whereOf(c) : `${whereOf(c)} → ${linesOf(to)}`;
 }
 
+/** "vote, Approve": the one picked, by its label; null before one is. */
+function named(pull: Reviewed, vote: Vote | null): string | null {
+  const picked = votesOn(pull).find((v) => v.vote === vote);
+  return picked ? `${verdictWord(pull)}, ${picked.label}` : null;
+}
+
 /** What was pushed while you reviewed, and what your vote, when one goes too, would mean then. */
-export function NewerNotice({ newer, vote }: { newer: Newer; vote: PostVote | null }) {
+export function NewerNotice({ newer, vote }: { newer: Newer; vote: string | null }) {
   const n = newer.commits.length;
   // A branch reset to an earlier commit is a push that brought none.
   const what = n === 0 ? "changed the branch" : `pushed ${counted(n, "commit")}`;
-  const picked = VOTES.find((v) => v.vote === vote)?.label;
   return (
     <p className="kd-post-newer" role="alert">
       <strong>Nothing was posted yet.</strong> {newer.by} {what} while you reviewed
-      {n === 1 ? `: “${newer.commits[0]}”` : ""}.{picked && ` Your vote, ${picked}, would count for it too.`}
+      {n === 1 ? `: “${newer.commits[0]}”` : ""}.{vote && ` Your ${vote}, would count for it too.`}
     </p>
   );
 }
@@ -110,6 +173,10 @@ export const toPost = ({ path, line, end, removed, text, part, thread, head }: L
   ...(thread !== undefined || head === null ? {} : { head }),
 });
 
+/** What happens to the comments that GitHub takes on no line. */
+export const inItsText = (n: number) =>
+  `${going(n)} in the review's own text, with the file and line: GitHub takes comments only on lines it shows among the changes.`;
+
 /** What happens to the comments whose lines a newer push changed. */
 export const onChanged = (n: number) =>
   n === 1
@@ -125,24 +192,24 @@ export const whatGoes = (comments: number, threads: number) =>
     .join(", ");
 
 /** What the send button does: "Post 2 comments and vote". */
-function sendLabel(comments: number, threads: number): string {
+function sendLabel(comments: number, threads: number, vote: string): string {
   const what = whatGoes(comments, threads);
-  return what ? `Post ${what} and vote` : "Post your vote";
+  return what ? `Post ${what} and ${vote}` : `Post your ${vote}`;
 }
 
 /**
  * The header's Finish review (board V-PR, decision 0035): one primary split button with how many drafts it sends and
- * its key. The button opens the sheet with no vote picked; its ▾ lists the four votes, each opening it with that one.
+ * its key. The button opens the sheet with no vote picked; its ▾ lists the votes, each opening it with that one.
  */
 export function FinishReview(props: {
   drafts: number;
-  host: string;
+  pull: Reviewed;
   mac: boolean;
   /** Secondary where another action comes first: Overview, while files are left to read. */
   variant: "primary" | "secondary";
-  onFinish: (vote: PostVote | null) => void;
+  onFinish: (vote: Vote | null) => void;
 }) {
-  const { drafts, host, mac, variant, onFinish } = props;
+  const { drafts, pull, mac, variant, onFinish } = props;
   return (
     <div className="kd-finish">
       <Button variant={variant} kbd={modKey(mac, "↵", true)} onClick={() => onFinish(null)}>
@@ -154,27 +221,29 @@ export function FinishReview(props: {
           </span>
         )}
       </Button>
-      {host !== "GitHub" && (
-        <Menu>
-          <MenuTrigger className="kd-button kd-finish-votes" data-variant={variant} aria-label="Finish with a vote">
-            ▾
-          </MenuTrigger>
-          {/* The menu sits inside the review, whose Esc goes back to the inbox and whose single keys act. */}
-          <MenuContent
-            className="kd-ctx"
-            aria-label="Your vote"
-            align="end"
-            sideOffset={4}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            {VOTES.map((v) => (
-              <MenuItem key={v.vote} className="kd-ctx-item" value={v.vote} onSelect={() => onFinish(v.vote)}>
-                <span className="kd-ctx-label">{v.label}</span>
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
-      )}
+      <Menu>
+        <MenuTrigger
+          className="kd-button kd-finish-votes"
+          data-variant={variant}
+          aria-label={`Finish with a ${verdictWord(pull)}`}
+        >
+          ▾
+        </MenuTrigger>
+        {/* The menu sits inside the review, whose Esc goes back to the inbox and whose single keys act. */}
+        <MenuContent
+          className="kd-ctx"
+          aria-label={`Your ${verdictWord(pull)}`}
+          align="end"
+          sideOffset={4}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          {votesOn(pull).map((v) => (
+            <MenuItem key={v.vote} className="kd-ctx-item" value={v.vote} onSelect={() => onFinish(v.vote)}>
+              <span className="kd-ctx-label">{v.label}</span>
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
     </div>
   );
 }
@@ -189,13 +258,17 @@ export function FinishReview(props: {
  * `onPosted` gets the comments and states that went out, whether or not the post finished, so they stop being drafts.
  */
 export function PostSheet<C extends Listed>(props: {
-  pull: Pick<InboxPull, "repositoryId" | "id">;
-  picked: PostVote | null;
+  pull: Pick<InboxPull, "repositoryId" | "id" | "group">;
+  picked: Vote | null;
   comments: C[];
   settles: SheetSettle[];
   older: number;
   unsure: string | null;
-  post: (comments: PostComment[], settles: PostSettle[], vote: PostVote, seen: string | null) => Promise<PostOutcome>;
+  /** Your verdict went out before, and only what is left of that review hasn't. */
+  voted: boolean;
+  /** Whether a comment is on a line GitHub doesn't show among the changes. */
+  isOutside: (comment: C) => boolean;
+  post: (comments: PostComment[], settles: PostSettle[], vote: Vote, seen: string | null) => Promise<PostOutcome>;
   onPosted: (posted: C[], settled: SheetSettle[]) => void;
   onJump: (to: C | SheetSettle) => void;
   onSeeChanges: (range: PushRange) => void;
@@ -203,20 +276,26 @@ export function PostSheet<C extends Listed>(props: {
   onRemoveSettle: (settle: SheetSettle) => void;
   onClose: () => void;
 }) {
-  const { pull, picked, comments, settles, older, unsure, post } = props;
+  const { pull, picked, comments, settles, older, unsure, voted, isOutside, post } = props;
   const { onPosted, onJump, onSeeChanges, onRemove, onRemoveSettle, onClose } = props;
-  const [vote, setVote] = useState<PostVote | null>(picked);
+  const [vote, setVote] = useState<Vote | null>(picked ?? voteFor(voted, comments.length + settles.length));
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(unsure);
   // After a partial post, only the comments that didn't go out are left to send.
-  const [left, setLeft] = useState(comments);
+  const [left, setLeft] = useState(() =>
+    // GitHub takes the comments on lines as one review, and the replies after it.
+    onGitHub(pull)
+      ? [...comments.filter((c) => c.thread === undefined), ...comments.filter((c) => c.thread !== undefined)]
+      : comments,
+  );
   const [leftSettles, setLeftSettles] = useState(settles);
   // The push that stopped the last Post, and where each comment goes on it.
-  const [newer, setNewer] = useState<{ push: Newer; to: Map<C, Landing> } | null>(null);
+  const [newer, setNewer] = useState<Told<C> | null>(null);
 
   const late = useLate();
+  const lacking = lacks(pull, vote, left, leftSettles.length);
   const send = () => {
-    if (vote === null || posting) return;
+    if (vote === null || posting || lacking !== null) return;
     setPosting(true);
     setError(null);
     post(
@@ -228,14 +307,20 @@ export function PostSheet<C extends Listed>(props: {
       (outcome) => {
         setPosting(false);
         if (outcome.newer) {
-          const { landings } = outcome.newer;
-          setNewer({ push: outcome.newer, to: new Map(left.map((c, i) => [c, landings[i] ?? null])) });
+          const { landings, quoted = [] } = outcome.newer;
+          setNewer({
+            push: outcome.newer,
+            to: new Map(left.map((c, i) => [c, landings[i] ?? null])),
+            quoted: new Set(left.filter((_, i) => quoted[i])),
+          });
           return;
         }
         if (outcome.posted > 0 || outcome.settled > 0)
           onPosted(left.slice(0, outcome.posted), leftSettles.slice(0, outcome.settled));
         setLeft(left.slice(outcome.posted));
         setLeftSettles(leftSettles.slice(outcome.settled));
+        // The verdict is there, so only what is left goes next.
+        if (outcome.voted) setVote("comment");
         if (outcome.error === null) onClose();
         else {
           late(outcome);
@@ -298,8 +383,6 @@ export function PostSheet<C extends Listed>(props: {
     onRemoveSettle(s);
   };
   const listed = left.length + leftSettles.length;
-  const changed = newer ? left.filter((c) => c.thread === undefined && newer.to.get(c) === null).length : 0;
-
   return (
     <Dialog open onOpenChange={(next) => !next && !posting && onClose()}>
       <DialogBackdrop className="kd-scrim" />
@@ -313,9 +396,9 @@ export function PostSheet<C extends Listed>(props: {
           </header>
           <div className="kd-sheet-body">
             {newer ? (
-              <NewerNotice newer={newer.push} vote={vote} />
+              <NewerNotice newer={newer.push} vote={named(pull, vote)} />
             ) : (
-              <p className="kd-sheet-note">Nothing goes to Azure DevOps until you post.</p>
+              <p className="kd-sheet-note">Nothing goes to {hostOf(pull)} until you post.</p>
             )}
             {listed > 0 && (
               <>
@@ -348,11 +431,18 @@ export function PostSheet<C extends Listed>(props: {
                 </ul>
               </>
             )}
-            {newer ? (
-              changed > 0 && <p className="kd-sheet-note">{onChanged(changed)}</p>
-            ) : (
-              <ToPost comments={left} settles={leftSettles.length} older={older} vote={vote} onVote={setVote} />
+            {!newer && (
+              <ToPost
+                pull={pull}
+                comments={left}
+                settles={leftSettles.length}
+                older={older}
+                vote={vote}
+                onVote={setVote}
+              />
             )}
+            <Notes left={left} newer={newer} isOutside={isOutside} voted={voted && listed > 0} />
+            {lacking && !error && <p className="kd-sheet-note">{lacking}</p>}
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
                 {error}
@@ -371,8 +461,13 @@ export function PostSheet<C extends Listed>(props: {
                 See what changed
               </Button>
             )}
-            <Button variant="primary" type="submit" kbd={modKey(isMac(), "↵")} disabled={vote === null || posting}>
-              {posting ? "Posting…" : sendLabel(left.length, leftSettles.length)}
+            <Button
+              variant="primary"
+              type="submit"
+              kbd={modKey(isMac(), "↵")}
+              disabled={vote === null || posting || lacking !== null}
+            >
+              {posting ? "Posting…" : sendLabel(left.length, leftSettles.length, verdictWord(pull))}
             </Button>
           </footer>
         </form>
@@ -381,68 +476,55 @@ export function PostSheet<C extends Listed>(props: {
   );
 }
 
-/** In place of the sheet for a pull request on GitHub: what you drafted stays, and nothing is sent. */
-export function NoPostYet(props: { pull: Pick<InboxPull, "repositoryId" | "id" | "url">; onClose: () => void }) {
-  const { pull, onClose } = props;
+/** What the sheet has to say of single comments: the ones on lines that changed or that GitHub doesn't show. */
+function Notes<C extends Listed>(props: {
+  left: C[];
+  newer: Told<C> | null;
+  isOutside: (comment: C) => boolean;
+  voted: boolean;
+}) {
+  const { left, newer, isOutside, voted } = props;
+  const onCode = left.filter((c) => c.thread === undefined);
+  const quoted = onCode.filter((c) => (newer ? newer.quoted.has(c) : isOutside(c)));
+  const changed = newer ? onCode.filter((c) => newer.to.get(c) === null && !newer.quoted.has(c)) : [];
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogBackdrop className="kd-scrim" />
-      <DialogContent
-        className="kd-sheet"
-        aria-label={`Finish review of ${numberOf(pull)}`}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Escape") onClose();
-        }}
-      >
-        <header className="kd-sheet-bar">
-          <h2 className="kd-sheet-title">Finish review · {numberOf(pull)}</h2>
-          <Button variant="quiet" kbd="Esc" onClick={onClose}>
-            Cancel
-          </Button>
-        </header>
-        <div className="kd-sheet-body">
-          <p className="kd-sheet-note">
-            MoonVane can't send a review to GitHub yet. Your drafts are kept, and you can finish the review{" "}
-            <a className="kd-pull-link" href={pull.url} target="_blank" rel="noreferrer">
-              on GitHub
-            </a>
-            .
-          </p>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <>
+      {changed.length > 0 && <p className="kd-sheet-note">{onChanged(changed.length)}</p>}
+      {quoted.length > 0 && <p className="kd-sheet-note">{inItsText(quoted.length)}</p>}
+      {voted && (
+        <p className="kd-sheet-note">Your verdict is on GitHub already. Comment sends what is left without one.</p>
+      )}
+    </>
   );
 }
 
 /** What Post sends, and the vote to pick. */
 function ToPost(props: {
+  pull: Reviewed;
   comments: Listed[];
   settles: number;
   older: number;
-  vote: PostVote | null;
-  onVote: (vote: PostVote | null) => void;
+  vote: Vote | null;
+  onVote: (vote: Vote | null) => void;
 }) {
-  const { comments, settles, older, vote, onVote } = props;
+  const { pull, comments, settles, older, vote, onVote } = props;
+  const choices = votesOn(pull);
   return (
     <>
       <p className="kd-sheet-note">
-        {comments.length === 0
-          ? "Your vote goes to Azure DevOps, with no comments."
-          : `${going(comments.length)} to Azure DevOps ${asWhat(comments)}, then your vote.`}
-        {settles > 0 && ` ${settling(settles)}.`}
+        {onGitHub(pull) ? toGitHub(comments, settles) : toAzure(comments, settles)}
         {older > 0 && ` ${staying(older)}.`}
       </p>
       <span className="kd-sheet-label" id="kd-post-vote">
-        Your vote
+        Your {verdictWord(pull)}
       </span>
       <RadioGroup
         className="kd-post-votes"
         aria-labelledby="kd-post-vote"
         value={vote ?? ""}
-        onValueChange={(v) => onVote(VOTES.find((o) => o.vote === v)?.vote ?? null)}
+        onValueChange={(v) => onVote(choices.find((o) => o.vote === v)?.vote ?? null)}
       >
-        {VOTES.map((o) => (
+        {choices.map((o) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
           <label key={o.vote} className="kd-post-vote">
             <Radio value={o.vote} className="kd-post-radio" />

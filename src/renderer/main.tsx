@@ -128,7 +128,7 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts, putAway } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { buildFixWords, fixMessage } from "./pulls/fix-message.js";
-import { bothInboxes, numberOf, onGitHub, opensOnGitHub } from "./pulls/host.js";
+import { bothInboxes, hostOf as hostOfPull, numberOf, onGitHub } from "./pulls/host.js";
 import { keepPage } from "./pulls/keep-page.js";
 import { keyOf, standingOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
@@ -1761,11 +1761,11 @@ function zenOf(over: SessionAt["over"], review: ZenAt | null, pull: string | fal
   return { zen: review.where, zenCrumb: `Review · ${review.scope}` };
 }
 
-/** Your own pull request open to read in Pull requests, as the breadcrumb names it. */
-function ownPageCrumb({ view, pulls: { open } }: Route, inbox: Inbox): string | null {
-  if (view !== "pulls" || !open || inbox.state !== "synced") return null;
+/** Your own pull request open to read in Pull requests, as the breadcrumb names it, and where it lives. */
+function ownPageWords({ view, pulls: { open } }: Route, inbox: Inbox): { crumb: string | null; host?: string } {
+  if (view !== "pulls" || !open || inbox.state !== "synced") return { crumb: null };
   const pull = inbox.pulls.find((p) => keyOf(p) === open.key);
-  return pull ? `!${pull.id} ${pull.title}` : null;
+  return pull ? { crumb: `${numberOf(pull)} ${pull.title}`, host: hostOfPull(pull) } : { crumb: null };
 }
 
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
@@ -1807,8 +1807,8 @@ const hasPull = (inbox: Inbox, pull: ReviewPull) =>
   inbox.state === "synced" && inbox.pulls.some((p) => samePull(p, pull));
 
 /** Says why the session of a pull request, yours or the review of a teammate's, didn't start. */
-const notStarted = ({ id, group }: InboxPull, why: string) =>
-  `Couldn't start a session for ${group === "yours" ? "" : "the review of "}!${id}: ${why}`;
+const notStarted = (pull: InboxPull, why: string) =>
+  `Couldn't start a session for ${pull.group === "yours" ? "" : "the review of "}${numberOf(pull)}: ${why}`;
 
 /** Opening your own pull request: shows its session, and answers whether there is one. */
 async function openOwn(
@@ -1846,7 +1846,7 @@ async function tellStep(
     const { stepMessage } = await import("./pulls/own-step.js");
     await views.sendWhenRunning(id, await stepMessage(pull, step, bridge().pulls));
   } catch (err) {
-    notice(`Claude wasn't asked about !${pull.id}: ${errorText(err)}`);
+    notice(`Claude wasn't asked about ${numberOf(pull)}: ${errorText(err)}`);
   }
 }
 
@@ -2257,6 +2257,7 @@ function App({ views }: { views: SessionViews }) {
   // Where the shown session's Review is in zen mode, which stays there while its chat shows.
   const [reviewZen, setReviewZen] = useState<ZenAt | null>(null);
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
+  const opened = pullWords.crumb === null ? ownPageWords(behind, inbox) : pullWords;
   const shown = sessions.find((s) => s.info.id === session);
   const sessionPull = useSessionPull(shown?.info, azure);
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
@@ -2711,8 +2712,6 @@ function App({ views }: { views: SessionViews }) {
   /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
   const openPullOf = (key: string, thread: number | null) => {
     const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
-    // Where ↵ on its row opens it.
-    if (pull && opensOnGitHub(pull)) return void window.open(pull.url, "_blank", "noopener");
     const at = pull && thread === null ? asEnter(pull) : { asReviewer: false, thread };
     if (pull) openPull(pull, at);
     // It opens there once a sync brings it.
@@ -2725,7 +2724,7 @@ function App({ views }: { views: SessionViews }) {
     const at = asEnter(pull);
     openPull(pull, at);
     if (sessionWith(sessions, pull)) return;
-    if (isKept(inbox)) whenSynced.wait(pull, at);
+    if (isKept(inbox) && !onGitHub(pull)) whenSynced.wait(pull, at);
     else steps.startOwn(pull);
   };
   /** The pull request on GitHub that mentions you: here while it is in the list, and there when it asks nothing of you. */
@@ -2776,8 +2775,8 @@ function App({ views }: { views: SessionViews }) {
       homeStatus={homeDraft.status}
       workCrumb={workSays.crumb}
       pullsStatus={pullWords.status}
-      pullsCrumb={pullWords.crumb ?? ownPageCrumb(behind, inbox)}
-      pullsHost={pullWords.host}
+      pullsCrumb={opened.crumb}
+      pullsHost={opened.host}
       {...zenOf(over, reviewZen, pullWords.zen)}
       {...{ route, behind, go }}
       onPick={pickRow}

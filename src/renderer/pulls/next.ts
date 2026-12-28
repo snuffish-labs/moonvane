@@ -31,6 +31,7 @@ export type Why =
   | "against"
   | "policy"
   | "reviewers"
+  | "queue"
   /* Its author's to answer. */
   | "asked"
   /* Nothing for you to do but merge or wait. */
@@ -261,12 +262,28 @@ function onceReviewed(p: InboxPull, said: string): Place {
   return { group: "ready", rank: 0, reason: { why: "rest", text, tone: "success" } };
 }
 
+const NTH = new Intl.PluralRules("en", { type: "ordinal" });
+const ENDINGS: Record<string, string> = { one: "st", two: "nd", few: "rd" };
+const nth = (n: number) => `${n}${ENDINGS[NTH.select(n)] ?? "th"}`;
+
 function yours(p: InboxPull, base: InboxPull | undefined): Place {
+  const queue = p.merging?.queue;
+  if (queue?.state === "in") {
+    const place = queue.place === null ? "" : `, ${nth(queue.place)} in line`;
+    return { group: "others", rank: 0, reason: plain(`In the merge queue${place}`, "queue") };
+  }
   const stop = stopped(p);
   // A draft isn't shown to anyone yet, so nobody asked is no news there.
   if (p.draft) return { group: "drafts", rank: 0, reason: stop && stop.rank < 5 ? stop.reason : null };
   if (stop) return { group: "stuck", ...stop };
   const place = onItsWay(p);
+  // It could go back as it is, but whatever threw it out may do so again.
+  if (queue?.state === "thrown" && place.group === "ready")
+    return {
+      group: "stuck",
+      rank: 1,
+      reason: bad(`Thrown out of the queue${queue.why === null ? "" : `, ${queue.why}`}`, "queue"),
+    };
   // Merged now, it would go into the other one's branch.
   return base && place.group !== "stuck"
     ? { group: "others", rank: 0, reason: plain(`Builds on ${numberOf(base)}`) }

@@ -7,6 +7,7 @@ import { Findable } from "../find/Findable.js";
 import { BuildLog, buildWay, fixable, logUrl, whyOf } from "../parts/FailedBuild.js";
 import { CardAction, type Fix, type useFixes } from "./CardAction.js";
 import { type Check, checksOf, stopsLine, votesLine } from "./checks.js";
+import { hostOf, onGitHub } from "./host.js";
 import { walk } from "./tab-keys.js";
 
 const checkId = (c: Check) => `kd-yours-check-${c.policy.id}`;
@@ -55,22 +56,23 @@ const STATE: Record<Policy["state"], { ring: RingState; word: string }> = {
 
 /** Where a check stands: "must pass · failed 35m ago on 4e1b7d2". */
 function standing({ policy, build }: Check, pull: InboxPull, now: number): string {
-  const must = policy.blocking ? "must pass" : "optional";
-  if (policy.about !== "build" || policy.state !== "failed") return `${must} · ${STATE[policy.state].word}`;
-  if (!build) return `${must} · failed`;
+  // GitHub doesn't say which checks must pass.
+  const must = policy.blocking ? "must pass · " : onGitHub(pull) ? "" : "optional · ";
+  if (policy.about !== "build" || policy.state !== "failed") return `${must}${STATE[policy.state].word}`;
+  if (!build) return `${must}failed`;
   const age = ageOf(Math.max(0, now - Date.parse(build.finished)));
   // A build of the pull request runs on its merge with the target, a commit you have never seen.
   const on = build.commit === pull.head ? ` on ${build.commit.slice(0, 7)}` : "";
-  return `${must} · failed ${age === "now" ? "just now" : `${age} ago`}${on}`;
+  return `${must}failed ${age === "now" ? "just now" : `${age} ago`}${on}`;
 }
 
 /** What there is to say of a check beyond its state; null when MoonVane knows no more. */
 function saysOf({ policy, build }: Check, pull: InboxPull, trouble: string | null): string | null {
   if (policy.state === "passed") return "Nothing to do.";
   if (build) return whyOf(build);
-  if (policy.about === "build" && policy.state === "failed" && trouble)
+  if (policy.about === "build" && policy.state === "failed" && trouble && !onGitHub(pull))
     return `Couldn't read why it failed: ${trouble}`;
-  return policy.about === "votes" ? votesLine(pull.reviewers) : null;
+  return policy.about === "votes" ? votesLine(pull.reviewers, onGitHub(pull) ? "reviewed" : "voted") : null;
 }
 
 /**
@@ -85,7 +87,7 @@ export function YourChecks(props: {
   ringOf: (session: string) => RingState | null;
   /** Its session asks on this page. */
   asks: boolean;
-  /** Why failed builds may be missing. */
+  /** Why Azure DevOps' failed builds may be missing. */
   trouble: string | null;
 }) {
   const { pull, now, fixOf, ringOf, asks, trouble } = props;
@@ -96,7 +98,7 @@ export function YourChecks(props: {
       <div className="kd-yours-main" role="tabpanel" aria-label="Checks">
         {"error" in pull.checks && (
           <p className="kd-pulls-note" role="alert">
-            Couldn't read the checks from Azure DevOps: {pull.checks.error}
+            Couldn't read the checks from {hostOf(pull)}: {pull.checks.error}
           </p>
         )}
         {"list" in pull.checks && checks.length === 0 && (
@@ -105,7 +107,7 @@ export function YourChecks(props: {
         {checks.length > 0 && (
           <>
             <div className="kd-yours-title">
-              <h3>{stopsLine(checks)}</h3>
+              <h3>{stopsLine(checks, !onGitHub(pull))}</h3>
               <span className="kd-pulls-tag">
                 {passed} of {checks.length} passed
               </span>

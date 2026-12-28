@@ -746,20 +746,25 @@ describe("the pull request inbox", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it("opens your own on GitHub there, with none of the buttons MoonVane has only for Azure DevOps", () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  it("works through your own on GitHub here, as on Azure DevOps", () => {
     const url = "https://github.com/example-labs/atlas/pull/3";
     const issue = { id: 9, title: "Cart is lost", url: "https://github.com/example-labs/atlas/issues/9" };
     const about = { description: "", workItems: [issue], titlesError: null };
-    view(synced([pull(3, "yours", { host: "github", repositoryId: "501", conflicts: true, url, about })]));
+    const hub = { host: "github" as const, repositoryId: "501", url, about };
+    const approved = { reviewers: [{ id: "mira", name: "Mira K.", vote: 10 as const, required: false }] };
+    view(
+      synced([
+        pull(3, "yours", { ...hub, conflicts: true, toWorkThrough: 2 }),
+        pull(4, "yours", { ...hub, ...approved }),
+      ]),
+    );
     const row = screen.getByRole("button", { name: "Change 3" });
     expect(row.closest("li")?.textContent).toContain("web-shop #3");
     expect(screen.getByRole("link", { name: "#9 Cart is lost" }).getAttribute("href")).toBe(issue.url);
-    expect(screen.queryByRole("button", { name: /Solve with Claude|Start review|comments/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Open on GitHub/ }));
-    expect(opened).toHaveBeenCalledWith(url, "_blank", "noopener");
-    fireEvent.contextMenu(row);
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Open on GitHub↵"]);
+    expect(screen.getByRole("link", { name: "Open on GitHub" }).getAttribute("href")).toBe(url);
+    screen.getByRole("button", { name: /^Solve with Claude/ });
+    fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
+    expect(screen.getByRole("region", { name: "Your PR #3" })).toBeTruthy();
   });
 
   it("leaves the menu its own keys, and goes back to where you were after a search that moved", async () => {
@@ -1039,6 +1044,12 @@ describe("the pull request inbox", () => {
     });
   });
 
+  it("offers Claude's step on one from GitHub while Azure DevOps' list is from the last run", () => {
+    const hub = pull(4, "yours", { host: "github", repositoryId: "501", conflicts: true });
+    render(<PullsView {...props()} inbox={{ ...synced([hub]), gitHub: "too", kept: true } as BothInbox} />);
+    screen.getByRole("button", { name: /^Solve with Claude/ });
+  });
+
   describe("merging your own that is ready", () => {
     const ready = (over: Partial<InboxPull> = {}) =>
       pull(4, "yours", {
@@ -1129,6 +1140,36 @@ describe("the pull request inbox", () => {
       // Another push makes it another merge.
       shown.rerender(at({ head: "def" }));
       expect(rowOf("Change 4").getByText("Approved, build passed")).toBeTruthy();
+    });
+
+    describe("on GitHub", () => {
+      const merging = { ways: ["squash" as const], first: "squash" as const, deletesBranch: true };
+      const hub = (queue: NonNullable<InboxPull["merging"]>["queue"]) =>
+        ready({ host: "github", repositoryId: "501", merging: { ...merging, queue } });
+      const failure = { host: "github", organization: "GitHub", error: "Wait", partial: false } as const;
+
+      it("goes by GitHub's own read, not by Azure DevOps'", () => {
+        show(synced([hub(null)], { error: "No network" }));
+        screen.getByRole("button", { name: /^Merge…/ });
+        cleanup();
+        show(synced([hub(null)], { failures: [failure] }));
+        expect(bodyOf("Change 4").getByText("Merge when synced")).toBeTruthy();
+      });
+
+      it("isn't offered in the queue, and is again once it is thrown out, though it was sent before", async () => {
+        const at = (queue: NonNullable<InboxPull["merging"]>["queue"]) => (
+          <PullsView {...props()} inbox={synced([hub(queue)])} merge={async () => "queued" as const} />
+        );
+        const shown = render(at({ state: "out" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Merge…/ }));
+        await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Put in the queue/ })));
+        shown.rerender(at({ state: "in", place: 1 }));
+        expect(screen.getAllByText("In the merge queue, 1st in line").length).toBeGreaterThan(0);
+        expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+        shown.rerender(at({ state: "thrown", why: "checks failed" }));
+        expect(rowOf("Change 4").getByText("Thrown out of the queue, checks failed")).toBeTruthy();
+        screen.getByRole("button", { name: /^Merge…/ });
+      });
     });
 
     it("leaves the keys to an open right-click menu", async () => {

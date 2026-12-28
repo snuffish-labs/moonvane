@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core/host-ask";
@@ -62,6 +62,7 @@ function made(
   const children: FakeChild[] = [];
   const told: GitHubState[] = [];
   const logged: string[] = [];
+  const came: number[][] = [];
   const added: (readonly Discussion[])[] = [];
   const hosts: FakeHost[] = [];
   const reading: { readCode: boolean; neverRead: Record<string, string> } = { readCode: false, neverRead: {} };
@@ -90,6 +91,7 @@ function made(
       told.push(state);
       added.push(news);
     },
+    onComments: (added) => added.length > 0 && came.push(added.map((c) => c.comment)),
     log: {
       info: () => undefined,
       warn: () => undefined,
@@ -104,7 +106,7 @@ function made(
     child().emit("message", data);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { gitHub, settings, children, child, say, told, added, logged, asked, fetched, hosts, reading };
+  return { gitHub, settings, children, child, say, told, added, logged, came, asked, fetched, hosts, reading };
 }
 
 const web = { "501": "harbor/web" };
@@ -283,6 +285,7 @@ it("tries to start the process again when you do, after it couldn't", () => {
     ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
     forkHost: () => new FakeHost("") as unknown as HostProcess,
     ...{ settings: () => settings, token: async () => "made-up", fetch, onChange: () => undefined },
+    onComments: () => undefined,
     forkSync,
   });
   gitHub.follow();
@@ -335,6 +338,22 @@ describe("what waits for you", () => {
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
     await say(having(both));
     expect(added.filter((a) => a.length > 0).map((a) => a.map((d) => d.id))).toEqual([[2]]);
+  });
+
+  it("leaves a mention on your own open pull request to its new comments", async () => {
+    const { gitHub, say, added } = made({ gitHub: true, tracked: web }, undefined, folder());
+    const start = Date.now();
+    gitHub.follow();
+    await say({ type: "ready" });
+    const on = (id: number, group: string) => ({
+      ...{ organization: "harbor", repositoryId: "501", id, group, repository: "web", host: "github" },
+      ...{ author: { id: "mira", name: "Mira" }, comments: { open: 0, yours: { answered: 0, all: 0 } } },
+    });
+    const pull = { type: "Pull request", pull: true };
+    const found = [7, 8, 9].map((id) => discussion(id, start + 1, pull));
+    await say({ ...having([...found, discussion(10, start + 1)]), pulls: [on(7, "yours"), on(8, "waiting")] });
+    expect(here(gitHub).discussions.map((d) => d.id)).toEqual([8, 9, 10]);
+    expect(added.flat().map((d) => d.id)).toEqual([8, 9, 10]);
   });
 
   it("sets a mention aside until it is put back", async () => {
@@ -438,9 +457,9 @@ describe("a pull request in the list", () => {
   const key = { organization: "harbor", repositoryId: "501", id: 7 };
 
   /** MoonVane with pull request 7 read, whose commits a repository standing in for GitHub's has. */
-  async function reviewing({ readCode = false, group = "waiting" } = {}) {
+  async function reviewing({ readCode = false, group = "waiting", extra = {} } = {}) {
     vi.useRealTimers();
-    const { dir, base, push } = origin();
+    const { dir, base, push, land, fork } = origin();
     const first = push(base, "Pay by card", { "pay.ts": "two\n" });
     const profile = mkdtempSync(join(tmpdir(), "gh-profile-"));
     const made7 = made({ gitHub: true, tracked: web }, undefined, profile);
@@ -473,6 +492,7 @@ describe("a pull request in the list", () => {
         me: "sam-l",
         group,
       },
+      ...extra,
       about: { description: "", workItems: [], titlesError: null },
       comments: { open: 1, yours: { answered: 0, all: 0 } },
     });
@@ -504,7 +524,7 @@ describe("a pull request in the list", () => {
       now.head = push(now.head, message, files);
       return now.head;
     };
-    return { ...made7, dir, profile, head: first, listed, sync, pushed, unlisted, now };
+    return { ...made7, profile, dir, land, fork, head: first, listed, sync, pushed, unlisted, now };
   }
 
   it("is only one it read", async () => {
@@ -591,6 +611,7 @@ describe("a pull request in the list", () => {
     expect(() => gitHub.readAgain(key)).toThrow("Settings");
     await expect(gitHub.readPush(key, { from: 0, to: 1 })).rejects.toThrow("Settings");
     expect(() => gitHub.readYours(key)).toThrow("#7 isn't yours");
+    await expect(gitHub.suggest(key)).rejects.toThrow("#7 isn't yours");
     Object.assign(reading, { readCode: true, neverRead: { "harbor/501": "harbor/web" } });
     gitHub.readSettingsChanged();
     expect(gitHub.mayRead(key)).toBe(false);
@@ -679,6 +700,143 @@ describe("a pull request in the list", () => {
     await read;
   });
 
+  it("gets your review, unless a push came that you haven't been told of or the CLI is someone else's now", async () => {
+    const { gitHub, head, fetched, unlisted } = await reviewing();
+    const answer = fetched.getMockImplementation();
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    let login = "sam-l";
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      const path = String(url).replace("https://api.github.com/", "");
+      if (path === "user") return Response.json({ ...account, id: login === "sam-l" ? account.id : 99, login });
+      if (path === "graphql") return answer?.(url, init) ?? Response.json({});
+      if (init?.method === "GET") return Response.json([]);
+      sent.push({ url: path, body: JSON.parse(String(init?.body)) });
+      return Response.json({ id: 9 });
+    });
+    await gitHub.iterations(key);
+    const comment = { path: "pay.ts", line: 1, removed: false, text: "Why two?", head };
+    const review = { comments: [comment], settles: [], vote: "approve" as const, read: head };
+    const next = unlisted("Ship it", { "ship.ts": "two\n" });
+    const told = await gitHub.post(key, review);
+    expect(told).toMatchObject({ posted: 0, newer: { head: next, commits: ["Ship it"], landings: [{ line: 1 }] } });
+    expect(sent).toEqual([]);
+    login = "mira";
+    await expect(gitHub.post(key, { ...review, seen: next })).rejects.toThrow("signed in as mira now");
+    login = "sam-l";
+    expect(await gitHub.post(key, { ...review, seen: next })).toMatchObject({ posted: 1, error: null });
+    expect(sent).toMatchObject([
+      { url: "repos/harbor/web/pulls/7/reviews", body: { commit_id: head, comments: [{ line: 1, body: "Why two?" }] } },
+    ]);
+    // The window's drafts still have it until they are put away.
+    expect(await gitHub.postedReviews()).toMatchObject([{ comments: [{ text: "Why two?" }], unsure: null }]);
+    await gitHub.postedPutAway();
+    expect(await gitHub.postedReviews()).toEqual([]);
+  });
+
+  it("gets your comments with no verdict once it no longer asks you, while it is open and you are who began", async () => {
+    const { gitHub, head, fetched, unlisted, sync, listed, now } = await reviewing();
+    await gitHub.iterations(key);
+    const answer = fetched.getMockImplementation();
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      const path = String(url).replace("https://api.github.com/", "");
+      if (path === "user") return Response.json(account);
+      if (path === "graphql") return answer?.(url, init) ?? Response.json({});
+      if (init?.method === "GET") return Response.json([]);
+      // It is listed again while the replies go, but the window hears of it only once they are out.
+      if (path.endsWith("/replies")) {
+        sync();
+        expect(listed()).toBeUndefined();
+      }
+      sent.push({ url: path, body: JSON.parse(String(init?.body)) });
+      return Response.json({ id: 9 });
+    });
+    const comment = { path: "pay.ts", line: 1, removed: false, text: "Why two?", head };
+    const reply = { path: "pay.ts", line: 1, removed: false, text: "Agreed.", thread: 41 };
+    const drafts = { comments: [comment, reply], settles: [] };
+    const left = { ...key, repository: "web", source: "pay", me: "sam-l" };
+    await expect(gitHub.postLeft(left, drafts)).rejects.toThrow("#7 asks you for a review again");
+    sync([]);
+    expect((await gitHub.leftThreads(left)).map((t) => t.id)).toEqual([41]);
+    await expect(gitHub.postLeft({ ...left, me: "mira" }, drafts)).rejects.toThrow("someone else than this review");
+    const { head: _, ...unplaced } = comment;
+    await expect(gitHub.postLeft(left, { ...drafts, comments: [unplaced] })).rejects.toThrow("which push");
+    const next = unlisted("Ship it", { "ship.ts": "two\n" });
+    expect(await gitHub.postLeft(left, drafts)).toMatchObject({
+      ...{ posted: 0, newer: { head: next, landings: [{ line: 1 }, { line: 1 }] } },
+    });
+    now.state = "MERGED";
+    await expect(gitHub.postLeft(left, { ...drafts, seen: next })).rejects.toThrow("#7 isn't open any more");
+    expect(sent).toEqual([]);
+    now.state = "OPEN";
+    const both = [gitHub.postLeft(left, { ...drafts, seen: next }), gitHub.postLeft(left, { ...drafts, seen: next })];
+    const [first, second] = await Promise.allSettled(both);
+    expect(first).toMatchObject({ value: { posted: 2, error: null } });
+    expect(second).toMatchObject({ reason: { message: "Your drafts on #7 are being posted already" } });
+    expect(sent).toMatchObject([
+      { url: "repos/harbor/web/pulls/7/reviews", body: { event: "COMMENT", comments: [{ body: "Why two?" }] } },
+      { url: "repos/harbor/web/pulls/7/comments/41/replies", body: { body: "Agreed." } },
+    ]);
+    expect(await gitHub.postedReviews()).toMatchObject([{ comments: [comment, reply], unsure: null, voteless: true }]);
+    expect(listed()).toMatchObject({ id: 7 });
+  });
+
+  it("says first which leftover comments go in the review's own text, and asks nothing once GitHub is off", async () => {
+    const { gitHub, head, fetched, sync, settings } = await reviewing();
+    await gitHub.iterations(key);
+    sync([]);
+    const answer = fetched.getMockImplementation();
+    const sent: unknown[] = [];
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      if (String(url).endsWith("/user")) return Response.json(account);
+      if (String(url).endsWith("/graphql")) return answer?.(url, init) ?? Response.json({});
+      if (init?.method !== "GET") sent.push(JSON.parse(String(init?.body)));
+      return Response.json(init?.method === "GET" ? [] : { id: 9 });
+    });
+    const left = { ...key, repository: "web", source: "pay", me: "sam-l" };
+    const far = { path: "elsewhere.ts", line: 90, removed: false, text: "And here?", head };
+    const drafts = { comments: [far], settles: [] };
+    expect(await gitHub.postLeft(left, drafts)).toMatchObject({ posted: 0, error: null, aside: { head, quoted: 1 } });
+    expect(sent).toEqual([]);
+    expect(await gitHub.postLeft(left, { ...drafts, seen: head })).toMatchObject({ posted: 1, error: null });
+    expect(sent).toMatchObject([{ event: "COMMENT", body: expect.stringContaining("And here?") }]);
+    settings.gitHub = false;
+    gitHub.follow();
+    fetched.mockClear();
+    await expect(gitHub.leftThreads(left)).rejects.toThrow("GitHub is turned off in Settings");
+    await expect(gitHub.postLeft(left, drafts)).rejects.toThrow("GitHub is turned off in Settings");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("finds a review that got no answer by the login you have now, and waits when GitHub asks to", async () => {
+    const { gitHub, head, fetched, child } = await reviewing();
+    const answer = fetched.getMockImplementation();
+    const reviews: object[] = [];
+    fetched.mockImplementation(async (url, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith("/user")) return Response.json({ ...account, login: "sam-lee" });
+      if (path.endsWith("/graphql")) return answer?.(url, init) ?? Response.json({});
+      if (init?.method === "GET") return Response.json(reviews);
+      if (path.endsWith("/replies"))
+        return Response.json({ message: "Slow down" }, { status: 403, headers: { "Retry-After": "60" } });
+      reviews.push({ id: 9, user: { login: "sam-lee" }, state: "APPROVED" });
+      throw new TypeError("fetch failed");
+    });
+    const comment = { path: "pay.ts", line: 1, removed: false, text: "Why two?", head };
+    const reply = { path: "pay.ts", line: 1, removed: false, text: "Agreed.", thread: 41 };
+    const review = { comments: [comment, reply], settles: [], vote: "approve" as const, read: head };
+    expect(await gitHub.post(key, review)).toMatchObject({ posted: 1, voted: true, unsure: false });
+    await expect(gitHub.post(key, review)).rejects.toThrow("asks MoonVane to wait");
+    // The sync waits too, so nothing but the question at the start was asked.
+    expect(child().sent).toHaveLength(1);
+  });
+
+  it("takes only comments when it is yours", async () => {
+    const { gitHub } = await reviewing({ group: "yours" });
+    const review = { comments: [], settles: [], vote: "approve" as const };
+    await expect(gitHub.post(key, review)).rejects.toThrow("only comments on your own");
+  });
+
   it("is asked how it ended once it left the list, and that is kept", async () => {
     const { gitHub, profile, sync, now, reading } = await reviewing();
     reading.readCode = true;
@@ -694,5 +852,244 @@ describe("a pull request in the list", () => {
     expect(await gitHub.endOf(pull)).toBe("completed");
     expect(gitHub.reviewedIn(cwd)?.ended).toBe("completed");
     expect(existsSync(join(profile, "github", "pull-ends.json"))).toBe(true);
+  });
+
+  describe("of your own", () => {
+    const own = { author: { id: "sam-l", name: "Sam Lind" }, reviewers: [{ id: "mira", name: "Mira Holm" }] };
+    const working = (extra = {}) => reviewing({ group: "yours", extra: { ...own, ...extra } });
+
+    type Said = { id: number; by: string; body: string };
+    const nodeOf = (said: Said[], i: number) => ({
+      ...{ id: `T${i}`, isResolved: false, path: "pay.ts", line: 1 },
+      comments: {
+        nodes: said.map(({ id, by, body }) => {
+          const at = "2026-12-20T09:00:00Z";
+          return { fullDatabaseId: String(id), body, createdAt: at, author: { login: by }, originalCommit: null };
+        }),
+      },
+    });
+    const wholeOf = ({ id, by, body, bot }: Said & { bot?: true }) => ({
+      ...{ fullDatabaseId: String(id), body, createdAt: `2026-12-20T10:00:${id}Z` },
+      author: { __typename: bot ? "Bot" : "User", login: by },
+    });
+    const mira = { id: 99, login: "mira", name: "Mira Holm" };
+    /** The reviewers' threads as GitHub has them now, beside what is asked of it: the writes are kept in `sent`. */
+    function threadsOf({ fetched }: Awaited<ReturnType<typeof reviewing>>) {
+      const answer = fetched.getMockImplementation();
+      const now = { threads: [] as Said[][], whole: [] as (Said & { bot?: true })[], who: account, down: false };
+      const sent: { url: string; body: Record<string, unknown> }[] = [];
+      const listOf = (query: string) => {
+        if (now.down) throw new TypeError("GitHub is down");
+        const whole = query.includes(" comments(first: 100, after") ? now.whole.map(wholeOf) : [];
+        const nodes = query.includes("reviewThreads(") ? now.threads.map(nodeOf) : whole;
+        return Response.json({ data: { repository: { pullRequest: { list: { nodes } } } } });
+      };
+      fetched.mockImplementation(async (url, init?: RequestInit) => {
+        const path = url.replace("https://api.github.com/", "");
+        if (path === "user") return Response.json(now.who);
+        const body = JSON.parse(String(init?.body));
+        if (path !== "graphql" || body.query.startsWith("mutation")) {
+          sent.push({ url: path, body: body.variables ?? body });
+          return Response.json({ data: { resolveReviewThread: { thread: { isResolved: true } } } });
+        }
+        return body.query.includes("list:") ? listOf(body.query) : (answer?.(url, init) ?? Response.json({}));
+      });
+      return Object.assign(now, { sent });
+    }
+
+    it("is worked on, answered and asked about only when it is yours", async () => {
+      const { gitHub } = await reviewing();
+      const reply = { thread: 41, text: "Done.", resolve: true };
+      expect(() => gitHub.own(key)).toThrow("#7 isn't yours");
+      for (const op of [
+        () => gitHub.target(key),
+        () => gitHub.fixState(key),
+        () => gitHub.bringIn(key),
+        () => gitHub.push(key, "a".repeat(40)),
+        () => gitHub.reply(key, reply),
+        () => gitHub.reReview(key, "Again?"),
+        () => gitHub.merge(key, { head: "a".repeat(40), way: "squash", deleteBranch: false }),
+        () => gitHub.suggest(key),
+        () => gitHub.seen(key),
+      ])
+        await expect(op()).rejects.toThrow("#7 isn't yours");
+    });
+
+    it("is worked on in no session where Settings says Claude reads no code", async () => {
+      const { gitHub } = await working();
+      expect(gitHub.own(key)).toBeNull();
+      await expect(gitHub.suggest(key)).rejects.toThrow("Settings");
+      await expect(gitHub.target(key)).rejects.toThrow("Settings");
+    });
+
+    it("has its fixes pushed to the fork that has its branch, and the target brought in from where it goes", async () => {
+      const t = await working({ fork: "sam-l/web" });
+      const { gitHub, reading, head, land, fork, dir } = t;
+      const now = threadsOf(t);
+      reading.readCode = true;
+      const copy = fork(head);
+      const tree = (await gitHub.own(key)?.checkout()) ?? "";
+      expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+      const main = land({ "ship.ts": "two\n" });
+      const ref = await gitHub.target(key);
+      expect(git(tree, "rev-parse", ref)).toBe(main);
+      git(tree, "merge", "--quiet", "--no-edit", ref);
+      expect(await gitHub.fixState(key)).toMatchObject({ behind: 0 });
+      expect(await gitHub.unpushed(key)).toMatchObject({ commits: 1 });
+      const fixed = git(tree, "rev-parse", "HEAD");
+      now.who = mira;
+      await expect(gitHub.push(key, fixed)).rejects.toThrow("signed in as mira now");
+      expect(git(copy, "rev-parse", "pay")).toBe(head);
+      now.who = account;
+      await gitHub.push(key, fixed);
+      expect(git(copy, "rev-parse", "pay")).toBe(fixed);
+      expect(git(dir, "branch", "--list", "pay")).toBe("");
+    });
+
+    it("says that nothing can be pushed once its fork is deleted", async () => {
+      const { gitHub, reading } = await working({ fork: null });
+      reading.readCode = true;
+      await expect(gitHub.own(key)?.checkout()).rejects.toThrow("The fork that had pay is deleted");
+    });
+
+    it("tells of commits from elsewhere, brings them in, and refuses a push over them", async () => {
+      for (const who of ["AUTHOR", "COMMITTER"]) {
+        vi.stubEnv(`GIT_${who}_NAME`, "Sam Lind");
+        vi.stubEnv(`GIT_${who}_EMAIL`, "sam@example.com");
+      }
+      const t = await working({ fork: "sam-l/web" });
+      const { gitHub, reading, head, fork } = t;
+      threadsOf(t);
+      reading.readCode = true;
+      const copy = fork(head);
+      const tree = (await gitHub.own(key)?.checkout()) ?? "";
+      writeFileSync(join(tree, "ship.ts"), "fixed\n");
+      git(tree, "commit", "--quiet", "-am", "Fix it");
+      const elsewhere = mkdtempSync(join(tmpdir(), "gh-elsewhere-"));
+      git(elsewhere, "clone", "--quiet", "--branch", "pay", copy, ".");
+      writeFileSync(join(elsewhere, "say.ts"), "one\n");
+      git(elsewhere, "add", ".");
+      git(elsewhere, "commit", "--quiet", "-m", "Say so");
+      git(elsewhere, "push", "--quiet", "origin", "pay");
+      expect(await gitHub.fixState(key)).toMatchObject({ behind: 1 });
+      await expect(gitHub.push(key, git(tree, "rev-parse", "HEAD"))).rejects.toThrow("pay moved on GitHub since");
+      await gitHub.bringIn(key);
+      expect(existsSync(join(tree, "say.ts"))).toBe(true);
+    });
+
+    it("gets your reply, which resolves the thread, and your ask for a new look", async () => {
+      const t = await working();
+      const now = threadsOf(t);
+      now.threads = [[{ id: 41, by: "mira", body: "Why?" }]];
+      await t.gitHub.reply(key, { thread: 41, text: "Done.", resolve: true });
+      await t.gitHub.reReview(key, "Please look again.");
+      expect(now.sent).toEqual([
+        { url: "repos/harbor/web/pulls/7/comments/41/replies", body: { body: "Done." } },
+        { url: "graphql", body: { thread: "T0" } },
+        { url: "repos/harbor/web/pulls/7/requested_reviewers", body: { reviewers: ["mira"] } },
+        { url: "repos/harbor/web/issues/7/comments", body: { body: "Please look again." } },
+      ]);
+      now.who = mira;
+      await expect(t.gitHub.reply(key, { thread: 41, text: "Done.", resolve: false })).rejects.toThrow("as mira now");
+      expect(now.sent).toHaveLength(4);
+    });
+
+    it("is merged once at a time, and its row says it is in the merge queue before the next read does", async () => {
+      const merging = { ways: ["squash"], first: "squash", deletesBranch: true, queue: { state: "out" } };
+      const { gitHub, fetched, head } = await working({ merging });
+      let finish = () => {};
+      const answered = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      fetched.mockImplementation(async (url, init) => {
+        if (url.endsWith("/user")) return Response.json(account);
+        if (init?.method !== "PUT") return Response.json({ state: "open", merged: false, head: { sha: head } });
+        await answered;
+        return Response.json({ status: "enqueued", details: { message: "" } }, { status: 202 });
+      });
+      const ask = { head, way: null, deleteBranch: false };
+      const merged = gitHub.merge(key, ask);
+      await expect(gitHub.merge(key, ask)).rejects.toThrow("#7 is being merged already");
+      finish();
+      expect(await merged).toBe("queued");
+      const queue = { state: "in", place: null };
+      expect(gitHub.state()).toMatchObject({ read: { open: [{ id: 7, merging: { queue } }] } });
+    });
+
+    it("has Claude suggest a next step for each reviewer's open thread, asked again once one is answered", async () => {
+      const t = await working();
+      const { gitHub, hosts, reading } = t;
+      const now = threadsOf(t);
+      reading.readCode = true;
+      now.threads = [[{ id: 40, by: "sam-l", body: "Look here first." }]];
+      expect(await gitHub.suggest(key)).toEqual([]);
+      const question = [{ id: 41, by: "review-bot", body: "Why two?" }];
+      now.threads.push(question);
+      const step = { thread: 41, step: "answer", why: "Say why.", reply: "For cards." };
+      const asked = gitHub.suggest(key);
+      await vi.waitFor(() => expect(hosts).toHaveLength(1));
+      const prompt = JSON.stringify(hosts[0]?.sent[0]);
+      expect(prompt).toContain("Why two?");
+      expect(prompt).not.toContain("Look here first.");
+      hosts[0]?.says({ suggestions: [step] });
+      expect(await asked).toMatchObject([{ thread: 41 }]);
+      await gitHub.suggest(key);
+      expect(hosts).toHaveLength(1);
+      question.push({ id: 42, by: "sam-l", body: "For cards." });
+      void gitHub.suggest(key);
+      await vi.waitFor(() => expect(hosts).toHaveLength(2));
+      hosts[1]?.says({ suggestions: [] });
+    });
+
+    it("has Claude suggest a step for a person's comment on the whole pull request, until you wrote after it", async () => {
+      const t = await working();
+      const now = threadsOf(t);
+      t.reading.readCode = true;
+      now.whole = [{ id: 10, by: "mira", body: "Old question?" }];
+      now.whole.push({ id: 11, by: "sam-l", body: "Yes." });
+      now.whole.push({ id: 12, by: "size-bot", body: "2 kB more.", bot: true });
+      expect(await t.gitHub.suggest(key)).toEqual([]);
+      now.whole.push({ id: 13, by: "mira", body: "And in Safari?" });
+      void t.gitHub.suggest(key);
+      await vi.waitFor(() => expect(t.hosts).toHaveLength(1));
+      const prompt = JSON.stringify(t.hosts[0]?.sent[0]);
+      expect(prompt).toContain("And in Safari?");
+      expect(prompt).not.toMatch(/Old question|2 kB/);
+      t.hosts[0]?.says({ suggestions: [] });
+    });
+
+    it("brings its reviewers' new comments to Needs you, until you open it", async () => {
+      const t = await working();
+      const { gitHub, came, sync, profile } = t;
+      const now = threadsOf(t);
+      const thread = [{ id: 41, by: "mira", body: "Why?" }];
+      now.threads = [thread];
+      const kept = join(profile, "github", "pull-comments.json");
+      // What it had when it was first read counts as seen.
+      sync();
+      await vi.waitFor(() => expect(readFileSync(kept, "utf8")).toContain("41"));
+      expect(gitHub.comments()).toEqual([]);
+      thread.push({ id: 42, by: "review-bot", body: "And this?" }, { id: 43, by: "sam-l", body: "Done." });
+      sync();
+      await vi.waitFor(() => expect(came).toEqual([[42]]));
+      expect(gitHub.comments()).toMatchObject([{ pull: 7, thread: 41, comment: 42, text: "And this?" }]);
+      now.down = true;
+      sync();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(gitHub.comments()).toHaveLength(1);
+      now.down = false;
+      // GitHub left its repository out, and has it again.
+      sync([], ["harbor asks you to sign on again"]);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(gitHub.comments()).toHaveLength(1);
+      sync();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect([gitHub.comments().length, came]).toEqual([1, [[42]]]);
+      await gitHub.seen(key);
+      expect(gitHub.comments()).toEqual([]);
+      sync();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect([gitHub.comments(), came]).toEqual([[], [[42]]]);
+    });
   });
 });

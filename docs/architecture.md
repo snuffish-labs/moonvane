@@ -105,9 +105,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `discussions.ts`, `builds.ts`, `waits.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `pushes.ts`, `threads.ts`, `place.ts`, `post.ts`, `merge.ts`, `ends.ts`, `issues.ts`, `issue.ts`, `search.ts`, `kept-issues.ts`, `discussions.ts`, `builds.ts`, `waits.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `waiting.ts`, `mention-notes.ts`, `build-causes.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `code-reads.ts`, `pull-clones.ts`, `ends.ts`, `viewed.ts`, `review.ts`, `landing.ts`, `posting.ts`, `waiting.ts`, `mention-notes.ts`, `build-causes.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
@@ -1783,7 +1783,7 @@ before and after each force push, those people reviewed, and the last. Each gets
 what is new since your review still shows after a force push, without what a rebase brought from the target. When
 neither GitHub nor the clone has the commit you reviewed, no push says *you reviewed* and the review shows every change.
 What people said on the whole pull request is a thread with the state `comment` (`threads.ts`), since nobody can resolve
-it.
+it. On Azure DevOps, one there without a state gets the same: a program can post it so.
 
 When GitHub asks MoonVane to wait, nothing is read until then. A read that fails keeps the last one that worked, and
 Settings says why and what to do. A pull request that can't be read is left out alone. What GitHub left out, such as
@@ -1797,6 +1797,34 @@ Claude, and each class gives it the checkout and the changed files. Claude reads
 `github` folder, under the same rules in Settings › Accounts. A review session's worktree moves with each push, and once
 its pull request leaves the list, GitHub is asked how it ended, but not while a read failed or left a repository out.
 
+Only what you press sends anything to GitHub (`post.ts` and `merge.ts` for pull requests). With Post, your comments on lines and your verdict go as one review, so GitHub takes all
+of them or none; then your replies go, then the threads you resolved. The review is on the commit you read, also when
+someone pushed since. After a force push GitHub no longer takes that commit: the review goes on the latest one, each
+comment on the line it moved to. GitHub refuses a review for one comment on a line outside the changes it shows, so
+such a comment, and one whose line is gone, goes in the review's own text (`place.ts`), and the sheet says so. A verdict
+that went out before a reply stopped is remembered with the drafts, so that it isn't sent twice. When no answer comes,
+MoonVane looks for the review on GitHub and offers to send again only when it isn't there. Before each Post it asks
+GitHub who the sign-in is, so that a review isn't sent as someone else. How far a post came is kept in
+`pull-posting.json` as for Azure DevOps (`PostingReviews` in `packages/pulls`). Drafts left on a pull request that no
+longer asks you go the same way without a verdict, once GitHub says that it is open and that you are who began the review
+([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)).
+
+Your own pull request is worked on as one on Azure DevOps: its session is in a worktree with no remote, and only Push
+sends its commits, never forced. They go to the branch itself, which can be in a fork, where the read says so (`fork`);
+the target is fetched from the repository the pull request goes to. After each read MoonVane reads the threads of your own for
+comments you haven't seen (`pull-comments.json`), and main joins them with those from Azure DevOps (`both-hosts.ts`).
+Reply answers in the thread and can resolve it. Ask for re-review asks each reviewer for a new review, as GitHub's own
+button does, and posts your note as a comment; bots are left out, and the note names whoever GitHub won't ask. Each
+of these too asks GitHub first who the sign-in is.
+
+Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-the-list.md) and
+[2118](decisions/2118-the-merge-button-says-how-it-merges-on-github.md), in `merge.ts`. Main compares
+the commit you saw with GitHub's before it sends, and GitHub compares it again when it merges. GitHub answers with an id
+and merges after that (`merge-async`), so main looks for up to ten seconds how it went, and passes on the rule GitHub
+names when it says no. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
+target has a merge queue the same request puts it there. Each read brings its place in the queue, or why it was thrown
+out while that is the last thing that happened to it.
+
 **Writing to an issue.** Only `issue-write.ts` in `packages/github` does, for what you approved on the sheet that shows
 it ([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). `IssueWrites` in `src/main/github/issue-writes.ts`
 sends one change to an issue at a time. GitHub refuses no change to an issue that is newer than the one you saw, so the
@@ -1804,8 +1832,7 @@ issue is read right before: when what you change was changed, nothing is sent an
 that got no answer is looked for before it is sent again. A change goes out before the comment that comes with it, so
 when only the comment fails you are told that the change is made. Without network it waits in `github/outbox.json`, under
 the rules of [changes that wait](#azure-devops) and with the same `Outbox`, but it is never dropped for you: while the
-CLI is signed in as someone else, or you don't use GitHub, it stays and nothing goes out. Nothing is
-sent to a pull request on GitHub yet.
+CLI is signed in as someone else, or you don't use GitHub, it stays and nothing goes out.
 
 **Sub-issues.** Claude suggests them from the issue's text, and from its discussion where Settings lets it read those, in
 an empty folder and without tools (`sub-issues.ts`). What you approve is made one after the other, as

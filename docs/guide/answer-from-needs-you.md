@@ -74,7 +74,8 @@ before you signed in to Azure DevOps are only in the **Threads** tab of [Work](s
 A mention of you in an issue or a pull request on GitHub stands here in the same way, once you
 [track its repository](change-settings.md#track-github-repositories). ↵ opens the issue, or the pull request, in MoonVane;
 a pull request that isn't in your list opens on GitHub. The mention leaves once you have written there, in the same thread
-if it was in a review. A mention of a team you are in doesn't count.
+if it was in a review. On your own open pull request it stands with the new comments instead. A mention of a team you are
+in doesn't count.
 
 ## Questions Claude asked in the chat
 

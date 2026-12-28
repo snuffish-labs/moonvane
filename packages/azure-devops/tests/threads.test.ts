@@ -51,6 +51,10 @@ describe("a pull request's comment threads", () => {
           { id: 5, comments: [{ id: 1, commentType: "system", content: "Anna Lind voted 10" }] },
           { id: 6, isDeleted: true, comments: [person(1, "gone")] },
           { id: 7, status: "somethingNew", comments: [person(1, "Hm")] },
+          // A program can post one without a status, so there is nothing to resolve.
+          { id: 8, comments: [person(1, "Bundle size: 412.6 kB")] },
+          { id: 9, status: "unknown", comments: [person(1, "Coverage: 91%")] },
+          { id: 10, threadContext: { filePath: "/README.md" }, comments: [person(1, "Long line")] },
         ],
       });
     }) as typeof fetch);
@@ -67,11 +71,14 @@ describe("a pull request's comment threads", () => {
       { id: 3, status: "active", path: "src/pay.ts", line: 7, removed: true },
       { id: 4, status: "byDesign", path: "README.md", line: null, removed: false },
       { id: 7, status: "unknown", path: null, line: null, removed: false },
+      { id: 8, status: "comment", path: null, line: null, removed: false },
+      { id: 9, status: "comment", path: null, line: null, removed: false },
+      { id: 10, status: "unknown", path: "README.md", line: null, removed: false },
     ]);
     // A thread's first line when it covers several of the new side's, for the lines a suggested change replaces.
-    expect(threads.map((t) => t.from)).toEqual([undefined, 3, undefined, undefined, undefined]);
+    expect(threads.map((t) => t.from)).toEqual([undefined, 3, ...Array(6).fill(undefined)]);
     // The push a thread was written on; none when Azure DevOps doesn't say.
-    expect(threads.map((t) => t.iteration)).toEqual([null, 2, null, null, null]);
+    expect(threads.map((t) => t.iteration)).toEqual([null, 2, ...Array(6).fill(null)]);
     expect(threads[1]?.comments).toEqual([
       { id: 1, author: "Anna Lind", text: "Retry once?", published: "2026-12-16T10:00:00Z" },
       {
