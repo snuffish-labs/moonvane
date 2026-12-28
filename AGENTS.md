@@ -6,12 +6,19 @@ for the full life cycle of a change.
 
 ## Read first
 
-- [`docs/design/plan.md`](docs/design/plan.md): which step you are on. One PR does one step, or one part of one;
-  a big feature then [lands in a few combined PRs](#landing-a-big-feature).
-- [`docs/design/README.md`](docs/design/README.md): what each view must do. It wins over the canvas and over code.
-- [`DESIGN.md`](DESIGN.md): tokens and components. Read it before any change to how something looks.
-- [`docs/architecture.md`](docs/architecture.md): the processes and who owns what.
-- [`docs/decisions/`](docs/decisions/): why things are the way they are. Don't undo a decision without a new record.
+Read this page whole. The pages below are too long for that, and one read of them can stop partway without looking
+unfinished. Search each for what your change touches (`grep -n`), and read that part in full.
+
+- **Your step's issue** first, then its lines in [`docs/design/plan.md`](docs/design/plan.md). One PR does one step, or
+  one part of one; a big feature then [lands in a few combined PRs](#landing-a-big-feature).
+- **What a view must do:** its item under *Views* in [`docs/design/README.md`](docs/design/README.md), by the view's or
+  the board's name, and *Cross-cutting rules* there. It wins over the canvas and over code.
+- **How something looks:** *Rules* in [`DESIGN.md`](DESIGN.md), and each component and token you use, by name. Read
+  them before any change to how something looks.
+- **Which process owns what:** *The processes* in [`docs/architecture.md`](docs/architecture.md), and each file or
+  channel you change, by name.
+- **Why it is the way it is:** the titles in [`docs/decisions/`](docs/decisions/README.md), and the records your change
+  touches. Don't undo a decision without a new record.
 
 ## Commands
 
@@ -153,7 +160,8 @@ Lanes run side by side, so every PR is built to merge into a `main` that moved w
 - **A decision record takes its pull request's number** ([decision 1529](docs/decisions/1529-records-take-the-pull-requests-number.md)),
   so open the draft first. No other pull request can have it. The decisions index merges by union, so two new rows
   both stay; drop a row that ends up there twice.
-- **Merge `main` in as soon as it moves**, not only when GitHub says the PR conflicts, and run `npm run check` again.
+- **Merge `main` in only when the PR conflicts with it or fails in the merge queue**, and run `npm run check` again. The
+  queue tests every PR on top of the latest `main`, and each push runs the whole CI again.
 - **Lanes own folders.** Plan lanes so two never edit the same source files, as
   [*Working through several issues*](#working-through-several-issues) says.
 
@@ -255,7 +263,23 @@ merges it when `check` is green. In a Claude Code cloud session, where `gh pr` i
 `gh api -X POST repos/snuffish-labs/moonvane/pulls/<n>/ccr/ready_for_review`, then
 `gh api -X PUT repos/snuffish-labs/moonvane/pulls/<n>/ccr/auto_merge -f merge_method=squash`. It doesn't need to be up to
 date to queue. Keep it mergeable: when it conflicts with
-`main`, or fails in the queue, merge `main` in, fix it yourself and queue it again. A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
+`main`, or fails in the queue, merge `main` in, fix it yourself and queue it again
+([a test you didn't touch](#when-a-test-you-didnt-touch-fails) first needs its issue). A PR waits for Snuffish instead (ready, no auto-merge, and say so in the
 thread) when it changes repository settings (including CI permissions and secrets) or acts on a decision only
 Snuffish can make (see *Keeping work moving*). Security and signing changes auto-merge like the rest, so their PR description says plainly what they
 change (the window's isolation, IPC checks, permissions Claude gets, signing).
+
+**Where the reviews come from.** `/code-review` is Claude Code's own, unless the user has a skill of that name.
+`/design-review` is in the design-superpowers plugin (`design-superpowers:design-review`). When one is missing, do it by
+hand: read the whole diff for bugs and against the [rules](#rules), or hold the side-by-side against the board and
+`DESIGN.md`. Say in the PR's *Review notes* that you did.
+
+### When a test you didn't touch fails
+
+A test that fails now and then stops everyone's PRs until someone fixes it. So before you queue the PR again:
+
+1. **Find its issue, or open one,** by the test's name, with the error and a link to the run. Add the run to an issue
+   that is there.
+2. **The first time,** queue the PR again.
+3. **When the issue already had a failed run,** fixing the test goes before new work. Claim the issue and fix it in a PR
+   of its own, unless someone has. Never skip the test or only give it more time without knowing why it is slow.
