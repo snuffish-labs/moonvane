@@ -1642,7 +1642,9 @@ launch when it closed before it had the outcome. `postLeft` is the one exception
 review that a sync found open and no longer asking you (`Sessions.leftPull`), with no vote. It asks Azure DevOps first
 whether the pull request is open and whether the sign-in is who the review began as (`me` on the session's pull request),
 and `leftThreads` reads the threads your replies there need
-([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)). How Files
+([decision 2099](decisions/2099-drafts-can-go-to-a-pull-request-that-left.md)). Where a draft from an earlier push shows is
+worked out in the window (`src/renderer/pulls/follow.ts`) and never kept
+([decision 2230](decisions/2230-drafts-follow-their-lines-only-on-screen.md)). How Files
 lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or
