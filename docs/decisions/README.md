@@ -147,6 +147,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 | [2139. Your own pull request opens without a session](2139-your-own-pull-request-opens-without-a-session.md) | Accepted | 2026-12-28 |
 | [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted | 2026-12-27 |
+| [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
 
 ## Adding a record
 

@@ -31,6 +31,7 @@ import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
+import { FarFile } from "./FarFile.js";
 import { type Gap, gapLines, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
 import { isGenerated } from "./generated.js";
 import { useHoveredName } from "./hovered-name.js";
@@ -710,6 +711,7 @@ export function FileDiffView(props: FileDiffProps) {
       />
       {note}
       <BinaryDiff file={file} shown={!folded && drawn} />
+      <FarFile article={article} rows={field} />
       {!folded && large && (
         <p className="kd-review-note">
           {foldedAs}{" "}
