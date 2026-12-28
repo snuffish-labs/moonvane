@@ -50,7 +50,7 @@ describe("the changes Claude is given", () => {
 });
 
 describe("what Claude saw of a file", () => {
-  const some = { changes: "some" as Seen["changes"], left: 5, removedLeftOut: true };
+  const some = { changes: "some" as Seen["changes"], left: 5, leftRemoved: 2 };
   const told = new Map([["a.ts", some]]);
   const fileOf = (...lines: [number, number][]) =>
     seenOf(
@@ -59,7 +59,7 @@ describe("what Claude saw of a file", () => {
     )["a.ts"];
 
   it("is the whole file once the parts it opened leave no gap, and else a part", () => {
-    expect(fileOf([41, 90], [1, 40])).toEqual({ changes: "some", file: "whole", left: 5 });
+    expect(fileOf([41, 90], [1, 40])).toEqual({ changes: "some", file: "whole", left: 2 });
     expect(fileOf([1, 40], [42, 90])).toEqual({ changes: "some", file: "part", left: 5 });
     expect(fileOf([1, 40])).toEqual({ changes: "some", file: "part", left: 5 });
     expect(fileOf()).toEqual({ changes: "some", file: "none", left: 5 });
@@ -67,7 +67,7 @@ describe("what Claude saw of a file", () => {
 
   it("is all its changes once it opened the whole file, unless a removed line was left out", () => {
     const opened = [{ path: "a.ts", from: 1, to: 9, total: 9 }];
-    const added = new Map([["a.ts", { ...some, removedLeftOut: false }]]);
+    const added = new Map([["a.ts", { ...some, leftRemoved: 0 }]]);
     expect(seenOf(added, opened)["a.ts"]?.changes).toBe("all");
     expect(seenOf(told, opened)["a.ts"]?.changes).toBe("some");
     const { told: cut } = changesOf([diffOf("a.ts", [...long(100), "-check()"])], 1_000);

@@ -121,7 +121,7 @@ import { arrowTab } from "./tab-keys.js";
 import { ViewedRing } from "./ViewedRing.js";
 import { useViewed } from "./viewed.js";
 import { Walkthrough } from "./Walkthrough.js";
-import { WhatClaudeRead } from "./WhatClaudeRead.js";
+import { inClaudeRead, WhatClaudeRead } from "./WhatClaudeRead.js";
 import { ZenBelow } from "./ZenBelow.js";
 
 export type Loading<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: T };
@@ -1219,6 +1219,13 @@ export function PullReview({
     else onKeyDown(e);
   };
 
+  const onReviewKey = motions.keys(
+    peek.keys(
+      // The box under a line has the focus, so its key comes before those of the review around it.
+      (e) => askLines.onKey(e) || onSuggestionKey(e),
+    ),
+  );
+
   // Generated files leave the count (decision 0037): "n of m viewed" counts only the files to read.
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
@@ -1336,12 +1343,9 @@ export function PullReview({
       // A tab without the reply's box keeps its words, which when-synced.ts asks about.
       data-replying={replyText.trim() !== "" || undefined}
       tabIndex={-1}
-      onKeyDown={motions.keys(
-        peek.keys(
-          // The box under a line has the focus, so its key comes before those of the review around it.
-          (e) => askLines.onKey(e) || onSuggestionKey(e),
-        ),
-      )}
+      onKeyDown={(e) => {
+        if (!inClaudeRead(e.target)) onReviewKey(e);
+      }}
       onFocus={(e) => {
         peek.onFocus();
         setFocusOn(focusOf(e.target));

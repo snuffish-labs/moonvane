@@ -127,16 +127,23 @@ export function readCount(firstRead: InboxPull["firstRead"]): ReadCount | null {
       return [
         { did: "Couldn't finish", of: [`${name}, held against the others. ${sentence(missed.why)}`], warns: true },
       ];
-    return [{ did: "Couldn't read", of: [`${name}, ${some(inside.length)}. ${sentence(missed.why)}`], warns: true }];
+    // Only generated files in it, which nobody counts.
+    const counted = inside.length > 0 ? `, ${some(inside.length)}` : "";
+    return [{ did: "Couldn't read", of: [`${name}${counted}. ${sentence(missed.why)}`], warns: true }];
   });
+  const lacking: ReadRow[] = [
+    ...(unread.length > 0 ? [{ did: "Didn't read", of: [some(unread.length)], warns: true as const }] : []),
+    ...(inPart.length > 0 ? [inPartRow(inPart, seen)] : []),
+  ];
   const count = { read: didRead.length, files: files.length, reads };
   if (reads) {
     const rows = chapters.flatMap(({ name, inside, at, missed }): ReadRow[] => {
       if (missed || inside.length === 0) return [];
-      const did = at === "reading" || at === "in line" ? DOES[at] : "Read";
-      return [{ did, of: [`${name}, ${some(inside.length)}`] }];
+      if (at === "reading" || at === "in line") return [{ did: DOES[at], of: [`${name}, ${some(inside.length)}`] }];
+      const done = inside.filter((f) => didRead.includes(f)).length;
+      return [{ did: "Read", of: [`${name}, ${done < inside.length ? `${done} of ` : ""}${some(inside.length)}`] }];
     });
-    return { ...count, rows: [...missedRows, ...rows] };
+    return { ...count, rows: [...missedRows, ...rows, ...lacking] };
   }
   const [first, ...others] = missedRows;
   const changes = didRead.length - whole;
@@ -144,8 +151,7 @@ export function readCount(firstRead: InboxPull["firstRead"]): ReadCount | null {
     ...count,
     rows: [
       ...(first ? [{ ...first, again: true as const }, ...others] : []),
-      ...(unread.length > 0 ? [{ did: "Didn't read", of: [some(unread.length)], warns: true as const }] : []),
-      ...(inPart.length > 0 ? [inPartRow(inPart, seen)] : []),
+      ...lacking,
       ...(changes > 0 ? [{ did: "Only the changes", of: [`${some(changes)}, which Claude didn't open whole`] }] : []),
       ...(whole > 0 ? [{ did: "Whole files", of: [some(whole)] }] : []),
     ],

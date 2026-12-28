@@ -6,6 +6,10 @@ import { isKey, useKeys } from "../bound-keys.js";
 import { canReadAgain, readCount } from "./by-claude.js";
 import { ReadAgain } from "./ReadAgain.js";
 
+/** Whether a key was pressed in what the foot opened: it isn't inside the review, but React passes its keys on to it. */
+export const inClaudeRead = (target: EventTarget) =>
+  target instanceof Element && target.closest(".kd-claude-read") !== null;
+
 /** In a review's foot (boards FT-read and FT-read-so-far): how many files Claude read, which opens what it read of them. */
 export function WhatClaudeRead(props: {
   firstRead: InboxPull["firstRead"];
@@ -35,8 +39,6 @@ export function WhatClaudeRead(props: {
         onKeyDown={(e) => {
           const again = rows.current?.querySelector<HTMLButtonElement>("[data-read-again]");
           if (!again || !isKey(e.nativeEvent, "pull.reply")) return;
-          // The review under it has the same key for the chapter in view.
-          e.stopPropagation();
           e.preventDefault();
           again.click();
         }}

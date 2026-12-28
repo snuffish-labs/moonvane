@@ -826,7 +826,8 @@
   padding: var(--space-1) 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  /* --accent falls under 4.5:1 on the foot's fill in Latte. */
+  color: var(--fg);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
   text-decoration: underline;
   text-underline-offset: var(--space-half);
@@ -877,6 +878,14 @@
 }
 .kd-claude-read-rows dd:nth-child(2):last-child {
   grid-column: 2 / -1;
+}
+/* Why it couldn't be read again stands under the row, not in the button's column. */
+.kd-claude-read-rows .kd-claude-read-again {
+  display: contents;
+}
+.kd-claude-read-again [role="alert"] {
+  grid-column: 2 / -1;
+  margin-top: var(--space-1);
 }
 .kd-claude-read-rows p {
   margin: 0;

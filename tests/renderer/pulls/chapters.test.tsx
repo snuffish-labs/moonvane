@@ -63,6 +63,7 @@ async function open(
   claude: { firstRead?: InboxPull["firstRead"]; readAgain?: () => Promise<void> } = {},
 ) {
   const landed = vi.fn();
+  const back = vi.fn();
   id += 1;
   render(
     <PullReview
@@ -81,12 +82,12 @@ async function open(
       onReviewing={(at) => landed(at?.landed)}
       readYours={undefined}
       readAgain={claude.readAgain}
-      onBack={() => undefined}
+      onBack={back}
     />,
   );
   openFiles();
   await screen.findByRole("region", { name: "Diffs" });
-  return { review: screen.getByRole("region", { name: `Review !${id}` }), landed };
+  return { review: screen.getByRole("region", { name: `Review !${id}` }), landed, back };
 }
 const press = (...keys: string[]) => {
   for (const key of keys) fireEvent.keyDown(document.activeElement as Element, { key, shiftKey: /^[A-Z]$/.test(key) });
@@ -440,17 +441,39 @@ describe("what the foot says Claude read", () => {
   });
 
   it("says how far it is with each chapter while it reads", async () => {
-    const seen = { "src/Room.cs": all, "src/RoomList.cs": all, "src/Harvest.cs": none, "docs/rooms.md": none };
+    const part = { changes: "some", file: "part", left: 12 } as const;
+    const seen = { "src/Room.cs": all, "src/RoomList.cs": part, "src/Harvest.cs": none, "docs/rooms.md": none };
     const at = ["read", "reading", "in line", "in line"] as const;
     const so = { ...readOf(CHAPTERS), chapters: CHAPTERS, seen, at: [...at] };
     await open(CHAPTERS, files.map(file), { firstRead: { state: "reading", so } });
-    expect(foot()?.textContent).toBe("Claude has read 2 of 4 files so far");
+    expect(foot()?.textContent).toBe("Claude has read 1 of 4 files so far");
     fireEvent.click(foot() as HTMLElement);
     expect(rows()).toEqual([
-      "Read: 1 · Rooms count, 2 files",
+      "Read: 1 · Rooms count, 1 of 2 files",
       "Reading: 2 · Harvests book, 1 file",
       "In line: 4 · Docs, 1 file",
+      "Read in part: RoomList.cs: 12 of its changed lines didn't fit.",
     ]);
+  });
+
+  it("doesn't count the files of a chapter with only generated ones", async () => {
+    const missed = [{ chapter: 2, why: "No network" }];
+    const read = readOf(CHAPTERS, { missed, seen: { "src/Room.cs": all } });
+    await open(CHAPTERS, files.map(file), { firstRead: { state: "read", read } });
+    fireEvent.click(foot() as HTMLElement);
+    expect(rows()[0]).toBe("Couldn't read: 3 · Only generated. No network.");
+  });
+
+  it("keeps its keys from the review: Esc closes it alone", async () => {
+    const read = readOf(CHAPTERS, { seen: { "src/Room.cs": all } });
+    const { back } = await open(CHAPTERS, files.map(file), { firstRead: { state: "read", read } });
+    fireEvent.click(foot() as HTMLElement);
+    const panel = screen.getByRole("dialog", { name: "What Claude read" });
+    for (const key of ["v", "Tab", "Escape"]) fireEvent.keyDown(panel, { key });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "What Claude read" })).toBeNull());
+    expect(back).not.toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: /^Files/, selected: true })).toBeDefined();
+    expect(screen.queryAllByRole("checkbox", { name: /^Viewed/, checked: true })).toEqual([]);
   });
 
   it("names three files it saw in part and counts the rest, and says nothing where nobody noted it", async () => {
