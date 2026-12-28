@@ -233,6 +233,12 @@ their state; click the line, or go to it with J and press ↵, to see them.
 ![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board.png#gh-dark-mode-only)
 ![The sprint as a board: a column for each of the team's states, side by side, with its tasks as cards, each with its title, its number, the item it belongs to and who has it, some saying how many days they have stood still, and what is done on a narrow strip](images/devops-board-latte.png#gh-light-mode-only)
 
+Drag a card to another column to move the task. The columns your team's process lets it go to get a dashed edge, and the
+others fade and say why. A drop is sent to Azure DevOps at once, as you: for ten seconds a line at the foot of the board
+says so, and **Undo**, or **⌘Z**, sends the task back. When Azure DevOps doesn't take it, the card goes back and says
+why. If it wants a field filled in first, press **Fill it in**. From a column that the process has no way back from, you
+see what is sent before anything is, since Undo couldn't take that back.
+
 Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
 changes column once Azure DevOps has taken it.
 

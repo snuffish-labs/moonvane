@@ -156,10 +156,23 @@ export function sprint51(now: number): SprintFound {
       ...current,
       days: { gone: 5, all: 10 },
       stillBefore: new Date(now - 3 * DAY).toISOString().slice(0, 10),
-      columns: Object.values(STATES).map(({ state, category }) => ({ name: state, done: category === "finished" })),
+      columns: Object.values(STATES).map(({ state, category }) => ({
+        name: state,
+        done: category === "finished",
+        takes: { Task: state },
+      })),
+      next: {
+        Task: {
+          "To do": ["Doing"],
+          Doing: ["To do", "In review"],
+          "In review": ["Doing", "Done"],
+          Done: ["In review"],
+        },
+      },
       items: ROWS.map(([id, type, title, who, tasks]) => ({
         ...work(id, type, title, who, tasks.every(([, , step]) => step === "x") ? "x" : "d", id === 9040 ? 5 : 0),
         epic: null,
+        column: null,
         tasks: tasks.map(([name, by, step], i) => work(id * 10 + i, "Task", name, by, step, id === 9040 ? 5 : 0)),
       })),
     },

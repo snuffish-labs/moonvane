@@ -1211,6 +1211,7 @@ export function DevOpsView(
           sending={{ items, onLate: onError }}
           onGoTo={goTo}
           sizes={sprint.sizes}
+          onDrop={sprint.drop}
           onPickTeam={() => onPicking(true)}
           onAllItems={onAllItems}
           onSettings={() => onSignIn()}

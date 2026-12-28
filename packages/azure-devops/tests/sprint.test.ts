@@ -88,10 +88,13 @@ function azure(shop: Shop, asked: number[][] = []) {
       /\/taskboardworkitems\//,
       () => ({ value: Object.entries(shop.placed ?? {}).map(([id, column]) => ({ workItemId: Number(id), column })) }),
     ],
-    [/\/workitemtypes\/Bug\/states\?/, () => ({ value: BUG_STATES.map((name) => ({ name })) })],
+    [/\/workitemtypes\/Bug\?/, () => ({ states: BUG_STATES.map((name) => ({ name })), transitions: {} })],
     [
-      /\/workitemtypes\/Task\/states\?/,
-      () => ({ value: [...Object.keys(STATES), "Removed"].map((name) => ({ name })) }),
+      /\/workitemtypes\/Task\?/,
+      () => ({
+        states: [...Object.keys(STATES), "Removed"].map((name) => ({ name })),
+        transitions: { New: [{ to: "Active" }, { to: "Removed" }], Closed: [] },
+      }),
     ],
     [/\/connectionData$/, () => ({ authenticatedUser: { id: "me" } })],
     [
@@ -156,11 +159,19 @@ describe("the taskboard", () => {
     const sprint = await sprintOf({ items });
     expect(columnsOf(sprint)).toEqual(["New", "Active", "Ready for test", "Closed ✓"]);
     expect(places(sprint)).toEqual({ 1: null, 2: "Ready for test", 3: "Active" });
+    // Where a card can be dropped.
+    expect(sprint.columns.map((c) => c.takes?.Task)).toEqual(["New", "Active", "Ready for test", "Closed"]);
+    expect(sprint.next).toEqual({ Task: { New: ["Active", "Removed"], Closed: [] } });
   });
 
   it("adds the states only bugs have when the team counts them as tasks", async () => {
     const sprint = await sprintOf({ items: STORY_AND_BUG, tasks: ["Task", "Bug"] });
     expect(columnsOf(sprint)).toEqual(["New", "Triage", "Active", "Ready for test", "Closed ✓", "Fixed ✓"]);
+    expect(sprint.columns.slice(0, 3).map((c) => c.takes)).toEqual([
+      { Task: "New", Bug: "New" },
+      { Bug: "Triage" },
+      { Task: "Active", Bug: "Active" },
+    ]);
   });
 
   it("has the team's own columns, and tells two of the same state apart", async () => {
@@ -184,6 +195,7 @@ describe("the taskboard", () => {
       ["Active", "Ready for test"],
       ["Closed"],
     ]);
+    expect(sprint.columns.map((c) => c.takes?.Task)).toEqual(["New", "Active", "Ready for test", "Closed"]);
     expect(places(sprint)).toEqual({ 1: "Building", 2: "Code review" });
   });
 
@@ -201,6 +213,8 @@ describe("the taskboard", () => {
     });
     expect(columnsOf(sprint)).toEqual(["Ready", "Ready for test", "Released ✓"]);
     expect(places(sprint)).toEqual({ 1: "Ready for test", 2: "Released" });
+    // It is no column of the team's, so nothing can be dropped there.
+    expect(sprint.columns[1]?.takes).toBeUndefined();
   });
 });
 

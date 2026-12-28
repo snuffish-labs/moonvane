@@ -1,12 +1,13 @@
 // Writing to work items (plan DO11, decision 0059). The only module that does, and only for what you approved on the
-// sheet that shows it. No Electron import: main passes `fetch` in.
+// sheet that shows it, or a card you dropped in a column yourself (decision NNNN). No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { DevOpsRefused, getJson, isMissingItem, type Json, postJson, send } from "./get.js";
+import { DevOpsRefused, getJson, isMissingItem, type Json, postJson, send, Unreachable } from "./get.js";
 import { CRITERIA, childIds, isBlank, type WorkItemKey } from "./item.js";
 import { type Link, linkOf, linkUrl } from "./links.js";
 import type { Mention } from "./mentions.js";
 import { type AskedField, askedOf } from "./moves.js";
+import type { Team } from "./protocol.js";
 import { listOf } from "./work.js";
 
 const API = "api-version=7.1";
@@ -441,6 +442,51 @@ export async function postChange(mover: Mover, change: Move | Edit, before: (Mov
       if (!again) return { state: "changed", now: change.from };
       now = { ...change, rev: since };
     }
+  }
+}
+
+/**
+ * A task you dropped in another column of the sprint's board: from the state the board showed to the column's, which can
+ * be the same one. `column` is the column's name where its state alone doesn't say which it is, else null.
+ */
+export type Drop = { sprint: string; from: string; to: string; column: string | null };
+
+/** `misplaced`: it is in the state of the column, but Azure DevOps didn't put it in that one. */
+export type Dropped = Moved | { state: "misplaced"; error: string };
+
+/** A drop from the window, checked where it enters main. */
+export function dropOf(value: unknown): Drop {
+  if (isObject(value)) {
+    const { sprint, from, to, column } = value;
+    const isName = (one: unknown): one is string => typeof one === "string" && one.trim() !== "";
+    // One that changes neither the state nor the column is none.
+    if (isName(sprint) && isName(from) && isName(to) && (isName(column) || (column === null && from !== to)))
+      return { sprint, from, to, column };
+  }
+  throw new Error("A drop is a sprint, two states and the column");
+}
+
+/**
+ * Puts a task in a column of the team's taskboard. Sent twice it changes nothing more, so an unsure one keeps no tries.
+ * Throws when it can't have arrived.
+ */
+export async function postColumn(
+  { organization, projectId, id: team }: Pick<Team, "organization" | "projectId" | "id">,
+  { sprint, column, id }: { sprint: string; column: string; id: number },
+  auth: string,
+  get: typeof fetch,
+): Promise<Dropped> {
+  const board = [projectId, team, "_apis", "work", "taskboardworkitems", sprint].map(encodeURIComponent).join("/");
+  try {
+    await send(`${orgUrl(organization)}/${board}/${id}?${API}`, auth, get, {
+      method: "PATCH",
+      body: { newColumn: column },
+    });
+    return { state: "sent" };
+  } catch (err) {
+    if (err instanceof Unreachable) throw err;
+    if (err instanceof DevOpsRefused && isRefused(err)) return { state: "misplaced", error: reason(err) };
+    return { state: "unsure", error: reason(err), tries: [] };
   }
 }
 

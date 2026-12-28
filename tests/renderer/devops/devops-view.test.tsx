@@ -113,6 +113,7 @@ const OTHERS = {
     read: never,
     known: never,
     sizes: never,
+    drop: never,
     teams: never,
     follow: never,
     onLooks: () => () => {},
@@ -1376,7 +1377,15 @@ it("formats non-Error failures from onLooks and onKept with errorText", () => {
       builds={[]}
       onFix={vi.fn()}
       sprint={{
-        ...{ onTeam: () => () => {}, read: never, known: never, sizes: never, teams: never, follow: never },
+        ...{
+          onTeam: () => () => {},
+          read: never,
+          known: never,
+          sizes: never,
+          drop: never,
+          teams: never,
+          follow: never,
+        },
         onLooks: (_, onErr) => {
           onErr("looks failed" as unknown as Error);
           return () => {};

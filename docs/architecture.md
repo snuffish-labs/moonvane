@@ -1489,7 +1489,8 @@ from Azure DevOps each time. Which types are tasks, and what each state means, c
 a bug nests as a task only in a team that says it is one. Working days leave out the team's days off. No hours are read. The epic above an item is seldom in the sprint, so its parents are
 read level by level.
 For the current sprint it reads the team's taskboard too: its own columns and which one each task is in, or a column for
-each state of the task types when the team made none. A task that no column holds gets one by its state.
+each state of the task types when the team made none. A task that no column holds gets one by its state. It also reads
+where each task type can go from each state, so the board knows at once where a dragged card can be dropped.
 The sprint menu asks how many items its sprints have when it opens (`sprint:sizes`).
 
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
@@ -1574,7 +1575,7 @@ instructions. Text that would end that element is escaped. The session gets no t
 its item (`item` on `OpenSession`), so the link survives a restart and the next launch.
 
 **Writing to a work item.** Only `write.ts` does, and only for what you approved on the sheet that shows it
-([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). A comment goes out as you typed it, as HTML with
+([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)), or a card you dropped on the board. A comment goes out as you typed it, as HTML with
 its characters escaped, and is sent once: when no answer comes, main looks for it in the discussion, and looks again
 before that draft is sent another time. It forgets that when MoonVane quits. Azure DevOps doesn't say up front whether
 you may write, so a refused comment marks the item, or everything for a token without the right, as read only until you
@@ -1585,6 +1586,13 @@ it when the item has changed, and takes it once however often it is sent. Main r
 only another field changed, the move goes once more. When what you move changed, or you had filled something in, you are
 asked again. When a rule of the team's process wants a field, main says which and what it can be (`moves.ts`). A move that
 got no answer is looked for in the item's next revision, as a comment is in the discussion.
+
+**Dropping a card.** `sprint:drop` moves a task to the column of the board you dropped it in, without a sheet
+([decision NNNN](decisions/NNNN-a-dropped-card-is-sent-at-once.md)). Main reads the task anew and sends nothing when it is
+no longer in the state the board showed. The state goes as a move does. Two columns can have one state, and then the
+column is set too, on the team's taskboard. That request carries no revision, so the last one to set it wins. When only
+the column failed, the window says so. Undo is the same request the other way round. A drop on a task with an earlier
+change still waiting waits after it, with its state only. Without network the task can't be read, so nothing is sent.
 
 **Editing a work item.** A new title or text goes the same way as a move. When someone changed that same text, main sends
 nothing and answers with theirs. A text goes back in the format Azure DevOps has it in, HTML or Markdown.
