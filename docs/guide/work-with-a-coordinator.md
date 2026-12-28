@@ -169,6 +169,9 @@ and in Azure DevOps.
 The sessions commit their work, unless you said not to, and leave it unpushed. When all are done, press **Open Landing** (⌘↵) under the
 coordinator's turn, or **Landing** at the top right at any time.
 
+![The coordinator says all four are done and checked, each with how many commits are left to push, and that you push them and open their pull requests on Landing, with Open Landing under it](images/coordinator-done.png#gh-dark-mode-only)
+![The coordinator says all four are done and checked, each with how many commits are left to push, and that you push them and open their pull requests on Landing, with Open Landing under it](images/coordinator-done-latte.png#gh-light-mode-only)
+
 ![The Landing page: four sessions in the order to push them, each ready, with Push and open 4 drafts, Move down and Move up](images/coordinator-landing.png#gh-dark-mode-only)
 ![The Landing page: four sessions in the order to push them, each ready, with Push and open 4 drafts, Move down and Move up](images/coordinator-landing-latte.png#gh-light-mode-only)
 
@@ -176,8 +179,11 @@ coordinator's turn, or **Landing** at the top right at any time.
 2. To change it, move to a session with Tab and press **Move down** (J) or **Move up** (K).
 3. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
 4. Press **Push and open 4 drafts** (⌘↵). It is on once every session is done and nothing is in the way.
-5. Check the drafts. Each row has the number of its own, and **Go to Pull requests** (⇧⌘P) lists them. A draft asks nobody for a
+5. Check the drafts. Each row has the number of its own, as under the coordinator's turn and over the session's chat, and **Go to Pull requests** (⇧⌘P) lists them. A draft asks nobody for a
    review until you publish it.
+
+Wherever you are, MoonVane says what is left and leads you there: the coordinator's turn has a line per session, and the strip
+over a session's chat has **Open Landing** until its pull request is open.
 
 The button always says what is next. For branches that were pushed before it is **Open 4 drafts**, and when one couldn't be
 opened its row says why and the button is **Open the 2 left**. Nothing is pushed or opened twice.

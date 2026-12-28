@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { CoordinatorOverview } from "../../../src/renderer/coordinator/Overview.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { WayOut } from "../../../src/shared/landing.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -70,15 +71,21 @@ const proposal = (names: string[]): ProposalCard => ({
   sessions: names.map((name) => ({ folder: "/work/shop-web", name, brief: "Do it.", owns: "", branch: name })),
 });
 
+/** Its pull request is open. */
+const wayOut: WayOut = {
+  ...{ next: null, others: 0, opens: true },
+  pull: { key: { organization: "shop", repositoryId: "501", id: 7 }, draft: true },
+};
+
 describe("CoordinatorOverview", () => {
   it("groups the coordinator's own sessions, the one that needs you first, and opens one from its row", () => {
     const onOpen = show([
       lane("1", { title: "Idles" }),
       lane("2", { title: "Works" }, working),
       lane("3", { title: "Is done" }, done),
-      lane("8", { title: "Landed", pullOpen: true }, done),
+      lane("8", { title: "Landed", wayOut }, done),
       // One that works on for its pull request isn't only waiting for it.
-      lane("9", { title: "Goes on", pullOpen: true }, working),
+      lane("9", { title: "Goes on", wayOut }, working),
       lane("4", { title: "Stopped", state: "stopped" }, stopped),
       lane("5", { title: "Asks" }, { ring: "waiting", status: "Question" }),
       lane("6", { title: "Works too" }, working),

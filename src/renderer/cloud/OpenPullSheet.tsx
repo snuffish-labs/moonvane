@@ -198,7 +198,7 @@ export function OpenPullSheet(props: { session: CloudRow; sha: string; onClose: 
       over={wrong !== null && session.pull !== null}
       note="Opens as a draft on Azure DevOps, as you."
       send={sending ? "Opening…" : "Open pull request"}
-      disabled={waits || text.title.trim() === "" || isTooLong(text.description)}
+      disabled={waits || text.title.trim() === "" || isTooLong(text.description, "azure")}
       onSend={() => void send()}
       onClose={props.onClose}
     >
@@ -218,6 +218,7 @@ export function OpenPullSheet(props: { session: CloudRow; sha: string; onClose: 
         <dt>Description</dt>
         <dd>
           <PullDescription
+            host="azure"
             value={text.description}
             onChange={(description) => words.edit({ description })}
             disabled={locked}

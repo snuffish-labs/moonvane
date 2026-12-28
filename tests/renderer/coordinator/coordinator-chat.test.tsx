@@ -22,6 +22,7 @@ import type { Waiting } from "../../../src/shared/cards.js";
 import type { AtWork, Decided, ItsTurn, TakenBack } from "../../../src/shared/decided.js";
 import { LEFT_QUEUE } from "../../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../../src/shared/forecast.js";
+import type { WayOut } from "../../../src/shared/landing.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keyText } from "../../../src/shared/key-map.js";
@@ -120,6 +121,8 @@ function chat(
     onReply: vi.fn(),
     onDraft: vi.fn(),
     onLanding: vi.fn(),
+    onPulls: vi.fn(),
+    onPull: vi.fn(),
     onLanded: vi.fn(),
   };
   const drafts = new RuleDrafts();
@@ -444,6 +447,89 @@ describe("a coordinator whose sessions are all done", () => {
     expect(state()).toBe("Doneall of it is pushed");
     expect(open()).toBeNull();
     expect(screen.getByText(/^Last woken/)).toBeTruthy();
+  });
+
+  /** On GitHub, with what became of its branch, as #421 and so on in the coordinator's answer. */
+  const out = (id: string, wayOut: Partial<WayOut>) =>
+    done(id, wayOut.next !== "push", wayOut.next === "push" ? 2 : 0, {
+      ...{ link: `11nk000${id}` },
+      wayOut: { next: null, others: 1, opens: true, ...wayOut },
+    });
+  const pull = (id: number, untracked?: string) => ({
+    key: { organization: "shop", repositoryId: "501", id },
+    ...{ draft: true, ...(untracked !== undefined && { untracked }) },
+  });
+  const answer =
+    "Both are done.\n\n- [#421](session:11nk0001) has the filter.\n- [#422](session:11nk0002) has the export.";
+  const lines = () => [...document.querySelectorAll(".kd-lines-meta")].map((l) => l.textContent);
+  const next = () => document.querySelector(".kd-under-next")?.textContent;
+
+  it("says of each where it is on its way out, and what is next, until each has a pull request", () => {
+    const told = [woken(0), claude("a", text(answer)), you("b", "And now?", turn(NOW)), claude("c", text(answer))];
+    const { move, onLanding, onPulls, onPull } = chat(told, {
+      sessions: [out("1", { next: "push" }), out("2", { next: "push" })],
+    });
+    // Only under the newest answer: what an older one says was so then.
+    expect(lines()).toEqual(["↑ 2 commits", "↑ 2 commits"]);
+    expect(next()).toBe("You push them and open their pull requests on Landing.");
+    move([out("1", { next: "open" }), out("2", { next: "open" })]);
+    expect(lines()).toEqual(Array(2).fill("pushed · no pull request yet"));
+    expect(state()).toBe("Doneno pull request yet");
+    expect(next()).toBe("You open their pull requests on Landing.");
+    fireEvent.click(open() as HTMLElement);
+    expect(onLanding).toHaveBeenCalledOnce();
+    move([out("1", { pull: pull(518) }), out("2", { next: "open", failed: "GitHub didn't answer." })]);
+    expect(lines()).toEqual(["#518 · draft", "pushed · no pull request · GitHub didn't answer"]);
+    expect(state()).toBe("Done1 pull request to open");
+    expect(next()).toBe("You open the 1 left on Landing.");
+    move([out("1", { pull: pull(518) }), out("2", { pull: pull(519) })]);
+    expect(state()).toBe("Done2 pull requests open");
+    expect(next()).toBeUndefined();
+    expect(open()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "#519" }));
+    expect(onPull).toHaveBeenCalledExactlyOnceWith(pull(519));
+    fireEvent.click(screen.getByRole("button", { name: /^Go to Pull requests/ }));
+    expect(onPulls).toHaveBeenCalledOnce();
+    // Two more commits go into the one that is open.
+    move([out("1", { next: "push", pull: pull(518) }), out("2", { pull: pull(519) })]);
+    expect(lines()[0]).toBe("#518 · draft · ↑ 2 commits");
+    expect(next()).toBe("You push the 1 left on Landing.");
+  });
+
+  it("says only that it is pushed while you aren't signed in, since you can have opened one yourself", () => {
+    const its = { next: "open", opens: false, signIn: "GitHub" } as const;
+    chat([woken(0), claude("a", text(answer))], { sessions: [out("1", its), out("2", its)] });
+    expect(lines()).toEqual(["pushed", "pushed"]);
+    expect(state()).toBe("Doneall of it is pushed");
+    expect(next()).toBe("Sign in to GitHub on Landing to open their pull requests there.");
+  });
+
+  it("still leads to Landing for a branch that wasn't pushed when another one has its commits", () => {
+    const left = done("2", true, 0, {
+      ...{ link: "11nk0002" },
+      wayOut: { next: "push", others: 0, opens: true, failed: "The remote hung up." },
+    });
+    chat([woken(0), claude("a", text(answer))], { sessions: [out("1", { pull: pull(518) }), left] });
+    expect(lines()[1]).toBe("not pushed · The remote hung up");
+    expect(state()).toBe("Donenot all of it is pushed");
+    expect(open()).toBeTruthy();
+  });
+
+  it("leads to Landing to track the repository, while its pull requests are in no list", () => {
+    chat([woken(0), claude("a", text(answer))], { sessions: [out("1", { pull: pull(518, "shop/web") })] });
+    expect(next()).toBe("Track shop/web on Landing to follow its pull request in MoonVane.");
+    expect(open()).toBeTruthy();
+  });
+
+  it("says nothing of it while another still works", () => {
+    const works = snap(
+      "2",
+      { startedBy: "co", title: "#422", link: "11nk0002" },
+      { ring: "working", status: "Working" },
+    );
+    chat([woken(0), claude("a", text(answer))], { sessions: [out("1", { next: "push" }), works] });
+    expect(lines()).toEqual([]);
+    expect(next()).toBeUndefined();
   });
 
   it("isn't while one works, stopped, has files that aren't committed or a folder that can't be read", () => {

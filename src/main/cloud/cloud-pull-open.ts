@@ -4,20 +4,22 @@
 import type { AzureDevOps } from "@moonvane/azure-devops";
 import { isObject } from "@moonvane/core/json-file";
 import { azureUrls, cloudHost } from "../../shared/cloud-host.js";
-import { DESCRIPTION_MAX, type PullText, TITLE_MAX } from "../../shared/cloud-pull-text.js";
+import { mostOn, type PullText } from "../../shared/cloud-pull-text.js";
+import { HOSTS, type LandingHost } from "../../shared/landing.js";
 import { azureRepoOf } from "../plans/phase-checks.js";
 import { readAzurePull } from "./cloud-azure.js";
 import type { Pull } from "./cloud-pull.js";
 import type { CloudSession } from "./cloud-sessions.js";
 
 /** The sheet's words, checked where they enter main. */
-export function pullTextOf(v: unknown): PullText {
+export function pullTextOf(v: unknown, host: LandingHost): PullText {
   const { title, description } = isObject(v) ? v : {};
   if (typeof title !== "string" || title.trim() === "" || typeof description !== "string")
     throw new Error("A pull request needs a title");
-  if (title.length > TITLE_MAX || description.length > DESCRIPTION_MAX)
+  const most = mostOn(host);
+  if (title.length > most.title || description.length > most.description)
     throw new Error(
-      `Azure DevOps takes a title of ${TITLE_MAX} characters and a description of ${DESCRIPTION_MAX} at most`,
+      `${HOSTS[host].name} takes a title of ${most.title} characters and a description of ${most.description} at most`,
     );
   return { title, description };
 }

@@ -99,6 +99,7 @@ function azure() {
     endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
     // Asked now, so it knows before a sync does.
     isOver: async ({ id }: { id: number }) => over.has(id),
+    pullFrom: async () => null,
   };
 }
 let devOpened = 0;
@@ -119,6 +120,7 @@ function onGitHub() {
     })),
     endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
     isOver: async ({ id }: { id: number }) => over.has(id),
+    pullFrom: async () => null,
   };
 }
 
@@ -159,6 +161,7 @@ async function setup(...names: string[]) {
   const devOps = azure();
   const gitHub = onGitHub();
   const tracked: string[] = [];
+  const openedFor: unknown[] = [];
   const open = () =>
     new Landings({
       ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed, committed },
@@ -170,7 +173,8 @@ async function setup(...names: string[]) {
         ),
         brief: async (id) => `Do ${nameOf(id)}.`,
       },
-      pullOpen: (id, is) => sessions.notePullOpen(id, is),
+      wayOut: (id, out) => sessions.noteWayOut(id, out),
+      opened: (id, by, pull, draft) => void openedFor.push([nameOf(id), by, pull.id, draft]),
       ...{ nameOf: (id) => nameOf(id), titleOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
       changed: (_id, landings) => void told.push(...landings),
     });
@@ -226,6 +230,7 @@ async function setup(...names: string[]) {
       at,
       ids,
       coordinator,
+      openedFor,
       start,
       addApi,
       orders,
@@ -452,6 +457,58 @@ describe("the order a coordinator's sessions land in", () => {
     change(s.at("filter"), { ".gitattributes": "*.big filter=slow\n", "a.big": "big\n" }, false);
     const now = await standing(s.web, [{ id: "1", cwd: s.at("filter"), dirty: true }]);
     await expect(readWorks(now, AbortSignal.timeout(200))).rejects.toThrow(/git add failed/);
+  });
+
+  it("tells each session where its work is on its way out, until its coordinator is gone", async () => {
+    const s = await setup();
+    await s.start("filter");
+    await s.start("export");
+    await s.start("empty");
+    change(s.at("filter"), { "src/a.ts": "a\n" });
+    change(s.at("export"), { "src/b.ts": "b\n" });
+    await s.order();
+    const out = (name: string) =>
+      s
+        .sessions()
+        .list()
+        .find((one) => one.id === s.ids[name])?.wayOut;
+    // `origin` is a folder, where MoonVane opens no pull requests.
+    expect(out("filter")).toEqual({ next: "push", others: 1, opens: false });
+    expect(out("empty")).toBeUndefined();
+    await s.sessions().archive(s.coordinator);
+    await s.landings().look();
+    expect(out("filter")).toBeUndefined();
+  });
+
+  it("tells the one that goes on in its worktree too, until the first one is archived", async () => {
+    const s = await setup("filter");
+    change(s.at("filter"), { "src/a.ts": "a\n" });
+    const handoff = { file: "/h.md", phase: 1, tokens: 1, from: "claude-1", at: Date.now() };
+    const next = await s.sessions().start(s.at("filter"), null, null, "Phase 2", null, handoff);
+    await s.order();
+    const list = () => s.sessions().list();
+    expect(list().find((one) => one.id === next)?.wayOut).toMatchObject({ next: "push" });
+    await s.sessions().archive(s.ids.filter ?? "");
+    await s.landings().look();
+    expect(list().find((one) => one.id === next)).not.toHaveProperty("wayOut");
+  });
+
+  it("isn't told again by a push that runs on once its coordinator is archived", async () => {
+    const s = await setup("filter", "export");
+    change(s.at("filter"), { "src/a.ts": "a\n" });
+    change(s.at("export"), { "src/b.ts": "b\n" });
+    const shown = shownIn(await s.order());
+    const out = (name: string) =>
+      s
+        .sessions()
+        .list()
+        .find((one) => one.id === s.ids[name])?.wayOut;
+    expect(out("export")).toBeDefined();
+    const pushing = s.landings().push(s.coordinator, shown);
+    await s.sessions().archive(s.coordinator);
+    await s.landings().look();
+    await pushing.catch(() => undefined);
+    expect([out("filter"), out("export")]).toEqual([undefined, undefined]);
   });
 
   it("has none before a session started, and only for a coordinator", async () => {
@@ -862,12 +919,12 @@ describe("a push in that order", () => {
       /** A sync has read your pull requests again. */
       const synced = () => s.landings().pullsChanged("azure", String(++s.devOps.kept.at));
       const pullsOf = async () => (await s.order()).rows.map((row) => row.pull);
-      const openOn = (name: string) =>
+      const outOf = (name: string) =>
         s
           .sessions()
           .list()
-          .find((one) => one.id === s.ids[name])?.pullOpen;
-      return { ...s, synced, pullsOf, openOn };
+          .find((one) => one.id === s.ids[name])?.wayOut;
+      return { ...s, synced, pullsOf, outOf };
     }
 
     it("opens a draft from each branch right after its push, with the session's name and brief", async () => {
@@ -888,7 +945,13 @@ describe("a push in that order", () => {
         expect(pushed?.at).toBeGreaterThanOrEqual(before);
         expect(pull?.at).toBeGreaterThanOrEqual(pushed?.at ?? 0);
       }
-      expect([s.openOn("filter"), s.openOn("export")]).toEqual([true, true]);
+      const out = { next: null, others: 0, opens: true };
+      expect(s.outOf("filter")).toEqual({ ...out, pull: { key: expect.anything(), draft: true } });
+      expect(s.outOf("export")).toMatchObject({ ...out, pull: { draft: true } });
+      expect(s.openedFor).toEqual([
+        ["filter", s.coordinator, expect.any(Number), true],
+        ["export", s.coordinator, expect.any(Number), true],
+      ]);
       s.devOps.openDraft.mockClear();
       await s.push();
       expect(s.devOps.openDraft).not.toHaveBeenCalled();
@@ -901,6 +964,8 @@ describe("a push in that order", () => {
       await s.push();
       expect(remote(s.origin)).toHaveLength(1);
       expect(s.devOps.openDraft).not.toHaveBeenCalled();
+      await s.order();
+      expect(s.outOf("filter")).toEqual({ next: "open", others: 0, opens: false, signIn: "Azure DevOps" });
       // Signed in since: the pull request is what is left.
       s.devOps.kept.signedIn = true;
       await s.synced();
@@ -1019,7 +1084,7 @@ describe("a push in that order", () => {
       const s = await inAzure("filter");
       await s.push();
       await s.synced();
-      expect(s.openOn("filter")).toBe(true);
+      expect(s.outOf("filter")?.pull).toBeDefined();
       // More commits go into the one that is open.
       change(s.at("filter"), { "src/more.ts": "more\n" });
       await s.push();
@@ -1027,7 +1092,7 @@ describe("a push in that order", () => {
       s.devOps.over.set(31, "abandoned");
       await s.synced();
       expect(await s.pullsOf()).toMatchObject([{ open: false, at: expect.any(Number) }]);
-      expect(s.openOn("filter")).toBeUndefined();
+      expect(s.outOf("filter")).toEqual({ next: null, others: 0, opens: true });
       await s.relaunch();
       await s.push();
       expect(await s.pullsOf()).toMatchObject([{ open: false, at: expect.any(Number) }]);

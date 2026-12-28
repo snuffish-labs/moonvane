@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A fetch from GitHub sometimes stalls until its job runs out of time. Git gives up on one that is under 1 kB/s for 30
+# seconds, and actions/checkout then tries again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 # A newer push to a PR replaces its run; every push to main gets its own group, so each merge is checked.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}

@@ -1347,6 +1347,12 @@ const wakes = new Wakes({
   limits: () => limits.now(),
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
+/** The pull requests of sessions' branches, on GitHub and in Azure DevOps. */
+const branchPulls = landingPulls(
+  () => devOps,
+  () => gitHub,
+  () => Object.values(settingsStore.current.trackedRepositories),
+);
 /** The order each coordinator's sessions land in (decision 0084). */
 const landings = new Landings({
   sessions: () => sessions,
@@ -1360,17 +1366,19 @@ const landings = new Landings({
   landed: join(app.getPath("userData"), "landed.json"),
   changed: (id, landings) => win?.webContents.send(LANDING_CHANGED, id, landings),
   failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
-  pulls: landingPulls(
-    () => devOps,
-    () => gitHub,
-    () => Object.values(settingsStore.current.trackedRepositories),
-  ),
+  pulls: branchPulls,
   brief: async (id) => {
     const claude = sessions?.claudeSession(id) ?? null;
     // All of it: the brief is what the conversation begins with.
     return claude === null ? "" : briefIn(await historyMessages(claude, undefined, Number.POSITIVE_INFINITY));
   },
-  pullOpen: (id, open) => sessions?.notePullOpen(id, open),
+  wayOut: (id, out) => sessions?.noteWayOut(id, out),
+  opened: (id, by, pull, draft) => {
+    log.info(
+      `opened pull request ${numberOfKey(pull)} from the branch of session ${id}, as you pressed Landing's button`,
+    );
+    wakes.openedPull(id, by, numberOfKey(pull), draft);
+  },
   pushed: (id, by, went) => {
     if ("tip" in went) {
       log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
@@ -2289,6 +2297,7 @@ app.whenReady().then(async () => {
       keepPageStorage: () => session.defaultSession.flushStorageData(),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
+      branchPulls,
       sessionFolder: (id) => {
         const s = sessions?.list().find((entry) => entry.id === id);
         if (!s || s.pull || s.own || s.coordinator || s.readOnly || s.state === "queued") return null;

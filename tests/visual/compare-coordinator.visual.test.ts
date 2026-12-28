@@ -14,6 +14,7 @@ import {
   decidedAlone,
   decidedQuietly,
   doneAgain,
+  draftOf,
   endDate,
   folderGone,
   itsNotes,
@@ -36,13 +37,21 @@ import {
   windowFull,
   withCoordinator,
 } from "../../src/renderer/example/coordinator-data.js";
+import { pull } from "../../src/renderer/example/pull-review-data.js";
 import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js";
-import { modelMenu, modeMenu, whereMenu } from "./compare-data.js";
+import { inboxOf, modelMenu, modeMenu, whereMenu } from "./compare-data.js";
 
 /** A coordinator and the sessions it starts beside their boards, part of `npm run compare`. */
 builtWindow(4176);
 
 /** Home on shop-web, with the CO boards' goal written and Coordinate picked. */
+/** The draft Landing opened from #4215's branch, as the next sync has it. */
+const exportDraft = pull({
+  ...{ ...draftOf(2).key, title: "#4215 Report export", group: "yours", draft: true, reviewers: [], toWorkThrough: 0 },
+  ...{ source: "lanes/4215-report-export", target: "main", conflicts: false },
+  checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
+});
+
 const coordinateOnHome = async (p: Page) => {
   // Home opens in the folder of the session shown last, shop-api.
   await p.keyboard.press("Meta+o");
@@ -495,6 +504,32 @@ const BOARDS: Board[] = [
     },
     data: allFourLanded(),
   },
+  ...[
+    { board: "CO-done-pushed", says: "You open their pull requests on Landing.", data: allFourPushed() },
+    { board: "CO-done-opened", says: "4 pull requests open", data: allFourLanded() },
+    { board: "CO-done-failed", says: "You open the 2 left on Landing.", data: twoOpened() },
+  ].map(({ says, ...one }) => ({
+    ...one,
+    keys: ["Meta+1"],
+    open: (p: Page) => p.getByText(says, { exact: true }).waitFor(),
+  })),
+  ...[
+    { board: "CO-out", button: "Open Landing", data: allFourDone() },
+    { board: "CO-out-pushed", button: "Open Landing", data: allFourPushed() },
+    { board: "CO-out-opened", button: "Go to PR", data: { ...allFourLanded(), inbox: inboxOf([exportDraft]) } },
+    { board: "CO-out-failed", button: "Open Landing", data: twoOpened() },
+  ].map(({ button, ...one }) => ({
+    ...one,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.locator(".kd-plan-strip").getByRole("button", { name: button }).waitFor();
+    },
+  })),
   ...[
     { board: "CO-pushed", data: allFourPushed() },
     { board: "CO-landing-failed", data: twoOpened() },

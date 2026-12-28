@@ -925,7 +925,7 @@ export function serveSessions<
   });
   handle(CLOUD_PULL_OPEN, async (id, text) => {
     const session = cloudSessions.get(idOf(id));
-    const { pull, already } = await cloudPulls.open(session, pullTextOf(text));
+    const { pull, already } = await cloudPulls.open(session, pullTextOf(text, "azure"));
     await cloudSessions.openedPull(session.id, pull).catch((err: unknown) => {
       const why = err instanceof Error ? err.message : String(err);
       throw new Error(`Pull request ${pull.number} is open on Azure DevOps, but MoonVane couldn't save that: ${why}`);

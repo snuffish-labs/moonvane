@@ -18,6 +18,12 @@ from three directions on 2026-12-28 ([#2254](https://github.com/snuffish-labs/mo
   host still gets only the push.
 - **Landing's button always says its next step:** push and open, only open what was pushed before, open what is left after
   a failure, sign in, track the repository, or go to Pull requests. No row stops at `pushed` where a pull request can follow.
+- **MoonVane says how far the work is, not Claude.** The coordinator's turn stands for hours while you push and open, so what
+  Claude wrote of it goes stale. It says what was done and checked, and MoonVane adds each session's line and what is next,
+  from what Landing knows. The strip over a session and its row in the sidebar say the same.
+- **A session you started yourself has Open PR on GitHub too,** with its sheet, where you read and change the title and the
+  description before they are sent. They start from the last commit, since you gave no brief. One of a coordinator's
+  sessions has Open Landing there instead, so each pull request has one place it is opened from.
 - **`origin` says which repository it is.** So one you don't track in Settings gets its pull requests too. They are in no
   list here, so their numbers lead to GitHub until you press Track.
 - **Without a sign-in it only pushes,** and says so before you press.

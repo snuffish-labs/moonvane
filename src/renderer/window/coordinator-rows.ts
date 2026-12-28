@@ -1,5 +1,5 @@
 import { startedInOf } from "../../shared/folders.js";
-import { goesOnIn } from "../../shared/landing.js";
+import { goesOnIn, isToPush, type WayOut } from "../../shared/landing.js";
 import { heldByWindow, type Limits, spentUpBy, waitsFor } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -23,13 +23,13 @@ interface CoordinatorNow {
   proposes: number | null;
   /**
    * The sessions it started, wherever they stand in the sidebar, whether a remote has each one's branch, if known, and
-   * whether its pull request is open.
+   * where its work is on its way out.
    * One that `stopped` has an error for a ring when it did by itself, and a `queued` one when it couldn't start.
    */
   its: readonly (Pick<SessionEntry, "ring"> & {
     pushed: boolean | undefined;
     toPush?: boolean;
-    pullOpen?: boolean;
+    out?: WayOut | undefined;
     stopped?: boolean;
     queued?: boolean;
     conflicts?: boolean;
@@ -70,12 +70,14 @@ export function coordinatorStatus({
   return itsStatus(its, own.ring === "working", spent === null ? paused && windowWords(paused) : spentWords(spent));
 }
 
-/** What of its sessions' work no remote has, once all are done, else how many of their pull requests are open. */
+/** What of its sessions' work no remote has, once all are done, else what lacks a pull request, else how many are open. */
 function pushedWords(its: CoordinatorNow["its"]): string | false {
   if (its.every((s) => s.pushed === false)) return "nothing pushed";
   const left = its.filter((s) => s.toPush).length;
   if (left > 0) return `${left} not pushed`;
-  const open = its.filter((s) => s.pullOpen).length;
+  const toOpen = its.filter((s) => s.out?.next === "open" && s.out.opens).length;
+  if (toOpen > 0) return toOpen === its.length ? "no pull request yet" : `${counted(toOpen, "draft")} to open`;
+  const open = its.filter((s) => s.out?.pull).length;
   return open > 0 && `${counted(open, "pull request")} open`;
 }
 
@@ -196,9 +198,9 @@ export function coordinatorRows(
                 stopped,
                 queued: started.state === "queued",
                 pushed: started.branch?.pushed,
-                toPush: Boolean(byId.get(id)?.info.workLeft?.commits),
+                toPush: isToPush({ ...byId.get(id)?.info, wayOut: started.wayOut }),
               },
-              pullOpen: started.pullOpen === true,
+              out: started.wayOut,
               conflicts: started.wouldConflict !== undefined,
             },
           ]

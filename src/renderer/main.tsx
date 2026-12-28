@@ -69,6 +69,7 @@ import type {
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
 import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
@@ -89,6 +90,7 @@ import {
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
+import type { OpenPull, WayOut } from "../shared/landing.js";
 import type { Limits } from "../shared/limits.js";
 import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
@@ -200,6 +202,7 @@ import {
   cloudRows,
   commentsOn,
   folderName,
+  counted as howMany,
   isCloud,
   movedSince,
   nameOf,
@@ -2106,12 +2109,57 @@ function OwnPullOver({
 }
 
 /** Your open pull request as the inbox has it now; null once it is merged or closed. */
-function openedAs(opened: ReturnType<typeof useSessionPull>["opened"], inbox: Inbox) {
+function openedAs(opened: OpenPull | null, inbox: Inbox) {
   if (!opened) return null;
-  const key = keyOf(opened);
+  const { key: at, draft, untracked } = opened;
+  const key = keyOf(at);
+  if (untracked !== undefined) {
+    const last = { text: `Track ${untracked} in Settings to follow it here`, state: null };
+    return { key, number: numberOfKey(at), draft, build: null, last };
+  }
   const pulls = inbox.state === "synced" ? inbox.pulls : [];
   const pull = pulls.find((p) => keyOf(p) === key);
-  return pull ? { key, id: pull.id, draft: pull.draft, ...standingOf(pull, pulls) } : null;
+  return pull ? { key, number: numberOf(pull), draft: pull.draft, ...standingOf(pull, pulls) } : null;
+}
+
+/** The open pull request of a coordinator's session, and what is next when it waits for nothing else. */
+function itsPull({ pull, next }: WayOut, commits: number, inbox: Inbox) {
+  const opened = openedAs(pull ?? null, inbox);
+  if (!opened || opened.last !== null || opened.build === "running" || opened.build === "failed") return opened;
+  const text =
+    next === "push"
+      ? `${commits > 0 ? howMany(commits, "commit") : "Its branch"} not pushed · goes out from Landing`
+      : opened.draft && "Publish it when it is ready";
+  return text ? { ...opened, last: { text, state: null } } : opened;
+}
+
+/**
+ * What the strip over the shown session's chat says of its branch: that of a coordinator's session goes out from
+ * Landing, and any other has Open PR.
+ */
+function stripPull(
+  shown: SessionSnapshot | undefined,
+  sessions: readonly SessionSnapshot[],
+  inbox: Inbox,
+  own: ReturnType<typeof useSessionPull>,
+  go: Go,
+) {
+  const { wayOut: out, branch, workLeft, cwd, startedBy } = shown?.info ?? {};
+  // One that goes on in the worktree of another wasn't started by the coordinator itself.
+  const by = startedBy ?? sessions.find((s) => s.info.cwd === cwd && s.info.startedBy !== undefined)?.info.startedBy;
+  const commits = workLeft?.commits ?? 0;
+  const itsOpen = out ? itsPull(out, commits, inbox) : null;
+  const { untracked } = out?.pull ?? {};
+  // Once its pull request is open, that has the strip, until a push of what came after it failed.
+  const isLeft =
+    out !== undefined &&
+    (untracked !== undefined || (out.next !== null && (itsOpen === null || out.failed !== undefined)));
+  return {
+    ...{ pull: own.target, onOpenPull: own.openSheet },
+    opened: isLeft ? null : out ? itsOpen : openedAs(own.opened, inbox),
+    onItsWay: isLeft ? { out, branch: branch?.name ?? "Its branch", commits } : null,
+    onLanding: () => by !== undefined && go({ view: "session", id: by, page: { tab: "Landing" } }),
+  };
 }
 
 function SessionPullOver({
@@ -2128,9 +2176,9 @@ function SessionPullOver({
         <SessionOpenPullSheet
           sessionId={sessionPull.sessionId}
           target={sessionPull.target}
-          onOpened={(id) => {
+          onOpened={(news) => {
             sessionPull.clear();
-            onNotice({ news: `Draft pull request !${id} opened on Azure DevOps.` });
+            onNotice({ news });
           }}
           onClose={sessionPull.closeSheet}
         />
@@ -2313,7 +2361,7 @@ function App({ views }: { views: SessionViews }) {
   const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
   const opened = pullWords.crumb === null ? ownPageWords(behind, inbox) : pullWords;
   const shown = sessions.find((s) => s.info.id === session);
-  const sessionPull = useSessionPull(shown?.info, azure);
+  const sessionPull = useSessionPull(shown?.info, azure, gitHub);
   const pages = useCoordinatorTab(shown, route.session.page, go, mac);
   const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -2702,6 +2750,7 @@ function App({ views }: { views: SessionViews }) {
     },
     reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
     go,
+    showPull: (pull) => showPull(pull),
     landed,
   };
   // In one ref: they are other ones at each draw, which would draw every chat.
@@ -2776,6 +2825,11 @@ function App({ views }: { views: SessionViews }) {
     // It opens there once a sync brings it.
     else go({ view: "pulls", row: key, open: { key, ...at } });
   };
+  /** One a coordinator's session has open: on GitHub while no list here has its repository's. */
+  const showPull = ({ key, untracked }: OpenPull) =>
+    untracked === undefined
+      ? openPullOf(keyOf(key), null)
+      : void window.open(`https://github.com/${untracked}/pull/${key.id}`, "_blank", "noopener");
   /** Your own pull request by its key, opened with its session started. */
   const startPullOf = (key: string) => {
     const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
@@ -3231,12 +3285,10 @@ function App({ views }: { views: SessionViews }) {
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
           pausedCompact={compactCardOf(cards, shown?.info.id) !== null}
-          pull={sessionPull.target}
-          onOpenPull={sessionPull.openSheet}
+          {...stripPull(shown, sessions, inbox, sessionPull, go)}
           live={isLive(shown)}
           {...contextActions(views, shown, setNotice)}
-          opened={openedAs(sessionPull.opened, inbox)}
-          onGoToPull={(key) => openPullOf(key, null)}
+          onGoToPull={(key) => (sessionPull.opened ? showPull(sessionPull.opened) : openPullOf(key, null))}
           tab={pages.tab}
           onTab={pages.show}
         />

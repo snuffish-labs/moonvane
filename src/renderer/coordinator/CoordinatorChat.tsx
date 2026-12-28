@@ -7,6 +7,7 @@ import { type Waiting, waitsForReply } from "../../shared/cards.js";
 import type { AtWork, DecidedBy, Decided as Decision, ItsTurn } from "../../shared/decided.js";
 import { startedInOf } from "../../shared/folders.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
+import type { OpenPull } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
 import { inWords } from "../chat/Stopped.js";
@@ -26,6 +27,7 @@ import { limitNotice, wakesAt } from "./limit-words.js";
 import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
+import { WayOutLine } from "./WayOutLine.js";
 
 /** Tells what waits in Needs you, now and on each change; returns an unsubscribe. */
 type WatchQueue = (fn: (waiting: readonly Waiting[]) => void) => () => void;
@@ -56,6 +58,9 @@ interface CoordinatorChatProps extends ChatColumnProps {
   onDraft: (key: string) => void;
   /** Shows its Landing. */
   onLanding: () => void;
+  onPulls: () => void;
+  /** Shows a pull request, on GitHub while its repository's are in no list here. */
+  onPull: (pull: OpenPull) => void;
 }
 
 /** What of its sessions waits for you, in the order it is told in. */
@@ -125,8 +130,8 @@ function useDecided(
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
-  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, onRaise, drafts, onDraft, onLanding, ...chat } =
-    props;
+  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, onRaise, drafts, onDraft, ...rests } = props;
+  const { onLanding, onPulls, onPull, ...chat } = rests;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
@@ -155,14 +160,6 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   ];
   const waited = useWaited(waiting[0]?.since);
   const kept = useSyncExternalStore(drafts.subscribe, () => drafts.of(id));
-  const find = useCallback(
-    (link: string) => {
-      const session = sessions.find((s) => s.info.link === link);
-      if (!session) return null;
-      return { ring: ringOf(session), status: session.status, open: () => onOpen(session.info.id) };
-    },
-    [sessions, onOpen],
-  );
   const nameIn = (session: string) => its.flatMap((s) => (s.info.id === session ? [nameOf(s.info)] : []))[0] ?? "";
   const running = its.filter((s) => s.status !== "Stopped" && s.info.state !== "queued").length;
   const stopped = useStopped(views, id, chat, { next: withoutIt(running) });
@@ -175,7 +172,21 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     onStart: () => void start(oldest.info.id),
     onOpen: () => onOpen(oldest.info.id),
   };
-  const landed = allDone(its.map((s) => nowIn(s, sessions)));
+  const landed = allDone(its, sessions);
+  const isAllDone = landed !== null;
+  const find = useCallback(
+    (link: string) => {
+      const session = sessions.find((s) => s.info.link === link);
+      if (!session) return null;
+      const { wayOut } = session.info;
+      // While others still work, what it left to push is no news.
+      const now = isAllDone && wayOut && (
+        <WayOutLine info={{ ...nowIn(session, sessions).info, wayOut }} onPull={onPull} />
+      );
+      return { ring: ringOf(session), status: session.status, open: () => onOpen(session.info.id), now };
+    },
+    [sessions, onOpen, onPull, isAllDone],
+  );
   const asleep = (endedAt: number): TurnWords =>
     again
       ? { ring: "waiting", title: "Waiting for you", detail: "no rule lets me restart a session" }
@@ -266,7 +277,8 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
             keys={chat.visible}
             onNeedsYou={onNeedsYou}
             onRaise={raise}
-            onLanding={landed?.toPush && !stopped.ended ? onLanding : undefined}
+            next={(!stopped.ended && landed?.next) || null}
+            {...{ onLanding, onPulls }}
           />
         }
       />
