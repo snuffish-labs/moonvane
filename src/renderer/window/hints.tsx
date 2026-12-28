@@ -17,7 +17,8 @@ const CLICKABLE = [
   "a[href]",
   "input:not([type='hidden']):not(:disabled)",
   "textarea:not(:disabled)",
-  "[contenteditable='true']",
+  // Not a diff's code, which holds the cursor but takes no text.
+  "[contenteditable='true']:not([aria-readonly='true'])",
   "select:not(:disabled)",
   "summary",
   "[role='button']",
