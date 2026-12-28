@@ -899,7 +899,7 @@ function useReads(
     azure: signed,
     gitHub: props.gitHub,
     place: props.place,
-    team,
+    team: sprint.knowsTeam ? team : undefined,
     from: `${signed} ${team?.organization}/${team?.id} ${props.gitHub} ${props.place?.id}`,
     work,
     asked: at.all,

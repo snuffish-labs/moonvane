@@ -188,7 +188,7 @@ body,
   height: var(--icon-sm);
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: var(--stroke-icon);
 }
 .kd-place-switch[data-narrowed] {
   border-color: var(--pick);

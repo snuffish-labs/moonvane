@@ -223,12 +223,16 @@ describe("a work item's pull request", () => {
   });
 
   it("names its repository when the list shows only another", async () => {
-    narrowTo({ id: "dev.azure.com/contoso/docs", name: "Docs" });
+    narrowTo({ id: "dev.azure.com/contoso/web", name: "web" }, { id: "r-docs", name: "docs" });
     show({ view: "devops", open: [item] });
     await onItem();
     fireEvent.click(button(/^!1482 Checkout/));
     const under = button("Checkout: retry failed card payments").getAttribute("aria-describedby")?.split(" ")[0];
     expect(document.getElementById(under ?? "")?.textContent).toMatch(/^shop-api !1482/);
+    // It leaves once you pick another place, also in the title bar.
+    act(() => narrowTo({ id: "dev.azure.com/contoso/docs", name: "Docs" }));
+    expect(screen.queryByRole("button", { name: "Checkout: retry failed card payments" })).toBeNull();
+    expect(screen.getByText("No pull request is open in Docs right now.")).toBeTruthy();
   });
 
   it("clears what you look for before Esc goes back", async () => {

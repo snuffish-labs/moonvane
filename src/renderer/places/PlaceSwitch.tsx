@@ -6,7 +6,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { layerOpen } from "../../ui/sheet-open.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import { typing } from "../keys.js";
-import { narrowTo, useNarrowedPlace } from "./narrowed.js";
+import { narrowTo, useNarrowed } from "./narrowed.js";
 import type { Choice } from "./places.js";
 
 const EVERYWHERE = "everywhere";
@@ -17,7 +17,7 @@ const EVERYWHERE = "everywhere";
  */
 export function PlaceSwitch({ places: given, mac }: { places: readonly Choice[] | null | undefined; mac: boolean }) {
   const chips = useKeys(mac);
-  const place = useNarrowedPlace();
+  const { place = null, repository = null } = useNarrowed() ?? {};
   const places = given ?? [];
   const [open, setOpen] = useState(false);
   const choices =
@@ -34,7 +34,9 @@ export function PlaceSwitch({ places: given, mac }: { places: readonly Choice[] 
     return () => window.removeEventListener("keydown", onPress);
   }, [on, mac]);
   if (!on) return null;
-  const name = place?.name ?? "Everywhere";
+  const name = place ? choices.find((p) => p.id === place.id)?.name : "Everywhere";
+  // With one of its repositories picked in Pull requests the place doesn't show whole, so pressing it brings that back.
+  const picked = repository ? null : (place?.id ?? EVERYWHERE);
   return (
     <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger
@@ -61,10 +63,7 @@ export function PlaceSwitch({ places: given, mac }: { places: readonly Choice[] 
         <p className="kd-ctx-title" aria-hidden="true">
           Show
         </p>
-        <MenuRadioGroup
-          value={place?.id ?? EVERYWHERE}
-          onValueChange={(id) => narrowTo(choices.find((p) => p.id === id) ?? null)}
-        >
+        <MenuRadioGroup value={picked} onValueChange={(id) => narrowTo(choices.find((p) => p.id === id) ?? null)}>
           {[{ id: EVERYWHERE, name: "Everywhere", repositories: [] }, ...choices].map((p) => (
             <MenuRadioItem key={p.id} className="kd-ctx-item" value={p.id} label={p.name} closeOnSelect>
               <span>{p.name}</span>
@@ -73,7 +72,7 @@ export function PlaceSwitch({ places: given, mac }: { places: readonly Choice[] 
                   {p.repositories.join(", ")}
                 </span>
               )}
-              {p.id === (place?.id ?? EVERYWHERE) && <span aria-hidden="true">✓</span>}
+              {p.id === picked && <span aria-hidden="true">✓</span>}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>

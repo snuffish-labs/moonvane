@@ -31,14 +31,15 @@ describe("the places there are", () => {
     });
     expect(places).toEqual([
       { id: "dev.azure.com/harbor/map", name: "Map", repositories: ["api", "tiles"] },
-      { id: "github.com/example-labs/atlas", name: "atlas", repositories: [] },
-      // Another owner's repository of the same name is another place.
-      { id: "github.com/harbor/atlas", name: "atlas", repositories: [] },
+      // Another owner has one of the same name.
+      { id: "github.com/example-labs/atlas", name: "example-labs/atlas", repositories: [] },
+      { id: "github.com/harbor/atlas", name: "harbor/atlas", repositories: [] },
       { id: "/Users/me/dotfiles", name: "dotfiles", repositories: [] },
     ]);
   });
 });
 
+const Repository = () => <i>{useNarrowed()?.repository?.name ?? "whole"}</i>;
 const Shown = () => <p>{useNarrowed()?.place.name ?? "all"}</p>;
 
 describe("the switch", () => {
@@ -71,6 +72,17 @@ describe("the switch", () => {
     fireEvent.click(button() as HTMLElement);
     await pick(/^Everywhere/);
     expect(screen.getByText("all")).toBeTruthy();
+  });
+
+  it("brings a whole project back when one of its repositories was picked", async () => {
+    narrowTo(map, { id: "r-api", name: "api" });
+    show();
+    render(<Repository />);
+    expect(screen.getByText("api", { selector: "i" })).toBeTruthy();
+    fireEvent.click(button() as HTMLElement);
+    await pick(/^Map/);
+    expect(screen.getByText("whole")).toBeTruthy();
+    expect(button()?.textContent).toBe("Map⇧F");
   });
 
   it("isn't there with one place, unless that would leave no way back from another", () => {

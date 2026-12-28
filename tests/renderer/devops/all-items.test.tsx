@@ -391,6 +391,21 @@ describe("narrowed to one place", () => {
     expect(all.find).toHaveBeenCalledOnce();
   });
 
+  it("waits until it knows which team you follow", async () => {
+    const bridge = { find: vi.fn(async () => null), issues: vi.fn(async () => null), more: vi.fn() };
+    const given = { bridge, shown: true, azure: true, gitHub: true, place: payments, from: "", work: SYNCED, asked };
+    const { result, rerender } = renderHook(
+      (over: { team: typeof team | undefined }) => useSearch({ ...given, ...over }),
+      {
+        initialProps: { team: undefined } as { team: typeof team | undefined },
+      },
+    );
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(result.current.search.state).toBe("reading");
+    rerender({ team });
+    await waitFor(() => expect(bridge.find).toHaveBeenCalledOnce());
+  });
+
   it("says so for a place that isn't looked in, and has the others back", async () => {
     const { find, issues, result } = await look(inAzure("shop", "Checkout"));
     expect([find.mock.calls, issues.mock.calls]).toEqual([[], []]);

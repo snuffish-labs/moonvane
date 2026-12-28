@@ -65,9 +65,18 @@ function urlMatchesAdo(raw: string, org: string, repo: string): boolean {
   return false;
 }
 
+/** Where a repository's settings are: a bare one is its own git folder, and a submodule's `.git` is a file that names it. */
+function configOf(repoRoot: string): string {
+  const dotGit = join(repoRoot, ".git");
+  if (!existsSync(dotGit)) return join(repoRoot, "config");
+  if (statSync(dotGit).isDirectory()) return join(dotGit, "config");
+  const gitDir = /^gitdir: (.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1] ?? "";
+  return join(resolve(repoRoot, gitDir.trim()), "config");
+}
+
 /** The addresses of a repository's remotes, `origin` first; none when git's settings can't be read. */
 function remotesOf(repoRoot: string): string[] {
-  const cfg = join(repoRoot, ".git", "config");
+  const cfg = configOf(repoRoot);
   if (!existsSync(cfg)) return [];
   let text: string;
   try {
@@ -83,8 +92,8 @@ function remotesOf(repoRoot: string): string[] {
 }
 
 const AZURE_PROJECTS = [
-  /dev\.azure\.com\/([^/]+)\/([^/]+)\/_git\/[^/\s]+$/i,
-  // A project's first repository has its name, and the address then says it once.
+  // A project's first repository has its name, and the address then may say it once.
+  /dev\.azure\.com\/([^/]+)\/(?:([^/]+)\/)?_git\/([^/\s]+)$/i,
   /([^/@.]+)\.visualstudio\.com\/(?:DefaultCollection\/)?(?:([^/]+)\/)?_git\/([^/\s]+)$/i,
   /(?:ssh\.dev\.azure|vs-ssh\.visualstudio)\.com:v3\/([^/]+)\/([^/]+)\/[^/\s]+$/i,
 ];

@@ -27,6 +27,9 @@ export const placeOfPull = (pull: {
 }): Place =>
   pull.host === "github" ? onGitHub(pull.organization, pull.repository) : inAzure(pull.organization, pull.project);
 
+/** With its owner, organization or folder before it, for one whose name another place has too. */
+export const fullName = ({ id, name }: Place): string => `${id.split(/[\\/]/).at(-2)}/${name}`;
+
 /** A place on GitHub as `owner/repository`; null for one that isn't there. */
 export const gitHubName = ({ id }: Place): string | null =>
   id.startsWith("github.com/") ? id.slice("github.com/".length) : null;

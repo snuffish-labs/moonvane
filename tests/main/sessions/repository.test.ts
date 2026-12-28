@@ -62,8 +62,21 @@ describe("placeOfFolder", () => {
     expect(at("git@ssh.dev.azure.com:v3/harbor/Map%20app/tiles")).toEqual(map);
     expect(at("https://harbor.visualstudio.com/DefaultCollection/Map%20app/_git/tiles")).toEqual(map);
     expect(at("https://harbor.visualstudio.com/_git/Map%20app")).toEqual(map);
+    expect(at("https://dev.azure.com/harbor/_git/Map%20app")).toEqual(map);
     expect(at("https://dev.azure.com/harbor/100%/_git/tiles").name).toBe("100%");
     git(repo, "remote", "remove", "fork");
     expect(at("https://git.example.com/harbor/web.git")).toEqual({ id: repo, name: "my-copy" });
+  });
+
+  it("is where a bare repository or a submodule is pushed too", () => {
+    const bare = join(root, "copy.git");
+    git(root, "init", "-q", "--bare", bare);
+    git(bare, "remote", "add", "origin", "https://github.com/harbor/web.git");
+    expect(placeOfFolder(bare).id).toBe("github.com/harbor/web");
+    const inner = join(root, "outer", "tiles");
+    mkdirSync(join(root, "outer", ".git", "modules"), { recursive: true });
+    git(root, "init", "-q", "--separate-git-dir", join(root, "outer", ".git", "modules", "tiles"), inner);
+    git(inner, "remote", "add", "origin", "https://github.com/harbor/tiles.git");
+    expect(placeOfFolder(inner).id).toBe("github.com/harbor/tiles");
   });
 });

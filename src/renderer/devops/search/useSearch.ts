@@ -72,16 +72,17 @@ export function useSearch(props: {
   gitHub: boolean;
   /** The one place to look in; null for all that there is. */
   place: Place | null;
-  /** The team you follow: Azure DevOps is asked for its project alone. */
-  team: Team | null;
+  /** The team you follow: Azure DevOps is asked for its project alone. Undefined until that is known. */
+  team: Team | null | undefined;
   from: string;
   work: Work;
   asked: WorkSearch;
 }) {
-  const { bridge, shown, place, team, from, work } = props;
+  const { bridge, place, team, from, work } = props;
   const within = place && gitHubName(place);
-  const azure = props.azure && (!place || (team !== null && placeOfItem(team).id === place.id));
+  const azure = props.azure && (!place || (!!team && placeOfItem(team).id === place.id));
   const gitHub = props.gitHub && (!place || within !== null);
+  const shown = props.shown && !(place && !within && team === undefined);
   const { words, order, done } = props.asked;
   const [search, setSearch] = useState<Search>({ state: "reading" });
   const latest = useRef(0);

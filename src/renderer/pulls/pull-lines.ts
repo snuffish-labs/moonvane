@@ -122,6 +122,18 @@ function shownOf(all: readonly NextPull[], view: View): string[] | null {
   return repositoriesIn(all.filter((e) => shows(view, e.pull))).map((r) => r.id);
 }
 
+/** The pull request that a link led to, by key. Another place leaves it out again, wherever that was picked. */
+function useLedTo(linked: CameFrom | null, picked: string | null, { place, repository }: View) {
+  const [ledTo, setLedTo] = useState(() => (linked ? picked : null));
+  const where = `${place?.id} ${repository?.id}`;
+  const [was, setWas] = useState(where);
+  if (was !== where) {
+    setWas(where);
+    setLedTo(null);
+  }
+  return [ledTo, setLedTo] as const;
+}
+
 /**
  * `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. `shown`: whether
  * the list is, and no review over it. `linked`: a link led to the picked one, so it shows though the view leaves it out.
@@ -136,7 +148,7 @@ export function usePullLines(
   const [kept, setView] = useState(readView);
   const view: View = { ...kept, ...(useNarrowed() ?? EVERYWHERE) };
   const [viewOpen, setViewOpen] = useState(false);
-  const [ledTo, setLedTo] = useState(() => (linked ? picked : null));
+  const [ledTo, setLedTo] = useLedTo(linked, picked, view);
   const entries = inView(all, view, ledTo);
   const [tabOn, setTab] = useState<PullTab>("everything");
   const tab = TABS.find((t) => t.value === tabOn) ?? TABS[0];

@@ -1631,7 +1631,8 @@ export class Sessions {
   /** Which place `cwd` is in, and what worktree, with the way back to that once it is gone. */
   private noteFolder(entry: Entry): void {
     const of = this.events.worktreeOf?.(entry.info.cwd);
-    entry.info.place = placeOfFolder(of?.checkout ?? entry.info.cwd);
+    // A pull request's clone has no remote: the window knows its place from the pull request.
+    if (!(entry.info.pull ?? entry.info.own)) entry.info.place = placeOfFolder(of?.checkout ?? entry.info.cwd);
     if (!of) return;
     entry.info.worktreeOf = of;
     entry.checkout = of.checkout;

@@ -309,7 +309,8 @@ after direction A that Snuffish picked for [#2024](https://github.com/snuffish-l
 
 `PW-switch` and `PW-one-place` show one place for the whole window: the switch in the title bar with its menu open over
 *Threads*, and *All items* narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
-that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206).
+that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206). They win over the DevOps mockups
+and `GH-work` on the head of Work, where only *Sprint* names the team, and on the rows of *Threads*.
 
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and
