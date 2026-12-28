@@ -29,6 +29,7 @@ import {
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import {
+  COMPACT_FLAG,
   type ContextMsg,
   type HostMsg,
   type Noted,
@@ -51,6 +52,7 @@ import {
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
+import { newestPart } from "../whole-conversation.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
@@ -450,11 +452,25 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   const fromId = args.fork ?? args.resume;
   if (!fromId) return [];
   hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
-  const stored = await storedMessages(fromId).catch(() => []);
+  let unread: unknown = null;
+  const stored = await storedMessages(fromId).catch((err) => {
+    unread = err;
+    // Claude goes on with the newest part all the same, so you see at least that.
+    return storedMessages(fromId, newestPart).catch(() => []);
+  });
   const history = await historyMessages(fromId, async () => stored).catch(() => []);
-  if (history.length === 0) return [];
+  const saysUnread = () => {
+    if (unread === null) return;
+    const why = unread instanceof Error ? unread.message : String(unread);
+    hub.notice(`The session's earlier messages can't be shown: ${why}`);
+  };
+  if (history.length === 0) {
+    saysUnread();
+    return [];
+  }
   hub.goesOnWith(lastModel(stored));
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
+  saysUnread();
   try {
     const subagents = await storedSubagents(fromId);
     for (const s of subagents) hub.setSubagent(s);
@@ -520,7 +536,10 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
     left: [...new Set([...toUIMessages(kept, Number.POSITIVE_INFINITY), ...next.history].flatMap(yourWords))],
     sessionId: fork?.sessionId ?? null,
     idOf,
-    history: next.history.map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id })),
+    history: next.history
+      // A compact stands before the turn it came in, so a rewind to that turn leaves it behind.
+      .filter((m) => !m.metadata?.[COMPACT_FLAG] || kept.some((k) => k.uuid === m.id))
+      .map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id })),
     notice: next.notice,
   };
 }

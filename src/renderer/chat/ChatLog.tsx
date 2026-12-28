@@ -8,6 +8,7 @@ import type { Land } from "../window/route.js";
 import { AgentsContext } from "./agents.js";
 import { useArrival } from "./arrival.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
+import { CompactRow } from "./CompactRow.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { FoldRow } from "./FoldRow.js";
 import { newsOf } from "./folded.js";
@@ -25,8 +26,10 @@ import { saidBy } from "./said.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
 import { thenStarted, thenYou } from "./then.js";
 import {
+  compactsIn,
   elapsed,
   groupTurns,
+  idOf,
   leadLine,
   nowDoing,
   type ToolResults,
@@ -116,9 +119,6 @@ function Ending({ info, rest }: { info: TurnInfo; rest: ChatLogProps["rest"] }) 
   return <TurnState line={line} {...(words || { ...ending, ring: ending.end === "stopped" ? "idle" : ending.end })} />;
 }
 
-/** A turn's key: your message's, else what stands before your first one. */
-const idOf = (t: Turn) => t.user?.id ?? "before";
-
 export interface ChatLogProps {
   messages: readonly UIMessage[];
   /** A turn is running. */
@@ -184,6 +184,7 @@ export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working, checklist = NOTHING_NOTED } = props;
   const results = useMemo(() => toolResults(messages), [messages]);
   const turns = useMemo(() => groupTurns(messages), [messages]);
+  const compacts = useMemo(() => compactsIn(messages), [messages]);
   const noted = useMemo(() => notedIn(turns, checklist), [turns, checklist]);
   // A `! <cmd>` run has no turn times, so its line counts from when the chat went busy.
   const [busySince, setBusySince] = useState(() => Date.now());
@@ -330,6 +331,14 @@ export function ChatLog(props: ChatLogProps) {
     );
   };
 
+  /** The compacts before the turn `next`, or after the newest one. */
+  const compactRows = (next: string | null) =>
+    compacts
+      .get(next)
+      ?.map((m) => (
+        <CompactRow key={m.id} message={m} open={folding.stands(m.id)} today={today} onToggle={folding.toggle} />
+      ));
+
   /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
   const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
 
@@ -360,6 +369,7 @@ export function ChatLog(props: ChatLogProps) {
         {turns.map((t, i) => {
           return (
             <Fragment key={idOf(t)}>
+              {compactRows(idOf(t))}
               {folds(t) && (
                 <FoldRow
                   turn={t}
@@ -379,6 +389,7 @@ export function ChatLog(props: ChatLogProps) {
             </Fragment>
           );
         })}
+        {compactRows(null)}
         {props.asked}
         {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
         <div className="kd-turn kd-turn-tail">

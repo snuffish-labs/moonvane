@@ -4,6 +4,7 @@
 import {
   CHECKLIST_TOOL,
   CHOICE_TOOL,
+  COMPACT_FLAG,
   REPORT_TOOL,
   STEERED_FLAG,
   STOPPED_WAITING,
@@ -128,10 +129,31 @@ export interface Turn {
   info: TurnInfo | null;
 }
 
-/** The conversation as turns, oldest first, every message in exactly one. */
+const isCompact = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined;
+const startsTurn = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
+
+/** A turn's key: your message's, else what stands before your first one. */
+export const idOf = (t: Turn) => t.user?.id ?? "before";
+
+/** The compacts in the conversation by the key of the turn each stands before; those after the newest under null. */
+export function compactsIn(messages: readonly UIMessage[]): Map<string | null, UIMessage[]> {
+  const out = new Map<string | null, UIMessage[]>();
+  messages.forEach((m, i) => {
+    if (!isCompact(m)) return;
+    const rest = messages.slice(i).filter((r) => !isCompact(r));
+    // Where the log starts at the compact, Claude can go on in a turn whose start it doesn't have.
+    const midway = messages.slice(0, i).every(isCompact) && rest[0] && !startsTurn(rest[0]);
+    const next = midway ? "before" : (rest.find(startsTurn)?.id ?? null);
+    out.set(next, [...(out.get(next) ?? []), m]);
+  });
+  return out;
+}
+
+/** The conversation as turns, oldest first, every message in exactly one but a compact's summary, which is no turn's. */
 export function groupTurns(messages: readonly UIMessage[]): Turn[] {
   const out: Turn[] = [];
   for (const m of messages) {
+    if (isCompact(m)) continue;
     const open = out.at(-1);
     if (m.role === "user" && !(open && m.metadata?.[STEERED_FLAG])) {
       out.push({ user: m, rest: [], info: (m.metadata?.[TURN_FLAG] as TurnInfo | undefined) ?? null });

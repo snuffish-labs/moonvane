@@ -40,7 +40,9 @@ const sameRow = (prev: FoldRowProps, next: FoldRowProps): boolean =>
   prev.turn.rest.every((m, i) => m === next.turn.rest[i]);
 
 /** The parts stand in columns, so read out together they need a full stop between them. */
-const Stop = ({ after }: { after: string }) => <span className="kd-sr-only">{/[.?!…]$/.test(after) ? " " : ". "}</span>;
+export const Stop = ({ after }: { after: string }) => (
+  <span className="kd-sr-only">{/[.?!…]$/.test(after) ? " " : ". "}</span>
+);
 
 function Said({ row }: { row: FoldedTurn }) {
   return (

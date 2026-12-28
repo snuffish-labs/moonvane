@@ -1081,6 +1081,10 @@ export const STOPPED_WAITING = "The user stopped the turn.";
 export const STEERED_FLAG = "mvSteered";
 /** Metadata flag on a user message that MoonVane sent in the user's place: who wrote it (a SaidBy under the flag). */
 export const SAID_FLAG = "mvSaid";
+/** Metadata flag on the system message that carries the summary Claude goes on from after a compact (a CompactInfo under the flag). */
+export const COMPACT_FLAG = "mvCompact";
+/** When it was compacted, in ms since the epoch, and the tokens the conversation held before and after; each where it is known. */
+export type CompactInfo = { at?: number; before?: number; after?: number };
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
 
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */
