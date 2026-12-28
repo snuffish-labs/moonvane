@@ -307,6 +307,10 @@ direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/mo
 change with what is said about it under the code, and the page after the last one. They are drawn in Mocha and Latte
 after direction A that Snuffish picked for [#2024](https://github.com/snuffish-labs/moonvane/issues/2024).
 
+`PW-switch` and `PW-one-place` show one place for the whole window: the switch in the title bar with its menu open over
+*Threads*, and *All items* narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
+that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206).
+
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and
 tick*. `GH-pulls` is Pull requests with two-line rows and the repositories over the list, `GH-one-repository` the same

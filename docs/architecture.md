@@ -77,6 +77,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
+- **The one place that shows.** `src/shared/place.ts`, `src/renderer/places/`, `placeOfFolder` in `src/main/sessions/repository.ts`. The repository or project that narrows Work and Pull requests, picked in the title bar and kept in the page's `localStorage` as `moonvane.place` ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). A place's id comes from where it is hosted, so a folder, a work item and a pull request of one project meet without comparing names.
+
 - **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, app menu and the native right-click menu. [The window](#the-window)
@@ -834,7 +836,7 @@ that needs the app fails instead of missing the answer.
 
 What several views use has a home of its own in `src/renderer`: `parts/` holds components (`Avatar`, `TypeIcon`,
 `ImageView`, `SendFrame`, a failed build's log), `code/` the code colouring and the field a cursor moves in, `list/` the
-grouped lists, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
+grouped lists, `places/` the one place that shows, `find/` the find box and its marks, and `review/` the diffs. Small helpers without a folder, such as
 `clock.ts` and `keys.ts`, stand beside `main.tsx`. The views `surface`,
 `devops` and `pulls` never import each other, and what is shared imports no view
 ([decision 1873](decisions/1873-views-stay-behind-boundaries.md)); `tests/build/import-boundary.test.ts` checks both.

@@ -64,6 +64,7 @@ do.
 | Performance budget | The most a measured number may be, such as startup time, memory per session or the window's JavaScript size, kept in `perf-budgets.json`. CI fails when a number goes over its budget ([decision 0021](decisions/0021-performance-budgets.md)). |
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
 | Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. After the last phase it says the plan is done. |
+| Place | What the lists can be narrowed to with the switch in the title bar: a repository on GitHub, a project in Azure DevOps with its repositories, or a folder's repository on neither ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter, which opens what fills the context, and, in a plan's session, the plan's name and which phase it is on. |

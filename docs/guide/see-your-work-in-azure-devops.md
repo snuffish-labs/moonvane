@@ -32,6 +32,10 @@ item last changed. The sentence over the list says
 what needs you first, then how much is with Claude, in progress and next. A long title is cut to one line while the
 panel beside the list shows it whole; in a smaller window it takes two lines.
 
+When your work is in more than one project or repository, the first button in the title bar says **Everywhere**. Press
+it, or ⇧F, and pick one: **My work**, **Threads**, **All items** and Pull requests then show only what is there, until you
+pick **Everywhere** again.
+
 Move with J and K, and press ↵ to open an item. When there is room, from a window about 1280 pixels wide, the
 item you are on also shows in a panel beside the list, here, in the sprint and in **All items**: who has it, the
 comment that waits for you with a field to answer it, its tasks under the state each is in, and its description. S starts a session

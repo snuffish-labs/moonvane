@@ -65,7 +65,8 @@ To find one, press / and type a part of its title, its number, a person, a repos
 among the matches, ↵ goes to one, and Esc brings the whole list back.
 
 Every row says which repository it is in. With more than one, they stand over the list with how many each holds: press
-one to see only that, whose rows then leave its name out, and **All** to see them all again.
+one to see only that, whose rows then leave its name out, and **All** to see them all again. The pick holds in Work too,
+and the first button in the title bar (⇧F) makes the same one.
 
 **View** (V) lists them another way: grouped by person or repository, the oldest or the shortest first, without
 dependency updates or drafts, or only one repository or person. A chip over the list says what else is left out; click it
