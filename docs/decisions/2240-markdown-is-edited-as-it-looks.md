@@ -39,7 +39,7 @@ TanStack Markdown can't write markdown, and doesn't say where in the source a pa
 
 ## Consequences
 
-- A paragraph you change keeps its other words as they were. What you change is written in one style: `**bold**`,
-  `_italic_` and `-` for a point.
+- A paragraph you change keeps its other words as they were. What you change is written in one style:
+  `**bold**`, `-` for a point, and `*italic*`, or `_italic_` in a text that writes it so.
 - Undo starts anew when you change the text in the other view.
 - We own the menus and the table's controls, which Tiptap and Milkdown have ready.

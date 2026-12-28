@@ -313,6 +313,33 @@ it.concurrent.each([true, false])(
   60_000,
 );
 
+it.concurrent("keeps a link's title when its address stays, and refuses a place in the repository in HTML", async () => {
+  const titled = '[the list](https://example.com "Formats")';
+  const { p, field } = await write(titled);
+  await select(field, "the list");
+  await p.keyboard.press("Meta+k");
+  await p.keyboard.press("Enter");
+  expect(await markdown(p)).toBe(titled);
+  await select(field, "the list");
+  await p.keyboard.press("Meta+k");
+  const address = p.getByRole("textbox", { name: "Where the words link to" });
+  await address.fill("https://example.com/new");
+  await p.keyboard.press("Enter");
+  expect(await markdown(p)).toBe('[the list](https://example.com/new "Formats")');
+  await p.close();
+
+  const html = await write("<div>See the docs</div>", "html");
+  await select(html.field, "the docs");
+  await html.p.keyboard.press("Meta+k");
+  await html.p.getByRole("textbox", { name: "Where the words link to" }).fill("docs/x");
+  const link = html.p.getByRole("toolbar", { name: "Format" }).getByRole("button", { name: "Link" });
+  expect(await link.isDisabled()).toBe(true);
+  await html.p.keyboard.press("Enter");
+  await html.p.keyboard.press("Escape");
+  expect(await markdown(html.p)).toBe("See the docs");
+  await html.p.close();
+});
+
 it.concurrent("is reached by hints, and so are its tasks' boxes", async () => {
   const { p, field } = await write("- [ ] One");
   await p.keyboard.type("jk");
