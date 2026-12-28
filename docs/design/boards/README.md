@@ -274,6 +274,10 @@ underlined tabs ([decision 1852](../../decisions/1852-top-level-lists-have-under
 drawn on 2026-12-26, after direction 3, *Show and choose*, that Snuffish picked from three
 ([#1854](https://github.com/snuffish-labs/moonvane/issues/1854)).
 
+`PD-pushed` is Files after a push, 1440×1080, with three drafts: two followed their lines, one of them being edited, and one
+waits above the files since its line changed. It was drawn over the build on 2026-12-28, after direction *A · Drafts follow;
+changed ones wait on top* that Snuffish picked for [#1861](https://github.com/snuffish-labs/moonvane/issues/1861).
+
 The `LK-*` boards are direction *A · Go there, Esc comes back* of
 [the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
 ([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)). They were drawn over the build and show the view without

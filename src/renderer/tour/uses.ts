@@ -335,6 +335,7 @@ export const USES: Record<string, readonly Use[]> = {
   "comment-in-a-review": [
     ...press("{review.comment} · {review.suggest}", { in: `${PULL} .kd-review-diffs` }),
     ...click("Comment · Suggestion", PULL),
+    ...click("Edit", `${PULL} .kd-draft-acts`),
   ],
   "claudes-suggested-comments": [
     ...press("{pull.nextSuggestion} · {pull.addSuggestion} · {pull.editSuggestion} · {pull.discard}", {

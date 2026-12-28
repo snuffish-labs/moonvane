@@ -603,7 +603,7 @@ Post.
 
    - ✓ **T2.** Your own draft comments on a pull request's lines (the + beside a line, as in a session's review), only
      you see them, kept per pull request in the window's own storage across reloads and launches. A draft written before
-     the author's latest push waits above the files, since its line may hold other code now.
+     the author's latest push follows its line, or waits above the files when that changed (#1861).
 
    - ✓ **T3.** Post: the drafts as new threads and replies, and a vote (Approve, Approve with suggestions, Wait for
      author, Reject; none preselected), sent to Azure DevOps only on Post.

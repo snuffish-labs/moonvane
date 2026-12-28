@@ -102,8 +102,8 @@ export function useHoldsLinks(holds: () => boolean): void {
   });
 }
 
-/** Where words are written that only the review keeps: a question on lines, and a suggestion being edited. */
-const WORDS = ".kd-ask-under-input, [data-suggestion] textarea";
+/** Where words are written that only the review keeps: a question on lines, and a suggestion or a draft being edited. */
+const WORDS = ".kd-ask-under-input, [data-suggestion] textarea, textarea[data-editing]";
 
 /** Gives the focus back to a comment or other `WORDS` being written in `review`; whether there are any. */
 export function backToWords(review: HTMLElement | null): boolean {

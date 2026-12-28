@@ -12,9 +12,9 @@ import { readLists, writeList } from "../review/kept.js";
  */
 export type PullDraft = DraftComment & { head: string | null; thread?: number; me?: string };
 
-/** `next`, with what isn't in `before` signed by `me`, who writes now. */
+/** `next`, with what isn't in `before` signed by `me`, who writes now; an edited one stays its writer's. */
 export const signed = <T extends { me?: string }>(before: readonly T[], next: readonly T[], me: string): T[] =>
-  next.map((d) => (before.includes(d) ? d : { ...d, me }));
+  next.map((d) => (before.includes(d) ? d : { me, ...d }));
 
 const isMe = (v: object) => !("me" in v) || typeof v.me === "string";
 

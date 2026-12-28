@@ -1316,7 +1316,7 @@ describe("Ask Claude in a review session", () => {
     const above = within(screen.getByRole("region", { name: "Claude's other suggestions" }));
     expect(above.getByText(/suggested before the latest push/)).toBeTruthy();
     fireEvent.click(above.getByRole("button", { name: /^Add to my review/ }));
-    expect(screen.getByText(/written before the latest push/)).toBeTruthy();
+    expect(await screen.findByText(/doesn't list the push it was written on/)).toBeTruthy();
     // Finish review counts what it would post.
     expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).toContain("1 draft");
   });
