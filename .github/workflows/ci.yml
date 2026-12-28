@@ -86,7 +86,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # One install for MoonVane and vc (npm workspaces). MoonVane's card-watcher tests start vc's real server.
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
