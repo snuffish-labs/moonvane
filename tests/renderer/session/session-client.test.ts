@@ -156,7 +156,11 @@ describe("SessionClient outbound queue and reconnect", () => {
     client.open();
     sock.openNow();
     sock.receive({ ...hello("t1"), messages: [], stopped: false });
-    expect(client.getSnapshot()).toMatchObject({ messages: [], state: { threadId: "t1", stopped: false } });
+    // What couldn't be read then is the session's own to say now.
+    expect(client.getSnapshot()).toMatchObject({
+      messages: [],
+      state: { threadId: "t1", stopped: false, error: null },
+    });
     client.showPast({ messages: [{ id: "late", role: "user", parts: [] }], checklist, problem: null });
     expect(client.getSnapshot()).toMatchObject({ messages: [], state: { checklist: [] } });
   });

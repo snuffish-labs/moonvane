@@ -641,6 +641,8 @@ export class SessionClient {
   }
 
   private handleHello(msg: Record<string, unknown>): void {
+    // What couldn't be read while there was no process to ask: it says so itself now if it still can't.
+    if (this.snap.state.threadId === PAST_THREAD) this.clearError();
     if (typeof msg.threadId === "string" && msg.threadId !== this.snap.state.threadId) {
       this.surfaces.reset();
     }

@@ -11,6 +11,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent.js";
+import { keepChecklist, readChecklist } from "../checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, claudePath, loadToken } from "../env.js";
@@ -50,7 +51,7 @@ import {
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
-import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer, keepChecklist, readChecklist } from "./checklist.js";
+import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
 import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";

@@ -129,6 +129,7 @@ jobs:
             const names = [
               "@moonvane/dsl",
               "@moonvane/core",
+              "@moonvane/core/checklist-store",
               "@moonvane/core/cwd",
               "@moonvane/core/default-model",
               "@moonvane/core/diff",

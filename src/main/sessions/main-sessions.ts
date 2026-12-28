@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { type AzureDevOps, sessionItemOf } from "@moonvane/azure-devops";
-import { readChecklist } from "@moonvane/core/checklist";
+import { readChecklist } from "@moonvane/core/checklist-store";
 import { claudeSources, defaultModel, type ProjectModelSettings } from "@moonvane/core/default-model";
 import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";

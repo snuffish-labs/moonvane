@@ -305,7 +305,8 @@ then verifies the packaged modules with `node` against the isolated copy:
 
 - `@moonvane/core`'s session host, the Azure DevOps sync and Claude's read-only host (`read-only-host`) each load from
   the isolated resources folder, and stop with the line that says they run only inside MoonVane.
-- Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths `cwd`,
+- Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths
+  `checklist-store`, `cwd`,
   `default-model`, `diff`, `env`, `git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `plan`, `protocol`,
   `read-only`, plus `@moonvane/pulls` and `@moonvane/azure-devops`, each with its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`.
 
