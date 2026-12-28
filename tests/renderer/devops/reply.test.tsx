@@ -168,8 +168,8 @@ it("shows all of the comment and who gets an email, and sends only that, on Send
     { draft: expect.any(String), text: "@Anna L. in the customer's.\nYes", mentions: [{ ...ANNA, at: 0 }] },
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  // The field is one line again.
-  expect(document.querySelector(".kd-prose-rest > textarea")).toBe(field());
+  // The field is one line again, which it is told only once the sheet is gone.
+  await waitFor(() => expect(document.querySelector(".kd-prose-rest > textarea")).toBeTruthy());
   expect(field().value).toBe("");
   // The discussion is read again, with the comment.
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));

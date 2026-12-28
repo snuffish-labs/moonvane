@@ -124,6 +124,7 @@ it("shows the text as markdown, and as it will look, on the changed key too", as
   const pressNew = () =>
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "U", ctrlKey: true, shiftKey: true });
   const picked = () => screen.getByRole("group", { name: "How the text shows" }).querySelector("[aria-pressed=true]");
+  await waitFor(() => expect(document.querySelector(".kd-prose.ProseMirror")).toBeTruthy());
   expect(screen.getByText("Ctrl⇧U")).toBeTruthy();
   pressNew();
   expect(picked()?.textContent).toBe("Markdown");

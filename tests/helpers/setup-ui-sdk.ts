@@ -18,6 +18,8 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => Promise.resolve();
   Element.prototype.checkVisibility = () => true;
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  // A text's preview asks where its caret is as soon as it has loaded, which can be in any test that opens one.
+  Range.prototype.getClientRects ??= () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
   document.elementFromPoint = () => null;
   document.elementsFromPoint = () => [];
   globalThis.ResizeObserver ??= class {
