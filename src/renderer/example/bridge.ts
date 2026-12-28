@@ -32,6 +32,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
+import type { GitHubState } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../../main/app/error-banner.js";
 import type { HomeAsk } from "../../main/cloud/cloud-home.js";
@@ -76,6 +77,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** The pushed branch that every session here could open a pull request from; none when left out. */
   sessionPull?: SessionPull;
+  /** What was read of GitHub; it is off without. */
+  gitHub?: GitHubState;
   /** Your open work items; signed out when left out. */
   work?: Work;
   /** The failed builds on your branches; signed out without them. */
@@ -622,7 +625,7 @@ export function installBridge(data: BridgeData): void {
       },
       gitHub: {
         onChange: (fn) => {
-          fn({ state: "off" });
+          fn(data.gitHub ?? { state: "off" });
           return () => undefined;
         },
         ...{ use: refused, stop: refused, repositories: refused, track: refused, stopTracking: refused },

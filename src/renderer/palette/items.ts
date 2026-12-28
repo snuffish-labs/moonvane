@@ -8,6 +8,7 @@ import { boundKeys, chipsNow } from "../bound-keys.js";
 import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
+import { numberOf } from "../pulls/host.js";
 import { byNext, keyOf } from "../pulls/next.js";
 import { sectionsOn } from "../settings/sections.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
@@ -97,13 +98,15 @@ function itemScore(item: PaletteItem, query: string): number | null {
 /**
  * The items `query` finds (see itemScore), best first: each group ranked by score, and the groups by their best match,
  * with Features last. Ties keep the items' and the groups' own order, so an empty query lists everything in group order. A query that starts with `!` finds only pull requests, and one with `#` only work
- * items, by the rest of it.
+ * items and what else has such a number, by the rest of it.
  */
 export function findItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
   const { only, words } = scopeOf(query);
   const number = numberIn(query);
   const scored = items.flatMap((item) => {
-    if (only && item.group !== only) return [];
+    // GitHub numbers its pull requests with a `#`.
+    const hashed = only === "Work items" && item.tag?.startsWith(ITEMS_PREFIX);
+    if (only && item.group !== only && !hashed) return [];
     const score = itemScore(item, words);
     if (score === null) return [];
     // The item with the number typed comes before those whose number only starts with it.
@@ -313,7 +316,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     return {
       id: `pull-${key}`,
       group: "Pull requests" as const,
-      tag: `!${p.id}`,
+      tag: numberOf(p),
       label: p.title,
       detail: `${p.repository} · ${p.author.name}`,
       run: () => c.openPull(key),
