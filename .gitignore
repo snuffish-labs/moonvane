@@ -4,5 +4,3 @@ release
 core-deps
 .claude/worktrees
 coverage
-# Surface templates MoonVane saves while you use it on this repo.
-.moonvane
