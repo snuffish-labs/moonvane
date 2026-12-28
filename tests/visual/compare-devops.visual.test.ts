@@ -522,6 +522,15 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
   },
   { board: "sprint-board", data: inSprint(sprint51(now)), open: toBoard },
   {
+    board: "sprint-board-folded",
+    data: inSprint(sprint51(now)),
+    open: async (p) => {
+      await toBoard(p);
+      await p.getByRole("button", { name: /^Doing \d/, expanded: true }).click();
+      await p.locator(".kd-board .kd-list-title").first().focus();
+    },
+  },
+  {
     board: "sprint-board-move",
     data: {
       ...inSprint(sprint51(now)),

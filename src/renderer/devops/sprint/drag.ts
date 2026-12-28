@@ -58,17 +58,13 @@ export function useDrag(props: {
       },
       onDragEnd: end,
     }),
-    /** What a column, or the strip of those that are done, spreads on itself; the first of `names` that takes it gets it. */
-    target: (names: string[]): Lighted => {
+    /** What a column spreads on itself, folded or open. */
+    target: (name: string): Lighted => {
       const { task } = dragged ?? {};
       if (!task) return {};
-      if (names.includes(task.column ?? "")) return { lit: { as: "from" } };
-      const ways = names.map((name) => wayTo(sprint, task, name));
-      const way = ways.find((w) => !("why" in w));
-      if (!way || "why" in way) {
-        const why = ways.find((w) => "why" in w)?.why ?? "";
-        return { lit: { as: "no", why } };
-      }
+      if (name === task.column) return { lit: { as: "from" } };
+      const way = wayTo(sprint, task, name);
+      if ("why" in way) return { lit: { as: "no", why: way.why } };
       return {
         lit: { as: over === way.name ? "over" : "can" },
         on: {

@@ -232,7 +232,7 @@ remembers what you pick for each team.
 
 Press **B** to see the sprint as a board, in the columns of your team's own taskboard, or one for each state when the
 team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. An empty column is a
-narrow strip, and so is what is done until you open it. A task that hasn't moved for days says so on its card. **V**
+narrow strip, and so is what is done. Click a column's name to fold it to a strip too, and click a strip to open it. A task that hasn't moved for days says so on its card. **V**
 groups the tasks by item or person, or not at all. Items without tasks wait on one line at the foot of a column, by
 their state; click the line, or go to it with J and press ↵, to see them.
 
