@@ -6,6 +6,7 @@ import { useKeys } from "../../bound-keys.js";
 import { there } from "../host.js";
 import { bothOf, type Part, versionsOf } from "./both.js";
 import { CALLED, type Edits, typedOf } from "./Edit.js";
+import { isAmbiguous } from "./editable.js";
 import { wordsOf } from "./RichText.js";
 
 function Version({ title, parts }: { title: string; parts: Part[] }) {
@@ -27,14 +28,16 @@ export function Conflict({ edits }: { edits: Edits }) {
   const { editing, onEditing, now, at, save } = edits;
   const chip = useKeys()("devops.edit");
   if (!editing) return null;
-  const { what, item, typed } = editing;
+  const { what, item, typed, also = [] } = editing;
   const theirs = typedOf(what, now);
   // One that can't be edited here still shows by its words.
   const text = what === "title" ? null : now[what];
   const versions = versionsOf(typed, theirs ?? (text ? wordsOf(text) : ""));
+  const mine = what === "title" ? [] : [...also, item[what]];
+  const canJoin = theirs !== null && !isAmbiguous([...mine, text]);
   const both = () => {
-    if (theirs !== null)
-      onEditing(() => ({ what, item: now, typed: bothOf(typedOf(what, item) ?? "", typed, theirs) }));
+    if (canJoin)
+      onEditing(() => ({ what, item: now, typed: bothOf(typedOf(what, item) ?? "", typed, theirs), also: mine }));
   };
   return (
     <section className="kd-conflict" aria-label="It changed while you wrote">
@@ -52,7 +55,7 @@ export function Conflict({ edits }: { edits: Edits }) {
         <Button variant="primary" kbd="↵" onClick={() => onEditing(() => undefined)}>
           Keep theirs
         </Button>
-        {theirs !== null && (
+        {canJoin && (
           <Button
             ref={(el) => {
               at.current = el;

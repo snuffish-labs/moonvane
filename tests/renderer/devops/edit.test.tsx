@@ -134,6 +134,34 @@ it("shows the text as markdown, and as it will look, on the changed key too", as
   expect(picked()?.textContent).toBe("Preview");
 });
 
+it("keeps what a text links and whom it names, and sends them as Azure DevOps has them", async () => {
+  const item = '<a href="https://dev.azure.com/shop/_workitems/edit/12" data-vss-mention="version:1.0">#12</a>';
+  const { sent } = await open({ ...STORY, description: html(`<div>After ${item}</div>`) });
+  key("i");
+  expect(field(DESCRIPTION).value).toBe("After #12");
+  await waitFor(() => expect(document.querySelector(".kd-prose-named")?.textContent).toBe("#12"));
+  write(DESCRIPTION, "Right after #12");
+  fireEvent.keyDown(field(DESCRIPTION), { key: "Enter", ctrlKey: true });
+  await screen.findByRole("dialog");
+  send();
+  expect(sent).toMatchObject([{ from: `<div>After ${item}</div>`, to: `<div>Right after ${item}</div>` }]);
+});
+
+it("keeps whom a Markdown text names, which shows no name", async () => {
+  const kept = "Ask @<0A1B2C3D-0000-4000-8000-00000000000A>";
+  const { sent } = await open({ ...STORY, description: { format: "markdown", text: "Ask @someone", kept } });
+  key("i");
+  write(DESCRIPTION, "Ask @someone first");
+  fireEvent.keyDown(field(DESCRIPTION), { key: "Enter", ctrlKey: true });
+  const sheet = await screen.findByRole("dialog");
+  expect([...sheet.querySelectorAll("dd")].slice(1, 3).map((d) => d.textContent)).toEqual([
+    "Ask @someone",
+    "Ask @someone first",
+  ]);
+  send();
+  expect(sent).toMatchObject([{ from: kept, to: `${kept} first`, markdown: true }]);
+});
+
 it("sends a Markdown text as it was typed", async () => {
   const { sent } = await open({ ...STORY, description: { format: "markdown", text: "Try *again*" } });
   key("i");
@@ -350,6 +378,42 @@ describe("a text that changed while you wrote", () => {
     expect(screen.queryByRole("button", { name: /^Edit both/ })).toBeNull();
   });
 
+  it("keeps the links of both when both are edited together, but not two people who show alike", async () => {
+    const link = (id: number) =>
+      `<a href="https://dev.azure.com/shop/_workitems/edit/${id}" data-vss-mention="version:1.0">#${id}</a>`;
+    const meet = async (was: WorkItemDetails["description"], mine: string, now: WorkItemDetails["description"]) => {
+      const page = await open(
+        { ...STORY, description: was },
+        async () => ({ state: "changed", now: "" }),
+        async () => ({ state: "sent" }),
+      );
+      key("i");
+      write(DESCRIPTION, mine);
+      page.items.read.mockResolvedValue({ ...STORY, rev: 24, description: now });
+      fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+      send();
+      await screen.findByRole("region", { name: "It changed while you wrote" });
+      return page;
+    };
+    const { sent } = await meet(
+      html(`<div>After ${link(12)}</div>`),
+      "Right after #12",
+      html(`<div>${link(13)}</div>`),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Edit both/ }));
+    write(DESCRIPTION, "Right after #12 and #13");
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    send();
+    expect(sent[1]).toMatchObject({ to: `<div>Right after ${link(12)} and ${link(13)}</div>` });
+    cleanup();
+    const names = (id: string, said: string) => {
+      const kept = `${said} @<${id}2C3D4E-0000-4000-8000-00000000000A>`;
+      return { format: "markdown" as const, text: `${said} @someone`, kept };
+    };
+    await meet(names("0A", "Ask"), "Ask @someone today", names("0B", "Ping"));
+    expect(screen.queryByRole("button", { name: /^Edit both/ })).toBeNull();
+  });
+
   it("is edited with the changed key, and so is a text in Azure DevOps", async () => {
     await conflict();
     bindKeys({ "devops.edit": "%" });
@@ -361,6 +425,7 @@ describe("a text that changed while you wrote", () => {
     cleanup();
     await open({ ...STORY, description: html("<table><tr><td>Bank</td></tr></table>") });
     expect(screen.getByRole("link", { name: /^Edit in Azure DevOps/ }).textContent).toBe("Edit in Azure DevOps ↗%");
+    expect(screen.getByText("It has a table, which can’t be edited here.")).toBeTruthy();
   });
 });
 

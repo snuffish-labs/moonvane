@@ -301,7 +301,7 @@ describe("one work item", () => {
         },
       },
     });
-    expect(item.description).toEqual({ format: "markdown", text: "Ask @someone first", named: true });
+    expect(item.description).toEqual({ format: "markdown", text: "Ask @someone first", kept: `Ask @<${G(8)}> first` });
   });
 
   it.each([/workitemtypes/, /connectionData/])("is shown, and says why, when %s can't be read", async (down) => {

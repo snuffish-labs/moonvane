@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { DevOpsRefused, Unreachable } from "../../src/api/get.js";
 import type { WorkItemDetails, WorkItemKey } from "../../src/work/item.js";
-import { type Approved, meaningOf, Outbox, type Unsent } from "../../src/work/outbox.js";
+import { type Approved, meaningOf, Outbox, seenOf, type Unsent } from "../../src/work/outbox.js";
 import type { Move, Moved, Sent } from "../../src/work/write.js";
 
 const newFile = () => join(mkdtempSync(join(tmpdir(), "kd-outbox-")), "devops-outbox.json");
@@ -117,6 +117,23 @@ it("holds a change whose item someone changed, with those after it, and sends bo
   expect(sent).toEqual(["c", "a", "b"]);
   expect(items[9012]).toEqual({ rev: 10, state: "Resolved" });
   expect(outbox.waiting()).toEqual([]);
+});
+
+it("doesn't take a Markdown text that names someone for another one when only the state changed", async () => {
+  const outbox = await opened(newFile());
+  const kept = "Ask @<0a1b2c3d-0000-4000-8000-00000000000a>";
+  const at = (rev: number, state: string) =>
+    ({
+      ...{ organization: "shop", id: 9012, rev, title: "Retry", state, sprint: "S", assigned: null, comments: [] },
+      ...{ description: { format: "markdown", text: "Ask @someone", kept }, criteria: null },
+    }) as unknown as WorkItemDetails;
+  const change = { what: "description", rev: 5, from: kept, to: `${kept} first`, markdown: true } as const;
+  await outbox.add("me", {
+    ...waits("a", { change: { ...change, comment: null, filled: [] } }),
+    seen: seenOf(at(5, "New")),
+  });
+  await outbox.goOut("me", async () => at(7, "Active"), vi.fn());
+  expect(heldIn(outbox)[0]?.[1]).toMatchObject({ now: null, fields: ["state"] });
 });
 
 it("records specifically what a teammate changed and holds a conflicting follower instead of auto-releasing it", async () => {

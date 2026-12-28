@@ -129,6 +129,8 @@ it("leaves out an opened item that isn't whole, and keeps the others", async () 
     { at, item: cut },
     { at, item: { ...opened.item, comments } },
     { at: "today", item: opened.item },
+    // From before a text was kept with whom it names.
+    { at, item: { ...opened.item, description: { format: "markdown", text: "Ask @someone", named: true } } },
     opened,
   ];
   writeFileSync(path, JSON.stringify({ ...copy, opened: some }));

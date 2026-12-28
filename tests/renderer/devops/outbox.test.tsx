@@ -245,6 +245,14 @@ it("shows both texts when someone changed the one you edited, and never sends yo
   expect(both.textContent).toContain("Mine");
 });
 
+it("keeps what your waiting text links when you edit it, though theirs no longer does", async () => {
+  if (!("change" in edit)) throw new Error("not an edit");
+  const link = '<a href="https://dev.azure.com/shop/_workitems/edit/12" data-vss-mention="version:1.0">#12</a>';
+  show([unsent("a", { change: { ...edit.change, to: `<div>After ${link}</div>` } })]);
+  fireEvent.keyDown(await list(), { key: "e" });
+  await waitFor(() => expect(document.querySelector(".kd-prose-named")?.textContent).toBe("#12"));
+});
+
 it("won't write over what you are writing, and says why it couldn't be sent", async () => {
   const { outbox, onError } = show([unsent("a", reply("Two"), { why: "refused", error: "Read only" })], {
     opened: true,

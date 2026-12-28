@@ -5,6 +5,7 @@ import {
   type ItemChange,
   type SprintFound,
   type StateChoice,
+  shownMarkdown,
   UNREACHABLE,
   type Unsent,
   type WorkItemDetails,
@@ -163,9 +164,13 @@ function takes(data: BridgeData, bridge: MoonVaneBridge) {
   bridge.sprint.read = async () => data.sprint ?? { team: null, sprints: [], sprint: null };
   bridge.items.edit = async ({ id }, { what, from, to, markdown }) => {
     const format = markdown ? "markdown" : "html";
-    saved(id, what === "title" ? { title: to } : { [what]: { format, text: to } }, {
-      fields: [{ field: what, before: from, after: to }],
-    });
+    saved(
+      id,
+      what === "title" ? { title: to } : { [what]: format === "markdown" ? shownMarkdown(to) : { format, text: to } },
+      {
+        fields: [{ field: what, before: from, after: to }],
+      },
+    );
     return { state: "sent" };
   };
   return { tellWork };

@@ -2380,6 +2380,9 @@ to the markdown. The boards are `ME-*`, and why it is built as it is stands in
 - ✓ **ME5.** Pull request descriptions and handoffs
   ([#2239](https://github.com/snuffish-labs/moonvane/issues/2239)).
 
+- ✓ **ME6.** Descriptions that link items or name people, and why one can't be edited here
+  ([#2270](https://github.com/snuffish-labs/moonvane/issues/2270)).
+
 ## OP · Where a coordinator's pull request is opened
 
 After a coordinator's sessions were done, nothing said where their pull requests are opened, and on GitHub MoonVane

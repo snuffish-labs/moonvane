@@ -8,6 +8,7 @@ import { avatarOf } from "../api/avatar.js";
 import { DevOpsRefused, getJson, type Json, type PullRef, postJson, send } from "../api/get.js";
 import type { StateCategory } from "../protocol.js";
 import { branch, commitOf, segment } from "../pulls/pulls.js";
+import { NOBODY, shownMarkdown } from "./mentions.js";
 import { categories, listOf, type States, textOf } from "./work.js";
 
 const API = "api-version=7.1";
@@ -174,8 +175,7 @@ function richTextOf(item: Json, field: string): RichText | null {
   if (!isText(text) || isBlank(text)) return null;
   const formats = isObject(item.multilineFieldsFormat) ? item.multilineFieldsFormat : {};
   if (formats[field] !== "markdown") return { format: "html", text };
-  const named = withNames(text, null);
-  return { format: "markdown", text: named, ...(named !== text && { named: true }) };
+  return shownMarkdown(text);
 }
 
 async function nearOf(id: unknown, fields: Json, r: Reader): Promise<NearItem> {
@@ -252,7 +252,7 @@ function withNames(text: string, rendered: unknown): string {
         name.replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ENTITIES[e] ?? e),
       );
   }
-  return text.replace(/@<([\da-f-]{36})>/gi, (_, id: string) => `@${names.get(id.toLowerCase()) ?? "someone"}`);
+  return text.replace(/@<([\da-f-]{36})>/gi, (_, id: string) => `@${names.get(id.toLowerCase()) ?? NOBODY.slice(1)}`);
 }
 
 /** The ids of who a comment names: by a link in HTML, by the id alone in Markdown. */

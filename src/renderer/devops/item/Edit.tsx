@@ -1,7 +1,7 @@
 // Editing an item's title and texts (plan DO13, decision 0059): the field you write in. Only its sheet's Send sends it.
 
-import type { Edit, RichText, WorkItemDetails } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type ReactNode, type RefObject, useContext, useEffect, useRef } from "react";
+import { type Edit, keptText, type RichText, type WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import { type KeyboardEvent, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
@@ -10,7 +10,7 @@ import { isMac, modKey } from "../../keys.js";
 import { type FieldProps, MarkdownField, useMarkdownSwitch } from "../../markdown/Field.js";
 import { sendKey } from "../../parts/SendFrame.js";
 import { hostOf, onGitHub, there } from "../host.js";
-import { fromEdit, toEdit } from "./editable.js";
+import { fromEdit, markedOf, richOf, toEdit } from "./editable.js";
 import { useChangeSheet } from "./Move.js";
 import { ReadPicture } from "./RichText.js";
 import "./edit.css";
@@ -19,9 +19,15 @@ export type Part = Edit["what"];
 
 /**
  * What you are writing in an item, and the item as it was when you began. `asked`: you have asked to save just this, and
- * the text was another by then.
+ * the text was another by then. `also`: other texts whose links and names yours has, besides those of the item's.
  */
-export type Editing = { what: Part; item: WorkItemDetails; typed: string; asked?: true };
+export type Editing = {
+  what: Part;
+  item: WorkItemDetails;
+  typed: string;
+  asked?: true;
+  also?: readonly (RichText | null)[];
+};
 
 type OnEditing = (change: (was: Editing | undefined) => Editing | undefined) => void;
 
@@ -57,45 +63,55 @@ export function firstPart(item: WorkItemDetails): Part {
   return item.criteria ? "criteria" : "title";
 }
 
+const readOf = (what: Part, item: WorkItemDetails) => (what === "title" ? { typed: item.title } : toEdit(item[what]));
+
 /** A title or text as you edit it; null for one with something in it that would be lost. */
-export const typedOf = (what: Part, item: WorkItemDetails) => (what === "title" ? item.title : toEdit(item[what]));
+export function typedOf(what: Part, item: WorkItemDetails): string | null {
+  const read = readOf(what, item);
+  return "typed" in read ? read.typed : null;
+}
 
 /** Starts an edit, in Azure DevOps for a text with something in it that would be lost here. */
 export function EditButton({ what, keyed, edits }: { what: Part; keyed: boolean; edits: Edits }) {
   const { now: item, onEditing, at } = edits;
   const chip = useKeys()("devops.edit");
-  const typed = typedOf(what, item);
+  const read = readOf(what, item);
   const ref = (el: HTMLElement | null) => {
     if (keyed) at.current = el;
   };
-  if (typed === null)
+  if ("lost" in read)
     return (
-      <a
-        ref={ref}
-        className="kd-button"
-        data-variant="quiet"
-        href={item.url}
-        target="_blank"
-        rel="noreferrer noopener"
-        title={`The ${CALLED[what]} has something in it that can't be edited here, such as a table or a picture`}
-      >
-        Edit {there(item)} ↗{keyed && <Kbd keys={chip} />}
-      </a>
+      <>
+        <a
+          ref={ref}
+          className="kd-button"
+          data-variant="quiet"
+          href={item.url}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          Edit {there(item)} ↗{keyed && <Kbd keys={chip} />}
+        </a>
+        <p className="kd-item-note">It has {read.lost}, which can’t be edited here.</p>
+      </>
     );
   return (
     <Button
       ref={ref}
       variant="quiet"
       {...(keyed && { kbd: chip })}
-      onClick={() => onEditing(() => ({ what, item, typed }))}
+      onClick={() => onEditing(() => ({ what, item, typed: read.typed }))}
     >
       {what === "title" || item[what] ? "Edit" : "Write"} <span className="kd-sr-only">the {CALLED[what]}</span>
     </Button>
   );
 }
 
-/** What is sent of what you wrote; null when that is nothing new, so an unchanged text is never written anew. */
-function changeOf({ what, item, typed }: Editing) {
+/**
+ * What is sent of what you wrote; null when that is nothing new, so an unchanged text is never written anew. `began`: the
+ * item as you began, which says what the links and names in yours are.
+ */
+function changeOf({ what, item, typed, also = [] }: Editing, began = item) {
   const name = CALLED[what];
   if (what === "title") {
     const to = typed.trim();
@@ -103,12 +119,12 @@ function changeOf({ what, item, typed }: Editing) {
   }
   const was: RichText | null = item[what];
   const format = was?.format ?? (onGitHub(item) ? "markdown" : "html");
-  const to = fromEdit(typed, format);
-  if (toEdit({ format, text: to }) === toEdit(was)) return null;
-  return { what, name, from: was?.text ?? "", to, markdown: format === "markdown" };
+  const to = fromEdit(typed, format, [...also, began[what]]);
+  if (typedOf(what, { ...item, [what]: to === "" ? null : richOf(format, to) }) === typedOf(what, item)) return null;
+  return { what, name, from: textOf(what, item), to, markdown: format === "markdown" };
 }
 
-const textOf = (what: Part, item: WorkItemDetails) => (what === "title" ? item.title : (item[what]?.text ?? ""));
+const textOf = (what: Part, item: WorkItemDetails) => (what === "title" ? item.title : keptText(item[what]));
 
 /**
  * What you wrote as it stands to the item as it is now. Something else in it may have changed since you began, which is
@@ -125,7 +141,8 @@ function standingOf(
   const same = textOf(what, now) === textOf(what, item) || (theirs !== null && theirs === typedOf(what, item));
   if (!same && changeOf(began) === null)
     return theirs === null ? {} : { editing: { what, item: now, typed: theirs }, to: null };
-  return { editing: same ? { ...began, item: now } : began, to: changeOf({ ...began, item: now }), changed: !same };
+  const editing = same ? { ...began, item: now } : began;
+  return { editing, to: changeOf({ ...began, item: now }, editing.item), changed: !same };
 }
 
 /** The edit of `item`, which the window keeps in `editing` while another view shows, and its sheet. */
@@ -185,9 +202,11 @@ function TitleField({ value, onChange, label, field }: Pick<FieldProps, "value" 
 /** The field you write in, in the text's place (boards item-edit and ME-*). */
 export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
   const { onEditing, at, save, canSave } = edits;
-  const { what, item, typed, asked } = editing;
+  const { what, item, typed, asked, also } = editing;
   const { asMarkdown, markdownSwitch, onKey } = useMarkdownSwitch();
   const picture = useContext(ReadPicture);
+  const was = what === "title" ? null : item[what];
+  const signs = useMemo(() => ({ marked: markedOf([...(also ?? []), was]) }), [also, was]);
   const cancel = () => onEditing(() => undefined);
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
@@ -202,18 +221,18 @@ export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
   };
   const field = {
     value: typed,
-    onChange: (next: string) => onEditing(() => ({ what, item, typed: next })),
+    onChange: (next: string) => onEditing(() => ({ what, item, typed: next, ...(also && { also }) })),
     label: `The ${CALLED[what]} of #${item.id}`,
     field: at,
   };
-  const format = what === "title" ? null : (item[what]?.format ?? (onGitHub(item) ? "markdown" : "html"));
+  const format = what === "title" ? null : (was?.format ?? (onGitHub(item) ? "markdown" : "html"));
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc and ⌘↵ act from Save and Cancel as well as the field.
     <div className="kd-edit" onKeyDown={onKeyDown}>
       {format === null ? (
         <TitleField {...field} />
       ) : (
-        <MarkdownField {...{ ...field, picture, asMarkdown }} lines={format === "html"} />
+        <MarkdownField {...{ ...field, picture, asMarkdown, signs }} lines={format === "html"} />
       )}
       <div className="kd-edit-actions">
         <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!canSave} onClick={save}>

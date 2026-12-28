@@ -229,7 +229,7 @@ export function Preview(props: FieldProps & Shared & { hidden: boolean }) {
           <SelectionMenu view={view} onlyLines={format.onlyLines} pressing={pressing} />
           <AddMenu view={view} onlyLines={format.onlyLines} />
           {!format.onlyLines && <TableTools view={view} />}
-          {signs && lists.current && signs.lists(lists.current.editor)}
+          {lists.current && signs?.lists?.(lists.current.editor)}
         </>
       )}
     </div>

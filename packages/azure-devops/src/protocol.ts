@@ -47,11 +47,16 @@ export {
 export type { Link, LinkAsk, Linkable } from "./work/links.js";
 export {
   ambiguousMentionsIn,
+  firstNamed,
+  isOneNamed,
+  keptText,
   type Mention,
   mentionsIn,
+  NOBODY,
   type Person,
   type Reference,
   referencesIn,
+  shownMarkdown,
 } from "./work/mentions.js";
 export type { AskedField, StateChoice } from "./work/moves.js";
 export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./work/outbox.js";
