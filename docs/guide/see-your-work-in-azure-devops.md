@@ -33,8 +33,8 @@ what needs you first, then how much is with Claude, in progress and next. A long
 panel beside the list shows it whole; in a smaller window it takes two lines.
 
 When your work is in more than one project or repository, the first button in the title bar says **Everywhere**. Press
-it, or ⇧F, and pick one: **My work**, **Threads**, **All items** and Pull requests then show only what is there, until you
-pick **Everywhere** again.
+it, or ⇧F, and pick one: **My work**, **Threads**, **All items**, Pull requests, Needs you and History then show only what is
+there, until you pick **Everywhere** again.
 
 Move with J and K, and press ↵ to open an item. When there is room, from a window about 1280 pixels wide, the
 item you are on also shows in a panel beside the list, here, in the sprint and in **All items**: who has it, the

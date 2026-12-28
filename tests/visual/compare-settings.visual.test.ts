@@ -1,0 +1,81 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { installBridge } from "../../src/renderer/example/bridge.js";
+import { railData } from "../../src/renderer/example/rail-data.js";
+import { boards, browser, builtWindow, out, url } from "./compare-boards.js";
+import { brokenLabels } from "./labels.js";
+import { showSettings } from "./settings-bridge.js";
+import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
+
+/** Settings, and the sidebar's row that opens it, beside their boards, part of `npm run compare`. */
+builtWindow(4476);
+
+/** The Settings boards, each in the modes the canvas draws it: each opens its section of the Settings page. */
+const SETTINGS_BOARDS = [
+  { board: "SE-settings", section: "Appearance", mode: "mocha" },
+  { board: "SE-settings", section: "Appearance", mode: "latte" },
+  { board: "SE-code", section: "Code and diffs", mode: "mocha" },
+  { board: "SE-code", section: "Code and diffs", mode: "latte" },
+  { board: "F-Set-General", section: "General", mode: "mocha" },
+  { board: "Settings", section: "Appearance", mode: "mocha" },
+  { board: "Settings", section: "Appearance", mode: "latte" },
+  { board: "K-settings", section: "Vim", mode: "mocha" },
+  { board: "K-settings", section: "Vim", mode: "latte" },
+  // The canvas draws Sessions in Latte only.
+  { board: "F-Set-Sessions", section: "Sessions", mode: "latte" },
+  { board: "GH-track", section: "Accounts", mode: "mocha" },
+  { board: "GH-track", section: "Accounts", mode: "latte" },
+] as const;
+
+describe("the Settings boards beside the build", () => {
+  it.each(SETTINGS_BOARDS)(
+    "writes $board beside its board",
+    async ({ board, section, mode }) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: mode === "mocha" ? "dark" : "light",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await showSettings(page, url, section);
+      if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
+      if (section === "Accounts") {
+        await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");
+        const account = page.getByRole("heading", { name: "GitHub", exact: true });
+        await account.evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+      }
+      expect(await brokenLabels(page)).toEqual([]);
+      // The guide pictures the build alone (scripts/docs-screenshots.ts).
+      const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
+      const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
+      await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe("the sidebar's Settings entry beside its board", () => {
+  it.each(["mocha", "latte"] as const)("writes SE-entry in %s", async (mode) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: mode === "mocha" ? "dark" : "light",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.addInitScript(installBridge, railData(10));
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+3");
+    await page.locator('.kd-session[aria-current="true"]').waitFor();
+    const build = await page.screenshot();
+    const render = readFileSync(resolve(boards, `SE-entry-${mode}.png`));
+    await sideBySide(page, `SE-entry · ${mode}`, render, build, resolve(out, `SE-entry-${mode}.png`));
+    await page.close();
+  });
+});

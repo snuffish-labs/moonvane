@@ -841,12 +841,14 @@ function ownView(view: View, pull: string | null, item: string | null): string |
   return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
 }
 
+const ALL = "all projects";
+
 /** Where the breadcrumb says the shown session or view is. */
 function placeOf(view: View, shown: SessionEntry | undefined, host: string | undefined): string {
   if (view === "devops") return "Work";
   if (isCover(view)) return COVERS[view];
   if (view === "pulls") return host ?? "Azure DevOps";
-  return shown?.host ?? shown?.project ?? shown?.path ?? "all projects";
+  return shown?.host ?? shown?.project ?? shown?.path ?? ALL;
 }
 
 /** What can stand over a session's chat, as the breadcrumb names it. */
@@ -898,6 +900,16 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
   );
 }
 
+/** Where it is, before its name. The place switch says "all projects" itself, so beside that it is hidden. */
+const CrumbPath = ({ place, own, folder }: { place: string; own: boolean; folder: string | undefined }) => (
+  <span className="kd-crumb-path" data-all={place === ALL || undefined}>
+    <span className="kd-crumb-place" data-own={own || undefined} title={folder}>
+      {place}
+    </span>
+    <span aria-hidden="true">/</span>
+  </span>
+);
+
 /**
  * Where the window is: the shown session's ring, folder and name, then its Review (⇧⌘R) to open, or Review while it
  * shows, and likewise your own pull request it works on; or one of the window's own views across all projects. Home has
@@ -942,14 +954,7 @@ function Breadcrumb(
       <PlaceSwitch places={props.places} mac={mac} />
       {shown && <StatusRing state={shown.ring} size={14} />}
       {view === "needs-you" && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      {placed && (
-        <span className="kd-crumb-path">
-          <span className="kd-crumb-place" data-own={own !== null || undefined} title={shown?.folder}>
-            {placeOf(view, shown, props.host)}
-          </span>
-          <span aria-hidden="true">/</span>
-        </span>
-      )}
+      {placed && <CrumbPath place={placeOf(view, shown, props.host)} own={own !== null} folder={shown?.folder} />}
       {over && !shown?.own ? (
         <button type="button" className="kd-crumb-back" onClick={() => onOver(null)}>
           {shown?.name}

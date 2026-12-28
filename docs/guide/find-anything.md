@@ -79,9 +79,9 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
 1. Press ⌘Y for History.
 2. Press / or ⌘F and type to search titles, transcripts, handoffs and surfaces. ↓ or ↵ goes to what it found. Esc empties
    the search, and a second Esc goes back to the list.
-3. Step through the filters with ⇥: **Sessions**, **Plans**, **Surfaces**, **Decisions**, **This project** (the repository
-   you were last in, its worktrees included) and **Archived**. Each says how many it lists, and shows once there is
-   something under it.
+3. Step through the filters with ⇥: **Sessions**, **Plans**, **Surfaces**, **Decisions** and **Archived**. Each
+   says how many it lists, and shows once there is something under it. To see one repository or project, press ⇧F and
+   pick it: its worktrees are included.
 4. Pick a row with a click or J and K. The preview shows how the session started and how it ended. L goes into the
    preview, where ⇥ steps through its buttons, and H goes back.
 5. Double-click the row or press **Reopen** (↵) to go on in the same conversation, or **Continue in a new session** (⌘↵) to start a new one

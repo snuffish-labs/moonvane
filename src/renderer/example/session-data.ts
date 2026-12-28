@@ -28,6 +28,7 @@ export const home: BridgeData = {
     ...{ sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${i}`, title: name, cwd: `${PROJECTS}/${name}` },
     ...{ lastModified: now - (i * 11 + 1) * HOUR, gitBranch: "main", screens: 0, decisions: 0 },
     repository: `${PROJECTS}/${name}`,
+    place: null,
   })),
   folder: shopWeb,
   starts: started,

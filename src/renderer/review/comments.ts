@@ -125,7 +125,7 @@ export type Verdict = "approve" | "changes";
 const ENDS = 5;
 
 /** The code to quote with a comment: what was selected, or its lines whole; null for blank ones, which name no place. */
-function codeOf({ part, before = [] }: DraftComment): string | null {
+export function codeOf({ part, before = [] }: DraftComment): string | null {
   const lines = before.length > 2 * ENDS + 1 ? [...before.slice(0, ENDS), "…", ...before.slice(-ENDS)] : before;
   const text = part?.text ?? (lines.length === 1 ? lines[0]?.trim() : lines.join("\n")) ?? "";
   return text.trim() === "" ? null : text;

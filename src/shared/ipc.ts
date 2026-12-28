@@ -118,6 +118,7 @@ import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
+import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
 import type { Rules } from "./rules.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
@@ -207,14 +208,15 @@ export type HandoffBridge = {
 };
 
 /**
- * A past session in History: Claude Code's record of it, how many screens and decisions it has, and the root of the
- * repository its folder is in (`repositoryOf`). `review` is on a review session: `where` is `repository @ branch` of its
- * pull request, or why there is none.
+ * A past session in History: Claude Code's record of it, how many screens and decisions it has, the root of the
+ * repository its folder is in (`repositoryOf`) and the place that is in, null when nobody knows. `review` is on a
+ * review session: `where` is `repository @ branch` of its pull request, or why there is none.
  */
 export type PastSession = StoredSession & {
   screens: number;
   decisions: number;
   repository: string;
+  place: Place | null;
   review?: { where: string };
 };
 

@@ -22,6 +22,9 @@ on 2026-12-28 ([#2206](https://github.com/snuffish-labs/moonvane/issues/2206)).
   clone in a folder of another name is the same one.
 - **In Pull requests a project shows all its repositories,** and a press on one narrows to it.
 - **Sprint isn't narrowed.** It is one team's, in one project. The menu that follows another team stands there alone.
+- **Needs you says what it leaves out:** how many wait in other places, with a way to them. ⌘J walks what waits in the
+  place. What you open from outside it, by a notification or the palette, shows every place again.
+- **History has the pick in place of *This project*,** which followed the session shown last and so changed by itself.
 - **The counts in the sidebar stay whole,** so narrowing never hides that something waits. The tabs of Work count what
   the list has.
 

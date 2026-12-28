@@ -90,6 +90,7 @@ import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
+import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
@@ -117,13 +118,14 @@ import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
+import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { opening } from "./needs-you/place.js";
-import { nextAt } from "./needs-you/ways.js";
+import { listed, opening } from "./needs-you/place.js";
+import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
-import { useNarrowedPlace } from "./places/narrowed.js";
+import { narrowTo, useNarrowedPlace } from "./places/narrowed.js";
 import { type Choice, placesAmong } from "./places/places.js";
 import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
@@ -534,6 +536,9 @@ function useEarlier(): readonly PastAsk[] {
   return asks;
 }
 
+const earlierIn = (place: Place | null, asks: readonly PastAsk[]) =>
+  place ? asks.filter((a) => a.place === place.id) : asks;
+
 /** Folders from the Claude Code history, read when home shows. */
 function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
   const [recent, setRecent] = useState<RecentFolder[]>([]);
@@ -928,8 +933,8 @@ function useWhere(
 }
 
 /**
- * The session shown last, while it is still in the window: its folder is History's "This project", and while it runs, a
- * past surface can be opened in it.
+ * The session shown last, while it is still in the window: the palette lists its repository's decisions first, and while
+ * it runs, a past surface can be opened in it.
  */
 function useLastSession(session: string | null, views: SessionViews, go: Go) {
   const [last, setLast] = useState<string | null>(null);
@@ -950,7 +955,7 @@ function useLastSession(session: string | null, views: SessionViews, go: Go) {
   const its = by ? startedInOf(info, by) : null;
   return {
     folder: its ?? info.worktreeOf?.folder ?? info.cwd,
-    // History knows a folder's repository only from a session that ran there, as this one did.
+    // The palette knows a folder's repository only from a session that ran there, as this one did.
     project: its ?? info.cwd,
     running: opens ? { name: nameOf(info), open } : undefined,
   };
@@ -2158,8 +2163,40 @@ const isDevOpsOffline = (work: Work, discussions: Discussions): boolean =>
   (discussions.state === "failed" && discussions.offline) ||
   (work.state === "synced" && work.offline && discussions.state !== "synced");
 
+/** The places there are to choose between, and what waits in `onlyIn` and away from it. */
+function usePlaces(from: {
+  work: Work;
+  discussions: Discussions;
+  inbox: Inbox;
+  buildsRead: Builds;
+  sessions: readonly SessionSnapshot[];
+  entries: readonly Entry[];
+  onlyIn: Place | null;
+  inHistory: boolean;
+}) {
+  const { work, discussions, inbox, buildsRead, sessions, entries, onlyIn, inHistory } = from;
+  // Those of the past sessions, which only History lists and reads.
+  const [past, setPast] = useState<readonly Place[]>([]);
+  const places = useMemo(
+    () =>
+      placesAmong({
+        ...{ work, discussions, inbox, builds: waitingBuilds(buildsRead) },
+        others: [
+          ...sessions.flatMap(({ info }) => info.place ?? []),
+          ...entries.flatMap((e) => belongsTo(e, inbox, sessions) ?? []),
+          ...(inHistory ? past : []),
+        ],
+      }),
+    [work, discussions, inbox, buildsRead, sessions, entries, inHistory, past],
+  );
+  const waiting = useMemo(() => splitAt(onlyIn, entries, inbox, sessions), [onlyIn, entries, inbox, sessions]);
+  return { places, waiting, setPast };
+}
+
 /** The places when what shows is a list that one of them can stand alone in, else null. A team's sprint is in one project already. */
 const placesOver = ({ view, devops, pulls }: Route, places: readonly Choice[]) =>
+  view === "needs-you" ||
+  view === "history" ||
   (view === "devops" && devops.open.length === 0 && devops.tab !== "sprint") ||
   (view === "pulls" && pulls.open === null)
     ? places
@@ -2283,14 +2320,10 @@ function App({ views }: { views: SessionViews }) {
   const azureBuilds = useBuilds(setNotice);
   const buildsRead = useMemo(() => bothBuilds(azureBuilds, gitHub), [azureBuilds, gitHub]);
   const builds = waitingBuilds(buildsRead);
-  const places = useMemo(
-    () =>
-      placesAmong({
-        ...{ work, discussions, inbox, builds: waitingBuilds(buildsRead) },
-        others: sessions.flatMap(({ info }) => info.place ?? []),
-      }),
-    [work, discussions, inbox, buildsRead, sessions],
-  );
+  const { places, waiting, setPast } = usePlaces({
+    ...{ work, discussions, inbox, buildsRead, sessions, onlyIn },
+    ...{ entries: queue.waiting, inHistory: behind.view === "history" },
+  });
   const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
     void bridge()
       .discussions.setAside({ organization, id, comment: comment.id, aside })
@@ -2349,7 +2382,8 @@ function App({ views }: { views: SessionViews }) {
     setNotice,
   );
   const next = (outside?: { id: string | null }) => {
-    const to = nextAt(queue.waiting, route, outside);
+    const { to, everywhere } = nextIn(waiting, route, outside);
+    if (everywhere) narrowTo(null);
     if (to) go(to);
   };
   // ⌥⌘J from another app is ⌘J here; the listener reads the latest `land` without subscribing again.
@@ -2982,7 +3016,8 @@ function App({ views }: { views: SessionViews }) {
                 handoff={bridge().handoff}
                 mac={mac}
                 now={now}
-                project={last.project}
+                only={onlyIn}
+                onPlaces={setPast}
                 synced={inbox.state === "synced" && !inbox.kept}
                 last={last.running}
                 start={(cwd) => bridge().start(cwd)}
@@ -3005,9 +3040,11 @@ function App({ views }: { views: SessionViews }) {
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}
                 onOpenCloud={openCloudWith(setNotice)}
-                earlier={earlier}
+                earlier={earlierIn(onlyIn, earlier)}
                 onReopen={reopen}
-                queue={queue.waiting}
+                queue={waiting.here}
+                only={onlyIn}
+                elsewhere={listed(waiting.away).length}
                 sending={queue.sending}
                 order={queue.order}
                 said={outbox.said}
@@ -3151,10 +3188,16 @@ function App({ views }: { views: SessionViews }) {
           work,
           openItem,
           startItem,
-          openCard: ({ card }) => go((from) => ({ view: "needs-you", ...opening(card, from["needs-you"]) })),
+          openCard: ({ card }) => {
+            if (waiting.away.some((e) => e.card.id === card.id)) narrowTo(null);
+            go((from) => ({ view: "needs-you", ...opening(card, from["needs-you"]) }));
+          },
           go,
           reopen,
-          openDecision: (decision) => go((from) => ({ view: "history", ...atDecision(decision, from.history) })),
+          openDecision: (decision) => {
+            if (decision.place?.id !== onlyIn?.id) narrowTo(null);
+            go((from) => ({ view: "history", ...atDecision(decision, from.history) }));
+          },
           newSession: () => openHome(),
           next,
           review: () => showOver("review"),

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../shared/ipc.js";
+import type { Place } from "../../shared/place.js";
 import { errorText } from "../error-text.js";
 import { decisionText } from "../history/decision-text.js";
 import { folderName } from "../window/sessions.js";
@@ -15,8 +16,8 @@ export interface PastRecord {
   /** The session it came from. */
   detail: string;
   sessionId: string;
-  /** Set on a decision: what History opens on. */
-  decision?: PastDecision;
+  /** Set on a decision: what History opens on, and the place its session was in, null when nobody knows. */
+  decision?: PastDecision & { place: Place | null };
   /** A decision's repository, what was decided and why, searched as written. */
   text?: string;
 }
@@ -51,7 +52,7 @@ export function pastRecords(
       label: `${d.id} ${d.topic}${d.status === "active" ? "" : ` (${d.status})`}`,
       detail: session.title,
       sessionId: d.sessionId,
-      decision: d,
+      decision: { ...d, place: session.place },
       // Not in the label's words: a repository's name finds its sessions first.
       text: `${folderName(session.repository).toLowerCase()}\n${decisionText(d)}`,
     });

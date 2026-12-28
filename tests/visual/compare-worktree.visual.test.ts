@@ -66,7 +66,7 @@ const data: BridgeData = {
     sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${i}`,
     title: "Earlier work",
     lastModified: now - (i + 1) * HOUR,
-    ...{ cwd, repository: cwd, gitBranch: "main", screens: 0, decisions: 0 },
+    ...{ cwd, repository: cwd, gitBranch: "main", screens: 0, decisions: 0, place: null },
   })),
   openPlans: [
     { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" } },

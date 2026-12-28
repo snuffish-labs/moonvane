@@ -33,6 +33,7 @@ const past: PastSession[] = [
     screens: 0,
     decisions: 0,
     repository: "/Users/me/work/shop-web",
+    place: null,
   },
 ];
 

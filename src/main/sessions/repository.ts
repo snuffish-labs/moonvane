@@ -1,9 +1,9 @@
-// Which repository a past session's folder belongs to, for History's This project and the Decision Log. It reads git's
+// Which repository a past session's folder belongs to, for History and the Decision Log. It reads git's
 // own files instead of running git: History asks for hundreds of folders at once.
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { inAzure, onGitHub, type Place } from "../../shared/place.js";
+import { inAzure, onGitHub, type Place, placeOfPull } from "../../shared/place.js";
 
 /** What `<folder>/.git` says the repository's root is, or null when `folder` is no checkout. */
 function rootAt(folder: string): string | null {
@@ -128,6 +128,15 @@ export function placeOfFolder(cwd: string): Place {
   }
   return { id: root, name: basename(root).replace(/\.git$/, "") };
 }
+
+/**
+ * `placeOfFolder` for a past session's folder. A pull request's clone has no remote, so it is in its pull request's
+ * place (`reviewed`, null for any other folder); null once no list has that.
+ */
+export const placeOfPast = (
+  cwd: string,
+  reviewed: { pull: Parameters<typeof placeOfPull>[0] | null } | null,
+): Place | null => (reviewed ? reviewed.pull && placeOfPull(reviewed.pull) : placeOfFolder(cwd));
 
 const remoteMatchesAdo = (repoRoot: string, organization: string, repository: string): boolean =>
   remotesOf(repoRoot).some((url) => urlMatchesAdo(url, organization.toLowerCase(), repository.toLowerCase()));

@@ -216,6 +216,7 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    it puts in the box; the change shows as a small diff, and posts as Azure DevOps' own suggestion, which the author
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
    changes drawn the same way. One that the author has applied says **applied** and shows its lines plain.
+   To change a draft of yours, press **Edit** on it, then ⌘↵ to save it.
 7. Press ⌘L to ask Claude about the pull request. The conversation stands beside the diffs, or in a sheet under them
    while the rail is hidden, and is still there when you come back to the review. To ask about some lines,
    select them and press ⌘L: a box opens under the last one. Its answer can
@@ -238,6 +239,10 @@ in the repository, the review opens in Pull requests instead and has no row.
 
 When a push comes while the review is open, Claude reads it, and the session's row says **Needs you** with how many of
 the open threads the push answers. Open the session: Ask Claude shows what changed, and what it says of each thread.
+
+A draft stays with its line when a push moves it, and says where it was, such as *was line 10*. If the push changed the
+line, the draft waits above the files with the code you wrote it on. **Show the line now** goes to what stands there. It
+waits there too when MoonVane can't tell where its line is, and says why.
 
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them. If MoonVane closes while
 it posts them, the ones that went out are gone from your drafts when you open it again, and **Finish review** says which

@@ -45,7 +45,7 @@ import { windowReady } from "./window-ready.js";
 /**
  * The Work part of `npm run compare`: opens the built window as each board of the DevOps mockups shows it, at 1440×900
  * in Mocha and Latte, and writes it beside the board to dist/screenshots/compare. The boards are drawn from
- * docs/design/devops/mockups.html itself, so they have no render to keep. As in compare.visual.test.ts, only a page
+ * docs/design/devops/mockups.html itself, so they have no render to keep. As in compare-boards.ts, only a page
  * error fails: how close they come is for the PR's author and reviewer to judge.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -645,7 +645,7 @@ describe.each(["mocha", "latte"] as const)("the Work boards beside the build in 
     await page.close();
   };
 
-  // Side by side, as in compare.visual.test.ts: each board has its own page.
+  // Side by side, as in compare-boards.ts: each board has its own page.
   it.concurrent.each(BOARDS.map((b) => ({ as: b.board, ...b })))(
     "writes $as beside its board",
     async ({ board, as, data, open }) => {

@@ -42,10 +42,12 @@ import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
 import { SurfaceRenderer } from "../surface/SurfaceRenderer.js";
 import { stepTabs } from "../tabs.js";
-import { folderName, shortPath } from "../window/sessions.js";
+import { folderName } from "../window/sessions.js";
 import "./history.css";
 import type { PastPlan } from "../../main/plans/plans.js";
+import type { Place } from "../../shared/place.js";
 import { plainText } from "../../shared/plain-text.js";
+import { Nowhere } from "../places/Nowhere.js";
 import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
 import { HistoryList, rowTime } from "./HistoryList.js";
@@ -396,7 +398,6 @@ const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "plans", label: "Plans", title: "Plans run as phases" },
   { value: "screens", label: "Surfaces", title: "Sessions that showed surfaces" },
   { value: "decisions", label: "Decisions", title: "Sessions that recorded decisions" },
-  { value: "project", label: "This project" },
   { value: "kept", label: "Worktrees kept", title: "Sessions whose worktree is still there with nobody in it" },
   { value: "archived", label: "Archived" },
 ];
@@ -407,10 +408,9 @@ function ScopePicker(props: {
   offered: readonly Scope[];
   /** How many each filter lists; null until all is read. */
   counts: Readonly<Record<Scope, number>> | null;
-  project: string | null;
   onScope: (s: Scope) => void;
 }) {
-  const { scope, offered, counts, project, onScope } = props;
+  const { scope, offered, counts, onScope } = props;
   if (offered.length === 1) return null;
   return (
     <div className="kd-history-scope">
@@ -422,11 +422,7 @@ function ScopePicker(props: {
       >
         {SCOPES.filter((o) => offered.includes(o.value)).map((o) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-          <label
-            key={o.value}
-            className="kd-tab"
-            title={o.value === "project" && project !== null ? shortPath(project) : o.title}
-          >
+          <label key={o.value} className="kd-tab" title={o.title}>
             <Radio value={o.value} className="kd-sr-only" />
             {counts ? `${o.label} · ${counts[o.value]}` : o.label}
           </label>
@@ -470,11 +466,10 @@ function useKept(history: HistoryBridge, onError: (message: string) => void): Re
   return kept;
 }
 
-/** Whether a past session belongs under a filter that narrows the unarchived ones; `project` is a repository. */
-const IN_SCOPE: Partial<Record<Scope, (s: PastSession, project: string | null) => boolean>> = {
+/** Whether a past session belongs under a filter that narrows the unarchived ones. */
+const IN_SCOPE: Partial<Record<Scope, (s: PastSession) => boolean>> = {
   screens: (s) => s.screens > 0,
   decisions: (s) => s.decisions > 0,
-  project: (s, project) => s.repository === project,
 };
 
 /**
@@ -551,7 +546,6 @@ const NOUN: Record<Scope, string> = {
   plans: "plan",
   screens: "surface",
   decisions: "decision",
-  project: "session",
   kept: "session",
   archived: "session",
 };
@@ -561,8 +555,6 @@ interface Records {
   archived: ReadonlySet<string> | null;
   /** Why a session's worktree is still there, by its id; null until that is read. */
   kept: Readonly<Record<string, string>> | null;
-  /** The repository of This project. */
-  project: string | null;
   screens: readonly PastScreen[];
   decisions: readonly PastDecision[];
   plans: readonly PastPlan[];
@@ -578,7 +570,7 @@ function offeredScopes(from: Records): Scope[] {
   const live = liveIn(from);
   // Until the records are read, a session's own count says that there are some.
   const has = (scope: "screens" | "decisions") =>
-    from.read ? rowsIn(scope, from, "", []).length > 0 : live.some((s) => IN_SCOPE[scope]?.(s, from.project));
+    from.read ? rowsIn(scope, from, "", []).length > 0 : live.some((s) => IN_SCOPE[scope]?.(s));
   const offered: Partial<Record<Scope, boolean>> = {
     all: true,
     // Sessions alone differs from All only once screens or records mix in.
@@ -586,9 +578,8 @@ function offeredScopes(from: Records): Scope[] {
     plans: planRows(from.plans, live, "", live).length > 0,
     screens: has("screens"),
     decisions: has("decisions"),
-    project: from.project !== null,
     kept: rowsIn("kept", from, "", []).length > 0,
-    archived: (from.archived?.size ?? 0) > 0,
+    archived: rowsIn("archived", from, "", []).length > 0,
   };
   return SCOPES.map((o) => o.value).filter((scope) => offered[scope]);
 }
@@ -609,12 +600,11 @@ function rowsIn(scope: Scope, from: Records, query: string, matches: readonly Se
   const pool =
     scope === "archived"
       ? all.filter((s) => from.archived?.has(s.sessionId))
-      : live.filter((s) => IN_SCOPE[scope]?.(s, from.project) ?? true);
+      : live.filter((s) => IN_SCOPE[scope]?.(s) ?? true);
   if (scope === "screens") return screenRows(pool, from.screens, query);
   if (scope === "decisions") return decisionRows(pool, from.decisions, query);
   const rows = historyRows(pool, query, matches);
-  // This project is All, narrowed to the repository.
-  if (scope !== "all" && scope !== "project") return rows;
+  if (scope !== "all") return rows;
   return newestFirst([...rows, ...screenRows(pool, from.screens, query), ...decisionRows(pool, from.decisions, query)]);
 }
 
@@ -627,7 +617,6 @@ function countsOf(from: Records): Record<Scope, number> {
     plans: rowsIn("plans", from, "", []).filter((r) => !r.plan?.phase).length,
     screens: count("screens"),
     decisions: count("decisions"),
-    project: count("project"),
     kept: count("kept"),
     archived: count("archived"),
   };
@@ -697,6 +686,8 @@ function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, read
  */
 function NoRows(props: {
   none: boolean;
+  /** The one place that shows, when it has none; null while it has, or every place shows. */
+  noneIn: Place | null;
   scope: Scope;
   query: string;
   /** Whether the records are read, and the transcripts searched. */
@@ -707,7 +698,7 @@ function NoRows(props: {
   onClear: () => void;
   onScope: (s: Scope) => void;
 }) {
-  const { none, scope, query, read, searched, archived, onNew, onClear, onScope } = props;
+  const { none, noneIn, scope, query, read, searched, archived, onNew, onClear, onScope } = props;
   const show = (to: Scope, label: string) => (
     <Button variant="secondary" onClick={() => onScope(to)}>
       {label}
@@ -721,6 +712,7 @@ function NoRows(props: {
         </Button>
       </EmptyState>
     );
+  if (noneIn) return <Nowhere line={`No past sessions in ${noneIn.name} yet.`} />;
   if (query)
     return searched ? (
       <EmptyState scene="same" line={`No ${NOUN[scope]} matches “${query}”.`}>
@@ -739,7 +731,7 @@ function NoRows(props: {
       </EmptyState>
     );
   return (
-    <EmptyState scene="back" line={scope === "project" ? "Nothing from this project yet." : `No ${NOUN[scope]} here.`}>
+    <EmptyState scene="back" line={`No ${NOUN[scope]} here.`}>
       {scope !== "all" && show("all", "Show all")}
     </EmptyState>
   );
@@ -919,7 +911,8 @@ export function HistoryView({
   handoff,
   mac,
   now,
-  project,
+  only,
+  onPlaces,
   synced,
   last,
   start,
@@ -935,8 +928,10 @@ export function HistoryView({
   synced: boolean;
   mac: boolean;
   now: number;
-  /** The folder of the session the window showed last, for the This project filter; null with none. */
-  project: string | null;
+  /** The one place whose past sessions show; null for every place. */
+  only: Place | null;
+  /** Hears the places the past sessions are in, once they are read. */
+  onPlaces: (places: readonly Place[]) => void;
   /** The session the window showed last, while it runs: a past surface can be opened in it. */
   last?: LastSession | undefined;
   /** Starts a session in a past session's folder; resolves with its id. */
@@ -948,7 +943,11 @@ export function HistoryView({
   at: HistoryAt;
   onAt: (change: (was: HistoryAt) => HistoryAt) => void;
 }) {
-  const [sessions, setSessions] = useState<PastSession[] | null>(null);
+  const [everywhere, setEverywhere] = useState<PastSession[] | null>(null);
+  const sessions = useMemo(
+    () => (only && everywhere ? everywhere.filter((s) => s.place?.id === only.id) : everywhere),
+    [only, everywhere],
+  );
   const { query, picked } = at;
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
@@ -965,18 +964,22 @@ export function HistoryView({
   useEffect(() => {
     // Read again once the inbox has synced: it names the reviews.
     void synced;
-    history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
-  }, [history, synced]);
+    history.list().then(
+      (all) => {
+        setEverywhere(all);
+        onPlaces(all.flatMap((s) => s.place ?? []));
+      },
+      (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`),
+    );
+  }, [history, synced, onPlaces]);
   const { matches, searched } = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
   const kept = useKept(history, setError);
   const isArchived = ({ session }: HistoryRow) => archived?.has(session.sessionId) ?? false;
   const { screens, decisions, plans, read } = useRecords(history, setError);
-  // The shown session is itself in Claude Code's history once it has had a turn; until then only its own folder is known.
-  const repository = sessions?.find((s) => s.cwd === project)?.repository ?? project;
   const from = useMemo(
-    () => ({ sessions, archived, kept, project: repository, screens, decisions, plans, read }),
-    [sessions, archived, kept, repository, screens, decisions, plans, read],
+    () => ({ sessions, archived, kept, screens, decisions, plans, read }),
+    [sessions, archived, kept, screens, decisions, plans, read],
   );
   const offered = useMemo(() => offeredScopes(from), [from]);
   const counts = useMemo(
@@ -1041,7 +1044,7 @@ export function HistoryView({
   const handoffActions: HandoffActions = {
     mac,
     busy: reopening !== null,
-    reopenable: (id) => sessions?.some((s) => s.sessionId === id) ?? false,
+    reopenable: (id) => everywhere?.some((s) => s.sessionId === id) ?? false,
     reopen: (id, message) => void open(id, "reopen", message),
     ask: handoff.ask,
     startAgain: (file) => void startAgain(file),
@@ -1055,7 +1058,7 @@ export function HistoryView({
       style={{ "--history-list": `${listWidth.value}px` } as CSSProperties}
     >
       <Head field={field} query={query} onQuery={search} toList={toList}>
-        <ScopePicker scope={scope} offered={offered} counts={counts} project={repository} onScope={onScope} />
+        <ScopePicker scope={scope} offered={offered} counts={counts} onScope={onScope} />
       </Head>
       <div className="kd-history-main" data-alone={!shown || undefined}>
         {error && (
@@ -1074,7 +1077,8 @@ export function HistoryView({
         {sessions === null && !error && <p className="kd-history-note">Reading Claude Code's history…</p>}
         {sessions && archived && rows.length === 0 && (
           <NoRows
-            none={sessions.length === 0}
+            none={everywhere?.length === 0}
+            noneIn={sessions.length === 0 ? only : null}
             scope={scope}
             query={query.trim()}
             read={read}
@@ -1094,6 +1098,7 @@ export function HistoryView({
             settled={settled}
             query={query}
             now={now}
+            only={only}
             kept={kept}
             opening={reopening}
             onPick={pick}

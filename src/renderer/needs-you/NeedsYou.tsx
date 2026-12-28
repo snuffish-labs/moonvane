@@ -20,6 +20,7 @@ import {
   wordsOf,
 } from "../../shared/cards.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
+import type { Place } from "../../shared/place.js";
 import type { QueueOrder } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { Card } from "../../ui/components/Card.js";
@@ -38,6 +39,8 @@ import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { buildWay, fixable, logUrl } from "../parts/FailedBuild.js";
+import { Nowhere } from "../places/Nowhere.js";
+import { narrowTo } from "../places/narrowed.js";
 import { moveBy } from "../window/focus.js";
 import type { Go } from "../window/route.js";
 import { Asked } from "./Asked.js";
@@ -344,8 +347,12 @@ function hintsFor(
 }
 
 interface NeedsYouProps {
-  /** All it lists, in main's order. */
+  /** All it lists, in main's order: what waits in `only`, or everywhere. */
   queue: readonly Entry[];
+  /** The one place that shows; its name stays off the rows. */
+  only?: Place | null;
+  /** How many open in other places. */
+  elsewhere?: number;
   go: Go;
   /** Has home start a session that fixes a build, from its failed step. */
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
@@ -405,6 +412,8 @@ interface NeedsYouProps {
 export function NeedsYou(props: NeedsYouProps) {
   const {
     queue,
+    only = null,
+    elsewhere = 0,
     go,
     buildsTrouble,
     onFix,
@@ -432,7 +441,11 @@ export function NeedsYou(props: NeedsYouProps) {
   } = props;
   const chips = useKeys(mac);
   const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
-  const place = (item: Counted) => placeOf(item) ?? props.repositoryOf(item);
+  const place = (item: Counted) => {
+    const name = placeOf(item) ?? props.repositoryOf(item);
+    // One that shares its name with another place is picked as `owner/name`.
+    return name === only?.name.split("/").at(-1) ? null : name;
+  };
   const about = (item: Counted) => aboutOf(item, sessionName);
   const placed = (item: Counted) => [place(item), about(item)].filter((s) => s !== null).join(" ");
   const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id })), [onAt]);
@@ -626,6 +639,7 @@ export function NeedsYou(props: NeedsYouProps) {
       </section>
     );
   const nothing = entries.length + sending.length === 0;
+  const nowhere = only !== null && elsewhere > 0 && nothing && decided.length === 0;
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <div className="kd-needs-page">
@@ -660,6 +674,15 @@ export function NeedsYou(props: NeedsYouProps) {
             </label>
           ))}
         </RadioGroup>
+        {elsewhere > 0 && !nowhere && (
+          <p className="kd-needs-elsewhere">
+            <StatusRing state="waiting" size={12} />
+            {elsewhere === 1 ? "1 more waits in another place" : `${elsewhere} more wait in other places`}
+            <Button variant="quiet" onClick={() => narrowTo(null)}>
+              Show them
+            </Button>
+          </p>
+        )}
         {props.devOpsOffline && (
           <p className="kd-needs-empty" role="status">
             Discussions and builds aren't kept on disk, so what needs you isn't known until you're back.
@@ -696,7 +719,12 @@ export function NeedsYou(props: NeedsYouProps) {
           </ContextMenu>
         ))}
         {nothing && decided.length > 0 && <p className="kd-needs-empty">Nothing needs you.</p>}
-        {nothing && decided.length === 0 && (
+        {nowhere && (
+          <Nowhere
+            line={`Nothing in ${only.name} needs you. ${elsewhere} ${elsewhere === 1 ? "waits in another place" : "wait in other places"}.`}
+          />
+        )}
+        {nothing && decided.length === 0 && !nowhere && (
           <EmptyState
             scene="calm"
             line="Nothing needs you. Questions, approvals and surfaces from your sessions land here."
