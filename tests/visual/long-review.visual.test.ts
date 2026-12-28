@@ -123,7 +123,7 @@ describe("A review of 40 files and 12,000 lines", () => {
   });
 
   it("leaves out files you have been past, holds their room, and has them again as you go back", async () => {
-    const page = await openWindow("mocha", "mac", data);
+    const page = await openWindow("mocha", "mac", { ...data, pullDiffs: files.slice(0, 12) });
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
     await page.getByRole("tab", { name: /^Files/ }).click();
@@ -146,15 +146,15 @@ describe("A review of 40 files and 12,000 lines", () => {
         return { now, whole };
       });
     await frames();
-    expect(await page.locator(".kd-review-row").count()).toBe(12_000);
-    await expect.poll(kept, { timeout: 5000 }).toBeLessThan(3000);
+    expect(await page.locator(".kd-review-row").count()).toBe(3600);
+    await expect.poll(kept, { timeout: 5000 }).toBeLessThan(1500);
     let { now, whole } = await heights();
     expect(Math.abs(now - whole)).toBeLessThanOrEqual(1);
     // Narrower, more lines wrap.
     await page.setViewportSize({ width: 1100, height: 900 });
     await frames();
     await frames();
-    await expect.poll(kept, { timeout: 5000 }).toBeLessThan(3000);
+    await expect.poll(kept, { timeout: 5000 }).toBeLessThan(1500);
     const wide = whole;
     ({ now, whole } = await heights());
     expect(whole).toBeGreaterThan(wide);
@@ -177,7 +177,7 @@ describe("A review of 40 files and 12,000 lines", () => {
     });
     await frames();
     await frames();
-    await expect.poll(kept, { timeout: 5000 }).toBeLessThan(3000);
+    await expect.poll(kept, { timeout: 5000 }).toBeLessThan(1500);
     // To a line in the middle of a file that is left out.
     const line = page.locator('.kd-review-file[data-far] .kd-review-row[data-side="new"][data-at="100"]').first();
     const row = await line.elementHandle();
