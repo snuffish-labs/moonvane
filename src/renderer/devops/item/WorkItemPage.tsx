@@ -60,6 +60,7 @@ import { History } from "./History.js";
 import { MoveMenu, useChangeSheet } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
+import { type Found, TasksSheet } from "./Tasks.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
 import { Asked, FailedBuilds, useAsked, waitsWords } from "./WaitsHere.js";
 import "./item.css";
@@ -556,6 +557,23 @@ function Builds({ here, now }: { here: Here; now: number }) {
   );
 }
 
+/** What goes under the item, and the button that adds to it. */
+function Under(props: {
+  item: WorkItemDetails;
+  children: NearItem[];
+  onOpen: (item: OpenItem) => void;
+  adds: ReactNode;
+}) {
+  const { item, children, onOpen, adds } = props;
+  if (children.length === 0 && !adds) return null;
+  const name = onGitHub(item) ? "Sub-issues" : "Tasks";
+  return (
+    <Section title={children.length > 0 ? `${name}, ${done(children)} of ${children.length} done` : name} edit={adds}>
+      {children.length > 0 && <Near items={children} onOpen={onOpen} />}
+    </Section>
+  );
+}
+
 function Body(props: {
   item: WorkItemDetails;
   checked: Checked | null;
@@ -565,6 +583,8 @@ function Body(props: {
   reply: ReactNode;
   edits: Edits | undefined;
   here: Here | undefined;
+  /** The button that adds what goes under it, where that is done here. */
+  adds: ReactNode;
   /** What stands over the item's own text. */
   children: ReactNode;
 }) {
@@ -615,11 +635,7 @@ function Body(props: {
         {here?.asked}
       </div>
       <div className="kd-item-column">
-        {children.length > 0 && (
-          <Section title={`${onGitHub(item) ? "Sub-issues" : "Tasks"}, ${done(children)} of ${children.length} done`}>
-            <Near items={children} onOpen={onOpen} />
-          </Section>
-        )}
+        <Under {...{ item, children, onOpen }} adds={props.adds} />
         <Discussion comments={item.comments} now={now} reply={props.reply} />
       </div>
     </>
@@ -727,6 +743,8 @@ function ItemBody(
     reply?: ReactNode;
     edits?: Edits | undefined;
     here?: Here;
+    /** The button that adds what goes under it, where that is done here. */
+    adds?: ReactNode;
     /** A band over it says why the last read failed. */
     said?: boolean;
     /** Whether Azure DevOps is offline. */
@@ -791,6 +809,7 @@ function ItemBody(
                     reply={props.reply}
                     edits={props.edits}
                     here={here}
+                    adds={props.adds}
                   >
                     {history && (
                       <History
@@ -947,6 +966,42 @@ function useHere(props: ForYou & { item: OpenItem; now: number; drafting: Drafti
   };
 }
 
+/** Adding sub-issues to an issue on GitHub (plan GH11); null where that isn't yours to do. A task is added in Sprint. */
+function useUnder(props: {
+  item: WorkItemDetails | null;
+  items: ItemsBridge;
+  again: () => void;
+  onLate: (why: string) => void;
+}) {
+  const { item, items, again, onLate } = props;
+  const [open, setOpen] = useState(false);
+  // What you made of the suggestion, for when the sheet opens again.
+  const [found, onFound] = useState<Found | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const chip = useKeys(mac)("devops.tasks");
+  if (!item || !onGitHub(item) || isFixedForYou(item)) return null;
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return {
+    open: () => setOpen(true),
+    button: (
+      <Button ref={button} variant="quiet" kbd={chip} aria-label="Add sub-issues" onClick={() => setOpen(true)}>
+        Add
+      </Button>
+    ),
+    sheet: open && (
+      <TasksSheet
+        {...{ items, found, onFound, onLate }}
+        item={{ organization: item.organization, id: item.id, title: item.title }}
+        onChanged={again}
+        onClose={close}
+      />
+    ),
+  };
+}
+
 type ForYou = {
   /** The builds of yours that failed on it, the last to fail first. */
   builds: readonly ExplainedBuild[];
@@ -992,6 +1047,7 @@ export function WorkItemPage(
   const start = useStart();
   const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
   const mine = itemWaiting.length;
+  const under = useUnder({ item, items, again, onLate: props.drafting.onLate });
   const waited = useRef(mine);
   // One that went out has changed the item.
   useEffect(() => {
@@ -1029,6 +1085,7 @@ export function WorkItemPage(
       "devops.start": () => start(props.item),
       ...hereActs,
       "devops.move": () => move.current?.click(),
+      ...(under && { "devops.tasks": under.open }),
       "devops.outbox": () => outbox.waiting.length > 0 && outbox.list(),
       "devops.edit": () => {
         edits?.at.current?.focus();
@@ -1090,6 +1147,7 @@ export function WorkItemPage(
         {item && <InDevOps item={item} />}
       </header>
       {moving.sheet}
+      {under?.sheet}
       {outbox.sheet}
       <OutboxBand
         {...{ now, waiting: itemWaiting, onList: outbox.list }}
@@ -1116,6 +1174,7 @@ export function WorkItemPage(
           onDetails={() => setDetails(!details)}
           reply={!answers && reply}
           here={here(reply)}
+          adds={under?.button}
         />
       </Findable>
       <Foot {...{ item, edits }} open={props.item} />

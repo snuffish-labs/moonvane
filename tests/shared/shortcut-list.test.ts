@@ -49,7 +49,7 @@ describe("the list of shortcuts", () => {
       ["pull.commentAnswer", "]", "Review", "Open the next or previous chapter in the file tree"],
       // The panel beside a list of Work answers a discussion too.
       ["devops.draft", "U", "Work", "Write your stand-up, in My work"],
-      ["devops.reply", "T", "Work", "Have Claude suggest the tasks of an item that has none, in Sprint"],
+      ["devops.reply", "T", "Work", /^Have Claude suggest the tasks of an item that has none/],
       ["devops.editDraft", "O", "Work", /^Open the log of the failed build/],
       ["devops.notNow", "/", "Work", /^Go to the find field/],
       ["devops.move", "/", "Work", /^Go to the find field/],

@@ -2,7 +2,7 @@
 // any other item of Azure DevOps. No Electron import: main passes both features in.
 
 import type { AzureDevOps } from "@moonvane/azure-devops";
-import type { Unsent } from "@moonvane/azure-devops/protocol";
+import type { TaskSuggestion, Unsent } from "@moonvane/azure-devops/protocol";
 import { isObject } from "@moonvane/core/json-file";
 import type { GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
@@ -12,6 +12,7 @@ type DevOps = Pick<
   AzureDevOps,
   | "change"
   | "comment"
+  | "createTasks"
   | "dropWaiting"
   | "item"
   | "itemPicture"
@@ -21,16 +22,20 @@ type DevOps = Pick<
   | "linkables"
   | "people"
   | "sendHeld"
+  | "suggestTasks"
+  | "teammates"
   | "waiting"
 >;
 type Key = Parameters<DevOps["item"]>[0];
 type Comment = Parameters<DevOps["comment"]>[1];
 type Change = Parameters<DevOps["change"]>[1];
+type Team = Parameters<DevOps["suggestTasks"]>[1];
+type NewTasks = Parameters<DevOps["createTasks"]>[1];
 type LinkAsk = Parameters<DevOps["linkables"]>[1];
 
 export function bothItems(
   devOps: DevOps,
-  gitHub: Pick<GitHub, "knownIssue" | "issue" | "people" | "linkables">,
+  gitHub: Pick<GitHub, "createSubIssues" | "knownIssue" | "issue" | "linkables" | "people" | "suggestSubIssues">,
   writes: Pick<IssueWrites, "change" | "comment" | "drop" | "has" | "sendHeld" | "states" | "waiting">,
 ) {
   return {
@@ -45,6 +50,18 @@ export function bothItems(
     linkables: (key: Key, ask: LinkAsk) => {
       if (!isIssue(key)) return devOps.linkables(key, ask);
       return ask.sign === "#" ? gitHub.linkables(key, ask.query) : [];
+    },
+    /** `discussion`: whether Claude may read what was said. */
+    split: async (key: Key, team: Team, discussion: boolean): Promise<TaskSuggestion> => {
+      if (!isIssue(key)) return devOps.suggestTasks(key, team);
+      const issues = await gitHub.suggestSubIssues(key, discussion);
+      return { tasks: issues.map((one) => ({ ...one, hours: null })), like: [], discussion };
+    },
+    teammates: (key: Key) => (isIssue(key) ? gitHub.people(key) : devOps.teammates(key)),
+    createTasks: (key: Key, asked: NewTasks) => {
+      if (!isIssue(key)) return devOps.createTasks(key, asked);
+      const wanted = asked.tasks.map(({ title, text = "", who }) => ({ title, text, who }));
+      return gitHub.createSubIssues(key, asked.children, wanted);
     },
     /** `lost`: why one place's can't be read, which mustn't hide the other's. */
     waiting: () => {

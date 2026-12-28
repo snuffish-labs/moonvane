@@ -86,7 +86,7 @@ import {
 import { myWork, sprint51 } from "../../src/renderer/example/devops-data.js";
 import { file, line } from "../../src/renderer/example/diff-lines.js";
 import { historyPast } from "../../src/renderer/example/history-data.js";
-import { issuePage } from "../../src/renderer/example/issue-page.js";
+import { CAN_GET_ONE, issuePage, SUB_ISSUES } from "../../src/renderer/example/issue-page.js";
 import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
 import {
   emailPlan,
@@ -2083,6 +2083,18 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("in any common format").waitFor();
     },
     data: bothWork,
+  },
+  {
+    board: "GH-sub-issues",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Paste coordinates into search" }).dblclick();
+      await p.getByRole("button", { name: "Add sub-issues" }).click();
+      const third = p.getByRole("checkbox", { name: "Make “Keep pasted places in the recent list”" });
+      await third.uncheck();
+      await p.getByRole("combobox", { name: "Who gets “Take a comma as the decimal sign”" }).selectOption("You");
+    },
+    data: { ...bothWork, split: SUB_ISSUES, teammates: CAN_GET_ONE },
   },
   {
     board: "GH-needs-you",

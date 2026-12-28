@@ -1834,6 +1834,11 @@ when only the comment fails you are told that the change is made. Without networ
 the rules of [changes that wait](#azure-devops) and with the same `Outbox`, but it is never dropped for you: while the
 CLI is signed in as someone else, or you don't use GitHub, it stays and nothing goes out.
 
+**Sub-issues.** Claude suggests them from the issue's text, and from its discussion where Settings lets it read those, in
+an empty folder and without tools (`sub-issues.ts`). What you approve is made one after the other, as
+[tasks](#azure-devops) are: main stops at the first that isn't made, says which are, and looks for one of yours with the
+same title before it makes any again. They don't wait for a connection.
+
 ## Logs and feedback
 
 **Logs.** Main writes one file per process in the logs folder (`~/Library/Logs/MoonVane` on macOS,

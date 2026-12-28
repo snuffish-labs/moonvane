@@ -2,7 +2,8 @@
 // from the repositories you track. No Electron import: main passes the fork in.
 
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobBase64, blobLines, type FileDiff, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
@@ -94,11 +95,15 @@ import type {
   IssueSearch,
   KnownIssue,
   LinkableOnGitHub,
+  NewSubIssue,
   Repositories,
+  SubIssuesMade,
+  SuggestedIssue,
 } from "./protocol.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pushes.js";
 import { readRepositories } from "./repositories.js";
 import { searchIssues } from "./search.js";
+import { makeSubIssues, suggestedOf, suggestRequest } from "./sub-issues.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { Waits } from "./waits.js";
@@ -334,8 +339,30 @@ export class GitHub {
     return this.whileOn((token) => changeIssue(key, change, before, token, this.deps.fetch));
   }
 
+  /**
+   * The sub-issues Claude suggests for an issue, from it as it is now. `discussion`: whether it may read what was said.
+   * Nothing is created.
+   */
+  async suggestSubIssues(key: IssueKey, discussion: boolean): Promise<SuggestedIssue[]> {
+    const issue = await this.issue(key);
+    const cwd = await mkdtemp(join(tmpdir(), "moonvane-split-"));
+    try {
+      return await this.reads.ask(suggestRequest(cwd, issue, discussion), suggestedOf);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  }
+
+  // A write to GitHub: only Create on the sheet that shows them leads here (decision 0059).
+  async createSubIssues(key: IssueKey, children: number[], wanted: NewSubIssue[]): Promise<SubIssuesMade> {
+    if (!this.knownIssue(key)) throw new Error(`#${key.id} isn't open`);
+    const sent = await this.whileOn((token) => makeSubIssues(key, children, wanted, token, this.deps.fetch));
+    if (sent.made.length > 0) this.readNow();
+    return sent;
+  }
+
   /** The people a comment can name with its `@`: those the repository's issues can be given to. */
-  people(key: IssueKey): Promise<{ id: string; name: string }[]> {
+  people(key: IssueKey): Promise<{ id: string; name: string; you?: true }[]> {
     return this.whileOn((token) => peopleOf(key, token, this.deps.fetch));
   }
 

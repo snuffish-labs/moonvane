@@ -474,11 +474,13 @@ export const WORK_ITEMS: FeatureGroup = {
     {
       id: "suggest-tasks",
       name: "Have Claude suggest tasks",
-      does: "Claude splits an item the way your team splits others. You change them, and Create makes them.",
-      wayIn: "Tasks, on an item without any in a coming sprint.",
+      does: "Claude splits an item the way your team splits others, or an issue on GitHub. You change them, and Create makes them.",
+      wayIn: "Tasks, on an item without any in a coming sprint, or Add on an issue's page.",
       keys: "{devops.tasks} · ⌘↵ creates them",
-      needs: DEVOPS,
-      shortcuts: ["Work: Have Claude suggest the tasks of an item that has none, in Sprint"],
+      needs: EITHER,
+      shortcuts: [
+        "Work: Have Claude suggest the tasks of an item that has none, in Sprint, or the sub-issues of an issue, on its page",
+      ],
       place: "devops:sprint",
       demonstration: {
         from: "a sprint to come",

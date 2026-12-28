@@ -5,8 +5,11 @@ import { ask, type Json } from "./ask.js";
 import { count, inside, listIn, repositoryOf, text, typeOf } from "./issues.js";
 import type { IssueKey, LinkableOnGitHub } from "./protocol.js";
 
-const PEOPLE = `query ($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { assignableUsers(first: 100) { nodes { login } } }
+const PEOPLE = `query ($owner: String!, $name: String!, $after: String) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    assignableUsers(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id login } }
+  }
 }`;
 
 const NAMED = `__typename
@@ -24,14 +27,27 @@ const ofRepository = ({ organization }: IssueKey) => {
   return { owner, name };
 };
 
+/** Everyone the repository's issues can be given to, and who asks. */
+export async function assignableIn(key: IssueKey, token: string, get: typeof fetch) {
+  const all: Json[] = [];
+  let after: unknown = null;
+  for (;;) {
+    const { data, missing } = await ask(PEOPLE, { ...ofRepository(key), after }, token, get);
+    const { assignableUsers } = inside(data.repository);
+    if (!assignableUsers) throw new Error(missing.join(" ") || "GitHub didn't say who is in the repository");
+    all.push(...listIn(assignableUsers));
+    const page = inside(inside(assignableUsers).pageInfo);
+    if (page.hasNextPage !== true) return { all, me: inside(data.viewer).login };
+    after = page.endCursor;
+  }
+}
+
 /** By their logins, which is what GitHub reads after an `@`. */
 export async function peopleOf(key: IssueKey, token: string, get: typeof fetch) {
-  const { data, missing } = await ask(PEOPLE, ofRepository(key), token, get);
-  const { assignableUsers } = inside(data.repository);
-  if (!assignableUsers) throw new Error(missing.join(" ") || "GitHub didn't say who is in the repository");
-  return listIn(assignableUsers).map(({ login }) => {
+  const { all, me } = await assignableIn(key, token, get);
+  return all.map(({ login }) => {
     const name = text(login, "a person's name");
-    return { id: name, name };
+    return { id: name, name, ...(login === me && { you: true as const }) };
   });
 }
 

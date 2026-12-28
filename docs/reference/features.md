@@ -247,7 +247,7 @@ claims.
 | Sprint | What stands still, what moves and what is done in your team's sprint, and how far it is. | The Sprint tab in Work. | [ ] other sprints | An Azure DevOps sign-in. |
 | The sprint as a board | The tasks in your team's own columns. Move one from its card, once you have read what is sent. | Board, over the sprint. | B · H L columns · J K tasks | An Azure DevOps sign-in. |
 | Group and filter the sprint | By progress, person, epic or type, and only yours or only bugs. MoonVane remembers it for each team. | View, on the Sprint tab. | V | An Azure DevOps sign-in. |
-| Have Claude suggest tasks | Claude splits an item the way your team splits others. You change them, and Create makes them. | Tasks, on an item without any in a coming sprint. | T · ⌘↵ creates them | An Azure DevOps sign-in. |
+| Have Claude suggest tasks | Claude splits an item the way your team splits others, or an issue on GitHub. You change them, and Create makes them. | Tasks, on an item without any in a coming sprint, or Add on an issue's page. | T · ⌘↵ creates them | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Threads | The discussions that wait for your answer, those where you wait for others, and the quiet ones. | The Threads tab in Work. | N next · X not now · PgUp PgDn | An Azure DevOps sign-in. |
 | Draft a reply with Claude | Claude writes an answer from the item and its code. Only you see it until you send it. | Draft with Claude, in Threads or on an item's page. | D · E edits | An Azure DevOps sign-in. |
 | A long discussion summed up | Claude puts the earlier comments in a few sentences. You can still read them all. | On top of a discussion with more than ten comments, in Threads. | P shows them all | An Azure DevOps sign-in. |

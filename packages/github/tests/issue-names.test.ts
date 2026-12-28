@@ -13,9 +13,15 @@ const answers = (data: unknown, errors?: object[]) => {
 };
 
 it("names people by their logins", async () => {
-  const { get } = answers({ repository: { assignableUsers: { nodes: [{ login: "tove" }] } } });
-  expect(await peopleOf(ISSUE, "made-up", get)).toEqual([{ id: "tove", name: "tove" }]);
-  const none = answers({ repository: null }, [{ message: "Not found" }]);
+  const { get } = answers({
+    viewer: { login: "sam-l" },
+    repository: { assignableUsers: { nodes: [{ login: "tove" }, { login: "sam-l" }] } },
+  });
+  expect(await peopleOf(ISSUE, "made-up", get)).toEqual([
+    { id: "tove", name: "tove" },
+    { id: "sam-l", name: "sam-l", you: true },
+  ]);
+  const none = answers({ viewer: { login: "sam-l" }, repository: null }, [{ message: "Not found" }]);
   await expect(peopleOf(ISSUE, "made-up", none.get)).rejects.toThrow("Not found");
 });
 

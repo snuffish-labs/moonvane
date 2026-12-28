@@ -1,5 +1,6 @@
 // The page of an issue on GitHub, atlas 187 of the GH-* boards. All made up.
 
+import type { TaskSuggestion, Teammate } from "@moonvane/azure-devops/protocol";
 import type { IssueDetails } from "@moonvane/github/protocol";
 
 const DAY = 24 * 60 * 60_000;
@@ -61,3 +62,17 @@ export const issuePage = (now: number): IssueDetails =>
     ],
     ...{ attachments: [], failed: null, url: `${URL}/issues/187` },
   }) satisfies IssueDetails;
+
+/** What Claude suggests under it (board GH-sub-issues). */
+export const SUB_ISSUES: TaskSuggestion = {
+  tasks: [
+    {
+      ...{ title: "Take a comma as the decimal sign", hours: null },
+      text: "People here write 59,33 when they copy a place. Read it as 59.33 when the text has two numbers.",
+    },
+    { title: "Take coordinates with N, S, E and W", hours: null, text: "Read 59.33 N, 18.07 E as well." },
+    { title: "Keep pasted places in the recent list", hours: null, text: "Show them there as any other place." },
+  ],
+  ...{ like: [], discussion: true },
+};
+export const CAN_GET_ONE: Teammate[] = [me, tove, mira];

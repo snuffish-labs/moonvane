@@ -2200,7 +2200,10 @@ app.whenReady().then(async () => {
     handle(OUTBOX_SEND, (key) => items.sendHeld(String(key)));
     handle(ITEM_KNOWN, (item) => items.known(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => items.read(workItemKeyOf(item)));
-    handle(ITEM_SPLIT, (item) => devOps.suggestTasks(workItemKeyOf(item), settingsStore.current.team));
+    handle(ITEM_SPLIT, (item) => {
+      const { team, readDiscussions } = settingsStore.current;
+      return items.split(workItemKeyOf(item), team, readDiscussions);
+    });
     handle(ITEM_CHECK, (check) => {
       const { pull, criteria } = criteriaToCheck(check);
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
@@ -2224,11 +2227,11 @@ app.whenReady().then(async () => {
     handle(ITEM_COMMENT, (ask) => items.comment(workItemKeyOf(ask), replyToOf(ask)));
     handle(ITEM_STATES, (key) => items.states(workItemKeyOf(key)));
     handle(ITEM_SPRINTS, (key) => items.sprints(workItemKeyOf(key)));
-    handle(ITEM_TEAMMATES, (item) => devOps.teammates(workItemKeyOf(item)));
+    handle(ITEM_TEAMMATES, (item) => items.teammates(workItemKeyOf(item)));
     handle(ITEM_PEOPLE, (item) => items.people(workItemKeyOf(item)));
     handle(ITEM_LINKABLES, (ask) => items.linkables(workItemKeyOf(ask), linkAskOf(ask)));
     handle(ITEM_EDIT, (ask) => items.change(workItemKeyOf(ask), editOf(ask)));
-    handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
+    handle(ITEM_CREATE_TASKS, (ask) => items.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
     handle(ITEM_LINK, (ask) => devOps.link(workItemKeyOf(ask), linkedPullOf(ask)));
     handle(FOLLOWS_GET, () => follows.current());
     handle(FOLLOWS_ANSWER, (answer) => follows.answer(followAnswerOf(answer)));
