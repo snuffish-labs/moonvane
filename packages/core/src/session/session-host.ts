@@ -620,7 +620,9 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     const next = await rewound(hub, messageId, boot.cwd, trusted);
     if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
-    const { mode, model, effort } = hub.sessionSettings();
+    const { mode, model: shown, effort } = hub.sessionSettings();
+    // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
+    const model = next.sessionId ? hub.pickedModel() : shown;
     // Claude Code says its mode in its first turn: before that, it is the one it was started in.
     const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
     running.retire();
@@ -657,9 +659,11 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       // From here on another rewind may come, and ends the Claude Code this one starts.
       if (next) await launch(next);
     });
-    hub.attachAgent(running.agent);
     try {
-      await running.agent.start();
+      const started = running.agent.start();
+      // Not before: the hub asks it for its models, which an agent that isn't started refuses.
+      hub.attachAgent(running.agent);
+      await started;
       if (!running.agent.isClosed) l.onStarted();
     } catch (err) {
       hub.setAuth("failed", err instanceof Error ? err.message : String(err));

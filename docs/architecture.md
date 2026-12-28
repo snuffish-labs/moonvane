@@ -21,12 +21,14 @@ flowchart LR
   end
   Host["Shared session host (pool)<br/>@moonvane/core + @moonvane/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
+  Hub["GitHub sync<br/>packages/github"]
   Ask["Read-only host<br/>first read, PR questions, handoffs, plans"]
   Main --> Win
   Main --> Panel
   Win <-->|"one typed message each way"| Example
   Main -->|"utilityProcess.fork"| Host
   Main -->|"utilityProcess.fork"| Sync
+  Main -->|"utilityProcess.fork"| Hub
   Main -->|"utilityProcess.fork, one query each"| Ask
   Win <-->|"MessageChannelMain port"| Host
   Main <-->|"parent port: cards, surfaces, answers, status"| Host
@@ -41,6 +43,7 @@ flowchart LR
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
+| GitHub sync | While MoonVane uses the GitHub CLI's sign-in | Lists the pull requests that concern you in the repositories you track, every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, writes a handoff or drafts a plan, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
@@ -101,6 +104,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
+
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `account.ts`, `sync-child.ts`, `pulls.ts`, `repositories.ts`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests in them. [GitHub](#github)
 
 - **Any pull request.** `packages/pulls` (`inbox.ts`, `kept-inbox.ts`, `first-reads.ts`, `viewed.ts`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads and the files you viewed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
@@ -1698,6 +1703,28 @@ first reads when they change. An answer about a worktree that moved to another c
 
 - **Next steps on your pull request.** A step per reviewer thread (fix, one-line, answer or push back), with a draft
   reply for the last two. Asked again when the head or a thread's comment count changes.
+
+## GitHub
+
+GitHub is a second source beside Azure DevOps ([decision 2054](decisions/2054-github-is-a-second-source.md)), in
+`packages/github`. The two never import each other; what is true of any pull request is in `packages/pulls`. The window
+imports only `@moonvane/github/protocol`.
+
+Main holds one `GitHub` (`github.ts`). It reads nothing until you press Use the GitHub CLI in Settings › Accounts. From
+then on it runs a sync process (`sync.ts`, driven by `sync-child.ts`), asked every 5 minutes and after each change of the
+repositories you track. The token comes from `gh auth token` for each read and goes to the sync process, never to a file,
+the log or the window. A repository is known by GitHub's number for it, so one that is renamed stays tracked.
+
+One read asks who the sign-in is and which of the tracked repositories it still reaches, then searches for the open
+pull requests you wrote, that ask you or a team of yours, or that you reviewed (`pulls.ts`). GitHub answers for every
+repository you reach, so the ones you don't track are dropped before the details are read. GitHub says itself who is
+waited for: a request goes away once you review, and a review names its commit. So the group each pull request is in
+comes from GitHub, with no file of MoonVane's own.
+
+When GitHub asks MoonVane to wait, nothing is read until then. A read that fails keeps the last one that worked, and
+Settings says why and what to do. A pull request that can't be read is left out alone. What GitHub left out, such as
+an organization that asks for its own sign-in, is said beside what came. The list of pull requests doesn't show them
+yet ([#2044](https://github.com/snuffish-labs/moonvane/issues/2044)).
 
 ## Logs and feedback
 

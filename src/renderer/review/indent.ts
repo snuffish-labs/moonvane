@@ -9,6 +9,9 @@ export function indentOf(text: string, tab: number): number {
   return indent;
 }
 
+/** How far a line's wrapped rows sit in: 4ch past its own indentation. */
+export const hangOf = (text: string, tab: number): string => `${indentOf(text, tab) + 4}ch`;
+
 /**
  * How far each line's indent guides run: to its own indentation, and on an empty line to the lesser one of the lines
  * around it, so a guide runs through it.

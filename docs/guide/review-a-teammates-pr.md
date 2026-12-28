@@ -159,8 +159,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
    to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
 2. The rail on the right starts with the chapter you're in and what to check in it (tick each item as you go; the ticks
-   stay, even after a restart). Then it follows the file you're reading: why Claude put it where it is, where the names it declares are used in the rest of the
-   pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
+   stay, even after a restart). Then it follows the file you're reading: why Claude put it where it is, which files in the pull request
+   use each name it adds, and its threads. *No test* beside a name means that no added line in a test uses it. Click a file
+   to go to its first use, or the name to see every line that uses it. Click a thread to go to it. ⌘\\ hides the rail and shows it again.
    The strip at the diffs' right edge is the whole file: its changes, threads, suggestions and your drafts, with a band
    over the lines you see. Hover a mark for its name, press the strip to go there, or drag to scroll.
 3. Read each file and press V, or tick **Viewed** in its header, to mark it viewed. The marks

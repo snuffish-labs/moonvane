@@ -300,6 +300,11 @@ describe("zen mode", () => {
     while (up()?.dataset.path !== "src/big.ts") press("j");
     expect(up()?.querySelectorAll(".kd-diff-code")).toHaveLength(0);
     expect(up()?.textContent).toContain("Large diff · 1,001 lines");
+    // Gone past without Show, it isn't read.
+    press("j");
+    expect(up()?.dataset.path).not.toBe("src/big.ts");
+    press("Escape");
+    expect(isViewed("src/big.ts")).toBe(false);
   });
 
   it("stays where you scrolled a change to while another pane has the keys", async () => {

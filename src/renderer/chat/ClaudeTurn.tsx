@@ -51,38 +51,35 @@ function Reply({
   );
 }
 
-/** One of a report's three texts, a sentence on one line. */
-function sentence(text: string): string {
-  const words = text.replace(/\s+/g, " ").trim() || "nothing";
-  return /[.!?…]["'”’)]*$/.test(words) ? words : `${words}.`;
-}
+/** One of a report's three texts, empty when there is nothing: Claude often writes that word where none was asked for. */
+const said = (text: string) => text.trim().replace(/^(nothing|none)\.?$/i, "");
 
 /**
- * What the session told its coordinator, as a paragraph of the answer. Plain text but for code: as Markdown, a path such
- * as `src/**` would lose its stars.
+ * What the session told its coordinator, under the label a coordinator's own messages have. Plain text but for code: as
+ * Markdown, a path such as `src/**` would lose its stars.
  */
 function ReportLine({ report }: { report: Report }) {
   const parts = [
-    ["Done", report.done],
-    ["Left", report.left],
-    ["Learned", report.learned],
+    ["Done", said(report.done)],
+    ["Left", said(report.left)],
+    ["Learned", said(report.learned)],
   ] as const;
   return (
-    <div className="kd-msg kd-read kd-report">
-      <div className="kd-md">
-        <p>
-          <strong>Report to the coordinator.</strong>
-          {parts.map(([name, text]) => (
-            <Fragment key={name}>
-              {` ${name}: `}
-              {sentence(text)
+    <div className="kd-told">
+      <p className="kd-said-by">Report · to the coordinator</p>
+      <dl>
+        {parts.map(([name, text]) => (
+          <Fragment key={name}>
+            <dt>{name}</dt>
+            <dd data-open={(name === "Left" && text !== "") || undefined}>
+              {(text || "Nothing.")
                 .split(/`([^`]+)`/)
                 // biome-ignore lint/suspicious/noArrayIndexKey: a piece's place in the text is its identity.
                 .map((piece, i) => (i % 2 === 1 ? <code key={i}>{piece}</code> : piece))}
-            </Fragment>
-          ))}
-        </p>
-      </div>
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
     </div>
   );
 }

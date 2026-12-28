@@ -35,7 +35,8 @@ import { type Gap, gapLines, gapsIn, gapsOf, type OpenGaps, openGaps } from "./g
 import { isGenerated } from "./generated.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
-import { guidesOf, indentOf } from "./indent.js";
+import { guidesOf, hangOf } from "./indent.js";
+import { LaterRows } from "./LaterRows.js";
 import { LinesMenu, opener, undoWords, useLineTarget, useNote } from "./menus.js";
 import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
@@ -189,9 +190,6 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
   const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
   return { foldedAs, large, drawn: (near || keepDrawn || up) && !large, setShowLarge };
 }
-
-/** How far a line's wrapped rows sit in: 4ch past its own indentation. */
-export const hangOf = (text: string, tab: number): string => `${indentOf(text, tab) + 4}ch`;
 
 /**
  * ← and → scroll an unwrapped file's lines from its header or the file itself, where ]f and Wrap leave the focus; from
@@ -782,11 +780,15 @@ export function FileDiffView(props: FileDiffProps) {
               ) : drawn ? (
                 rows(h.lines, "line", h)
               ) : (
-                // The rows, plain and unseen, until they are drawn: a wrapped line takes the height it will take, so the
-                // scrollbar and jumps stay where they will be.
-                <div className="kd-review-rows-later" aria-hidden="true" inert>
-                  {!large && laterRows(h.lines, split, file.status === "deleted", tabWidth)}
-                </div>
+                // Until they are drawn: as tall as they will be, so the scrollbar and jumps stay where they will be.
+                // Lines that wait for Show are none, and zen mode knows by it that they weren't read.
+                <LaterRows
+                  lines={h.lines}
+                  waits={large}
+                  split={split}
+                  wraps={wrap.data === true}
+                  deleted={file.status === "deleted"}
+                />
               )}
               {saidUnder && said(h)}
             </div>
@@ -798,31 +800,6 @@ export function FileDiffView(props: FileDiffProps) {
       )}
     </article>
   );
-}
-
-/** A line before it is drawn: its text alone, where its drawn row puts it, so it takes the height it will take. */
-const later = (l: Line, deleted: boolean, tab: number) => (
-  <div
-    className="kd-review-later"
-    style={{ "--hang": hangOf(l.text, tab) } as CSSProperties}
-    // The line along the file, which the overview ruler scrolls to.
-    data-line={deleted ? l.old : l.new}
-  >
-    <code className="kd-diff-code">{l.text}</code>
-  </div>
-);
-
-/** A hunk's lines before they are drawn, unified or in the split's pairs. */
-function laterRows(ls: readonly Line[], split: boolean, deleted: boolean, tab: number) {
-  // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
-  if (!split) return ls.map((l, i) => <Fragment key={i}>{later(l, deleted, tab)}</Fragment>);
-  return splitRows(ls).map((r, i) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: lines only change when the whole list is replaced.
-    <Fragment key={i}>
-      {r.left ? later(r.left, deleted, tab) : <div className="kd-review-empty" />}
-      {r.right ? later(r.right, deleted, tab) : <div className="kd-review-empty" />}
-    </Fragment>
-  ));
 }
 
 /**

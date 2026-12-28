@@ -2217,6 +2217,15 @@ picked *The same as in pull requests* from
 - ✓ **ZS3.** The guide, its pictures and the Tour
   ([#2065](https://github.com/snuffish-labs/moonvane/issues/2065)).
 
+## UP · Used in this PR
+
+The context rail says what a file adds, who uses it and whether a test does. Snuffish asked for it on 2026-12-27 ("it
+doesn't tell me much, it's just very verbose") and picked *What each name is used for* from
+[three directions](https://claude.ai/artifact/Ck3mfYFBxZ9jxcmAf8rC8L).
+
+- ✓ **UP1.** The names with their files and tests, boards `UP-names`, `UP-open` and `UP-one`
+  ([#2119](https://github.com/snuffish-labs/moonvane/issues/2119)).
+
 ## GH · GitHub beside Azure DevOps
 
 Pull requests and issues on GitHub, beside those on Azure DevOps. Snuffish asked for it on 2026-12-27 and picked
@@ -2230,7 +2239,7 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH1.** Share what is true of any pull request between two sources
   ([#2042](https://github.com/snuffish-labs/moonvane/issues/2042)).
 
-- [ ] **GH2.** Sign in with the GitHub CLI and sync your pull requests
+- ✓ **GH2.** Sign in with the GitHub CLI and sync your pull requests
   ([#2043](https://github.com/snuffish-labs/moonvane/issues/2043)).
 
 - [ ] **GH3.** Show GitHub's pull requests in the list and its panel

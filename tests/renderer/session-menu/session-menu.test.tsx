@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { EffortLevel } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionSettings } from "../../../src/renderer/session/types.js";
@@ -67,6 +69,28 @@ describe("the session menu", () => {
     const modes = screen.getByRole("radiogroup", { name: "Mode" });
     expect(within(modes).getByText("Ask first")).toBeTruthy();
     expect(within(modes).getByText("Plan")).toBeTruthy();
+  });
+
+  it("names the model that runs under Default and offers its efforts, not those of Claude Code's Default row", () => {
+    const row = (value: string, displayName: string, resolvedModel: string, efforts: EffortLevel[]) => ({
+      value,
+      displayName,
+      resolvedModel,
+      description: "",
+      efforts,
+    });
+    const models = [
+      row("default", "Default (recommended)", "claude-opus-5-6", ["high", "max"]),
+      row("opus", "Opus", "claude-opus-5-6", ["high", "max"]),
+      row("claude-opus-5-5", "Older Opus", "claude-opus-5-5", ["low"]),
+    ];
+    expect(menuLabel({ ...settings, models }, "claude-opus-5-6", null)).toBe("Opus");
+    // The user's Claude Code settings can name another model than the account's default.
+    expect(menuLabel({ ...settings, models }, "claude-opus-5-5", null)).toBe("Older Opus");
+    menu(true, { models });
+    const efforts = within(screen.getByRole("radiogroup", { name: "Effort" }));
+    expect(efforts.getByText("low")).toBeTruthy();
+    expect(efforts.queryByText("max")).toBeNull();
   });
 
   it("says when the mode is the user's own default, which the session doesn't report", () => {
