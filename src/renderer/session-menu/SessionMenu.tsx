@@ -37,14 +37,15 @@ const MODE_NOTES: Record<string, string> = {
 const DEFAULT = "";
 
 /**
- * The model's row in the session's list: the one picked; under Default, the list's Default row or the model running
- * (`current`). As core's SettingsController finds it, so the menu offers what the session takes.
+ * The model's row in the session's list: the one picked; under Default, the model running (`current`), else the
+ * list's Default row. As core's SettingsController finds it, so the menu offers what the session takes.
  */
 function modelRow(s: SessionSettings, current: string | null) {
   if (s.model !== null) return s.models.find((m) => m.value === s.model);
   return (
-    s.models.find((m) => m.value === "default") ??
-    s.models.find((m) => current !== null && (m.value === current || m.resolvedModel === current))
+    s.models.find(
+      (m) => m.value !== "default" && current !== null && (m.value === current || m.resolvedModel === current),
+    ) ?? s.models.find((m) => m.value === "default")
   );
 }
 
