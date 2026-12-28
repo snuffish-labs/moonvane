@@ -1,11 +1,10 @@
-import type { Card, ImageInput, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, Noted, SubagentInfo, UsageInfo } from "@moonvane/core/protocol";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { asksYou } from "../../shared/cards.js";
 import type { UnsentMessage } from "../../shared/ipc.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
-import { stepsOf } from "../chat/noted.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
 import { errorText } from "../error-text.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
@@ -55,6 +54,16 @@ export interface SessionSnapshot extends SessionStatus {
 /** When the first of the subagents that work now started. */
 const startedFirst = (list: readonly SubagentInfo[]) =>
   Math.min(...list.filter((a) => a.status === "running").map((a) => a.startedAt));
+
+/**
+ * How far the newest checklist is, "4 of 8", while an item on it is under way. A turn's end leaves none under way, so a list
+ * from an earlier turn says nothing of what Claude does now.
+ */
+function stepsOf(noted: readonly Noted[]): string | undefined {
+  const items = noted.findLast((n) => n.items)?.items;
+  if (!items?.some((i) => i.status === "doing")) return undefined;
+  return `${items.filter((i) => i.status === "done").length} of ${items.length}`;
+}
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.info === b.info &&

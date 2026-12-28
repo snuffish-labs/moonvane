@@ -28,16 +28,6 @@ export function notedIn(turns: readonly Turn[], noted: readonly Noted[]): Readon
   return out;
 }
 
-/**
- * How far the newest list is, "4 of 8", while an item on it is under way. A turn's end leaves none under way, so a list
- * from an earlier turn says nothing of what Claude does now.
- */
-export function stepsOf(noted: readonly Noted[]): string | undefined {
-  const items = noted.findLast((n) => n.items)?.items;
-  if (!items?.some((i) => i.status === "doing")) return undefined;
-  return `${items.filter((i) => i.status === "done").length} of ${items.length}`;
-}
-
 /** A list up to this long stands whole. */
 const WHOLE = 8;
 /** How many of a longer one stand after the first that isn't done. */
