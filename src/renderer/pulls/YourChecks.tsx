@@ -83,10 +83,12 @@ export function YourChecks(props: {
   of: ReturnType<typeof useChecks>;
   fixOf: (build: ExplainedBuild) => Fix | null;
   ringOf: (session: string) => RingState | null;
+  /** Its session asks on this page. */
+  asks: boolean;
   /** Why failed builds may be missing. */
   trouble: string | null;
 }) {
-  const { pull, now, fixOf, ringOf, trouble } = props;
+  const { pull, now, fixOf, ringOf, asks, trouble } = props;
   const { checks, picked, onPick, pressOf } = props.of;
   const passed = checks.filter((c) => c.policy.state === "passed").length;
   return (
@@ -155,6 +157,7 @@ export function YourChecks(props: {
                       <CardAction
                         picked={c === picked}
                         fix={fixOf(c.build)}
+                        asks={asks}
                         main="fix"
                         onAct={press}
                         onOpenSession={press}

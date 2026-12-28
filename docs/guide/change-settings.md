@@ -92,7 +92,8 @@ Under **Needs you & alerts**:
 ## Forget a folder you trusted
 
 Under **Permissions**, the folders you trusted for good are listed with **Forget**. The next session there shows the
-trust card again ([decision 0011](../decisions/0011-remembered-trust.md)). The same section lists Claude Code's allow,
+trust card again ([decision 0011](../decisions/0011-remembered-trust.md)). A repository whose pull requests of yours you
+trusted is listed as **Your pull requests in** it. The same section lists Claude Code's allow,
 ask and deny rules; you can remove a rule here, not add one.
 
 ## Sign in to Azure DevOps

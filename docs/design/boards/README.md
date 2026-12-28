@@ -61,7 +61,8 @@ without Claude's note, beside the reviewers.
 On 2026-12-28 these four were taken from the build again: your own pull request opens without a session, with *Start with
 Claude* in its head, after direction *C · You choose in the palette* that Snuffish picked from three for
 [#2138](https://github.com/snuffish-labs/moonvane/issues/2138). `F-Author-session` is the same page over its session once one
-started, and `F-Author-palette` the palette's keys on it.
+started, and `F-Author-palette` the palette's keys on it. `F-Author-trust` is that page while its session asks whether to load the
+repository's settings, as the same drawing has it.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and

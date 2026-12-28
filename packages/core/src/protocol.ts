@@ -62,7 +62,14 @@ export type McpServerInfo = {
   /** Empty until it is connected. */
   tools: McpToolInfo[];
 };
-export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
+export type TrustCard = {
+  id: string;
+  kind: "trust";
+  cwd: string;
+  settings: FolderSettings;
+  /** The repository whose pull requests of yours a remembered answer holds for; absent when it holds for the folder. */
+  repository?: string;
+};
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
 /**

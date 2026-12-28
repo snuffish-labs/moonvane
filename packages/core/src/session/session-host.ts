@@ -64,6 +64,8 @@ type ParsedArgs = {
   codeDrawings: boolean;
   /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
   worktreeOf: string | null;
+  /** What your own pull requests in its repository are remembered under, ending in its name, with a fingerprint for each settings you trusted; null for any other folder. */
+  trustFor: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
   disallowedTools: string[];
 };
@@ -88,6 +90,8 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out.fork = value;
   } else if (flag === "--worktree-of" && value) {
     out.worktreeOf = value;
+  } else if (flag === "--trust-for" && value) {
+    out.trustFor = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
   }
@@ -99,7 +103,15 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork", "--worktree-of", "--disallow-tool"]);
+const VALUE_FLAGS = new Set([
+  "--permission-mode",
+  "--model",
+  "--resume",
+  "--fork",
+  "--worktree-of",
+  "--trust-for",
+  "--disallow-tool",
+]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -112,6 +124,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
     codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
+    trustFor: null,
     disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -313,15 +326,22 @@ function buildCombinedFeature(
   };
 }
 
+/** Whose a folder is, as main says. */
+type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor">;
+/** The name `trustFor` ends in. */
+const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
+
 /** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
 function trustedAlready(
   cwd: string,
-  worktreeOf: string | null,
+  { worktreeOf, trustFor }: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   fp: string,
 ): string | null {
   if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
+    return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
   // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
   if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
     return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
@@ -335,13 +355,13 @@ function trustedAlready(
 function trustedMeanwhile(
   hub: SessionHub,
   cwd: string,
-  worktreeOf: string | null,
+  whose: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   setAutoTrusting: (on: boolean) => void,
 ) {
   const card = hub.cards.cards().find((c) => c.kind === "trust");
-  const said = card && trustedAlready(cwd, worktreeOf, remembered, planTrusted, trustFingerprint(cwd));
+  const said = card && trustedAlready(cwd, whose, remembered, planTrusted, trustFingerprint(cwd));
   if (!said) return;
   setAutoTrusting(true);
   try {
@@ -355,7 +375,7 @@ function trustedMeanwhile(
 async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
-  worktreeOf: string | null,
+  whose: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   onTrust: (cwd: string, fp: string, remember: boolean) => void,
@@ -363,7 +383,7 @@ async function askFolderTrust(
   const settings = folderSettings(cwd);
   if (settings.files.length === 0) return false;
   const fp = trustFingerprint(cwd);
-  const said = trustedAlready(cwd, worktreeOf, remembered, planTrusted, fp);
+  const said = trustedAlready(cwd, whose, remembered, planTrusted, fp);
   if (said) {
     hub.notice(said);
     return true;
@@ -371,8 +391,9 @@ async function askFolderTrust(
   return hub.cards.askTrust(
     cwd,
     settings,
-    () => onTrust(cwd, fp, true),
+    () => onTrust(whose.trustFor ?? cwd, fp, true),
     () => onTrust(cwd, fp, false),
+    whose.trustFor === null ? undefined : repositoryIn(whose.trustFor),
   );
 }
 
@@ -678,7 +699,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   if (!boot) return;
   const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
-  const worktreeOf = cwd === opts.cwd ? args.worktreeOf : null;
+  const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null };
   const effort = args.coordinator ? COORDINATOR_EFFORT : null;
 
   let stopping = false;
@@ -774,7 +795,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       if (msg.planFolders) {
         for (const [folder, fp] of Object.entries(msg.planFolders)) planTrusted.set(folder, fp);
       }
-      trustedMeanwhile(hub, cwd, worktreeOf, remembered, planTrusted, (on) => {
+      trustedMeanwhile(hub, cwd, whose, remembered, planTrusted, (on) => {
         autoTrusting = on;
       });
     },
@@ -787,7 +808,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const trusted =
     !readOnly &&
     !args.coordinator &&
-    (await askFolderTrust(hub, cwd, worktreeOf, remembered, planTrusted, (dir, fp, remember) => {
+    (await askFolderTrust(hub, cwd, whose, remembered, planTrusted, (dir, fp, remember) => {
       if (autoTrusting) return;
       if (remember) remembered.set(dir, fp);
       opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp, remember });

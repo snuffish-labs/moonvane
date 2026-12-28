@@ -1318,6 +1318,11 @@ At each start main asks `worktreeRepository` whether the session's folder is one
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
 worktree is the fingerprint kept for it.
 
+Each of your own pull requests has a clone of its own, so their trust is kept by repository: `pullTrustKey` in
+`src/shared/pull-trust.ts`, passed as `--trust-for`. The host skips the card when the clone's own fingerprint is the one
+kept there, so a branch that changes a hook, a permission or an MCP server asks. `TrustBand` shows the card on the pull
+request's page.
+
 Main sends the trusted folders to every running session when you add one, and to each that gets ready (`TrustedMsg`). It does the same with whether
 drawings with code are on (`CodeDrawingsMsg`), so the next surface that holds one is refused as soon as you turn them off.
 A host whose own trust card is up checks again, by the same rules, and closes the card when it needs no asking any more.

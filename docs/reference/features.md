@@ -26,7 +26,7 @@ claims.
 | Review files not committed | Opens the changes that are already in the folder, before you ask Claude for more. | Review, under the message box on New session. | | A git repository with files not committed. |
 | Starters | Three suggestions that fill the message box, for you to change and send. | The three buttons under an empty message box. | | |
 | Drop a folder to start in it | New session opens with the folder you dropped. | Drag a folder from your file manager onto the window or the sidebar. | | |
-| Trust a folder | Lists the hooks, MCP servers and CLAUDE.md a folder would load, before it loads them. You can start without them. | A card on the first session in a folder with settings of its own. | ⌘↵ trusts and loads | A folder with Claude Code settings. |
+| Trust a folder | Lists the hooks, MCP servers and CLAUDE.md a folder would load, before it loads them. You can start without them. | A card on the first session in a folder with settings of its own, and on your own pull request's page. | ⌘↵ trusts and loads | A folder with Claude Code settings. |
 | Setup checks | Says whether Claude Code is found and signed in, whether sessions can start and whether alerts reach you. | The foot of the sidebar, while New session shows. | | |
 
 ## In a session

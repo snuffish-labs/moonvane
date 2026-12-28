@@ -7,6 +7,7 @@ import { ageOf } from "../clock.js";
 import "./settings.css";
 import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
+import { trustedName } from "../../shared/pull-trust.js";
 import { codeLookOf } from "../../shared/settings.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
@@ -287,7 +288,7 @@ function rulesFor(settings: SettingsSnapshot, query: string): Record<RuleList, s
 /** Folders the trust card remembered, A to Z, that match a search. */
 const foldersFor = (settings: SettingsSnapshot, query: string) =>
   Object.keys(settings.trustedFolders)
-    .filter((cwd) => fuzzyMatches(query, cwd))
+    .filter((cwd) => fuzzyMatches(query, trustedName(cwd)))
     .sort();
 
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
@@ -747,8 +748,8 @@ function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (c
         )}
         {folders.map((cwd) => (
           <div key={cwd} className="kd-settings-row">
-            <code className="kd-settings-rule">{cwd}</code>
-            <Button variant="secondary" aria-label={`Forget ${cwd}`} onClick={() => onForget(cwd)}>
+            <code className="kd-settings-rule">{trustedName(cwd)}</code>
+            <Button variant="secondary" aria-label={`Forget ${trustedName(cwd)}`} onClick={() => onForget(cwd)}>
               Forget
             </Button>
           </div>

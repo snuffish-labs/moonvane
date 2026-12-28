@@ -145,6 +145,12 @@ describe("shell.ts", () => {
     ]);
   });
 
+  it("tells the host of your own pull request what its trust is remembered under", () => {
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false } as const;
+    const trustFor = "pull-requests/contoso/r-web/shop web";
+    expect(argsOf([], { ...start, startedByCoordinator: false, trustFor })).toEqual(["--trust-for", trustFor]);
+  });
+
   it("starts one in its worktree, not where the launch starts, also once its coordinator is gone", () => {
     const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false };
     const args = sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: false }, "/work/shop-web");

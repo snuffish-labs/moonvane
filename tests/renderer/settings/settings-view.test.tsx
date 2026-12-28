@@ -390,6 +390,15 @@ describe("Settings", () => {
     expect(screen.getByText("No folder is remembered. The trust card can remember one.")).toBeTruthy();
   });
 
+  it("names the repository whose pull requests of yours are remembered", async () => {
+    const key = "pull-requests/contoso/r-1/web-shop";
+    const onForgetFolder = vi.fn(async () => undefined);
+    view(vi.fn(), { ...snapshot, trustedFolders: { [key]: "ab" } }, vi.fn(), onForgetFolder);
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forget Your pull requests in web-shop (contoso)" }));
+    await waitFor(() => expect(onForgetFolder).toHaveBeenCalledWith(key));
+  });
+
   it("finds a rule by its text in the search", () => {
     view();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "docs/**" } });

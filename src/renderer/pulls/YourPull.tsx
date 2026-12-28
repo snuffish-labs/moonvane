@@ -299,6 +299,8 @@ export function YourPull(props: {
   now: number;
   /** Settings › Vim's Wrap at the ends. */
   wrap?: boolean;
+  /** What its session asks before it does anything, over the tabs; false while it asks nothing. */
+  asks?: ReactNode;
   /** Absent where the page stands over its session. */
   starts?: Starts;
 }) {
@@ -473,6 +475,7 @@ export function YourPull(props: {
         starts={props.starts}
         layout={shown === "files" && <LayoutPick split={split} onSplit={setSplit} />}
       />
+      {props.asks}
       <YourTabBar
         shown={shown}
         counts={{
@@ -526,7 +529,7 @@ export function YourPull(props: {
         )}
         {shown === "checks" && (
           <YourChecks
-            {...{ pull, now, fixOf, ringOf: actions.ringOf }}
+            {...{ pull, now, fixOf, ringOf: actions.ringOf, asks: Boolean(props.asks) }}
             of={checkList}
             trouble={actions.buildsTrouble}
           />
@@ -560,6 +563,7 @@ export function YourPull(props: {
                         thread={t}
                         picked={t === current}
                         fix={fixOf(t)}
+                        asks={Boolean(props.asks)}
                         suggestion={suggestionOf(t) ?? null}
                         main={actOf(t)}
                         onPick={() => setPicked(t.id)}
@@ -843,6 +847,8 @@ function Card(props: {
   thread: PullThread;
   picked: boolean;
   fix: Fix | null;
+  /** Its session asks on this page. */
+  asks: boolean;
   /** Claude's next step for this thread (YP5), if it gave one. */
   suggestion: ThreadSuggestion | null;
   /** What the main button does: Claude's step, or Fix in a session without one. */
@@ -933,7 +939,15 @@ function Card(props: {
           />
         )}
       </div>
-      <CardAction picked={picked} fix={fix} main={main} onAct={onAct} onOpenSession={onOpenSession} ringOf={ringOf} />
+      <CardAction
+        picked={picked}
+        fix={fix}
+        asks={props.asks}
+        main={main}
+        onAct={onAct}
+        onOpenSession={onOpenSession}
+        ringOf={ringOf}
+      />
     </li>
   );
 }

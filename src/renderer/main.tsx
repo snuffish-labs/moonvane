@@ -141,6 +141,7 @@ import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { keepUnsent } from "./session/unsent.js";
 import type { SessionActs } from "./session/WindowSession.js";
+import { waitsOf } from "./session/waits-of.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { SurfaceHostContext, withPastEnds } from "./surface/host.js";
@@ -201,6 +202,7 @@ import {
   reviewRow,
   shortPath,
   stageOf,
+  TRUST,
   underCloud,
   waitsAloud,
   withClashes,
@@ -1797,6 +1799,10 @@ const ownSession = ({ organization, repositoryId, id }: InboxPull) =>
 const sessionWith = (sessions: readonly SessionSnapshot[], pull: InboxPull) =>
   sessions.find(({ info }) => [info.pull, info.own].some((p) => p && samePull(p, pull)));
 
+/** Whether the inbox has `pull`, so that its page can be drawn. */
+const hasPull = (inbox: Inbox, pull: ReviewPull) =>
+  inbox.state === "synced" && inbox.pulls.some((p) => samePull(p, pull));
+
 /** Says why the session of a pull request, yours or the review of a teammate's, didn't start. */
 const notStarted = ({ id, group }: InboxPull, why: string) =>
   `Couldn't start a session for ${group === "yours" ? "" : "the review of "}!${id}: ${why}`;
@@ -2026,6 +2032,7 @@ function OwnPullOver({
     | "ended"
     | "unpushed"
     | "onStart"
+    | "watchWaits"
   >) {
   const box = useRef<HTMLDivElement>(null);
   const shown = over === "pull";
@@ -2034,6 +2041,8 @@ function OwnPullOver({
   }, [shown]);
   // One object for each time it was opened, since a new one asks again.
   const asked = useMemo(() => own && askedOf(own), [own]);
+  const id = info?.id;
+  const watchWaits = useMemo(() => waitsOf(id ?? ""), [id]);
   const { asReviewer, thread, times } = own ?? { asReviewer: false, thread: null, times: 0 };
   if (!info?.own || !(shown || asReviewer)) return null;
   const start = (pull: InboxPull) => {
@@ -2059,6 +2068,7 @@ function OwnPullOver({
               ended={info.ended}
               unpushed={info.unpushed ?? null}
               onStart={start}
+              watchWaits={watchWaits}
             />
           </ReadAvatar>
         </Suspense>
@@ -2691,8 +2701,10 @@ function App({ views }: { views: SessionViews }) {
   // was, with what you were typing; it lists the comment too.
   const pickRow = (id: string) => {
     const thread = commentedThread(sessions, id, comments);
-    // What waits on you is in the chat.
-    const waits = sessions.some((s) => s.info.id === id && waitsAloud(s));
+    // What waits on you is in the chat, and whether to load your pull request's settings on its page too.
+    const onPage = ({ info: { own }, status }: SessionSnapshot) =>
+      own && status === TRUST && !route.asReviewer?.has(id) && hasPull(inbox, own);
+    const waits = sessions.some((s) => s.info.id === id && waitsAloud(s) && !onPage(s));
     if (thread === null) return go(waits ? rowAt(id) : leftAt(id));
     const reading = session === id && route.session.own?.asReviewer;
     go({ view: "session", id, over: "pull", ...(!reading && { own: { asReviewer: false, thread } }) });

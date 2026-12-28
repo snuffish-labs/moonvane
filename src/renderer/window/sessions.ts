@@ -67,10 +67,13 @@ export interface SessionStatus {
   status: string;
 }
 
+/** The status of a session that asks whether to load its folder's settings. */
+export const TRUST = "Trust";
+
 const CARD_WORDS = {
   approval: "Approval",
   question: "Question",
-  trust: "Trust",
+  trust: TRUST,
   compact: "Compact",
   proposal: "Proposal",
 } as const;

@@ -2533,6 +2533,40 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: authorData,
   },
   {
+    board: "F-Author-trust",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Work through comments" }).click();
+      await p.getByRole("button", { name: /^Fix in a session/ }).click();
+      await p.getByRole("region", { name: "Load this folder's settings?" }).waitFor();
+      await p.getByText("waits for your answer").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...authorData,
+      said: {
+        own: [
+          {
+            ...phaseHello,
+            context: { cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507", forkOf: null, sessionId: null },
+            auth: "starting",
+            cards: [
+              {
+                ...{ id: "t1", kind: "trust", repository: "web-shop" },
+                cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+                settings: {
+                  files: [".claude/settings.json"],
+                  hooks: [{ event: "After edits", matcher: null, command: "npm run format" }],
+                  ...{ mcpServers: [], unreadable: [] },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
     board: "F-Author-palette",
     keys: ["Meta+k"],
     open: async (p) => {
