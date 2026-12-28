@@ -48,7 +48,8 @@ function review(over: Partial<ComponentProps<typeof ReviewSession>> = {}) {
     claude: new SessionClient(() => {
       throw new Error("Not running");
     }),
-    ...{ stopped: null, ended: undefined, onDiscard: vi.fn(), onStart: vi.fn(), onReviewing: vi.fn(), onBack: vi.fn() },
+    ...{ stopped: null, ended: undefined, onDiscard: vi.fn(), onStart: vi.fn(), onReadNext: vi.fn() },
+    ...{ onReviewing: vi.fn(), onBack: vi.fn() },
     ...{ diff: async () => [], iterations: async () => [], pushRead: none, lines: async () => [], post: vi.fn(none) },
     leftCalls: { post: vi.fn(none), threads: vi.fn(none), say: vi.fn() },
     threads: async () => [thread(41, "active", "pay.ts"), thread(42, "comment", null), thread(43, "fixed", "ship.ts")],

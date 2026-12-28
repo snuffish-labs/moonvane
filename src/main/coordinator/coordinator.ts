@@ -733,9 +733,11 @@ export class Coordinators {
 
   #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly ProposedSession[]): void {
     const { folders, coordinator } = this.#coordinator(id);
+    const link = this.#sessions().linkOf(id);
     if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
     if (wanted.length === 0) throw new Error("A proposal needs a session.");
-    const sessions = wanted.map((w) => {
+    const sessions = wanted.map((one) => {
+      const w = { ...one, brief: this.#deps.words.withPaths(link, one.brief) };
       checkWhole(w);
       const folder = folders.find((one) => onDisk(one) === onDisk(w.folder));
       if (folder !== undefined) return { ...w, folder };

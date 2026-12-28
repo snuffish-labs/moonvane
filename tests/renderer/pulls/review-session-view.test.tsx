@@ -117,6 +117,7 @@ const base = (id: number): Props => ({
     say: vi.fn(),
   },
   onStart: vi.fn(),
+  onReadNext: vi.fn(),
   onReviewing: vi.fn(),
   onBack: vi.fn(),
   diff: async () => [changed],
@@ -141,6 +142,27 @@ function Page({ shown }: { shown: string }) {
 }
 
 describe("a review session's view", () => {
+  it("has Claude read its pull request next each time it shows with the read in line, and once it gets in line", () => {
+    const onReadNext = vi.fn();
+    const inState = (firstRead: InboxPull["firstRead"]) => synced([{ ...pull(1), firstRead }]);
+    const props = { ...base(1), onReadNext, inbox: inState({ state: "queued" }) };
+    const view = render(<ReviewSession {...props} shown={false} />);
+    expect(onReadNext).not.toHaveBeenCalled();
+    view.rerender(<ReviewSession {...props} />);
+    expect(onReadNext.mock.calls).toEqual([[expect.objectContaining({ id: 1 })]]);
+    // Another sync with it still in line says nothing new.
+    view.rerender(<ReviewSession {...props} inbox={inState({ state: "queued" })} />);
+    expect(onReadNext).toHaveBeenCalledTimes(1);
+    view.rerender(<ReviewSession {...props} shown={false} />);
+    view.rerender(<ReviewSession {...props} />);
+    expect(onReadNext).toHaveBeenCalledTimes(2);
+    // Read, and then in line again after a push while you look at it.
+    view.rerender(<ReviewSession {...props} inbox={inState({ state: "reading" })} />);
+    expect(onReadNext).toHaveBeenCalledTimes(2);
+    view.rerender(<ReviewSession {...props} />);
+    expect(onReadNext).toHaveBeenCalledTimes(3);
+  });
+
   it("goes to a file and to Ask Claude in its own review, not in another one in the page", async () => {
     render(
       <>

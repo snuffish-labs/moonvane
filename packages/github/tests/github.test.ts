@@ -278,7 +278,7 @@ describe("a pull request in the list", () => {
   /** MoonVane with pull request 7 read, whose commits a repository standing in for GitHub's has. */
   async function reviewing({ readCode = false, group = "waiting" } = {}) {
     vi.useRealTimers();
-    const { base, push } = origin();
+    const { dir, base, push } = origin();
     const first = push(base, "Pay by card", { "pay.ts": "two\n" });
     const profile = mkdtempSync(join(tmpdir(), "gh-profile-"));
     const made7 = made({ gitHub: true, tracked: web }, undefined, profile);
@@ -332,7 +332,7 @@ describe("a pull request in the list", () => {
       now.head = push(now.head, message, files);
       return now.head;
     };
-    return { ...made7, profile, head: first, listed, sync, pushed, unlisted, now };
+    return { ...made7, dir, profile, head: first, listed, sync, pushed, unlisted, now };
   }
 
   it("is only one it read", async () => {
@@ -396,6 +396,21 @@ describe("a pull request in the list", () => {
     hosts[0]?.says(aRead);
     await vi.waitFor(() => expect(listed()?.firstRead).toMatchObject({ state: "read" }));
     expect(gitHub.reviewContext(key)).toContain("Pays by card.");
+  });
+
+  it("is read next once you show its review again", async () => {
+    const { gitHub, hosts, listed, sync, dir, head } = await reviewing({ readCode: true });
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    const seven = listed();
+    for (const id of [8, 9]) git(dir, "update-ref", `refs/pull/${id}/head`, head);
+    sync([seven, { ...seven, id: 8 }, { ...seven, id: 9 }]);
+    gitHub.readNext({ ...key, id: 9 });
+    hosts[0]?.says(aRead);
+    await vi.waitFor(() => {
+      const state = gitHub.state();
+      const open = state.state === "on" ? (state.read?.open ?? []) : [];
+      expect(open.map((p) => p.firstRead?.state)).toEqual(["read", "queued", "reading"]);
+    });
   });
 
   it("isn't read, nor reviewed in a session, where Settings says no", async () => {

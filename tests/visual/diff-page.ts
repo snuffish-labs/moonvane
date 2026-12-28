@@ -122,7 +122,16 @@ export async function dragOver(page: Page, from: { x: number; y: number }, to: {
 
 /** What a named highlight marks now, range by range. */
 export const highlighted = (page: Page, name: string) =>
-  page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), name);
+  page.evaluate((n) => {
+    // A static range doesn't say its own text.
+    const textOf = (r: AbstractRange) => {
+      const range = document.createRange();
+      range.setStart(r.startContainer, r.startOffset);
+      range.setEnd(r.endContainer, r.endOffset);
+      return range.toString();
+    };
+    return [...(CSS.highlights.get(n) ?? [])].map(textOf);
+  }, name);
 
 /** The colour of the pixel at a place in the window, as the eye gets it: grounds, bands and marks drawn over each other. */
 export async function pixel(page: Page, at: { x: number; y: number }): Promise<string> {

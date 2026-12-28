@@ -21,6 +21,7 @@ import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees, worktreeOf } from "../../../src/main/coordinator/worktrees.js";
 import { GONE_MS, type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
+import { withFiles } from "../../../src/renderer/chat/files.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -267,6 +268,34 @@ describe("a proposal", () => {
     expect(c.sessions.list()).toHaveLength(1);
     expect(c.lanes()).toBe("");
     expect(existsSync(join(root, "worktrees"))).toBe(false);
+  });
+
+  it("names an attached file in a brief by its path on disk, also when only the kind of space was off", async () => {
+    // macOS puts a narrow no-break space before AM and PM, which a model writes as an ordinary one.
+    const shot = "/Users/me/Desktop/Screenshot 2026-12-28 at 10.15.02\u202fPM.png";
+    const film = "/Users/me/Desktop/Screen Recording 2026-12-28 at 10.15.02\u202fPM.mov";
+    const cut = `${film} (cut).mov`;
+    const written = (path: string) => path.replaceAll("\u202f", " ");
+    const c = await coordinator();
+    c.coordinators.heard(c.id, { type: "sent", text: withFiles("The filter jumps.", [film, cut]) });
+    c.coordinators.heard(c.id, { type: "sent", text: withFiles("Here too.", [shot]) });
+    await c.propose({
+      ...FILTER,
+      brief: `See ${written(film)}, ${written(cut)} and ${written(shot)}. Save as 1 PM.mov.`,
+    });
+    const brief = `See ${film}, ${cut} and ${shot}. Save as 1 PM.mov.`;
+    expect(c.cards().at(-1)?.sessions).toMatchObject([{ brief }]);
+    c.press(brief);
+    await c.result();
+    expect(c.forked.get("2")?.posted).toMatchObject([{ type: "say", text: expect.stringContaining(brief) }]);
+  });
+
+  it("leaves a path in a brief as written when it could be two attached files", async () => {
+    const c = await coordinator();
+    const files = ["/tmp/at 10\u202fPM.png", "/tmp/at 10\u00a0PM.png"];
+    c.coordinators.heard(c.id, { type: "sent", text: withFiles("Compare these.", files) });
+    await c.propose({ ...FILTER, brief: `See /tmp/at 10 PM.png and ${files[0]}.` });
+    expect(c.cards().at(-1)?.sessions).toMatchObject([{ brief: `See /tmp/at 10 PM.png and ${files[0]}.` }]);
   });
 
   it("starts what its card shows, each in a worktree of its own, and says each its brief as the user left it", async () => {

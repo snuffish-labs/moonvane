@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
 import { RULE_CHARS } from "@moonvane/core/protocol";
-import { itemNamed, ownPart } from "../../shared/copied.js";
+import { FILES, itemNamed, ownPart } from "../../shared/copied.js";
 import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 import type { Rules } from "../../shared/rules.js";
 import type { QuietCount } from "../sessions/sessions.js";
@@ -77,6 +77,8 @@ type Kept = {
   typed: Typed[];
   /** The work items home named in messages to it, by number and title: others wrote the titles. */
   items: string[];
+  /** The paths of the files the user attached to messages to it; absent from before MoonVane kept them. */
+  files?: string[];
   words: Word[];
   decisions: Decision[];
   /** A session of its was open when that was last looked at: once none is, its words end. */
@@ -105,6 +107,18 @@ const JOINT = "['’.,:/_\\p{Pd}\\p{Cf}]";
 /** Before a number and after one what makes it another: `-50`, `1 500`, `10%`, and `C++`. */
 const BEFORE_NUMBER = "(?<![-−+±~<>≤≥]|\\p{N}\\s)(?=\\p{N})|(?!\\p{N})";
 const AFTER = "(?![%‰+#]|(?<=\\p{N})\\s\\p{N}|(?<=\\p{N})\\s[%‰])";
+
+/** The paths of the files a message carries, as `renderer/chat/files.ts` lists them. */
+function attachedIn(text: string): string[] {
+  const lists = `\n${text}`.split(`\n${FILES}\n`).slice(1);
+  return lists.flatMap((list) => {
+    const lines = list.split("\n");
+    const end = lines.findIndex((line) => !/^- ./.test(line));
+    return (end < 0 ? lines : lines.slice(0, end)).map((line) => line.slice(2));
+  });
+}
+
+const evenSpaces = (path: string) => path.replace(/\s/g, " ");
 
 const patternOf = (quote: string) => oneLine(quote).split(" ").map(escaped).join("\\s+");
 
@@ -165,7 +179,25 @@ export class Words {
     const own = ownPart(text).normalize("NFC");
     if (!own) return;
     const kept = this.#of(coordinator);
-    this.#note({ ...this.#kept, [coordinator]: { ...kept, typed: [...kept.typed, { at: Date.now(), text: own }] } });
+    const attached = attachedIn(text);
+    const files = attached.length === 0 ? {} : { files: [...new Set([...(kept.files ?? []), ...attached])] };
+    const typed = [...kept.typed, { at: Date.now(), text: own }];
+    this.#note({ ...this.#kept, [coordinator]: { ...kept, ...files, typed } });
+  }
+
+  /**
+   * `text` of a coordinator with the path of each file the user attached as it is on disk: a model writes an ordinary
+   * space for the narrow no-break one macOS puts before AM and PM. A path that could be two of the files stays as written.
+   */
+  withPaths(coordinator: string, text: string): string {
+    const files = this.#of(coordinator).files ?? [];
+    if (files.length === 0) return text;
+    // The longest first: one file's path can begin another's.
+    const patterns = files.toSorted((a, b) => b.length - a.length).map((f) => escaped(f).replace(/\s/g, "\\s"));
+    return text.replace(new RegExp(patterns.join("|"), "gu"), (written) => {
+      const [file, other] = files.filter((f) => evenSpaces(f) === evenSpaces(written));
+      return file !== undefined && other === undefined ? file : written;
+    });
   }
 
   /** The user rewound a coordinator's chat, and `left` is what they typed that is still in it. */
@@ -539,6 +571,7 @@ const isKept = (v: unknown): v is Kept =>
   isObject(v) &&
   listOf(v.typed, isTyped) &&
   listOf(v.items, isText) &&
+  (v.files === undefined || listOf(v.files, isText)) &&
   listOf(v.words, isWord) &&
   listOf(v.decisions, isDecision) &&
   typeof v.working === "boolean";

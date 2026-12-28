@@ -27,7 +27,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0018. Search boxes match fuzzily, by runs and word starts](0018-fuzzy-search.md) | Accepted | 2026-12-16 |
 | [0019. History leaves out the sessions other tools run for themselves](0019-tool-sessions-left-out.md) | Accepted | 2026-12-16 |
 | [0020. Screens get no web permissions and open links only on a press](0020-screens-get-no-web-permissions.md) | Accepted | 2026-12-16 |
-| [0021. Performance budgets fail the build; trends only report](0021-performance-budgets.md) | Accepted | 2026-12-16 |
+| [0021. Performance budgets fail the build; trends only report](0021-performance-budgets.md) | Accepted; its total JS budget superseded by 2176 | 2026-12-16 |
 | [0022. The Vim keys are rebound in a keys.json in the profile, checked against every key that is already held](0022-key-map-file.md) | Accepted; extended by 1997, which replaces its point 3 | 2026-12-16 |
 | [0023. Fixes on your own PR run in Klådler's clone on the PR's branch, and only Push sends them](0023-fixes-on-your-own-pr.md) | Accepted | 2026-12-17 |
 | [0024. Code is coloured by Shiki and shown in one code view](0024-shiki-code-view.md) | Accepted | 2026-12-17 |
@@ -147,6 +147,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2129. The window tells its parts what it holds by a property, not by a `:has()` rule](2129-no-has-rules-on-the-window.md) | Accepted | 2026-12-27 |
 | [2139. Your own pull request opens without a session](2139-your-own-pull-request-opens-without-a-session.md) | Accepted | 2026-12-28 |
 | [2141. A review counts how its far-off lines wrap, and lays none of them out](2141-a-review-counts-how-far-off-lines-wrap.md) | Accepted | 2026-12-27 |
+| [2176. The renderer's total JS only reports](2176-total-js-only-reports.md) | Accepted | 2026-12-28 |
 | [2160. Claude keeps the checklist and its choices with tools of MoonVane's own](2160-claude-keeps-the-checklist-with-moonvanes-tools.md) | Accepted | 2026-12-28 |
 | [2165. A drawn file far from the view is left out of the browser's work](2165-far-files-are-left-out.md) | Accepted | 2026-12-28 |
 | [2178. Trust in your own pull requests is remembered by repository](2178-trust-in-your-own-pull-requests-is-remembered-by-repository.md) | Accepted | 2026-12-28 |

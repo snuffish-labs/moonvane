@@ -390,6 +390,12 @@ export class GitHub {
     if (this.mayRead(pull)) this.firstReads.ask(pull);
   }
 
+  /** You show the review of a teammate's pull request again: Claude's first read of it comes next when it is in line. */
+  readNext(key: PullKey): void {
+    const pull = this.pull(key);
+    if (this.mayRead(pull)) this.firstReads.opened(pull);
+  }
+
   /** You pressed Read again after Claude's first read of the pull request failed: it is read next. */
   readAgain(key: PullKey): void {
     const pull = this.pull(key);

@@ -168,6 +168,7 @@ describe("servePulls IPC handlers", () => {
       seen: vi.fn(async () => {}),
       readYours: vi.fn(async () => {}),
       readAgain: vi.fn(async () => {}),
+      readNext: vi.fn(() => {}),
       readPullsNow: vi.fn(),
       suggest: vi.fn(async () => []),
       target: vi.fn(async () => "refs/kladler/targets/7"),
@@ -206,6 +207,7 @@ describe("servePulls IPC handlers", () => {
       markViewed: vi.fn(async () => {}),
       readYours: vi.fn(),
       readAgain: vi.fn(),
+      readNext: vi.fn(),
       readPush: vi.fn(async () => ({ summary: "", threads: [] })),
       review: vi.fn(() => null),
     };
@@ -317,9 +319,10 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:mark-viewed", { ...key, files, on: true });
     h.invoke("pulls:read", key);
     h.invoke("pulls:read-again", key);
+    h.invoke("pulls:read-next", key);
     h.invoke("pulls:review", key);
     await h.invoke("pulls:push-read", { ...key, range: { from: 1, to: 2 } });
-    const reads = [h.gitHub.readYours, h.gitHub.readAgain, h.gitHub.review, h.gitHub.readPush];
+    const reads = [h.gitHub.readYours, h.gitHub.readAgain, h.gitHub.readNext, h.gitHub.review, h.gitHub.readPush];
     for (const ask of reads) expect(ask.mock.calls[0]?.at(0)).toEqual(key);
     const asked = [h.gitHub.diff, h.gitHub.threads, h.gitHub.iterations, h.gitHub.definitions, h.gitHub.viewedFiles];
     for (const ask of asked) expect(ask.mock.calls[0]?.at(0)).toEqual(key);
@@ -388,6 +391,7 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:seen", VALID_PULL_KEY);
     await h.invoke("pulls:read", VALID_PULL_KEY);
     await h.invoke("pulls:read-again", VALID_PULL_KEY);
+    await h.invoke("pulls:read-next", VALID_PULL_KEY);
     await h.invoke("pulls:suggest", VALID_PULL_KEY);
     await h.invoke("pulls:bring-in", VALID_PULL_KEY);
     expect(await h.invoke("pulls:target", VALID_PULL_KEY)).toBe("refs/kladler/targets/7");
@@ -398,6 +402,7 @@ describe("servePulls IPC handlers", () => {
     expect(h.devOps.seen).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readYours).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.readAgain).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(h.devOps.readNext).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.suggest).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.bringIn).toHaveBeenCalledWith(VALID_PULL_KEY);
     expect(h.devOps.target).toHaveBeenCalledWith(VALID_PULL_KEY);

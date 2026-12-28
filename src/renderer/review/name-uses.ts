@@ -14,7 +14,7 @@ const OWN = new Set(["this", "self", "super"]);
 const AGAIN = '[data-split] .kd-diff-line[data-kind="ctx"]:not([data-new])';
 
 /** The uses to mark in `file`: none while the cursor isn't on a name there, nor when that is its only use. */
-function usesAtCursor(file: Element): Range[] {
+function usesAtCursor(file: Element): StaticRange[] {
   const name = file.contains(cursorRow()) ? nameAtCursor() : null;
   const uses = name && name.length >= SHORTEST && !OWN.has(name) ? usesOf(file, name) : [];
   return uses.filter((use) => !use.startContainer.parentElement?.closest(AGAIN)).length > 1 ? uses : [];

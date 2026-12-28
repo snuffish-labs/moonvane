@@ -551,6 +551,12 @@
 .kd-review-row .kd-diff-line {
   flex: 1;
 }
+/* In a long file (LongFile.tsx) the browser leaves out the lines away from the view, and --rows, how many rows each wraps
+   to, stands in. */
+.kd-review-file[data-long] .kd-review-row:not([data-longest]) {
+  content-visibility: auto;
+  contain-intrinsic-height: calc(var(--rows, 1) * var(--diff-row));
+}
 /* In a field the + and a suggestion's dot are drawn as the numbers are, so the cursor passes them by. */
 [role="textbox"] .kd-review-row[data-at]::before {
   content: "+" / "";

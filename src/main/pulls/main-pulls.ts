@@ -68,6 +68,7 @@ const PULLS_COMMENTS = "pulls:comments";
 const PULLS_SEEN = "pulls:seen";
 const PULLS_READ = "pulls:read";
 const PULLS_READ_AGAIN = "pulls:read-again";
+const PULLS_READ_NEXT = "pulls:read-next";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
@@ -190,6 +191,7 @@ export interface ServePullsDeps {
     | "seen"
     | "readYours"
     | "readAgain"
+    | "readNext"
     | "suggest"
     | "bringIn"
     | "target"
@@ -223,6 +225,7 @@ export interface ServePullsDeps {
     | "markViewed"
     | "readYours"
     | "readAgain"
+    | "readNext"
     | "readPush"
     | "review"
   >;
@@ -308,6 +311,10 @@ export function servePulls(deps: ServePullsDeps): void {
   handle(PULLS_READ_AGAIN, (value) => {
     const key = pullKeyOf(value);
     return at(key).readAgain(key);
+  });
+  handle(PULLS_READ_NEXT, (value) => {
+    const key = pullKeyOf(value);
+    return at(key).readNext(key);
   });
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_TARGET, (value) => devOps.target(pullKeyOf(value)));

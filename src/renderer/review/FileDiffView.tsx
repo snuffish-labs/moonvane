@@ -38,6 +38,7 @@ import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, hangOf } from "./indent.js";
 import { LaterRows } from "./LaterRows.js";
+import { LongFile } from "./LongFile.js";
 import { LinesMenu, opener, undoWords, useLineTarget, useNote } from "./menus.js";
 import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
@@ -189,7 +190,8 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
   const [showLarge, setShowLarge] = useState(false);
   const large = (size > LARGE || isGenerated(file)) && !showLarge && !keepDrawn;
   const foldedAs = `${isGenerated(file) ? "Generated" : "Large diff"} · ${size.toLocaleString("en")} ${size === 1 ? "line" : "lines"}`;
-  return { foldedAs, large, drawn: (near || keepDrawn || up) && !large, setShowLarge };
+  const drawn = (near || keepDrawn || up) && !large;
+  return { foldedAs, large, drawn, long: drawn && size > LARGE, setShowLarge };
 }
 
 /**
@@ -467,7 +469,7 @@ export function FileDiffView(props: FileDiffProps) {
   const openFile = () => openAt?.(firstLine);
   const [whole, setWhole] = useState<Whole>({ state: "unread" });
   const article = useRef<HTMLElement>(null);
-  const { foldedAs, large, drawn, setShowLarge } = useDrawn(article, file, keepDrawn, typeof only === "number");
+  const { foldedAs, large, drawn, long, setShowLarge } = useDrawn(article, file, keepDrawn, typeof only === "number");
   const colours = useColours(drawn ? file : null, whole.state === "read" ? whole.lines : null);
   const marks = useMemo(
     () => (drawn ? new Map(file.hunks.flatMap((h) => [...marksOf(h.lines)])) : new Map<Line, never>()),
@@ -712,6 +714,7 @@ export function FileDiffView(props: FileDiffProps) {
       {note}
       <BinaryDiff file={file} shown={!folded && drawn} />
       <FarFile article={article} rows={field} />
+      <LongFile {...{ article, long, split, folded, file, opened, shut, only, writes }} wrap={wrap.data} />
       {!folded && large && (
         <p className="kd-review-note">
           {foldedAs}{" "}
