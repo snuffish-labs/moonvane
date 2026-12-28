@@ -2548,6 +2548,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
 
+- **How a coordinator's sessions stand, only when it changed.** Each message to it carries that, up to 9,000 characters
+  that stay in its conversation, also when nothing is new since the last one.
+
 - **Tokens per folded turn of a coordinator**, such as "woken once, 2k tokens" ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)).
 
 - **Files read in a coordinator's overview**, on each session's row. Main doesn't know how many there were ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)).

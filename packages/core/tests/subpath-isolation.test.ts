@@ -33,6 +33,7 @@ const LEAN_SUBPATHS = {
   "plan-draft": "plans/plan-draft",
   protocol: "protocol",
   "read-only": "read-only/read-only",
+  "stored-usage": "conversation/stored-usage",
 };
 
 describe("@moonvane/core lean subpath isolation", () => {
@@ -63,6 +64,7 @@ describe("@moonvane/core lean subpath isolation", () => {
       import("../src/plans/plan-draft.js"),
       import("../src/protocol.js"),
       import("../src/read-only/read-only.js"),
+      import("../src/conversation/stored-usage.js"),
     ]);
     expect(mods).toHaveLength(Object.keys(LEAN_SUBPATHS).length);
     for (const mod of mods) expect(mod).toBeTypeOf("object");
