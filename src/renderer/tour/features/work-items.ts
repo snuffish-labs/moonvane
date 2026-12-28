@@ -476,7 +476,7 @@ export const WORK_ITEMS: FeatureGroup = {
     {
       id: "sprint-board",
       name: "The sprint as a board",
-      does: "The tasks in your team's own columns. Move one from its card, once you have read what is sent.",
+      does: "The tasks in your team's own columns. Click one to see it beside them, and move it once you have read what is sent.",
       wayIn: "Board, over the sprint.",
       keys: "{devops.board} · H L columns · J K tasks",
       needs: DEVOPS,
@@ -732,7 +732,7 @@ export const WORK_ITEMS: FeatureGroup = {
     {
       id: "one-place",
       name: "One repository or project",
-      does: "Shows one repository or project in Work and Pull requests, until you pick everywhere again.",
+      does: "Shows one repository or project in every list, until you pick everywhere again.",
       wayIn: "The first button in the title bar, once your work is in more than one place.",
       keys: "{window.place}",
       needs: EITHER,

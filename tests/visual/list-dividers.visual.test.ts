@@ -73,6 +73,7 @@ const data: BridgeData = {
       },
       ...{ lastModified: now - 24 * 60_000, gitBranch: "main", screens: 0, decisions: 0 },
       repository: "/Users/me/work/shop-web",
+      place: null,
     },
   ],
   decisions: "[]",

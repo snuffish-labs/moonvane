@@ -197,6 +197,7 @@ export const planPast: PastSession[] = [
   screens: 0,
   decisions: 0,
   repository: "/Users/me/work/shop-web",
+  place: null,
 }));
 export const pastPlan: PastPlan = {
   file: "docs/plan.md",

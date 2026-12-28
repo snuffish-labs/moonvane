@@ -269,6 +269,10 @@ underlined tabs ([decision 1852](../../decisions/1852-top-level-lists-have-under
 drawn on 2026-12-26, after direction 3, *Show and choose*, that Snuffish picked from three
 ([#1854](https://github.com/snuffish-labs/moonvane/issues/1854)).
 
+`PD-pushed` is Files after a push, 1440×1080, with three drafts: two followed their lines, one of them being edited, and one
+waits above the files since its line changed. It was drawn over the build on 2026-12-28, after direction *A · Drafts follow;
+changed ones wait on top* that Snuffish picked for [#1861](https://github.com/snuffish-labs/moonvane/issues/1861).
+
 The `LK-*` boards are direction *A · Go there, Esc comes back* of
 [the three ways to follow a link](https://claude.ai/artifact/5GcdDAqUbWUwA7n6sYnkqq), picked on 2026-12-26
 ([#1805](https://github.com/snuffish-labs/moonvane/issues/1805)). They were drawn over the build and show the view without
@@ -317,8 +321,8 @@ direction B that Snuffish picked for [#1919](https://github.com/snuffish-labs/mo
 change with what is said about it under the code, and the page after the last one. They are drawn in Mocha and Latte
 after direction A that Snuffish picked for [#2024](https://github.com/snuffish-labs/moonvane/issues/2024).
 
-`PW-switch` and `PW-one-place` show one place for the whole window: the switch in the title bar with its menu open over
-*Threads*, and *All items* narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
+`PW-switch`, `PW-one-place`, `PW-needs-you` and `PW-history` show one place for the whole window: the switch in the title bar with its menu open over
+*Threads*, and *All items*, Needs you and History narrowed to one repository. They are drawn over the build in Mocha and Latte after direction B
 that Snuffish picked for [#2206](https://github.com/snuffish-labs/moonvane/issues/2206). They win over the DevOps mockups
 and `GH-work` on the head of Work, where only *Sprint* names the team, and on the rows of *Threads*.
 

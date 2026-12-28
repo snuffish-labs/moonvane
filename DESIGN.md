@@ -500,7 +500,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - Beside a list of DevOps, at its right edge (boards *my-work*, *sprint*, *sprint-board* and *all-items* of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G), `src/renderer/devops/ItemPanel.tsx`): `--item-panel` wide, `--item-panel-wide` from 2200px, as tall as the tab, on `--surface-raised` with a `--rule` `--line` edge at its left and `--space-4` inside. It stays while the list scrolls and scrolls by itself. Text is `--text-sm`; its parts are `--space-3` apart.
 - From the top: the item's 14px type icon or [state ring](#work-item-page), then number, type and state in mono `--text-xs` `--fg-2`, and quiet Open with ↵ at the right. The whole title in `--text-xl` weight 700 on as many lines as it takes. Who has it in `--fg-2`: picture, name, sprint, and how many tasks are done. Primary *Start with Claude* and secondary Move, each with its key.
 - Then the comment that waits for you, as on the [work item page](#work-item-page), on `--waiting-surface`. Sections follow under caps headings (`--text-xs` mono `--fg-2`): the tasks by state, the team's own word and a count over each (*To do, 2*), what is to start first, each task with its ring, its whole title and the person's picture at the right, and the finished ones as one line with a 14px chevron in `--fg-2` (*2 done*) that opens them under *Done, 2*; *Description* as one block; *From #n* for a task, with its item's title as a link and what that has to make true.
-- The list's page gives the panel its room; no list keeps its own panel. A row without an item keeps that room, with one line in `--fg-2` saying why. Where the view is under 1040px wide there is none.
+- The list's page gives the panel its room; no list keeps its own panel. The board's shows once a card is clicked, with a quiet × and Esc after Open, and leaves out the project. A row without an item keeps that room, with one line in `--fg-2` saying why. Where the view is under 1040px wide there is none.
 
 ### Band over an earlier read
 
@@ -662,10 +662,12 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   in `--fg` on `--pick-surface` with a `--pick` edge, and its rows leave its name out, so their second line starts with
   the number. With one repository there are none, and its rows say its name. With a project picked in the title bar, each
   of its repositories has that look.
-- **The place that shows** (boards *PW-switch* and *PW-one-place*, `src/renderer/places/PlaceSwitch.tsx`). First in the
+- **The place that shows** (boards *PW-switch*, *PW-one-place*, *PW-needs-you* and *PW-history*, `src/renderer/places/PlaceSwitch.tsx`). First in the
   breadcrumb, a secondary [button](#button) with the place's name, a chevron at `--icon-sm` and its key. While one
   place shows it has a `--pick` edge on `--pick-surface`. Its [menu](#menu) has a tick at the one that shows, and
   a project's repositories beside its name in mono `--text-xs` `--fg-2`, cut where the row ends.
+  The title bar then leaves *all projects* out. In Needs you what the place leaves out is a line under the chips: the
+  waiting [ring](#the-status-ring) at 12, how many in `--fg-2`, and a quiet *Show them*.
 - **A title's lines** (`roomy` in code). The title is cut to one line while the panel shows it whole; without the panel it
   wraps to two lines and is cut after them, with its number beside its first line.
 - **A work item's row** (board *GH-work*, in *My work* and *All items*). Two lines, as a pull request's: the type's icon,
@@ -715,18 +717,22 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Row that opens in place** (board *my-build-failed*). A 14px chevron before the icon turns 90°, and what the row holds
   lies under it. An open row and its body are one block, and focus goes round both.
 - **Board of tasks** (boards *sprint-board*, *sprint-board-scrum* and *sprint-board-custom*, `src/renderer/devops/sprint/Board.tsx`).
-  Each column is a `--surface-raised` `--radius-3` tile, `--space-3` apart, with its name in `--text-sm` weight 600 and its
-  count in mono, and scrolls by itself. An empty column is that line alone. A task is a card with `--space-2` inside and
-  `--radius-1`, on `--surface-high` under the pointer: its state ring, its whole title in `--text-sm` on as many lines as
-  it takes, and one last line with its number in mono, its item's title in `--text-xs` `--fg-2`, cut to the line, and
-  the picture of who has it at the right. Yours has your picture in the accent and the same ground as any other. Cards
-  of one person stand under the name in `--text-xs` `--fg-2` when the board is grouped by person; no other group has a
-  heading. The columns between the first and what is done share one stack: each is as tall as what it holds, and the
-  fullest takes the room they leave, half the stack and 160px at least. What is done folds to a `--rail`-wide tile
-  with its name standing on end. From 2200px all stand side by side. Items without tasks are one line at the foot of
-  their column, over a `--rule` `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it
-  opens them as cards at the end of the column's tasks, under *Without tasks* in the type of a person's name. The picked task has Move at its end, in line with its number
-  (board *sprint-board-move* has it in a panel beside the board).
+  Each column is a `--surface-raised` `--radius-3` tile with `--space-2` inside, `--space-3` apart, that scrolls by itself.
+  The columns share the width, at least `--board-column` (240px) each, and the board scrolls sideways where they have no room.
+  A column's name is in `--text-base` weight 600 with its count in mono. An empty column, and what is done until it is
+  opened, is a `--rail`-wide tile with its name standing on end and its count under it.
+  A task is a card on `--surface-high` with `--radius-2`, `--space-2` over and under and `--space-3` at the sides, and
+  `--space-2` between cards: its whole title in `--text-base` on as many lines as it takes, and one last line with its
+  number in mono, its item's title in `--text-xs` `--fg-2`, cut to the line, and the picture of who has it at the right.
+  One that stands still says for how long before the picture ("still 5d"), in `--waiting` on `--waiting-surface`, as
+  Latte's `--waiting` is too faint on the card. The card under the pointer has a `--rule` `--line-control` edge, and the
+  picked one `--focus-width` `--focus`, also while the focus is elsewhere. Yours has your picture in the accent and the
+  same ground as any other. Cards of one person stand under the name in `--text-xs` `--fg-2` when the board is grouped by
+  person; no other group has a heading. Items without tasks are one line at the foot of their column, over a `--rule`
+  `--line` rule: a 14px chevron, how many in weight 600 and their states in `--fg-2`; it opens them as cards at the end of
+  the column's tasks, under *Without tasks* in the type of a person's name.
+  How far the sprint is stands in the row of its dates: a `--space-16` bar and the words in `--text-sm` `--fg-2`, whole or
+  not at all.
 - **Tasks.** Pieces in a 124px strip, 8px high and `--space-half` apart, the finished ones first: `--fg-3` done,
   `--working` resolved, half `--working` in progress, `--surface-high` with a `--line-control` edge not started. The
   [state rings](#work-item-page) say the same. Progress in general is a 6px `--fg-3` bar on `--surface-high`.
@@ -799,6 +805,7 @@ The shared shortcut bar at the foot of keyboard-driven views (`src/ui/components
 - A teammate's pull request's header (board V-PR): `!id` in mono `--fg-3`, the title bold, the author's avatar and name, then at the right the review's progress and **Finish review**. The progress is a 16px ring, a `--ring-stroke` `--line` circle with an arc of `--done` over it for the share of files viewed, drawn from the top and decorative, then `12 of 30 viewed · ~18 min left` in mono `--text-sm` `--fg-2`, `--space-2` after the ring; below 960px it goes. Finish review is one primary split button ([decision 0035](docs/decisions/0035-finish-review.md)). Its main part holds the label, how many drafts it sends as a count (mono `--text-xs` weight 600, `--primary` on `--on-primary`, `--radius-full`, inline padding `--space-2`; none at 0) and its `⇧⌘↵` key chip. The ▾ part (inline padding `--space-2`) sits past a `--rule` `--primary-active` edge, the two sharing the button's `--radius-1` corners; it opens a [menu](#menu) of the four votes, under it and aligned to its right edge, `--space-1` below. No vote is ever shown picked there: a vote opens Finish review with it chosen. Below 960px the ▾ goes and the votes wait in the sheet.
 - Finish review (the sheet Finish review opens): a [dialog](#dialog) titled "Finish review · !id", then "Nothing goes to Azure DevOps until you post." in `--fg-2`. Under the label "n drafts", each comment, reply and resolve or won't fix is a row (1px `--line` edge, `--radius-1`, `--space-1` apart): its file:line in mono `--text-xs` `--fg-2` over its text in `--text-sm`, each cut to one line, then quiet Jump and Remove. Then the line on what goes, the votes as option rows, none picked unless picked from the ▾, and the primary send button saying what it posts ("Post 2 comments and vote").
 - Quit question (boards `QA-asks` and `QA-waits`, `src/renderer/window/QuitView.tsx`): a [dialog](#dialog) without a header bar, inset and spaced `--space-4`, its title in `--text-md` 600. Each busy session is a row under a `--line` rule: its name in 600, then what quitting cuts off in `--fg-2`, both `--text-sm`. Cancel (`Esc`), Quit now (`⌘Q`) and the primary Quit when they are done (`↵`) stand at the right. While MoonVane waits, a strip under the title bar on `--waiting-surface`, with a `--line` rule under it and controls of `--control-sm`, says for how many sessions.
+- Your drafts after a push (board `PD-pushed`): one that followed its line adds "· was line 10" to its head. One that waits above the files has its place in mono `--text-xs` `--fg-2`, then why in `--waiting`, the code it was written on in mono `--text-sm`, its words, and where it goes in `--text-xs` `--fg-3`. Edit, Show the line now and Discard are quiet, `--space-2` apart, and their row starts `--space-3` further left, so the first one's words line up with the draft's. While it is edited, the field stands in place of the words, over Save (primary, `⌘↵`) and Cancel (quiet, `Esc`).
 - Finish review after someone pushed (board `FR-pushed`): a notice stands first in the sheet, `--waiting-surface` with a `--focus-width` `--waiting` edge at the left, `--space-3` `--space-4` inside: "Nothing was posted yet." in bold, then who pushed what. The label is "Where your n comments go now", and each row's place ends in "→ 14", or in "· line changed" in `--waiting`. The votes go, and See what changed (secondary, `S`) stands `--space-2` before the send button.
 - Merge dialog (board *Merge asks first*): a [dialog](#dialog) titled "Merge !id into main?", inset and spaced `--space-4`. The pull request's title in `--text-md` 600; who approved after a 14px done ring and the build after a 14px check, in `--text-sm`; then a checkbox (filled `--primary`) for each choice, `--space-2` apart as the lines above are; then in `--fg-2` what the merge changes. Secondary Not now and a primary [split button](#split-button) with the ways to merge stand at the right (boards `PL-merge` and `GH-merge`); for a target with a merge queue on GitHub (board `GH-queue`) the primary one is Put in the queue. A refusal comes in `--error` above them. While Azure DevOps is still merging, one line in `--fg-2` replaces all but the title.
 - A review below 960px, or in a pane below 720px (boards F-Narrow-pr and `FT-narrow`): one column. A bar above the diffs (`--space-2` `--space-4`, a `--line` rule under it) with the viewed count in mono `--fg-2` and secondary Files and, in a pull request, Ask. The file list or walkthrough opens over the diffs on `--surface`. The threads under lines and Ask Claude (in a wide review session too, while the context rail is hidden) are sheets under the diffs: `--surface-raised`, a 1px `--line` edge, `--radius-2`, `--space-3` from the edges, at most half the height; the thread sheet's head is the first comment's avatar, author and `line n`, then "n of m threads ▴" in `--fg-2` at the right.

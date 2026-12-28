@@ -22,7 +22,7 @@ import { type Board, boards, browser, builtWindow, out, url, writesBesideBoards 
 import { inboxOf, now, past, sessions } from "./compare-data.js";
 import { azurePulls, gitHubRead, mergingOnGitHub, yoursOnGitHub } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
-import { issuesOfAtlas, pagesOf, threadsInPlaces } from "./place-data.js";
+import { issuesOfAtlas, needsInPlaces, pagesOf, pastInPlaces, threadsInPlaces } from "./place-data.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 
@@ -82,6 +82,12 @@ const inPlaces: BridgeData = {
   found: foundWork(now),
   foundIssues: { items: issuesOfAtlas(now), total: 38, old: 6, next: null, missing: [] },
   items: { ...pagesOf(threadsInPlaces(now)), ...pagesOf(issuesOfAtlas(now)), ...bothWork.items },
+};
+
+const { talks, ...asked } = needsInPlaces(now);
+const pickAtlas = async (p: Page) => {
+  await p.keyboard.press("Shift+F");
+  await p.getByRole("menuitemradio", { name: "atlas" }).click();
 };
 
 /** What waits in both places: a review's push, and comments on a pull request of yours in each. */
@@ -218,6 +224,26 @@ const BOARDS: Board[] = [
       await p.getByText("No description.").waitFor();
     },
     data: inPlaces,
+  },
+  {
+    board: "PW-needs-you",
+    keys: ["Meta+0"],
+    open: async (p) => {
+      await pickAtlas(p);
+      await p.getByText("4 more wait in other places").waitFor();
+    },
+    data: withEntries({ ...inPlaces, ...asked, discussions: discussions(talks) }),
+  },
+  {
+    board: "PW-history",
+    keys: ["Meta+y"],
+    open: async (p) => {
+      await p.getByRole("radio", { name: "Sessions · 7" }).waitFor({ state: "attached" });
+      await pickAtlas(p);
+      await p.getByText("Sessions · 5").click();
+      await p.getByText("Let people paste").waitFor();
+    },
+    data: { ...inPlaces, sessions: asked.sessions, discussions: discussions([]), ...pastInPlaces(now) },
   },
   {
     board: "GH-sub-issues",

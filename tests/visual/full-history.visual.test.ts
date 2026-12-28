@@ -38,7 +38,7 @@ const now = Date.now();
 const id = (i: number) => `0b4c3f9e-1d2a-4e5f-8a6b-${String(i).padStart(12, "0")}`;
 const past = Array.from({ length: 150 }, (_, i) => ({
   ...{ sessionId: id(i), title: `Session ${i}`, cwd: "/Users/me/work/shop-web", lastModified: now - i * 3_600_000 },
-  ...{ gitBranch: "main", screens: 1, decisions: 1, repository: "/Users/me/work/shop-web" },
+  ...{ gitBranch: "main", screens: 1, decisions: 1, repository: "/Users/me/work/shop-web", place: null },
 }));
 const decision = {
   ...{ sessionId: id(0), id: "limit", topic: "Rate limiter", date: "2026-12-20", at: now, status: "active" },
@@ -59,7 +59,7 @@ const data: BridgeData = {
 };
 const screens = past.map((s) => ({ sessionId: s.sessionId, file: "surface", at: s.lastModified, surfaceId: "s" }));
 
-/** With every filter in it, and with two: All and This project. */
+/** With every filter in it, and with two: All and Archived. */
 const few: BridgeData = {
   ...data,
   past: past.map((p) => ({ ...p, screens: 0, decisions: 0 })),
@@ -71,11 +71,11 @@ it.concurrent.each([
   // `oneRow`: the search stands beside the tabs, not over them.
   { width: 800, oneRow: false, tabs: 2 },
   { width: 900, oneRow: true, tabs: 2 },
-  { width: 900, oneRow: false, tabs: 7 },
-  { width: 1000, oneRow: false, tabs: 7 },
-  { width: 1280, oneRow: true, tabs: 7 },
-  { width: 1440, oneRow: true, tabs: 7 },
-  { width: 2560, oneRow: true, tabs: 7 },
+  { width: 900, oneRow: false, tabs: 6 },
+  { width: 1000, oneRow: false, tabs: 6 },
+  { width: 1280, oneRow: true, tabs: 6 },
+  { width: 1440, oneRow: true, tabs: 6 },
+  { width: 2560, oneRow: true, tabs: 6 },
 ])(
   "underlines the picked one of $tabs filters on the head's edge at $width px, in both themes",
   async ({ width, oneRow, tabs: filters }) => {
@@ -87,14 +87,13 @@ it.concurrent.each([
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       });
       page.setDefaultTimeout(10_000);
-      await page.addInitScript(installBridge, withEntries(filters === 7 ? data : few));
+      await page.addInitScript(installBridge, withEntries(filters === 6 ? data : few));
       await page.goto(url);
       await windowReady(page);
-      if (filters === 7)
-        await page.evaluate(`moonvane.history.screens = async () => ${JSON.stringify(screens)};
+      await page.evaluate(`moonvane.history.screens = async () => ${JSON.stringify(filters === 6 ? screens : [])};
       moonvane.history.archived = async () => ${JSON.stringify([id(149)])};`);
       await page.keyboard.press("Meta+y");
-      await page.getByText(filters === 7 ? /^Archived · 1$/ : /^This project · /).waitFor();
+      await page.getByText(/^Archived · 1$/).waitFor();
       await page.screenshot({ path: resolve(shots, `full-history-${filters}-${width}-${colorScheme}.png`) });
       const head = page.locator(".kd-history-head");
       expect(await head.locator(".kd-tab").count()).toBe(filters);

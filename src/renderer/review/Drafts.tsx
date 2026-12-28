@@ -1,9 +1,9 @@
 // Your comments in a review: the drafts under a line, the box one is written in, and a suggested change.
 
-import { useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isKey, useKeys } from "../bound-keys.js";
-import { modKey } from "../keys.js";
+import { isMac, modKey } from "../keys.js";
 import { useMarked } from "./commented.js";
 import {
   type DraftComment,
@@ -33,6 +33,90 @@ export type FileComments = {
   /** What a suggested change's mini diff says of where it goes, such as that the author can apply it. */
   suggestedNote?: string;
 };
+
+/** What a pull request's drafts have and a session's don't: their words can be changed, and a push can move them. */
+export type DraftEdits = {
+  /** The words of the draft being edited; null for any other. */
+  textOf: (draft: DraftComment) => string | null;
+  /** Where a draft was written, "line 10", once a push has moved its line; null while it stands there. */
+  wasOf: (draft: DraftComment) => string | null;
+  onEdit: (draft: DraftComment) => void;
+  onText: (text: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+};
+export const DraftEditing = createContext<DraftEdits | null>(null);
+
+/** A draft's words with its buttons, Edit first; while it is edited, the box with its words in their place. */
+export function EditableDraft(props: {
+  draft: DraftComment;
+  children: ReactNode;
+  acts: (edit: ReactNode) => ReactNode;
+}) {
+  const { draft, children, acts } = props;
+  const edits = useContext(DraftEditing);
+  const text = edits?.textOf(draft) ?? null;
+  if (edits && text !== null) return <EditBox text={text} edits={edits} />;
+  const edit = edits && (
+    <Button variant="quiet" onClick={() => edits.onEdit(draft)}>
+      Edit
+    </Button>
+  );
+  return (
+    <>
+      {children}
+      {acts(edit)}
+    </>
+  );
+}
+
+/** Changing a draft's words: ⌘↵ saves them, Escape leaves them as they were. */
+function EditBox({ text, edits }: { text: string; edits: DraftEdits }) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  // Edit went with the focus, and so does the box when a push moves its draft: the new one takes it, but not from
+  // where you went on to.
+  useLayoutEffect(() => {
+    const box = input.current;
+    if (!box || document.activeElement !== document.body) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }, []);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: catches Esc and Cmd+Enter across the box and its buttons.
+    <div
+      className="kd-draft-edit"
+      onKeyDown={(e) => {
+        // The review's own keys are letters typed here, and its ⌘↵ finishes the review.
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          edits.onCancel();
+        }
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          if (text.trim()) edits.onSave();
+        }
+      }}
+    >
+      <textarea
+        className="kd-review-input"
+        data-editing=""
+        aria-label="Edit your draft"
+        ref={input}
+        value={text}
+        onChange={(e) => edits.onText(e.target.value)}
+      />
+      <span className="kd-draft-acts" data-box="">
+        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!text.trim()} onClick={edits.onSave}>
+          Save
+        </Button>
+        <Button variant="quiet" kbd="Esc" onClick={edits.onCancel}>
+          Cancel
+        </Button>
+      </span>
+    </div>
+  );
+}
 
 /** A line's draft comments and the box being written on it. */
 export function Drafts({
@@ -100,6 +184,7 @@ function DraftCard(props: {
   // A comment on one line whole stands right under it, so only what is less or more than that stays marked.
   const rests = draft.part !== undefined || draft.end !== undefined;
   useMarked(card, draft, pointed || focused ? "held" : rests ? "quiet" : null);
+  const was = useContext(DraftEditing)?.wasOf(draft) ?? null;
   const words = <CommentText text={draft.text} before={draft.before ?? null} note={note} />;
   const discard = (
     <Button variant="quiet" onClick={onDiscard}>
@@ -116,16 +201,33 @@ function DraftCard(props: {
       onBlur={() => setFocused(false)}
     >
       {said ? (
-        <Said at={`You · ${lineWords(draft).toLowerCase()}`}>
-          {words}
-          <p className="kd-draft-note">Draft, only you see it {discard}</p>
+        <Said at={`You · ${lineWords(draft).toLowerCase()}${was === null ? "" : ` · was ${was}`}`}>
+          <EditableDraft
+            draft={draft}
+            acts={(edit) => (
+              <p className="kd-draft-note">
+                Draft, only you see it {edit} {discard}
+              </p>
+            )}
+          >
+            {words}
+          </EditableDraft>
         </Said>
       ) : (
         <>
-          <DraftHead at={draft} />
+          <DraftHead at={draft} was={was} />
           {quoted && <Quote part={draft.part} />}
-          {words}
-          <span>{discard}</span>
+          <EditableDraft
+            draft={draft}
+            acts={(edit) => (
+              <span className="kd-draft-acts">
+                {edit}
+                {discard}
+              </span>
+            )}
+          >
+            {words}
+          </EditableDraft>
         </>
       )}
     </article>
@@ -137,9 +239,12 @@ export const Quote = ({ part }: { part: Part | undefined }) =>
   part ? <blockquote className="kd-review-quote">{part.text}</blockquote> : null;
 
 /** Whose comment it is, and which lines one on a range covers; one on a single line sits under it. */
-const DraftHead = ({ at }: { at: Spot }) => (
+const DraftHead = ({ at, was = null }: { at: Spot; was?: string | null }) => (
   <header className="kd-comment-head kd-review-draft-head">
-    <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
+    <span>
+      You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}
+      {was !== null && ` · was ${was}`}
+    </span>
     <span>only you see it</span>
   </header>
 );
@@ -187,7 +292,15 @@ export function SuggestedChange(props: {
 }
 
 /** A draft's text, with its suggested change, if any, as a mini diff under the words. */
-function CommentText({ text, before, note }: { text: string; before: string[] | null; note?: string | undefined }) {
+export function CommentText({
+  text,
+  before,
+  note,
+}: {
+  text: string;
+  before: string[] | null;
+  note?: string | undefined;
+}) {
   const suggested = suggestionOf(text);
   if (!suggested) return <p className="kd-review-comment">{text}</p>;
   return (

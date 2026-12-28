@@ -20,6 +20,9 @@ flowchart LR
   Held --> Back["Sent to the session:<br/>Claude goes on"]
 ```
 
+To answer for one repository or project at a time, press ⇧F and pick it. Needs you then says how many wait in other
+places, and **Show them** brings them back.
+
 ## Answer a card
 
 1. Press ⌘0. One card is open; the rest are folded to rows under it.

@@ -197,7 +197,6 @@ const toBoard = async (p: Page) => {
   await p.getByRole("button", { name: /^Sprint: / }).waitFor();
   await p.keyboard.press("b");
   await p.locator(".kd-board .kd-list-title").first().focus();
-  await p.getByRole("complementary", { name: "#90402" }).getByRole("list").waitFor();
 };
 /** The first task, which the board picks, is one with a text and a parent. */
 const inSprint = (sprint: SprintFound): BridgeData => ({
@@ -520,6 +519,8 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     },
     open: async (p) => {
       await toBoard(p);
+      await p.locator(".kd-board .kd-list-title").first().click();
+      await p.getByRole("complementary", { name: "#90402" }).getByRole("list").waitFor();
       await p.keyboard.press("m");
       await p.getByRole("menuitem").first().waitFor();
     },
@@ -531,7 +532,9 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
   },
   {
     board: "sprint-board-custom",
-    data: inSprint(withColumns(sprint51(now), { t: "To do", d: "Doing", r: "Review", x: "Done" }, ["Test"])),
+    data: inSprint(
+      withColumns(sprint51(now), { t: "Ready", d: "Building", r: "Code review", x: "Released" }, ["Test"]),
+    ),
     open: toBoard,
   },
   { board: "sprint-previous", data: inSprint(sprint50(now)), open: atSprint },

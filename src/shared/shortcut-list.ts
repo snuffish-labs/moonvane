@@ -141,6 +141,8 @@ const everywhere: Row[] = [
     "discussions",
     "all items",
     "pulls",
+    "queue",
+    "history",
   ]),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),

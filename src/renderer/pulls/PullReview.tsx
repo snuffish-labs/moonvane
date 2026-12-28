@@ -37,6 +37,7 @@ import { Avatar } from "../parts/Avatar.js";
 import { useAskLines } from "../review/ask-lines.js";
 import { useSplit } from "../review/code-look.js";
 import {
+  codeOf,
   commentsByFile,
   type DraftComment,
   lastLine,
@@ -46,7 +47,14 @@ import {
   suggestionOf,
 } from "../review/comments.js";
 import { Diffs, type Place, rowAt, useDiffs } from "../review/Diffs.js";
-import { type FileComments, Quote, SuggestedChange } from "../review/Drafts.js";
+import {
+  CommentText,
+  DraftEditing,
+  EditableDraft,
+  type FileComments,
+  Quote,
+  SuggestedChange,
+} from "../review/Drafts.js";
 import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
@@ -76,7 +84,9 @@ import {
   writeUnsure,
   writeVoted,
 } from "./drafts.js";
+import { useDraftEdits } from "./edit-draft.js";
 import { useFileOrder } from "./file-order.js";
+import { isOlder, linesWord, pushesToFollow, type Stand, standOf } from "./follow.js";
 import { useGoTo } from "./GoTo.js";
 import { hostOf, numberOf, onGitHub } from "./host.js";
 import { IterationsTab } from "./Iterations.js";
@@ -226,10 +236,80 @@ function whereOf(t: PullThread): string | null {
   return t.line ? `${t.path}, line ${t.line}` : t.path;
 }
 
-/** Why a draft waits above the files: its line after a push, or its thread not shown. */
-function otherDraftWhere(d: PullDraft, head: string | null): string {
-  if (d.thread !== undefined) return "Reply in a thread that isn't shown: deleted, or the comments couldn't be read";
-  return `${d.path}, ${d.end === undefined ? "line" : "lines"} ${linesOf(d)}${d.head !== head ? " · written before the latest push" : ""}`;
+/** Where a draft above the files is, and why it waits there: its line after a push, or its thread not shown. */
+function OtherDraftWhere({ draft, stand }: { draft: PullDraft; stand: Stand }) {
+  if (draft.thread !== undefined)
+    return "Reply in a thread that isn't shown: deleted, or the comments couldn't be read";
+  const on = stand.state === "here" ? stand.shown : draft;
+  return (
+    <>
+      {on.path}, {linesWord(on)} {linesOf(on)}
+      {stand.state === "here" && stand.was !== null && ` · was ${stand.was}`}
+      {stand.state === "waits" && (
+        <>
+          {" · "}
+          <span className="kd-post-changed">{stand.why}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Where a comment on a changed line goes: main puts it on the version it was written on, or in the review's text. */
+function changedGoes(pull: InboxPull): string {
+  if (onGitHub(pull)) return "Goes in the review's own text, with the file and line.";
+  const who = pull.group === "yours" ? "others see" : `${pull.author.name} sees`;
+  return `Goes on the version you read, so ${who} what it was about.`;
+}
+
+/** Your drafts that stand under no line, each with why, the code it was written on and what you can do with it. */
+function OtherDrafts(props: {
+  drafts: PullDraft[];
+  stand: (d: PullDraft) => Stand;
+  pull: InboxPull;
+  /** Shows a line in Files; undefined where Files doesn't have it. */
+  onShow: (stand: Stand) => (() => void) | undefined;
+  onDiscard: (d: PullDraft) => void;
+}) {
+  const { drafts, stand, pull, onShow, onDiscard } = props;
+  if (drafts.length === 0) return null;
+  return (
+    <section className="kd-review-conversation" aria-label="Your other drafts">
+      {drafts.map((d) => {
+        const at = stand(d);
+        const show = onShow(at);
+        // A suggested change says itself what it was written on.
+        const code = at.state === "waits" && !suggestionOf(d.text) ? codeOf(d) : null;
+        return (
+          <Comment key={`${d.thread} ${d.path} ${placeKey(d)} ${d.text}`} author="You" when="draft">
+            <p className="kd-review-thread-where">
+              <OtherDraftWhere draft={d} stand={at} />
+            </p>
+            {code === null ? <Quote part={d.part} /> : <pre className="kd-draft-was">{code}</pre>}
+            <EditableDraft
+              draft={d}
+              acts={(edit) => (
+                <span className="kd-draft-acts">
+                  {edit}
+                  {show && (
+                    <Button variant="quiet" onClick={show}>
+                      Show the line now
+                    </Button>
+                  )}
+                  <Button variant="quiet" onClick={() => onDiscard(d)}>
+                    Discard
+                  </Button>
+                </span>
+              )}
+            >
+              <CommentText text={d.text} before={d.before ?? null} note={suggestedNote(pull)} />
+              {at.state === "waits" && at.changed && <p className="kd-draft-note">{changedGoes(pull)}</p>}
+            </EditableDraft>
+          </Comment>
+        );
+      })}
+    </section>
+  );
 }
 
 /** Where you are, for the status bar: the lines being commented on, while there are several, else the last motion's end. */
@@ -354,12 +434,19 @@ function Thread({
       ))}
       {replies.drafts.map((d) => (
         <Comment key={d.text} author="You" when="draft reply">
-          <p className="kd-review-comment">{d.text}</p>
-          <span>
-            <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
-              Discard
-            </Button>
-          </span>
+          <EditableDraft
+            draft={d}
+            acts={(edit) => (
+              <span className="kd-draft-acts">
+                {edit}
+                <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+                  Discard
+                </Button>
+              </span>
+            )}
+          >
+            <p className="kd-review-comment">{d.text}</p>
+          </EditableDraft>
         </Comment>
       ))}
       {replies.writing ? (
@@ -421,13 +508,19 @@ function SaidThread(props: {
       ))}
       {replies.drafts.map((d) => (
         <Said key={d.text} at="You">
-          <p className="kd-review-comment">{d.text}</p>
-          <p className="kd-draft-note">
-            Draft reply, only you see it{" "}
-            <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
-              Discard
-            </Button>
-          </p>
+          <EditableDraft
+            draft={d}
+            acts={(edit) => (
+              <p className="kd-draft-note">
+                Draft reply, only you see it {edit}{" "}
+                <Button variant="quiet" onClick={() => replies.onDiscard(d)}>
+                  Discard
+                </Button>
+              </p>
+            )}
+          >
+            <p className="kd-review-comment">{d.text}</p>
+          </EditableDraft>
         </Said>
       ))}
       <Said at={null}>
@@ -539,10 +632,14 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
   return loaded;
 }
 
-/** The pushes the diff on screen is of: `range`, or the ones before it while that one is still being read. */
-function useShownRange(range: PushRange | null, stale: boolean): PushRange | null {
-  const last = useRef(range);
-  if (!stale) last.current = range;
+/** The commit at the end of `range`, or the `latest` one for every change; undefined when the pushes don't have it. */
+const headOf = (range: PushRange | null, pushes: PullIteration[], latest: string | null) =>
+  range ? pushes.find((p) => p.id === range.to)?.head : latest;
+
+/** What the diff on screen is of: `asked`, or what was asked before it while that one is still being read. */
+function useShown<T>(asked: T, stale: boolean): T {
+  const last = useRef(asked);
+  if (!stale) last.current = asked;
   return last.current;
 }
 
@@ -740,10 +837,21 @@ export function PullReview({
   // Until the diff asked for is read, Files shows the one before, which may be of other pushes.
   const stale = loaded.key !== diffKey;
   // What threads and drafts on removed lines go by (`isLost`).
-  const shownRange = useShownRange(range, stale);
+  const shownRange = useShown(range, stale);
+  const latestShown = useShown(head, stale);
   const [reads, setReads] = useState(0);
   const pushesKey = `${key}@${head} ${reads}`;
   const pushes = useLoad(() => iterations({ organization, repositoryId, id }), pushesKey);
+  // The commit whose lines Files shows, which a comment written there is on; undefined until the pushes tell.
+  const shownHead = headOf(shownRange, readyOr(pushes, []), latestShown);
+  const follow = useFollow({
+    key,
+    drafts,
+    head: shownHead,
+    pushes: pushes.key === pushesKey ? pushes : { state: "loading" },
+    host,
+    diff: (r) => diff({ organization, repositoryId, id }, r),
+  });
   // Teammates write between pushes too, so the threads are read again on every sync.
   const [talkReads, setTalkReads] = useState(0);
   const talkKey = `${key}@${head} ${syncedAt} ${talkReads}`;
@@ -820,9 +928,14 @@ export function PullReview({
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || jumping === null) return;
-    if (!goToDraft(root.current, jumping, diffs, shownRange)) root.current?.focus({ preventScroll: true });
+    const stand = "path" in jumping ? follow.stand(jumping) : null;
+    // Where it stands isn't known yet.
+    if (stand?.state === "reading") return;
+    const to = stand?.state === "here" ? stand.shown : jumping;
+    if (!goToDraft(root.current, to, diffs, shownRange, stand?.state === "waits"))
+      root.current?.focus({ preventScroll: true });
     setJumping(null);
-  }, [tab, jumping, diffs, shownRange]);
+  }, [tab, jumping, diffs, shownRange, follow]);
   const openPushes = (r: PushRange | null, to: ReviewTab = "files") => {
     setRange(r);
     reading.narrow(null);
@@ -841,7 +954,7 @@ export function PullReview({
   const since = useChangedSteps(pull, pushed, (r) => diff({ organization, repositoryId, id }, r));
   const [step, setStep] = useStep(pull, since.changed);
   const jumpToDraft = (to: PullDraft | PostSettle) => {
-    zen.show(draftPlace(to, all, (t) => underOf(t) !== undefined, inlineDraft));
+    zen.show(draftPlace(to, all, (t) => underOf(t) !== undefined, shownInline));
     setTab("files");
     setJumping(to);
   };
@@ -875,22 +988,34 @@ export function PullReview({
     pushes: readyOr(pushes, []),
     diff: (r) => diff({ organization, repositoryId, id }, ...rangeArgs(r)),
   });
-  // A draft shows under its line only on the push it was written on, and while its file is open; else above the files.
-  const inlineDraft = (d: PullDraft) =>
-    d.thread === undefined &&
-    d.head === head &&
-    !isLost(d, shownRange) &&
-    shown(d.path, lastLine(d), d.removed) === spotKey(d.path, lastLine(d), d.removed);
+  // A draft shows under its line where that is now, while its file is open; else above the files.
+  const shownInline = (draft: PullDraft): PullDraft | null => {
+    const stand = follow.stand(draft);
+    if (draft.thread !== undefined || stand.state !== "here") return null;
+    const d = stand.shown;
+    const spot = spotKey(d.path, lastLine(d), d.removed);
+    return !isLost(d, shownRange) && shown(d.path, lastLine(d), d.removed) === spot ? d : null;
+  };
+  const inlineDrafts = drafts.flatMap((d) => shownInline(d) ?? []);
   // A reply shows in its thread; one whose thread isn't shown (deleted in Azure DevOps, or the threads couldn't be
   // read) waits above the files, and Post leaves it out rather than fail on it.
   const strayReply = (d: PullDraft) =>
     d.thread !== undefined && !(talk.state === "ready" && talk.value.some((t) => t.id === d.thread));
   // One written on an earlier push goes too: Finish review says where its line is now before it is sent.
   const sendable = drafts.filter((d) => !strayReply(d));
+  const edits = useDraftEdits({ drafts, follow, keep: keepDrafts, refocus });
+  // One being edited stays in sight while a push is read, so what you type isn't lost.
+  const isPlacing = (d: PullDraft) => follow.stand(d).state === "reading" && edits.textOf(d) === null;
   const draftsAbove =
     loaded.state === "loading"
       ? []
-      : drafts.filter((d) => (d.thread === undefined && !inlineDraft(d)) || strayReply(d));
+      : drafts.filter((d) => (d.thread === undefined ? !isPlacing(d) && !shownInline(d) : strayReply(d)));
+  const discard = (d: DraftComment) => setDrafts(drafts.filter((x) => x !== follow.origin(d)));
+  // Finish review lists what is on screen, so the words being changed are kept first.
+  const finish = (vote: Vote | null) => {
+    edits.save();
+    setPosting({ vote });
+  };
   const repliesOf = (t: PullThread): Replies => ({
     drafts: drafts.filter((d) => d.thread === t.id),
     writing: replyTo === t.id,
@@ -909,7 +1034,7 @@ export function PullReview({
       setDrafts([...drafts, { path: t.path ?? "", line: t.line ?? 0, removed: t.removed, text, head, thread: t.id }]);
       setReplyTo(null);
     },
-    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+    onDiscard: discard,
   });
   const whole = useWhole(loaded, loaded.key === diffKeyOf(null));
   const changed = useChanged(readyOr(loaded, null), loaded.key === diffKeyOf(null));
@@ -933,11 +1058,20 @@ export function PullReview({
     onFile: (path) => onGo(path, null),
     onError: setRangeError,
   });
+  /** Keeps a comment with the commit whose lines Files shows, which can be an earlier push's; whether it could. */
+  const addDraft = (d: DraftComment): boolean => {
+    if (shownHead === undefined) {
+      setRangeError("Couldn't add the comment: the push it is on hasn't been read yet. Try again in a moment.");
+      return false;
+    }
+    setDrafts([...drafts, { ...d, head: shownHead }]);
+    return true;
+  };
   const askLines = useAskLines({
     files,
     box: askUnder({ claude, stopped, changed, onGo }),
     key: "pull.ask",
-    onDraft: (d) => setDrafts([...drafts, { ...d, head }]),
+    onDraft: (d) => addDraft(d),
     refocus,
   });
   const suggestions = useSuggestions({
@@ -960,15 +1094,17 @@ export function PullReview({
       t.path && t.line ? [{ kind: "thread" as const, path: t.path, line: t.line, removed: t.removed }] : [],
     ),
     ...suggestions.placed.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
-    ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
+    ...drafts.flatMap((d) => {
+      const stand = follow.stand(d);
+      return d.thread === undefined && stand.state === "here" ? [{ ...stand.shown, kind: "draft" as const }] : [];
+    }),
   ].filter((n) => !isLost(n, shownRange));
   const commentActs = {
     onWrite: setWriting,
     onAdd: (d: DraftComment) => {
-      setDrafts([...drafts, { ...d, head }]);
-      setWriteSpot(null);
+      if (addDraft(d)) setWriteSpot(null);
     },
-    onDiscard: (d: DraftComment) => setDrafts(drafts.filter((x) => x !== d)),
+    onDiscard: discard,
   };
   const commentsOn = (path: string, on: PullDraft[]): FileComments => ({
     drafts: on,
@@ -1049,7 +1185,7 @@ export function PullReview({
         refocus();
       },
     },
-    { is: isPostKey, act: () => setPosting({ vote: null }) },
+    { is: isPostKey, act: () => finish(null) },
     { is: (e: KeyboardEvent) => isRailKey(e, mac), act: asks.toggleRail },
     ...asks.keys,
     ...listKeys.keys,
@@ -1100,22 +1236,16 @@ export function PullReview({
   // at the top of the diffs, so the walkthrough and the files stay where they are.
   const aboveFiles = (
     <div className="kd-pull-above" hidden={zen.pastFirst}>
-      {draftsAbove.length > 0 && (
-        <section className="kd-review-conversation" aria-label="Your other drafts">
-          {draftsAbove.map((d) => (
-            <Comment key={`${d.thread} ${d.path} ${placeKey(d)} ${d.text}`} author="You" when="draft">
-              <p className="kd-review-thread-where">{otherDraftWhere(d, head)}</p>
-              <Quote part={d.part} />
-              <p className="kd-review-comment">{d.text}</p>
-              <span>
-                <Button variant="quiet" onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
-                  Discard
-                </Button>
-              </span>
-            </Comment>
-          ))}
-        </section>
-      )}
+      <OtherDrafts
+        drafts={draftsAbove}
+        stand={follow.stand}
+        pull={pull}
+        onShow={(at) => {
+          const near = at.state === "waits" ? at.near : null;
+          return near && files.some((f) => f.path === near.path) ? () => goTo.to(near) : undefined;
+        }}
+        onDiscard={discard}
+      />
       {suggestions.above}
       {above.length > 0 && (
         <section className="kd-review-conversation" aria-label="Conversation">
@@ -1177,7 +1307,7 @@ export function PullReview({
       onToggle={toggle}
       onMarkAll={markAll}
       suggested={suggestions.paths}
-      comments={commentsByFile([...all.filter(isOpen), ...drafts])}
+      comments={commentsByFile([...all.filter(isOpen), ...drafts.map(follow.shown)])}
       narrowed={narrowedBy(reading.chapter, range, pull.target, () => setRange(null))}
       onPick={(path) => {
         diffs.go({ path, line: null });
@@ -1189,7 +1319,7 @@ export function PullReview({
       openFile={openMarkdownFile}
     />
   );
-  return (
+  const review = (
     <section
       ref={root}
       className="kd-review kd-pull-review"
@@ -1234,7 +1364,7 @@ export function PullReview({
             drafts={finishDrafts}
             pull={pull}
             mac={mac}
-            onFinish={(vote) => setPosting({ vote })}
+            onFinish={finish}
           />
         </header>,
       )}
@@ -1258,7 +1388,7 @@ export function PullReview({
             active={active}
             files={files}
             viewed={viewed}
-            drafts={sendable}
+            drafts={sendable.map(follow.shown)}
             older={drafts.length - sendable.length}
             now={now}
             step={step}
@@ -1267,17 +1397,21 @@ export function PullReview({
             commentsOn={(path) =>
               commentsOn(
                 path,
-                drafts.filter((d) => isOn(d, path, head)),
+                drafts.flatMap((d) => {
+                  const stand = follow.stand(d);
+                  const isOn = d.thread === undefined && stand.state === "here" && stand.shown.path === path;
+                  return isOn ? [stand.shown] : [];
+                }),
               )
             }
             mac={mac}
             onShow={(path, line) => goTo.to({ path, line: line ?? null })}
-            onJump={jumpToDraft}
+            onJump={(d) => jumpToDraft(follow.origin(d))}
             readAgain={readAgain}
             pushed={pushed}
             changed={since.changed}
             onNew={openPushes}
-            onFinish={() => setPosting({ vote: null })}
+            onFinish={() => finish(null)}
             wrap={wrap}
           />
         )}
@@ -1287,7 +1421,7 @@ export function PullReview({
             onLed={() => setLedTo(null)}
             threads={all}
             host={host}
-            drafts={drafts}
+            drafts={drafts.map(follow.shown)}
             files={files}
             isLost={(t) => isLost(t, shownRange)}
             pushes={readyOr(pushes, [])}
@@ -1391,10 +1525,10 @@ export function PullReview({
               below={
                 <ZenBelow
                   {...{ zen, suggestions, files: listed, others: aboveFiles }}
-                  drafts={drafts.filter((d) => (d.thread === undefined ? inlineDraft(d) : !strayReply(d)))}
+                  drafts={[...inlineDrafts, ...drafts.filter((d) => d.thread !== undefined && !strayReply(d))]}
                   ready={finishDrafts}
                   viewed={`${seen} of ${nonGeneratedCount(listed)} files viewed`}
-                  onFinish={() => setPosting({ vote: null })}
+                  onFinish={() => finish(null)}
                 />
               }
               onReveal={(place) => {
@@ -1403,7 +1537,7 @@ export function PullReview({
               }}
               file={(f) => {
                 const noted = hasNotes(f.path);
-                const inline = drafts.filter((d) => d.path === f.path && inlineDraft(d));
+                const inline = inlineDrafts.filter((d) => d.path === f.path);
                 return {
                   folded: isFolded(f),
                   shut: motions.shut.get(f.path),
@@ -1502,6 +1636,7 @@ export function PullReview({
       />
     </section>
   );
+  return <DraftEditing value={edits}>{review}</DraftEditing>;
 }
 
 /** What stands instead of the diffs, which have a find box of their own. */
@@ -1609,6 +1744,67 @@ function useChangedSteps(
   return { changed: since.value ? stepsInLines(steps, since.value) : stepsInFiles(steps, pushed), error: null };
 }
 
+/** Where each draft stands in the code Files shows, which is at `head`; the pushes between are read only where one is older. */
+function useFollow(props: {
+  key: string;
+  drafts: PullDraft[];
+  head: string | null | undefined;
+  pushes: Loading<PullIteration[]>;
+  host: string;
+  diff: (range: PushRange) => Promise<FileDiff[]>;
+}) {
+  const { drafts, head, pushes, host, diff } = props;
+  const ranges = pushesToFollow(drafts, readyOr(pushes, []), head);
+  const key = `${props.key} ${ranges.map(rangeKey)}`;
+  const since = useLoad(
+    async () => new Map(await Promise.all(ranges.map(async (r) => [r.from, await diff(r)] as const))),
+    key,
+  );
+  const read = since.key === key ? since : { state: "loading" as const };
+  // The same copies until something moves, so a file's lines aren't drawn again for them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `read` is other than `since` only by its key.
+  return useMemo(() => {
+    const failed = [pushes, read].find((r) => r.state === "error");
+    const standNow = (d: PullDraft): Stand => {
+      if (!isOlder(d, head)) return { state: "here", shown: d, was: null };
+      if (failed?.state === "error")
+        return {
+          state: "waits",
+          why: `couldn't read what was pushed since: ${failed.message}`,
+          changed: false,
+          near: null,
+        };
+      if (pushes.state !== "ready" || read.state !== "ready") return { state: "reading" };
+      return standOf(d, head, { pushes: pushes.value, diffs: read.value, host });
+    };
+    const stands = new Map(drafts.map((d) => [d, standNow(d)]));
+    // What isn't moved is its own.
+    const origins = new Map<DraftComment, PullDraft>(drafts.map((d) => [d, d]));
+    const wases = new Map<DraftComment, string>();
+    for (const [d, stand] of stands) {
+      if (stand.state !== "here") continue;
+      origins.set(stand.shown, d);
+      if (stand.was !== null) wases.set(stand.shown, stand.was);
+    }
+    const stand = (d: PullDraft) => stands.get(d) ?? standNow(d);
+    return {
+      stand,
+      /** The draft as it shows: on its line's place now, or as it was written where that isn't known. */
+      shown: (d: PullDraft): PullDraft => {
+        const at = stand(d);
+        return at.state === "here" ? at.shown : d;
+      },
+      /** The kept draft of one that `shown` gave. */
+      origin: (d: DraftComment): PullDraft => {
+        const own = origins.get(d);
+        if (!own) throw new Error(`No draft of yours is shown on ${d.path}, line ${d.line}`);
+        return own;
+      },
+      wasOf: (d: DraftComment) => wases.get(d) ?? null,
+    };
+  }, [drafts, head, pushes.state, pushes, since, key, host]);
+}
+
 /** The comments whose suggested change the author has applied; none until the pushes since are read, or `error` says why. */
 function useApplied(props: {
   key: string;
@@ -1648,10 +1844,6 @@ function useStep(pull: InboxPull, changed: ReadonlySet<Step> | null): [number, (
   );
   return [step?.head === head ? step.at : first, (at) => setStep({ head, at })];
 }
-
-/** Whether a draft is a comment on this file as this push has it. */
-const isOn = (d: PullDraft, path: string, head: string | null) =>
-  d.path === path && d.thread === undefined && d.head === head;
 
 /** What Overview steps through: the walkthrough, the files while Claude hasn't read them, or nothing. */
 type Stepped = "steps" | "files" | "failed" | null;
@@ -1928,13 +2120,14 @@ const threadCard = (root: HTMLElement | null, id: number) =>
 
 /**
  * Brings a draft from Finish review into view (Jump): a reply or a thread state at its thread, a comment at its line
- * with its file focused, so V marks it. One that waits above the files shows there. False when there is nothing to show.
+ * with its file focused, so V marks it. One that `waits` above the files shows there. False when there is nothing to show.
  */
 function goToDraft(
   root: HTMLElement | null,
   to: PullDraft | PostSettle,
   { go, pane }: ReturnType<typeof useDiffs>,
   range: PushRange | null,
+  waits: boolean,
 ): boolean {
   const thread = to.thread === undefined ? undefined : threadCard(root, to.thread);
   if (thread || !("path" in to)) {
@@ -1945,7 +2138,7 @@ function goToDraft(
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
-  if (!other || rowAt(pane.current, at)) {
+  if (!other || (!waits && rowAt(pane.current, at))) {
     const went = go(at);
     // In zen mode it stands under the whole change, which can be taller than the view.
     const under = `[data-said-at="${at.line}"][data-said-side="${at.removed ? "old" : "new"}"]`;
@@ -1963,11 +2156,12 @@ function draftPlace(
   to: PullDraft | PostSettle,
   threads: PullThread[],
   isUnder: (t: PullThread) => boolean,
-  isInline: (d: PullDraft) => boolean,
+  shownInline: (d: PullDraft) => PullDraft | null,
 ): Place | null {
   const t = threads.find((x) => x.id === to.thread);
   if (t?.path && isUnder(t)) return { path: t.path, line: t.line, removed: t.removed };
-  return "path" in to && isInline(to) ? { path: to.path, line: lastLine(to), removed: to.removed } : null;
+  const at = "path" in to ? shownInline(to) : null;
+  return at && { path: at.path, line: lastLine(at), removed: at.removed };
 }
 
 /** Where the focus is on Files, which picks the keys the foot lists (board V-PR, RX6). */

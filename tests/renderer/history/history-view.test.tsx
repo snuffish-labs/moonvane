@@ -11,7 +11,9 @@ import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
 import { historyRows, HistoryView as View } from "../../../src/renderer/history/HistoryView.js";
 import { atDecision, HISTORY_START, type HistoryAt, rowKey } from "../../../src/renderer/history/place.js";
+import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
+import type { Place } from "../../../src/shared/place.js";
 import { plainText } from "../../../src/shared/plain-text.js";
 
 // As the window does for every view.
@@ -22,13 +24,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const noop = () => undefined;
+
 /** History, kept where you go in it, as the window does. */
 function HistoryView({
   from = HISTORY_START,
   ...props
-}: Omit<ComponentProps<typeof View>, "at" | "onAt" | "onNew"> & { from?: HistoryAt; onNew?: () => void }) {
+}: Omit<ComponentProps<typeof View>, "at" | "onAt" | "onNew" | "only" | "onPlaces"> &
+  Partial<Pick<ComponentProps<typeof View>, "onNew" | "only" | "onPlaces">> & { from?: HistoryAt }) {
   const [at, setAt] = useState(from);
-  return <View onNew={vi.fn()} {...props} at={at} onAt={setAt} />;
+  return <View onNew={noop} only={null} onPlaces={noop} {...props} at={at} onAt={setAt} />;
 }
 
 const NOW = Date.UTC(2026, 11, 16, 12);
@@ -41,6 +46,7 @@ const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens
   screens,
   decisions,
   repository: cwd,
+  place: { id: cwd, name: cwd.split("/").at(-1) ?? cwd },
 });
 
 /** A past decision of `session`, answered `hoursAgo` on a surface with two options. */
@@ -133,7 +139,7 @@ function fakeHistory(
 function InMain({ history, from }: { history: HistoryBridge; from: Partial<HistoryAt> }) {
   const main = useRef<HTMLElement>(null);
   useViewFocus(main, "history");
-  const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened: vi.fn() };
+  const rest = { handoff: handoffFake(), synced: true, start: vi.fn(), onReopened: vi.fn() };
   return (
     <main ref={main} tabIndex={-1}>
       <HistoryView {...{ history, ...rest }} mac now={NOW} from={{ ...HISTORY_START, ...from }} />
@@ -177,7 +183,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={onReopened}
@@ -202,7 +207,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -235,7 +239,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={onReopened}
@@ -260,7 +263,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -292,7 +294,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -315,7 +316,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={onReopened}
@@ -336,7 +336,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -373,7 +372,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -384,39 +382,51 @@ describe("History", () => {
     );
   });
 
-  it("narrows to the project the window showed last with This project, and offers it only with one", async () => {
-    const { unmount } = renderInApp(
+  it("shows one place alone: its rows, counts and search, without its name", async () => {
+    const [main, dots] = sessions as [PastSession, PastSession];
+    const place = { id: "github.com/harbor/dotfiles", name: "dotfiles" };
+    const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), place };
+    const review = { ...stored(4, "#7 Zoom", "/clones/r-7", 6), place, review: { where: "dotfiles @ zoom" } };
+    const lost = { ...stored(5, "#8 Gone", "/clones/r-8", 7), place: null };
+    const all = [main, tree, { ...dots, place }, review, lost];
+    const history = fakeHistory([], all, [], [decided(main, "Shell", 6), decided(tree, "Rate limiter", 7)]);
+    const onPlaces = vi.fn();
+    const view = (only: Place | null) => (
       <HistoryView
-        handoff={handoffFake()}
-        history={fakeHistory()}
+        {...{ handoff: handoffFake(), history, only, onPlaces, synced: true, start: vi.fn(), onReopened: vi.fn() }}
         mac
         now={NOW}
-        project="/Users/snuffish/dotfiles"
-        synced
-        start={vi.fn()}
-        onReopened={vi.fn()}
-      />,
+      />
     );
-    await waitFor(() => expect(names()).toEqual(["Fix the Safari export button", "Tidy the dotfiles"]));
-    await pickFilter("This project");
-    expect(names()).toEqual(["Tidy the dotfiles"]);
-    await pickFilter("All");
-    expect(names()).toHaveLength(2);
-    unmount();
-    renderInApp(
-      <HistoryView
-        handoff={handoffFake()}
-        history={fakeHistory()}
-        mac
-        now={NOW}
-        project={null}
-        synced
-        start={vi.fn()}
-        onReopened={vi.fn()}
-      />,
+    const { rerender } = renderInApp(view(place));
+    await waitFor(() =>
+      expect(names()).toEqual(["Settle the limiter", "#7 Zoom", "Rate limiter", "Tidy the dotfiles"]),
     );
-    await waitFor(() => expect(names()).toHaveLength(2));
-    expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+    expect(await screen.findByRole("radio", { name: "All · 4" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Decisions · 1" })).toBeTruthy();
+    // Only the place's own name goes: a worktree's folder and a branch still say something.
+    expect(document.querySelectorAll(".kd-list-number")[0]?.textContent).toBe("limiter");
+    expect(document.querySelectorAll(".kd-list-number")[1]?.textContent).toBe("zoom");
+    expect(document.querySelectorAll(".kd-list-number")[3]?.textContent).toBe("");
+    expect(onPlaces).toHaveBeenCalledWith([main.place, place, place, place]);
+    const search = vi.spyOn(history, "search");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nowhere" } });
+    expect(await screen.findByText("No session matches “nowhere”.")).toBeTruthy();
+    expect(search.mock.lastCall?.[1]).toEqual([tree, dots, review].map((s) => s.sessionId));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    rerender(view(null));
+    expect(names()).toHaveLength(7);
+  });
+
+  it("says that a place has no past session, and shows every place again", async () => {
+    narrowTo({ id: "github.com/harbor/empty", name: "empty" });
+    const only = { id: "github.com/harbor/empty", name: "empty" };
+    const rest = { handoff: handoffFake(), history: fakeHistory(), only, start: vi.fn(), onReopened: vi.fn() };
+    renderInApp(<HistoryView {...rest} mac now={NOW} synced />);
+    expect(await screen.findByText("No past sessions in empty yet.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New session" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show everywhere" }));
+    expect(localStorage.getItem("moonvane.place")).toBeNull();
   });
 
   it("counts each session's screens, and lists each screen under Surfaces to reopen its session", async () => {
@@ -434,7 +444,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -472,7 +481,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -515,7 +523,6 @@ describe("History", () => {
         )}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -563,7 +570,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -635,7 +641,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -659,7 +664,6 @@ describe("History", () => {
         history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -692,7 +696,6 @@ describe("History", () => {
         history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -718,7 +721,6 @@ describe("History", () => {
         history={fakeHistory([], [{ ...api, decisions: 1 }], [], [decided(api, "Rate limiter", 3)])}
         mac
         now={NOW}
-        project={null}
         synced
         last={{ name: "Tidy up", open: openInLast }}
         start={start}
@@ -741,25 +743,6 @@ describe("History", () => {
     expect(onReopened).toHaveBeenCalledTimes(1);
   });
 
-  it("lists the repository's sessions and decisions under This project, its worktrees' included", async () => {
-    const [main, dots] = sessions as [PastSession, PastSession];
-    const tree = { ...stored(3, "Settle the limiter", "/w/trees/limiter", 5, 0, 1), repository: main.cwd };
-    renderInApp(
-      <HistoryView
-        handoff={handoffFake()}
-        history={fakeHistory([], [main, tree, dots], [], [decided(tree, "Rate limiter", 6), decided(dots, "Shell", 7)])}
-        mac
-        now={NOW}
-        project={tree.cwd}
-        synced
-        start={vi.fn()}
-        onReopened={vi.fn()}
-      />,
-    );
-    await pickFilter("This project");
-    expect(names()).toEqual(["Fix the Safari export button", "Settle the limiter", "Rate limiter"]);
-  });
-
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
     const writeText = vi.fn(async (_: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -770,7 +753,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -834,7 +816,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -923,7 +904,6 @@ describe("History", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={onReopened}
@@ -1003,16 +983,7 @@ describe("History", () => {
     const handoff = handoffFake();
     const onReopened = vi.fn();
     renderInApp(
-      <HistoryView
-        handoff={handoff}
-        history={history}
-        mac
-        now={NOW}
-        project={null}
-        synced
-        start={vi.fn()}
-        onReopened={onReopened}
-      />,
+      <HistoryView handoff={handoff} history={history} mac now={NOW} synced start={vi.fn()} onReopened={onReopened} />,
     );
     await pickFilter("Plans");
     expect(names()).toEqual(["Plan", "Phase 1 · Map the cart", "Handoff 1 → 2", "Phase 2 · Payment service"]);
@@ -1088,16 +1059,7 @@ describe("History", () => {
     const history = fakeHistory([], sessions, [], [], [plan]);
     const handoff = handoffFake();
     renderInApp(
-      <HistoryView
-        handoff={handoff}
-        history={history}
-        mac
-        now={NOW}
-        project={null}
-        synced
-        start={vi.fn()}
-        onReopened={vi.fn()}
-      />,
+      <HistoryView handoff={handoff} history={history} mac now={NOW} synced start={vi.fn()} onReopened={vi.fn()} />,
     );
     await pickFilter("Plans");
     const row = screen.getByRole("button", { name: /Handoff 1 → 2/ });
@@ -1117,7 +1079,7 @@ describe("History", () => {
 describe("the list and its keys", () => {
   const show = async (history = fakeHistory(), more: Partial<ComponentProps<typeof HistoryView>> = {}) => {
     const onReopened = vi.fn();
-    const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened };
+    const rest = { handoff: handoffFake(), synced: true, start: vi.fn(), onReopened };
     renderInApp(<HistoryView {...{ history, ...rest, ...more }} mac now={NOW} />);
     await screen.findByRole("heading", { name: "History" });
     return { history, onReopened };
@@ -1220,21 +1182,15 @@ describe("the list and its keys", () => {
     expect(names()).toHaveLength(2);
   });
 
-  it("offers a new session when there is no past one, and all when the project has none", async () => {
+  it("offers a new session when there is no past one", async () => {
     const onNew = vi.fn();
     await show(fakeHistory([], []), { onNew });
     fireEvent.click(await screen.findByRole("button", { name: "New session" }));
     expect(onNew).toHaveBeenCalled();
-    cleanup();
-    await show(fakeHistory(), { project: "/elsewhere" });
-    await pickFilter("This project");
-    expect(await screen.findByText("Nothing from this project yet.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
-    expect(names()).toHaveLength(2);
   });
 
   it("leaves the keys alone while another view stands over it", async () => {
-    const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened: vi.fn() };
+    const rest = { handoff: handoffFake(), synced: true, start: vi.fn(), onReopened: vi.fn() };
     renderInApp(
       <div style={{ display: "none" }}>
         <HistoryView history={withScreen()} {...rest} mac now={NOW} />
@@ -1271,7 +1227,6 @@ describe("a row's menu", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced={synced}
         start={vi.fn()}
         onReopened={onReopened}
@@ -1344,7 +1299,6 @@ describe("a row's menu", () => {
         history={history}
         mac
         now={NOW}
-        project={null}
         synced={synced}
         start={vi.fn()}
         onReopened={vi.fn()}
@@ -1419,7 +1373,6 @@ describe("the width of History's list", () => {
         history={fakeHistory()}
         mac
         now={NOW}
-        project={null}
         synced
         start={vi.fn()}
         onReopened={vi.fn()}

@@ -26,6 +26,7 @@ export const past: PastSession[] = [
   screens: 0,
   decisions: 0,
   repository: cwd,
+  place: null,
 }));
 
 /** The C-queue board's sessions, in its sidebar's order. */
@@ -158,7 +159,7 @@ export const newSession: BridgeData = (() => {
   return {
     past: folders.map(([title, cwd, lastModified], i) => ({
       ...{ sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${i}`, title, cwd, lastModified },
-      ...{ gitBranch: "main", screens: 0, decisions: 0, repository: cwd },
+      ...{ gitBranch: "main", screens: 0, decisions: 0, repository: cwd, place: null },
     })),
     sessions: [
       { id: "1", title: "Refund emails", cwd: "/Users/me/work/shop-web", state: "running", startedAt: at },

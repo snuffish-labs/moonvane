@@ -63,6 +63,7 @@ const past: PastSession[] = [
     screens: 0,
     decisions: 1,
     repository: "/Users/me/Projects/shop",
+    place: null,
   },
   {
     sessionId: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a22",
@@ -73,6 +74,7 @@ const past: PastSession[] = [
     screens: 0,
     decisions: 0,
     repository: "/Users/me/dotfiles",
+    place: null,
   },
 ];
 
@@ -161,8 +163,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     open: async (p) => {
       await p.getByRole("tab", { name: "Sprint" }).click();
       await p.getByText("Board", { exact: true }).click();
-      await p.getByRole("button", { name: "Say when a card has expired" }).focus();
-      // With the mouse: the card's title covers what isn't above it.
+      await p.getByRole("button", { name: "Say when a card has expired" }).click();
       await p.getByRole("button", { name: /^Move/ }).click();
       await p.getByRole("menuitem", { name: "In review" }).waitFor();
     },
@@ -2413,6 +2414,7 @@ describe("home's folder menu", () => {
         screens: 0,
         decisions: 0,
         repository: clone,
+        place: null,
       },
       ...past,
     ];
