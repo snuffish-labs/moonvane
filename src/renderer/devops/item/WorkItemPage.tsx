@@ -970,10 +970,10 @@ function useHere(props: ForYou & { item: OpenItem; now: number; drafting: Drafti
 function useUnder(props: {
   item: WorkItemDetails | null;
   items: ItemsBridge;
-  again: () => void;
+  onChanged: () => void;
   onLate: (why: string) => void;
 }) {
-  const { item, items, again, onLate } = props;
+  const { item, items, onChanged, onLate } = props;
   const [open, setOpen] = useState(false);
   // What you made of the suggestion, for when the sheet opens again.
   const [found, onFound] = useState<Found | null>(null);
@@ -995,7 +995,7 @@ function useUnder(props: {
       <TasksSheet
         {...{ items, found, onFound, onLate }}
         item={{ organization: item.organization, id: item.id, title: item.title }}
-        onChanged={again}
+        onChanged={onChanged}
         onClose={close}
       />
     ),
@@ -1024,6 +1024,10 @@ export function WorkItemPage(
     now: number;
     onBack: () => void;
     onOpen: (item: OpenItem) => void;
+    /** What the item is called now, when that isn't what it was opened as. */
+    onTitle: (title: string) => void;
+    /** Something was sent, so the list it was opened from may say what was. */
+    onSent: () => void;
     drafting: Drafting;
     editing: Editing | undefined;
     onEditing: Edits["onEditing"];
@@ -1038,6 +1042,15 @@ export function WorkItemPage(
   const { items, now, onBack, onOpen, outbox } = props;
   const shown = useItem(props.item, items);
   const { item, again, checked } = shown;
+  const { onSent, onTitle } = props;
+  const onChanged = useCallback(() => {
+    again();
+    onSent();
+  }, [again, onSent]);
+  const title = item?.title;
+  useEffect(() => {
+    if (title !== undefined && title !== props.item.title) onTitle(title);
+  }, [title, props.item.title, onTitle]);
   // Open where they fold, when the link you come back to is in them.
   const [details, setDetails] = useState(typeof props.linked === "number");
   const [history, setHistory] = useState(false);
@@ -1047,13 +1060,13 @@ export function WorkItemPage(
   const start = useStart();
   const itemWaiting = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item));
   const mine = itemWaiting.length;
-  const under = useUnder({ item, items, again, onLate: props.drafting.onLate });
+  const under = useUnder({ item, items, onChanged, onLate: props.drafting.onLate });
   const waited = useRef(mine);
   // One that went out has changed the item.
   useEffect(() => {
-    if (mine < waited.current) again();
+    if (mine < waited.current) onChanged();
     waited.current = mine;
-  }, [mine, again]);
+  }, [mine, onChanged]);
   const { offline, expired } = useKept(shown, props);
   const { acts: hereActs, here, answers, notNow } = useHere(props);
   const root = useRef<HTMLElement>(null);
@@ -1061,9 +1074,9 @@ export function WorkItemPage(
   const move = useRef<HTMLButtonElement>(null);
   const toMove = useCallback(() => move.current?.focus(), []);
   const { onLate } = props.drafting;
-  const moving = useChangeSheet({ items, onChanged: again, onLate, onClosed: toMove });
+  const moving = useChangeSheet({ items, onChanged, onLate, onClosed: toMove });
   const { editing, onEditing } = props;
-  const editable = useEdits({ editing, onEditing, item, items, onChanged: again, onLate });
+  const editable = useEdits({ editing, onEditing, item, items, onChanged, onLate });
   // One you began stays when it turns out that you may only read.
   const edits = !(item && isTextFixedForYou(item)) || editing ? editable : undefined;
   const writing = (edits ? edits.editing : editing) !== undefined;
@@ -1119,7 +1132,7 @@ export function WorkItemPage(
       id={item.id}
       comments={"error" in item.comments ? [] : item.comments}
       {...notNow}
-      onChanged={again}
+      onChanged={onChanged}
       onLeave={() => main.current?.focus()}
     />
   );

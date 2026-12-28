@@ -19,7 +19,7 @@ import {
   type WorkTrouble,
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import {
@@ -126,8 +126,13 @@ const OTHERS = {
 };
 
 /** The view as the window shows it, which keeps the open item. */
-function View(props: Omit<ComponentProps<typeof DevOpsView>, "at" | "onAt">) {
+function View({
+  onOpen,
+  ...props
+}: Omit<ComponentProps<typeof DevOpsView>, "at" | "onAt"> & { onOpen?: (crumb: string | null) => void }) {
   const [at, setAt] = useState(DEVOPS_START);
+  const { crumb } = workWords(props.work, at.open, null);
+  useEffect(() => onOpen?.(crumb), [onOpen, crumb]);
   return <DevOpsView {...props} at={at} onAt={setAt} />;
 }
 
@@ -734,6 +739,37 @@ it("finds in All items, and comes back from an item to the same words and row", 
   expect(screen.getByRole("button", { name: "Refund 2" })).toBeTruthy();
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Try again/ })));
   expect(screen.queryByText(/answered with an error/)).toBeNull();
+});
+
+it("says an item's new title over its page at once, and in All items after what you sent", async () => {
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  let title = "Refund 2";
+  const find = vi.fn(async () => {
+    const found: FoundItem = {
+      ...{ organization: "shop", project: "Payments", id: 2, type: "Bug", title, state: "New" },
+      ...{ category: "proposed", sprint: "Payments", parent: null, assigned: null, url: "https://dev.azure.com/x" },
+      ...{ created: new Date(NOW).toISOString(), changed: new Date(NOW).toISOString() },
+    };
+    return { team, total: 1, old: null, items: [found], rest: [] };
+  });
+  const comment = vi.fn(async () => {
+    title = "Refund the fee";
+    return { state: "sent" as const };
+  });
+  const items = { ...ITEMS, read: async () => details(2, { title }), comment };
+  const search = { find, issues: async () => null, more: never };
+  const onOpen = vi.fn();
+  const does = { onReadNow: vi.fn(), onSignIn: vi.fn() };
+  render(<View work={read([])} now={NOW} {...OTHERS} {...does} {...{ items, search, onOpen }} />);
+  fireEvent.click(screen.getByRole("tab", { name: "All items" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Refund 2" }));
+  const field = await screen.findByRole("textbox", { name: "Write to the team on #2" });
+  fireEvent.change(field, { target: { value: "Only the fee." } });
+  fireEvent.click(screen.getByRole("button", { name: /^Post to #2/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
+  await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith("#2 Refund the fee"));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(await screen.findByRole("button", { name: "Refund the fee" })).toBeTruthy();
 });
 
 it("starts a session from the row with the focus on S, in each tab", async () => {

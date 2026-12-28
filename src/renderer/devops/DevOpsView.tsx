@@ -1144,6 +1144,12 @@ export function DevOpsView(
           now={now}
           onBack={onBack}
           onOpen={(next) => onOpen([...open, next])}
+          onTitle={(title) => {
+            const key = threadKey(item);
+            onAt((was) => ({ ...was, open: was.open.map((o) => (threadKey(o) === key ? { ...o, title } : o)) }));
+          }}
+          // A sprint and All items are read only from here, so they would still say what was.
+          onSent={() => read && readNow()}
           drafting={draftingTo(threadKey(item))}
           editing={at.edits[threadKey(item)]}
           onEditing={(change) => {
