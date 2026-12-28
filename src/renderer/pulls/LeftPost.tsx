@@ -66,6 +66,12 @@ function useThreads(pull: ReviewPull, needed: boolean, asked: string, read: Left
   return threads;
 }
 
+/** Why nothing went out yet, though nothing went wrong; null when it did go. */
+function whyHeld({ newer, aside }: PostOutcome): string | null {
+  if (newer) return "someone pushed since you wrote them.";
+  return aside ? inItsText(aside.quoted) : null;
+}
+
 /**
  * Post on such a review: what goes, what stays and why, and how it went. `syncedAt` is when the inbox was last read, and
  * `onSent` says that all of it is out.
@@ -112,29 +118,22 @@ export function useLeftPost(props: {
   const seen = useRef(shown);
   seen.current = shown;
   const isUnseen = () => gone.current || !seen.current;
+  const tell = (what: string) => {
+    if (isUnseen()) calls.say(`Your drafts on ${numberOf(pull)}${what}`);
+  };
   const fail = (why: string) => {
     setError(why);
-    if (isUnseen()) calls.say(`Your drafts on ${numberOf(pull)}: ${why}`);
+    tell(`: ${why}`);
   };
   const goes = whatGoes(comments.length, states.length);
 
   const ended = (outcome: PostOutcome, { comments, states }: ReturnType<typeof goOf>) => {
     setPosting(false);
-    if (outcome.newer) {
-      setNewer(outcome.newer);
-      if (isUnseen())
-        calls.say(`Your drafts on ${numberOf(pull)} weren't posted yet: someone pushed since you wrote them.`);
-      return;
-    }
-    if (outcome.aside) {
-      setAside(outcome.aside);
-      if (isUnseen())
-        calls.say(`Your drafts on ${numberOf(pull)} weren't posted yet: ${inItsText(outcome.aside.quoted)}`);
-      return;
-    }
     // What is left of a post that stopped is placed anew by the next one.
-    setNewer(null);
-    setAside(null);
+    setNewer(outcome.newer ?? null);
+    setAside(outcome.aside ?? null);
+    const why = whyHeld(outcome);
+    if (why !== null) return tell(` weren't posted yet: ${why}`);
     const sent = { comments: comments.slice(0, outcome.posted).map(toPost), settles: states.slice(0, outcome.settled) };
     try {
       putAway([{ pull, ...sent, unsure: outcome.unsure ? outcome.error : null, voteless: true }]);
