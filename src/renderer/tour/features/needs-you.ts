@@ -103,7 +103,8 @@ export const NEEDS_YOU: FeatureGroup = {
       id: "undo-an-answer",
       name: "Undo an answer",
       does: "An answer from Needs you waits 8 seconds before it is sent. {queue.undo} takes it back.",
-      wayIn: "Undo on the answered card. Settings › Needs you & alerts sets how long it waits.",
+      wayIn:
+        "Undo on the answered card, there and in its session's chat. Settings › Needs you & alerts sets how long it waits.",
       keys: "{queue.undo}",
       shortcuts: ["Needs you: Undo the last answer while it waits to send"],
       settings: ["undoWindow"],

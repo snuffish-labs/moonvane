@@ -14,7 +14,15 @@ export interface Band {
 }
 
 /** The band's first line: what it is, and at the right what about and how many more wait. */
-export function BandHead({ ring, label, meta, more }: { ring: RingState; label: string; meta: string; more: number }) {
+export function BandHead(props: {
+  ring: RingState;
+  label: string;
+  meta: string;
+  more: number;
+  /** `meta` counts down, which a screen reader isn't told of each second. */
+  counts?: boolean;
+}) {
+  const { ring, label, meta, more, counts = false } = props;
   const head = useRef<HTMLElement>(null);
   // A new card or question starts at its top, not where the last one was scrolled to.
   useLayoutEffect(() => {
@@ -25,7 +33,9 @@ export function BandHead({ ring, label, meta, more }: { ring: RingState; label: 
     <header ref={head} className="kd-band-head">
       <StatusRing state={ring} size={14} />
       {label}
-      <span className="kd-band-meta">{[meta, more > 0 && `${more} more waiting`].filter(Boolean).join(" · ")}</span>
+      <span className="kd-band-meta" {...(counts && { "aria-live": "off" })}>
+        {[meta, more > 0 && `${more} more waiting`].filter(Boolean).join(" · ")}
+      </span>
     </header>
   );
 }

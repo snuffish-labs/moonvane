@@ -393,6 +393,18 @@ describe("the outbox", () => {
     expect(q.undo("x")).toBe(false);
   });
 
+  it("says of each held answer what it says and when it leaves", () => {
+    vi.setSystemTime(NOW);
+    const { q, openCard } = held();
+    openCard("s2", "y");
+    q.hold("s1", { type: "answer", id: "x", answer: { decision: "always" } });
+    q.hold("s2", { type: "answer", id: "y", answer: { decision: "deny", note: "Keep it" } });
+    expect(q.sending.map(({ outcome, said, until }) => [outcome, said, until - NOW])).toEqual([
+      ["approved", "Always", OUTBOX_MS],
+      ["denied", "Keep it", OUTBOX_MS],
+    ]);
+  });
+
   it("refuses a card that no longer waits or a surface, and drops a held answer whose card closes", () => {
     const { q, sent, sending, closeCard } = held();
     q.onHostMessage("s1", { type: "surface", surface: surface("srf") });

@@ -57,6 +57,20 @@
   margin: 0;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
 }
+/* An answered card while Needs you holds the answer: what you answered on one line, then Undo. */
+.kd-band-held {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+.kd-band-held > .kd-card-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The band scrolls as one, so what is long in it doesn't scroll on its own too. */
 .kd-band :is(.kd-card-detail, .kd-trust-list ul) {
   max-height: none;

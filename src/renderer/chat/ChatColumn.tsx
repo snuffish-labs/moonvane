@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { PlanView } from "../../main/plans/plans.js";
+import type { Sending } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
@@ -31,10 +32,12 @@ import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { closesWithWords, isCommand, waitsFor } from "./waiting.js";
 
-/** Tells since when each of the session's cards waits, and which are answered in Needs you and still held there. */
-export type WatchWaits = (fn: (since: ReadonlyMap<string, number>, held: ReadonlySet<string>) => void) => () => void;
+type Waits = { since: ReadonlyMap<string, number>; held: ReadonlyMap<string, Sending> };
 
-const NO_WAITS = { since: new Map<string, number>(), held: new Set<string>() };
+/** Tells since when each of the session's cards waits, and those answered in Needs you and still held there, by id. */
+export type WatchWaits = (fn: (since: Waits["since"], held: Waits["held"]) => void) => () => void;
+
+const NO_WAITS: Waits = { since: new Map(), held: new Map() };
 
 /** Where a file attached to a message is: only the preload can ask Electron. */
 const pathOnDisk = (file: File) => bridge().filePath(file);
@@ -65,7 +68,7 @@ const SEND_INSTEAD = (
 );
 
 /** Whether what waits is answered in Needs you, which `answers` holds, and else what the message box says of closing it. */
-function writtenInstead(props: ChatSlotProps, answers: ReadonlySet<string>) {
+function writtenInstead(props: ChatSlotProps, answers: Waits["held"]) {
   const [card] = props.cards;
   const surfaces = props.waitingSurfaces ?? [];
   const waiting = card ? [card.id] : surfaces;
@@ -247,7 +250,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
-  const [waits, setWaits] = useState<{ since: ReadonlyMap<string, number>; held: ReadonlySet<string> }>(NO_WAITS);
+  const [waits, setWaits] = useState(NO_WAITS);
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
@@ -382,7 +385,8 @@ export function ChatColumn(props: ChatColumnProps) {
         answer={props.answer}
         onReview={props.onReview}
         keys={props.visible}
-        held={held}
+        held={(oldest && waits.held.get(oldest.id)) ?? null}
+        command={isCommand(props.draft, props.commands)}
         childId={last.key}
         inPlan={Boolean(props.plan)}
         onHandOff={(id) => {

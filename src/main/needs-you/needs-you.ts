@@ -19,6 +19,7 @@ import {
   commandOf,
   type Outcome,
   type PastAsk,
+  type Sending,
   type SurfaceAsk,
   summaryOf,
   type Waiting,
@@ -85,6 +86,10 @@ function answerResolution(a: CardAnswer): Resolution {
   // A one-question card's answer reads alone; several read in order.
   return { outcome: "answered", said: cutSaid(Object.values(a.answers).join(" · ")) };
 }
+
+/** How a held answer will read. A surface's reply has no words for its picks until its session has read it. */
+const heldResolution = (msg: QueueReplyMsg): Resolution =>
+  msg.type === "answer" ? answerResolution(msg.answer) : { outcome: "answered", said: null };
 
 /** How an ask of `kind` left, from what its session said. */
 function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
@@ -169,7 +174,7 @@ export type NeedsYouEvents = {
    * After each change: the cards still waiting (least sure first, then oldest), which of them just opened (a new card,
    * one the settings count again, a proposal whose Start failed), and the answered ones in the outbox.
    */
-  changed(waiting: readonly Waiting[], opened: readonly Waiting[], sending: readonly Waiting[]): void;
+  changed(waiting: readonly Waiting[], opened: readonly Waiting[], sending: readonly Sending[]): void;
   /** After a counted ask leaves or learns its Claude Code session: the Earlier list, newest first. */
   earlierChanged(asks: readonly PastAsk[]): void;
 };
@@ -284,8 +289,8 @@ export class NeedsYou {
   }
 
   /** The answered cards in the outbox, oldest answer first. */
-  get sending(): readonly Waiting[] {
-    return [...this.held.values()].map((h) => h.item);
+  get sending(): readonly Sending[] {
+    return [...this.held.values()].map(({ item, msg, until }) => ({ ...item, ...heldResolution(msg), until }));
   }
 
   /** The answers in the outbox, oldest first. */

@@ -84,6 +84,7 @@ import {
   counted,
   type Entry,
   type PastAsk,
+  type Sending,
   type Waiting,
   waitingBuilds,
 } from "../shared/cards.js";
@@ -524,7 +525,7 @@ function useNewComments(onError: (message: string) => void): NewComment[] {
   return comments;
 }
 
-type Queue = { waiting: readonly Entry[]; sending: readonly Waiting[]; order: QueueOrder };
+type Queue = { waiting: readonly Entry[]; sending: readonly Sending[]; order: QueueOrder };
 
 /** Needs you's list as main keeps it: all it shows, and the cards whose answer is in the outbox. */
 function useQueue(): Queue {

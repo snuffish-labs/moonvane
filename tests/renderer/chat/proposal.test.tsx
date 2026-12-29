@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { sending } from "../../helpers/held.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { ProposalCard } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -44,7 +45,7 @@ function chat(card: ProposalCard, keys = true, held = false) {
         since={undefined}
         answer={answer}
         keys={keys}
-        held={held}
+        held={held ? sending(shown) : null}
         onReview={vi.fn()}
         onHandOff={vi.fn()}
       >

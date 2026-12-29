@@ -431,7 +431,7 @@ export class SessionClient {
     this.teardown();
     this.closed = false;
     this.unwatch ??= this.watchWaits((_since, held) => {
-      this.held = held;
+      this.held = new Set(held.keys());
     });
     // Its process may be a new one, with a thread of its own that what is sent from now on is meant for.
     this.thread = null;

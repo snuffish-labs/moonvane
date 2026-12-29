@@ -113,7 +113,7 @@ import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { SetupTool, SetupTools } from "../main/setup/tools.js";
-import type { Entry, PastAsk, Waiting } from "./cards.js";
+import type { Entry, PastAsk, Sending } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
 import type { ShortcutId } from "./default-keys.js";
@@ -139,7 +139,7 @@ export type NeedsYouBridge = {
    * Calls `fn` now, then after each change, until the returned function is called: all that waits on you, in Needs
    * you's order, the answered cards in the outbox, and Settings' selected queue order.
    */
-  onQueue(fn: (waiting: Entry[], sending: Waiting[], order?: QueueOrder) => void): () => void;
+  onQueue(fn: (waiting: Entry[], sending: Sending[], order?: QueueOrder) => void): () => void;
   /** Answers a card or blocking surface in its session now; false when already gone. */
   answer(sessionId: string, msg: AnswerMsg | SurfaceReplyMsg): Promise<boolean>;
   /**

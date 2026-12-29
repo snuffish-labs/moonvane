@@ -31,6 +31,9 @@ export type Waiting = {
   planTitle?: string;
 };
 
+/** One you answered, while the Undo window holds its answer: what that says, and when it leaves (ms since the epoch). */
+export type Sending = Waiting & Pick<PastAsk, "outcome" | "said"> & { until: number };
+
 /** A mention of you in a discussion on a work item, an issue or a pull request (plans DO8 and GH10), until you answer it or set it aside. */
 export type MentionEntry = { card: { id: string; kind: "mention" }; since: number; mention: Discussion };
 
