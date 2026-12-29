@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { afterEach, expect, it } from "vitest";
 // Builds it, on a Mac.
@@ -49,11 +49,12 @@ it("puts a busy process on the session it runs under, and on no other", async ()
   expect(of(reading, "busy")?.cpu).toBeGreaterThan(0.5);
   expect(of(reading, "busy")?.cpu).toBeLessThan(1.2);
   expect(of(reading, "idle")?.cpu).toBeLessThan(0.2);
-  expect(of(reading, "idle")?.processes.map(({ pid, parent }) => [pid, parent])).toEqual([
-    [idle.pid, null],
-    [idle.child, idle.pid],
-  ]);
-  const memory = of(reading, "idle")?.processes[1]?.memory ?? 0;
+  // The system tells of them in any order: macOS begins with the newest.
+  const its = new Map(of(reading, "idle")?.processes.map((process) => [process.pid, process]));
+  expect(its.size).toBe(2);
+  expect(its.get(idle.pid)?.parent).toBeNull();
+  expect(its.get(idle.child)?.parent).toBe(idle.pid);
+  const memory = its.get(idle.child)?.memory ?? 0;
   expect(memory).toBeGreaterThan(2_000_000);
   expect(memory).toBeLessThan(80_000_000);
 }, 20_000);
@@ -74,6 +75,27 @@ it("names each of MoonVane's own processes by what it is for", async () => {
   expect(await partOf("Network Service", "network.mojom.NetworkService")).toBe("other");
   expect(await partOf("GPU", "GPU", "GPU")).toBe("graphics");
 }, 20_000);
+
+it.runIf(process.platform === "darwin")(
+  "never tells the environment of a process that changed its arguments",
+  async () => {
+    const env = { MOONVANE_CANARY: "secret" };
+    const says = (code: string) => {
+      const its = spawn(process.execPath, ["--stack-size=900", "-e", `${code} console.log("ready"); ${WAITS}`], {
+        ...{ env, stdio: ["ignore", "pipe", "inherit"] },
+      });
+      started.push(its);
+      return its;
+    };
+    const changed = says('process.title = "t".repeat(4000);');
+    const plain = says("");
+    await Promise.all([changed, plain].map(({ stdout }) => stdout && once(stdout, "data")));
+    const said = execFileSync(MAC_PROCESSES, [`${changed.pid}`, `${plain.pid}`], { encoding: "utf8" });
+    expect(said).toContain("tttt");
+    expect(said).toContain("\0--stack-size=900\0-e\0");
+    expect(said).not.toMatch(/CANARY|secret/);
+  },
+);
 
 it("names a program by its file and its script, never by what else it was given", () => {
   expect(programOf(["/usr/bin/node", "--max-old-space-size=4096", "/a/node_modules/.bin/vitest", "--token=x"])).toBe(
