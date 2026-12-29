@@ -271,6 +271,16 @@ const BOARDS: Board[] = [
     data: { ...bothData, sessions: [], gitHub: mergingOnGitHub(now, hasQueue) },
   })),
   {
+    board: "GH-no-write",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /waiting for others$/ }).click();
+      await p.getByRole("button", { name: /^Tiles: load the next ring/ }).click();
+      await p.getByRole("button", { name: /^Open/ }).waitFor();
+    },
+    data: { ...bothData, sessions: [], gitHub: mergingOnGitHub(now, false, true) },
+  },
+  {
     board: "GH-yours",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

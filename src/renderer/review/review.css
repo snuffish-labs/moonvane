@@ -679,6 +679,23 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* What GitHub gets above the words of a comment on a part of its lines: where the part starts, and where it ends. */
+.kd-review-above {
+  margin: 0;
+  overflow: hidden;
+  border-left: calc(2 * var(--rule)) solid var(--fg-3);
+  padding-left: var(--space-3);
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-sm) var(--font-mono);
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.kd-review-above-why {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
 /* The code a draft was written on, where its line has changed since. */
 .kd-draft-was {
   margin: 0;
@@ -878,7 +895,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-base);
 }
-.kd-review-hunk:not([data-split]) .kd-review-draft > :not(.kd-comment-head, .kd-suggested) {
+.kd-review-hunk:not([data-split]) .kd-review-draft > :not(.kd-comment-head, .kd-suggested, .kd-review-above) {
   font-family: var(--font-ui);
 }
 
