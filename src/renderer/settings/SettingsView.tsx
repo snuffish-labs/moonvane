@@ -32,7 +32,7 @@ import { type KeyChanges, useKeyBox } from "./KeyBox.js";
 import { AllKeys, KeyGroups, KeysIntro } from "./KeyboardKeys.js";
 import { PhoneSettings } from "./Phone.js";
 import { type SettingsAt, topOf } from "./place.js";
-import { SectionGroups } from "./SectionGroups.js";
+import { goToFound, RowsFound, SectionGroups } from "./SectionGroups.js";
 import { ON_OFF, SECTIONS, type Section, type Setting, sectionsOn, type VimKey } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 import { useScrollPlace } from "./use-scroll-place.js";
@@ -512,23 +512,26 @@ export function SettingsView({
               else e.currentTarget.blur();
             }}
           />
+          <span role="status">{q && <RowsFound q={q} />}</span>
           <Kbd keys={chips("window.find")} />
         </div>
-        {all.map((s) => (
+        {sections.filter(isFound).map((s) => (
           <Fragment key={s.id}>
             <button
               type="button"
               className="kd-settings-section"
               aria-current={!q && s.id === shown ? "page" : undefined}
               data-view-focus={(!q && s.id === shown) || undefined}
-              onClick={() => onAt(() => topOf(s.id))}
+              onClick={() => (q ? goToFound(s.id) : onAt(() => topOf(s.id)))}
             >
               <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-settings-icon">
                 {ICONS[s.id]}
               </svg>
-              {s.title}
+              <span className="kd-settings-name">{s.title}</span>
+              {q && " "}
+              {q && <RowsFound section={s.id} q={q} />}
             </button>
-            {!q && s.id === shown && <SectionGroups section={s.id} title={s.title} />}
+            {(q || s.id === shown) && <SectionGroups section={s.id} title={s.title} q={q} />}
           </Fragment>
         ))}
         <button

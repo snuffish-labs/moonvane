@@ -131,7 +131,10 @@
   gap: var(--space-half);
 }
 .kd-settings-to-group {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--space-2);
   height: var(--control-sm);
   /* Under the section's name: past its icon. */
   padding: 0 var(--space-2) 0 calc(var(--space-2) * 2 + var(--space-4));
@@ -142,10 +145,19 @@
   font: inherit;
   font-size: var(--text-sm);
   text-align: left;
+  cursor: pointer;
+}
+.kd-settings-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  overflow: hidden;
-  cursor: pointer;
+}
+/* How many rows a search left there. */
+.kd-settings-count {
+  color: var(--fg-3);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 .kd-settings-to-group[aria-current] {
   background: var(--surface-high);

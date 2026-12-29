@@ -1,4 +1,6 @@
-// The groups of the section you are in, under its name in Settings' list (plan SF2, board SF-sessions).
+// The groups of a section under its name in Settings' list (plan SF2, board SF-sessions), and how many rows a search leaves
+// in each, in a section and in all (plan SF3, board SF-search). Both are read from the page, since what loads late, such as
+// Accounts, brings groups and rows of its own.
 import { useLayoutEffect, useState } from "react";
 
 /** The page. Looked up, since a ref to it is still empty when the list, which stands before it, first asks. */
@@ -8,17 +10,55 @@ const sectionOf = (section: string) => pageOf()?.querySelector(`[data-section="$
 const groupsIn = (section: Element) =>
   [...section.querySelectorAll<HTMLElement>(".kd-settings-caps")].filter((caps) => !caps.closest("[hidden]"));
 
+/** A row that only explains the others. */
+const isNote = (row: Element) =>
+  row.childElementCount === 1 && row.firstElementChild?.matches(".kd-settings-note") === true;
+
+const rowsIn = (part: Element | null) =>
+  [...(part?.querySelectorAll(".kd-settings-row, .kd-key-row") ?? [])].filter(
+    (row) => !row.closest("[hidden]") && !isNote(row),
+  ).length;
+
+/** Goes to a section among what a search found, and leaves the search as it is. */
+export function goToFound(section: string): void {
+  const [el, to] = [pageOf(), sectionOf(section)];
+  if (el && to) el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top;
+}
+
+/** How many rows the search `q` left in `section`, or on the whole page; nothing until one has loaded. */
+export function RowsFound({ section, q }: { section?: string; q: string }) {
+  const [count, setCount] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `q` is the trigger: it changes which rows are there.
+  useLayoutEffect(() => {
+    const read = () => setCount(rowsIn(section === undefined ? pageOf() : sectionOf(section)));
+    read();
+    const filled = new ResizeObserver(read);
+    for (const part of pageOf()?.querySelectorAll("[data-section]") ?? []) filled.observe(part);
+    return () => filled.disconnect();
+  }, [section, q]);
+  if (count === 0) return null;
+  return (
+    <span className="kd-settings-count">
+      {count}
+      {section === undefined && <span className="kd-sr-only"> found</span>}
+    </span>
+  );
+}
+
 /** How far a group is under the section's name, which stays at the page's top. */
 const under = (section: Element, caps: HTMLElement) =>
   (caps.parentElement ?? caps).getBoundingClientRect().top -
   (section.querySelector(".kd-settings-head")?.getBoundingClientRect().bottom ?? 0);
 
+type Groups = { of: { name: string; rows: number }[]; at: number };
+
 /**
- * A button for each group of `section`, with the one you are in marked. They are read from the page, since what loads
- * late, such as Accounts, brings groups of its own. A section with one group has nothing to unfold.
+ * A button for each group of `section`, with the one you are in marked, or during the search `q` with how many rows are
+ * left in it. A section with one group has nothing to unfold, but in a search it says which one that is.
  */
-export function SectionGroups({ section, title }: { section: string; title: string }) {
-  const [{ names, at }, setGroups] = useState<{ names: string[]; at: number }>({ names: [], at: 0 });
+export function SectionGroups({ section, title, q }: { section: string; title: string; q: string }) {
+  const [{ of, at }, setGroups] = useState<Groups>({ of: [], at: 0 });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `q` is a trigger too: it changes which groups are there.
   useLayoutEffect(() => {
     const el = pageOf();
     const shown = sectionOf(section);
@@ -30,8 +70,8 @@ export function SectionGroups({ section, title }: { section: string; title: stri
         0,
         groups.findLastIndex((g) => under(shown, g) <= 1),
       );
-      const names = groups.map((g) => g.textContent ?? "");
-      setGroups((was) => (was.at === at && was.names.join("\n") === names.join("\n") ? was : { names, at }));
+      const of = groups.map((g) => ({ name: g.textContent ?? "", rows: rowsIn(g.parentElement) }));
+      setGroups((was) => (was.at === at && JSON.stringify(was.of) === JSON.stringify(of) ? was : { of, at }));
     };
     read();
     const filled = new ResizeObserver(read);
@@ -41,8 +81,8 @@ export function SectionGroups({ section, title }: { section: string; title: stri
       filled.disconnect();
       el.removeEventListener("scroll", read);
     };
-  }, [section]);
-  if (names.length < 2) return null;
+  }, [section, q]);
+  if (of.length < (q ? 1 : 2)) return null;
   const go = (index: number) => {
     const [el, shown] = [pageOf(), sectionOf(section)];
     const group = shown && groupsIn(shown)[index];
@@ -51,17 +91,18 @@ export function SectionGroups({ section, title }: { section: string; title: stri
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form's fields, and these are places on the page.
     <div className="kd-settings-in" role="group" aria-label={title}>
-      {names.map((name, i) => (
+      {of.map(({ name, rows }, i) => (
         <button
           // biome-ignore lint/suspicious/noArrayIndexKey: two groups can have the same name, and a group is its place.
           key={i}
           type="button"
           className="kd-settings-to-group"
           title={name}
-          aria-current={i === at ? "location" : undefined}
+          aria-current={!q && i === at ? "location" : undefined}
           onClick={() => go(i)}
         >
-          {name}
+          <span className="kd-settings-name">{name}</span>
+          {q && rows > 0 && <span className="kd-settings-count"> {rows}</span>}
         </button>
       ))}
     </div>

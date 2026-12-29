@@ -501,7 +501,7 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 ### Settings page
 
 - One page with every section, `--space-8` and `--space-2` apart (boards `SF-*`, `src/renderer/settings/settings.css`). A section's name, `--text-2xl`, stays at the page's top while its rows pass, and under it the caps label of the group: both on `--surface`, without an edge. The name is on `--z-overlay` and the label on `--z-raised`, within the page alone, so a label that leaves goes under the name. What the focus goes to stops under both.
-- In the list the section you are in has its groups under it: `--control-sm` high, `--text-sm` `--fg-2`, in line with the section's name. The one at the top is on `--surface-high` in `--fg` at 600, and the section then has no ground of its own. A section with one group keeps its ground and unfolds nothing. Going to one jumps; nothing glides.
+- In the list the section you are in has its groups under it: `--control-sm` high, `--text-sm` `--fg-2`, in line with the section's name. The one at the top is on `--surface-high` in `--fg` at 600, and the section then has no ground of its own. A section with one group keeps its ground and unfolds nothing. In a search every section left shows its groups, none is marked, and how many rows are left stands at the right, in the mono `--text-xs` `--fg-3`; the whole sum stands in the field, before its key. Going to one jumps; nothing glides.
 
 ### Settings row
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
@@ -20,6 +21,8 @@ const SETTINGS_BOARDS = [
   { board: "SF-sessions", section: "Sessions", mode: "latte" },
   { board: "SF-keyboard", section: "Keyboard", mode: "mocha" },
   { board: "SF-keyboard", section: "Keyboard", mode: "latte" },
+  { board: "SF-search", section: "Appearance", mode: "mocha" },
+  { board: "SF-search", section: "Appearance", mode: "latte" },
   { board: "SE-code", section: "Code and diffs", mode: "mocha" },
   { board: "SE-code", section: "Code and diffs", mode: "latte" },
   { board: "F-Set-General", section: "General", mode: "mocha" },
@@ -43,6 +46,16 @@ const SCROLLED: Record<string, { name: string; passed: number; hovered: string }
   "SF-keyboard": { name: "Needs you", passed: 76, hovered: "Keyboard" },
 };
 
+/** Scrolls or searches the page as its board draws it. */
+async function arrange(page: Page, board: string): Promise<void> {
+  if (board === "SF-search") await page.getByRole("searchbox", { name: "Search settings" }).fill("size");
+  const group = SCROLLED[board];
+  if (!group) return;
+  await page.locator(".kd-settings-to-group", { hasText: group.name }).click();
+  await page.locator(".kd-settings-main").evaluate((el, by) => el.scrollBy(0, by), group.passed);
+  await page.locator(".kd-settings").getByText(group.hovered, { exact: true }).first().hover();
+}
+
 describe("the Settings boards beside the build", () => {
   it.each(SETTINGS_BOARDS)(
     "writes $board beside its board",
@@ -62,12 +75,7 @@ describe("the Settings boards beside the build", () => {
         await page.getByRole("textbox", { name: "Add an MCP server" }).fill(line);
         await page.getByText("commit-commands", { exact: true }).waitFor();
       }
-      const group = SCROLLED[board];
-      if (group) {
-        await page.locator(".kd-settings-to-group", { hasText: group.name }).click();
-        await page.locator(".kd-settings-main").evaluate((el, by) => el.scrollBy(0, by), group.passed);
-        await page.locator(".kd-settings").getByText(group.hovered, { exact: true }).first().hover();
-      }
+      await arrange(page, board);
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
       if (board === "GH-track") {
         await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");

@@ -104,6 +104,22 @@ it("comes back to where you were after a search, and when you open Settings agai
   await page.close();
 });
 
+it("goes to a section or group among what a search found, also one that hasn't loaded, and keeps the search", async () => {
+  const page = await open("General");
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("a");
+  const list = page.getByRole("navigation", { name: "Settings sections" });
+  await list.getByRole("button", { name: /^Vim \d/ }).click();
+  await expect.poll(() => under(page, "Vim")).toBeLessThan(700);
+  await list.getByRole("button", { name: /^Sessions \d/ }).click();
+  await expect.poll(() => under(page, "Sessions")).toBe(0);
+  expect(await search.inputValue()).toBe("a");
+  // Found by its words, it loads, and is counted then.
+  await search.fill("personal access token");
+  await list.getByRole("button", { name: /^Accounts \d/ }).waitFor();
+  await page.close();
+});
+
 it("unfolds the section you are in, marks the group at the top, and goes to the one you click", async () => {
   const page = await open("Sessions");
   const list = page.getByRole("group", { name: "Sessions" }).getByRole("button");
@@ -182,7 +198,7 @@ it("goes from the list into the section you are in, and into what a search shows
   await search.fill("bug report");
   await page.getByRole("heading", { level: 1, name: "Advanced" }).waitFor();
   await expect.poll(() => page.getByText("sam@example.com").first().isVisible()).toBe(false);
-  await list.focus();
+  await page.getByRole("button", { name: /^Advanced \d/ }).focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("l");
   await expect.poll(focused).toBe("advanced");
