@@ -1,4 +1,17 @@
-import { fireEvent, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { beforeAll } from "vitest";
+import { MarkdownField } from "../../src/renderer/markdown/Field.js";
+import "./setup-ui-sdk.js";
+
+// The editor's code loads when a field first shows, and then puts another field in that one's place, which can be while
+// a test writes in it (#2297). So each file that writes has it from the start.
+beforeAll(async () => {
+  const field = { value: "", onChange: () => {}, label: "Loads the editor", lines: false, field: { current: null } };
+  render(createElement(MarkdownField, { ...field, asMarkdown: false }));
+  await screen.findByRole("textbox", { name: field.label, busy: false }, { timeout: 30_000 });
+  cleanup();
+}, 30_000);
 
 /** The field `el` is, as markdown when it shows its text as it will look: jsdom can't type in that. */
 function asMarkdown(el: HTMLElement): HTMLElement {
