@@ -182,6 +182,10 @@ describe("preload.cts settings", () => {
       channel: "settings:set",
       args: ["removeRule", { list: "allow", rule: "Bash(git status)" }],
     });
+    void env.bridge.settings.removeAlways("/repo", "push");
+    expect(env.invokeCalls.at(-1)).toEqual({
+      ...{ channel: "settings:set", args: ["removeAlways", { repository: "/repo", key: "push" }] },
+    });
     void env.bridge.settings.forgetFolder("/repo");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "settings:set", args: ["forgetFolder", "/repo"] });
     void env.bridge.settings.effort();

@@ -200,6 +200,13 @@ describe("the kind of another call that sends", () => {
     expect(call(merge, { owner: "acme", repo: "other", pullNumber: 1 })).not.toBe(first);
     const files = (branch: string) => call("mcp__github__push_files", { owner: "acme", repo: "shop-web", branch });
     expect(files("refunds")).not.toBe(files("main"));
+    const long = "x".repeat(300);
+    const [sent] = kindsOf({
+      ...{ tool: "mcp__github__push_files", cwd: repo, folder: repo },
+      input: { branch: "a", files: [{ path: "a.ts", content: long }] },
+    });
+    expect(sent?.text).toBe('mcp__github__push_files (branch "a", files exactly as given)');
+    expect(sent?.key).toContain(long);
     const rest = (body: object) => call("mcp__azure_devops__rest_api", { method: "PATCH", path: "/pr/4", body });
     expect(rest({ title: "x" })).not.toBe(rest({ status: "completed" }));
     const post = (body: string) => call("mcp__net__request", { url: "https://api.github.com/x", body });

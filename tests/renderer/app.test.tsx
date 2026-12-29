@@ -1415,7 +1415,7 @@ describe("the Tour", () => {
 
   it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
     const settings: SettingsSnapshot = {
-      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
@@ -3410,7 +3410,7 @@ describe("a cloud session", () => {
     const home = vi.fn(async (): Promise<Got> => ({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } }));
     const main = cloud([done]);
     const settings: SettingsSnapshot = {
-      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {

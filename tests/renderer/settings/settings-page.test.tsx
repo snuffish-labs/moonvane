@@ -26,6 +26,7 @@ it("reads the settings again when the window gets the focus, since the CLI may h
       file: "",
       launchAtLogin: false,
       keyMap: DEFAULT_KEYS,
+      always: {},
       keysFile: "",
     });
     return () => void listening--;

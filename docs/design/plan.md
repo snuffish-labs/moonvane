@@ -2433,9 +2433,9 @@ every approval card that counts in future sessions too. The tracking issue is
 
 - ✓ **AL1.** The kinds of calls that Always covers, for the session.
 
-- **AL2.** What is allowed for good is kept by repository, and reaches running sessions.
+- ✓ **AL2.** What is allowed for good is kept by repository, and reaches running sessions.
 
-- **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
+- ✓ **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
 
 ## Docs
 

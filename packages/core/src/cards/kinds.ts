@@ -5,7 +5,8 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import { branchIn, type Kind, NoAnswer, pushKinds, remotesIn } from "./push-kinds.js";
+import type { Kind } from "../protocol.js";
+import { branchIn, NoAnswer, pushKinds, remotesIn } from "./push-kinds.js";
 import { callSends, sends, toolNamesHost } from "./sends.js";
 import { commandsIn, hasVariable, type ShellCommand, UNKNOWN } from "./shell-commands.js";
 
@@ -54,6 +55,9 @@ function linkOf(file: string): string | null {
     return null;
   }
 }
+
+/** Whether a kind is one call as it stands. */
+export const isItself = ({ key }: Kind): boolean => key.startsWith('["itself",');
 
 /** A call as itself alone, in the folder it runs in. One that sends also depends on the branch and the remotes there. */
 function itself({ tool, input, cwd, folder }: Asked, sending: boolean): Kind {
@@ -258,12 +262,17 @@ const SAYS =
 /** What a tool is given that can send any request at all: what it does is then in the text too. */
 const ANY_REQUEST = /^(url|uri|path|endpoint|route|query|api.*)$/i;
 
+/** Characters of one thing a tool is given that its kind's text repeats. */
+const MOST_SAID = 200;
+
 function mcpKind(asked: Asked): Kind {
   const { tool, input } = asked;
   if (!toolNamesHost(tool) || Object.keys(input).some((name) => ANY_REQUEST.test(name))) return itself(asked, true);
   const told = Object.entries(input).filter(([name, value]) => !SAYS.test(name) || typeof value === "object");
   told.sort(([a], [b]) => (a < b ? -1 : 1));
-  const where = told.map(([name, value]) => `${name} ${JSON.stringify(value)}`).join(", ");
+  // The files it sends can be long. The key has them whole, and the card shows them.
+  const short = (value: string) => (value.length > MOST_SAID ? "exactly as given" : value);
+  const where = told.map(([name, value]) => `${name} ${short(JSON.stringify(value))}`).join(", ");
   return { key: JSON.stringify(["mcp", tool, told]), text: where ? `${tool} (${where})` : tool };
 }
 

@@ -169,6 +169,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted; the card that stays each time amended by 2301 | 2026-12-28 |
 | [2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](2266-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
 | [2301. Always stands on every approval card, and covers one kind of call](2301-always-covers-one-kind-of-call.md) | Accepted | 2026-12-28 |
+| [2302. Always is kept by repository, encrypted, until you remove it](2302-always-is-kept-by-repository.md) | Accepted | 2026-12-29 |
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |

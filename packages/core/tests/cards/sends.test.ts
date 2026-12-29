@@ -13,7 +13,7 @@ function session(cwd = "/") {
   const cards: Card[] = [];
   let n = 0;
   const broker = new CardBroker(
-    { onCard: (c) => cards.push(c), onClosed: () => undefined },
+    { onAlways: () => undefined, onCard: (c) => cards.push(c), onClosed: () => undefined },
     new Set(),
     "/repo",
     () => ["Bash(gh pr merge *)"],
@@ -332,8 +332,9 @@ describe("the card before something is sent", () => {
   it("shows the whole command, and says which subagent asked", async () => {
     const s = session();
     const said = s.before("Bash", push, { agent_id: "task7" });
+    const itself = { rule: "git push (in /)", exact: true };
     expect(s.cards).toEqual([
-      { id: "c1", kind: "approval", tool: "Bash", detail: "git push", rule: "git push (in /)", agent: "task7" },
+      { id: "c1", kind: "approval", tool: "Bash", detail: "git push", ...itself, agent: "task7" },
     ]);
     s.broker.answer("c1", { decision: "allow" });
     expect(decision(await said)).toBe("ask");

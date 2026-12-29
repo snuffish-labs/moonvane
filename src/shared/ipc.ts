@@ -73,6 +73,7 @@ import type {
   AnswerMsg,
   EffortLevel,
   ImageInput,
+  Kind,
   Noted,
   PermissionMode,
   RecentFolder,
@@ -282,6 +283,8 @@ export type SettingsSnapshot = Settings & {
   /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
   keyMap: KeyMap;
   keysFile: string;
+  /** What the user pressed Always for on approval cards, by the repository it counts in (Settings › Permissions). */
+  always: Record<string, Kind[]>;
 };
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & {
@@ -346,6 +349,8 @@ export type SettingsBridge = {
   effort(): Promise<DefaultEffort>;
   /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
   removeRule(list: RuleList, rule: string): Promise<void>;
+  /** Asks again for a kind of call that Always allowed in `repository`; rejects when it no longer is. */
+  removeAlways(repository: string, key: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
   /** The repositories of the pull requests in the inbox, for Accounts' Per-repo opt out; none until a sync. */

@@ -45,6 +45,7 @@ export function SettingsPage(props: {
       effort={effort}
       onChange={(key, value) => bridge().settings.set(key, value)}
       onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
+      onRemoveAlways={(repository, key) => bridge().settings.removeAlways(repository, key)}
       onForgetFolder={(cwd) => bridge().settings.forgetFolder(cwd)}
       optOut={bridge().settings}
       onAction={(action) => bridge().settings[action]()}

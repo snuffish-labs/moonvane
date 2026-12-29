@@ -64,6 +64,9 @@ export function Question(props: {
   );
 }
 
+/** Whether what Always would allow is this one call, too long to say again under it. Any wider kind is said in full. */
+const isWhole = ({ rule, exact }: ApprovalCard) => exact && rule && (rule.includes("\n") || rule.length > 200);
+
 /** What an approval asks to do: a file's change, or the command, path or input whole. */
 function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; keys: boolean; mac: boolean }) {
   const [all, setAll] = useState(false);
@@ -75,7 +78,7 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
 }
 
 /**
- * A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. In the
+ * A tool call waiting for the user's yes: Allow, Always (allows that kind of call in the repository) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
  */
 export function Approval(props: {
@@ -99,7 +102,9 @@ export function Approval(props: {
       <Asked card={card} keys={keys} mac={mac} />
       {card.rule && (
         <p className="kd-card-note">
-          Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.
+          Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
+          {card.inFolder ? "folder" : "repository"},{" "}
+          {card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings"}.
         </p>
       )}
       {denying && (

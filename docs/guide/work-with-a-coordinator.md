@@ -71,7 +71,7 @@ This still comes to you:
   answer.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
   or GitHub, whatever its mode, and also when you asked for it there or through the coordinator. The card shows the whole command. Press
-  **Always** and that session's next calls of the same kind go without a card. A force push, a push to `main` and a merge are kinds of
+  **Always** and the next calls of the same kind in that repository go without a card. A force push, a push to `main` and a merge are kinds of
   their own ([decision 2301](../decisions/2301-always-covers-one-kind-of-call.md)). MoonVane can't see inside a script, so one that
   pushes runs as the session's mode says.
 - **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
@@ -123,7 +123,8 @@ next time: answer this question yourself.
 ![The Rules page: your words for this work, standing rules for shop-web with Remove, and what is always yours](images/coordinator-rules-latte.png#gh-light-mode-only)
 
 **Always yours** lists what no word and no rule can change: every approval and question card, trust for a folder, a
-session's permission mode, and push, merge and anything sent to Azure DevOps or GitHub.
+session's permission mode, and push, merge and anything sent to Azure DevOps or GitHub. Only you can press **Always** on
+a card, and take it back in Settings › Permissions.
 
 **Notes**, beside it, has what the sessions learned about the repository, such as how long the tests take. The
 coordinator writes them, and the sessions it starts later can read them. Press **New note** (N) to add one, **Edit** (E)
