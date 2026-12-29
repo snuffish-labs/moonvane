@@ -75,6 +75,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
+- **More folders in a session.** `src/renderer/home/FolderMenu.tsx`, `src/renderer/session-menu/FoldersMenu.tsx`; `workIn` in `packages/core/src/session/session-host.ts`. The page sends the folders with `session:start` or `session:folders`, and main checks that it handed each one out. The session keeps them in `open-sessions.json` and tells its host once that is ready, before the first message, and at each change (`FoldersMsg`). The host gives them to Claude Code as the flag settings' `additionalDirectories`, which it can take back and which loads nothing of theirs ([decision 2412](decisions/2412-another-folder-gives-its-files-not-its-settings.md)).
+
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 
 - **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
@@ -123,9 +125,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`packages/pulls/src/inbox/comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`, `runs/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`, `runs/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for, why a build failed and what a pipeline ran ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/clones/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
@@ -530,11 +532,17 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
 
+- `left-out.json` holds the sessions you unticked there, by the same links, which the window changes over
+  `coordinator:leave-out` ([decision 2428](decisions/2428-you-untick-what-stays-out-of-landing.md)). Such a row has `leftOut`,
+  keeps its place and is compared with those that go, but none of those with it, nor with what is built on it. `leftOf` and `wayOutOf` in
+  `src/shared/landing.ts` say that nothing of it is to be sent, so no other place counts it as waiting.
+
 - `Landings.push` is the only way to a push ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and only the
   window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
   refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
   (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
-  `shown.leaves` names the sessions a press leaves out, since their work isn't committed or is built on such work.
+  `shown.leaves` names the sessions a press leaves out: you unticked them, their work isn't committed, or it is built on
+  such work.
 
 - `Landings.commit` commits what one session left, when the window asks over `coordinator:commit`. `commitAll`
   (`landing-commit.ts`) first checks that the branch and the number of files are what the row had and that no merge
@@ -1667,6 +1675,16 @@ time the build ran. The work items it is for are those its pull request is linke
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
+**Pipelines.** `runs/runs.ts` in main reads the last 50 builds of each project the sign-in reaches, whoever asked for
+them, and the last 50 on its repositories' main branches, at most 5 of each pipeline. It takes no part
+in the sync: it answers only when it is asked. A project where nothing was asked for in the last day is read at most every
+5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
+keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
+(`Retry-After`) nothing more is asked. A build's jobs and steps come from its timeline, and its logs are cut as a failed
+build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
+(`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
+builds listed too, but MoonVane doesn't know which of its branches is the main one.
+
 **Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
 200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with
 nothing else in it. The window puts them in words (`change-words.ts`). None of it is kept on disk.
@@ -1951,6 +1969,12 @@ comments itself: a name in code, in a quote or in a team's handle isn't a mentio
 is answered for itself. `builds.ts` lists the GitHub Actions runs you started in the last 14 days, and keeps the latest of
 each workflow and branch when it failed. GitHub's log has no step of its own, so the failed step's part is cut out by its
 times. A check that another service ran on your open pull request has only its link.
+
+Pipelines are read apart from the sync, in main and only when asked: `runs/runs.ts` lists the last 50 runs in each
+repository you track and the last 50 on its default branch, whoever started them, and how many jobs a running one has
+done. Each question carries the tag of its last answer (`readAgain` in `rest.ts`), and an answer that is still the same
+doesn't count against GitHub's 5,000 an hour. GitHub has a job's log only once that job ends, also while its run goes on,
+so a job says whether it has one. Only runs of a repository you track can be opened.
 
 `waits.ts` holds both as `packages/pulls` does for Azure DevOps: `MentionNotes` tells new mentions from old, in the
 profile's `github/mentions.json`, and `BuildCauses` asks Claude why each build failed, unless Claude may not read the

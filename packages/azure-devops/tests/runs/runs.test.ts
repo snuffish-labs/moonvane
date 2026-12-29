@@ -1,0 +1,252 @@
+import { expect, it } from "vitest";
+import { SignInRefused, Unreachable } from "../../src/api/get.js";
+import { noRunsKnown, readJobs, readLog, readRuns } from "../../src/runs/runs.js";
+
+const NOW = Date.parse("2026-12-20T12:00:00Z");
+const SHA = "b".repeat(40);
+const KEY = { organization: "shop", project: "Payments", id: 7 };
+const build = (id: number, extra: object = {}) => ({
+  ...{ id, buildNumber: `20261220.${id}`, status: "completed", result: "succeeded", reason: "individualCI" },
+  ...{ definition: { id: 3, name: "api-ci" }, repository: { id: "r1", name: "shop-api", type: "TfsGit" } },
+  ...{ sourceBranch: "refs/heads/main", sourceVersion: SHA, requestedFor: { displayName: "Mikael B." } },
+  triggerInfo: { "ci.message": "Log why a refund was refused" },
+  queueTime: `2026-12-20T11:0${id}:00Z`,
+  startTime: `2026-12-20T11:0${id}:10Z`,
+  finishTime: `2026-12-20T11:0${id}:50Z`,
+  ...extra,
+});
+const RECORDS = [
+  { id: "s1", type: "Stage", name: "Build", order: 1, state: "completed", result: "failed" },
+  { id: "s2", type: "Stage", name: "Deploy", order: 2, state: "pending" },
+  { id: "p2", parentId: "s2", type: "Phase", name: "To test", order: 1, state: "pending" },
+  { id: "p1", parentId: "s1", type: "Phase", name: "Test", order: 1, state: "completed" },
+  { id: "j2", parentId: "p2", type: "Job", name: "To test", order: 1, state: "pending" },
+  {
+    id: "j1",
+    parentId: "p1",
+    type: "Job",
+    name: "Test",
+    order: 1,
+    state: "completed",
+    result: "failed",
+    log: { id: 9 },
+  },
+  {
+    id: "t2",
+    parentId: "j1",
+    type: "Task",
+    name: "npm test",
+    order: 2,
+    state: "completed",
+    result: "failed",
+    log: { id: 5 },
+  },
+  {
+    id: "t1",
+    parentId: "j1",
+    type: "Task",
+    name: "npm ci",
+    order: 1,
+    state: "completed",
+    result: "succeededWithIssues",
+    log: { id: 4 },
+  },
+];
+
+type Answer = (url: URL) => unknown;
+/** Azure DevOps by the project and the end of the path. */
+function azure(answers: Record<string, Answer>, projects = ["Payments"]) {
+  const asked: string[] = [];
+  const all: Record<string, Answer> = {
+    "/_apis/projects": () => ({ value: projects.map((name) => ({ name })) }),
+    "/git/repositories": () => ({ value: [{ id: "r1", defaultBranch: "refs/heads/main" }] }),
+    "/timeline": () => ({ records: RECORDS }),
+    ...answers,
+  };
+  const get = (async (input: string) => {
+    const url = new URL(input);
+    asked.push(`${decodeURIComponent(url.pathname)}${url.searchParams.has("branchName") ? " main" : ""}`);
+    const end = [...Object.keys(answers), ...Object.keys(all)].find((path) =>
+      decodeURIComponent(url.pathname).endsWith(path),
+    );
+    const answer = end === undefined ? new Response("", { status: 404 }) : all[end]?.(url);
+    return answer instanceof Response ? answer : Response.json(answer);
+  }) as typeof fetch;
+  return { asked, get };
+}
+const builds =
+  (last: () => object[], onMain: () => object[] = () => []): Answer =>
+  ({ searchParams }) => ({ value: searchParams.has("branchName") ? onMain() : last() });
+const reading = (get: typeof fetch, known = noRunsKnown(), now = NOW, organizations = ["shop"]) =>
+  readRuns(organizations, "Basic x", get, known, now);
+
+it("reads everyone's builds, the last first, and main's own when the last ones don't reach it", async () => {
+  const asked = {
+    sourceBranch: "refs/pull/1493/merge",
+    triggerInfo: { "pr.sourceBranch": "refs/heads/feature/retry", "pr.title": "Retry declined cards" },
+  };
+  const { get } = azure({
+    "/build/builds": builds(
+      () => [build(5, asked), build(3)],
+      () => [build(3), build(1, { reason: "schedule" })],
+    ),
+  });
+  const { runs, missing } = await reading(get);
+  expect(missing).toEqual([]);
+  expect(runs.map((r) => [r.id, r.title, r.branch, r.onDefault, r.pull, r.scheduled])).toEqual([
+    [5, "Retry declined cards", "feature/retry", false, 1493, false],
+    [3, "Log why a refund was refused", "main", true, null, false],
+    [1, "Log why a refund was refused", "main", true, null, true],
+  ]);
+  expect(runs[1]).toMatchObject({
+    ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", pipeline: "api-ci" },
+    ...{ number: "20261220.3", by: "Mikael B.", commit: SHA, state: "passed", finished: "2026-12-20T11:03:50Z" },
+    url: "https://dev.azure.com/shop/Payments/_build/results?buildId=3",
+  });
+});
+
+it("follows a build from queued to running to failed", async () => {
+  let now: object = { status: "notStarted", result: undefined, startTime: undefined, finishTime: undefined };
+  const { get } = azure({ "/build/builds": builds(() => [build(7, now)]) });
+  const known = noRunsKnown();
+  expect((await reading(get, known)).runs[0]).toMatchObject({ state: "queued", started: null, jobs: null });
+  now = { status: "inProgress", result: undefined, finishTime: undefined };
+  expect((await reading(get, known)).runs[0]).toMatchObject({
+    ...{ state: "running", finished: null, jobs: { done: 1, of: 2 } },
+  });
+  now = { result: "failed" };
+  expect((await reading(get, known)).runs[0]).toMatchObject({ state: "failed", jobs: null });
+});
+
+it("asks a project where nothing ran for a day only once in a while", async () => {
+  const old = { queueTime: "2026-12-10T11:00:00Z" };
+  const { asked, get } = azure(
+    {
+      "/shop/Payments/_apis/build/builds": builds(() => [build(1)]),
+      "/shop/Archive/_apis/build/builds": builds(() => [build(2, old)]),
+      "/shop/Empty/_apis/build/builds": builds(() => []),
+    },
+    ["Payments", "Archive", "Empty"],
+  );
+  const known = noRunsKnown();
+  await reading(get, known);
+  asked.length = 0;
+  expect((await reading(get, known, NOW + 15_000)).runs.map((r) => r.project)).toEqual(["Payments", "Archive"]);
+  expect(asked.filter((path) => path.includes("Archive") || path.includes("Empty"))).toEqual([]);
+  expect(asked).toContain("/shop/Payments/_apis/build/builds");
+  await reading(get, known, NOW + 6 * 60_000);
+  expect(asked).toContain("/shop/Archive/_apis/build/builds");
+});
+
+it("says which builds it may not see, and brings the rest", async () => {
+  const no = () => new Response("", { status: 403 });
+  const { get } = azure(
+    { "/shop/Payments/_apis/build/builds": builds(() => [build(1)]), "/shop/Secret/_apis/build/builds": no },
+    ["Payments", "Secret"],
+  );
+  expect(await reading(get)).toMatchObject({ runs: [{ id: 1 }], missing: ["You may not see the builds in Secret."] });
+  const none = azure({ "/build/builds": no });
+  expect((await reading(none.get)).missing).toEqual([
+    "The sign-in can't read the builds in shop. A token needs Build (Read).",
+  ]);
+});
+
+it("tells a token without the right to builds from one that ran out", async () => {
+  // Azure DevOps answers both with 401.
+  const no = () => new Response("", { status: 401 });
+  let projects: Answer = () => ({ value: [{ name: "Payments" }] });
+  const { get } = azure({ "/build/builds": no, "/_apis/projects": (url) => projects(url) });
+  const known = noRunsKnown();
+  expect((await reading(get, known)).missing).toEqual([
+    "The sign-in can't read the builds in shop. A token needs Build (Read).",
+  ]);
+  projects = no;
+  await expect(reading(get, known)).rejects.toBeInstanceOf(SignInRefused);
+});
+
+it("shows a build whose commit isn't settled, and names one it can't read", async () => {
+  const { get } = azure({
+    "/build/builds": builds(() => [
+      build(1, { status: "notStarted", sourceVersion: null }),
+      build(2, { repository: null }),
+    ]),
+  });
+  const { runs, missing } = await reading(get);
+  expect(runs).toMatchObject([{ id: 1, commit: null, state: "queued" }]);
+  expect(missing).toHaveLength(1);
+  expect(missing[0]).toMatch(/^A build in Payments couldn't be read/);
+});
+
+it("goes on with the projects it knows when they can't be listed again", async () => {
+  let fails = false;
+  const { get } = azure({
+    "/build/builds": builds(() => [build(1)]),
+    "/_apis/projects": () => (fails ? new Response("", { status: 500 }) : { value: [{ name: "Payments" }] }),
+  });
+  const known = noRunsKnown();
+  await reading(get, known);
+  fails = true;
+  const { runs, missing } = await reading(get, known, NOW + 6 * 60_000);
+  expect(runs.map((r) => r.id)).toEqual([1]);
+  expect(missing[0]).toMatch(/^The projects in shop couldn't be read/);
+});
+
+it("keeps a project's last builds when a later read of it fails", async () => {
+  let fails = false;
+  const answer = builds(() => [build(1)]);
+  const { get } = azure({ "/build/builds": (url) => (fails ? new Response("", { status: 500 }) : answer(url)) });
+  const known = noRunsKnown();
+  await reading(get, known);
+  fails = true;
+  const { runs, missing } = await reading(get, known);
+  expect(runs.map((r) => r.id)).toEqual([1]);
+  expect(missing[0]).toMatch(/^Builds in Payments couldn't be read: Azure DevOps answered 500/);
+});
+
+it("names an organization that refuses the sign-in, and gives up when all do or none can be reached", async () => {
+  const no = () => new Response("", { status: 401 });
+  const { get } = azure({ "/bank/_apis/projects": no, "/shop/Payments/_apis/build/builds": builds(() => [build(1)]) });
+  expect(await reading(get, noRunsKnown(), NOW, ["bank", "shop"])).toMatchObject({
+    runs: [{ id: 1 }],
+    missing: [`Builds in bank couldn't be read: ${new SignInRefused().message}`],
+  });
+  await expect(reading(azure({ "/_apis/projects": no }).get)).rejects.toBeInstanceOf(SignInRefused);
+  const cause = Object.assign(new Error("no"), { code: "ENOTFOUND" });
+  const none = (() => Promise.reject(new TypeError("fetch failed", { cause }))) as unknown as typeof fetch;
+  await expect(reading(none)).rejects.toBeInstanceOf(Unreachable);
+});
+
+it("lists the jobs by stage with their steps in order, and none before the build starts", async () => {
+  const { get } = azure({});
+  const jobs = await readJobs(KEY, "Basic x", get);
+  expect(jobs.map((j) => [j.name, j.state, j.log, j.steps.map((s) => [s.name, s.state])])).toEqual([
+    [
+      "Build › Test",
+      "failed",
+      true,
+      [
+        ["npm ci", "passed"],
+        ["npm test", "failed"],
+      ],
+    ],
+    ["Deploy › To test", "queued", false, []],
+  ]);
+  const early = azure({ "/timeline": () => new Response(null, { status: 204 }) });
+  expect(await readJobs(KEY, "Basic x", early.get)).toEqual([]);
+});
+
+it("leaves out the stage Azure DevOps makes up, and copes with a pipeline that has none", async () => {
+  const names = async (without: string[]) => {
+    const records = RECORDS.filter((r) => !without.includes(r.id));
+    return (await readJobs(KEY, "Basic x", azure({ "/timeline": () => ({ records }) }).get)).map((j) => j.name);
+  };
+  expect(await names(["s2", "p2", "j2"])).toEqual(["Test"]);
+  expect(await names(["s1", "s2", "p2", "j2"])).toEqual(["Test"]);
+});
+
+it("reads a step's log, and says when there is none yet", async () => {
+  const log = "2026-12-20T11:00:01.0000000Z  ✗ shows VAT per line\r\n2026-12-20T11:00:02.0000000Z ##[error]Failed";
+  const { get } = azure({ "/logs/5": () => new Response(log, { headers: { "content-type": "text/plain" } }) });
+  expect((await readLog(KEY, "t2", "Basic x", get)).log).toBe(" ✗ shows VAT per line\n##[error]Failed");
+  await expect(readLog(KEY, "j2", "Basic x", get)).rejects.toThrow("It has no log yet");
+});

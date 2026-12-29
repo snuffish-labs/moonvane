@@ -13,7 +13,7 @@ import {
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useEffect, useEffectEvent, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
@@ -292,6 +292,10 @@ function ModeNotes({ settings }: { settings: SessionSettings }) {
   );
 }
 
+/** The folders, where they can change: a coordinator gets its on its own page, and a read-only session reads only its own. */
+const Folders = ({ own, children }: { own: boolean; children: ReactNode }) =>
+  children && !own ? <div className="kd-session-menu-group">{children}</div> : null;
+
 export function SessionMenu(props: {
   /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
   mac: boolean;
@@ -327,6 +331,8 @@ export function SessionMenu(props: {
   starting: boolean;
   /** Run as phases: opens Run a phase, for this session or a new one in its folder. */
   onRunPlan: () => void;
+  /** The menu of the folders it works in (`FoldersMenu`); none for a coordinator and a read-only session. */
+  folders?: ReactNode;
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
   const chips = useKeys(mac);
@@ -408,6 +414,7 @@ export function SessionMenu(props: {
             )}
           </p>
         </div>
+        <Folders own={own}>{props.folders}</Folders>
         <div className="kd-session-menu-group">
           <Act
             name="Compact context"

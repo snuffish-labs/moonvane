@@ -800,6 +800,13 @@ export class Agent {
     setEffort: async (effort: EffortLevel | null): Promise<void> => {
       await this.live().applyFlagSettings({ effortLevel: effort });
     },
+    /**
+     * The folders Claude may read and edit in beside its own, in place of those before; Claude Code tells it of them.
+     * Not the SDK's `additionalDirectories`: that loads their skills, agents and plugins too, and can't be taken back.
+     */
+    setFolders: async (folders: readonly string[]): Promise<void> => {
+      await this.live().applyFlagSettings({ permissions: { additionalDirectories: [...folders] } });
+    },
     models: async (): Promise<ModelOption[]> => modelOptions(await this.live().supportedModels()),
   };
 

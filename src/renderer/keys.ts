@@ -33,6 +33,16 @@ export function typing(target: EventTarget | null): boolean {
   );
 }
 
+/** What a session's terminal is drawn in. */
+export const TERMINAL = ".kd-terminal";
+
+/**
+ * Whether a key pressed in a terminal goes to the program there, and not to the window: all of them but those with ⌘ on
+ * a Mac, or with Ctrl⇧ elsewhere, where Ctrl alone is the program's.
+ */
+export const terminalKeeps = (e: KeyboardEvent, mac: boolean): boolean =>
+  e.target instanceof Element && e.target.closest(TERMINAL) !== null && !(mac ? e.metaKey : e.ctrlKey && e.shiftKey);
+
 /** Whether this window runs on macOS, where shortcuts use ⌘ instead of Ctrl. */
 export const isMac = () => typeof navigator !== "undefined" && (navigator.userAgent?.includes("Macintosh") ?? false);
 

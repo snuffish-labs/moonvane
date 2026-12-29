@@ -63,6 +63,7 @@ const PICTURES = [
   ["coordinator-stopped", "compare/build/CO-session-stopped"],
   ["coordinator-done", "compare/build/CO-done"],
   ["coordinator-landing", "compare/build/CO-landing"],
+  ["coordinator-left-out", "compare/build/CO-left-out"],
   ["coordinator-two", "compare/build/CO-two"],
   ["rail", "compare/build/SR-rail-10"],
   ["phone-pair", "compare/build/PH-pair"],

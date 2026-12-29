@@ -43,6 +43,19 @@ describe("the keys as they are bound", () => {
     expect(isKey(press("F1", {}, field), "window.tour", true)).toBe(true);
   });
 
+  it("leaves the keys of a terminal to its program, but for the window's own and the one that folds it", () => {
+    const terminal = document.body.appendChild(document.createElement("div"));
+    terminal.className = "kd-terminal";
+    const field = terminal.appendChild(document.createElement("textarea"));
+    expect(isKey(press("k", { ctrlKey: true }, field), "window.palette", false)).toBe(false);
+    expect(isKey(press("K", { ctrlKey: true, shiftKey: true }, field), "window.palette", false)).toBe(false);
+    expect(isKey(press("P", { ctrlKey: true, shiftKey: true }, field), "window.pulls", false)).toBe(true);
+    expect(isKey(press("k", { metaKey: true }, field), "window.palette", true)).toBe(true);
+    expect(isKey(press("F1", {}, field), "window.tour", true)).toBe(false);
+    setKeys({ ...DEFAULT_KEYS, "session.shell": "F6" });
+    expect(isKey(press("F6", {}, field), "session.shell", true)).toBe(true);
+  });
+
   it("draws a chip again when its key changes, as this system writes it", () => {
     render(<Chips />);
     expect(screen.getByText("⌘K CtrlK")).toBeDefined();

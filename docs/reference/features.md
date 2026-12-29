@@ -16,6 +16,7 @@ claims.
 | --- | --- | --- | --- | --- |
 | New session | One screen starts every session: write what it should do, and pick the folder, the mode, the model and where it runs. | The + beside WORKSPACES in the sidebar, or “new” in ⌘K. | ⌘N · ⇧⌘N · Space S | |
 | Pick a recent folder | The folder in the message box opens a list of the folders Claude Code worked in. The first four have a number. | The folder in the message box on New session. | ⌘O, then 1–4 | |
+| Work in more folders | Tick other folders, and Claude reads and changes files there too. It takes only their files, never their settings. | The boxes in the folder's menu on New session. In a session that runs already, Works in, in the session menu. | ⌘O, then Space on a folder | |
 | Resume a CLI session | Go on here with a session you ran in a terminal. History opens with every one Claude Code knows. | Resume a CLI session, in the folder's menu on New session. | ⇧⌘O | A session from the CLI. |
 | Start in the shown session's folder | Opens New session with the folder of the session you are looking at. | New session in this folder, in a session row's right-click menu. | ⌥⌘N | A session. |
 | Start in a new worktree | The session gets a folder and a branch of its own, so two sessions in one repository don't change each other's files. | Where it runs, in the message box on New session, then New worktree (3). | ⌘T | A git repository. |
@@ -57,7 +58,8 @@ claims.
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it. | Click Context over the session. The session menu's button at the status bar has the percent too. | | |
 | Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the pane beside the chat lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
-| The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there. | Its key, or Show the running app in the palette. | ⇧⌘L · Space V | |
+| The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there. | App in the title bar, beside Review. | ⇧⌘L · Space V | |
+| The terminal | Your own shell in the session's folder, under the conversation, for what asks you for something: a sign-in, git add -p, a new project's questions. It goes on while it is folded. Claude can't type in it, and reads it only when you give it what it shows. | Its key, or Open the terminal in the palette. | ⇧⌘T · Space C | |
 | MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools. | MCP at the status bar, beside the model. | ⇧⌘M | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
@@ -181,6 +183,7 @@ claims.
 | Notes | What its sessions learned about the repository, for the next ones to read. | The Notes tab over its conversation. | N writes one · E edits | A coordinator. |
 | Landing | The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted. | The Landing tab over its conversation. | J K move a session, C commits | A coordinator. |
 | Push and open drafts | Pushes each branch after the other, and opens a draft pull request for each on GitHub or in Azure DevOps. | The button on Landing. | ⌘↵ | A coordinator; GitHub or Azure DevOps for the pull requests. |
+| Leave a session out | A session you untick on Landing stays on your computer, unpushed and without a pull request, until you tick it again. | The tick on its row on Landing. | | A coordinator. |
 | Several repositories | One coordinator can work in more than one, such as an API and the site that calls it. | Add a folder, over its conversation. | ⇧A | A coordinator. |
 | Its own questions | When two of its sessions would collide and nothing you said settles it, it asks you which goes first. | Over its message box, and a card in Needs you. | | A coordinator. |
 | Start it again | When the coordinator or one of its sessions stops, it says how far it was and you start it again. | On the turn that stopped, or under the coordinator's turn. | R | A coordinator. |

@@ -225,8 +225,8 @@ export type PageFile = { path: string; type: string };
 
 /** The built asset that `pathname` names, `/assets/<name>`; null for anything else. */
 function assetFile(webDist: string, pathname: string): PageFile | null {
-  // Shiki and its grammars sit in assets/highlight (decision 0024); no other folder is served.
-  const [, name] = /^\/assets\/((?:highlight\/)?\w[\w.-]*)$/.exec(pathname) ?? [];
+  // Shiki and its grammars sit in assets/highlight (decision 0024) and xterm.js in assets/terminal; no other folder is served.
+  const [, name] = /^\/assets\/((?:(?:highlight|terminal)\/)?\w[\w.-]*)$/.exec(pathname) ?? [];
   const type = name && PAGE_TYPES[extname(name)];
   return name && type ? { path: join(webDist, "assets", name), type } : null;
 }

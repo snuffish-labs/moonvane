@@ -145,7 +145,7 @@ function Held(props: { from: ItemDraft; onStart: () => Promise<void>; pickFolder
         New session
       </button>
       <Home
-        {...{ mac: false, lastFolder: null, now: 0, defaultModel: null, covered: false, recent, draft }}
+        {...{ mac: false, lastFolder: null, defaultModel: null, covered: false, recent, draft }}
         readFiles={async () => []}
         readFolder={async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null })}
         busy={[]}
@@ -182,6 +182,18 @@ const listed = () =>
     .map((li) => li.querySelector("strong")?.textContent);
 
 describe("home for a work item", () => {
+  it("lets go of the folders ticked for other work, where Claude could change files", async () => {
+    const { onStart } = await home();
+    await click(/^shop-api/);
+    const box = screen.getByRole("menuitemcheckbox", { name: /^notes/ }).querySelector(".kd-folder-box");
+    if (!box) throw new Error("The row has no box");
+    await act(async () => void fireEvent.click(box));
+    expect(button(/^shop-api/).textContent).toContain("shop-api + 1");
+    await click("From another item");
+    await click(/^Send/);
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ folders: [] }), expect.anything(), "folder");
+  });
+
   it("sends the words with exactly the parts that are listed", async () => {
     const { onStart } = await home();
     expect(box().value).toBe("Do #9108, Email the customer.");

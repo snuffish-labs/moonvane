@@ -19,6 +19,13 @@ export class Offline extends Error {
   }
 }
 
+/** The CLI's token isn't taken any more, for whatever is asked. */
+export class SignInRefused extends Error {
+  constructor() {
+    super("GitHub refused the sign-in. Run gh auth login, then try again.");
+  }
+}
+
 /** What Node says when it finds no connection. */
 const NO_NETWORK = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
 /** It says these of a connection it had too, and then what was sent may have arrived. */
@@ -32,7 +39,7 @@ function neverConnected(cause: Error): boolean {
 }
 
 /** `fetch`'s failure says only "fetch failed"; its cause says why. */
-function noAnswer(err: unknown): unknown {
+export function noAnswer(err: unknown): unknown {
   if (!(err instanceof TypeError) || !(err.cause instanceof Error)) return err;
   if (neverConnected(err.cause)) return new Offline();
   const { code } = err.cause as NodeJS.ErrnoException;
@@ -53,7 +60,7 @@ function untilOf(headers: Headers, now: number): number {
 
 /** Throws why GitHub refused, if it did. */
 export async function refuse(res: Response): Promise<void> {
-  if (res.status === 401) throw new Error("GitHub refused the sign-in. Run gh auth login, then try again.");
+  if (res.status === 401) throw new SignInRefused();
   const limited =
     res.status === 429 ||
     (res.status === 403 &&

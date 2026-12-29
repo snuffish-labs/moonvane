@@ -358,8 +358,11 @@ body,
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-/* In a narrower window the search leaves the middle and gives way, down to its icon and key, before the breadcrumb. */
-@media (max-width: 1199px) {
+/*
+ * In a narrower window the search leaves the middle and gives way, down to its icon and key, before the breadcrumb: a
+ * session's name, Review and App take more than their third there.
+ */
+@media (max-width: 1399px) {
   .kd-crumb {
     flex-basis: auto;
   }
@@ -377,6 +380,16 @@ body,
   .kd-titlebar-drag {
     flex: 0 1 auto;
     width: auto;
+  }
+  /* The folder makes room for it, as Review and App leave too little. */
+  .kd-titlebar:has(.kd-titlebar-drag) .kd-crumb-path {
+    display: none;
+  }
+}
+/* Then App, before the session's name would: the running app has little room beside a chat there, and keeps its key. */
+@media (max-width: 799px) {
+  .kd-crumb > .kd-button[data-opens="app"] {
+    display: none;
   }
 }
 /* Then the app's own name goes, since the session's says more. */

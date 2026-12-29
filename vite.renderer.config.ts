@@ -45,7 +45,9 @@ export default defineConfig({
             ),
           )
             ? "assets/highlight/[name]-[hash].js"
-            : "assets/[name]-[hash].js",
+            : chunk.name === "terminal"
+              ? "assets/terminal/[name]-[hash].js"
+              : "assets/[name]-[hash].js",
         codeSplitting: {
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
@@ -57,6 +59,8 @@ export default defineConfig({
               test: /src[\\/](ui[\\/](tokens|spark|components)\.css$|ui[\\/]components[\\/](Kbd|Button|PlanIcon|StatusRing|Divider|EmptyState|KeysFooter|ReportButton)\.tsx?$|renderer[\\/](error-text|fuzzy|lazy-view|in-view|use-gone|panel-size|\w+[\\/]place|settings[\\/]section-names)\.tsx?$|shared[\\/](copied|folders|key-map|landing|limits)\.tsx?$)/,
               priority: 1,
             },
+            // The terminal's screen, which loads with the first one you open and has a budget of its own.
+            { name: "terminal", test: /node_modules[\\/]@xterm[\\/]/, priority: 1 },
             // What the text editor is made of, in files of their own, so none of them is a long one to parse.
             {
               name: "prosemirror",

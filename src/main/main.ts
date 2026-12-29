@@ -1438,6 +1438,7 @@ const landings = new Landings({
   },
   cardWaits: (id) => needsYou.waitsIn(id),
   file: join(app.getPath("userData"), "landing.json"),
+  leftOut: join(app.getPath("userData"), "left-out.json"),
   landed: join(app.getPath("userData"), "landed.json"),
   changed: (id, landings) => win?.webContents.send(LANDING_CHANGED, id, landings),
   failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
@@ -1493,6 +1494,12 @@ function loadCoordinators(): void {
     "landing.json",
     "MoonVane can't read the order you set in Landing",
     "It goes by its own order until you set one again.",
+  );
+  load(
+    { load: () => landings.loadLeftOut() },
+    "left-out.json",
+    "MoonVane can't read which sessions you left out in Landing",
+    "All of them go out with the next push, unless you leave them out again.",
   );
   load(
     limits,

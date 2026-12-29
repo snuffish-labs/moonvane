@@ -31,6 +31,7 @@ import {
   toldUnderWord,
   twoRepositories,
   windowFull,
+  withWaysOut,
 } from "../coordinator-data.js";
 import { calls, came, playedSession, writes } from "../played-session.js";
 import { settings } from "../settings-data.js";
@@ -97,6 +98,9 @@ const lands = (): Pick<Start, "data" | "at" | "answers"> => {
   const data = allFourDone();
   const orders = kept<Landing[]>(data.landing?.[COORDINATOR] ?? []);
   const change = (by: (order: Landing) => Landing) => orders.becomes(orders.now().map(by));
+  let { sessions } = data;
+  /** The window's sessions, with where each is on its way out now. */
+  const listed = () => list(withWaysOut({ ...data, sessions, landing: { [COORDINATOR]: orders.now() } }).sessions);
   const answers = (bridge: MoonVaneBridge) => {
     bridge.landing = {
       // Nothing is left to commit in the example, so Commit isn't there to press.
@@ -110,8 +114,19 @@ const lands = (): Pick<Start, "data" | "at" | "answers"> => {
           if (row) rows.splice(at + by, 0, row);
           return { ...order, yours: true, rows };
         }),
-      push: async () => {
-        for (const { session } of orders.now().flatMap((o) => o.rows)) {
+      leaveOut: async (_, session, out) => {
+        change((order) => ({
+          ...order,
+          rows: order.rows.map(({ leftOut, ...r }) => ({
+            ...r,
+            ...((r.session === session ? out : leftOut) && { leftOut: true }),
+          })),
+        }));
+        listed();
+      },
+      push: async (_, { leaves }) => {
+        const goes = orders.now().flatMap((o) => o.rows.filter((r) => !r.pushed && !leaves.includes(r.session)));
+        for (const { session } of goes) {
           change((order) => ({ ...order, pushing: session }));
           await new Promise((done) => setTimeout(done, 300));
           const at = Date.now();
@@ -123,7 +138,9 @@ const lands = (): Pick<Start, "data" | "at" | "answers"> => {
           }));
         }
         change(({ pushing: _, ...order }) => order);
-        list(allFourLanded().sessions);
+        const landed = allFourLanded().sessions;
+        sessions = sessions.map((s) => (leaves.includes(s.id) ? s : (landed.find((one) => one.id === s.id) ?? s)));
+        listed();
       },
     };
   };

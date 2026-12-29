@@ -79,7 +79,7 @@ const GOAL = "Round the order total once, on the order and not on every line.";
 const newIn = async (page: Page, name: string, text: string) => {
   await page.keyboard.press("Meta+n");
   await page.keyboard.press("Meta+o");
-  await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("menuitemcheckbox", { name: new RegExp(`^${name}`) }).click();
   await page.getByRole("textbox", { name: "Message Claude" }).fill(text);
   await page.mouse.move(0, 0);
 };

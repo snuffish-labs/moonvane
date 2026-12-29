@@ -64,6 +64,11 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("New session", SIDEBAR),
   ],
   "pick-a-folder": [...press("{home.folder}", { in: HOME }), inside('.kd-home-folders[aria-label="Folder"]')],
+  "more-folders": [
+    inside(".kd-folder-box"),
+    inside('.kd-home-folders[aria-label="Works in"]'),
+    ...press("Space", { at: '.kd-home-folders[aria-label="Folder"]' }),
+  ],
   "resume-a-cli-session": [...press("{home.resume}", { in: HOME }), ...click("Resume a CLI session")],
   "start-in-the-same-folder": [...press("{window.sessionHere}"), ...click("New session in this folder")],
   "new-worktree": [...press("{home.worktree}", { in: HOME }), ...click("New worktree")],
@@ -137,6 +142,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("App", ".kd-stage-strip"),
     inside(".kd-app"),
   ],
+  terminal: [...press("{session.shell} · {leader} {space.shell}", { in: SESSION }), inside(".kd-terminals")],
   "mcp-servers": [...press("{session.mcp}", { in: SESSION }), ...click("MCP"), inside(".kd-mcp")],
   "a-turn-that-broke": [...press("{session.restart}", { in: ".kd-turn-state" }), ...click("Start again", CHAT)],
   "code-blocks": [...press("{code.wrap} · ↵", { at: ".kd-code-block" }), inside(".kd-code-head")],
@@ -313,6 +319,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   landing: [...press("J · K", { in: '[aria-label="Landing"]' }), ...click("Landing", SESSION)],
   "push-in-this-order": [...press("⌘↵", { in: '[aria-label="Landing"]' }), ...click("Push", '[aria-label="Landing"]')],
+  "leave-one-out": click("Send …", '[aria-label="Landing"]'),
   "several-repositories": [
     ...press("{coordinator.addFolder}", { in: COORDINATOR }),
     ...click("Add a folder", COORDINATOR),

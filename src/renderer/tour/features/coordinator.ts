@@ -412,6 +412,34 @@ export const COORDINATOR: FeatureGroup = {
       },
     },
     {
+      id: "leave-one-out",
+      name: "Leave a session out",
+      does: "A session you untick on Landing stays on your computer, unpushed and without a pull request, until you tick it again.",
+      wayIn: "The tick on its row on Landing.",
+      needs: "A coordinator.",
+      place: "home",
+      demonstration: {
+        from: "all four are done",
+        steps: [
+          {
+            says: "On Landing every session is ticked, so all four go out.",
+            does: [{ click: "Landing" }],
+            shows: "Push and open 4 drafts",
+          },
+          {
+            says: "Untick the date filter, and it stays here. The report export is built on it, so it waits.",
+            does: [{ click: "Send #4211 Date filter" }],
+            shows: "1 stays here, and 1 waits for it.",
+          },
+          {
+            says: "⌘↵ sends the other two.",
+            does: [{ press: "⌘↵" }],
+            shows: "Opened 2 draft pull requests",
+          },
+        ],
+      },
+    },
+    {
       id: "several-repositories",
       name: "Several repositories",
       does: "One coordinator can work in more than one, such as an API and the site that calls it.",
