@@ -16,7 +16,7 @@ and whatever that server talks to: a click can send a refund.
   the servers wrote. Stopping a server that MoonVane started asks nothing either.
 - **Using the page asks as any other tool does,** by the session's mode, with Always for later calls. The card lists each
   step in words. Main does a click or fills in a field only while the thing under that number still has the name the card
-  showed.
+  showed. A reload among the steps gives everything a new number, so after one it goes by the name, if only one thing has it.
 - **Starting a server asks with its command,** and Always covers that command alone. Main reads `.claude/launch.json`
   itself and refuses when the command there is another: a file that changed after you allowed it runs nothing.
 - **Only addresses on this computer,** as for you.
