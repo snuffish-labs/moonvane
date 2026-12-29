@@ -83,12 +83,11 @@ it("starts the project's server and shows its page, which gets nothing of MoonVa
   // Its page opened by itself.
   expect(await servers()).toMatchObject([{ state: "running" }]);
   await expect.poll(appPage).toMatchObject({ url: `http://localhost:${port}/` });
-  await page.evaluate(
-    `moonvane.app.place("${session}", { x: 600, y: 100, width: 400, height: 500, screen: { width: 1200, height: 1500 } })`,
-  );
+  await page.evaluate(`moonvane.app.screen("${session}", "desktop")`);
+  await page.evaluate(`moonvane.app.place("${session}", { x: 600, y: 100, width: 400, height: 500 })`);
   await expect.poll(appPage).toMatchObject({ url: `http://localhost:${port}/`, loading: false, failed: null });
   expect(await inApp("document.title")).toBe("Shop");
-  await expect.poll(() => inApp("[innerWidth, innerHeight]")).toEqual([1200, 1500]);
+  await expect.poll(() => inApp("[innerWidth, innerHeight]")).toEqual([1440, 900]);
 
   expect(await inApp("[typeof moonvane, typeof require, typeof process]")).toEqual(Array(3).fill("undefined"));
   const refused = (what: string) => inApp(`(async () => (${what}))().then(() => "got it", () => "refused")`);
@@ -170,6 +169,7 @@ it("shows the page beside the chat, and a picture of it under a menu", async () 
       return its?.getVisible() ? its.getBounds() : null;
     }, `:${port}`);
   await page.evaluate(`moonvane.app.place("${session}", null)`);
+  await page.evaluate(`moonvane.app.screen("${session}", "fit")`);
   await expect.poll(view).toBeNull();
   await page.keyboard.press(isMac ? "Meta+Shift+L" : "Control+Shift+L");
   const pane = page.getByRole("region", { name: "App", exact: true });

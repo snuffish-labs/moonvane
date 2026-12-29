@@ -5,7 +5,7 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
-import type { Kind } from "../protocol.js";
+import { type Kind, START_APP_TOOL } from "../protocol.js";
 import { branchIn, NoAnswer, pushKinds, remotesIn } from "./push-kinds.js";
 import { callSends, sends, toolNamesHost } from "./sends.js";
 import { commandsIn, hasVariable, type ShellCommand, UNKNOWN } from "./shell-commands.js";
@@ -291,6 +291,8 @@ function kindsIn(asked: Asked): Kind[] {
   // Outside Claude Code's sandbox it isn't the kind of call that was allowed.
   if (asked.alone || input.dangerouslyDisableSandbox === true) return [itself(asked, callSends(tool, input))];
   if (EDITS.has(tool)) return [editKind(asked)];
+  // Claude Code would remember the tool alone, and with it every command the project ever names.
+  if (tool === START_APP_TOOL) return [itself(asked, false)];
   if (callSends(tool, input)) {
     if (tool.startsWith("mcp__")) return [mcpKind(asked)];
     return (tool === "Bash" && !odd && lineKinds(asked)) || [itself(asked, true)];

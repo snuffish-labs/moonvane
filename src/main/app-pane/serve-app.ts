@@ -2,24 +2,22 @@
 // or a command.
 
 import { isObject } from "@moonvane/core/json-file";
-import type { AppPlace } from "../../shared/app-pane.js";
+import type { AppSize } from "@moonvane/core/protocol";
+import { APP_SCREENS, type AppPlace } from "../../shared/app-pane.js";
 import type { AppPages } from "./app-pages.js";
 import type { AppServers } from "./app-servers.js";
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
+const isSize = (value: unknown): value is AppSize => typeof value === "string" && Object.hasOwn(APP_SCREENS, value);
+
 /** Where the page says the app shows; null to take it out of sight. */
 export function placeOf(value: unknown): AppPlace | null {
   if (value === null) return null;
   if (isObject(value)) {
-    const { x, y, width, height, screen } = value;
-    const sized = (of: Record<string, unknown>) =>
-      isNumber(of.width) && isNumber(of.height) && of.width > 0 && of.height > 0
-        ? { width: of.width, height: of.height }
-        : null;
-    const size = sized({ width, height });
-    const laidOut = isObject(screen) ? sized(screen) : null;
-    if (isNumber(x) && isNumber(y) && size && (screen === null || laidOut)) return { x, y, ...size, screen: laidOut };
+    const { x, y, width, height } = value;
+    if (isNumber(x) && isNumber(y) && isNumber(width) && isNumber(height) && width > 0 && height > 0)
+      return { x, y, width, height };
   }
   throw new Error("The app has no place in the window.");
 }
@@ -62,6 +60,10 @@ export function serveApp(deps: {
     return pages.go(String(session), String(address));
   });
   handle("app:step", (session, how) => pages.step(String(session), how === "back" ? "back" : "reload"));
+  handle("app:screen", (session, size) => {
+    if (!isSize(size)) throw new Error("There is no such screen.");
+    pages.setScreen(String(session), APP_SCREENS[size]);
+  });
   handle("app:place", (session, place) => pages.place(String(session), placeOf(place)));
   handle("app:focus", (session) => pages.focus(String(session)));
   handle("app:picture", (session) => pages.picture(String(session)));

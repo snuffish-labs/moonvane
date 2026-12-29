@@ -1,12 +1,15 @@
 // The running app of an example session: the servers its folder names, and what its page looks like. The example's
 // bridge plays main's part (bridge.ts).
 
-import type { AppPage, AppServer } from "../../shared/app-pane.js";
+import { APP_SCREENS, type AppPage, type AppServer, NEW_PAGE } from "../../shared/app-pane.js";
 
 export interface ExampleApp {
   servers: AppServer[];
   page?: AppPage;
   output?: string;
+  /** A page as it opens, and the sizes it can be laid out in: the bridge is copied into a page, so it can import neither. */
+  fresh: AppPage;
+  screens: typeof APP_SCREENS;
   /** What is drawn where the page goes, as a whole page would look. */
   html: string;
   css: string;
@@ -35,6 +38,6 @@ const SERVERS: AppServer[] = [
 ];
 
 export const shop = (now: Partial<ExampleApp> = {}): ExampleApp => ({
-  ...{ servers: SERVERS, html: SHOP, css: SHOP_LOOK },
+  ...{ servers: SERVERS, fresh: NEW_PAGE, screens: APP_SCREENS, html: SHOP, css: SHOP_LOOK },
   ...now,
 });

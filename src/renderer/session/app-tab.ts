@@ -1,13 +1,10 @@
 // The running app's tab on a session's stage (plan LD3, decision 2384): whether it is there, and whether it stands before
 // the surfaces. What it shows is AppPane's.
 
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import type { AppPlace } from "../../shared/app-pane.js";
+import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { AppPage } from "../../shared/app-pane.js";
 import type { SurfaceCommand } from "../surface/surface-commands.js";
 import { closeUnlessWriting } from "./agents-pane.js";
-
-/** The size the app's page is laid out in; null to follow its place. */
-export type AppScreen = AppPlace["screen"];
 
 /** Calls `leave` at once, or once the user comes back to the window from the app's page, where they may be typing. */
 function whenBack(place: HTMLElement | null, leave: () => void): (() => void) | undefined {
@@ -25,18 +22,33 @@ function whenBack(place: HTMLElement | null, leave: () => void): (() => void) | 
 
 /**
  * `offered`: not in a pull request's review or a coordinator, which have no app of their own. `surfaces`: the stage has
- * some to show. `waiting` names those that wait for the user.
+ * some to show. `waiting` names those that wait for the user. `setHidden` hides the stage, or brings it back.
  */
 export function useAppTab(
   place: RefObject<HTMLElement | null>,
   offered: boolean,
   surfaces: boolean,
   waiting: readonly string[],
+  /** Hears of the session's page, now and after each change; undefined where nothing runs. */
+  onPage: ((fn: (page: AppPage | null) => void) => () => void) | undefined,
+  setHidden: (hidden: boolean) => void,
 ) {
   const [state, setState] = useState<"closed" | "behind" | "front">("closed");
-  const [screen, setScreen] = useState<AppScreen>(null);
   const open = state !== "closed";
   const front = open && (state === "front" || !surfaces);
+  const onClaudes = useEffectEvent(() => {
+    // Before the surfaces, but not before one that waits for you.
+    setState(waiting.length > 0 ? "behind" : "front");
+    setHidden(false);
+  });
+  useEffect(() => {
+    if (!offered || !onPage) return;
+    let had = false;
+    return onPage((page) => {
+      if (page?.by === "claude" && !had) onClaudes();
+      had = page !== null;
+    });
+  }, [onPage, offered]);
   const show = useCallback(() => setState("front"), []);
   const close = useCallback(() => setState("closed"), []);
   const behind = useCallback(() => setState((now) => (now === "front" ? "behind" : now)), []);
@@ -76,5 +88,5 @@ export function useAppTab(
     },
     [offered, front, surfaces, show, close, behind],
   );
-  return { onCommand, open, front, screen, setScreen, show, close, behind };
+  return { onCommand, open, front, show, close, behind };
 }

@@ -213,7 +213,11 @@ export type HostMsg =
   /** An open surface shows a feed that only main can read; it answers with a `FeedMsg` that has the same `ask`. */
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
-  | { type: "coordinate"; ask: number; call: CoordinateCall };
+  | { type: "coordinate"; ask: number; call: CoordinateCall }
+  /** Claude called one of its tools for the running app; main answers with an `AppAnsweredMsg` that has the same `ask`. */
+  | { type: "app"; ask: string; call: AppCall }
+  /** The user stopped Claude: main does no more of what these calls asked for, and answers nobody. */
+  | { type: "app-stop" };
 
 /** A tool call as a phone's list says it: its tool, and for a command or a subagent what Claude said it does. */
 export type Doing = { name: string; description?: string };
@@ -254,6 +258,39 @@ export type Noted = { message: string; items?: ChecklistItem[]; choices: Choice[
 
 /** The tools Claude keeps the checklist with, and tells the user of a choice. */
 export const CHECKLIST_TOOL = "mcp__moonvane-checklist__checklist";
+/** Claude's tools for the app that runs beside a session (plan LD4). */
+export const APP_SERVER = "moonvane-app";
+export const LOOK_AT_APP_TOOL = `mcp__${APP_SERVER}__look_at_app`;
+export const USE_APP_TOOL = `mcp__${APP_SERVER}__use_app`;
+export const START_APP_TOOL = `mcp__${APP_SERVER}__start_app`;
+export const STOP_APP_TOOL = `mcp__${APP_SERVER}__stop_app`;
+
+/** What Claude can look at in the app. */
+export const APP_SIGHTS = ["page", "picture", "console", "requests", "output"] as const;
+export type AppSight = (typeof APP_SIGHTS)[number];
+export const APP_SIZES = ["fit", "phone", "tablet", "desktop"] as const;
+export type AppSize = (typeof APP_SIZES)[number];
+export const APP_KEYS = [
+  ...["Enter", "Tab", "Shift+Tab", "Escape", "Space", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown"],
+  ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
+] as const;
+
+/** One thing Claude does in the app's page. `on` and `name` are an element's number and name, as the page's text has them. */
+export type AppStep =
+  | { do: "click"; on: number; name: string }
+  | { do: "fill"; on: number; name: string; text: string }
+  | { do: "press"; key: string }
+  | { do: "open"; address: string }
+  | { do: "back" }
+  | { do: "reload" };
+
+/** A call of one of these tools. `command` is what the card showed, so that nothing else starts. */
+export type AppCall =
+  | { tool: "look_at_app"; show: AppSight[]; size?: AppSize; server?: string }
+  | { tool: "use_app"; steps: AppStep[] }
+  | { tool: "start_app"; server: string; command: string }
+  | { tool: "stop_app"; server: string };
+
 export const CHOICE_TOOL = "mcp__moonvane-checklist__note_choice";
 
 const TELLS = new Set([REPORT_TOOL, WORK_DONE_TOOL, CHECKLIST_TOOL, CHOICE_TOOL]);
@@ -319,6 +356,7 @@ export type MainMsg =
   | SurfaceReplyMsg
   | FeedMsg
   | CoordinatedMsg
+  | AppAnsweredMsg
   | ProposedMsg
   | StartedMsg
   | ContextMsg
@@ -405,6 +443,11 @@ export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
 export type CoordinatedMsg = { type: "coordinated"; ask: number } & (
   | { value: Record<string, unknown> }
+  | { error: string }
+);
+/** Main's answer to a tool for the running app: what Claude reads, with a PNG in base64 when it asked for a picture. */
+export type AppAnsweredMsg = { type: "app-answered"; ask: string } & (
+  | { text: string; picture?: string }
   | { error: string }
 );
 /** The card for a coordinator's `start_sessions`, its `ask`: a new one, or the open one as it is now. */
@@ -561,6 +604,48 @@ function coordinateOf(m: Record<string, unknown>): HostMsg | null {
   return call && typeof m.ask === "number" ? { type: "coordinate", ask: m.ask, call } : null;
 }
 
+const isOneOf = <T extends string>(all: readonly T[], v: unknown): v is T => (all as readonly unknown[]).includes(v);
+
+/** Each step's shape as the host posted it, or null when it isn't whole. */
+const STEPS: { [D in AppStep["do"]]: (step: Record<string, unknown>) => Extract<AppStep, { do: D }> | null } = {
+  click: ({ on, name }) => (typeof on === "number" && isText(name) ? { do: "click", on, name } : null),
+  fill: ({ on, name, text }) =>
+    typeof on === "number" && isText(name) && isText(text) ? { do: "fill", on, name, text } : null,
+  press: ({ key }) => (isText(key) ? { do: "press", key } : null),
+  open: ({ address }) => (isText(address) ? { do: "open", address } : null),
+  back: () => ({ do: "back" }),
+  reload: () => ({ do: "reload" }),
+};
+
+/** One of `use_app`'s steps, checked where it comes in; null for anything else. */
+export function appStepOf(v: unknown): AppStep | null {
+  if (typeof v !== "object" || v === null) return null;
+  const step = v as Record<string, unknown>;
+  return isText(step.do) && Object.hasOwn(STEPS, step.do) ? STEPS[step.do as AppStep["do"]](step) : null;
+}
+
+const APP_CALLS: { [T in AppCall["tool"]]: (call: Record<string, unknown>) => Extract<AppCall, { tool: T }> | null } = {
+  look_at_app: ({ show, size, server }) => {
+    if (!Array.isArray(show) || !show.every((one) => isOneOf(APP_SIGHTS, one))) return null;
+    if ((size !== undefined && !isOneOf(APP_SIZES, size)) || (server !== undefined && !isText(server))) return null;
+    return { tool: "look_at_app", show, ...(size && { size }), ...(server !== undefined && { server }) };
+  },
+  use_app: ({ steps }) => {
+    const whole = Array.isArray(steps) ? steps.map(appStepOf).filter((step) => step !== null) : [];
+    return Array.isArray(steps) && whole.length === steps.length ? { tool: "use_app", steps: whole } : null;
+  },
+  start_app: ({ server, command }) =>
+    isText(server) && isText(command) ? { tool: "start_app", server, command } : null,
+  stop_app: ({ server }) => (isText(server) ? { tool: "stop_app", server } : null),
+};
+
+function appCallOf({ ask, call }: Record<string, unknown>): HostMsg | null {
+  if (!isText(ask) || typeof call !== "object" || call === null) return null;
+  const c = call as Record<string, unknown>;
+  const whole = isText(c.tool) && Object.hasOwn(APP_CALLS, c.tool) ? APP_CALLS[c.tool as AppCall["tool"]](c) : null;
+  return whole && { type: "app", ask, call: whole };
+}
+
 function trustOf(m: Record<string, unknown>): HostMsg | null {
   if (typeof m.cwd !== "string" || typeof m.fingerprint !== "string") return null;
   if (m.remember !== undefined && typeof m.remember !== "boolean") return null;
@@ -686,12 +771,13 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
-type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done";
+type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done" | "app-stop";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
   "turn",
   "idle",
   "interrupted",
+  "app-stop",
   "work",
   "work-done",
 ] satisfies SimpleHostType[]);
@@ -743,6 +829,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["phase-done", (m) => phaseDoneOf(m.ask)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
+  ["app", appCallOf],
   ["report", reportMsgOf],
 ]);
 
@@ -837,6 +924,15 @@ export function coordinatedMsgOf(data: unknown): CoordinatedMsg | null {
   if (typeof error === "string") return { type, ask, error };
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return { type, ask, value: value as Record<string, unknown> };
+}
+
+/** Main's answer to a tool for the running app, checked where it enters the host; null for anything else. */
+export function appAnsweredMsgOf(data: unknown): AppAnsweredMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, text, picture, error } = data as Record<string, unknown>;
+  if (type !== "app-answered" || !isText(ask)) return null;
+  if (isText(error)) return { type, ask, error };
+  return isText(text) ? { type, ask, text, ...(isText(picture) && { picture }) } : null;
 }
 
 /** A coordinator's proposal from main, checked where it enters the host: its shape only, as main made the card. */

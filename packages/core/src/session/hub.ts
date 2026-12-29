@@ -20,6 +20,7 @@ import {
   type Doing,
   type HostMsg,
   type ImageInput,
+  LOOK_AT_APP_TOOL,
   type McpServerInfo,
   type Noted,
   PERMISSION_MODES,
@@ -31,6 +32,7 @@ import {
   type SaidBy,
   type SayMsg,
   type SlashCommandInfo,
+  STOP_APP_TOOL,
   STOPPED_WAITING,
   type SubagentInfo,
   type TurnEnd,
@@ -47,6 +49,7 @@ import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
 import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { StageSurface, SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
+import { AppCalls } from "./app-tools.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { Checklist } from "./checklist.js";
@@ -148,6 +151,8 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   READ_NOTES_TOOL,
   CHECKLIST_TOOL,
   CHOICE_TOOL,
+  LOOK_AT_APP_TOOL,
+  STOP_APP_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -198,6 +203,7 @@ export class SessionHub {
   readonly mainFeeds: MainFeeds;
   /** What a coordinator's tools ask Electron main. */
   readonly coordinatorCalls: CoordinatorCalls;
+  readonly appCalls: AppCalls;
   readonly checklist = new Checklist((noted) => {
     this.keepChecklist();
     this.broadcast({ type: "checklist", checklist: noted });
@@ -293,6 +299,7 @@ export class SessionHub {
       (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
       this.clock,
     );
+    this.appCalls = new AppCalls((msg) => this.opts.onHostMsg?.(msg));
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
@@ -905,6 +912,7 @@ export class SessionHub {
     this.stopping = this.openTurns[0] ?? null;
     if (this.stopping !== null) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();
+    this.appCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
   }

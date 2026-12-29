@@ -2,15 +2,14 @@ import { expect, it, vi } from "vitest";
 import type { AppPages } from "../../../src/main/app-pane/app-pages.js";
 import type { AppServers } from "../../../src/main/app-pane/app-servers.js";
 import { serveApp } from "../../../src/main/app-pane/serve-app.js";
-import type { AppPage } from "../../../src/shared/app-pane.js";
+import { type AppPage, NEW_PAGE } from "../../../src/shared/app-pane.js";
 
 /** Serves with servers that answer when the test says so, and pages without Electron. */
 function served() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const answers = new Map<string, (address: string | null) => void>();
   const open = new Map<string, AppPage>();
-  const page = { url: "", loading: false, back: false, failed: null, refused: null };
-  const go = vi.fn(async (session: string, url: string) => void open.set(session, { ...page, url }));
+  const go = vi.fn(async (session: string, url: string) => void open.set(session, { ...NEW_PAGE, url }));
   serveApp({
     handle: (channel, fn) => handlers.set(channel, fn),
     servers: {

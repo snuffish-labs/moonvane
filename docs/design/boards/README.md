@@ -9,7 +9,7 @@ boards changed.
 
 The `AP-*` boards are the running app beside a session (LD3), taken from the build in Mocha and Latte on 2026-12-29, after
 Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)):
-its page, the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
+its page, the page while Claude uses it (LD4, [#2371](https://github.com/snuffish-labs/moonvane/issues/2371)), the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
 hasn't said how its app starts.
 
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are

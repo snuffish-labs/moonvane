@@ -103,11 +103,12 @@ sending to the page, which listens with `on`.
 | `app:start` | ask | `app.start(session, name)` | You pressed Start: runs the server of that name. The page names it, and main reads the command from the file. Once the first of those you started answers, its page opens, when the session has none. Rejects with why it can't, such as a port that is in use. |
 | `app:stop` | ask | `app.stop(session, name)` | Stops a server and everything it started. |
 | `app:output` | ask | `app.output(session, name)` | The last 100,000 characters a server wrote, without colours. |
-| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, once, as `fn` subscribes; null while it has none. |
+| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, its screen size, what Claude does on it and how many errors its console has, once, as `fn` subscribes; null while it has none. |
 | `app:page-changed` | push | `app.page(session, fn)` | The same again after each change. |
 | `app:go` | ask | `app.go(session, address)` | Goes to an address in the session's page, which opens if it hasn't. Rejects one that isn't on this computer. |
 | `app:step` | ask | `app.step(session, how)` | Back, or reload past the cache. |
-| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows, and the size it is laid out in; null takes it out of sight, and it goes on. |
+| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows; null takes it out of sight, and it goes on. |
+| `app:screen` | ask | `app.screen(session, size)` | The size the page is laid out in: `fit`, `phone`, `tablet` or `desktop`. Claude can set it too. |
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |

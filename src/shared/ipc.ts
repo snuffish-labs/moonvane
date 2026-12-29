@@ -72,6 +72,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
+  AppSize,
   EffortLevel,
   ImageInput,
   Kind,
@@ -562,6 +563,8 @@ export interface AppBridge {
   /** Goes to an address on this computer; rejects any other. */
   go(session: string, address: string): Promise<void>;
   step(session: string, how: "back" | "reload"): Promise<void>;
+  /** Lays the page out as on a screen of this size; `fit` follows its place. */
+  screen(session: string, size: AppSize): Promise<void>;
   /** Where the page shows in the window; null takes it out of sight, and it goes on. */
   place(session: string, place: AppPlace | null): Promise<void>;
   /** Gives the page the keyboard, for someone who came to it by the keyboard. */

@@ -1040,6 +1040,13 @@ it wants a password that only main has. The view goes to addresses on this compu
 page asks; what a page there loads can come from anywhere. The window tells main where the view goes (`app:place`), and
 takes a picture in its place while something of its own lies there, since the view covers all of the window's page. A key
 with ⌘ or Ctrl goes to the window, but for those that edit text.
+Claude has the same servers and page through four tools, `look_at_app`, `use_app`, `start_app` and `stop_app`
+([decision 2391](decisions/2391-claude-uses-the-running-app.md)). The session host offers them (`app-tools.ts` in
+`packages/core`, not to a coordinator or a session that only reads) and asks main with an `app` message, which
+`ClaudesApp` answers. `page-text.ts` puts the page in words, from what Chromium tells a screen reader, with a number for
+each thing. `page-hands.ts` clicks, fills in, presses keys and takes pictures through Chromium's debugger protocol, also
+while the page is out of sight; a mouse doesn't reach it there, so a click is done in the page itself. Main holds the
+screen size (`app:screen`), which Claude can change too.
 In the window, `src/renderer/app-pane/` is the App tab of a session's stage: `AppPane` has the servers, the bar and the
 foot, and `use-place.ts` follows where the page goes and what lies over it. `useAppTab`
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
