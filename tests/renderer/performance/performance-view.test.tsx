@@ -25,6 +25,7 @@ const sessions = infos.map(({ id, link = "", title, cwd }) => ({
 const bridge = (more: Partial<PerformanceBridge> = {}): PerformanceBridge => ({
   timeline: vi.fn(async () => day),
   now: vi.fn(async () => usedNow),
+  improve: vi.fn(async () => ({ checkout: "/me/moonvane", readings: "/p/readings-1.jsonl", folder: "/p" })),
   hour: (fn) => {
     fn(hour);
     return () => undefined;
@@ -36,7 +37,8 @@ function View(props: Partial<ComponentProps<typeof PerformanceView>>) {
   const [at, onAt] = useState(PERFORMANCE_START);
   return (
     <PerformanceView
-      {...{ performance: bridge(), sessions, now: NOW, at, onAt, onSession: () => undefined }}
+      {...{ performance: bridge(), sessions, now: NOW, at, onAt, onSession: () => undefined, start: async () => "9" }}
+      onStarted={() => undefined}
       {...props}
     />
   );
@@ -91,8 +93,49 @@ it("opens a session to its processes, and shows memory", async () => {
   expect(screen.queryByText("vitest")).toBeNull();
 });
 
+it("starts a session in the checkout of MoonVane with the readings of the slow moment, on a press alone", async () => {
+  const [start, onStarted] = [vi.fn(async () => "9"), vi.fn()];
+  const performance = bridge();
+  renderInApp(<View {...{ performance, start, onStarted }} />);
+  (await screen.findByRole("button", { name: "Window" })).focus();
+  press("[");
+  expect(performance.improve).not.toHaveBeenCalled();
+  press("i");
+  await waitFor(() => expect(onStarted).toHaveBeenCalledOnce());
+  const at = day.slow.at(-1)?.at ?? 0;
+  expect(performance.improve).toHaveBeenCalledWith(at - 300_000, expect.any(Number));
+  const [id, message, stays] = onStarted.mock.calls[0] ?? [];
+  expect(start).toHaveBeenCalledWith("/me/moonvane", ["/p"], message);
+  expect([id, stays]).toEqual(["9", true]);
+  expect(message).toMatch(/^The window stood still for 640 ms at \d{4}-/);
+  expect(message).toContain("/p/readings-1.jsonl");
+  expect(message).toContain("Never write the names, folders or commands of my other projects");
+});
+
+it("sends the task without taking you there once you left, and says why no session could start", async () => {
+  const started = promised<string>();
+  const onStarted = vi.fn();
+  const { unmount } = renderInApp(<View start={() => started.promise} onStarted={onStarted} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Improve MoonVane with Claude/ }));
+  await screen.findByText("Starting a session in your checkout of MoonVane…");
+  unmount();
+  await act(async () => started.resolve("9"));
+  expect(onStarted).toHaveBeenCalledWith("9", expect.stringContaining("in the last 10 minutes"), false);
+  const improve = async () => Promise.reject(new Error("None of the folders is a checkout."));
+  renderInApp(<View performance={bridge({ improve })} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Improve MoonVane with Claude/ }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Couldn’t start a session: None of the folders is a checkout.",
+  );
+});
+
 it("answers to the keys you gave it, and has them at its foot", async () => {
-  bindKeys({ "performance.open": "Q", "performance.memory": "Mod+M", "performance.now": "%" });
+  bindKeys({
+    "performance.open": "Q",
+    "performance.memory": "Mod+M",
+    "performance.now": "%",
+    "performance.improve": "F2",
+  });
   renderInApp(<View />);
   (await screen.findByRole("button", { name: /Cart total rounding/ })).focus();
   press("o");

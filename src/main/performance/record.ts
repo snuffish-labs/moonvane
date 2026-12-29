@@ -1,7 +1,7 @@
 // The record of what MoonVane used (plan PM2): a line for each reading, in a file per day in the profile, so that a slow
 // afternoon can be looked at the day after. Its fields are described in docs/reference/profile.md. No Electron import.
 
-import { appendFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { Reading, SlowMoment, Use, Used, UsedBy } from "../../shared/performance.js";
@@ -68,6 +68,8 @@ export function lineOf(
   };
 }
 
+/** The readings taken out for a session, as many as are kept: a session reads its file when it starts. */
+const MOST_OUT = 3;
 const LINES_AT_ONCE = 500;
 const LINE_BREAK = 10;
 function noFile(err: NodeJS.ErrnoException): Buffer {
@@ -87,7 +89,7 @@ function lineIn(text: string): RecordLine | null {
 export class PerformanceRecord {
   private today = "";
 
-  constructor(private readonly folder: string) {}
+  constructor(readonly folder: string) {}
 
   async add(line: RecordLine): Promise<void> {
     const day = dayOf(Date.parse(line.at));
@@ -118,6 +120,17 @@ export class PerformanceRecord {
       if (line && Date.parse(line.at) >= from) lines.push(line);
     }
     return lines;
+  }
+
+  /** Writes the lines between two times to a file of their own beside the record, for a session to read. */
+  async takeOut(from: number, to: number, now: number): Promise<string> {
+    const lines = (await this.since(now - from, now)).filter(({ at }) => Date.parse(at) <= to);
+    if (lines.length === 0) throw new Error("There are no readings of that time.");
+    const file = join(this.folder, `readings-${new Date(now).toISOString().replace(/\W/g, "")}.jsonl`);
+    await writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    const out = (await readdir(this.folder)).filter((one) => one.startsWith("readings-")).sort();
+    await Promise.all(out.slice(0, -MOST_OUT).map((one) => rm(join(this.folder, one), { force: true })));
+    return file;
   }
 
   /** The days there is a file for, oldest first. */

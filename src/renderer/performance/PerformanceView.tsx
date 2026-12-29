@@ -51,6 +51,7 @@ import {
   stepOf,
   sum,
 } from "./rows.js";
+import { type Asked, taskOf, timeOf } from "./task.js";
 import "./performance.css";
 
 const COLUMNS: readonly Column[] = [
@@ -192,6 +193,41 @@ const cells = (used: ProcessRow["used"]) => [used ? percent(used.cpu) : "–", u
 
 type Session = Runs & { ring: RingState; path: string };
 type Change = (to: Partial<PerformanceAt>) => void;
+/** Starts a session in a folder and has it work in `folders` too; resolves with its id. */
+type Start = (cwd: string, folders: string[], words: string) => Promise<string>;
+
+/** Starts the session that improves MoonVane, on a press alone. `failed` says why it didn't. */
+function useImprove(
+  performance: PerformanceBridge,
+  start: Start,
+  onStarted: (id: string, message: string, stays: boolean) => void,
+) {
+  const [starting, setStarting] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const improve = async (asked: Asked, from: number) => {
+    if (starting) return;
+    setStarting(true);
+    setFailed(null);
+    try {
+      const time = timeOf(asked, from, Date.now());
+      const { checkout, folder, readings } = await performance.improve(time.from, time.to);
+      const message = taskOf(asked, readings);
+      // Starting can take a while, and whoever went elsewhere meanwhile stays there.
+      onStarted(await start(checkout, [folder], message), message, here.current);
+    } catch (err) {
+      setFailed(errorText(err));
+    }
+    setStarting(false);
+  };
+  return { starting, failed, improve };
+}
 
 /** One process says nothing that its row doesn't. */
 const opens = (row: Row | undefined): boolean => row !== undefined && row.processes.length > 1;
@@ -206,8 +242,12 @@ export function PerformanceView(props: {
   at: PerformanceAt;
   onAt: (change: (was: PerformanceAt) => PerformanceAt) => void;
   onSession: (id: string) => void;
+  start: Start;
+  /** Sends the first message to the session that just started, and shows it when `stays`. */
+  onStarted: (id: string, message: string, stays: boolean) => void;
 }) {
   const { performance, sessions, at, onAt, onSession } = props;
+  const { starting, failed, improve } = useImprove(performance, props.start, props.onStarted);
   const { timeline, now, error } = useUse(performance, at.span);
   const view = useRef<HTMLElement>(null);
 
@@ -231,6 +271,7 @@ export function PerformanceView(props: {
     if (next) change({ at: next.at });
   };
   const chips = useKeys();
+  const improveIt = () => timeline && void improve(slow ? { moment: slow } : { span: at.span }, timeline.from);
   const toNow = () => change({ at: null });
   const earlier = () => goTo(index - 1);
   const later = () => goTo(index + 1);
@@ -241,6 +282,7 @@ export function PerformanceView(props: {
         "performance.memory": () => change({ memory: !at.memory }),
         "performance.now": toNow,
         "performance.open": () => change(toggled(picked, at)),
+        "performance.improve": improveIt,
       },
       fixed: {
         ...{ H: earlier, L: later, ArrowLeft: earlier, ArrowRight: later },
@@ -274,6 +316,14 @@ export function PerformanceView(props: {
         <Button variant="quiet" kbd={chips("performance.now")} disabled={cut === null} onClick={toNow}>
           Now
         </Button>
+        <Button
+          variant="secondary"
+          disabled={!timeline || starting}
+          {...(!slow && { kbd: chips("performance.improve") })}
+          onClick={() => timeline && void improve({ span: at.span }, timeline.from)}
+        >
+          Improve MoonVane with Claude
+        </Button>
       </header>
       <div className="kd-performance-main">
         {error && (
@@ -281,7 +331,17 @@ export function PerformanceView(props: {
             {error}
           </p>
         )}
-        {slow && <Slow moment={slow} />}
+        {failed && (
+          <p className="kd-performance-error" role="alert">
+            Couldn’t start a session: {failed}
+          </p>
+        )}
+        {starting && (
+          <p className="kd-performance-note" role="status">
+            Starting a session in your checkout of MoonVane…
+          </p>
+        )}
+        {slow && <Slow moment={slow} starting={starting} onImprove={improveIt} />}
         {timeline ? (
           <Lanes {...{ timeline, rows, sessions, picked, at, index, change, goTo, onSession }}>
             {noteOf(timeline, all, cut, props.now, at.memory)}
@@ -444,15 +504,19 @@ function hintsOf(chips: Chips, row: Row | undefined, slow: boolean, memory: bool
   ];
 }
 
-function Slow({ moment }: { moment: SlowMoment }) {
-  const { what, why } = slowWords(moment);
+function Slow(props: { moment: SlowMoment; starting: boolean; onImprove: () => void }) {
+  const { what, why } = slowWords(props.moment);
+  const chips = useKeys();
   return (
-    <p className="kd-performance-slow" role="status">
+    <div className="kd-performance-slow">
       <TriangleAlert aria-hidden="true" />
-      <span>
+      <p role="status">
         <b>{what}</b> {why}
-      </span>
-    </p>
+      </p>
+      <Button variant="primary" kbd={chips("performance.improve")} disabled={props.starting} onClick={props.onImprove}>
+        Improve this with Claude
+      </Button>
+    </div>
   );
 }
 

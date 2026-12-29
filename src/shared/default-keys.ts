@@ -35,6 +35,7 @@ export const DEFAULT_KEYS = {
   "performance.memory": "M",
   "performance.now": "N",
   "performance.open": "O",
+  "performance.improve": "I",
   "sidebar.diff": "D",
   "code.wrap": "W",
   "steps.nextFailure": "N",

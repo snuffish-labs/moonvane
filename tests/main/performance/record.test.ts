@@ -177,3 +177,21 @@ it("sums a day up for a public report without a name in it", () => {
   expect(text).not.toMatch(/secret|34db4cb9|pulls:diff/);
   expect(summary([])).toEqual(["  no readings yet"]);
 });
+
+it("takes the readings of a time out to a file of their own, and keeps the last three such", async () => {
+  const dir = folder();
+  const record = new PerformanceRecord(dir);
+  for (const minute of ["01", "02", "03", "04"]) await record.add(line(`2026-12-29T10:${minute}:00Z`));
+  const [from, to] = [at("2026-12-29T10:02:00Z"), at("2026-12-29T10:03:00Z")];
+  const files: string[] = [];
+  for (let second = 0; second < 4; second++)
+    files.push(await record.takeOut(from, to, at("2026-12-29T10:05:00Z") + second * 1000));
+  const lines = readFileSync(files[3] ?? "", "utf8")
+    .trim()
+    .split("\n");
+  expect(lines.map((one) => JSON.parse(one).at)).toEqual(["2026-12-29T10:02:00.000Z", "2026-12-29T10:03:00.000Z"]);
+  expect(readdirSync(dir).filter((file) => file.startsWith("readings-"))).toHaveLength(3);
+  // They are no days of the record.
+  expect(await record.since(3_600_000, at("2026-12-29T10:05:00Z"))).toHaveLength(4);
+  await expect(record.takeOut(from - 3_600_000, from - 1_800_000, to)).rejects.toThrow("no readings of that time");
+});

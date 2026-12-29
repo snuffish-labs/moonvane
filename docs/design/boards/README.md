@@ -532,6 +532,4 @@ the window is filler.
 
 `PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
 from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
-[#2446](https://github.com/snuffish-labs/moonvane/issues/2446). In the drawing the view also has *Improve MoonVane with
-Claude* in its head and *Improve this with Claude* in the box, which come with
-[#2447](https://github.com/snuffish-labs/moonvane/issues/2447).
+[#2446](https://github.com/snuffish-labs/moonvane/issues/2446).

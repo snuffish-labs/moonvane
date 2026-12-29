@@ -2173,6 +2173,10 @@ and every two seconds for what is used now, with a reader of its own, so it take
 the sidebar's foot gets the last hour with each reading. Main keeps that hour in memory; the rest is read from the files
 when it is asked for, 500 lines at a time, so that nothing else has to wait.
 
+**A session that improves MoonVane** starts on a press alone. Main finds the checkout among the folders you worked in, by
+its remote on GitHub, and writes the readings of that time beside the record (`performance:improve`). The window then
+starts a session there that may read the record's folder too, and sends it the task of `src/renderer/performance/task.ts`.
+
 ## Core and features
 
 `packages/core` (`@moonvane/core`) is the Claude Code session host and shared runtime: the Agent SDK stream, the

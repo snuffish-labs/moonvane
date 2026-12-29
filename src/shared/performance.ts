@@ -80,10 +80,21 @@ export interface Timeline {
 export const SPANS = ["10 minutes", "Today", "7 days"] as const;
 export type Span = (typeof SPANS)[number];
 
+/** What a session that improves MoonVane starts from. */
+export interface ImproveStart {
+  /** The user's own checkout of MoonVane. */
+  checkout: string;
+  /** A file with the readings asked for, and the record's folder it is in. */
+  readings: string;
+  folder: string;
+}
+
 export interface PerformanceBridge {
   timeline(span: Span): Promise<Timeline>;
   /** What is used right now, counted since this was asked last or over a second. */
   now(): Promise<UsedBy>;
+  /** Writes the readings between two times to a file of their own; rejects with why no session can start from them. */
+  improve(from: number, to: number): Promise<ImproveStart>;
   /** The last hour, now and after each reading. */
   hour(fn: (hour: Timeline) => void, onError: (err: Error) => void): () => void;
 }

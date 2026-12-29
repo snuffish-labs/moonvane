@@ -307,6 +307,7 @@ const bridge: MoonVaneBridge = {
   performance: {
     timeline: (span) => ipcRenderer.invoke("performance:timeline", span),
     now: () => ipcRenderer.invoke("performance:now"),
+    improve: (from, to) => ipcRenderer.invoke("performance:improve", from, to),
     hour: (fn, onError) => subscribe("performance:hour-changed", "performance:hour", fn, onError),
   },
   history: {
