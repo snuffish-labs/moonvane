@@ -265,6 +265,7 @@ export class SessionHub {
       {
         onCard: (card) => this.broadcast({ type: "card", card }),
         onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, ...(outcome ? { outcome } : {}) }),
+        onAlways: (kinds) => this.opts.onHostMsg?.({ type: "always", kinds }),
       },
       MOONVANE_AUTO_ALLOWED_TOOLS,
       this.opts.context.cwd,

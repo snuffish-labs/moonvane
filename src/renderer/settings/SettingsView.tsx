@@ -5,6 +5,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ageOf } from "../clock.js";
 import "./settings.css";
+import type { Kind } from "@moonvane/core/protocol";
 import type { RuleList } from "../../main/settings/claude-settings.js";
 import type { DefaultEffort, PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
 import { trustedName } from "../../shared/pull-trust.js";
@@ -20,7 +21,7 @@ import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { typing } from "../keys.js";
 import { findShortcuts, shortcutGroups } from "../shortcuts/shortcut-groups.js";
-import { shortPath } from "../window/sessions.js";
+import { folderName, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
 import { CodePreview } from "./CodePreview.js";
@@ -253,6 +254,7 @@ type Props = {
   effort: Effort;
   onChange: (key: SettingKey, value: string | null) => Promise<void>;
   onRemoveRule: (list: RuleList, rule: string) => Promise<void>;
+  onRemoveAlways: (repository: string, key: string) => Promise<void>;
   onForgetFolder: (cwd: string) => Promise<void>;
   onAction: (action: Action) => Promise<void>;
   /** Forgets what you have tried, as the Tour marks it. */
@@ -291,6 +293,22 @@ const foldersFor = (settings: SettingsSnapshot, query: string) =>
     .filter((cwd) => fuzzyMatches(query, trustedName(cwd)))
     .sort();
 
+/** What Settings calls where an Always counts: the folder's name, or whose pull requests. */
+function allowedPlace(key: string): string {
+  const name = trustedName(key);
+  return name === key ? folderName(key) : name.replace(/^Y/, "y");
+}
+
+/** What Always allowed in each repository, by its path from A to Z, that matches a search. */
+const alwaysFor = (settings: SettingsSnapshot, query: string): [string, Kind[]][] =>
+  Object.entries(settings.always)
+    .map(([repository, kinds]): [string, Kind[]] => [
+      repository,
+      kinds.filter((kind) => fuzzyMatches(query, `${allowedPlace(repository)} ${kind.text}`)),
+    ])
+    .filter(([, kinds]) => kinds.length > 0)
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+
 const anyRule = (rules: Record<RuleList, string[]> | { error: string }) =>
   !("error" in rules) && (rules.allow.length > 0 || rules.ask.length > 0 || rules.deny.length > 0);
 
@@ -299,6 +317,7 @@ export function SettingsView({
   effort,
   onChange,
   onRemoveRule,
+  onRemoveAlways,
   onForgetFolder,
   onAction,
   onForgetTour,
@@ -356,7 +375,10 @@ export function SettingsView({
         .filter(
           (s) =>
             s.groups.length > 0 ||
-            (s.rules && (anyRule(rulesFor(settings, q)) || foldersFor(settings, q).length > 0)) ||
+            (s.rules &&
+              (anyRule(rulesFor(settings, q)) ||
+                alwaysFor(settings, q).length > 0 ||
+                foldersFor(settings, q).length > 0)) ||
             (s.keys && (findShortcuts(keys, q).length > 0 || fuzzyMatches(q, KEY_MAP_WORDS))) ||
             (s.advanced && actionsFor(q).length > 0) ||
             (s.accounts && matchesAccounts) ||
@@ -480,14 +502,24 @@ export function SettingsView({
             {(!s.keys || q) && groupsOf(s)}
             {s.phone && matchesPhone && <PhoneSettings bridge={phone} shownError={reportError} />}
             {s.rules && (
-              <Rules
-                rules={rulesFor(settings, q)}
-                searching={q !== ""}
-                onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
-              />
-            )}
-            {s.rules && (!q || foldersFor(settings, q).length > 0) && (
-              <TrustedFolders folders={foldersFor(settings, q)} onForget={(cwd) => shownError(onForgetFolder(cwd))} />
+              <>
+                <Rules
+                  rules={rulesFor(settings, q)}
+                  searching={q !== ""}
+                  onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
+                />
+                <AlwaysAllowed
+                  always={alwaysFor(settings, q)}
+                  searching={q !== ""}
+                  onRemove={(repository, key) => shownError(onRemoveAlways(repository, key))}
+                />
+                {(!q || foldersFor(settings, q).length > 0) && (
+                  <TrustedFolders
+                    folders={foldersFor(settings, q)}
+                    onForget={(cwd) => shownError(onForgetFolder(cwd))}
+                  />
+                )}
+              </>
             )}
             {s.keys && !q && (
               <KeyboardKeys
@@ -729,6 +761,64 @@ function Rules({
       </div>
     </div>
   ));
+}
+
+/** A kind of call in one row. One that is a call with all it holds, such as an edit's text, can be very long. */
+const shortCall = (text: string): string =>
+  text.length > 200 || text.includes("\n") ? `${text.split("\n")[0]?.slice(0, 200)}…` : text;
+
+/** What Always on an approval card allowed: a group for each repository, in the look of Claude Code's own rules. */
+function AlwaysAllowed({
+  always,
+  searching,
+  onRemove,
+}: {
+  always: [string, Kind[]][];
+  searching: boolean;
+  onRemove: (repository: string, key: string) => void;
+}) {
+  if (always.length === 0) {
+    return searching ? null : (
+      <div className="kd-settings-group">
+        <h2 className="kd-settings-caps">Always allowed</h2>
+        <div className="kd-settings-rows">
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">Nothing yet. Always on an approval card allows that kind of call.</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const names = always.map(([repository]) => allowedPlace(repository));
+  return always.map(([repository, kinds]) => {
+    const name = allowedPlace(repository);
+    return (
+      <div key={repository} className="kd-settings-group">
+        <h2 className="kd-settings-caps">
+          Always allowed in {names.filter((other) => other === name).length > 1 ? repository : name}
+        </h2>
+        <div className="kd-settings-rows">
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">
+              Kept by MoonVane. A session there makes these calls without asking, until you remove them.
+            </span>
+          </div>
+          {kinds.map(({ key, text }) => (
+            <div key={key} className="kd-settings-row">
+              <code className="kd-settings-rule">{shortCall(text)}</code>
+              <Button
+                variant="secondary"
+                aria-label={`Remove ${shortCall(text)}`}
+                onClick={() => onRemove(repository, key)}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  });
 }
 
 function TrustedFolders({ folders, onForget }: { folders: string[]; onForget: (cwd: string) => void }) {

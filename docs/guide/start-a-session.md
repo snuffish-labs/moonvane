@@ -137,8 +137,10 @@ it after a restart.
 | Plan | Claude plans and does not change files. |
 | Auto | A classifier approves most tools. Only risky ones still ask. |
 
-**Always** on an approval card lets later calls of the same kind go without one, in that session. The card says what it
-covers.
+**Always** on an approval card lets later calls of the same kind go without one, in every session in that repository and
+after a restart. The card says what it covers. [Settings › Permissions takes it back](change-settings.md#take-back-an-always).
+In a session that works in a folder of a repository, it counts in that folder only.
+On a computer without a keychain it counts until you quit MoonVane, and the card says so.
 
 `bypassPermissions` is never offered.
 

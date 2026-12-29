@@ -48,6 +48,20 @@ describe("Approval", () => {
     expect(screen.queryByRole("button", { name: "Always" })).toBeNull();
   });
 
+  it("says how long Always holds, and doesn't repeat a whole call", () => {
+    const { container, rerender } = render(<Approval card={bash} onAnswer={vi.fn()} />);
+    const said = () => container.querySelector(".kd-card-note")?.textContent;
+    expect(said()).toBe("Always allows Bash(npm test) in this repository, until you remove it in Settings.");
+    rerender(<Approval card={{ ...bash, untilQuit: true, inFolder: true }} onAnswer={vi.fn()} />);
+    expect(said()).toBe("Always allows Bash(npm test) in this folder, until you quit MoonVane.");
+    rerender(<Approval card={{ ...bash, rule: "cat <<EOF\nOne\nEOF", exact: true }} onAnswer={vi.fn()} />);
+    expect(said()).toBe("Always allows exactly this in this repository, until you remove it in Settings.");
+    // Wider kinds are said in full, however long.
+    const wide = Array.from({ length: 12 }, (_, i) => `Bash(npm run build:part-${i} *)`).join(", ");
+    rerender(<Approval card={{ ...bash, rule: wide }} onAnswer={vi.fn()} />);
+    expect(said()).toContain(wide);
+  });
+
   it("denies with a note, sent by Enter or Deny, and Back returns to the choices", () => {
     const onAnswer = vi.fn();
     render(<Approval card={bash} onAnswer={onAnswer} />);

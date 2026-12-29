@@ -391,6 +391,28 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "always-allow",
+      name: "Allow a kind of call for good",
+      does: "Always on an approval lets later calls of that kind go without one, in every session in the repository.",
+      wayIn: "Always on an approval. Settings › Permissions takes it back.",
+      place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          {
+            says: "Claude asks to push. The card says what Always would allow, and for how long.",
+            does: [{ happens: "Claude asks" }],
+            shows: "until you remove it in Settings",
+          },
+          {
+            says: "Press Always, and Claude goes on. The next push of a session's own branch doesn't ask.",
+            does: [{ click: "Always" }, { happens: "Claude goes on" }],
+            shows: "The branch is pushed.",
+          },
+        ],
+      },
+    },
+    {
       id: "model-effort-mode",
       name: "Model, effort and mode",
       does: "Change them for this session only. Reset to my settings takes them back.",
