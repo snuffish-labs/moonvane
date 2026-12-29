@@ -10,33 +10,37 @@ const sectionOf = (section: string) => pageOf()?.querySelector(`[data-section="$
 const groupsIn = (section: Element) =>
   [...section.querySelectorAll<HTMLElement>(".kd-settings-caps")].filter((caps) => !caps.closest("[hidden]"));
 
-/** A row that only explains the others. */
-const isNote = (row: Element) =>
-  row.childElementCount === 1 && row.firstElementChild?.matches(".kd-settings-note") === true;
+/** A row of its own: not one that only explains the others, nor one of those that a project opens to. */
+const isFound = (row: Element) =>
+  !row.closest("[hidden]") &&
+  !row.matches(".kd-settings-project > .kd-settings-row ~ .kd-settings-row") &&
+  !(row.childElementCount === 1 && row.firstElementChild?.matches(".kd-settings-note"));
 
 const rowsIn = (part: Element | null) =>
-  [...(part?.querySelectorAll(".kd-settings-row, .kd-key-row") ?? [])].filter(
-    (row) => !row.closest("[hidden]") && !isNote(row),
-  ).length;
+  [...(part?.querySelectorAll(".kd-settings-row, .kd-key-row") ?? [])].filter(isFound).length;
 
-/** Goes to a section among what a search found, and leaves the search as it is. */
-export function goToFound(section: string): void {
-  const [el, to] = [pageOf(), sectionOf(section)];
-  if (el && to) el.scrollTop += to.getBoundingClientRect().top - el.getBoundingClientRect().top;
-}
+/** Whether a found part still waits for you to come near it, so its rows aren't counted yet. */
+const isWaiting = (part: Element | null) =>
+  [...(part?.querySelectorAll(".kd-settings-part:empty") ?? [])].some((waiting) => !waiting.closest("[hidden]"));
 
-/** How many rows the search `q` left in `section`, or on the whole page; nothing until one has loaded. */
+/** How many rows the search `q` left in `section`, or on the whole page, with a + while some haven't loaded. */
 export function RowsFound({ section, q }: { section?: string; q: string }) {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `q` is the trigger: it changes which rows are there.
   useLayoutEffect(() => {
-    const read = () => setCount(rowsIn(section === undefined ? pageOf() : sectionOf(section)));
+    const read = () => {
+      const part = section === undefined ? pageOf() : sectionOf(section);
+      const rows = rowsIn(part);
+      setCount(rows === 0 ? "" : `${rows}${isWaiting(part) ? "+" : ""}`);
+    };
     read();
-    const filled = new ResizeObserver(read);
-    for (const part of pageOf()?.querySelectorAll("[data-section]") ?? []) filled.observe(part);
+    const page = pageOf();
+    // A section can also come later, such as Projects once they are read.
+    const filled = new MutationObserver(read);
+    if (page) filled.observe(page, { childList: true, subtree: true });
     return () => filled.disconnect();
   }, [section, q]);
-  if (count === 0) return null;
+  if (count === "") return null;
   return (
     <span className="kd-settings-count">
       {count}

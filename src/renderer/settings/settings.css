@@ -233,7 +233,7 @@
 .kd-settings-main:not([data-searching]) > .kd-settings-page:last-child {
   min-height: 100%;
 }
-.kd-settings-page + .kd-settings-page {
+.kd-settings-page:not([hidden]) ~ .kd-settings-page {
   margin-top: calc(var(--space-8) + var(--space-2));
 }
 /* What a search says when it finds nothing stands where the first name would. */

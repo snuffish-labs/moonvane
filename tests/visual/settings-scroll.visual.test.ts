@@ -114,9 +114,12 @@ it("goes to a section or group among what a search found, also one that hasn't l
   await list.getByRole("button", { name: /^Sessions \d/ }).click();
   await expect.poll(() => under(page, "Sessions")).toBe(0);
   expect(await search.inputValue()).toBe("a");
-  // Found by its words, it loads, and is counted then.
-  await search.fill("personal access token");
-  await list.getByRole("button", { name: /^Accounts \d/ }).waitFor();
+  // Until you come near what hasn't loaded, the sum says that there is more.
+  expect(await list.getByRole("status").textContent()).toMatch(/^\d+\+ found$/);
+  expect(await asked(page)).not.toContain("plugins");
+  await list.getByRole("button", { name: /^Servers and plugins/ }).click();
+  await list.getByRole("button", { name: /^Servers and plugins \d+$/ }).waitFor();
+  await expect.poll(() => under(page, "Servers and plugins")).toBe(0);
   await page.close();
 });
 

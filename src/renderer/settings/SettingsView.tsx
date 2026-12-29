@@ -32,7 +32,7 @@ import { type KeyChanges, useKeyBox } from "./KeyBox.js";
 import { AllKeys, KeyGroups, KeysIntro } from "./KeyboardKeys.js";
 import { PhoneSettings } from "./Phone.js";
 import { type SettingsAt, topOf } from "./place.js";
-import { goToFound, RowsFound, SectionGroups } from "./SectionGroups.js";
+import { RowsFound, SectionGroups } from "./SectionGroups.js";
 import { ON_OFF, SECTIONS, type Section, type Setting, sectionsOn, type VimKey } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 import { useScrollPlace } from "./use-scroll-place.js";
@@ -380,7 +380,7 @@ export function SettingsView({
   const q = useDeferredValue(query.trim().toLowerCase());
   // Settings opens with the section you go to and the one under it. The others are drawn right after, in between frames.
   const isWhole = useDeferredValue(true, false);
-  useScrollPlace(page, at, onAt, { searching: q, isWhole });
+  const goToFound = useScrollPlace(page, at, onAt, { searching: q, isWhole });
   const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
   const matchesServers = !q || fuzzyMatches(q, SERVER_WORDS);

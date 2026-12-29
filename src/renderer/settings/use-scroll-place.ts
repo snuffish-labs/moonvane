@@ -20,17 +20,28 @@ function placeIn(page: HTMLElement): Place | null {
 /** What you scroll with: until one of these, the page stays at the place it was sent to. */
 const YOURS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
+/** Hears of sections that fill in, and of your own scroll. */
+function watch(page: HTMLElement, onFilled: () => void, onYours: () => void): () => void {
+  const filled = new ResizeObserver(onFilled);
+  for (const section of sectionsIn(page)) filled.observe(section);
+  for (const input of YOURS) window.addEventListener(input, onYours, { capture: true, passive: true });
+  return () => {
+    filled.disconnect();
+    for (const input of YOURS) window.removeEventListener(input, onYours, { capture: true });
+  };
+}
+
 /**
  * Keeps `at` and the scroll of `page` together: `onAt` hears of each new section you scroll to, and an `at` that says
  * how far down goes there. A search starts at the top, and clearing it goes back to where you were. `isWhole` is false
- * while only the section you go to and the next are drawn.
+ * while only the section you go to and the next are drawn. What it returns goes to a section among what a search found.
  */
 export function useScrollPlace(
   page: RefObject<HTMLElement | null>,
   at: SettingsAt,
   onAt: (change: (was: SettingsAt) => SettingsAt) => void,
   { searching, isWhole }: { searching: string; isWhole: boolean },
-): void {
+): (section: string) => void {
   const place = useRef<Place>({ section: at.section, down: at.down ?? 0 });
   // Sections over the place you were sent to can still fill in, so the page is sent there again until you scroll.
   const held = useRef(false);
@@ -76,16 +87,30 @@ export function useScrollPlace(
     const letGo = () => {
       held.current = false;
     };
-    const filled = new ResizeObserver(() => held.current && show());
-    for (const section of sectionsIn(el)) filled.observe(section);
+    const unwatch = watch(el, () => held.current && show(), letGo);
     el.addEventListener("scroll", onScroll, { passive: true });
-    for (const input of YOURS) window.addEventListener(input, letGo, { capture: true, passive: true });
     return () => {
-      filled.disconnect();
+      unwatch();
       el.removeEventListener("scroll", onScroll);
-      for (const input of YOURS) window.removeEventListener(input, letGo, { capture: true });
     };
   }, [page, searching, isWhole, show]);
+
+  // Among what a search found, a section can still fill in too, and the last one is too short to come to the top before.
+  const found = useRef<string | null>(null);
+  const showFound = useRef(() => {
+    const el = page.current;
+    const section = el && sectionsIn(el).find((s) => s.dataset.section === found.current);
+    if (el && section) el.scrollTop += under(el, section);
+  }).current;
+  useEffect(() => {
+    const el = page.current;
+    if (!el || !searching) return;
+    const letGo = () => {
+      found.current = null;
+    };
+    letGo();
+    return watch(el, showFound, letGo);
+  }, [page, searching, showFound]);
 
   useEffect(
     () => () => {
@@ -94,4 +119,9 @@ export function useScrollPlace(
     },
     [],
   );
+
+  return (section) => {
+    found.current = section;
+    showFound();
+  };
 }

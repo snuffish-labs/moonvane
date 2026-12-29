@@ -743,6 +743,12 @@ describe("Settings", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "shopapi" } });
     expect(screen.getByRole("heading", { name: "Projects · 1" })).toBeTruthy();
     expect(screen.getByText("shop-api")).toBeTruthy();
+    // What it opens to isn't found too.
+    const found = () => screen.getByRole("status").textContent;
+    const before = found();
+    fireEvent.click(screen.getByRole("button", { name: "Change shop-api" }));
+    expect(screen.getByRole("radiogroup", { name: "Permission mode" })).toBeTruthy();
+    expect(found()).toBe(before);
   });
 
   it("says why the projects can't be listed", () => {
