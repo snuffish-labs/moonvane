@@ -95,7 +95,7 @@ function dockState(waiting: number, doneUnseen: boolean, working: number): DockS
 }
 
 /** The file in assets/icons for a state, in the look Settings picks; Auto follows whether the app shows dark now. */
-function dockIconFile(state: DockState, look: DockIcon, dark: boolean): string {
+export function dockIconFile(state: DockState, look: DockIcon, dark: boolean): string {
   const latte = look === "latte" || (look === "auto" && !dark);
   return `dock-${state}${latte ? "-latte" : ""}.png`;
 }

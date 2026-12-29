@@ -1322,6 +1322,14 @@ from main:
   working, which also counts what a session started and goes on after once its turn is over. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
   builds waited before: those can wait for days.
 
+- **A Linux dock or taskbar** finds a window's icon in the `.desktop` entry named after its app id, `desktopName` in
+  `package.json`. At launch, before the window opens, `src/main/windows/linux-launcher.ts` writes
+  `moonvane.desktop` to `~/.local/share/applications` (`$XDG_DATA_HOME` when set) and copies the icon to
+  `~/.local/share/moonvane`, and again when `dockIcon` or Auto's theme changes. The icon has the look, not the states: a
+  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is
+  ([decision 2431](decisions/2431-moonvane-writes-its-own-desktop-entry.md)), and a launch with
+  `--user-data-dir` writes none.
+
 - **Menu bar.** The Spark turns into an orange tile while something waits, on macOS and on Linux (`trayIcon`, [decision 2409](decisions/2409-an-orange-tile-while-something-waits.md)), with the count in its tooltip, and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the list, answering and the sessions' names, and main pre-creates it at load only when Status ring
   is on.
