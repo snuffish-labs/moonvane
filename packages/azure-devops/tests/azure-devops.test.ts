@@ -2410,15 +2410,33 @@ describe("a work item you open", () => {
   }
 
   it("is known from its last read until the next one, and forgotten at Sign out", async () => {
-    const { d } = await opened();
+    let answer = () => undefined as void;
+    let held = Promise.resolve();
+    const asked = vi.fn();
+    const { d } = await opened([
+      [
+        "/workitems/9012?",
+        async () => {
+          asked();
+          await held;
+          const title = `Read ${asked.mock.calls.length}`;
+          return Response.json({ rev: 1, fields: { ...fields, "System.Title": title } });
+        },
+      ],
+    ]);
     expect(d.knownItem(KEY)).toBeNull();
     expect((await d.item(KEY)).title).toBe("Read 1");
     expect(d.knownItem(KEY)?.item.title).toBe("Read 1");
+    // One on its way at Sign out isn't kept either, and a read asks for the sign-in before it is on its way.
+    held = new Promise((resolve) => {
+      answer = resolve;
+    });
     const late = d.item(KEY);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
     await d.signOut();
     expect(d.knownItem(KEY)).toBeNull();
-    // One on its way at Sign out isn't kept either.
-    await late;
+    answer();
+    expect((await late).title).toBe("Read 2");
     expect(d.knownItem(KEY)).toBeNull();
     await expect(d.item(KEY)).rejects.toThrow("not signed in");
   });

@@ -10,6 +10,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { landingPulls } from "../../../src/main/coordinator/landing-pulls.js";
 import { openSessionPull, sessionPull } from "../../../src/main/pulls/session-pull.js";
 
+// A test here runs git up to some sixty times, which passes vitest's own five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const dirs: string[] = [];
 
 function git(cwd: string, ...args: string[]) {
