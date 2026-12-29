@@ -31,6 +31,7 @@ import { notedIn } from "./noted.js";
 import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
+import { InViewContext } from "./session-in-view.js";
 import { NewestTurnContext } from "./session-links.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
 import { thenStarted, thenYou } from "./then.js";
@@ -233,11 +234,11 @@ export function ChatLog(props: ChatLogProps) {
   );
   const place = useLogPlace({
     follows: messages.length > 0 || working,
+    inView: useContext(InViewContext),
     holds: props.holds === true,
     messages,
     cards: props.cards,
     working,
-    waits: props.waiting !== null,
     news: news && `${newest?.user?.id} ${news.what}`,
   });
   // Your `/compact` becomes a row, so the turn before it stays the one you read.
@@ -402,7 +403,7 @@ export function ChatLog(props: ChatLogProps) {
   );
 
   const jump = () => {
-    place.land(true);
+    place.jump();
     // The button goes, and the arrow keys go on from here.
     place.log.current?.focus({ preventScroll: true });
   };

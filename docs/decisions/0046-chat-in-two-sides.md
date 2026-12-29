@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
+- **Superseded in part by:** [2390](2390-a-session-opens-at-its-end.md) (where coming back lands)
 
 ## Context
 

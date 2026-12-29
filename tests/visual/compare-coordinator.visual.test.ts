@@ -144,8 +144,6 @@ async function itsReport(p: Page): Promise<void> {
     .click();
   await p.mouse.move(0, 0);
   await p.getByText("Report · to the coordinator").waitFor();
-  // A long turn opens with the rows over it in view, and its end below the fold.
-  await p.locator(".kd-chat:visible").evaluate((log) => log.scrollTo(0, log.scrollHeight));
 }
 
 const BOARDS: Board[] = [
