@@ -1,22 +1,25 @@
-// The session menu (plan M2, docs/design/README.md "Session menu"): the shown session's model, effort and mode, from
-// the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
+// The session menu (docs/design/README.md "Session menu", boards ST-menu, ST-older and ST-coordinator): the shown
+// session's model, effort and mode, and what else you can do with it, from the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
 import {
-  COORDINATOR_REASON,
   EFFORT_LEVELS,
   type EffortLevel,
+  type ModelOption,
   PERMISSION_MODES,
+  type PermissionMode,
   READ_ONLY_REASON,
 } from "@moonvane/core/protocol";
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useState } from "react";
-import { Button } from "../../ui/components/Button.js";
+import { useEffect, useEffectEvent, useState } from "react";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { useKeys } from "../bound-keys.js";
+import { errorText } from "../error-text.js";
 import type { SessionSettings, SettingMsg } from "../session/types.js";
 
-const MODE_NAMES: Record<string, string> = {
+const MODE_NAMES: Record<PermissionMode | "dontAsk", string> = {
   default: "Ask first",
   acceptEdits: "Accept edits",
   plan: "Plan",
@@ -25,12 +28,11 @@ const MODE_NAMES: Record<string, string> = {
 };
 
 /** What a mode changes about the approvals the user sees. */
-const MODE_NOTES: Record<string, string> = {
+const MODE_NOTES: Record<PermissionMode, string> = {
   default: "Claude asks before each tool.",
   acceptEdits: "File edits run without an approval. Other tools still ask.",
   plan: "Claude plans and doesn't change files.",
   auto: "A classifier approves most tools. Only risky ones still ask.",
-  dontAsk: READ_ONLY_REASON,
 };
 
 /** RadioGroup values are strings, so "the session's default" is the empty string there. */
@@ -62,13 +64,14 @@ const OWN_MODE = "Default mode";
 /** The mode in words, unless there is none to say: Ask is the ordinary one, and a coordinator has none. */
 function modeWords({ mode, coordinator }: SessionSettings): string | null {
   if (coordinator || mode === "default") return null;
-  return mode === null ? OWN_MODE : (MODE_NAMES[mode] ?? mode);
+  return mode === null ? OWN_MODE : (Object.entries(MODE_NAMES).find(([m]) => m === mode)?.[1] ?? mode);
 }
 
-/** What the menu says under the modes. */
-function modeNote({ mode, coordinator }: SessionSettings): string | undefined {
-  if (coordinator) return COORDINATOR_REASON;
-  return mode === null ? "Your Claude Code settings choose the mode; pick one to set it here." : MODE_NOTES[mode];
+/** Why the mode is as it is, when that isn't the user's pick here. */
+function modeNote({ mode, coordinator, readOnly }: SessionSettings): string | null {
+  if (coordinator) return null;
+  if (readOnly) return READ_ONLY_REASON;
+  return mode === null ? "Your Claude Code settings choose the mode; pick one to set it here." : null;
 }
 
 /**
@@ -101,14 +104,12 @@ export function resetTo(defaultMode: string | null, readOnly: boolean): { msgs: 
 /** One row of choices, segmented. */
 function Choice(props: {
   name: string;
-  /** A column for a list whose names can be long, such as the models. */
-  column?: boolean;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; title?: string }[];
   disabled: boolean;
   onPick: (value: string) => void;
 }) {
-  const { name, value, options, disabled, onPick, column = false } = props;
+  const { name, value, options, disabled, onPick } = props;
   const id = `kd-session-menu-${name.toLowerCase()}`;
   return (
     <div className="kd-session-menu-row">
@@ -117,7 +118,6 @@ function Choice(props: {
       </span>
       <RadioGroup
         className="kd-segmented kd-session-menu-choices"
-        data-column={column || undefined}
         aria-labelledby={id}
         value={value}
         disabled={disabled}
@@ -125,7 +125,7 @@ function Choice(props: {
       >
         {options.map((o) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-          <label key={o.value} className="kd-segment">
+          <label key={o.value} className="kd-segment" title={o.title}>
             <Radio value={o.value} className="kd-sr-only" />
             {o.label}
           </label>
@@ -135,16 +135,132 @@ function Choice(props: {
   );
 }
 
-/** The model and effort choices for a session, keeping an effort the new model doesn't take visible. */
-function menuChoices(settings: SessionSettings, current: string | null) {
-  const models = [
-    { value: DEFAULT, label: "Default" },
-    ...settings.models.filter((m) => m.value !== "default").map((m) => ({ value: m.value, label: m.displayName })),
+const Tick = ({ on }: { on: boolean }) => (
+  <span className="kd-session-menu-tick" aria-hidden="true">
+    {on && "✓"}
+  </span>
+);
+
+/** The models: Default and the ones in Claude Code's short list, each with what it is for, and the older ones in a menu beside. */
+function Models(props: {
+  models: ModelOption[];
+  picked: string | null;
+  /** What Default stands for; null while it isn't known. */
+  defaultNote: string | null;
+  disabled: boolean;
+  onPick: (model: string | null) => void;
+}) {
+  const { picked, disabled, onPick } = props;
+  const named = props.models.filter((m) => m.value !== "default");
+  const older = named.filter((m) => m.older);
+  const old = older.find((m) => m.value === picked);
+  const rows = [
+    { value: DEFAULT, label: "Default", note: props.defaultNote },
+    ...named.filter((m) => !m.older).map((m) => ({ value: m.value, label: m.displayName, note: m.description })),
   ];
+  return (
+    <div className="kd-session-menu-models">
+      <span id="kd-session-menu-model" className="kd-session-menu-name">
+        Model
+      </span>
+      <RadioGroup
+        className="kd-session-menu-choices"
+        aria-labelledby="kd-session-menu-model"
+        value={picked ?? DEFAULT}
+        disabled={disabled}
+        onValueChange={(v) => onPick(String(v) || null)}
+      >
+        {rows.map((m) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+          <label key={m.value} className="kd-session-menu-item">
+            <Radio value={m.value} className="kd-sr-only" />
+            <Tick on={m.value === (picked ?? DEFAULT)} />
+            <b>{m.label}</b>
+            {m.note && (
+              <span className="kd-session-menu-note" title={m.note}>
+                {m.note}
+              </span>
+            )}
+          </label>
+        ))}
+      </RadioGroup>
+      {older.length > 0 && (
+        <Menu>
+          <MenuTrigger className="kd-session-menu-item" disabled={disabled} data-picked={old ? "" : undefined}>
+            <Tick on={old !== undefined} />
+            <span>Older models</span>
+            <span className="kd-session-menu-hint">{old?.displayName ?? older.length}</span>
+            <span aria-hidden="true">›</span>
+          </MenuTrigger>
+          <MenuContent
+            className="kd-ctx kd-session-menu-older"
+            aria-label="Older models"
+            side="left"
+            align="end"
+            sideOffset={8}
+            // The menu is over the window, whose own keys these would be too.
+            onKeyDown={(e) => {
+              if (!(e.metaKey || e.ctrlKey || e.altKey)) e.stopPropagation();
+            }}
+          >
+            <MenuRadioGroup<string> value={old?.value ?? ""} onValueChange={onPick}>
+              {older.map((m) => (
+                <MenuRadioItem
+                  key={m.value}
+                  className="kd-ctx-item"
+                  value={m.value}
+                  label={m.displayName}
+                  closeOnSelect
+                >
+                  <span className="kd-ctx-label">{m.displayName}</span>
+                  {m === old && <span aria-hidden="true">✓</span>}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuContent>
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+/** One thing to do with the session: its name, and its key or a word on it at the row's end. */
+function Act(props: {
+  name: string;
+  hint?: string;
+  kbd?: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="kd-session-menu-item"
+      data-destructive={props.destructive}
+      disabled={props.disabled}
+      onClick={props.onClick}
+    >
+      <span>{props.name}</span>
+      {props.hint && <span className="kd-session-menu-hint">{props.hint}</span>}
+      {props.kbd && <Kbd keys={props.kbd} />}
+    </button>
+  );
+}
+
+/** The efforts to pick from, keeping one the new model doesn't take visible. */
+function effortChoices(settings: SessionSettings, current: string | null) {
   const efforts: { value: string; label: string }[] = effortsOf(settings, current).map((e) => ({ value: e, label: e }));
   if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
     efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
-  return { models, efforts };
+  return [{ value: DEFAULT, label: "Default" }, ...efforts];
+}
+
+/** The model Claude Code gives a session on none of the user's settings: the name of what its Default row runs. */
+function ownDefault(models: ModelOption[]): string | null {
+  const row = models.find((m) => m.value === "default");
+  if (!row?.resolvedModel) return null;
+  return models.find((m) => m !== row && m.resolvedModel === row.resolvedModel)?.displayName ?? null;
 }
 
 export function SessionMenu(props: {
@@ -160,6 +276,8 @@ export function SessionMenu(props: {
   /** Off while the session isn't running: it can't take a change. */
   live: boolean;
   change: (msg: SettingMsg) => void;
+  /** The model and effort in the settings the session loaded, in words; null when Claude Code can't say. */
+  askDefault: () => Promise<string | null>;
   /** Back to the user's own Claude Code settings. */
   onReset: () => void;
   /** Sends /compact, which summarises the conversation so far to free context. */
@@ -190,10 +308,28 @@ export function SessionMenu(props: {
     setOpen(false);
     fn();
   };
-  const { models, efforts } = menuChoices(settings, current);
-  // A coordinator changes no file, so it has no work to hand off and can't run a phase or go back to the CLI.
-  const reads = settings.readOnly || settings.coordinator === true;
-  const canBackToCli = live && !settings.coordinator;
+  const coordinator = settings.coordinator === true;
+  // A coordinator and a read-only session load none of the user's settings.
+  const own = coordinator || settings.readOnly;
+  const [fromSettings, setFromSettings] = useState<string | null>(null);
+  const askDefault = useEffectEvent(props.askDefault);
+  // Asked each time the menu opens, since the settings can change while the session runs.
+  useEffect(() => {
+    if (!open || !live || own) return;
+    let gone = false;
+    const say = (note: string | null) => {
+      if (!gone) setFromSettings(note);
+    };
+    askDefault().then(
+      (said) => say(said && `${said}, from your settings`),
+      (err: unknown) => say(`Couldn't read your settings: ${errorText(err)}`),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [open, live, own]);
+  const defaultNote = own ? ownDefault(settings.models) : fromSettings;
+  const why = modeNote(settings);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className="kd-session-menu-trigger">
@@ -201,81 +337,83 @@ export function SessionMenu(props: {
         {menuLabel(settings, current, props.context)}
       </PopoverTrigger>
       <PopoverContent className="kd-session-menu" side="top" align="end" sideOffset={4}>
-        <PopoverTitle className="kd-session-menu-title">This session</PopoverTitle>
-        <Choice
-          name="Model"
-          column
-          value={settings.model ?? DEFAULT}
-          options={models}
+        <PopoverTitle className="kd-sr-only">This session</PopoverTitle>
+        <Models
+          models={settings.models}
+          picked={settings.model}
+          defaultNote={defaultNote}
           disabled={!live}
-          onPick={(v) => change({ type: "set-model", model: v || null })}
+          onPick={(model) => change({ type: "set-model", model })}
         />
-        <Choice
-          name="Effort"
-          value={settings.effort ?? DEFAULT}
-          options={[{ value: DEFAULT, label: "Default" }, ...efforts]}
-          disabled={!live}
-          onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
-        />
-        {!settings.coordinator && (
+        <div className="kd-session-menu-group">
           <Choice
-            name="Mode"
-            value={settings.mode ?? DEFAULT}
-            options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
-            disabled={!live || settings.readOnly}
-            onPick={(v) => change({ type: "set-mode", mode: v })}
+            name="Effort"
+            value={settings.effort ?? DEFAULT}
+            options={effortChoices(settings, current)}
+            disabled={!live}
+            onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
           />
-        )}
-        <p className="kd-session-menu-note">{modeNote(settings)}</p>
-        <p className="kd-session-menu-note">
-          {live ? "Changes apply from Claude's next reply." : "The session isn't running, so it can't change."}
-        </p>
-        <div className="kd-session-menu-actions">
-          {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}
-          <Button variant="secondary" disabled={!live || settings.coordinator} onClick={onReset}>
-            Reset to my settings
-          </Button>
-          <Button variant="secondary" disabled={!live} onClick={onCompact}>
-            Compact context
-          </Button>
+          {!coordinator && (
+            <Choice
+              name="Mode"
+              value={settings.mode ?? DEFAULT}
+              options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m], title: MODE_NOTES[m] }))}
+              disabled={!live || settings.readOnly}
+              onPick={(v) => change({ type: "set-mode", mode: v })}
+            />
+          )}
+          {why && <p className="kd-session-menu-applies">{why}</p>}
+          <p className="kd-session-menu-applies">
+            {live ? "From Claude's next reply." : "The session isn't running, so it can't change."}
+            {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}
+            {live && !coordinator && (
+              <>
+                {" "}
+                <button type="button" className="kd-session-menu-reset" onClick={onReset}>
+                  Reset to my settings
+                </button>
+              </>
+            )}
+          </p>
         </div>
-        {!props.review && (
-          <div className="kd-session-menu-actions">
-            <Button
-              variant="quiet"
-              kbd={chips("session.handoff")}
-              disabled={props.starting || reads}
-              onClick={closing(props.onHandOff)}
-            >
-              Hand off…
-            </Button>
-            <Button variant="quiet" disabled={reads} onClick={closing(props.onRunPlan)}>
-              Run as phases…
-            </Button>
-          </div>
-        )}
-        <div className="kd-session-menu-actions">
-          {!props.review && (
-            <Button variant="quiet" kbd={chips("session.rename")} onClick={closing(props.onRename)}>
-              Rename
-            </Button>
+        <div className="kd-session-menu-group">
+          <Act
+            name="Compact context"
+            {...(props.context && { hint: `${Math.round(props.context.percent)}% full` })}
+            disabled={!live}
+            onClick={onCompact}
+          />
+          {/* A read-only session and a coordinator change no file, so they have no work to hand off and can't run a phase. */}
+          {!settings.readOnly && !coordinator && (
+            <>
+              <Act
+                name="Hand off…"
+                kbd={chips("session.handoff")}
+                disabled={props.starting}
+                onClick={closing(props.onHandOff)}
+              />
+              <Act name="Run as phases…" onClick={closing(props.onRunPlan)} />
+            </>
           )}
-          <Button variant="quiet" kbd={chips("session.done")} onClick={closing(props.onMarkDone)}>
-            {props.done ? "Mark not done" : "Mark done"}
-          </Button>
-          {!props.review && (
-            <Button
-              variant="quiet"
+        </div>
+        <div className="kd-session-menu-group">
+          {!props.review && <Act name="Rename" kbd={chips("session.rename")} onClick={closing(props.onRename)} />}
+          <Act
+            name={props.done ? "Mark not done" : "Mark done"}
+            kbd={chips("session.done")}
+            onClick={closing(props.onMarkDone)}
+          />
+          {!props.review && !coordinator && (
+            <Act
+              name="Back to CLI"
               kbd={chips("session.terminal")}
-              disabled={!canBackToCli}
+              disabled={!live}
               onClick={closing(props.onBackToCli)}
-            >
-              Back to CLI
-            </Button>
+            />
           )}
-          <Button variant="quiet" kbd={chips("session.archive")} onClick={closing(props.onArchive)}>
-            Archive
-          </Button>
+        </div>
+        <div className="kd-session-menu-group">
+          <Act name="Archive" kbd={chips("session.archive")} destructive onClick={closing(props.onArchive)} />
         </div>
       </PopoverContent>
     </Popover>

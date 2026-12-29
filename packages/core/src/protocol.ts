@@ -1137,6 +1137,8 @@ export type ModelOption = {
   description: string;
   resolvedModel: string | null;
   efforts: EffortLevel[];
+  /** Claude Code keeps it out of its own short list, as it does the models a newer one replaced. */
+  older?: true;
 };
 
 /** A plan rate-limit window (claude.ai subscription), from the SDK's rate_limit_event. */

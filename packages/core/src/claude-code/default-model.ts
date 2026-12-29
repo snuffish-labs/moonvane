@@ -2,7 +2,7 @@
 // user's Claude Code settings name a model alias or none, and only Claude Code knows which model that is today.
 
 import { homedir } from "node:os";
-import type { ModelInfo, Settings } from "@anthropic-ai/claude-agent-sdk";
+import type { ModelInfo, Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { EFFORT_LEVELS, type EffortLevel } from "../protocol.js";
 import { claudePath } from "./env.js";
 
@@ -66,6 +66,18 @@ export async function defaultModel(from: DefaultModelSources, project?: ProjectM
       effortIn(project?.effortLevel ?? undefined) ?? settings.effortLevel,
     );
   return effort ? `${name} · ${effort}` : name;
+}
+
+/**
+ * The model a session with these options starts on when it is given none; undefined when nothing names one. A running
+ * session needs it to go back: Claude Code's own `default` skips the settings.
+ */
+export async function modelFromSettings(options: Options): Promise<string | undefined> {
+  const fromEnv = options.env?.ANTHROPIC_MODEL;
+  if (fromEnv) return fromEnv;
+  const { resolveSettings } = await import("@anthropic-ai/claude-agent-sdk");
+  const { cwd = homedir(), settingSources = [] } = options;
+  return (await resolveSettings({ cwd, settingSources })).effective.model;
 }
 
 /** How long Claude Code gets to list its models before the label stays generic. */
