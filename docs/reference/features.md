@@ -45,6 +45,7 @@ claims.
 | Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it. | Send a message during a turn. | | |
 | Stop Claude | Ends the turn where it is. What Claude did so far stays. | Stop, under your words while Claude works. | ⌘. | |
 | Rewind to here | Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it. | Point at one of your messages, or right-click it. | | |
+| Remove a turn | Takes one turn out of the conversation and out of what Claude knows, and keeps those after it. Files it changed stay as they are. | Right-click a turn's row, or your message in it. | | |
 | Note on selected text | Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves. | Select text in a turn, then Note. | Q · ↵ adds it · ⌘↵ sends it now | |
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
 | What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question. | Shows by itself when Claude asks. | | |

@@ -5,6 +5,8 @@ import {
   CHECKLIST_TOOL,
   CHOICE_TOOL,
   COMPACT_FLAG,
+  type CompactInfo,
+  REMOVED_FLAG,
   REPORT_TOOL,
   STEERED_FLAG,
   STOPPED_WAITING,
@@ -149,31 +151,45 @@ export interface Turn {
 export const isCompacting = ({ info }: Turn): boolean =>
   info?.endedAt === undefined && info?.compacting?.asked === true;
 
-const isCompact = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined;
+export const isRemoved = (m: UIMessage) => m.metadata?.[REMOVED_FLAG] === true;
+/** It is no turn's: a compact's summary, or the line where a turn was removed. */
+const isBetween = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined || isRemoved(m);
 const startsTurn = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
+
+/**
+ * The turns that can be removed. Claude would still know one from before the newest compact, or that this came in, from
+ * the summary.
+ */
+export function removable(messages: readonly UIMessage[]): ReadonlySet<string> {
+  const at = messages.findLastIndex((m) => m.metadata?.[COMPACT_FLAG] !== undefined);
+  const compacted = (messages[at]?.metadata?.[COMPACT_FLAG] as CompactInfo | undefined)?.at ?? 0;
+  const began = (m: UIMessage) => (m.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.startedAt;
+  const after = messages.slice(at + 1).filter(startsTurn);
+  return new Set(after.filter((m) => (began(m) ?? compacted) >= compacted).map((m) => m.id));
+}
 
 /** A turn's key: your message's, else what stands before your first one. */
 export const idOf = (t: Turn) => t.user?.id ?? "before";
 
-/** The compacts in the conversation by the key of the turn each stands before; those after the newest under null. */
-export function compactsIn(messages: readonly UIMessage[]): Map<string | null, UIMessage[]> {
+/** The compacts, and the line of a removed turn, by the key of the turn each stands before; those after the newest under null. */
+export function betweenTurns(messages: readonly UIMessage[]): Map<string | null, UIMessage[]> {
   const out = new Map<string | null, UIMessage[]>();
   messages.forEach((m, i) => {
-    if (!isCompact(m)) return;
-    const rest = messages.slice(i).filter((r) => !isCompact(r));
+    if (!isBetween(m)) return;
+    const rest = messages.slice(i).filter((r) => !isBetween(r));
     // Where the log starts at the compact, Claude can go on in a turn whose start it doesn't have.
-    const midway = messages.slice(0, i).every(isCompact) && rest[0] && !startsTurn(rest[0]);
+    const midway = messages.slice(0, i).every(isBetween) && rest[0] && !startsTurn(rest[0]);
     const next = midway ? "before" : (rest.find(startsTurn)?.id ?? null);
     out.set(next, [...(out.get(next) ?? []), m]);
   });
   return out;
 }
 
-/** The conversation as turns, oldest first, every message in exactly one but a compact's summary, which is no turn's. */
+/** The conversation as turns, oldest first, every message in exactly one but those between turns. */
 export function groupTurns(messages: readonly UIMessage[]): Turn[] {
   const out: Turn[] = [];
   for (const m of messages) {
-    if (isCompact(m)) continue;
+    if (isBetween(m)) continue;
     const open = out.at(-1);
     if (m.role === "user" && !(open && m.metadata?.[STEERED_FLAG])) {
       out.push({ user: m, rest: [], info: (m.metadata?.[TURN_FLAG] as TurnInfo | undefined) ?? null });

@@ -4,6 +4,7 @@ import {
   type McpServerInfo,
   type McpToolInfo,
   type Noted,
+  REMOVED_FLAG,
   type TurnInfo,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -548,4 +549,14 @@ export function compactedHello(now: number) {
       { id: "a4", role: "assistant" as const, parts: [said(answer)] },
     ],
   };
+}
+
+/** The same session once its second turn was removed. */
+export function removedHello(now: number) {
+  const cart = cartHello(now, false);
+  const removed: UIMessage = {
+    ...{ id: "r1", role: "system", parts: [said("Turn removed")] },
+    metadata: { [REMOVED_FLAG]: true },
+  };
+  return { ...cart, messages: [...cart.messages.slice(0, 2), removed, ...cart.messages.slice(4)] };
 }

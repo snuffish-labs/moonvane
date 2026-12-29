@@ -338,6 +338,38 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "remove-a-turn",
+      name: "Remove a turn",
+      does: "Takes one turn out of the conversation and out of what Claude knows, and keeps those after it. Files it changed stay as they are.",
+      wayIn: "Right-click a turn's row, or your message in it.",
+      place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Right-click a turn you no longer want Claude to go by.",
+            does: [{ menu: "Write a failing test" }],
+            shows: "Remove this turn",
+          },
+          {
+            says: "It asks first, and says what stays.",
+            does: [{ click: "Remove this turn" }],
+            shows: "Claude forgets it",
+          },
+          {
+            says: "Until your next message, Put back brings the turn back.",
+            does: [{ click: "Remove" }, { happens: "The turn is removed" }],
+            shows: "Turn removed",
+          },
+          {
+            says: "Claude then knows it again.",
+            does: [{ click: "Put back" }, { happens: "The turn is back" }],
+            shows: "The new test fails on order 10482",
+          },
+        ],
+      },
+    },
+    {
       id: "note-on-text",
       name: "Note on selected text",
       does: "Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves.",

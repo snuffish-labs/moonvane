@@ -128,7 +128,15 @@ Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, 
 Point at one of your own messages, or right-click it, for **Rewind to here** and **Copy**; the copy says "Copied"
 under the message, or why it failed. A rewind takes that message and all after it out of the chat, and puts its text
 back in the message box. The surfaces on the stage go back to how they were before that message. The files Claude
-changed stay as they are, and the whole conversation stays in History. Right-click an agent under **Asked** in the
+changed stay as they are, and the whole conversation stays in History.
+
+To take out one turn and keep those after it, right-click the turn's row, or your message in it, and choose **Remove this
+turn**. MoonVane asks first; press ↵ to remove it. Claude then no longer knows what was in the turn, and what the session
+runs in the background stops. The files the turn changed stay as they are. **Put back** in the line where the turn was
+brings it back, until you send the next message or quit MoonVane. After that the whole conversation is in History. A
+turn from before Claude Code compacted the conversation can't be removed, since the summary Claude goes on from has it.
+
+Right-click an agent under **Asked** in the
 chat, or in the panel that ⇧⌘A opens, for **Open** and, while it runs, **Stop**.
 
 ## 4. Answer from Needs you

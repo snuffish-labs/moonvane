@@ -14,6 +14,7 @@ import {
   compactedHello,
   endedHello,
   mcpServers,
+  removedHello,
   SHOP_FILES,
   scrolledHello,
 } from "../cart.js";
@@ -199,6 +200,8 @@ export const starts: Record<string, () => Start> = {
           const at = says.messages.findIndex((m) => m.id === "u3");
           say(CART, { ...says, threadId: "cart-2", messages: says.messages.slice(0, at), subagents: [] });
         },
+        "The turn is removed": () => say(CART, { ...cart(removedHello(now)), threadId: "cart-2" }),
+        "The turn is back": () => say(CART, { ...says, threadId: "cart-3" }),
         "The session takes the model": () =>
           say(CART, { type: "session-settings", settings: { ...settings, model: "sonnet" } }),
         "The session takes the mode": () =>

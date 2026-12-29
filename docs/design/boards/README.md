@@ -189,6 +189,11 @@ that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moo
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
 `CO-session-report` is a longer report, with something left.
 
+`CT-remove-asks` and `CT-removed` are `CT-wide` with its second turn asked about, and removed. They are drawn over the build in
+Mocha and Latte on 2026-12-29 after *1B · Right-click, and it asks first* and *2A · A line with Put back*, which Snuffish
+picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH) for
+[#2387](https://github.com/snuffish-labs/moonvane/issues/2387). The words about files are the build's, which hold for any turn.
+
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
 
