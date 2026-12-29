@@ -177,6 +177,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2308. Tokens that restarts counted again are put right, dollars aren't](2308-what-restarts-counted-twice.md) | Accepted | 2026-12-28 |
 | [2324. Claude Code says which models are older](2324-claude-code-says-which-models-are-older.md) | Accepted | 2026-12-29 |
 | [2309. A coordinator has a session do what it can't, merging included](2309-a-coordinator-has-a-session-do-what-it-cant.md) | Accepted | 2026-12-28 |
+| [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 
