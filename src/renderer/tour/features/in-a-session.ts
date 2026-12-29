@@ -402,7 +402,7 @@ export const IN_A_SESSION: FeatureGroup = {
           {
             says: "The right end of the status bar says which model the session runs, and opens its menu.",
             does: [{ click: "Model, effort and mode" }],
-            shows: "This session",
+            shows: "Reset to my settings",
           },
           {
             says: "Pick Sonnet 5 for this session only.",

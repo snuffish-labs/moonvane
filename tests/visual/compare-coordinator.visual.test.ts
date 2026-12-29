@@ -39,7 +39,7 @@ import {
 } from "../../src/renderer/example/coordinator-data.js";
 import { pull } from "../../src/renderer/example/pull-review-data.js";
 import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js";
-import { inboxOf, modelMenu, modeMenu, whereMenu } from "./compare-data.js";
+import { everyModel, inboxOf, modelMenu, modeMenu, whereMenu } from "./compare-data.js";
 
 /** A coordinator and the sessions it starts beside their boards, part of `npm run compare`. */
 builtWindow(4176);
@@ -63,6 +63,19 @@ const coordinateOnHome = async (p: Page) => {
   await p.mouse.move(0, 0);
   await p.getByRole("button", { name: /^Continue / }).waitFor();
 };
+
+/** The coordinator at work, with every model Claude Code lists to pick from. */
+function withEveryModel(): BridgeData {
+  const data = briefedSessions();
+  const said = Object.entries(data.said ?? {}).map(([id, says]) => [
+    id,
+    says.map((m) => {
+      const { settings } = m as { settings?: object };
+      return settings ? { ...(m as object), settings: { ...settings, models: everyModel } } : m;
+    }),
+  ]);
+  return { ...data, said: Object.fromEntries(said) };
+}
 
 /** #4211's question comes in at 09:30, a quarter of an hour after the window opened, and two minutes go by. */
 async function askedByDateFilter(p: Page) {
@@ -225,6 +238,15 @@ const BOARDS: Board[] = [
       await p.getByText("least sure first, then oldest").waitFor();
     },
     data: sessionAsks(),
+  },
+  {
+    board: "CO-menu",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /Model, effort and mode/ }).click();
+      await p.getByRole("button", { name: /^Older models/ }).waitFor();
+    },
+    data: withEveryModel(),
   },
   {
     board: "CO-session",

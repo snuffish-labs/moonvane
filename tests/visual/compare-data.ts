@@ -1,4 +1,5 @@
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { ModelOption } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
@@ -209,3 +210,19 @@ export const inboxOf = (pulls: InboxPull[], over: Partial<Extract<Inbox, { state
   error: null,
   ...over,
 });
+
+/** The models as Claude Code 2.1.358 lists them, with the ones it keeps out of its short list. */
+export const everyModel: ModelOption[] = [
+  ["default", "Default (recommended)", "For complex work and everyday tasks"],
+  ["opus", "Opus 5.6", "For complex work and everyday tasks"],
+  ["fable", "Fable 5.2", "For your toughest challenges"],
+  ["sonnet", "Sonnet 5.6", "Most efficient for simpler tasks"],
+  ["haiku", "Haiku 5.5", "Fastest for quick answers"],
+  ...["Opus 5.5", "Sonnet 5.5", "Fable 5.1", "Haiku 4.5", "Sonnet 5", "Opus 5", "Fable 5"].map((name) => [name, name]),
+  ...["Opus 4.8", "Opus 4.7", "Opus 4.6"].map((name) => [name, name]),
+].map(([value = "", displayName = "", description = ""]) => ({
+  ...{ value, displayName, description },
+  resolvedModel: value === "default" || value === "opus" ? "claude-opus-5-6" : null,
+  efforts: ["low", "medium", "high", "xhigh", "max"],
+  ...(value === displayName && { older: true as const }),
+}));
