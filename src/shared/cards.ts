@@ -152,8 +152,9 @@ export const oneLine = (s: string) => s.replace(/\s+/g, " ");
 /** `s` as one short line, for a menu. */
 const line = (s: string) => cut(oneLine(s), 60);
 
-/** What an approval asks: an edit by its file, so that two that wait differ, and anything else by its tool. */
-export function approvalAsks({ tool, change }: Pick<ApprovalCard, "tool" | "change">): string {
+/** What an approval asks: another app by its name, an edit by its file, so that two that wait differ, and anything else by its tool. */
+export function approvalAsks({ tool, change, app }: Pick<ApprovalCard, "tool" | "change" | "app">): string {
+  if (app) return `Let Claude use ${app.name}?`;
   if (!change) return `Approve ${tool}?`;
   return `${tool === "Write" ? "Write" : "Edit"} ${change.path.split(/[/\\]/).at(-1)}?`;
 }
@@ -189,12 +190,12 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     body:
       more.length > 0 ? `${cut(first?.question ?? "", 160)} (+${more.length} more)` : cut(first?.question ?? "", 200),
   }),
-  approval: ({ tool, detail, change }) => ({
+  approval: ({ tool, detail, change, app }) => ({
     kind: "Approve",
     // Without the command, so a token in it never reaches the file that keeps the Earlier list (`commandOf` has it).
-    row: approvalAsks({ tool, ...(change && { change }) }),
-    menu: `${tool}: ${line(detail)}`,
-    title: `Claude wants to use ${tool}`,
+    row: approvalAsks({ tool, ...(change && { change }), ...(app && { app }) }),
+    menu: app ? `Let Claude use ${line(app.name)}?` : `${tool}: ${line(detail)}`,
+    title: `Claude wants to use ${app?.name ?? tool}`,
     // On one line, as the system shows only the first few of them.
     body: cut(oneLine(detail), 200),
   }),

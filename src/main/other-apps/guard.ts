@@ -1,11 +1,7 @@
 // What guards the user while Claude uses other apps on the computer (plan CU2): which apps a session may use, which none
 // may, and what stops Claude. Every look, click and key goes through `use`, so nothing reaches an app past it.
 
-/** An app as the system names it: its bundle id on the Mac. */
-export interface OtherApp {
-  id: string;
-  name: string;
-}
+import type { OtherApp } from "@moonvane/core/protocol";
 
 /** Ids, and beginnings of ids that end in a dot. */
 const covers = (ids: string[], { id }: OtherApp): boolean =>
@@ -21,17 +17,6 @@ const NEVER = [
   ...["com.apple.systempreferences", "com.apple.securityagent", "com.apple.loginwindow"],
   ...["com.apple.localauthentication.", "com.apple.usernotificationcenter", "com.apple.coreservices.uiagent"],
 ];
-
-/** Allowing one of these allows any command, so its card says so. */
-const RUNS_COMMANDS = [
-  ...["com.apple.terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "net.kovidgoyal.kitty"],
-  ...["org.alacritty", "com.github.wez.wezterm", "dev.warp."],
-  ...["com.microsoft.vscode", "com.microsoft.vscodeinsiders", "com.jetbrains.", "com.apple.dt.xcode", "dev.zed."],
-  ...["com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts", "com.apple.finder"],
-  ...["com.anthropic.", "com.openai."],
-];
-
-export const runsCommands = (app: OtherApp): boolean => covers(RUNS_COMMANDS, app);
 
 /** ⌃⌥⎋: Esc alone and other apps' own keys stay as they are (picked by Snuffish on 2026-12-29). */
 const STOP_KEY = "Control+Alt+Escape";

@@ -14,6 +14,8 @@ export type ApprovalChange = {
   /** What each line of the file ends with from then on, when that changes too. */
   endings?: "LF" | "CRLF";
 };
+/** An app on the computer as the system names it: its bundle id on the Mac. */
+export type OtherApp = { id: string; name: string };
 export type ApprovalCard = {
   id: string;
   kind: "approval";
@@ -22,6 +24,8 @@ export type ApprovalCard = {
   detail: string;
   /** What it would change, for a tool that edits a file; absent for any other. */
   change?: ApprovalChange;
+  /** The app of the computer's that Claude wants to open, on the card of that alone. */
+  app?: OtherApp & { runsCommands?: true };
   /** What "Always" would allow in this repository, e.g. `Bash(npm test)`; null when it can't be offered. */
   rule: string | null;
   /** Always would allow only this call as it stands, not a kind of call. */
@@ -264,6 +268,11 @@ export const LOOK_AT_APP_TOOL = `mcp__${APP_SERVER}__look_at_app`;
 export const USE_APP_TOOL = `mcp__${APP_SERVER}__use_app`;
 export const START_APP_TOOL = `mcp__${APP_SERVER}__start_app`;
 export const STOP_APP_TOOL = `mcp__${APP_SERVER}__stop_app`;
+
+/** Claude's tools for the other apps on the computer (plan CU). */
+const OTHER_APPS_SERVER = "moonvane-other-apps";
+export const OPEN_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__open_other_app`;
+export const USE_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__use_other_app`;
 
 /** What Claude can look at in the app. */
 export const APP_SIGHTS = ["page", "picture", "console", "requests", "output"] as const;

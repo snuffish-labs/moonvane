@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppGuard, runsCommands } from "../../../src/main/other-apps/guard.js";
+import { AppGuard } from "../../../src/main/other-apps/guard.js";
 
 const STOP = "Control+Alt+Escape";
 const calculator = { id: "com.apple.calculator", name: "Calculator" };
@@ -74,12 +74,6 @@ it.each([
   const { guard } = guarded();
   expect(() => guard.allow("1", { id, name })).toThrow(`never lets Claude use ${name}`);
   await expect(guard.use("1", { id, name }, async () => "seen")).rejects.toThrow("never lets Claude");
-});
-
-it("tells the apps that can run any command", () => {
-  expect(runsCommands({ id: "com.apple.Terminal", name: "Terminal" })).toBe(true);
-  expect(runsCommands({ id: "com.jetbrains.WebStorm", name: "WebStorm" })).toBe(true);
-  expect(runsCommands(calculator)).toBe(false);
 });
 
 describe("the stop key", () => {

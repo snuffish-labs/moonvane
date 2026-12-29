@@ -305,6 +305,12 @@ const HELD_ANSWERS = {
   release: "All shops at once",
 };
 
+const appApproval: Card = {
+  ...{ id: "card-app", kind: "approval", tool: "mcp__moonvane-other-apps__open_other_app" },
+  detail: "com.mitchellh.ghostty",
+  app: { id: "com.mitchellh.ghostty", name: "Ghostty", runsCommands: true },
+  rule: "opening Ghostty (com.mitchellh.ghostty)",
+};
 const buildApproval: Card = {
   id: "c",
   kind: "approval",
@@ -664,6 +670,19 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [{ ...cartHello(now, true), cards: [buildApproval] }] },
+    },
+  },
+  {
+    board: "CT-app",
+    keys: ["Meta+1"],
+    open: async (p) => void (await p.getByText("Let Claude use Ghostty?").first().waitFor()),
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 60_000, card: appApproval }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [appApproval] }] },
     },
   },
   {
