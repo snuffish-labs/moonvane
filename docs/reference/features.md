@@ -123,6 +123,7 @@ claims.
 | Suggest a change | Write the lines as they should be. Claude gets them before and after. | Suggestion, in a comment box on new lines. | ⌘G | |
 | Files that change while you read | The review stands still and says how many files have changed since. You load them when you are ready. | Show the newest, over the diffs in Review. | R | |
 | Revert one change | Takes one hunk back out of the file, brings a deleted file back or removes a new one, once you confirm it. | Revert hunk on the hunk, or right-click one of its lines. | | |
+| Change lines yourself | Change what Claude wrote where you read it. It is saved in the file, and Claude sees it like any other change. | Right-click a line in Review, then Change this line. | E | |
 | Open in editor, copy a path | Open a file in your editor at a line, or copy its path or the line. | Right-click a file or a line in Review. | | |
 | Overview ruler | The whole file as a strip, with its changes and your drafts. Press it to go there. | The diffs' right edge. | | |
 | Changed images | A picture as it was beside how it is, with its size. | In the diffs, where Claude changed an image. | | |

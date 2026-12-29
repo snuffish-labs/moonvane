@@ -371,6 +371,7 @@ const review: Row[] = [
     ...DIFFS,
     "overview",
   ]),
+  change("review.edit", "Change the code selected in the diff yourself, or the lines the cursor is in", ["review"]),
   fixed("app", "↑ ↓ ← →", "Move the cursor in the diff's code; with ⇧, select", DIFFS),
   fixed("app", "⇥ / ⇧⇥", "Take the cursor to Split's new side, or back to its old one", DIFFS),
   change("review.suggest", "Suggest a change to the new lines, in a comment box", DIFFS),

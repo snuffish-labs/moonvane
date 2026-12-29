@@ -100,6 +100,10 @@ top*, that Snuffish picked from [three](https://claude.ai/artifact/2FGcwbmHTj4ib
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
 
+`V-edit` is that review with lines being changed by hand, taken from the build on 2026-12-29 after direction *A · In the
+diff*, that Snuffish picked from [three](https://claude.ai/artifact/BW9bnmrNYquatcoWpBkHuC) for
+[#2381](https://github.com/snuffish-labs/moonvane/issues/2381).
+
 `PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
 [#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
 the other `PRD-*` boards and `V-PR`, which are older; the rest of those boards holds.

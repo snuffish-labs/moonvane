@@ -271,6 +271,7 @@ const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
 const reviewRevert = bridge().review.revert;
+const reviewEdit = bridge().review.edit;
 const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
@@ -3260,6 +3261,7 @@ function App({ views }: { views: SessionViews }) {
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
               revert={reviewRevert}
+              edit={reviewEdit}
               open={reviewOpen}
               ask={askIn(route.session)}
               onAskShown={landed}

@@ -241,6 +241,11 @@ export const USES: Record<string, readonly Use[]> = {
   "suggest-a-change": [...press("{review.suggest}", { at: REVIEW }), ...click("Suggestion", REVIEW)],
   "show-the-newest": [...press("{review.newest}", { in: REVIEW }), ...click("Show the newest", REVIEW)],
   "revert-a-hunk": [...click("Revert · Bring back · Remove", REVIEW)],
+  "change-lines-yourself": [
+    ...press("{review.edit}", { at: `${REVIEW} .kd-review-file` }),
+    ...click("Change this line · Change lines", ".kd-ctx"),
+    inside(`${REVIEW} .kd-review-edit`),
+  ],
   "open-in-editor": [...click("Open in…", REVIEW), ...click("Open in… · Copy path · Reveal…", ".kd-ctx")],
   "overview-ruler": [inside(".kd-ruler, .kd-ruler *")],
   "changed-images": [inside(".kd-image-diff")],

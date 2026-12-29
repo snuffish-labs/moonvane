@@ -319,13 +319,13 @@ describe("editLines", () => {
     const cwd = repo({ "a.txt": "one\r\ntwo\r\n", "b.txt": "one" });
     await editLines(cwd, "a.txt", edit(1, ["one\r"], ["ONE\r"], [[], ["two\r"]]));
     expect(read(cwd, "a.txt")).toBe("ONE\r\ntwo\r\n");
-    const last = { kind: "del", text: "one", noNewline: true };
-    await editLines(
-      cwd,
-      "b.txt",
-      hunkOf({ ...edit(1, ["one"], ["ONE"]), lines: [last, { ...last, kind: "add", text: "ONE" }] }),
-    );
-    expect(read(cwd, "b.txt")).toBe("ONE");
+    await editLines(cwd, "b.txt", edit(1, ["one"], ["ONE", "and more"]));
+    expect(read(cwd, "b.txt")).toBe("ONE\nand more");
+    // The last line is only read around the edit, and then it goes.
+    await editLines(cwd, "b.txt", edit(1, ["ONE"], ["1"], [[], ["and more"]]));
+    expect(read(cwd, "b.txt")).toBe("1\nand more");
+    await editLines(cwd, "b.txt", edit(1, ["and more"], [], [["1"], []]));
+    expect(read(cwd, "b.txt")).toBe("1\n");
     expect(git(cwd, "diff", "--cached", "--name-only")).toBe("");
   });
 

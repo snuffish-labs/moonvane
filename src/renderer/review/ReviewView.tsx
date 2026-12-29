@@ -29,6 +29,7 @@ import { type AskBoxProps, type AskKey, useAskLines } from "./ask-lines.js";
 import { useSplit } from "./code-look.js";
 import { commentsByFile, type DraftComment, movedTo, reviewMessage, type Spot, type Verdict } from "./comments.js";
 import { Diffs, type Place, useDiffs } from "./Diffs.js";
+import type { Editing } from "./edit-lines.js";
 import { FileList } from "./FileList.js";
 import { type AskedAt, useFindAsked } from "./find-asked.js";
 import { isGenerated } from "./generated.js";
@@ -39,6 +40,7 @@ import { SessionZenBelow, sessionZenHints } from "./SessionZen.js";
 import { readDrafts, readViewed, writeDrafts, writeViewed } from "./session-kept.js";
 import { LayoutPick, ShellBody, shellKeys, useShell } from "./shell.js";
 import { inListOrder } from "./tree.js";
+import { useEditing } from "./use-editing.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 import { WhoseNote } from "./WhoseNote.js";
 import { whoseOf } from "./whose.js";
@@ -85,6 +87,10 @@ type Loaded =
   /** `of`: the scope, and for Since they parted the line it is about. */
   | { state: "ready"; files: SessionDiff[]; of: string; round: number; at: number };
 
+/** What to finish before the lines may move under it. */
+const firstOf = (writing: Spot | null, editing: Editing | null) =>
+  writing ? "Add or drop your comment first." : editing ? "Save or cancel your change first." : undefined;
+
 /** What the read that the view asks for now came to: not an earlier one, which can still show. */
 function cameTo(loaded: Loaded, of: string, round: number, files: FileDiff[]): FileDiff[] | "failed" | null {
   if (loaded.state === "loading" || loaded.of !== of || loaded.round !== round) return null;
@@ -123,6 +129,8 @@ type ReviewProps = {
   lines: (sessionId: string, blob: string) => Promise<string[]>;
   /** The bridge's `moonvane.review.revert`: takes one hunk back out of the file. */
   revert: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
+  /** The bridge's `moonvane.review.edit`: writes your own edit of a file's lines, sent as a hunk; none where they can't be. */
+  edit?: (sessionId: string, path: string, hunk: Hunk) => Promise<void>;
   /** The bridge's `moonvane.review.open`: opens a file in Antigravity, at a line. */
   open: (sessionId: string, path: string, line: number | null) => Promise<void>;
   /** The chat's approval card or a mockup asked for this; `onAskShown` says the view switched, so it asks only once. */
@@ -340,6 +348,7 @@ export function ReviewView(props: ReviewProps) {
     send,
     lines,
     revert,
+    edit,
     open,
     ask,
     onAskShown,
@@ -374,16 +383,6 @@ export function ReviewView(props: ReviewProps) {
   const keepDiffs = useRef(false);
   // The next read of the branch was asked for: work committed on main itself isn't in it, so then the session shows.
   const orSession = useRef<"empty" | "unread" | null>(null);
-
-  // Claude may have changed the files while the view was behind the chat. A comment being written keeps the diff it is on.
-  const wasShown = useRef(shown);
-  useEffect(() => {
-    if (shown && !wasShown.current && writing === null) {
-      setRound((n) => n + 1);
-      keepDiffs.current = true;
-    }
-    wasShown.current = shown;
-  }, [shown, writing]);
 
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   useEffect(() => {
@@ -443,10 +442,35 @@ export function ReviewView(props: ReviewProps) {
     changes: drafts.length === 0,
   };
 
+  const diffs = useDiffs(files, viewed);
+  const { pane, refocus } = diffs;
+  const editing = useEditing({
+    ...{ sessionId, files, pane, refocus, edit, mac },
+    onSaved: showNewest,
+  });
+  /** Whether lines you have changed stand unsaved, which then take the focus; ones you haven't go. */
+  const holdsEdit = () => {
+    if (!editing.at) return false;
+    if (backToWriting(pane.current)) return true;
+    editing.drop();
+    return false;
+  };
+  // Claude may have changed the files while the view was behind the chat. A comment being written, or lines being
+  // changed, keep the diff they are on.
+  const first = firstOf(writing, editing.at);
+  const wasShown = useRef(shown);
+  useEffect(() => {
+    if (shown && !wasShown.current && first === undefined) {
+      setRound((n) => n + 1);
+      keepDiffs.current = true;
+    }
+    wasShown.current = shown;
+  }, [shown, first]);
+
   const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
 
   const finish = (verdict: Verdict) => {
-    if (nothingToSend[verdict]) return;
+    if (nothingToSend[verdict] || holdsEdit()) return;
     // Zen mode hides a comment you are still writing at another change: it goes back there, rather than drop it.
     if (zen.on && backToWriting(pane.current)) return;
     try {
@@ -471,8 +495,6 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  const diffs = useDiffs(files, viewed);
-  const { pane, refocus } = diffs;
   const root = useRef<HTMLElement>(null);
   const shell = useShell(
     root,
@@ -544,7 +566,7 @@ export function ReviewView(props: ReviewProps) {
   latest.current = { drafts, lines, setDrafts, asking };
 
   // The branch's changes show instead, or the session's where there are none.
-  const isOpen = files.some((f) => f.path === writing?.path || f.path === asking.at?.path);
+  const isOpen = files.some((f) => [writing, editing.at, asking.at].some((at) => at?.path === f.path));
   useLeaveParted(parted.isGone, isOpen, () => {
     // Nobody asked for the branch, so one that can't be read, as without a main branch, isn't shown as an error.
     orSession.current = "unread";
@@ -600,7 +622,7 @@ export function ReviewView(props: ReviewProps) {
   // have stayed behind the session while Claude changed it.
   const show = (what: ReviewAsk) => {
     // Another line's commit is another diff, without the comment being written here: you go back to that instead.
-    if (isOtherLine(what, parted.key) && backToWriting(pane.current)) return;
+    if (holdsEdit() || (isOtherLine(what, parted.key) && backToWriting(pane.current))) return;
     asked.clear();
     if (what === "turn") return setScope("turn");
     setRound((n) => n + 1);
@@ -631,13 +653,21 @@ export function ReviewView(props: ReviewProps) {
   }, [goTo, loaded, of, round, go, inZen]);
 
   const write = (spot: Spot | null) => {
-    if (spot === null || !backToWriting(pane.current)) setWriting(spot);
+    if (spot === null || !backToWriting(pane.current)) {
+      if (spot) editing.drop();
+      setWriting(spot);
+    }
     if (spot === null) refocus();
+  };
+  const startEdit = (at: Editing) => {
+    if (backToWriting(pane.current)) return;
+    setWriting(null);
+    editing.start(at);
   };
   // Held down after ⌘↵ kept a comment, it would send the review too.
   const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
   const onZenKey = zen.keys((e) => {
-    if (commentOnSelection(e, pane.current, write, mac)) return;
+    if (commentOnSelection(e, pane.current, write, mac) || editing.onKey(e, startEdit)) return;
     const verdict = verdictOf(e);
     if (!verdict) return void shell.onKey(e);
     e.preventDefault();
@@ -649,8 +679,15 @@ export function ReviewView(props: ReviewProps) {
   };
   useAskKey({ shown, mac, root, change: zen.lines, onAsk: asking.ask?.open, onChat });
 
+  const latestHolds = useRef(holdsEdit);
+  latestHolds.current = holdsEdit;
   const revertHunk = useCallback(
-    (path: string, h: Hunk) => revert(sessionId, path, h).then(() => setRound((n) => n + 1)),
+    async (path: string, h: Hunk) => {
+      // The read after it would take your lines with it.
+      if (latestHolds.current()) throw new Error("Save or cancel your change first.");
+      await revert(sessionId, path, h);
+      setRound((n) => n + 1);
+    },
     [revert, sessionId],
   );
   /** The next change takes the place of the one taken back, with nothing else drawn meanwhile. */
@@ -678,6 +715,7 @@ export function ReviewView(props: ReviewProps) {
           {...{ scope, split, nothingToSend, mac }}
           parted={parted.isOffered}
           onScope={(to) => {
+            if (holdsEdit()) return;
             asked.clear();
             if (to === "parted") parted.press();
             setScope(to);
@@ -720,7 +758,7 @@ export function ReviewView(props: ReviewProps) {
             }
           >
             <div className="kd-review-main">
-              <Newer since={since} writing={writing !== null} onShow={showNewest} refocus={asking.refocus} />
+              <Newer since={since} first={first} onShow={showNewest} refocus={asking.refocus} />
               <Diffs
                 of={diffs}
                 acts={{
@@ -736,13 +774,15 @@ export function ReviewView(props: ReviewProps) {
                     refocus();
                   },
                   lines: (f) => lines(sessionId, f.blob ?? ""),
+                  edit: { onEdit: startEdit, onSave: editing.onSave, onLeave: editing.onLeave },
                 }}
                 writing={writing}
+                editing={editing.at}
                 over={(f) => (!zen.on || f === zen.file) && <WhoseNote file={f} />}
                 onReveal={zen.show}
                 below={
                   <SessionZenBelow
-                    {...{ zen, files, viewed, drafts, nothingToSend, mac }}
+                    {...{ zen, files, viewed, drafts, nothingToSend, first, mac }}
                     writing={writing !== null}
                     revert={revertInZen}
                     onFinish={finish}
@@ -755,6 +795,7 @@ export function ReviewView(props: ReviewProps) {
                   drafts: drafts.filter((d) => d.path === f.path),
                   // Zen mode has its own under the change.
                   ...(whoseOf(f) !== "others" && !zen.on && { revert: revertHunk }),
+                  edits: editing.of(f),
                   onOpen: openFile,
                   split,
                   mac,

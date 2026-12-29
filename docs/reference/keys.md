@@ -242,6 +242,7 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | `review.filterToo` |
 | ⌘B | Hide or show the file tree | `review.tree` |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | `review.comment` |
+| E | Change the code selected in the diff yourself, or the lines the cursor is in | `review.edit` |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select | |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one | |
 | ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |

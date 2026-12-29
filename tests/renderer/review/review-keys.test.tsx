@@ -75,7 +75,7 @@ describe.each(NEW_KEYS)("a review's keys, changed to %s", (key) => {
   it("shows the newest once files have changed under a session's review", () => {
     bindKeys({ "review.newest": key });
     const onShow = vi.fn();
-    render(<Newer since={{ at: 1, files: 2 }} writing={false} onShow={onShow} refocus={() => undefined} />);
+    render(<Newer since={{ at: 1, files: 2 }} first={undefined} onShow={onShow} refocus={() => undefined} />);
     expect(chipIn(screen.getByRole("button", { name: /^Show the newest/ }))).toBe(chip);
     pressKey("R");
     expect(onShow).not.toHaveBeenCalled();

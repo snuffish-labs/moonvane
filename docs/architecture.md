@@ -1362,7 +1362,10 @@ transcripts and their subagents' since the scope began; nobody's name is on what
 out the files only others edited.
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
-longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
+longer matches. Lines you
+change yourself go the same way as a hunk of their own, without `--reverse` (core's `editLines`): the lines you read are
+what it takes out, with three lines on each side, so git refuses it when the file has changed there. It never makes a file,
+and main checks the path as it does for a revert. A folder outside git fails only the diff, with git's own message. The git calls are core's
 (`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
 ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)).
 
