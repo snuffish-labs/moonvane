@@ -40,7 +40,7 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 function wantOf(card: Card): string {
   if (card.kind !== "approval") return "has a question";
   if (card.change) return `wants to edit ${fileName(card.change.path)}`;
-  return card.tool === "Bash" ? "wants to run a command" : `wants to use ${shortName(card.tool)}`;
+  return card.tool === "Bash" ? "wants to run a command" : `wants to use ${card.app?.name ?? shortName(card.tool)}`;
 }
 
 /** The second line of a row, and how it looks. */

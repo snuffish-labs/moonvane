@@ -16,6 +16,10 @@ hasn't said how its app starts. `AP-button` is the button that opens it
 The `TE-*` boards are a session's terminals under its conversation (LD6), taken from the build in Mocha and Latte on
 2026-12-29, after Snuffish picked *A · Under the conversation*.
 
+The `CU-*` boards are another app on the computer beside a session (CU2), while Claude uses it and after, taken from the
+build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *Beside the chat*, that day
+([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)). The calculator is a drawing.
+
 `MB-waiting` is the menu bar's icon with nothing waiting and with something, on a tinted, a dark and a light Mac bar and a Linux
 panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after direction *C · An orange tile* that Snuffish
 picked for [#2406](https://github.com/snuffish-labs/moonvane/issues/2406). The icons beside it are drawn in. The bar has no
@@ -49,6 +53,9 @@ in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the me
 `CT-approval` is an approval and `CT-surface` a surface Claude waits for, both with what you want instead in the message box. They
 are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
 [#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
+
+`CT-app` is the card that lets Claude use another app on the computer (CU2), drawn over the build on 2026-12-29: an approval
+that names the app, with its id, what you allow, the key that stops Claude, and that this app can run commands.
 
 `CT-held` is the same four questions once you answered them in Needs you, which still holds the answer. It is drawn over the build in
 Mocha and Latte on 2026-12-29, after direction *C · Folded to one line, with Undo* that Snuffish picked for

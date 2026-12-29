@@ -122,7 +122,7 @@ export const THE_APP: FeatureGroup = {
         from: "your settings",
         steps: [
           {
-            says: "Settings › Appearance has how the mark moves while a session works. On a Mac, the Dock icon is here too.",
+            says: "Settings › Appearance has how the mark moves while a session works. The Dock icon's look is here too.",
             does: [
               { click: "More" },
               { click: "Settings", in: "More" },

@@ -156,6 +156,9 @@ settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Do tha
 folder, and a card for the same settings that is up in a worktree MoonVane made of it closes too. Settings › Permissions lists the folders
 you trust, with Forget. Reopening or continuing a session from History asks the same way.
 
+A session you trusted a folder in keeps that answer without the box too: when MoonVane or the session restarts, it asks
+again only if the folder's settings changed ([decision 2420](../decisions/2420-a-session-keeps-its-trust.md)).
+
 The card also lists what Claude Code loads from the folders above, such as `../../CLAUDE.md` when you start in a
 subfolder of a repository. If one of them has an `.mcp.json`, its servers are listed with their
 commands, and so are the hooks in the repository's own `.claude/settings.local.json`.

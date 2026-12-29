@@ -163,8 +163,10 @@ it("shows a phone what an edit would change", () => {
   expect(shown).toMatchObject({ title: "Edit vat.ts?", ask: { change } });
 });
 
-it("leaves to the computer what isn't one answer, or comes from no session", () => {
+it("leaves to the computer what isn't one answer, opens another app, or comes from no session", () => {
+  const app = { id: "com.apple.calculator", name: "Calculator" };
   const entries = [
+    { sessionId: "1", card: { ...approval.card, id: "a", app }, since: 1 },
     { sessionId: "1", card: { id: "t", kind: "trust", cwd: "/w" }, since: 1 },
     { ...layout, card: { ...layout.card, multi: true } },
     {
@@ -189,12 +191,13 @@ it("leaves to the computer what isn't one answer, or comes from no session", () 
   ] as unknown as Entry[];
   const all = sources([session("1"), session("2")], entries);
   const asks = [
+    { session: "link-1", card: "a" },
     { session: "link-1", card: "t" },
     { session: "link-2", card: "s" },
     { session: null, card: "m" },
     { session: "link-1", card: "plan:1" },
   ].map((at) => phoneShownOf(at, all).card?.ask.kind);
-  expect(asks).toEqual(["elsewhere", "elsewhere", "elsewhere", "elsewhere"]);
+  expect(asks).toEqual(["elsewhere", "elsewhere", "elsewhere", "elsewhere", "elsewhere"]);
 });
 
 it("says of an open session whether it can take a message", () => {
