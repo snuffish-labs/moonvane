@@ -164,10 +164,14 @@
   margin: 0;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
 }
-/* What people wrote reads at the card's text size, a long word or address broken to stay in it. */
+/* What people wrote reads at the card's text size. */
 .kd-needs-words .kd-md {
   font-size: var(--text-base);
   line-height: var(--leading-base);
+}
+/* The card's own gaps stand after it. */
+.kd-needs-words .kd-md > :last-child {
+  margin-bottom: 0;
 }
 .kd-needs-why {
   margin: 0;
