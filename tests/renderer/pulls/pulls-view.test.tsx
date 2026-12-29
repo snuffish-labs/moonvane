@@ -3005,7 +3005,8 @@ describe("the pull request inbox", () => {
     fireEvent.click(within(list).getByRole("button", { name: "Mine" }));
     expect(within(list).queryByRole("region", { name: "Resolved" })).toBeNull();
     fireEvent.keyDown(tab, { key: "r" });
-    expect(screen.getByRole("textbox", { name: "Reply in thread 2" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Reply in thread 2" }), { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Reply in thread 2" })).toBeNull();
     fireEvent.click(
       within(screen.getByRole("region", { name: "Thread on pay.ts:3" })).getByRole("button", {
         name: /^Show in Files/,

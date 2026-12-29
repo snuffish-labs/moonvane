@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionPullTarget } from "../../../src/main/pulls/session-pull.js";
 import { SessionOpenPullSheet } from "../../../src/renderer/review/SessionOpenPullSheet.js";
 import type { MoonVaneBridge } from "../../../src/shared/ipc.js";
-import { writeIn } from "../../helpers/write-in.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 
 const TARGET: SessionPullTarget = {
   host: "azure",
@@ -38,9 +38,9 @@ describe("SessionOpenPullSheet", () => {
     render(<SessionOpenPullSheet sessionId="s1" target={TARGET} onOpened={onOpened} onClose={onClose} />);
 
     const titleBox = screen.getByLabelText("Title") as HTMLInputElement;
-    const descBox = screen.getByLabelText("Description") as HTMLTextAreaElement;
+    const descBox = screen.getByLabelText("Description");
     expect(titleBox.value).toBe("Fix rounding on refunds");
-    expect(descBox.value).toBe("Handles half-up rounding.");
+    expect(heldBy(descBox)).toBe("Handles half-up rounding.");
     expect(screen.getByText(/fix\/rounding into main \(billing\)/)).toBeTruthy();
     expect(screen.getByText("Opens as a draft on Azure DevOps, as you.")).toBeTruthy();
 

@@ -171,7 +171,7 @@ function commitWords({ sessions }: ProposalCard): string {
   const each = sessions.length === 1 ? "It" : "Each";
   if (left.length === sessions.length) return `${each} leaves its work uncommitted, as you said.`;
   const but = left.length === 0 ? "" : `, but not ${new Intl.ListFormat("en-GB").format(left)}, as you said`;
-  return `${each} commits its work on its own branch${but}. Nothing is pushed.`;
+  return `${each} commits its work on its own branch${but}. Nothing is pushed until you say so.`;
 }
 
 /** What the sessions get and run with, as you picked it for the coordinator last. */

@@ -41,7 +41,9 @@ Ways to decide what it may send:
   reads that the coordinator wrote it. `coordinators.json` keeps the time, the session, the text, a summary and the word.
 - **A word ends with its work.** Once none of the coordinator's sessions is open its words end, and what the user typed
   before can't be quoted again. What they said for one batch of work isn't a rule for the next. A word also ends when
-  the user takes it back, or rewinds the conversation to before the message it is from.
+  the user takes it back, or rewinds the conversation to before the message it is from. MoonVane sees a push some time
+  after it was made. So what the user typed since it last saw something left to push stays, as in "merge it" right after a
+  push of their own ([2335](2335-words-after-a-push-stay.md)).
 - **Taking back stops, and doesn't undo.** A word that was taken back can't be used again, and the same quote can't bring
   it back unless the user types it anew. What the session did meanwhile stays: MoonVane can't know which of its commits
   came from one message. It counts them for the user instead.

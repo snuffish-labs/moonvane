@@ -755,6 +755,58 @@ describe("the end of a word", () => {
     expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
   });
 
+  it("leaves what you typed after the push alone, though MoonVane sees that push later", async () => {
+    const { by, filter, report, sessions, process, note, tell, list, type } = await atWork();
+    const { word: before } = await note(by, ORDER);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const pass = () => vi.setSystemTime(Date.now() + 1000);
+    sessions.markDone(filter, true);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    sessions.markFinished(() => false);
+    pass();
+    type(by, "Rebase it on main.");
+    pass();
+    // Read again with the same left: nothing changed, but it wasn't pushed by then.
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    pass();
+    type(by, "merge it");
+    const { word } = await note(by, "merge it");
+    type(by, "set auto-merge");
+    pass();
+    // A read that failed saw nothing.
+    sessions.noteWorkLeft(repo("shop-web"), null);
+    pass();
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect(await list(by)).toMatchObject({
+      words: [
+        { word: before, ended: "work over" },
+        { word, good: true },
+      ],
+    });
+    expect((await note(by, "rebase it on main")).error).toContain("stands in no message");
+    expect(await note(by, "set auto-merge")).toHaveProperty("word");
+    expect((await tell(by, report, before)).error).toMatch(/^That word ended with the work it was for/);
+    expect(await tell(by, report, word, { text: "Merge your pull request." })).toHaveProperty("decision");
+  });
+
+  it("comes with your own done mark for what you typed until then, though another's earlier push is seen later", async () => {
+    const { by, filter, report, sessions, process, note } = await atWork();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const pass = () => vi.setSystemTime(Date.now() + 1000);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    sessions.markFinished(() => false);
+    pass();
+    process(by).fromWindow({ type: "send", text: "The search index may change." });
+    await vi.waitFor(async () => expect(await note(by, "the search index may change")).toHaveProperty("word"));
+    pass();
+    sessions.markDone(filter, true);
+    pass();
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect((await note(by, "the search index may change")).error).toContain("stands in no message");
+  });
+
   it("doesn't come before the folder of what a session finished is read", async () => {
     const { by, filter, report, sessions, process, note, list } = await atWork();
     await note(by, ORDER);
@@ -1726,8 +1778,8 @@ it("knows the files you attached after the work they came with is over and MoonV
   const path = "/Users/me/at 10\u202fPM.mov";
   const words = new Words(file, vi.fn(), vi.fn());
   words.typed("c", withFiles("Fix this.", [path]));
-  words.follow(new Map([["c", 1]]), new Set());
-  words.follow(new Map([["c", 0]]), new Set());
+  words.follow(new Map([["c", null]]), new Set());
+  words.follow(new Map([["c", Date.now()]]), new Set());
   const again = new Words(file, vi.fn(), vi.fn());
   again.load();
   expect(again.withPaths("c", "See /Users/me/at 10 PM.mov")).toBe(`See ${path}`);

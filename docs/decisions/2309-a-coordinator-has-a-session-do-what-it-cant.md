@@ -24,8 +24,8 @@ passing on "merge it" too.
   you press Always on one of its kind ([2301](2301-always-covers-one-kind-of-call.md)). It covers `gh pr merge`, with and without `--auto`, and
   Azure DevOps' auto-complete already.
 - **Merging and auto-merge are two things.** The session does the one you asked for. It reads the pull request's state
-  first, and stops and asks you when a check still runs or has failed and the command would merge at once all the same. It
-  goes past what the repository requires only when you ask for that in its own chat.
+  first, and stops when a check still runs or has failed and the command would merge at once all the same. "Merge it
+  anyway", typed to either, has it go on. It goes past what the repository requires only when you ask for that in its own chat.
 - **A draft is marked ready for review first,** as a command with a card of its own, since a draft isn't merged.
 - **`list_sessions` says which pull request a session has open,** from what Landing knows. When it knows of
   none it says nothing, since there can be one it doesn't see, and the session looks for itself.
@@ -41,7 +41,8 @@ passing on "merge it" too.
 - The coordinator gets no new tool. What it may ask a session for grows, and so does what such a session takes your quoted
   words as leave for.
 - That a session stops before such a merge, and that the coordinator hands work on, is in their prompts, and nothing checks
-  it. The card shows the command and is where you decide.
+  it. The card shows the command and is where you decide. What the command does is in the words the session gives with it,
+  which show among its steps, not on the card.
 - For a draft you answer two cards per pull request.
 - The card sees what goes to GitHub and Azure DevOps. What a session sends anywhere else goes as its permission mode says.
 - A quote can now be longer than what the coordinator chose, and taking it back takes back the whole sentence.
