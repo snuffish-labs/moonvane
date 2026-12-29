@@ -921,12 +921,14 @@ opened over another keeps the address of the link that opened it (`link`), which
 
 A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
 (`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
-organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path. Any other
+organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path, or
+`https://github.com` with a pull request's path, which opens when the inbox has it by its owner, repository and number. Any other
 address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
 (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
 
-An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`) carries that as a
+An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`; on GitHub only a
+comment's, which can be a reply's) carries that as a
 `LinkPlace`: a thread's number, digits only, or a path, which is only ever compared with the paths the pull request
 changes. It stays in the route (`place` in `PullsAt`) until you pick another row or go elsewhere.
 `src/renderer/pulls/linked-place.tsx` says in the panel what it is, with the threads read over `moonvane.pulls.threads`,

@@ -321,9 +321,10 @@ Right-click a thread in the list, or focus it and press ⇧F10, for its menu, ti
 Comments read as Azure DevOps shows them: Markdown with its links, tables, quotes and emoji, and a bot's **Details**
 folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.
 
-A link to a work item or to another pull request in your list opens in MoonVane, from a comment and from the description,
+A link to a work item in Azure DevOps or to another pull request in your list, there or on GitHub, opens in MoonVane, from a
+comment and from the description,
 and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
-A link to one comment or one file of a pull request shows the pull request in your list, and says there what the link is
+A link to one comment of a pull request, or to one file of one in Azure DevOps, shows the pull request in your list, and says there what the link is
 to. Press ↵, or **Go on to the comment** or **Go on to the file**, to open the review at it. If the comment or the file
 isn't there any more, the review says so.
 Finish or cancel a comment, a question on a line or a suggestion you are editing first: until then, a link takes you back

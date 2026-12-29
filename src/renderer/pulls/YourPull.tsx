@@ -610,7 +610,7 @@ export function YourPull(props: {
                 <>
                   <CommentsHead open={open.length} asked={asked.length} suggesting={suggesting} onNext={next} />
                   <YoursAlerts seenError={seenError} openError={openError} />
-                  <NoCard place={place} threads={loaded.threads} cards={[...open, ...talk]} />
+                  <NoCard pull={pull} place={place} threads={loaded.threads} cards={[...open, ...talk]} />
                   <ul className="kd-yours-list">{open.map(card)}</ul>
                   <Talk>{talk.map(card)}</Talk>
                 </>

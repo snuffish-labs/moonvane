@@ -72,6 +72,7 @@ const described = (pull: InboxPull, description: string): InboxPull => ({
   ...pull,
   about: { workItems: [], titlesError: null, description },
 });
+const the = (id: number) => all.find((p) => p.id === id) as InboxPull;
 const pulls = all.map((p) => {
   if (p.id !== 1482) return p;
   return described(
@@ -79,8 +80,12 @@ const pulls = all.map((p) => {
     `Does [the item](${itemUrl(9012)}) after [the earlier one](${pullUrl(1471)}). [Mine](${pullUrl(1482)})`,
   );
 });
+const hub: InboxPull = {
+  ...described(the(1482), "After [itself](https://github.com/harbor/web/pull/87#issuecomment-7)."),
+  ...{ host: "github", organization: "harbor", repository: "web", repositoryId: "501", id: 87, title: "Pay by card" },
+};
 const own = pulls.find((p) => p.group === "yours" && p.toWorkThrough) as InboxPull;
-const inbox: Inbox = { state: "synced", at: "2026-12-26T11:59:00Z", pulls, failures: [], error: null };
+const inbox: Inbox = { state: "synced", at: "2026-12-26T11:59:00Z", pulls: [...pulls, hub], failures: [], error: null };
 const thread = (id: number, text: string): PullThread => ({
   ...{ id, status: "active", path: null, line: null, removed: false, iteration: null },
   comments: [{ id: 1, author: "Anna Lind", text, published: inbox.at }],
@@ -190,7 +195,9 @@ const follow = async (name: string, how: object = {}) => !fireEvent.click(await 
 const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 const page = (id: number) => screen.findByRole("region", { name: new RegExp(`#${id}$`) });
 const picked = (id: number) =>
-  screen.getByRole("complementary", { name: pulls.find((p) => p.id === id)?.title ?? "no such pull request" });
+  screen.getByRole("complementary", {
+    name: [...pulls, hub].find((p) => p.id === id)?.title ?? "no such pull request",
+  });
 const review = (pull: InboxPull, asReviewer: boolean): To => {
   const key = keyOf(pull);
   return { view: "pulls", row: key, open: { key, asReviewer, thread: null } };
@@ -208,6 +215,7 @@ afterEach(() => {
 });
 
 describe("the address of a link", () => {
+  const hubTarget = { kind: "pull", organization: "Harbor", repository: "web", id: 87 };
   it.each([
     [itemUrl(9012), { kind: "item", organization, id: 9012 }],
     ["https://dev.azure.com/contoso/_workitems/edit/9012/", { kind: "item", organization, id: 9012 }],
@@ -230,6 +238,12 @@ describe("the address of a link", () => {
       "https://contoso.visualstudio.com/DefaultCollection/web/_git/shop-api/pullrequest/1482",
       { kind: "pull", organization, id: 1482 },
     ],
+    ["https://github.com/Harbor/web/pull/87", { ...hubTarget }],
+    ["https://github.com/Harbor/web/pull/87/files?w=1", { ...hubTarget }],
+    ["https://github.com/Harbor/web/pull/87#issuecomment-3012345678", { ...hubTarget, place: { thread: 3012345678 } }],
+    ["https://github.com/Harbor/web/pull/87#discussion_r2412345678", { ...hubTarget, place: { thread: 2412345678 } }],
+    ["https://github.com/Harbor/web/pull/87/changes#r2412345678", { ...hubTarget, place: { thread: 2412345678 } }],
+    ["https://github.com/Harbor/web/pull/87#pullrequestreview-12", { ...hubTarget }],
   ])("%s is one of ours", (url, target) => expect(targetOf(url)).toEqual(target));
 
   it.each([
@@ -266,6 +280,13 @@ describe("the address of a link", () => {
     "https://contoso.example.visualstudio.com/web/_workitems/edit/9012",
     "https://visualstudio.com/contoso/web/_workitems/edit/9012",
     "https://contoso.visualstudio.com/more/web/_workitems/edit/9012",
+    "http://github.com/harbor/web/pull/87",
+    "https://github.com.example.test/harbor/web/pull/87",
+    "https://github.com@example.test/harbor/web/pull/87",
+    "https://gist.github.com/harbor/web/pull/87",
+    "https://github.com/harbor/web/pull/87/commits/abc",
+    "https://github.com/harbor/web/pull/87x",
+    "https://github.com/harbor/web/issues/87",
   ])("%j is not", (url) => expect(targetOf(url)).toBeNull());
 });
 
@@ -660,6 +681,24 @@ describe("a link to one place in a pull request", () => {
     expect(await screen.findByRole("region", { name: "Thread 50" })).toBeTruthy();
     expect(await tab(/^Threads/)).toBe("true");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("goes on to the thread of a reply on GitHub, whose number is its own", async () => {
+    const reply = { id: 2412345699, author: "Sara Kay", text: "It does.", published: inbox.at };
+    const onHub = { ...onLine, id: 2412345678, comments: [{ ...onLine.comments[0], id: 2412345678 }, reply] };
+    vi.mocked(calls.threads).mockResolvedValue([...threads, onHub as PullThread]);
+    const url = "https://github.com/Harbor/Web/pull/87#discussion_r2412345699";
+    items[9013] = details(9013, { organization, description: html(`<a href="${url}">there</a>`) });
+    show({ view: "devops", open: [{ organization, id: 9013, title: "Tell" }] });
+    expect(await follow("there")).toBe(true);
+    const panel = within(picked(87));
+    await panel.findByText("Sara's comment");
+    fireEvent.click(panel.getByRole("button", { name: /^Go on to the comment/ }));
+    expect(await screen.findByRole("region", { name: "Thread 2412345678" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // A link to the page it stands on is the browser's.
+    fireEvent.click(await screen.findByRole("tab", { name: /^Overview/ }));
+    expect(await follow("itself")).toBe(false);
   });
 
   it("says no more than that it is a comment when the comments can't be read", async () => {
