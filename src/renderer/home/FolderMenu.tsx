@@ -1,5 +1,5 @@
 // The folder in home's message box and its menu (board New-session-folders): where the session starts, and what else it
-// may work in (#2375). A row starts there; the box at its left, or Space, adds its folder to the one it starts in.
+// may work in (LD8). A row starts there; the box at its left, or Space, adds its folder to the one it starts in.
 
 import type { RecentFolder } from "@moonvane/core/protocol";
 import {

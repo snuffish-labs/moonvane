@@ -1,4 +1,4 @@
-// The folders a running session works in, in a menu beside the session menu (board ST-folders, #2375): the one it started
+// The folders a running session works in, in a menu beside the session menu (board ST-folders): the one it started
 // in, which stays, and a box for each other one.
 
 import type { RecentFolder } from "@moonvane/core/protocol";

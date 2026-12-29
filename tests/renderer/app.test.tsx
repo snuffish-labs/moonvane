@@ -698,7 +698,7 @@ describe("starting a session", () => {
       await act(async () => void fireEvent.keyDown(line("Phase 1"), { key: "Enter", ctrlKey: true }));
       const item = { organization, id, project, title: name };
       const file = "/work/shop/docs/plans/checkout.md";
-      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file, true));
+      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file, true, []));
     });
   });
 
