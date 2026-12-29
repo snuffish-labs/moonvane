@@ -2,6 +2,8 @@
 import {
   BASH_FLAG,
   COMPACT_FLAG,
+  NOTICE_FLAG,
+  REMOVED_FLAG,
   SAID_FLAG,
   STEERED_FLAG,
   STOPPED_WAITING,
@@ -397,6 +399,7 @@ describe("ChatLog", () => {
       messages: [u1, a1, u2, claude("a2", [said("Part 1")])],
       busy: true,
       working: true,
+      onRewind: undefined,
     });
     expect(spy.mock.calls.filter(([[m]]) => m?.id === "a1")).toHaveLength(1);
     spy.mockClear();
@@ -1044,6 +1047,181 @@ describe("a turn after which you started its session again", () => {
     expect(document.querySelector(".kd-ended-title")?.textContent).toBe(
       "The coordinator stopped. The request failed three times.",
     );
+  });
+});
+
+describe("removing a turn", () => {
+  const first = you("u1", "Why is it off?");
+  const second = you("u2", "Fix it");
+  const third = you("u3", "And the tests?");
+  const chat = [
+    ...[first, claude("a1", [said("It rounds twice.")]), second, claude("a2", [said("Fixed.")])],
+    ...[third, claude("a3", [said("They pass.")])],
+  ];
+  const menu = (el: Element) => {
+    const open = screen.queryByRole("menu");
+    if (open) fireEvent.keyDown(open, { key: "Escape" });
+    fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
+    return screen.getAllByRole("menuitem").map((i) => i.textContent);
+  };
+  const row = (name: RegExp) => screen.getByRole("button", { name });
+  const removes = () => {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove this turn" }));
+    return screen.queryByRole("group", { name: "Remove this turn" });
+  };
+  const key = (k: string) => {
+    vi.advanceTimersByTime(1000);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: k });
+  };
+
+  it("asks under the turn's row, and ↵ removes it", () => {
+    const onRemove = vi.fn();
+    log({ messages: chat, onRemove, visible: true });
+    expect(menu(row(/^Fix it/))).toEqual([...["Open turn", "Rewind to here", "Copy your message", "Remove this turn"]]);
+    const asks = removes();
+    expect(asks?.textContent).toContain(
+      "Remove this turn? Claude forgets it, and the turn after it stays. Any file it changed stays as it is.",
+    );
+    expect(asks?.closest(".kd-turn")?.previousElementSibling).toBe(row(/^Fix it/));
+    expect(document.activeElement).toBe(asks);
+    expect(onRemove).not.toHaveBeenCalled();
+    key("Enter");
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(second);
+  });
+
+  it("asks until the turn is gone or the chat says why not, and removes no other meanwhile", () => {
+    const onRemove = vi.fn();
+    const { rerender } = log({ messages: chat, onRemove, visible: true });
+    menu(row(/^Fix it/));
+    removes();
+    key("Enter");
+    key("Enter");
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Remove/ }).disabled).toBe(true);
+    expect(menu(row(/^Why is it off/))).not.toContain("Remove this turn");
+    const why: UIMessage = {
+      ...{ id: "n", role: "system", parts: [said("Couldn't remove the turn: Try again.")] },
+      metadata: { [NOTICE_FLAG]: true },
+    };
+    rerender(<ChatLog {...idle} messages={[...chat, why]} onRemove={onRemove} visible />);
+    expect(screen.queryByRole("group", { name: "Remove this turn" })).toBeNull();
+    expect(menu(row(/^Why is it off/))).toContain("Remove this turn");
+  });
+
+  it("gives the focus back only when you are still in the question", () => {
+    const field = document.body.appendChild(document.createElement("input"));
+    onTestFinished(() => field.remove());
+    log({ messages: chat, onRemove: vi.fn(), visible: true });
+    row(/^Fix it/).focus();
+    menu(row(/^Fix it/));
+    removes();
+    fireEvent.click(screen.getByRole("button", { name: /^Keep it/ }));
+    expect(document.activeElement).toBe(row(/^Fix it/));
+    menu(row(/^Fix it/));
+    removes();
+    field.focus();
+    fireEvent.click(screen.getByRole("button", { name: /^Keep it/ }));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("leaves the turns you had opened open, though their messages have other ids in the copy", () => {
+    const timed = (m: UIMessage, startedAt: number): UIMessage => ({
+      ...m,
+      metadata: { [TURN_FLAG]: { startedAt, endedAt: startedAt + 1, end: "done" } },
+    });
+    const all = chat.map((m, i) => (m.role === "user" ? timed(m, i + 1) : m));
+    const { rerender } = log({ messages: all });
+    fireEvent.click(row(/^Why is it off/));
+    const copy = (ms: UIMessage[]) => ms.map((m) => ({ ...m, id: `copy-${m.id}` }));
+    rerender(<ChatLog {...idle} messages={[...copy(all.slice(0, 2)), removed, ...copy(all.slice(4))]} />);
+    expect(screen.getByRole("button", { name: "Fold this turn" })).toBeTruthy();
+    rerender(<ChatLog {...idle} messages={all} />);
+    expect(screen.getByRole("button", { name: "Fold this turn" })).toBeTruthy();
+    expect(row(/^Fix it/).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps it on Esc, and doesn't act while its keys aren't the window's", () => {
+    const onRemove = vi.fn();
+    const { rerender } = log({ messages: chat, onRemove, visible: true });
+    menu(row(/^Fix it/));
+    removes();
+    key("Escape");
+    expect(screen.queryByRole("group", { name: "Remove this turn" })).toBeNull();
+    rerender(<ChatLog {...idle} messages={chat} onRemove={onRemove} />);
+    menu(row(/^Fix it/));
+    expect(removes()).toBeTruthy();
+    key("Enter");
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  const idle = {
+    ...{ busy: false, working: false, sent: 0, onMissed: () => undefined, waiting: null, cards: null },
+    ...{ onStop: vi.fn(), onRewind: vi.fn() },
+  };
+
+  it("asks on Claude's side of a turn that stands open, and says what stops", () => {
+    const task = { id: "t", kind: "bash", description: "Watch", startedAt: 0 };
+    log({ messages: chat, onRemove: vi.fn(), stillRuns: [task] });
+    menu(screen.getByText("And the tests?"));
+    const asks = removes();
+    expect(asks?.parentElement?.className).toBe("kd-turn-claude");
+    expect(asks?.textContent).toContain(
+      "Claude forgets it. Any file it changed stays as it is. What the session runs in the background stops.",
+    );
+  });
+
+  it("goes for good once Claude is at work", () => {
+    const onRemove = vi.fn();
+    const { rerender } = log({ messages: chat, onRemove });
+    menu(row(/^Fix it/));
+    expect(removes()).toBeTruthy();
+    rerender(<ChatLog {...idle} busy messages={chat} />);
+    expect(screen.queryByRole("group", { name: "Remove this turn" })).toBeNull();
+    rerender(<ChatLog {...idle} messages={chat} onRemove={onRemove} />);
+    expect(screen.queryByRole("group", { name: "Remove this turn" })).toBeNull();
+  });
+
+  it("isn't offered for a message sent into a turn, or for a turn from before the newest compact", () => {
+    const compact: UIMessage = { id: "c", role: "system", parts: [said("Sum")], metadata: { [COMPACT_FLAG]: {} } };
+    const steered = { ...you("s", "Also the docs"), metadata: { [STEERED_FLAG]: true } };
+    log({ messages: [...chat.slice(0, 2), compact, ...chat.slice(2), steered], onRemove: vi.fn() });
+    expect(menu(row(/^Why is it off/))).not.toContain("Remove this turn");
+    expect(menu(row(/^Fix it/))).toContain("Remove this turn");
+    expect(menu(screen.getByText("Also the docs"))).not.toContain("Remove this turn");
+  });
+
+  it("isn't offered for the turn that Claude Code compacted the conversation in", () => {
+    const at = 5000;
+    const compact: UIMessage = { id: "c", role: "system", parts: [said("Sum")], metadata: { [COMPACT_FLAG]: { at } } };
+    const began = (m: UIMessage, startedAt: number) => ({ ...m, metadata: { [TURN_FLAG]: { startedAt } } });
+    log({ messages: [compact, began(second, at - 1), ...chat.slice(3, 4), began(third, at + 1)], onRemove: vi.fn() });
+    expect(menu(row(/^Fix it/))).not.toContain("Remove this turn");
+    expect(menu(screen.getByText("And the tests?"))).toContain("Remove this turn");
+  });
+
+  const removed: UIMessage = {
+    ...{ id: "r", role: "system", parts: [said("Turn removed")] },
+    metadata: { [REMOVED_FLAG]: true },
+  };
+
+  it("leaves a line in its place, with Put back", () => {
+    const onPutBack = vi.fn();
+    log({ messages: [...chat.slice(0, 2), removed, ...chat.slice(4)], onPutBack });
+    const line = document.querySelector("[data-removed]");
+    expect(line?.textContent).toBe(
+      "Turn removed. Claude no longer knows it. Any file it changed stays as it is.Put back",
+    );
+    expect(line?.previousElementSibling).toBe(row(/^Why is it off/));
+    expect(line?.nextElementSibling?.textContent).toContain("And the tests?");
+    fireEvent.click(screen.getByRole("button", { name: "Put back" }));
+    expect(onPutBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the line last when the newest turn was removed, and opens the one before", () => {
+    log({ messages: [...chat.slice(0, 4), removed] });
+    expect(rows()[0]?.[1]).toContain("Fixed.");
+    expect(document.querySelector(".kd-turn")?.nextElementSibling?.hasAttribute("data-removed")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Put back" })).toBeNull();
   });
 });
 

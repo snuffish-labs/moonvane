@@ -131,6 +131,16 @@ describe("packaging configuration and release gate", () => {
     expect(loaded.filter((name) => !checked.includes(name))).toEqual([]);
   });
 
+  it("packs every menu bar icon main loads, and looks for each in the packaged app", () => {
+    const loaded = [...read("src", "main", "windows", "main-windows.ts").matchAll(/"(tray\w+)\.png"/g)].map(
+      (m) => m[1],
+    );
+    expect(loaded).toHaveLength(4);
+    expect(read("electron-builder.yml")).toMatch(/^ {2}- assets\/icons\/tray\*\.png$/m);
+    const workflow = read(".github", "workflows", "package.yml");
+    for (const name of loaded) expect(workflow).toContain(` ${name}.png `);
+  });
+
   it("packages again when a job never got a runner, and not when one broke", () => {
     const workflow = read(".github", "workflows", "package-again.yml");
     const script = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(workflow)?.[1] ?? "";

@@ -358,6 +358,9 @@ export function ChatColumn(props: ChatColumnProps) {
                   onStop={stop}
                   onMissed={setMissed}
                   onRewind={props.rewind}
+                  onRemove={props.remove}
+                  onPutBack={props.putBack}
+                  visible={props.visible}
                   waiting={waitOf(props, since, held)}
                   checklist={props.checklist}
                   rest={props.rest}

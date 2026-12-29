@@ -655,6 +655,8 @@ describe("serveClaudeAccount IPC handlers", () => {
       ipcMain: { handle: (ch, fn) => void handlers.set(ch, fn) },
       fromSettings: (e) => e.role === "page",
       claudeAccount,
+      checkLogin: async () => ({ email: "sam@example.com", organization: null, subscriptionType: "max" }),
+      connectors: async () => 5,
     });
 
     const token = `sk-ant-oat01-${"z".repeat(40)}`;
@@ -665,6 +667,12 @@ describe("serveClaudeAccount IPC handlers", () => {
         expect(() => fn?.(makeEvent(role), token)).toThrow(`${ch} is only for MoonVane's page`);
       }
     }
+
+    await expect(handlers.get("claude:check-login")?.(makeEvent("other"))).rejects.toThrow("only for MoonVane's page");
+    expect(() => handlers.get("claude:connectors")?.(makeEvent("other"))).toThrow("only for MoonVane's page");
+    // The page hears that it works, not who it is.
+    expect(await handlers.get("claude:check-login")?.(makeEvent("page"))).toBeUndefined();
+    expect(await handlers.get("claude:connectors")?.(makeEvent("page"))).toBe(5);
 
     await handlers.get("claude:account")?.(makeEvent("page"));
     expect(claudeAccount.account).toHaveBeenCalledTimes(1);

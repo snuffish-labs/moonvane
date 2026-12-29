@@ -9,6 +9,7 @@ import {
   buildSdkEnv,
   checkClaudeAccount,
   claudePath,
+  countConnectors,
   loadToken,
   ownLogin,
   STRIPPED_CREDENTIALS,
@@ -208,5 +209,30 @@ describe("server/env.ts checkClaudeAccount", () => {
       }),
     ).rejects.toThrow(/didn't answer in time/);
     expect(closed).toBe(true);
+  });
+});
+
+describe("countConnectors", () => {
+  /** A Claude Code that lists these servers one look after another, and goes on with the last. */
+  const lists = (...looks: { name: string; status: "pending" | "connected"; scope: string }[][]) => {
+    const asked = { times: 0 };
+    const queryFn = () => ({
+      mcpServerStatus: async () => looks[Math.min(asked.times++, looks.length - 1)] ?? [],
+      close: () => undefined,
+    });
+    return { asked, queryFn };
+  };
+  const env = buildSdkEnv({}, { noProfiles: "/empty" });
+  const own = { name: "db", status: "connected" as const, scope: "user" };
+  const connector = (name: string) => ({ name, status: "pending" as const, scope: "claudeai" });
+
+  it("waits for claude.ai's to come in, and counts those alone", async () => {
+    const { queryFn } = lists([own], [own, connector("a"), connector("b")]);
+    expect(await countConnectors(env, { queryFn })).toBe(2);
+  });
+
+  it("says none once it has waited", async () => {
+    const { queryFn } = lists([own]);
+    expect(await countConnectors(env, { queryFn, waitMs: 0 })).toBe(0);
   });
 });

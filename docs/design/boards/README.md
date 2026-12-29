@@ -12,6 +12,11 @@ Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github
 its page, the page while Claude uses it (LD4, [#2371](https://github.com/snuffish-labs/moonvane/issues/2371)), the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
 hasn't said how its app starts.
 
+`MB-waiting` is the menu bar's icon with nothing waiting and with something, on a tinted, a dark and a light Mac bar and a Linux
+panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after direction *C · An orange tile* that Snuffish
+picked for [#2406](https://github.com/snuffish-labs/moonvane/issues/2406). The icons beside it are drawn in. The bar has no
+Mocha or Latte, so there is one file.
+
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
 the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
 of the sidebar*, that day ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)). The changes are made up.
@@ -189,6 +194,11 @@ that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moo
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
 `CO-session-report` is a longer report, with something left.
 
+`CT-remove-asks` and `CT-removed` are `CT-wide` with its second turn asked about, and removed. They are drawn over the build in
+Mocha and Latte on 2026-12-29 after *1B · Right-click, and it asks first* and *2A · A line with Put back*, which Snuffish
+picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH) for
+[#2387](https://github.com/snuffish-labs/moonvane/issues/2387). The words about files are the build's, which hold for any turn.
+
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
 
@@ -305,7 +315,8 @@ that Snuffish picked. `SE-settings` is Settings › Appearance. `SE-entry` is fo
 the session beside it is filler. They win over the older Settings boards on where the sections and rows stand.
 `SE-code` is the section Code and diffs, direction 2 of [*Settings for the code and diff
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
-build's has one.
+build's has one. `SE-login` is Accounts with Claude Code's login picked, direction *In Settings, Accounts* of
+[the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,

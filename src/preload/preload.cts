@@ -560,6 +560,8 @@ const bridge: MoonVaneBridge = {
       account: () => ipcRenderer.invoke("claude:account"),
       setToken: (token) => ipcRenderer.invoke("claude:set-token", token),
       clearToken: () => ipcRenderer.invoke("claude:clear-token"),
+      checkLogin: () => ipcRenderer.invoke("claude:check-login"),
+      connectors: () => ipcRenderer.invoke("claude:connectors"),
     },
     devOps: {
       account: () => ipcRenderer.invoke("devops:account"),
