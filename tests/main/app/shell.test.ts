@@ -151,6 +151,12 @@ describe("shell.ts", () => {
     expect(argsOf([], { ...start, startedByCoordinator: false, trustFor })).toEqual(["--trust-for", trustFor]);
   });
 
+  it("tells the host which settings you trusted in the session before", () => {
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false } as const;
+    const args = argsOf([], { ...start, startedByCoordinator: false, trustedBefore: "f1" });
+    expect(args).toEqual(["--trusted-before", "f1"]);
+  });
+
   it("starts one in its worktree, not where the launch starts, also once its coordinator is gone", () => {
     const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false };
     const args = sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: false }, "/work/shop-web");

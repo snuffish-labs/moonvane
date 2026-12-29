@@ -103,4 +103,9 @@ describe("continuing a past session", () => {
     const remembered = { [twin]: trustFingerprint(twin) };
     expect((await continuePast(false, remembered, ["--worktree-of", twin])).asked).toEqual(["trust"]);
   }, 20_000);
+
+  it("asks in the past session's folder when the trust given before was in another", async () => {
+    const before = ["--trusted-before", trustFingerprint(project)];
+    expect((await continuePast(false, {}, before)).asked).toEqual(["trust"]);
+  }, 20_000);
 });

@@ -118,6 +118,8 @@ export interface MainSettingsDeps {
   onGitHubChanged: () => void;
   /** The model or effort new sessions start on changed, in Claude Code's settings. */
   onClaudeDefaultsChanged: () => void;
+  /** You forgot this folder, or the repository of your own pull requests, that was trusted for good. */
+  onForgotFolder: (place: string) => void;
   /** Claude Code's model list, with what each alias resolves to now. */
   claudeModels: () => Promise<ModelInfo[]>;
   /** What the user pressed Always for, by repository. */
@@ -769,13 +771,17 @@ export class MainSettings {
       else if (keys) await this.saveKeys(keys);
       else if (key === "neverRead") {
         await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
-      } else {
-        const change = changeOf(key, value, this.settings);
-        // A zoom key held down goes on at the end of the range, where there is nothing to save.
-        if (key === "zoom" && change.textSize === this.settings.textSize) return;
-        await this.saveSettings(change);
-      }
+      } else await this.saveChange(key, value);
       await this.pushSettings();
     });
+  }
+
+  /** Saves a change to MoonVane's own settings. Call inside `inTurn`. */
+  private async saveChange(key: unknown, value: unknown): Promise<void> {
+    const change = changeOf(key, value, this.settings);
+    // A zoom key held down goes on at the end of the range, where there is nothing to save.
+    if (key === "zoom" && change.textSize === this.settings.textSize) return;
+    await this.saveSettings(change);
+    if (key === "forgetFolder") this.deps.onForgotFolder(String(value));
   }
 }
