@@ -125,6 +125,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1817. Landing commits what a session left, and a folder that is gone is made again on your press](1817-landing-commits-and-a-gone-folder-comes-back.md) | Accepted | 2026-12-26 |
 | [1852. Top-level lists have underlined tabs, as a review has](1852-top-level-lists-have-underlined-tabs.md) | Accepted | 2026-12-26 |
 | [1873. View code stays in the renderer, behind boundaries a test checks](1873-views-stay-behind-boundaries.md) | Accepted | 2026-12-26 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
 | [1997. Any shortcut that is one key for one thing can be changed, by its id, in keys.json](1997-any-shortcut-can-change.md) | Accepted | 2026-12-26 |
 | [1975. Nothing in a drawing with code is copied](1975-nothing-in-a-drawing-is-copied.md) | Accepted | 2026-12-26 |
 | [2008. A question asked in a session's Review is a turn in its chat](2008-a-question-in-review-is-a-turn-in-the-sessions-chat.md) | Accepted | 2026-12-26 |
@@ -189,7 +190,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
 | [2405. You allow each app Claude uses, and one key stops it](2405-you-allow-each-app-claude-uses.md) | Accepted | 2026-12-29 |
 | [2412. Another folder gives a session its files, not its settings](2412-another-folder-gives-its-files-not-its-settings.md) | Accepted | 2026-12-29 |
-| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
 | [2451. A helper of our own sees and uses apps on the Mac](2451-a-helper-of-our-own-uses-the-mac.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
