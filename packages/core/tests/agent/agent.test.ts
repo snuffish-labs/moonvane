@@ -613,7 +613,7 @@ describe("agent.ts turns (AG-UI runs)", () => {
     }
   });
 
-  it("says when Claude Code changes the permission mode itself, but not which one it starts in", async () => {
+  it("says which permission mode Claude Code starts in, and when it changes it itself", async () => {
     const status = (permissionMode: string) =>
       ({ type: "system", subtype: "status", status: null, permissionMode }) as unknown as SDKMessage;
     const first = { ...init("none"), permissionMode: "plan" } as SDKMessage;
@@ -623,7 +623,10 @@ describe("agent.ts turns (AG-UI runs)", () => {
     await agent.start();
     agent.send("a");
     await vi.waitFor(() => expect(agent.mode).toBe("acceptEdits"));
-    expect(onMode.mock.calls).toEqual([["acceptEdits"]]);
+    expect(onMode.mock.calls).toEqual([
+      ["plan", null],
+      ["acceptEdits", "plan"],
+    ]);
   });
 
   it("a message steered in too late for the turn gets the next one, before what is sent after it", async () => {
@@ -983,6 +986,34 @@ describe("agent.ts session controls", () => {
     context.model = "claude-opus-5-6";
     await agent.control.setModel(null);
     await vi.waitFor(() => expect(usage.at(-1)?.fields?.model).toBe("claude-opus-5-6"));
+  });
+
+  it("names the model that answers, whichever its reading names, until another one or a mode is picked", async () => {
+    // Haiku in Plan: the reading names the model picked, and Sonnet answers.
+    const context = {
+      ...{ model: "claude-haiku-5-5", totalTokens: 1, rawMaxTokens: 100, percentage: 1 },
+      ...NO_PARTS,
+    };
+    const answer = (model: string, id: string) =>
+      ({ type: "assistant", parent_tool_use_id: null, message: { id, model, content: [] } }) as unknown as SDKMessage;
+    const turn = [answer("claude-sonnet-5-6", "m1"), answer("<synthetic>", "m2"), result as SDKMessage];
+    const q = scriptedQuery([turn, []]);
+    const fn: QueryFn = (params) =>
+      Object.assign(q.fn(params), {
+        getContextUsage: async () => context,
+        setPermissionMode: async () => undefined,
+      });
+    const usage: UsageUpdate[] = [];
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
+    const readings = () => usage.filter((u) => u.fields?.context).map((u) => u.fields?.model);
+    await agent.start();
+    await vi.waitFor(() => expect(readings()).toEqual(["claude-haiku-5-5"]));
+    agent.send("a");
+    await vi.waitFor(() => expect(usage.some((u) => u.fields?.turns === 1)).toBe(true));
+    await vi.waitFor(() => expect(readings().at(-1)).toBe("claude-sonnet-5-6"));
+    expect(usage.map((u) => u.fields?.model)).not.toContain("<synthetic>");
+    await agent.control.setMode("auto");
+    await vi.waitFor(() => expect(readings().at(-1)).toBe("claude-haiku-5-5"));
   });
 
   it("setMode falls back to the asked mode when the CLI names none; controls reject once closed", async () => {

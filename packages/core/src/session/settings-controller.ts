@@ -26,6 +26,8 @@ export type SessionSettings = {
   model: string | null;
   effort: EffortLevel | null;
   mode: string | null;
+  /** The mode Claude Code says it runs in, while that isn't `mode`: it leaves Auto by itself for a model without it. */
+  runsIn?: string;
   models: ModelOption[];
   /** The session only reads, for good: its mode can't change. */
   readOnly: boolean;
@@ -101,6 +103,19 @@ export class SettingsController {
     return this.found ? null : this.settings.model;
   }
 
+  /** Claude Code says the mode it runs in, and the one `before`; null for the first it says. */
+  runsInMode(mode: string, before: string | null): void {
+    const { runsIn: _, ...settings } = this.settings;
+    // Claude goes in and out of Plan with your approval, so that is a pick of yours too.
+    if (before !== null && (before === "plan" || mode === "plan")) this.settings = { ...settings, mode };
+    else {
+      // What your own default was, Claude Code said before it left it.
+      const picked = settings.mode ?? before;
+      this.settings = { ...settings, mode: picked, ...(mode !== picked && { runsIn: mode }) };
+    }
+    this.broadcast();
+  }
+
   goesOnWith(model: string | null): void {
     this.ranOn = model;
   }
@@ -158,7 +173,8 @@ export class SettingsController {
       throw new Error(`mode must be one of: ${PERMISSION_MODES.join(", ")}`);
     }
     const inEffect = await control.setMode(mode as PermissionMode);
-    this.settings = { ...this.settings, mode: inEffect };
+    const { runsIn: _, ...settings } = this.settings;
+    this.settings = { ...settings, mode: inEffect };
     this.hub.keepMode(own ? null : inEffect);
   }
 

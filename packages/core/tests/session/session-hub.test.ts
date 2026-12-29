@@ -1114,9 +1114,39 @@ describe("SessionHub control messages", () => {
     hub.handle(tab, { type: "set-mode", mode: "auto", own: true });
     await vi.waitFor(() => expect(posted.slice(1)).toEqual([{ type: "mode", mode: null }]));
     // Approving a plan changes it too, and a mode MoonVane never starts a session in isn't kept.
-    hub.keepMode("acceptEdits");
-    hub.keepMode("bypassPermissions");
+    hub.onMode("acceptEdits", "plan");
+    hub.onMode("bypassPermissions", "acceptEdits");
     expect(posted.slice(2)).toEqual([{ type: "mode", mode: "acceptEdits" }]);
+  });
+
+  it("says which mode Claude Code runs in while that isn't the one picked", async () => {
+    const { hub, tab } = setup({ settings: { mode: "auto" } });
+    const mode = () => {
+      const { mode: picked, runsIn } = hub.sessionSettings();
+      return [picked, runsIn];
+    };
+    hub.onMode("auto", null);
+    expect(mode()).toEqual(["auto", undefined]);
+    // Haiku 4.5 has no Auto, so Claude Code leaves it by itself, and comes back with another model.
+    hub.onMode("default", "auto");
+    expect(mode()).toEqual(["auto", "default"]);
+    hub.onMode("auto", "default");
+    expect(mode()).toEqual(["auto", undefined]);
+    hub.onMode("default", "auto");
+    hub.attachAgent(fakeAgent().agent);
+    hub.handle(tab, { type: "set-mode", mode: "plan" });
+    await vi.waitFor(() => expect(mode()).toEqual(["plan", undefined]));
+    // You approved the plan, and with it the mode Claude goes on in.
+    hub.onMode("acceptEdits", "plan");
+    expect(mode()).toEqual(["acceptEdits", undefined]);
+  });
+
+  it("says the mode your own settings chose, and still does once Claude Code left it", () => {
+    const { hub } = setup();
+    hub.onMode("auto", null);
+    expect(hub.sessionSettings()).toMatchObject({ mode: null, runsIn: "auto" });
+    hub.onMode("default", "auto");
+    expect(hub.sessionSettings()).toMatchObject({ mode: "auto", runsIn: "default" });
   });
 
   it("send with now steers into the running turn, and starts a turn when none runs", () => {

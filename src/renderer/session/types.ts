@@ -112,6 +112,8 @@ export type SessionSettings = {
   model: string | null;
   effort: EffortLevel | null;
   mode: string | null;
+  /** The mode Claude Code says it runs in, while that isn't `mode`. */
+  runsIn?: string;
   models: ModelOption[];
   /** The session only reads, for good: its mode can't change. */
   readOnly: boolean;

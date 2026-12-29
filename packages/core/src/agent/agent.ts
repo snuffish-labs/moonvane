@@ -106,8 +106,8 @@ export type AgentEvents = {
   /** A compact of the conversation, in order with the chunks of the turn it comes in. */
   onCompact?: (compact: CompactEvent) => void;
   onSessionId: (sessionId: string) => void;
-  /** Claude Code changed the permission mode itself, such as when you approve a plan. */
-  onMode?: (mode: string) => void;
+  /** The permission mode Claude Code says it is in: the first (`before` is null), then each it changed to itself, such as when you approve a plan. */
+  onMode?: (mode: string, before: string | null) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
   onExit: (error?: Error) => void;
@@ -430,6 +430,19 @@ export class Agent {
 
   private lastContext: UsageInfo["context"] = null;
 
+  /**
+   * The model Claude Code runs, by its turns and answers. Another than the one picked in some modes, as Haiku in Plan,
+   * and the reading of the context may name the picked one. Null until the first one after a change.
+   */
+  private runs: string | null = null;
+
+  private onRuns(model: string): void {
+    // Claude Code writes some answers itself, and names no model for them.
+    if (model === "<synthetic>" || model === this.runs) return;
+    this.runs = model;
+    this.events.onUsage?.({ fields: { model } });
+  }
+
   /** Asks the CLI how full the context window is; the cheap summary, no token-count calls. Coalesces overlapping calls. */
   async refreshContext(): Promise<void> {
     if (!this.q || this.closed || !this.events.onUsage) return;
@@ -450,7 +463,7 @@ export class Agent {
       const c = await q.getContextUsage({ detail: "summary" });
       if (this.closed) return;
       this.lastContext = contextReading(c);
-      this.events.onUsage?.({ fields: { model: c.model || null, context: this.lastContext } });
+      this.events.onUsage?.({ fields: { model: this.runs ?? (c.model || null), context: this.lastContext } });
     } catch (e) {
       // Claude Code stopping fails this call too, and its stream may end just after: that leaves the last reading alone.
       await new Promise((resolve) => setImmediate(resolve));
@@ -469,6 +482,7 @@ export class Agent {
 
   private onAssistantStep(msg: SDKMessage): void {
     if (isSubagentMessage(msg)) return;
+    if (msg.type === "assistant") this.onRuns(msg.message.model);
     // Claude Code emits one assistant message per content block with the same message.id; refresh once per API step.
     const id = (msg as { message?: { id?: unknown } }).message?.id;
     const nonEmptyId = typeof id === "string" && id.length > 0 ? id : null;
@@ -479,7 +493,7 @@ export class Agent {
 
   private onUsageMessage(msg: SDKMessage): void {
     if (!this.events.onUsage) return;
-    if (msg.type === "system" && msg.subtype === "init") this.events.onUsage({ fields: { model: msg.model } });
+    if (msg.type === "system" && msg.subtype === "init") this.onRuns(msg.model);
     else if (msg.type === "system" && msg.subtype === "compact_boundary") void this.refreshContext();
     else if (msg.type === "rate_limit_event") this.events.onUsage({ rateLimit: rateLimitReading(msg.rate_limit_info) });
     else if (msg.type === "assistant") this.onAssistantStep(msg);
@@ -532,8 +546,7 @@ export class Agent {
   private onModeMessage(msg: SDKMessage): void {
     if (msg.type !== "system" || (msg.subtype !== "init" && msg.subtype !== "status")) return;
     const mode = msg.permissionMode ?? this.mode;
-    // The first one only says which mode it started in.
-    if (this.mode !== null && mode !== null && mode !== this.mode) this.events.onMode?.(mode);
+    if (mode !== null && mode !== this.mode) this.events.onMode?.(mode, this.mode);
     this.mode = mode;
   }
 
@@ -766,6 +779,9 @@ export class Agent {
     setModel: async (model: string | null): Promise<void> => {
       const named = model ?? (await modelFromSettings(buildOptions(this.cfg)));
       await this.live().setModel(named);
+      this.runs = null;
+      // Until the reading is in, the one that ran before isn't what the new pick runs as.
+      if (model !== null) this.events.onUsage?.({ fields: { model: null } });
       // Its reading names the model that runs now, which for null only Claude Code knows.
       void this.refreshContext();
     },
@@ -773,6 +789,9 @@ export class Agent {
     setMode: async (mode: NonNullable<Options["permissionMode"]>): Promise<string> => {
       const r = await this.live().setPermissionMode(mode);
       this.mode = r?.mode ?? mode;
+      // The mode can decide which model runs.
+      this.runs = null;
+      void this.refreshContext();
       return this.mode;
     },
     /** Effort has no setter on Query: it goes through the session's flag settings. null clears it. */
