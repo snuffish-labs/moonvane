@@ -24,7 +24,7 @@ import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel
 import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
-import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
+import { dispatchSurfaceCommand, onSessionCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
 import { useAgentsPane } from "./agents-pane.js";
 import { useAppTab } from "./app-tab.js";
@@ -249,7 +249,7 @@ export function SessionView({
 
   useEffect(
     () =>
-      onSurfaceCommand(sessionId, (cmd) => {
+      onSessionCommand(sessionId, (cmd) => {
         const said = agents.giveBack(cmd);
         if (onAppCommand(said, showStage, setStageHidden)) return;
         handleSessionSurfaceCommand(said, client, setStageHidden, toggleMaximized);

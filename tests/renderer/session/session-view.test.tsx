@@ -941,6 +941,16 @@ describe("a session view's stage", () => {
       expect(stage()).toBeNull();
     });
 
+    it("opens it for a key pressed before the session's view had loaded, and not again for the next", async () => {
+      vi.stubGlobal("moonvane", { app });
+      act(() => dispatchSurfaceCommand({ kind: "toggle-app" }, "s1"));
+      await mount();
+      expect(await screen.findByRole("region", { name: "App" })).toBeDefined();
+      cleanup();
+      await mount();
+      expect(pane()).toBeNull();
+    });
+
     it("stands first among the surfaces' tabs, and keeps what is half written on one", async () => {
       const { hub } = await mountApp();
       open(hub, "notes", false, "stage", 'input name="why" label="Why"');

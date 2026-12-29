@@ -22,9 +22,16 @@ export type SurfaceCommandDetail = {
   sessionId?: string | null | undefined;
 };
 
+/** The sessions whose view is drawn, and the last command that opened something in one whose view wasn't yet. */
+const drawn = new Set<string>();
+let early: { command: SurfaceCommand; sessionId: string } | null = null;
+
+const opens = ({ kind }: SurfaceCommand) => kind === "toggle-app" || kind === "show-app";
+
 /** Dispatches a surface command to the active session view / active stage surface. */
 export function dispatchSurfaceCommand(command: SurfaceCommand, sessionId?: string | null): void {
   if (typeof window === "undefined") return;
+  if (sessionId && opens(command) && !drawn.has(sessionId)) early = { command, sessionId };
   window.dispatchEvent(new CustomEvent<SurfaceCommandDetail>(SURFACE_COMMAND, { detail: { command, sessionId } }));
 }
 
@@ -42,4 +49,22 @@ export function onSurfaceCommand(
   };
   window.addEventListener(SURFACE_COMMAND, listener);
   return () => window.removeEventListener(SURFACE_COMMAND, listener);
+}
+
+/**
+ * As `onSurfaceCommand`, for the session's own view. The window takes keys before the view's code has loaded, so what
+ * was pressed before that opens now.
+ */
+export function onSessionCommand(sessionId: string, handler: (command: SurfaceCommand) => void): () => void {
+  drawn.add(sessionId);
+  const off = onSurfaceCommand(sessionId, handler);
+  if (early?.sessionId === sessionId) {
+    const { command } = early;
+    early = null;
+    handler(command);
+  }
+  return () => {
+    drawn.delete(sessionId);
+    off();
+  };
 }
