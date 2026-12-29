@@ -24,8 +24,8 @@ passing on "merge it" too.
   you press Always on one of its kind ([2301](2301-always-covers-one-kind-of-call.md)). It covers `gh pr merge`, with and without `--auto`, and
   Azure DevOps' auto-complete already.
 - **Merging and auto-merge are two things.** The session does the one you asked for. It reads the pull request's state
-  first, and stops and asks you when a check still runs or has failed and the command would merge at once all the same. It
-  goes past what the repository requires only when you ask for that in its own chat.
+  first, and stops when a check still runs or has failed and the command would merge at once all the same. "Merge it
+  anyway", typed to either, has it go on. It goes past what the repository requires only when you ask for that in its own chat.
 - **A draft is marked ready for review first,** as a command with a card of its own, since a draft isn't merged.
 - **`list_sessions` says which pull request a session has open,** from what Landing knows. When it knows of
   none it says nothing, since there can be one it doesn't see, and the session looks for itself.

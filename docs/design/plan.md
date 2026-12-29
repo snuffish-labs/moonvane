@@ -2413,6 +2413,9 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP7.** The coordinator hands what it can't do to a session
   ([#2305](https://github.com/snuffish-labs/moonvane/issues/2305)).
 
+- ✓ **OP8.** They say the right thing about a merge
+  ([#2328](https://github.com/snuffish-labs/moonvane/issues/2328)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
