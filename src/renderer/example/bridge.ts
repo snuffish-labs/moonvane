@@ -704,6 +704,7 @@ export function installBridge(data: BridgeData): void {
       lines: async (_session, blob) => linesOf(diffs, blob),
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
+      edit: refused,
       open: refused,
     },
     handoff: {

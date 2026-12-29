@@ -17,6 +17,7 @@ import { assertAccount, assertSubscription } from "../claude-code/env.js";
 import { compactMessage } from "../conversation/history.js";
 import { sumModelUsage } from "../conversation/stored-usage.js";
 import { type Feature, featureOptions } from "../feature.js";
+import type { Aside } from "../protocol.js";
 import {
   asksToCompact,
   type ContextParts,
@@ -49,6 +50,14 @@ export function userContent(text: string, images: ImageInput[]): SDKUserMessage[
     ...(text ? [{ type: "text" as const, text }] : []),
   ];
 }
+
+/** What the SDK answers for a question on the side; null when Claude said nothing. */
+type AsksAside = {
+  askSideQuestion(
+    question: string,
+    options: { history: Aside[]; signal: AbortSignal },
+  ): Promise<{ response: string; unfinished?: boolean } | null>;
+};
 
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
 
@@ -767,6 +776,19 @@ export class Agent {
   /** Stops one subagent (its task id), not the turn; it ends with a task_notification of status stopped. */
   async stopTask(taskId: string): Promise<void> {
     await this.live().stopTask(taskId);
+  }
+
+  /**
+   * Answers a question from what the session knows, without a turn: neither the question nor the answer enters the
+   * conversation, and a turn that runs goes on. Claude Code's own `/btw`.
+   */
+  async aside(question: string, history: Aside[], signal: AbortSignal): Promise<{ text: string; unfinished: boolean }> {
+    // The SDK has it, but leaves it out of its types.
+    const q = this.live() as Query & Partial<AsksAside>;
+    if (!q.askSideQuestion) throw new Error("This version of Claude Code can't answer a question on the side.");
+    const answer = await q.askSideQuestion(question, { history, signal });
+    if (!answer) throw new Error("Claude gave no answer. Ask again, or ask in the conversation.");
+    return { text: answer.response, unfinished: answer.unfinished === true };
   }
 
   private live(): Query {

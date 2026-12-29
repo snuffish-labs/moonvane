@@ -31,6 +31,7 @@ import { CodeLooks } from "./code-look.js";
 import { useMarked } from "./commented.js";
 import { lastLine, linesOf, type Spot } from "./comments.js";
 import { Drafts, type FileComments } from "./Drafts.js";
+import { type Editing, linesToEdit } from "./edit-lines.js";
 import { FarFile } from "./FarFile.js";
 import { type Gap, gapLines, gapsIn, gapsOf, type OpenGaps, openGaps } from "./gaps.js";
 import { isGenerated } from "./generated.js";
@@ -38,6 +39,7 @@ import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, hangOf } from "./indent.js";
 import { LaterRows } from "./LaterRows.js";
+import { type EditActs, LineEditor } from "./LineEditor.js";
 import { LongFile } from "./LongFile.js";
 import { LinesMenu, opener, undoWords, useLineTarget, useNote } from "./menus.js";
 import { useNameUses } from "./name-uses.js";
@@ -74,6 +76,8 @@ type FileDiffProps = {
   onGaps?: (opened: OpenGaps) => void;
   /** Takes one hunk back out of the file; the diff reads again once it is done. None for a read-only diff. */
   revert?: (hunk: Hunk) => Promise<void>;
+  /** Changing the file's lines yourself, and the ones being changed; none where they can't be. */
+  edit?: FileEdit | undefined;
   /** Old and new side by side instead of one column. */
   split: boolean;
   /**
@@ -95,6 +99,8 @@ type FileDiffProps = {
   mac?: boolean;
 };
 
+type FileEdit = EditActs & { at: Editing | null; onEdit: (at: Editing) => void };
+
 /** What a file's diff tells the review it is in. */
 /** A review that only reads has none of the three that write comments. */
 export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDiscard">> & {
@@ -104,6 +110,8 @@ export type FileActs = Partial<Pick<FileComments, "onWrite" | "onAdd" | "onDisca
   lines: (file: FileDiff) => Promise<string[]>;
   onRead: (file: FileDiff, count: number) => void;
   onGaps: (file: FileDiff, opened: OpenGaps) => void;
+  /** Changes lines of the files that are `edits`; none in a review that can't. */
+  edit?: Omit<FileEdit, "at"> | undefined;
 };
 
 /** The review's functions for its files, in one ref: they are other ones at each draw, which would draw every file. */
@@ -120,6 +128,8 @@ type ReviewedFileProps = Pick<
   Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote" | "quotesPart"> & {
     viewed: boolean;
     changed: boolean;
+    /** The lines being changed, null for none; undefined where the file's can't be. */
+    edits?: Editing | null | undefined;
     acts: RefObject<FileActs>;
     /** Where the review finds the file's handle, by path. */
     views?: RefObject<Map<string, FileDiffHandle>>;
@@ -136,7 +146,7 @@ const sameProps = (was: ReviewedFileProps, now: ReviewedFileProps) =>
 
 /** A file in a review, drawn again only when something about it changed: a review can have a thousand. */
 export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps) {
-  const { file, viewed, changed, acts, views, revert, onOpen, ...diff } = props;
+  const { file, viewed, changed, edits, acts, views, revert, onOpen, ...diff } = props;
   const { drafts, writing, asked = null, suggestedNote, quotesPart = false, ...shown } = diff;
   return (
     <FileDiffView
@@ -163,6 +173,15 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
       lines={() => acts.current.lines(file)}
       onRead={(count) => acts.current.onRead(file, count)}
       onGaps={(opened) => acts.current.onGaps(file, opened)}
+      {...(edits !== undefined &&
+        acts.current.edit && {
+          edit: {
+            at: edits,
+            onEdit: (at) => acts.current.edit?.onEdit(at),
+            onSave: async (hunk, caret) => acts.current.edit?.onSave(hunk, caret),
+            onLeave: () => acts.current.edit?.onLeave(),
+          },
+        })}
       {...(revert && { revert: (hunk: Hunk) => revert(file.path, hunk) })}
       {...(onOpen && { onOpen: (line: number | null) => onOpen(file.path, line) })}
     />
@@ -366,16 +385,17 @@ function useGoToLine(
 }
 
 /**
- * Opens the gaps a picked range crosses, so the lines they hide show, marked as the others are. What opens may push the
+ * Opens the gaps the first of `ranges` crosses, so the lines they hide show, marked as the others are. What opens may push the
  * box down out of sight: it is brought back into view.
  */
 function useRangeGaps(
   article: RefObject<HTMLElement | null>,
   file: FileDiff,
-  range: Spot | null,
+  ranges: (Spot | null)[],
   gaps: { open: ReadonlySet<number>; whole: Whole["state"]; openGap: (gap: Gap) => void },
 ) {
   const { open, whole, openGap } = gaps;
+  const range = ranges.find((r) => r !== null) ?? null;
   const opening = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per range; a gap stays open after.
   useEffect(() => {
@@ -427,6 +447,61 @@ function usePicked(file: FileDiff, whole: Whole, writing: Spot | null | undefine
   return { linesAt: (from: number, to: number) => linesIn(news, from, to), picked };
 }
 
+const spotIn = (file: FileDiff, l: Line): Spot => ({
+  path: file.path,
+  line: l.new ?? l.old ?? 0,
+  removed: l.kind === "del",
+});
+
+/** The field over the lines of a file you are changing, and which lines it stands for. */
+function useEditor(
+  file: FileDiff,
+  edit: FileEdit | undefined,
+  of: {
+    linesAt: (from: number, to: number) => string[] | null;
+    whole: Whole;
+    readWhole: () => void;
+    mac: boolean;
+  },
+) {
+  const { linesAt, whole, readWhole, mac } = of;
+  const chips = useKeys(mac);
+  const editing = edit?.at ?? null;
+  // The lines are saved into the whole file, with the ones around them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: readWhole reads the file once, however often it's called.
+  useEffect(() => {
+    if (editing) readWhole();
+  }, [editing]);
+  const isEdited = (l: Line | null) =>
+    editing !== null && l?.new !== undefined && l.new >= editing.line && l.new <= lastLine(editing);
+  const lines = editing && linesAt(editing.line, lastLine(editing));
+  /** The field, in the place of the first of its lines. */
+  const editor = (l: Line | null) =>
+    edit &&
+    editing &&
+    l?.new === editing.line && (
+      <div className="kd-review-span" contentEditable={false}>
+        {lines ? (
+          <LineEditor
+            {...{ lines, mac }}
+            at={editing}
+            whole={whole.state === "read" ? whole.lines : null}
+            onSave={edit.onSave}
+            onLeave={edit.onLeave}
+          />
+        ) : (
+          <p className="kd-review-note">Reading the lines…</p>
+        )}
+      </div>
+    );
+  const menuEdit = edit && {
+    lines: (l: Line) => linesToEdit(file, spotIn(file, l), 0, true),
+    act: edit.onEdit,
+    keys: chips("review.edit"),
+  };
+  return { editing, isEdited, editor, menuEdit };
+}
+
 /** The highest line number the file shows, on either side: its last hunk's, or its last line's once that gap is open. */
 function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): number {
   const last = file.hunks.at(-1);
@@ -453,6 +528,7 @@ export function FileDiffView(props: FileDiffProps) {
     onRead,
     onGaps,
     revert,
+    edit,
     split,
     shut,
     only,
@@ -480,7 +556,7 @@ export function FileDiffView(props: FileDiffProps) {
   const [reverting, setReverting] = useState<Reverting>(null);
   // A new or deleted file is all one kind of line, so a tint would say nothing: the bar and the gutter mark its rows.
   const wholeFile = file.status === "added" || file.status === "deleted";
-  const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
+  const spotOf = (l: Line) => spotIn(file, l);
   const lineTarget = useLineTarget();
   const { tabWidth } = useContext(CodeLooks);
   const wrap = useWrap(split, folded, file.binary, mac);
@@ -513,6 +589,7 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   const { linesAt, picked } = usePicked(file, whole, comments?.writing, readWhole);
+  const { editing, isEdited, editor, menuEdit } = useEditor(file, edit, { linesAt, whole, readWhole, mac });
 
   const openGap = (gap: Gap) => {
     setOpen((was) => new Set(was).add(gap.before));
@@ -527,7 +604,7 @@ export function FileDiffView(props: FileDiffProps) {
     return () => onGaps?.(new Map());
   }, [opened]);
 
-  useRangeGaps(article, file, range.settled, { open, whole: whole.state, openGap });
+  useRangeGaps(article, file, [editing, range.settled], { open, whole: whole.state, openGap });
 
   const declared = useDeclaredAt(file, only, colours.enclosingOf, readWhole);
 
@@ -629,19 +706,19 @@ export function FileDiffView(props: FileDiffProps) {
     const columns = guidesOf(ls, tabWidth);
     const guides = new Map(ls.map((l, i) => [l, columns[i] ?? 0]));
     const guidesAt = (l: Line) => guides.get(l) ?? 0;
+    const half = (l: Line | null, side: "old" | "new", commentable: boolean) =>
+      l ? cell(l, side, hunk, guidesAt(l), commentable) : <div className="kd-review-empty" contentEditable={false} />;
     return split
       ? splitRows(ls).map((r, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <Fragment key={`${key} ${i}`}>
-            {r.left ? (
-              cell(r.left, "old", hunk, guidesAt(r.left), r.left !== r.right)
-            ) : (
-              <div className="kd-review-empty" contentEditable={false} />
-            )}
-            {r.right ? (
-              cell(r.right, "new", hunk, guidesAt(r.right))
-            ) : (
-              <div className="kd-review-empty" contentEditable={false} />
+            {editor(r.right)}
+            {/* Lines you are changing leave their room to the ones beside them, or none. */}
+            {(r.left || !isEdited(r.right)) && (
+              <>
+                {half(r.left, "old", r.left !== r.right)}
+                {half(isEdited(r.right) ? null : r.right, "new", true)}
+              </>
             )}
             <div className="kd-review-span" data-under="old" contentEditable={false}>
               {r.left && r.left !== r.right && notes(r.left)}
@@ -654,7 +731,8 @@ export function FileDiffView(props: FileDiffProps) {
       : ls.map((l, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={`${key} ${i}`}>
-            {cell(l, "both", hunk, guidesAt(l))}
+            {editor(l)}
+            {!isEdited(l) && cell(l, "both", hunk, guidesAt(l))}
             <div className="kd-review-span" contentEditable={false}>
               {notes(l)}
             </div>
@@ -715,7 +793,7 @@ export function FileDiffView(props: FileDiffProps) {
       {note}
       <BinaryDiff file={file} shown={!folded && drawn} />
       <FarFile article={article} rows={field} />
-      <LongFile {...{ article, long, split, folded, file, opened, shut, only, writes }} wrap={wrap.data} />
+      <LongFile {...{ article, long, split, folded, file, opened, shut, only, writes, editing }} wrap={wrap.data} />
       {!folded && large && (
         <p className="kd-review-note">
           {foldedAs}{" "}
@@ -745,6 +823,7 @@ export function FileDiffView(props: FileDiffProps) {
             ask: ask && { act: ask.open, keys: chips(ask.key) },
             open: openAt,
             copy: (text) => void copy(text, "the line"),
+            edit: menuEdit,
             revert: revert ? (hunk) => setReverting({ hunk, state: "asking" }) : undefined,
           }}
         >

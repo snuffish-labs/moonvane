@@ -54,6 +54,7 @@ function fakeQuery(opts: {
   models?: unknown[];
   refuse?: boolean;
   context?: Record<string, unknown>;
+  aside?: { response: string; unfinished?: boolean };
 }) {
   const calls: {
     options?: Options;
@@ -84,6 +85,10 @@ function fakeQuery(opts: {
       },
       stopTask: async (taskId: string) => {
         calls.control.push(["stopTask", taskId]);
+      },
+      askSideQuestion: async (question: string, { history }: { history: unknown }) => {
+        calls.control.push(["aside", question, history]);
+        return opts.aside === undefined ? null : opts.aside;
       },
       close: () => {
         calls.closed = true;
@@ -1278,6 +1283,25 @@ describe("agent.ts interrupt, stopTask and append", () => {
     agent.close();
     await expect(agent.stopTask("task-8")).rejects.toThrow(/stopped/);
     expect(calls.control).toHaveLength(1);
+  });
+
+  it("answers a question on the side with those before it, and starts no turn", async () => {
+    const { agent, calls, ev } = await started({ aside: { response: "Four." } });
+    const before = [{ question: "Which files?", response: "vat.ts" }];
+    const { signal } = new AbortController();
+    expect(await agent.aside("How many?", before, signal)).toEqual({ text: "Four.", unfinished: false });
+    expect(calls.control).toEqual([["aside", "How many?", before]]);
+    expect(calls.inputs).toEqual([]);
+    expect(ev.log.filter((l) => l.startsWith("busy:") || l.startsWith("chunk:"))).toEqual([]);
+    agent.close();
+    await expect(agent.aside("And now?", [], signal)).rejects.toThrow(/stopped/);
+  });
+
+  it("says so when Claude gives no answer on the side, and when its answer was cut short", async () => {
+    const { signal } = new AbortController();
+    await expect((await started()).agent.aside("Why?", [], signal)).rejects.toThrow(/no answer/);
+    const cut = await started({ aside: { response: "Because", unfinished: true } });
+    expect(await cut.agent.aside("Why?", [], signal)).toEqual({ text: "Because", unfinished: true });
   });
 
   it("appends a message that asks for no answer: no run, not busy, under the given uuid", async () => {

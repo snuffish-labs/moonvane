@@ -167,6 +167,7 @@ import {
   archive,
   archiveEnded,
   backToCli,
+  canGoOn,
   finishStopOwn,
   markDone,
   scopeOf,
@@ -270,6 +271,7 @@ const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
 const reviewImage = bridge().review.image;
 const reviewRevert = bridge().review.revert;
+const reviewEdit = bridge().review.edit;
 const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
@@ -2760,6 +2762,12 @@ function App({ views }: { views: SessionViews }) {
   };
   const onPanes = (intent: PaneIntent) =>
     runPanes(intent, { select: goToSession, moveTo, maximize, notice: setNotice });
+  /** Shows what a session at work asks before it leaves: nothing may cover it, as its keys answer it. */
+  const showQuestion = (id: string) => {
+    uncoverChat();
+    planSide.uncover();
+    go(chatOf(id));
+  };
   const sessionActions: RowActions = {
     newIn: (id) => {
       const info = infoOf(id);
@@ -2776,15 +2784,14 @@ function App({ views }: { views: SessionViews }) {
     runPlan: setPhaseFor,
     backToCli: (id) => {
       const info = infoOf(id);
-      if (info?.state === "running") void backToCli(info, views.toTakeAlong(id), setNotice);
+      if (info?.state !== "running") return;
+      const along = views.toTakeAlong(id);
+      // What can't go to a terminal says so at once.
+      if (canGoOn(along) && views.asksToArchive(id, "terminal")) return showQuestion(id);
+      void backToCli(info, along, setNotice);
     },
     archive: (id) => {
-      if (views.asksToArchive(id)) {
-        // Nothing may cover the question: its keys answer it.
-        uncoverChat();
-        planSide.uncover();
-        return go(chatOf(id));
-      }
+      if (views.asksToArchive(id, "archive")) return showQuestion(id);
       const info = infoOf(id);
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
@@ -2828,6 +2835,10 @@ function App({ views }: { views: SessionViews }) {
     archiveNow: (id) => {
       const info = infoOf(id);
       if (info) archive(info, setNotice);
+    },
+    terminalNow: (id) => {
+      const info = infoOf(id);
+      if (info) void backToCli(info, views.toTakeAlong(id), setNotice);
     },
     reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
     go,
@@ -3250,6 +3261,7 @@ function App({ views }: { views: SessionViews }) {
               send={(text) => views.send(kept.info.id, text)}
               lines={reviewLines}
               revert={reviewRevert}
+              edit={reviewEdit}
               open={reviewOpen}
               ask={askIn(route.session)}
               onAskShown={landed}

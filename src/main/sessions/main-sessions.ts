@@ -194,6 +194,7 @@ const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
 const REVIEW_REVERT = "review:revert";
+const REVIEW_EDIT = "review:edit";
 const REVIEW_OPEN = "review:open";
 /** Plan runs and handoffs (plan M4). */
 const PLAN_OPEN = "plan:open";
@@ -418,7 +419,10 @@ export interface MainSessionsDeps<
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
-  reviews: Pick<Reviews, "diff" | "changed" | "newer" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
+  reviews: Pick<
+    Reviews,
+    "diff" | "changed" | "newer" | "reviewed" | "lines" | "image" | "revert" | "edit" | "editorLink"
+  >;
   looked: Pick<Looked, "look">;
   forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
   waitingMessages: Pick<WaitingMessages, "of" | "keep">;
@@ -1265,6 +1269,11 @@ export function serveSessions<
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("MoonVane got a revert request it can't read.");
     return reviews.revert(sessionId, path, hunkOf(hunk));
+  });
+  handle(REVIEW_EDIT, (sessionId, path, hunk) => {
+    if (typeof sessionId !== "string" || typeof path !== "string")
+      throw new Error("MoonVane got an edit it can't read.");
+    return reviews.edit(sessionId, path, hunkOf(hunk));
   });
   handle(REVIEW_OPEN, (sessionId, path, line) => {
     const open = parseReviewOpenArg(sessionId, path, line);

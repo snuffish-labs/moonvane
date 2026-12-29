@@ -44,6 +44,18 @@ export interface SubagentSlot {
   pane: (children: ReactNode) => ReactNode;
 }
 
+/** Questions on the side, whose answers stay out of the conversation (plan LD13). */
+export interface AsideSlot {
+  /** Asks `question`, or with none opens the place to write one. False while Claude still answers the one before. */
+  ask: (question: string) => boolean;
+  /** Claude still answers one. */
+  waits: boolean;
+  /** The last one with its answer, over the message box; null while it is closed or stands beside the chat. */
+  card: ReactNode;
+  /** Closes that card; false when there is none. */
+  close: () => boolean;
+}
+
 /** Props passed to MoonVane's ChatColumn. */
 export interface ChatSlotProps {
   messages: readonly UIMessage[];
@@ -88,6 +100,8 @@ export interface ChatSlotProps {
   subagents: SubagentSlot;
   /** What Claude set out to do and the choices it made, by the message each part came after. */
   checklist?: readonly Noted[];
+  /** Left out where nothing can be asked on the side. */
+  aside?: AsideSlot | undefined;
   /** `slot="inline"` surfaces and their answered pills, drawn in the conversation. */
   inlineSurfaces?: ReactNode;
 }
