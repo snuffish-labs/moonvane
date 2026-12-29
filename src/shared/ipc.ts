@@ -560,6 +560,8 @@ export interface AppBridge {
   step(session: string, how: "back" | "reload"): Promise<void>;
   /** Where the page shows in the window; null takes it out of sight, and it goes on. */
   place(session: string, place: AppPlace | null): Promise<void>;
+  /** Gives the page the keyboard, for someone who came to it by the keyboard. */
+  focus(session: string): Promise<void>;
   /** The page as a picture, to stand in for it while something of the window's lies over it. */
   picture(session: string): Promise<string | null>;
   close(session: string): Promise<void>;

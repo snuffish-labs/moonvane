@@ -53,6 +53,7 @@ export function leaderGroups(mac: boolean, chip: Chips, { session, panes, review
         row("space.newSession", "Start a session", "window.newSession"),
         row("space.review", "Review or the session", "session.review", !session),
         row("space.subagents", "Subagents", "session.subagents", !session),
+        row("space.app", "The running app", "session.app", !session),
         row("space.message", "Message box", "session.message", !message),
       ],
     },

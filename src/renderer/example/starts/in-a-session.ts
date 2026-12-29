@@ -5,6 +5,7 @@ import type { Card, ModelOption, SubagentInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
+import { shop } from "../app-data.js";
 import type { BridgeData } from "../bridge.js";
 import { cartChecklist, cartHello, compact, compactedHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
@@ -317,6 +318,7 @@ export const starts: Record<string, () => Start> = {
     data: withCart({ ...working(), mcpServers: mcpServers() }),
     happens: { "You have signed in": () => say(CART, { type: "mcp-servers", servers: mcpServers(true) }) },
   }),
+  "a shop you can start": () => ({ data: { ...withCart(done()), app: shop() } }),
   "an error ended the turn": () => {
     const says = cart(endedHello(now, "error"));
     const data = withCart(says);

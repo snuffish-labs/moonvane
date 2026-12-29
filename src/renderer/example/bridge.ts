@@ -49,10 +49,18 @@ import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { SetupTools } from "../../main/setup/tools.js";
+import type { AppPage, AppPlace, AppServer } from "../../shared/app-pane.js";
 import type { Entry, PastAsk, Sending, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
-import type { MoonVaneBridge, PastSession, SessionDiff, SettingsSnapshot, UnsentMessage } from "../../shared/ipc.js";
+import type {
+  AppBridge,
+  MoonVaneBridge,
+  PastSession,
+  SessionDiff,
+  SettingsSnapshot,
+  UnsentMessage,
+} from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { FolderNotes } from "../../shared/notes.js";
@@ -60,12 +68,15 @@ import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Workspace } from "../../shared/workspaces.js";
+import type { ExampleApp } from "./app-data.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
  * every session's changes in the Review tab.
  */
 export type BridgeData = {
+  /** The running app beside every session; without, no folder names a server. */
+  app?: ExampleApp;
   past: PastSession[];
   /** History's decisions (PastDecision[]) as JSON, since a surface's tree is too deep for Playwright's argument type. */
   decisions?: string;
@@ -241,6 +252,67 @@ export function installBridge(data: BridgeData): void {
       if (l.new !== undefined) lines[l.new - 1] = l.text;
     return Array.from(lines, (text) => text ?? "");
   }
+  /** The app beside every session: its page is a drawing over the place the window gives it, as the real one's view is. */
+  function appBridge(app: ExampleApp): AppBridge {
+    let servers = app.servers;
+    let page = app.page ?? null;
+    let shown: HTMLElement | null = null;
+    const changed = new Set<(session: string) => void>();
+    const paged = new Set<(page: AppPage | null) => void>();
+    const put = (session: string, name: string, state: AppServer["state"]) => {
+      servers = servers.map((s) => (s.name === name ? { ...s, state, why: null } : s));
+      for (const fn of changed) fn(session);
+    };
+    const turnTo = (to: AppPage | null) => {
+      page = to;
+      for (const fn of paged) fn(page);
+    };
+    const place = async (at: AppPlace | null) => {
+      shown?.remove();
+      shown = null;
+      if (!at || !page) return;
+      const el = document.createElement("div");
+      const { width, height } = at.screen ?? at;
+      Object.assign(el.style, {
+        // The window looks for what can be clicked over the page.
+        ...{ position: "fixed", overflow: "hidden", pointerEvents: "none", transformOrigin: "0 0" },
+        ...{ left: `${at.x}px`, top: `${at.y}px`, width: `${width}px`, height: `${height}px` },
+        scale: `${at.width / width}`,
+      });
+      const look = new CSSStyleSheet();
+      look.replaceSync(app.css);
+      const root = el.attachShadow({ mode: "open" });
+      root.adoptedStyleSheets = [look];
+      root.innerHTML = app.html;
+      document.body.append(el);
+      shown = el;
+    };
+    return {
+      servers: async () => servers,
+      onServers: (fn) => {
+        changed.add(fn);
+        return () => changed.delete(fn);
+      },
+      start: async (session, name) => put(session, name, "running"),
+      stop: async (session, name) => put(session, name, "off"),
+      output: async () => app.output ?? "",
+      page: (_session, fn) => {
+        paged.add(fn);
+        fn(page);
+        return () => paged.delete(fn);
+      },
+      go: async (_session, address) => {
+        const url = new URL(/^https?:/.test(address) ? address : `http://${address}`).href;
+        turnTo({ url, loading: false, back: false, failed: null, refused: null });
+      },
+      place: (_session, at) => place(at),
+      ...{ step: async () => undefined, focus: async () => undefined, picture: async () => null },
+      close: async () => {
+        await place(null);
+        turnTo(null);
+      },
+    };
+  }
   // What waits, and the answers in the outbox with what sends each.
   let waiting = data.waiting;
   let sending: { item: Waiting; answer: Sending; at: number; leaves: ReturnType<typeof setTimeout> }[] = [];
@@ -320,16 +392,7 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
-    app: {
-      servers: async () => [],
-      onServers: () => () => undefined,
-      page: (_session, fn) => {
-        fn(null);
-        return () => undefined;
-      },
-      ...{ start: refused, stop: refused, output: refused, go: refused, step: refused },
-      ...{ place: refused, picture: refused, close: refused },
-    },
+    app: appBridge(data.app ?? { servers: [], html: "", css: "" }),
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",

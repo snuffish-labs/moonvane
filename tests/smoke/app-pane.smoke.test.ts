@@ -24,7 +24,7 @@ const outside = createHttpServer((req, res) => {
 
 const SERVER = `
 const http = require("node:http");
-const page = '<title>Shop</title><h1>Refund</h1><input id="name" autofocus>';
+const page = '<meta name="viewport" content="width=device-width"><title>Shop</title><h1>Refund</h1><input id="name" autofocus>';
 http.createServer((req, res) => {
   if (req.url === "/away") return res.writeHead(302, { Location: "https://way-out.test/redirected" }).end();
   res.writeHead(200, { "Content-Type": "text/html" }).end(page);
@@ -159,6 +159,37 @@ it("leaves the window without a network", async () => {
   expect(names).toBe("refused");
   expect(heard).toEqual([]);
 });
+
+it("shows the page beside the chat, and a picture of it under a menu", async () => {
+  /** Where the page's view is, null while it is out of sight. */
+  const view = () =>
+    app.evaluate(({ BrowserWindow, WebContentsView }, at) => {
+      const views = BrowserWindow.getAllWindows().flatMap((window) => window.contentView.children);
+      const its = views.find((each) => each instanceof WebContentsView && each.webContents.getURL().includes(at));
+      return its?.getVisible() ? its.getBounds() : null;
+    }, `:${port}`);
+  await page.evaluate(`moonvane.app.place("${session}", null)`);
+  await expect.poll(view).toBeNull();
+  await page.keyboard.press(isMac ? "Meta+Shift+L" : "Control+Shift+L");
+  const pane = page.getByRole("region", { name: "App", exact: true });
+  const shown = pane.getByRole("group", { name: /^The app's page/ });
+  await shown.waitFor({ timeout: 5_000 });
+  // Nothing of a session can be used until it has started, which takes Claude Code half a minute without a network.
+  await page.locator(".kd-session-starting").waitFor({ state: "detached", timeout: 60_000 });
+  const box = await shown.boundingBox();
+  await expect.poll(view).toEqual({
+    ...{ x: Math.round(box?.x ?? 0), y: Math.round(box?.y ?? 0) },
+    ...{ width: Math.round(box?.width ?? 0), height: Math.round(box?.height ?? 0) },
+  });
+  await pane.getByRole("button", { name: /^Screen size/ }).click();
+  await expect.poll(view).toBeNull();
+  expect(await shown.locator("img").getAttribute("src")).toMatch(/^data:image\/png;base64,.{1000}/);
+  await page.getByRole("menuitemradio", { name: "Phone" }).click();
+  await expect.poll(() => inApp("[innerWidth, innerHeight]")).toEqual([390, 844]);
+  await expect.poll(view).not.toBeNull();
+  await shown.press("Enter");
+  await expect.poll(() => inApp("document.hasFocus()")).toBe(true);
+}, 90_000);
 
 it("stops the server and closes the page when the session is archived", async () => {
   await page.evaluate(`moonvane.archive("${session}")`);

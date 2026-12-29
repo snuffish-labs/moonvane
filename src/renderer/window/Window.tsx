@@ -336,6 +336,7 @@ type KeyProps = OnShown &
 /** The shortcuts that act on the selected session. */
 const SESSION_KEYS = [
   "session.review",
+  "session.app",
   "session.maximize",
   "session.rename",
   "session.done",
@@ -346,7 +347,7 @@ type SessionKey = (typeof SESSION_KEYS)[number];
 
 const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
   (p.pull && id !== "session.done" && id !== "session.archive") ||
-  (p.coordinator && (id === "session.review" || id === "session.handoff")) ||
+  (p.coordinator && (id === "session.review" || id === "session.app" || id === "session.handoff")) ||
   (p.queued && id === "session.done") ||
   (p.over !== null && id === "session.maximize");
 
@@ -356,7 +357,13 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
   if (blockedSessionKey(id, p)) return undefined;
   // There the key sets Waiting for Reviewer.
   if (id === "session.review") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
+  const { session } = p;
   const acts = {
+    "session.app": () => {
+      // Review stands in the session's place.
+      if (p.over) p.onOver(null);
+      dispatchSurfaceCommand({ kind: p.over ? "show-app" : "toggle-app" }, session);
+    },
     "session.maximize": () => p.onPanes({ maximize: "beside" }),
     "session.rename": p.onRename,
     "session.done": p.onMarkDone,
@@ -420,7 +427,7 @@ function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | 
   const own = SESSION_KEYS.find((one) => isKey(e, one, mac));
   if (!own) return workspaceAct(windowKey(e, mac), p);
   // Held down, it would go on to archive the session shown next, or maximize and restore in turn.
-  if (e.repeat && (own === "session.archive" || own === "session.maximize")) return undefined;
+  if (e.repeat && (own === "session.archive" || own === "session.maximize" || own === "session.app")) return undefined;
   // An open menu or list keeps its place over what it was opened from.
   if (own === "session.maximize" && layerOpen()) return undefined;
   return sessionAct(own, p);
@@ -445,6 +452,7 @@ const SPACE_ACTS = {
   "space.subagents": (p) => {
     if (p.session !== null && !p.pull && !p.coordinator) window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   },
+  "space.app": (p) => sessionAct("session.app", p)?.(),
   "space.message": (_, main) => {
     uncoverChat();
     focusMessageBox(main);
@@ -593,6 +601,12 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
             "Show the Review tab or the session",
             () => p.onOver(over === "review" ? null : "review"),
             chips("session.review"),
+          ),
+          cmd(
+            "app",
+            "Show the running app, or put it away",
+            () => sessionAct("session.app", p)?.(),
+            chips("session.app"),
           ),
           cmd("stage", "Show or hide the surface stage", () =>
             dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),

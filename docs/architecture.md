@@ -1038,6 +1038,10 @@ it wants a password that only main has. The view goes to addresses on this compu
 page asks; what a page there loads can come from anywhere. The window tells main where the view goes (`app:place`), and
 takes a picture in its place while something of its own lies there, since the view covers all of the window's page. A key
 with ⌘ or Ctrl goes to the window, but for those that edit text.
+In the window, `src/renderer/app-pane/` is the App tab of a session's stage: `AppPane` has the servers, the bar and the
+foot, and `use-place.ts` follows where the page goes and what lies over it. `useAppTab`
+(`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
+loads with the first App tab, not with the window.
 
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what

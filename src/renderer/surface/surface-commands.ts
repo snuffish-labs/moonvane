@@ -5,6 +5,8 @@ export const SURFACE_COMMAND = "kd-surface-command";
 export type SurfaceCommand =
   | { kind: "toggle-stage" }
   | { kind: "show-stage" }
+  | { kind: "toggle-app" }
+  | { kind: "show-app" }
   | { kind: "maximize-stage" }
   | { kind: "next-surface" }
   | { kind: "show-surface"; id: string }

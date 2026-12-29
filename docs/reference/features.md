@@ -55,6 +55,7 @@ claims.
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it. | Click Context over the session. The session menu's button at the status bar has the percent too. | | |
 | Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the pane beside the chat lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
+| The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Only addresses on this computer open there. | Its key, or Show the running app in the palette. | ⇧⌘L · Space V | |
 | MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools. | MCP at the status bar, beside the model. | ⇧⌘M | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |

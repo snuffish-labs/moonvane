@@ -607,6 +607,14 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 - While panes show, the status bar names the pane keys between its words and the session menu, in `--font-ui` `--fg-2` with `--space-1` gaps: the leader's and a `w` key chip, "pane keys", then after `--space-2` "In the list:" with `v`, `s` and `t` chips and "place beside, below, as a tab". Below 960px it goes.
 - Space w opens the leader's panel with the pane keys, and Space w m the panes to move into; the panel's head names each key typed so far as a chip after a `›`, then what it opens ("Panes", "Into which pane?").
 
+### Running app
+
+- The app of the session's project on the stage (boards `AP-*`, `src/renderer/app-pane/AppPane.tsx`, `app-pane.css`). Its tab, App, is the first of the [stage's](#surfaces), shown also when it is the only one, on one line with a secondary Stop (Close when nothing runs), Hide stage and Maximize; that line has no hairline under it.
+- **Bar.** Secondary Back and Reload with only their icons, the address, a field of `--control-md` in mono `--text-xs`, which takes the room that is left, and the screen size as a secondary button that opens a [menu](#menu).
+- **Page.** Fills the stage down to the foot, in a `--rule` `--line` edge. A phone's or another screen's size stands in the middle across, never drawn larger than it is, and what is left of the place is the stage's ground. With nothing to show it holds the failed [empty state](#empty-state).
+- **Foot.** A 14px [status ring](#the-status-ring), the server's name in weight 600 and how it does in `--text-sm` `--fg-2`, and a quiet Servers at the right.
+- **Servers.** One [tile](#surfaces), a row for each with a `--rule` `--line` hairline between them: the ring, the name in weight 600 over how it does (`--error` when it ended) and its command in mono `--text-xs`, the buttons at the right. What it wrote stands under them, mono `--text-xs` on `--surface-sunken`, scrolled to its newest line.
+
 ### Surfaces
 
 - The DSL surfaces Claude draws ([DSL surfaces](docs/reference/dsl-surfaces.md)), as `SurfaceStage` (`src/renderer/session/SurfaceStage.tsx`, `surface-stage.css`) and `SurfaceRenderer` (`src/renderer/surface/`, `surface.css`) build them. What Claude puts inside a surface is drawn from the same tokens; this section covers the frame around it.

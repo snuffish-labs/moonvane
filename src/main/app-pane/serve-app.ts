@@ -48,6 +48,7 @@ export function serveApp(deps: {
   });
   handle("app:step", (session, how) => pages.step(String(session), how === "back" ? "back" : "reload"));
   handle("app:place", (session, place) => pages.place(String(session), placeOf(place)));
+  handle("app:focus", (session) => pages.focus(String(session)));
   handle("app:picture", (session) => pages.picture(String(session)));
   handle("app:close", (session) => pages.close(String(session)));
 }

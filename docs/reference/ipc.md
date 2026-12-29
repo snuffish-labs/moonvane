@@ -105,6 +105,7 @@ sending to the page, which listens with `on`.
 | `app:go` | ask | `app.go(session, address)` | Goes to an address in the session's page, which opens if it hasn't. Rejects one that isn't on this computer. |
 | `app:step` | ask | `app.step(session, how)` | Back, or reload past the cache. |
 | `app:place` | ask | `app.place(session, place)` | Where in the window the page shows, and the size it is laid out in; null takes it out of sight, and it goes on. |
+| `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |

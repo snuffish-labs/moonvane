@@ -160,6 +160,7 @@ more than one press.
 | ⌘R | Rename the session | `session.rename` |
 | ⌘D | Mark the session done, or not done | `session.done` |
 | ⇧⌘A | Show the subagents | `session.subagents` |
+| ⇧⌘L | Show the running app beside the chat, or put it away | `session.app` |
 | ⇧⌘M | Show the MCP servers | `session.mcp` |
 | ⇧⌘H | Hand off to a new session | `session.handoff` |
 | ⇧⌘E | Go on with the session in a terminal | `session.terminal` |
@@ -350,6 +351,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | S | Start a session | `space.newSession` |
 | R | Review or the session | `space.review` |
 | A | Subagents | `space.subagents` |
+| V | The running app | `space.app` |
 | M | Message box | `space.message` |
 | H | Focus the pane on the left | `space.paneLeft` |
 | L | Focus the pane on the right | `space.paneRight` |
