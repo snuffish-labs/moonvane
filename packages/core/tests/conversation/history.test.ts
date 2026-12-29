@@ -58,6 +58,23 @@ describe("history.ts", () => {
     expect(JSON.stringify(out)).not.toContain("subagent chatter");
   });
 
+  it("never takes a subagent's hand-back for the user's words, in the chat or in a search", () => {
+    const report =
+      '<agent-message from="a1b2">\n[Subagent hand-back] The text below is the final report of a subagent.\n  Two are flaky\n</agent-message>';
+    const out = toUIMessages([
+      msg("user", "u1", "Look at the tests"),
+      msg("assistant", "a1", [{ type: "text", text: "Two agents are on it." }]),
+      msg("user", "h1", report),
+      msg("user", "h2", [{ type: "text", text: report }]),
+      msg("assistant", "a2", [{ type: "text", text: "Both are back." }]),
+    ]);
+    expect(out.map((m) => [m.role, m.parts.map((p) => p.type === "text" && p.content)])).toEqual([
+      ["user", ["Look at the tests"]],
+      ["assistant", ["Two agents are on it.", "Both are back."]],
+    ]);
+    expect(findInTranscript(JSON.stringify({ type: "user", message: { content: report } }), "flaky")).toBeNull();
+  });
+
   describe("a stored turn's times", () => {
     const at = (time: string, m: SessionMessage) => ({ ...m, timestamp: `2026-12-21T${time}.000Z` }) as SessionMessage;
     const ms = (time: string) => Date.parse(`2026-12-21T${time}.000Z`);
