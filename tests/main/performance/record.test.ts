@@ -53,8 +53,10 @@ it("gives back the lines of the time asked for, over midnight and past a line th
     await record.add(line(now));
   const today = join(dir, "2026-12-29.jsonl");
   writeFileSync(today, `${readFileSync(today, "utf8")}{"at":"2026-12-29T09:0`);
+  // The next launch goes on in the same file.
+  await new PerformanceRecord(dir).add(line("2026-12-29T09:30:00Z"));
   const lines = await record.since(24 * 3_600_000, at("2026-12-29T10:00:00Z"));
-  expect(lines.map((its) => its.at.slice(0, 13))).toEqual(["2026-12-28T20", "2026-12-29T09"]);
+  expect(lines.map((its) => its.at.slice(0, 16))).toEqual(["2026-12-28T20:00", "2026-12-29T09:00", "2026-12-29T09:30"]);
 });
 
 it("drops days past the week, and the oldest while they take too much", async () => {
@@ -86,7 +88,7 @@ it("has main's standing still in the record, with what it did", async () => {
     { read: async () => reading(new Date().toISOString()), record, build: async () => "b", failed: vi.fn() },
     400,
   );
-  const watch = new MainWatch({ onSlow: (its) => recorder.slow(its), inFront: () => false });
+  const watch = new MainWatch({ onSlow: (its) => recorder.slow(its), inFront: () => true });
   watch.start();
   await new Promise((resolve) => setTimeout(resolve, 150));
   watch.during("pulls:diff", () => {
@@ -101,6 +103,28 @@ it("has main's standing still in the record, with what it did", async () => {
   expect(its?.ms).toBeGreaterThan(550);
   expect(its?.ms).toBeLessThan(1_100);
 }, 15_000);
+
+it("takes neither a nap in the background nor the computer's sleep for a slow moment", async () => {
+  const onSlow = vi.fn();
+  let front = false;
+  const watch = new MainWatch({ onSlow, inFront: () => front });
+  watch.start();
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** Main stands still without working. */
+  const rest = () => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  rest();
+  await wait(150);
+  front = true;
+  watch.sleeps(true);
+  rest();
+  await wait(150);
+  watch.sleeps(false);
+  await wait(150);
+  expect(onSlow).not.toHaveBeenCalled();
+  rest();
+  await wait(150);
+  expect(onSlow).toHaveBeenCalledOnce();
+});
 
 it("tells why it can't record once, until that changes", async () => {
   const failed = vi.fn();

@@ -24,7 +24,7 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "session", id: "abc" })).toEqual({ type: "session", id: "abc" });
     expect(hostMsgOf({ type: "session", id: null })).toEqual({ type: "session", id: null });
     expect(hostMsgOf({ type: "told", id: "c2" })).toEqual({ type: "told", id: "c2" });
-    expect(hostMsgOf({ type: "claude-code", pid: 71 })).toEqual({ type: "claude-code", pid: 71 });
+    expect(hostMsgOf({ type: "started", pid: 71, claude: true })).toEqual({ type: "started", pid: 71, claude: true });
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
     const shell = { id: "b1", kind: "shell", description: "", startedAt: 1 };
@@ -97,7 +97,8 @@ describe("protocol edge parsers", () => {
       { type: "unknown" },
       { type: "session", id: 1 },
       { type: "told" },
-      { type: "claude-code", pid: "71" },
+      { type: "started", pid: "71", claude: true },
+      { type: "started", pid: 71 },
       { type: "sent" },
       { type: "sent", text: "See", images: "one" },
       { type: "sent", text: "See", images: [null] },

@@ -22,7 +22,7 @@ the system alone knows, and they are where most of the CPU goes.
   Memory; on Linux the process's own pages, in memory and swapped out. The usual resident size counts what processes
   share once for each: for one session on Linux it said 870 MB where 391 were used.
 - **A small program of our own reads it on macOS,** `src/native/mac-processes.c`, built by `npm run build`. It asks the
-  system about every process in about 2 ms.
+  system about every process in about 5 ms.
 - **A reading every 30 seconds, always,** in the profile's `performance` folder: a file per day, seven days, 30 MB at
   most. A slow afternoon can then be looked at the day after. When main or a window stood still for 250 ms or more, that
   is in it too.

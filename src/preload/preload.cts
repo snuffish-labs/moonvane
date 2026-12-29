@@ -627,19 +627,20 @@ const DRAWN_MS = 3000;
 type LongFrame = PerformanceEntry & {
   blockingDuration: number;
   styleAndLayoutStart: number;
-  scripts: { invoker: string; sourceURL: string; sourceFunctionName: string; duration: number }[];
+  /** When you pressed what the frame answers; 0 when it doesn't. */
+  firstUIEventTimestamp: number;
 };
 new PerformanceObserver((seen) => {
   for (const frame of seen.getEntries() as LongFrame[]) {
     if (frame.duration < FELT_MS || frame.startTime < DRAWN_MS) continue;
-    const [script] = frame.scripts.toSorted((a, b) => b.duration - a.duration);
+    // Chromium names the scripts only of pages from http, so it says where the window was and what kind of work it was.
     const styleMs = frame.styleAndLayoutStart ? frame.startTime + frame.duration - frame.styleAndLayoutStart : 0;
-    const file = script?.sourceURL.split("/").at(-1);
     const doing = [
-      ...(script ? [script.invoker, file, script.sourceFunctionName, `${Math.round(script.duration)} ms`] : []),
-      ...(styleMs >= 1 ? [`style and layout ${Math.round(styleMs)} ms`] : []),
-    ].filter(Boolean);
-    ipcRenderer.send("performance:slow", frame.duration, frame.blockingDuration, doing.join(" ") || null);
+      `view ${document.documentElement.dataset.view ?? "unknown"}`,
+      ...(frame.firstUIEventTimestamp > 0 ? ["after a key or a press"] : []),
+      `style and layout ${Math.round(styleMs)} ms`,
+    ];
+    ipcRenderer.send("performance:slow", frame.duration, frame.blockingDuration, doing.join(", "));
   }
 }).observe({ type: "long-animation-frame" });
 // Settings asked for before the page listens waits for it.

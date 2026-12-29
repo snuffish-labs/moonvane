@@ -70,6 +70,21 @@ export function lineOf(
   };
 }
 
+const LINE_BREAK = 10;
+function noFile(err: NodeJS.ErrnoException): Buffer {
+  if (err.code === "ENOENT") return Buffer.alloc(0);
+  throw err;
+}
+
+/** Null for a line that a crash cut short, and for the end of a file. */
+function lineIn(text: string): RecordLine | null {
+  try {
+    return JSON.parse(text) as RecordLine;
+  } catch {
+    return null;
+  }
+}
+
 export class PerformanceRecord {
   private today = "";
 
@@ -80,6 +95,9 @@ export class PerformanceRecord {
     if (day !== this.today) {
       await mkdir(this.folder, { recursive: true });
       await this.clear(day);
+      // A crash can have cut the last line short, and this one would go on where it ends.
+      const { length, [length - 1]: last } = await readFile(join(this.folder, `${day}.jsonl`)).catch(noFile);
+      if (length > 0 && last !== LINE_BREAK) await appendFile(join(this.folder, `${day}.jsonl`), "\n");
       this.today = day;
     }
     await appendFile(join(this.folder, `${day}.jsonl`), `${JSON.stringify(line)}\n`);
@@ -93,13 +111,10 @@ export class PerformanceRecord {
         .filter((day) => day >= dayOf(from))
         .map((day) => readFile(join(this.folder, `${day}.jsonl`), "utf8")),
     );
-    return (
-      texts
-        .flatMap((text) => text.split("\n"))
-        // A crash can cut the last line of a file short.
-        .flatMap((text) => (text.endsWith("}") ? [JSON.parse(text) as RecordLine] : []))
-        .filter(({ at }) => Date.parse(at) >= from)
-    );
+    return texts
+      .flatMap((text) => text.split("\n"))
+      .flatMap((text) => lineIn(text) ?? [])
+      .filter(({ at }) => Date.parse(at) >= from);
   }
 
   /** The days there is a file for, oldest first. */

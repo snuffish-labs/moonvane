@@ -50,8 +50,8 @@ function ofElectron({ type, name = type, serviceName }: ElectronProcess): Named 
 }
 
 export class Performance {
-  /** The link of the session of each Claude Code, by its pid. A session that rewinds has two for a moment. */
-  private readonly claudes = new Map<number, string>();
+  /** What each session started itself, by its pid. One that rewinds has two of Claude Code for a moment. */
+  private readonly startedBy = new Map<number, { session: string; claude: boolean }>();
 
   constructor(
     private readonly root: number,
@@ -59,18 +59,19 @@ export class Performance {
     private readonly known: () => Known,
   ) {}
 
-  startedClaude(session: string, pid: number): void {
-    this.claudes.set(pid, session);
+  /** Session `session` started a process: its Claude Code, or a command you ran with `!`. */
+  startedIn(session: string, pid: number, claude: boolean): void {
+    this.startedBy.set(pid, { session, claude });
   }
 
   /** A reader of its own: each tells what was used since it read last, whatever others read meanwhile. */
   reader(): () => Promise<Reading> {
     const usage = new Usage(this.root);
     return async () => {
-      const claudes = [...this.claudes];
-      const processes = await this.table.list();
+      const startedBy = [...this.startedBy.keys()];
+      const { seconds, processes } = await this.table.list();
       const running = new Set(processes.map(({ pid }) => pid));
-      for (const [pid] of claudes) if (!running.has(pid)) this.claudes.delete(pid);
+      for (const pid of startedBy) if (!running.has(pid)) this.startedBy.delete(pid);
       const named = this.named();
       const placed = usage.place(processes, new Map([...named].map(([pid, { owner }]) => [pid, owner])));
       const looked = await this.table.look([...placed.values()].map(({ process }) => process));
@@ -78,7 +79,7 @@ export class Performance {
         const its = looked.get(pid);
         if (its && name) looked.set(pid, { ...its, name });
       }
-      return { at: Date.now(), ...usage.read(performance.now(), placed, looked) };
+      return { at: Date.now(), ...usage.read(seconds, placed, looked) };
     };
   }
 
@@ -89,7 +90,9 @@ export class Performance {
       ...electron.map((its) => [its.pid, ofElectron(its)] as const),
       ...pages.map(({ pid, owner, name }) => [pid, { owner, name }] as const),
       ...started.map(({ pid, session }) => [pid, { owner: { session } }] as const),
-      ...[...this.claudes].map(([pid, session]) => [pid, { owner: { session }, name: "Claude Code" }] as const),
+      ...[...this.startedBy].map(
+        ([pid, { session, claude }]) => [pid, { owner: { session }, ...(claude && { name: "Claude Code" }) }] as const,
+      ),
       [this.root, { owner: { part: "main" }, name: "Main process" }],
     ]);
   }

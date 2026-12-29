@@ -11,8 +11,10 @@ export interface SystemProcess {
   start: string;
   /** The program's file, which the system may have cut short. */
   file: string;
-  /** The seconds of a core it took so far, with those of the processes it started that have ended. */
+  /** The seconds of a core it took so far. */
   cpuSeconds: number;
+  /** The same of the processes it started that have ended, and of all theirs. */
+  endedSeconds: number;
 }
 
 /** What is looked up of MoonVane's own processes only. */
@@ -35,7 +37,13 @@ export interface Placed {
 const keyOf = ({ pid, start }: SystemProcess) => `${pid} ${start}`;
 const nameOf = (owner: Owner) => ("part" in owner ? `part ${owner.part}` : `session ${owner.session}`);
 
-/** Main starts short commands, such as git, which aren't its own work. */
+/** Main starts short commands, such as git, which aren't its own work. Those that ended have a row together. */
+const ENDED: Pick<ProcessUse, "pid" | "parent" | "name" | "memory"> = {
+  pid: 0,
+  parent: null,
+  name: "Short commands",
+  memory: 0,
+};
 const passedOn = (owner: Owner): Owner => ("part" in owner && owner.part === "main" ? { part: "other" } : owner);
 
 export class Usage {
@@ -44,19 +52,22 @@ export class Usage {
   constructor(private readonly root: number) {}
 
   /**
-   * What each part and session uses, of the processes `place` gave. `at` is on a clock that stands still while the computer
-   * sleeps and that nobody sets.
+   * What each part and session uses, of the processes `place` gave. `at` is in seconds, on a clock that stands still while
+   * the computer sleeps and that nobody sets.
    */
   read(at: number, placed: Map<string, Placed>, looked: ReadonlyMap<number, Looked>): Omit<Reading, "at"> {
-    const seconds = this.before && (at - this.before.at) / 1000;
+    const seconds = this.before && at - this.before.at;
     const used = seconds ? this.used(placed) : null;
     this.before = { at, placed };
 
     const by = new Map<string, { owner: Owner; processes: ProcessUse[] }>();
-    for (const [key, { process, owner, parent }] of placed) {
+    const add = (owner: Owner, process: ProcessUse) => {
       const its = by.get(nameOf(owner)) ?? { owner, processes: [] };
       by.set(nameOf(owner), its);
-      its.processes.push({
+      its.processes.push(process);
+    };
+    for (const [key, { process, owner, parent }] of placed) {
+      add(owner, {
         pid: process.pid,
         parent: parent && nameOf(parent.owner) === nameOf(owner) ? parent.process.pid : null,
         cpu: used && seconds ? (used.get(key) ?? 0) / seconds : null,
@@ -64,6 +75,8 @@ export class Usage {
         ...(looked.get(process.pid) ?? { name: process.file, memory: 0 }),
       });
     }
+    const ended = used?.get(ENDED.name);
+    if (seconds && ended) add(passedOn({ part: "main" }), { ...ENDED, cpu: ended / seconds });
     const all = [...by.values()];
     return {
       seconds,
@@ -104,18 +117,24 @@ export class Usage {
 
   /**
    * The seconds each process took since the reading before. The system adds what a process took to who started it once
-   * it has ended, all of it at once, so what earlier readings had of that is taken off again.
+   * it has ended, all of it at once, so what earlier readings had of that is taken off again. What main started has its
+   * own, under `ENDED`.
    */
   private used(placed: ReadonlyMap<string, Placed>): Map<string, number> {
     const before = this.before?.placed ?? new Map<string, Placed>();
-    const used = new Map(
-      [...placed].map(([key, { process }]) => [key, process.cpuSeconds - (before.get(key)?.process.cpuSeconds ?? 0)]),
-    );
+    const used = new Map<string, number>();
+    const add = (key: string, seconds: number) => used.set(key, (used.get(key) ?? 0) + seconds);
+    const endedKey = ({ process }: Placed) => (process.pid === this.root ? ENDED.name : keyOf(process));
+    for (const [key, its] of placed) {
+      const was = before.get(key)?.process;
+      add(key, its.process.cpuSeconds - (was?.cpuSeconds ?? 0));
+      add(endedKey(its), its.process.endedSeconds - (was?.endedSeconds ?? 0));
+    }
     for (const [key, { process, parent }] of before) {
       if (placed.has(key)) continue;
       let left = parent;
       while (left && !placed.has(keyOf(left.process))) left = left.parent;
-      if (left) used.set(keyOf(left.process), (used.get(keyOf(left.process)) ?? 0) - process.cpuSeconds);
+      if (left) add(endedKey(left), -process.cpuSeconds - process.endedSeconds);
     }
     // Who started it may not have asked how it ended yet, and then the system hasn't added it either.
     return new Map([...used].map(([key, seconds]) => [key, Math.max(seconds, 0)]));

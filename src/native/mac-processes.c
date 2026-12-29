@@ -1,8 +1,9 @@
 // Tells what the user's processes use on macOS (plan PM1), run anew for each reading. `ps` can't: it leaves out what
 // ended children used, and its memory counts files the system can drop. `top` can, and takes a second of a core.
 //
-// Without arguments, a line per process: pid, parent, start, seconds of a core with those of its ended children, bytes of
-// memory as Activity Monitor counts them, and the program's file, with tabs between. A process of another user can't be read.
+// Without arguments, first the seconds the computer has been awake, then a line per process: pid, parent, start, seconds
+// of a core, the same of its ended children, bytes of memory as Activity Monitor counts them, and the program's file, with
+// tabs between. A process of another user can't be read.
 //
 // With pids, how each was started: its pid and its arguments, each ended by a zero byte, and a line break after the last.
 
@@ -14,9 +15,14 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+static mach_timebase_info_data_t base;
+static double seconds(uint64_t ticks) {
+  return (double)ticks * base.numer / base.denom / 1e9;
+}
+
 static int list(void) {
-  mach_timebase_info_data_t base;
   if (mach_timebase_info(&base) != KERN_SUCCESS) return 1;
+  printf("%.6f\n", seconds(mach_absolute_time()));
   int most = proc_listallpids(NULL, 0);
   if (most <= 0) return 1;
   // Room for those that start before the second call.
@@ -32,10 +38,9 @@ static int list(void) {
     if (proc_pidinfo(pids[i], PROC_PIDTBSDINFO, 0, &info, sizeof info) != (int)sizeof info) continue;
     if (proc_pid_rusage(pids[i], RUSAGE_INFO_V2, (rusage_info_t *)&use) != 0) continue;
     if (proc_pidpath(pids[i], path, sizeof path) <= 0) strlcpy(path, info.pbi_name, sizeof path);
-    uint64_t ticks = use.ri_user_time + use.ri_system_time + use.ri_child_user_time + use.ri_child_system_time;
-    double seconds = (double)ticks * base.numer / base.denom / 1e9;
-    printf("%d\t%u\t%llu.%06llu\t%.6f\t%llu\t%s\n", pids[i], info.pbi_ppid, info.pbi_start_tvsec,
-           info.pbi_start_tvusec, seconds, use.ri_phys_footprint, path);
+    printf("%d\t%u\t%llu.%06llu\t%.6f\t%.6f\t%llu\t%s\n", pids[i], info.pbi_ppid, info.pbi_start_tvsec,
+           info.pbi_start_tvusec, seconds(use.ri_user_time + use.ri_system_time),
+           seconds(use.ri_child_user_time + use.ri_child_system_time), use.ri_phys_footprint, path);
   }
   free(pids);
   return 0;

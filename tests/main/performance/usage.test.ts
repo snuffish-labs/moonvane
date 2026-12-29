@@ -11,8 +11,8 @@ const owners = new Map<number, Owner>([
   [CLAUDE, { session: "a" }],
 ]);
 
-const made = (pid: number, ppid: number, cpuSeconds: number, start = `${pid}`): SystemProcess => ({
-  ...{ pid, ppid, cpuSeconds, start, file: `p${pid}` },
+const made = (pid: number, ppid: number, cpuSeconds: number, start = `${pid}`, endedSeconds = 0): SystemProcess => ({
+  ...{ pid, ppid, cpuSeconds, endedSeconds, start, file: `p${pid}` },
 });
 
 /** Reads one table after another, two seconds apart. */
@@ -21,7 +21,7 @@ function readings(...tables: SystemProcess[][]): Reads[] {
   return tables.map((table, i) => {
     const placed = usage.place(table, owners);
     const looked = new Map(table.map(({ pid, file }) => [pid, { name: file, memory: pid * 100 }]));
-    return usage.read(i * 2000, placed, looked);
+    return usage.read(i * 2, placed, looked);
   });
 }
 const cpuOf = (reading: Reads | undefined, session: string) =>
@@ -49,11 +49,21 @@ it("keeps the commands main starts apart from main", () => {
   expect(partOf(second, "other")).toMatchObject({ cpu: 0.5, processes: [{ pid: 50, parent: null }] });
 });
 
+it("gives what main's ended commands used to them, not to main", () => {
+  const [, second] = readings(
+    [...base, made(50, MAIN, 1)],
+    base.map((p) => (p.pid === MAIN ? made(MAIN, 1, 5.5, undefined, 4) : p)),
+  );
+  expect(partOf(second, "main")).toMatchObject({ cpu: 0.25, processes: [{ pid: MAIN }] });
+  // One of them had used a second already when last seen.
+  expect(partOf(second, "other")).toMatchObject({ cpu: 1.5, processes: [{ name: "Short commands", memory: 0 }] });
+});
+
 it("counts what an ended process used once, and only what is new of it", () => {
   // It had used 6 seconds when last seen and ended after 7, which the system adds to who started it all at once.
   const [, second] = readings(
     [...base, made(40, CLAUDE, 6)],
-    base.map((p) => (p.pid === CLAUDE ? made(CLAUDE, HOST, 2 + 7) : p)),
+    base.map((p) => (p.pid === CLAUDE ? made(CLAUDE, HOST, 2, undefined, 7) : p)),
   );
   expect(cpuOf(second, "a")).toBe(0.5);
 });

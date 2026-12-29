@@ -29,3 +29,16 @@ it("tells each Claude Code its own session starts, and no other process", async 
   b.end();
   expect(told).toEqual({ a: [first, third], b: [second] });
 });
+
+it("tells one that the window had started anew, which runs in the context the pool made for the session", async () => {
+  const told: number[] = [];
+  const [outer, other] = [{ stderr: () => undefined }, { stderr: () => undefined }];
+  const end = runInSessionContext({ stderr: () => undefined, outer }, () =>
+    followClaudeCode(CLAUDE, (pid) => told.push(pid)),
+  );
+  const rewound = await runInSessionContext(outer, () => start());
+  await runInSessionContext(other, () => start());
+  await start();
+  end();
+  expect(told).toEqual([rewound]);
+});

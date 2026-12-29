@@ -816,7 +816,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
-        if (msg.type === "claude-code") usage.startedClaude(all.linkOf(id), msg.pid);
+        if (msg.type === "started") usage.startedIn(all.linkOf(id), msg.pid, msg.claude);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
@@ -1543,19 +1543,25 @@ const terminals: Terminals = new Terminals({
 
 /** What MoonVane and its sessions use of the computer, and the record of it (plan PM). */
 const usage = new Performance(process.pid, processTable(join(root, "dist", "native", "mac-processes")), () => {
-  const all = sessions;
-  const byLink = (of: { session: string; pid: number }[]) =>
-    all ? of.map(({ session: id, pid }) => ({ session: all.linkOf(id), pid })) : [];
+  // One that was just closed may still have a server that stops.
+  const links = new Map(sessions?.list().map(({ id, link }) => [id, link]));
+  const linked = <T extends { session: string }>(of: T[]) =>
+    of.flatMap((its) => {
+      const session = links.get(its.session);
+      return session === undefined ? [] : [{ ...its, session }];
+    });
   return {
     electron: app.getAppMetrics(),
     pages: pagesOf({
       ...{ main: win, panel, isDrawing },
-      apps: (appPages?.sessions() ?? []).flatMap((id) => {
-        const contents = appPages?.contents(id);
-        return all && contents ? [{ session: all.linkOf(id), contents }] : [];
-      }),
+      apps: linked(
+        (appPages?.sessions() ?? []).flatMap((session) => {
+          const contents = appPages?.contents(session);
+          return contents ? [{ session, contents }] : [];
+        }),
+      ),
     }),
-    started: byLink([...terminals.shells(), ...appServers.processes()]),
+    started: linked([...terminals.shells(), ...appServers.processes()]),
   };
 });
 const performanceRecord = new PerformanceRecord(join(app.getPath("userData"), "performance"));
@@ -1590,7 +1596,11 @@ const STORE_FLUSH_MS = 2_000;
 /** macOS and Linux say that they shut down right before they quit each app; one that was called off is over by then. */
 const SHUTDOWN_MS = 60_000;
 let shutdownAt: number | null = null;
-void app.whenReady().then(() => powerMonitor.on("shutdown", () => (shutdownAt = Date.now())));
+void app.whenReady().then(() => {
+  powerMonitor.on("shutdown", () => (shutdownAt = Date.now()));
+  powerMonitor.on("suspend", () => mainWatch.sleeps(true));
+  powerMonitor.on("resume", () => mainWatch.sleeps(false));
+});
 
 /** The sessions that get a message of yours once they run: the window has it, and quitting would cut its turn off. */
 const startingWithMessage = () =>

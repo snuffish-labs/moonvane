@@ -2086,7 +2086,8 @@ why. Every text that leaves the machine goes through `redact`: the home folder a
 ## Performance
 
 **What a reading is.** `Performance` reads the system's process table and `Usage` sorts it: each process belongs to the
-nearest one over it that is known, and stays there when that one ends. Known are Electron's own processes
+nearest one over it that is known, and stays there when that one ends. A reading has to have seen the two together: what
+a command leaves running when it ends within 30 seconds can be missed. Known are Electron's own processes
 (`electron-processes.ts` says which is the window, a drawing or a host), each session's Claude Code, its terminals and
 its app's servers. The hosts are shared by all sessions, so they count as MoonVane's. CPU is the difference in CPU time since the
 reading before, and memory what would come free ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
@@ -2095,16 +2096,18 @@ reading before, and memory what would come free ([decision 2452](decisions/2452-
 `scripts/mac-processes.ts` builds from C and main runs once per reading. A process's name comes from its arguments, read once
 when it is new, and only the program's name or script is kept.
 
-**Which session a Claude Code is.** The Agent SDK starts it and doesn't say so. Core listens to Node's `child_process`
-channel in the session host, and the session that is running at that moment tells main the pid (`claude-code`).
+**What a session started.** The Agent SDK starts Claude Code and doesn't say so. Core listens to Node's `child_process`
+channel in the session host, and the session that is running at that moment tells main the pid (`started`). So does a
+command you run with `!`. What main itself starts, such as git, is `other`.
 
 **The record.** `Recorder` writes a line every 30 seconds to the profile's `performance` folder, with the slow moments
 since the last one. [Its fields](reference/profile.md#performance) are documented so that a session can read it. A
 reading that fails is in `main.log` once, until it fails in another way.
 
 **Slow moments.** `MainWatch` looks every 100 ms whether main was held up for 250 ms or more, and which call from a page
-took longest. A Mac lets an app in the background wait, so there it counts only when main worked for half of it or a window is
-in front. The window's own come from the preload's `long-animation-frame` observer (`performance:slow`).
+took longest. A Mac may let an app in the background wait, so then it counts only when main worked for a fifth of it. The
+time the computer slept doesn't count. The window's own come from the preload's `long-animation-frame` observer
+(`performance:slow`), with the view it showed.
 
 ## Core and features
 

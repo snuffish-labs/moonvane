@@ -13,6 +13,7 @@ export class MainWatch {
   private last = performance.now();
   private used = process.threadCpuUsage();
   private longest: { name: string; ms: number } | null = null;
+  private asleep = false;
 
   constructor(
     private readonly deps: {
@@ -39,13 +40,21 @@ export class MainWatch {
     }
   }
 
+  /** A Mac's clock runs on while it sleeps, so the time until it woke up looks like one long moment. */
+  sleeps(asleep: boolean): void {
+    this.asleep = asleep;
+    this.begin();
+  }
+
   private look(): void {
+    if (this.asleep) return;
     const now = performance.now();
     const used = process.threadCpuUsage(this.used);
     const ms = now - this.last - EVERY_MS;
     const busyMs = (used.user + used.system) / 1000;
-    // A system that saves power lets an app in the background wait for its turn, and then nothing stood still.
-    if (ms >= FELT_MS && (busyMs >= ms / 2 || this.deps.inFront())) {
+    // A system that saves power lets an app in the background wait for its turn, and then nothing stood still. On a busy
+    // computer main gets far less than a whole core for its work.
+    if (ms >= FELT_MS && (busyMs >= ms / 5 || this.deps.inFront())) {
       this.deps.onSlow({
         ...{ at: Date.now() - ms, where: "main", ms: Math.round(ms), busyMs: Math.round(busyMs) },
         doing: this.longest?.name ?? null,

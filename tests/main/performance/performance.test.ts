@@ -37,8 +37,8 @@ it("puts a busy process on the session it runs under, and on no other", async ()
   const [busy, idle] = await Promise.all([claude(BUSY), claude(WAITS)]);
   children.push(busy.child, idle.child);
   const performance = new Performance(process.pid, processTable(MAC_PROCESSES), () => nothing);
-  performance.startedClaude("busy", busy.pid);
-  performance.startedClaude("idle", idle.pid);
+  performance.startedIn("busy", busy.pid, true);
+  performance.startedIn("idle", idle.pid, true);
   const [slow, quick] = [performance.reader(), performance.reader()];
   await Promise.all([slow(), quick()]);
   await wait(600);
@@ -103,6 +103,16 @@ it("names a program by its file and its script, never by what else it was given"
   );
   expect(programOf(["/bin/bash", "-lc", "curl -H secret"])).toBe("bash");
   expect(programOf(["node", "-e", "secret()"])).toBe("node");
+  for (const [program, option] of [
+    ["perl", "-E"],
+    ["perl", "-0pe"],
+    ["python3", "-Ic"],
+    ["bash", "-ceu"],
+    ["fish", "-C"],
+  ] as const)
+    expect(programOf([program, option, "SECRET"])).toBe(program);
+  expect(programOf(["sh", "TOKEN=secret cmd"])).toBe("sh");
+  expect(programOf(["python3", "-m", "pytest", "-q"])).toBe("python3 pytest");
   expect(programOf(["-zsh"])).toBe("zsh");
   expect(programOf(["/opt/git", "push", "https://token@host"])).toBe("git");
 });

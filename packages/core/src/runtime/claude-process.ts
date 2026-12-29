@@ -10,7 +10,8 @@ export function followClaudeCode(claude: string, tell: (pid: number) => void): (
   const session = currentSessionContext();
   const onStart = (message: unknown) => {
     // Other sessions start theirs in the same process.
-    if (currentSessionContext() !== session) return;
+    const from = currentSessionContext();
+    if (!from || (from !== session && from !== session?.outer)) return;
     const { process: child } = message as { process: ChildProcess };
     child.once("spawn", () => {
       if (child.pid !== undefined && child.spawnargs.includes(claude)) tell(child.pid);
