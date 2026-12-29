@@ -490,8 +490,14 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 
 - History's plan preview (board I · *4*): a row per phase in one grid, so the bars line up: the phase's name in `--text-sm`, a `--space-2` bar in `--accent` on `--line` (`--radius-full`), filled against the fullest phase, and the tokens in mono `--text-xs`, or "unknown". The plan's header row starts with the plan strip's 14px link icon in `--fg-2`; its phases sit under it, indented `--space-6`, each followed by its handoff's row with the same link icon. A handoff's preview lists each section's items one to a line, indented `--space-4`, under the caps heads.
 
+### Settings page
+
+- One page with every section, `--space-8` and `--space-2` apart (boards `SF-*`, `src/renderer/settings/settings.css`). A section's name, `--text-2xl`, stays at the page's top while its rows pass, and under it the caps label of the group: both on `--surface`, without an edge. The name is on `--z-overlay` and the label on `--z-raised`, within the page alone, so a label that leaves goes under the name. What the focus goes to stops under both.
+- In the list the section you are in has its groups under it: `--control-sm` high, `--text-sm` `--fg-2`, in line with the section's name. The one at the top is on `--surface-high` in `--fg` at 600, and the section then has no ground of its own. A section with one group keeps its ground and unfolds nothing. Going to one jumps; nothing glides.
+
 ### Settings row
 
+- The row under the pointer is on `--surface-high`, where `--fg-3` steps up to `--fg-2` and a link is `--fg` and underlined. What has that ground itself (a pick, a switch that is off, a button) stands on `--surface-raised` there.
 - Label in `--text-base` weight 600 over its note in `--text-sm` `--fg-2`, the control at the right. A row kept in Claude Code's own file (Settings › Sessions' Model and Permission mode) has a `~/.claude` chip after its label: mono `--text-xs` `--fg-3`, a `--rule` `--line-control` border, `--radius-1`, inline padding `--space-1`, `--space-2` from the label.
 
 ### Key box
