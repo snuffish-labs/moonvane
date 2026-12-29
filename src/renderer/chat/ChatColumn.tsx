@@ -22,6 +22,7 @@ import { withFiles } from "./files.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { NoteLayer } from "./NoteLayer.js";
 import { gistOf } from "./notes.js";
+import { OutputsContext } from "./outputs.js";
 import { Subagents } from "./Subagents.js";
 import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
@@ -291,6 +292,11 @@ export function ChatColumn(props: ChatColumnProps) {
     return undefined;
   }, [onOpenFile, resolvedSession]);
 
+  const readOutput = useMemo(
+    () => (resolvedSession ? (call: string) => bridge().outputOf(resolvedSession, call) : null),
+    [resolvedSession],
+  );
+
   const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
 
   return (
@@ -315,59 +321,61 @@ export function ChatColumn(props: ChatColumnProps) {
           loaded={props.loaded}
         />
       )}
-      <FileLinkContext.Provider value={handleOpenFile}>
-        <SurfaceTitles.Provider value={titles}>
-          <OpenAskedContext.Provider value={props.onAsked}>
-            <Subagents
-              slot={props.subagents}
-              cards={props.cards}
-              calls={agentCalls}
-              onAsk={() => {
-                props.setDraft(withSubagents(props.draft));
-                setStartersUsed((n) => n + 1);
-              }}
-            >
-              <ChatLog
-                messages={messages}
-                busy={busy}
-                working={props.working}
-                sent={sent}
-                onStop={stop}
-                onMissed={setMissed}
-                onRewind={props.rewind}
-                waiting={waitOf(props, since, held)}
-                checklist={props.checklist}
-                rest={props.rest}
-                stillRuns={props.stillRuns}
-                did={props.did}
-                lookAt={props.lookAt}
-                land={props.land}
-                onLanded={props.onLanded}
-                under={props.under}
-                archiving={props.archiving}
-                onKeep={props.onKeep}
-                asks={props.asks === true}
-                ended={props.ended}
-                cards={props.inlineSurfaces}
-                holds={noted.writing !== null}
-                over={<NoteLayer noted={noted} />}
-                asked={
-                  handoff &&
-                  asking !== null && (
-                    <AskPhase
-                      key={asking}
-                      phase={handoff.phase}
-                      ask={props.askPhase}
-                      add={send}
-                      onClose={() => setAsking(null)}
-                    />
-                  )
-                }
-              />
-            </Subagents>
-          </OpenAskedContext.Provider>
-        </SurfaceTitles.Provider>
-      </FileLinkContext.Provider>
+      <OutputsContext.Provider value={readOutput}>
+        <FileLinkContext.Provider value={handleOpenFile}>
+          <SurfaceTitles.Provider value={titles}>
+            <OpenAskedContext.Provider value={props.onAsked}>
+              <Subagents
+                slot={props.subagents}
+                cards={props.cards}
+                calls={agentCalls}
+                onAsk={() => {
+                  props.setDraft(withSubagents(props.draft));
+                  setStartersUsed((n) => n + 1);
+                }}
+              >
+                <ChatLog
+                  messages={messages}
+                  busy={busy}
+                  working={props.working}
+                  sent={sent}
+                  onStop={stop}
+                  onMissed={setMissed}
+                  onRewind={props.rewind}
+                  waiting={waitOf(props, since, held)}
+                  checklist={props.checklist}
+                  rest={props.rest}
+                  stillRuns={props.stillRuns}
+                  did={props.did}
+                  lookAt={props.lookAt}
+                  land={props.land}
+                  onLanded={props.onLanded}
+                  under={props.under}
+                  archiving={props.archiving}
+                  onKeep={props.onKeep}
+                  asks={props.asks === true}
+                  ended={props.ended}
+                  cards={props.inlineSurfaces}
+                  holds={noted.writing !== null}
+                  over={<NoteLayer noted={noted} />}
+                  asked={
+                    handoff &&
+                    asking !== null && (
+                      <AskPhase
+                        key={asking}
+                        phase={handoff.phase}
+                        ask={props.askPhase}
+                        add={send}
+                        onClose={() => setAsking(null)}
+                      />
+                    )
+                  }
+                />
+              </Subagents>
+            </OpenAskedContext.Provider>
+          </SurfaceTitles.Provider>
+        </FileLinkContext.Provider>
+      </OutputsContext.Provider>
       <WaitingBand
         cards={props.cards}
         since={since}

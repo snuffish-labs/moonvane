@@ -334,6 +334,7 @@ export function installBridge(data: BridgeData): void {
         problem: null,
       };
     },
+    outputOf: async () => null,
     unsentOf: async (id) => data.waited?.[id] ?? [],
     keepUnsent: async () => undefined,
     makeFolder: refused,
