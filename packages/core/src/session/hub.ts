@@ -922,6 +922,7 @@ export class SessionHub {
       this.transcript.addSteered(text, images, id);
       this.broadcastSnapshot();
     } else this.submit(text, runId, images);
+    this.settings.sent(text);
     const passable = images.length > 0 && this.settings.current().coordinator === true;
     this.opts.onHostMsg?.({ type: "sent", text, ...(passable ? { images } : {}) });
     return taken;

@@ -1745,6 +1745,27 @@ describe("SessionHub control messages", () => {
     });
   });
 
+  it("takes a `/model` that is typed for a pick, and leaves the change to Claude Code", async () => {
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    if (agent.control)
+      agent.control.models = async () => [...MODELS, { ...MODELS[0], value: "default" } as ModelOption];
+    hub.attachAgent(agent);
+    await flush();
+    const typed = (text: string) => {
+      hub.handle(tab, { type: "send", text });
+      hub.setBusy(false);
+      return hub.sessionSettings().model;
+    };
+    expect(typed("/model opus")).toBe("opus");
+    expect(typed("/model")).toBe("opus");
+    expect(typed("/model no-such-model")).toBe("opus");
+    expect(typed("Say what /model haiku does")).toBe("opus");
+    expect(typed("/model default")).toBeNull();
+    expect(calls.control).toEqual([]);
+    expect(calls.sent).toContain("/model opus");
+  });
+
   it("shows a resumed session's own model, unless that is the default or one picked at the start", async () => {
     const row = (value: string, resolvedModel: string) => ({ ...MODELS[0], value, resolvedModel }) as ModelOption;
     const shown = async (ranOn: string | null, models: ModelOption[], picked: string | null = null) => {
