@@ -366,8 +366,8 @@ then verifies the packaged modules with `node` against the isolated copy:
   one that the workflow's list leaves out.
 - The terminals' native module lies outside the asar, with its helper executable on macOS: a shell started with the
   package's own copy has to print something.
-- On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in of the
-  MoonVane it is packed in, and refuses the same ask from anywhere else (`scripts/try-app-control.mjs`).
+- On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in that
+  is signed as MoonVane, and refuses the same ask from anything else (`scripts/try-app-control.mjs`).
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step

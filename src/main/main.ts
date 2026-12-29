@@ -1559,7 +1559,7 @@ const otherApps = new OtherApps(appGuard, (id, shown) => win?.webContents.send(O
 const claudesOtherApps = new ClaudesOtherApps(
   appGuard,
   otherApps,
-  new AppControl(APP_CONTROL),
+  new AppControl(APP_CONTROL, join(app.getPath("userData"), "app-control")),
   (id) => appFolderOf(id) !== null,
 );
 /** One message carries both kinds of call: to the session's own app, and to another on the computer. */

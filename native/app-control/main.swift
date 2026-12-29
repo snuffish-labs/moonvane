@@ -13,12 +13,8 @@ struct Failure: Error { let text: String }
 
 // MARK: Who asks
 
-/// The app this one stands in: MoonVane.app/Contents/Helpers/MoonVane App Control.app.
-let enclosing = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent().standardizedFileURL
-
-/// Refuses any program but the one this is packed in: whoever is answered here has this app's permissions. That keeps out
-/// a program that finds the installed copy, not one that packs a copy of this into itself (decision 2451).
+/// Refuses any program that isn't signed as MoonVane: whoever is answered here has this app's permissions. Anyone can sign
+/// that name without a certificate, so it keeps out a program that finds this, not one made to use it (decision 2451).
 func checkPeer(_ fd: Int32) throws {
     var token = audit_token_t()
     var size = socklen_t(MemoryLayout<audit_token_t>.size)
@@ -31,11 +27,11 @@ func checkPeer(_ fd: Int32) throws {
         let code, SecCodeCheckValidity(code, [], nil) == errSecSuccess
     else { throw Failure(text: "the other end of the socket isn't signed") }
     var file: SecStaticCode?
-    var path: CFURL?
+    var info: CFDictionary?
     guard SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file,
-        SecCodeCopyPath(file, [], &path) == errSecSuccess, let path,
-        (path as URL).standardizedFileURL.path == enclosing.path
-    else { throw Failure(text: "only the MoonVane this is packed in can use it") }
+        SecCodeCopySigningInformation(file, [], &info) == errSecSuccess,
+        (info as? [String: Any])?[kSecCodeInfoIdentifier as String] as? String == "com.snuffish.moonvane"
+    else { throw Failure(text: "only MoonVane can use it") }
 }
 
 // MARK: Which app
@@ -327,6 +323,8 @@ func windowNumbers(_ pid: pid_t, at place: CGRect, _ which: CGWindowListOption) 
     config.width = Int(filter.contentRect.width * scale)
     config.height = Int(filter.contentRect.height * scale)
     config.showsCursor = false
+    // A tip or a menu over the window would otherwise make the picture larger, and the window in it smaller.
+    if #available(macOS 14.2, *) { config.includeChildWindows = false }
     let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
         throw Failure(text: "The picture couldn't be made.")
@@ -344,7 +342,7 @@ func part(_ path: String, _ look: Int, _ on: Int, _ name: String) throws -> AXUI
     let e = it.parts[on]
     guard text(e, kAXRoleAttribute) != nil else { throw Failure(text: "[\(on)] is no longer in the app.") }
     let now = label(e)
-    guard now == name else { throw Failure(text: "[\(on)] is \"\(now)\" now.") }
+    guard now == name else { throw Failure(text: now.isEmpty ? "Part \(on) has no name now." : "Part \(on) is called \"\(now)\" now.") }
     return e
 }
 
