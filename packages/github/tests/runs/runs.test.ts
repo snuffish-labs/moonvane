@@ -1,0 +1,176 @@
+import { expect, it } from "vitest";
+import { Offline, RateLimited } from "../../src/api/ask.js";
+import type { KnownAnswers } from "../../src/api/rest.js";
+import { readJobs, readLog, readRuns } from "../../src/runs/runs.js";
+
+const SHA = "a".repeat(40);
+const WEB = "/repos/harbor/web";
+const KEY = { organization: "harbor/web", project: "web", id: 7 };
+const run = (id: number, extra: object = {}) => ({
+  ...{ id, workflow_id: 9, name: "CI", run_number: id + 100, display_title: "Paste a link", event: "push" },
+  ...{ head_branch: "main", head_sha: SHA, head_repository: { id: 501 }, pull_requests: [] },
+  ...{ actor: { login: "mira-k" }, status: "completed", conclusion: "success" },
+  created_at: `2026-12-20T09:0${id}:00Z`,
+  run_started_at: `2026-12-20T09:0${id}:05Z`,
+  updated_at: `2026-12-20T09:0${id}:50Z`,
+  html_url: `https://github.com/harbor/web/actions/runs/${id}`,
+  ...extra,
+});
+const step = (number: number, name: string, conclusion: string | null, from: string, to: string | null) => ({
+  ...{ number, name, conclusion, status: conclusion === null ? "in_progress" : "completed" },
+  ...{ started_at: from, completed_at: to },
+});
+const FAILED_JOB = {
+  ...{ id: 61, name: "test", status: "completed", conclusion: "failure" },
+  ...{ started_at: "2026-12-20T09:00:00Z", completed_at: "2026-12-20T09:04:30Z" },
+  steps: [
+    step(1, "Set up", "success", "2026-12-20T09:00:00Z", "2026-12-20T09:00:59Z"),
+    step(2, "Run npm test", "failure", "2026-12-20T09:01:00Z", "2026-12-20T09:04:20Z"),
+    step(3, "Deploy", "skipped", "2026-12-20T09:04:20Z", "2026-12-20T09:04:20Z"),
+  ],
+};
+const GOING_JOB = {
+  ...{ id: 62, name: "build", status: "in_progress", conclusion: null },
+  ...{ started_at: "2026-12-20T09:00:00Z", completed_at: null },
+  steps: [step(1, "Set up", "success", "2026-12-20T09:00:00Z", "2026-12-20T09:00:59Z")],
+};
+
+/** GitHub with a tag on each answer, which says 304 when asked with that tag. A changed answer gets a new one. */
+function github(answers: Record<string, () => unknown>) {
+  const asked: string[] = [];
+  const get = (async (url: string, init: RequestInit) => {
+    const path = url.replace("https://api.github.com", "");
+    const answer = (answers[path] ?? answers[path.split("?")[0] ?? ""])?.();
+    if (answer instanceof Response) return answer;
+    if (answer === undefined) return new Response(null, { status: 404 });
+    const body = JSON.stringify(answer);
+    const etag = `W/"${Buffer.from(body).toString("base64").slice(-40)}${body.length}"`;
+    const same = new Headers(init.headers).get("If-None-Match") === etag;
+    asked.push(`${same ? "same " : ""}${path}`);
+    return same ? new Response(null, { status: 304 }) : new Response(body, { headers: { etag } });
+  }) as unknown as typeof fetch;
+  return { asked, get };
+}
+const web = (runs: () => object[], onMain: () => object[] = () => []) => ({
+  [WEB]: () => ({ default_branch: "main" }),
+  [`${WEB}/actions/runs?per_page=50`]: () => ({ workflow_runs: runs() }),
+  [`${WEB}/actions/runs?branch=main&per_page=50`]: () => ({ workflow_runs: onMain() }),
+  [`${WEB}/actions/runs/7/jobs`]: () => ({ jobs: [FAILED_JOB, GOING_JOB] }),
+});
+const reading = (
+  get: typeof fetch,
+  tracked: Record<string, string> = { "501": "harbor/web" },
+  known: KnownAnswers = new Map(),
+) => readRuns(tracked, "made-up", get, known);
+
+it("reads everyone's runs, the last first, and main's own when the last ones don't reach it", async () => {
+  const { get } = github(
+    web(
+      () => [run(5, { head_branch: "fix/183", pull_requests: [{ number: 184 }] }), run(3)],
+      () => [run(3), run(1, { event: "schedule" })],
+    ),
+  );
+  const { runs, missing } = await reading(get);
+  expect(missing).toEqual([]);
+  expect(runs.map((r) => [r.id, r.branch, r.onDefault, r.pull, r.scheduled])).toEqual([
+    [5, "fix/183", false, 184, false],
+    [3, "main", true, null, false],
+    [1, "main", true, null, true],
+  ]);
+  expect(runs[1]).toEqual({
+    ...{ organization: "harbor/web", project: "web", repositoryId: "501", repository: "web" },
+    ...{ id: 3, pipelineId: 9, pipeline: "CI", number: "103", title: "Paste a link", branch: "main", onDefault: true },
+    ...{ pull: null, by: "mira-k", scheduled: false, commit: SHA, state: "passed", jobs: null },
+    ...{ queued: "2026-12-20T09:03:00Z", started: "2026-12-20T09:03:05Z", finished: "2026-12-20T09:03:50Z" },
+    url: "https://github.com/harbor/web/actions/runs/3",
+  });
+});
+
+it("follows a run from queued to running to failed, and asks again only for what changed", async () => {
+  let now: object = { status: "queued", conclusion: null };
+  const { asked, get } = github(web(() => [run(7, now)]));
+  const known: KnownAnswers = new Map();
+  const [queued] = (await reading(get, undefined, known)).runs;
+  expect(queued).toMatchObject({ state: "queued", started: null, finished: null, jobs: null });
+  now = { status: "in_progress", conclusion: null };
+  asked.length = 0;
+  const [running] = (await reading(get, undefined, known)).runs;
+  expect(running).toMatchObject({ state: "running", finished: null, jobs: { done: 1, of: 2 } });
+  expect(asked).toEqual([
+    `same ${WEB}`,
+    `${WEB}/actions/runs?per_page=50`,
+    `same ${WEB}/actions/runs?branch=main&per_page=50`,
+    `${WEB}/actions/runs/7/jobs?filter=latest&per_page=100`,
+  ]);
+  now = { status: "completed", conclusion: "failure" };
+  const [failed] = (await reading(get, undefined, known)).runs;
+  expect(failed).toMatchObject({ state: "failed", finished: "2026-12-20T09:07:50Z", jobs: null });
+});
+
+it("lets go of the jobs of a run that isn't among the last any more", async () => {
+  let last = [run(7, { status: "in_progress", conclusion: null })];
+  const { get } = github(web(() => last));
+  const known: KnownAnswers = new Map();
+  await reading(get, undefined, known);
+  expect([...known.keys()].filter((path) => path.includes("/jobs"))).toHaveLength(1);
+  last = [run(8)];
+  await reading(get, undefined, known);
+  expect([...known.keys()].filter((path) => path.includes("/jobs"))).toEqual([]);
+});
+
+it("tells how a run ended, and a fork's main from the repository's own", async () => {
+  const ends = ["timed_out", "startup_failure", "cancelled", "skipped", "action_required"];
+  const { get } = github(
+    web(() => [...ends.map((conclusion, i) => run(i + 1, { conclusion })), run(9, { head_repository: { id: 900 } })]),
+  );
+  const { runs } = await reading(get);
+  expect(runs.map((r) => r.state)).toEqual(["passed", "skipped", "skipped", "cancelled", "failed", "failed"]);
+  expect(runs[0]?.onDefault).toBe(false);
+});
+
+it("names a repository it can't read, and still brings the others", async () => {
+  const { get } = github(web(() => [run(1)]));
+  const { runs, missing } = await reading(get, { "501": "harbor/web", "502": "harbor/gone" });
+  expect(runs).toHaveLength(1);
+  expect(missing).toEqual(["Runs in harbor/gone couldn't be read: GitHub answered 404"]);
+});
+
+it("gives up at once when GitHub wants to be left alone or can't be reached", async () => {
+  const { get } = github({ [WEB]: () => new Response(null, { status: 429, headers: { "retry-after": "60" } }) });
+  await expect(reading(get)).rejects.toBeInstanceOf(RateLimited);
+  const cause = Object.assign(new Error("no"), { code: "ENOTFOUND" });
+  const none = (() => Promise.reject(new TypeError("fetch failed", { cause }))) as unknown as typeof fetch;
+  await expect(reading(none)).rejects.toBeInstanceOf(Offline);
+});
+
+it("has a job's log once the job ended, and not for a part that was skipped", async () => {
+  const { get } = github(web(() => []));
+  const jobs = await readJobs(KEY, "made-up", get, new Map());
+  expect(jobs.map((j) => [j.id, j.name, j.state, j.log])).toEqual([
+    ["61", "test", "failed", true],
+    ["62", "build", "running", false],
+  ]);
+  expect(jobs[0]?.steps.map((s) => [s.id, s.state, s.log])).toEqual([
+    ["1", "passed", true],
+    ["2", "failed", true],
+    ["3", "skipped", false],
+  ]);
+  expect(jobs[1]?.steps.map((s) => [s.state, s.log])).toEqual([["passed", false]]);
+});
+
+it("reads the log of one step, or of its whole job", async () => {
+  const LOG = [
+    "2026-12-20T09:00:10.1234567Z Machine is ready",
+    "2026-12-20T09:01:02.1234567Z  ✗ shows VAT per line",
+    "2026-12-20T09:04:20.9234567Z ##[error]Process completed with exit code 1.",
+  ].join("\n");
+  const { get } = github({
+    [`${WEB}/actions/jobs/61`]: () => FAILED_JOB,
+    [`${WEB}/actions/jobs/61/logs`]: () => new Response(LOG),
+  });
+  const read = (at: string | null) => readLog(KEY, "61", at, "made-up", get);
+  expect((await read("2")).log).toBe(" ✗ shows VAT per line\n##[error]Process completed with exit code 1.");
+  expect((await read("1")).log).toBe("Machine is ready");
+  expect((await read(null)).log).toContain("Machine is ready\n ✗ shows VAT");
+  await expect(read("8")).rejects.toThrow("doesn't have that step any more");
+});

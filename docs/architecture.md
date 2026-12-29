@@ -116,9 +116,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`packages/pulls/src/inbox/comments.ts`). [Azure DevOps](#azure-devops)
 
-- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
+- **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`, `runs/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
-- **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for and why a build failed ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
+- **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`, `runs/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for, why a build failed and what a pipeline ran ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/clones/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
@@ -1614,6 +1614,15 @@ time the build ran. The work items it is for are those its pull request is linke
 alone: it gets no tools, as anyone who can push to the branch can write to its log. Settings › Accounts' *Code in PRs and
 branches* and *Per-repo opt out* keep a log from it, and the build still shows.
 
+**Pipelines.** `runs/runs.ts` in main reads the last 50 builds of each project the sign-in reaches, whoever asked for
+them, and the last 50 on each repository's main branch, which a busy project's last ones may not reach. It takes no part
+in the sync: it answers only when it is asked. A project where nothing was asked for in the last day is read at most every
+5 minutes, since most projects of a large organization are quiet. A project that can't be read is named in `missing` and
+keeps what was read before; without the Build (Read) scope the answer says so. While Azure DevOps wants to be left alone
+(`Retry-After`) nothing more is asked. A build's jobs and steps come from its timeline, and its logs are cut as a failed
+build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
+(`packages/pulls/src/runs/runs.ts`), under [GitHub](#github).
+
 **Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
 200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with
 nothing else in it. The window puts them in words (`change-words.ts`). None of it is kept on disk.
@@ -1898,6 +1907,12 @@ comments itself: a name in code, in a quote or in a team's handle isn't a mentio
 is answered for itself. `builds.ts` lists the GitHub Actions runs you started in the last 14 days, and keeps the latest of
 each workflow and branch when it failed. GitHub's log has no step of its own, so the failed step's part is cut out by its
 times. A check that another service ran on your open pull request has only its link.
+
+Pipelines are read apart from the sync, in main and only when asked: `runs/runs.ts` lists the last 50 runs in each
+repository you track and the last 50 on its default branch, whoever started them, and how many jobs a running one has
+done. Each question carries the tag of its last answer (`readAgain` in `rest.ts`), and an answer that is still the same
+doesn't count against GitHub's 5,000 an hour. GitHub has a job's log only once that job ends, also while its run goes on,
+so a job says whether it has one. Only runs of a repository you track can be opened.
 
 `waits.ts` holds both as `packages/pulls` does for Azure DevOps: `MentionNotes` tells new mentions from old, in the
 profile's `github/mentions.json`, and `BuildCauses` asks Claude why each build failed, unless Claude may not read the

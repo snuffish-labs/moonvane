@@ -32,7 +32,7 @@ function neverConnected(cause: Error): boolean {
 }
 
 /** `fetch`'s failure says only "fetch failed"; its cause says why. */
-function noAnswer(err: unknown): unknown {
+export function noAnswer(err: unknown): unknown {
   if (!(err instanceof TypeError) || !(err.cause instanceof Error)) return err;
   if (neverConnected(err.cause)) return new Offline();
   const { code } = err.cause as NodeJS.ErrnoException;

@@ -24,7 +24,7 @@ const LATEST = 10;
 /** Repositories read at the same time. */
 const TOGETHER = 5;
 
-const FAILED = ["failure", "timed_out", "startup_failure"];
+export const FAILED = ["failure", "timed_out", "startup_failure"];
 const at = encodeURIComponent;
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -170,7 +170,7 @@ async function isYours(run: Json, { id, name: full, token, get, me }: Repository
 }
 
 /** Lines from the time a step ran; the log is its whole job's, and each line starts with when it was written. */
-function linesOf(log: string, step: Json): string {
+export function linesOf(log: string, step: Json): string {
   const from = Date.parse(String(step.started_at));
   // GitHub gives whole seconds, and the step's error is its last line.
   const to = Date.parse(String(step.completed_at)) + 1000;
