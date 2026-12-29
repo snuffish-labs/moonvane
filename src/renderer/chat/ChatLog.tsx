@@ -7,7 +7,18 @@ import {
   type TurnInfo,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Fragment, type ReactNode, type Ref, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { awaited, startedFirst, tasksWords } from "../../shared/still-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -29,6 +40,7 @@ import { useTurnEnd } from "./motion.js";
 import { NotedGroups } from "./NotedGroups.js";
 import { notedIn } from "./noted.js";
 import { ProposedSessions } from "./Proposal.js";
+import { RemoveAsk, RemovedRow } from "./RemoveTurn.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
 import { InViewContext } from "./session-in-view.js";
@@ -36,13 +48,15 @@ import { NewestTurnContext } from "./session-links.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
 import { thenStarted, thenYou } from "./then.js";
 import {
-  compactsIn,
+  betweenTurns,
   elapsed,
   groupTurns,
   idOf,
   isCompacting,
+  isRemoved,
   leadLine,
   nowDoing,
+  removable,
   type ToolResults,
   type Turn,
   toolResults,
@@ -155,6 +169,12 @@ export interface ChatLogProps {
   onMissed: (missed: boolean) => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
+  /** Removes the turn one of the user's messages began, once they said so; undefined while none can be. */
+  onRemove?: ((message: UIMessage) => void) | undefined;
+  /** Brings the removed turn back. */
+  onPutBack?: (() => void) | undefined;
+  /** The window's keys act on this chat. */
+  visible?: boolean;
   /** What the running turn waits for you with, since when, and the sessions it proposes; null while nothing does. */
   waiting: {
     since: number | undefined;
@@ -201,6 +221,44 @@ const NOTHING_NOTED: readonly Noted[] = [];
 const cutShort = (turn: Turn | undefined, ended: Stopped | undefined): boolean =>
   ended !== undefined && turn?.info?.end === "error" && [undefined, ended.error].includes(turn.info.error);
 
+/** The turn you are asked about removing, and what its rows and the question do. */
+function useRemoving(props: ChatLogProps, turns: readonly Turn[]) {
+  const { messages, onRemove, onRewind, onKeep, stillRuns = [], visible = false } = props;
+  const [id, setId] = useState<string | null>(null);
+  const can = useMemo(() => removable(messages), [messages]);
+  const latest = useRef(onRewind);
+  latest.current = onRewind;
+  // The same on each render, so the older rows aren't drawn again.
+  const rewind = useCallback((m: UIMessage) => latest.current?.(m), []);
+  const asks = useCallback((m: UIMessage) => setId(m.id), []);
+  // The question goes for good once a turn starts, or archiving asks.
+  const held = onRemove === undefined || onKeep !== undefined;
+  useEffect(() => {
+    if (held) setId(null);
+  }, [held]);
+  const at = held ? -1 : turns.findIndex((t) => t.user?.id === id);
+  const user = turns[at]?.user;
+  const keep = () => setId(null);
+  return {
+    removing: turns[at],
+    ask: (message: string) => (onRemove && can.has(message) ? asks : undefined),
+    rewind: onRewind && rewind,
+    question: user && (
+      <RemoveAsk
+        key={user.id}
+        after={turns.length - at - 1}
+        runs={stillRuns.length > 0}
+        keys={visible}
+        onKeep={keep}
+        onRemove={() => {
+          keep();
+          onRemove?.(user);
+        }}
+      />
+    ),
+  };
+}
+
 /**
  * The conversation in two sides, a row per turn, oldest first: your words and how the turn goes on the left, what
  * Claude did on the right, the older ones folded. It follows new output only while the reader is at the bottom.
@@ -209,7 +267,7 @@ export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working, checklist = NOTHING_NOTED } = props;
   const results = useMemo(() => toolResults(messages), [messages]);
   const turns = useMemo(() => groupTurns(messages), [messages]);
-  const compacts = useMemo(() => compactsIn(messages), [messages]);
+  const between = useMemo(() => betweenTurns(messages), [messages]);
   const noted = useMemo(() => notedIn(turns, checklist), [turns, checklist]);
   // A `! <cmd>` run has no turn times, so its line counts from when the chat went busy.
   const [busySince, setBusySince] = useState(() => Date.now());
@@ -254,10 +312,11 @@ export function ChatLog(props: ChatLogProps) {
     if (folding.opened > 0) onScroll();
   }, [folding.opened, onScroll]);
   const today = new Date().toDateString();
+  const { removing, ask, rewind, question } = useRemoving(props, turns);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
-      <UserMessage key={m.id} message={m} onRewind={props.onRewind} />
+      <UserMessage key={m.id} message={m} onRewind={props.onRewind} onRemove={ask(m.id)} />
     ) : (
       <SessionNote key={m.id} message={m} />
     );
@@ -341,6 +400,7 @@ export function ChatLog(props: ChatLogProps) {
         <div className="kd-turn-claude">
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
+          {t === removing && question}
           {result && <ResultLine source={result.source} />}
           {t === settled && cut ? (
             <StoppedBand {...cut} />
@@ -376,13 +436,17 @@ export function ChatLog(props: ChatLogProps) {
     );
   };
 
-  /** The compacts before the turn `next`, or after the newest one. */
-  const compactRows = (next: string | null) =>
-    compacts
+  /** The compacts and the removed turn before the turn `next`, or after the newest one. */
+  const rowsBefore = (next: string | null) =>
+    between
       .get(next)
-      ?.map((m) => (
-        <CompactRow key={m.id} message={m} open={folding.stands(m.id)} today={today} onToggle={folding.toggle} />
-      ));
+      ?.map((m) =>
+        isRemoved(m) ? (
+          <RemovedRow key={m.id} onPutBack={props.onPutBack} />
+        ) : (
+          <CompactRow key={m.id} message={m} open={folding.stands(m.id)} today={today} onToggle={folding.toggle} />
+        ),
+      );
 
   /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
   const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
@@ -414,7 +478,7 @@ export function ChatLog(props: ChatLogProps) {
         {turns.map((t, i) => {
           return (
             <Fragment key={idOf(t)}>
-              {compactRows(idOf(t))}
+              {rowsBefore(idOf(t))}
               {folds(t) && (
                 <FoldRow
                   turn={t}
@@ -426,7 +490,15 @@ export function ChatLog(props: ChatLogProps) {
                   open={stands(t)}
                   today={today}
                   onToggle={folding.toggle}
+                  onRewind={rewind}
+                  onRemove={ask(t.user.id)}
                 />
+              )}
+              {t === removing && !stands(t) && (
+                <div className="kd-turn kd-turn-asked">
+                  <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who} />
+                  <div className="kd-turn-claude">{question}</div>
+                </div>
               )}
               <Folded open={stands(t)} onUnfold={() => folding.toggle(idOf(t))}>
                 {() => row(t)}
@@ -434,7 +506,7 @@ export function ChatLog(props: ChatLogProps) {
             </Fragment>
           );
         })}
-        {compactRows(null)}
+        {rowsBefore(null)}
         {props.asked}
         {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
         <div className="kd-turn kd-turn-tail">
