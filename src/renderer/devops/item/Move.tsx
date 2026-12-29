@@ -71,7 +71,7 @@ export function calledOf(
 }
 
 /** What the fact is once your changes that wait are out; `now` when none sets it, or they are held. */
-export function valueAfter(waiting: readonly Unsent[], what: "assigned" | "sprint", now: string): string {
+export function valueAfter(waiting: readonly Unsent[], what: Target["what"], now: string): string {
   const held = waiting[0]?.held;
   if (held && held.why !== "going") return now;
   const set = waiting.flatMap(({ approved }) =>
@@ -87,11 +87,10 @@ export function valueAfter(waiting: readonly Unsent[], what: "assigned" | "sprin
 export type Way = "backlog" | "finished";
 
 /** Takes only you off an issue: the others who have it keep it. */
-function takingOff(item: WorkItemDetails, unsent: readonly Unsent[]): Asking {
+function takingOff(item: WorkItemDetails, waiting: readonly Unsent[]): Asking {
   if (!item.gives?.includes("assigned"))
     throw new Error("Your access to its repository doesn't let you change who has it.");
   const among = item.people ?? [];
-  const waiting = unsent.filter(({ organization, id }) => organization === item.organization && id === item.id);
   const from = valueAfter(waiting, "assigned", loginsOf(among));
   const having = peopleWith(from, among);
   const others = having.filter(({ you }) => !you);
@@ -101,12 +100,14 @@ function takingOff(item: WorkItemDetails, unsent: readonly Unsent[]): Asking {
 }
 
 /** Closes an issue as not planned, by the name its repository has for that. */
-function closing(item: WorkItemDetails, states: readonly StateChoice[]): Asking {
+function closing(item: WorkItemDetails, waiting: readonly Unsent[], states: readonly StateChoice[]): Asking {
   if (isFixedForYou(item)) throw new Error(MAY_NOT_MOVE(item));
   const to = states.find((s) => s.removes);
   if (!to) throw new Error("Its repository has no status for what isn't planned. Move has those it has.");
+  const from = valueAfter(waiting, "state", item.state);
   if (to.name === item.state) throw new Error(`It is ${item.state} already.`);
-  return { item, to: { what: "state", from: item.state, to: to.name, name: to.name, finishes: true } };
+  if (to.name === from) throw new Error("You closed it already, which waits to go out.");
+  return { item, to: { what: "state", from, to: to.name, name: to.name, finishes: true } };
 }
 
 /** The move that lets go of an item, for the sheet to show, from the item as it is now. Throws why there is none. */
@@ -118,7 +119,10 @@ export async function lettingGo(
   unsent: readonly Unsent[],
 ): Promise<Asking> {
   const item = await items.read(key);
-  if (onGitHub(item)) return way === "backlog" ? takingOff(item, unsent) : closing(item, await items.states(item));
+  if (onGitHub(item)) {
+    const waiting = unsent.filter(({ organization, id }) => organization === item.organization && id === item.id);
+    return way === "backlog" ? takingOff(item, waiting) : closing(item, waiting, await items.states(item));
+  }
   return lettingGoOfWork(items, item, way);
 }
 
