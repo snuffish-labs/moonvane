@@ -9,7 +9,8 @@ export type TerminalAsk =
   | { type: "write"; id: string; text: string }
   | { type: "resize"; id: string; size: TerminalSize }
   | { type: "read"; id: string; chars: number }
-  | { type: "end"; id: string };
+  | { type: "end"; id: string }
+  | { type: "stop" };
 
 const port = process.parentPort;
 if (!port) throw new Error("The terminal host runs only as MoonVane's utilityProcess.");
@@ -27,5 +28,7 @@ port.on("message", ({ data }: { data: TerminalAsk }) => {
       return shells.read(data.id, data.chars);
     case "end":
       return shells.end(data.id);
+    case "stop":
+      return shells.endAll().then(() => process.exit(0));
   }
 });

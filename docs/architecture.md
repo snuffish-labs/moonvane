@@ -1063,7 +1063,7 @@ its own that main forks with the first terminal: `Shells` starts each in a termi
 a native module, looks up the command that runs in it, and holds one back while the window can't keep up. `Terminals`
 in main knows which there are and keeps the last 200,000 characters each wrote, to draw it again after a reload. The
 window's page names a session or a terminal, never a folder or a program. Claude has no way to open one or to read it.
-Archiving the session or quitting MoonVane ends them, with all that runs in them.
+Archiving the session or quitting MoonVane ends them, with all that runs in them, in the background too.
 
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what

@@ -37,27 +37,70 @@ interface Shell {
   unread: number;
   isHeld: boolean;
   looking: NodeJS.Timeout | undefined;
+  /** How many looks were begun, and the newest that has answered. */
+  looks: number;
+  answered: number;
   doing: string | null;
   isEnding: boolean;
+  gone: Promise<void>;
 }
 
 const ps = (...args: string[]): Promise<string> =>
   // It fails when the process has just gone, which says that nothing runs.
   new Promise((resolve) => execFile("ps", args, (err, said) => resolve(err ? "" : said.trim())));
 
-/** The command in the foreground of a shell's terminal; null while that is the shell itself. */
-async function commandIn(shell: number): Promise<string | null> {
-  const front = await ps("-o", "tpgid=", "-p", String(shell));
-  if (!/^\d+$/.test(front) || Number(front) === shell) return null;
-  return (await ps("-o", "args=", "-p", front)) || null;
+interface Running {
+  group: number;
+  /** The group that has the terminal's keyboard. */
+  front: number;
+  isOver: boolean;
+  command: string;
 }
 
-/** The environment of a shell: MoonVane's own, without what only Electron and MoonVane read. */
+/** What runs in a shell's terminal, the shell too. */
+async function runningIn(shell: number): Promise<Running[]> {
+  const tty = await ps("-o", "tty=", "-p", String(shell));
+  if (!/\d/.test(tty)) return [];
+  return (await ps("-o", "pgid=,tpgid=,stat=,args=", "-t", tty)).split("\n").flatMap((line) => {
+    const [, group, front, state = "", command = ""] = /^\s*(\d+)\s+(-?\d+)\s+(\S+)\s+(.*)$/.exec(line) ?? [];
+    return group ? [{ group: Number(group), front: Number(front), isOver: state.startsWith("Z"), command }] : [];
+  });
+}
+
+/** The command in the foreground of a shell's terminal, of a pipeline the first still there; null while it is the shell. */
+async function commandIn(shell: number): Promise<string | null> {
+  const front = (await runningIn(shell)).find((one) => one.group === one.front && !one.isOver);
+  return front && front.group !== shell ? front.command : null;
+}
+
+/** Tells every job of a shell that its terminal is gone. Not each shell passes that on to those in the background. */
+async function hangUp(shell: number): Promise<void> {
+  for (const group of new Set([...(await runningIn(shell)).map((one) => one.group), shell]))
+    for (const signal of ["SIGHUP", "SIGCONT"] as const)
+      try {
+        process.kill(-group, signal);
+      } catch (err) {
+        // It has just gone, or runs as another user, whom the system tells once the shell has ended.
+        if (!["ESRCH", "EPERM"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+      }
+}
+
+/** What only MoonVane, Electron, npm or a terminal around MoonVane reads. */
+const NOT_THE_SHELLS =
+  /^(?:(?:ELECTRON|MOONVANE|CHROME|npm)_.*|NODE|INIT_CWD|APPDIR|APPIMAGE|ARGV0|OWD|TMUX|TMUX_PANE|STY|WINDOW|WINDOWID|TERMCAP|COLUMNS|LINES)$/;
+
+/** The environment of a shell: the one MoonVane was started in, without what the way it was started added. */
 export function shellEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Record<string, string> {
-  const own = /^(?:ELECTRON_|MOONVANE_|CHROME_)/;
-  const kept = Object.entries(env).flatMap(([name, value]) =>
-    value === undefined || own.test(name) ? [] : [[name, value]],
-  );
+  // `npm start` puts MoonVane's own tools first on the PATH, and an AppImage its own libraries.
+  const isAdded = (folder: string) =>
+    (env.npm_lifecycle_event !== undefined && /\/node_modules\/\.bin$|\/node-gyp-bin$/.test(folder)) ||
+    (env.APPDIR !== undefined && folder.startsWith(env.APPDIR));
+  const kept = Object.entries(env).flatMap(([name, value]) => {
+    if (value === undefined || NOT_THE_SHELLS.test(name)) return [];
+    if (!/^(?:PATH|LD_LIBRARY_PATH|XDG_DATA_DIRS|GSETTINGS_SCHEMA_DIR)$/.test(name)) return [[name, value]];
+    const folders = value.split(":").filter((folder) => folder !== "" && !isAdded(folder));
+    return folders.length > 0 ? [[name, folders.join(":")]] : [];
+  });
   return {
     // An app opened from the Dock has no language, and a shell then takes every letter outside English apart.
     ...(platform === "darwin" && !env.LC_ALL && !env.LC_CTYPE && { LANG: "en_US.UTF-8" }),
@@ -83,9 +126,13 @@ export class Shells {
       this.say({ type: "ended", id, why: `${shell} couldn't start. ${(err as Error).message}` });
       return;
     }
+    let isGone = (): void => undefined;
+    const gone = new Promise<void>((resolve) => {
+      isGone = resolve;
+    });
     const its: Shell = {
       ...{ pty, isUsed: false, piece: "", sending: undefined, unread: 0, isHeld: false },
-      ...{ looking: undefined, doing: null, isEnding: false },
+      ...{ looking: undefined, looks: 0, answered: 0, doing: null, isEnding: false, gone },
     };
     this.open.set(id, its);
     pty.onData((text) => {
@@ -99,6 +146,7 @@ export class Shells {
       this.open.delete(id);
       const failed = !its.isEnding && !its.isUsed && (exitCode !== 0 || signal);
       this.say({ type: "ended", id, why: failed ? `${shell} ended with exit code ${exitCode}.` : null });
+      isGone();
     });
   }
 
@@ -111,7 +159,12 @@ export class Shells {
   }
 
   resize(id: string, { cols, rows }: TerminalSize): void {
-    this.open.get(id)?.pty.resize(cols, rows);
+    try {
+      this.open.get(id)?.pty.resize(cols, rows);
+    } catch (err) {
+      // Its shell has just ended, which is said next. Uncaught, this would end every other terminal.
+      if (!/EBADF|ENOTTY|already exited/.test((err as Error).message)) throw err;
+    }
   }
 
   /** This much of what it wrote has been drawn, or needn't be. */
@@ -124,15 +177,21 @@ export class Shells {
     its.pty.resume();
   }
 
-  /** Ends a shell and what runs in it, as closing a terminal's window does. */
-  end(id: string): void {
+  /** Ends a shell and what runs in it, as closing a terminal's window does, and resolves once the shell has gone. */
+  async end(id: string): Promise<void> {
     const its = this.open.get(id);
-    if (!its || its.isEnding) return;
+    if (!its) return;
+    if (its.isEnding) return its.gone;
     its.isEnding = true;
     // Held back, it would never hear that its shell has ended.
     its.pty.resume();
-    its.pty.kill();
     setTimeout(() => this.open.get(id) === its && its.pty.kill("SIGKILL"), KILL_MS);
+    await hangUp(its.pty.pid);
+    return its.gone;
+  }
+
+  async endAll(): Promise<void> {
+    await Promise.all([...this.open.keys()].map((id) => this.end(id)));
   }
 
   private send(id: string, its: Shell): void {
@@ -149,9 +208,14 @@ export class Shells {
 
   private look(id: string, its: Shell): void {
     its.looking ??= setTimeout(async () => {
-      const command = await commandIn(its.pty.pid);
+      // What comes from here on may have changed it again, so it asks for a look of its own.
       its.looking = undefined;
-      if (this.open.get(id) !== its || command === its.doing) return;
+      its.looks += 1;
+      const look = its.looks;
+      const command = await commandIn(its.pty.pid);
+      if (this.open.get(id) !== its || look < its.answered) return;
+      its.answered = look;
+      if (command === its.doing) return;
       its.doing = command;
       this.say({ type: "doing", id, command });
     }, LOOK_MS);

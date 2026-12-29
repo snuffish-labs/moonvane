@@ -1579,15 +1579,13 @@ const quitSequence = new QuitSequence({
     alerts.clearAll();
     devOps.stop();
     gitHub.stop();
-    terminals.stop();
   },
   drainSessions: () => {
     const active = sessions;
     const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll()]).then(
-      () => undefined,
-    );
+    const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
+    return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () =>

@@ -117,15 +117,20 @@ const bridge: MoonVaneBridge = {
       }),
     start: (session, size) => ipcRenderer.invoke("terminal:start", session, size),
     show: (id, fn, onError) => {
-      let shown = false;
+      let [shown, left] = [false, false];
       // Until it is shown here, what comes is for a page before this one, and in what `terminal:show` answers.
       const listener = (_e: unknown, its: string, text: string) => shown && its === id && fn(text, text.length);
       ipcRenderer.on("terminal:wrote", listener);
-      ipcRenderer.invoke("terminal:show", id).then((text: string) => {
-        shown = true;
-        fn(text, 0);
-      }, onError);
+      ipcRenderer.invoke("terminal:show", id).then(
+        (text: string) => {
+          if (left) return;
+          shown = true;
+          fn(text, 0);
+        },
+        (err) => left || onError(err),
+      );
       return () => {
+        left = true;
         ipcRenderer.removeListener("terminal:wrote", listener);
         void ipcRenderer.invoke("terminal:leave", id);
       };

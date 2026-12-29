@@ -14,12 +14,18 @@ export interface TerminalHost {
   postMessage(msg: TerminalAsk): void;
   on(event: "message", fn: (msg: ShellMsg) => void): unknown;
   on(event: "exit", fn: (code: number) => void): unknown;
-  kill(): boolean;
 }
+
+/** The modes a program turns on or off once and counts on from then: another screen, keys for a program, the mouse. */
+const ESC = "\x1b";
+const MODES = new RegExp(`${ESC}\\[\\?([\\d;]+)([hl])`, "g");
+const LINE_OR_CODE = new RegExp(`[\n${ESC}]`);
 
 interface Open extends Terminal {
   session: string;
   text: string;
+  /** The modes where `text` begins, those a program changed: `h` is on, `l` off. */
+  modes: Map<string, string>;
   /** Sent to the window and not drawn there yet; null while no page shows it. */
   owed: number | null;
 }
@@ -53,7 +59,7 @@ export class Terminals {
   start(session: string, cwd: string, size: TerminalSize): string {
     const id = randomUUID();
     this.host ??= this.fork();
-    this.open.set(id, { ...{ id, session, doing: null, ended: null }, text: "", owed: null });
+    this.open.set(id, { ...{ id, session, doing: null, ended: null }, text: "", modes: new Map(), owed: null });
     this.host.postMessage({ type: "start", id, shell: this.deps.shell, cwd, size });
     this.deps.onChange(session);
     return id;
@@ -64,7 +70,7 @@ export class Terminals {
     const its = this.its(id);
     this.leave(id);
     its.owed = 0;
-    return its.text;
+    return [...its.modes].map(([mode, turn]) => `${ESC}[?${mode}${turn}`).join("") + its.text;
   }
 
   /** No page shows it any more, so nothing waits for one to draw it. */
@@ -109,10 +115,15 @@ export class Terminals {
     for (const its of [...this.open.values()]) if (its.session === session) this.end(its.id);
   }
 
-  /** MoonVane quits: the shells hear that their terminals are gone, as when a terminal app does. */
-  stop(): void {
+  /** MoonVane quits: ends every terminal and what runs in it, and resolves once the host has gone. */
+  stop(): Promise<void> {
+    const { host } = this;
     this.open.clear();
-    this.host?.kill();
+    if (!host) return Promise.resolve();
+    return new Promise((resolve) => {
+      host.on("exit", () => resolve());
+      host.postMessage({ type: "stop" });
+    });
   }
 
   private its(id: string): Open {
@@ -148,13 +159,24 @@ export class Terminals {
   }
 
   private wrote(its: Open, text: string): void {
-    its.text = (its.text + text).slice(-KEPT_CHARS);
+    its.text += text;
+    if (its.text.length > KEPT_CHARS) this.cut(its);
     if (its.owed === null) {
       this.host?.postMessage({ type: "read", id: its.id, chars: text.length });
       return;
     }
     its.owed += text.length;
     this.deps.onWrote(its.id, text);
+  }
+
+  /** Lets go of the oldest, up to where a line or a code begins, so that none is cut in two. */
+  private cut(its: Open): void {
+    const over = its.text.length - KEPT_CHARS;
+    const more = its.text.slice(over).search(LINE_OR_CODE);
+    const at = over + Math.max(more, 0);
+    for (const [, modes = "", turn = ""] of its.text.slice(0, at).matchAll(MODES))
+      for (const mode of modes.split(";")) its.modes.set(mode, turn);
+    its.text = its.text.slice(at);
   }
 
   private forget({ id, session }: Open): void {

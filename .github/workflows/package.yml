@@ -123,7 +123,9 @@ jobs:
       - name: Packaged terminal runs a shell
         shell: bash
         run: |
-          out=$(PTY="$ISOLATED_RES/app.asar.unpacked/node_modules/node-pty" node -e '
+          # node-pty looks for its helper outside the asar by its path, which already is outside here.
+          cp -a "$ISOLATED_RES/app.asar.unpacked/node_modules/node-pty" "$RUNNER_TEMP/node-pty"
+          out=$(PTY="$RUNNER_TEMP/node-pty" node -e '
             const { spawn } = require(process.env.PTY);
             const shell = spawn("/bin/sh", ["-c", "read x; echo it is $x"], {});
             shell.onData((text) => process.stdout.write(text));

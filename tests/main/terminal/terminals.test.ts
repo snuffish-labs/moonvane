@@ -14,7 +14,7 @@ function served() {
     fork: () => {
       const asked: TerminalAsk[] = [];
       const host = Object.assign(new EventEmitter(), {
-        ...{ asked, kill: () => true, postMessage: (msg: TerminalAsk) => void asked.push(msg) },
+        ...{ asked, postMessage: (msg: TerminalAsk) => void asked.push(msg) },
       });
       hosts.push(host);
       return host;
@@ -75,6 +75,31 @@ it("gives a page what was written before it, and holds a terminal only for a pag
   ask("read", id, 50);
   expect(read()).toEqual([2, 3, 2]);
   expect(ask("show", id)).toBe("$ hello");
+});
+
+it("keeps the newest of what was written, with the modes a program turned on before that", () => {
+  const { ask, says } = served();
+  const id = ask("start", "s1", size);
+  says({ type: "wrote", id, text: "\x1b[?1049;1h\x1b[?25l\x1b[?2004h\x1b[?2004l" });
+  says({ type: "wrote", id, text: `${"x".repeat(150_000)}\x1b[38;5;12m${"y".repeat(199_997)}` });
+  // The colour's code was cut in two, so what is left of it goes too, up to the next line.
+  says({ type: "wrote", id, text: "\nlast" });
+  expect(ask("show", id)).toBe("\x1b[?1049h\x1b[?1h\x1b[?25l\x1b[?2004l\nlast");
+});
+
+it("ends its host as MoonVane quits, and waits for it", async () => {
+  const { ask, asked, terminals, hosts } = served();
+  await terminals.stop();
+  ask("start", "s1", size);
+  let isGone = false;
+  const stopped = terminals.stop().then(() => {
+    isGone = true;
+  });
+  expect(asked("stop")).toHaveLength(1);
+  await Promise.resolve();
+  expect(isGone).toBe(false);
+  hosts[0]?.emit("exit", 0);
+  await stopped;
 });
 
 it("says so when the terminals' process ends, and starts another for the next", () => {
