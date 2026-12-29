@@ -10,7 +10,7 @@ afterEach(cleanup);
 const HEAD = "a".repeat(40);
 const pull = (over: Partial<MergePull> = {}): MergePull => ({
   ...{ organization: "harbor", repositoryId: "501", repository: "web", id: 7, title: "Pay by card" },
-  ...{ source: "pay", target: "main", head: HEAD, conflicts: false },
+  ...{ source: "pay", target: "main", head: HEAD, conflicts: false, me: "sam" },
   reviewers: [{ id: "mira", name: "Mira Holm", vote: 10, required: false }],
   checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
   about: { description: "", workItems: [{ id: 9, title: "Cards fail" }], titlesError: null },

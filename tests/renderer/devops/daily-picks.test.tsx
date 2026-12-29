@@ -29,6 +29,7 @@ describe("daily Work workflow picks", () => {
       source: "feature/9012-retry",
       target: "main",
       conflicts: false,
+      me: "u0",
       reviewers: [{ id: "u1", name: "Anna Lind", vote: 10, required: true }],
       checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
       about: {

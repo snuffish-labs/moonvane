@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { MergeDialog } from "../../../src/renderer/pulls/MergeDialog.js";
 import type { MergePull } from "../../../src/renderer/pulls/MergeFrame.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { latePush } from "../../helpers/late-pushes.js";
 
 afterEach(cleanup);
@@ -22,6 +23,7 @@ const pull = (over: Partial<MergePull> = {}): MergePull => ({
   repository: "webshop",
   head: HEAD,
   conflicts: false,
+  me: "me",
   reviewers: [reviewer("Sara K", 10), reviewer("Mikael R", 5), reviewer("Jonas B", 0)],
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
   about: { description: "", workItems: [{ id: 9047, title: "VAT per line on the receipt" }], titlesError: null },
@@ -84,6 +86,22 @@ describe("the merge dialog", () => {
       expect(plain.onSeePush).not.toHaveBeenCalled();
       cleanup();
     }
+  });
+
+  it("doesn't say the push came after your own approval, or a team's", async () => {
+    const reviewers = [{ ...reviewer("Sam K", 10), id: "me" }, reviewer("Sara K", 10), reviewer("[shop]\\Backend", 10)];
+    const { dialog } = await open(pull({ late: latePush(NOW), reviewers }));
+    expect(dialog.textContent).toContain("Jonas pushed 1 commit after Sara approved.");
+  });
+
+  it("shows the push with the key you gave it, which its button says", async () => {
+    bindKeys({ "pulls.seePush": "P" });
+    const { dialog, onSeePush } = await open(pull({ late: latePush(NOW) }));
+    expect(screen.getByRole("button", { name: /^See the push/ }).textContent).toBe("See the pushP");
+    fireEvent.keyDown(dialog, { key: "s", code: "KeyS" });
+    expect(onSeePush).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: "p", code: "KeyP" });
+    expect(onSeePush).toHaveBeenCalledOnce();
   });
 
   it("says it merges cleanly only when Azure DevOps has checked", async () => {

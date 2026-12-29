@@ -274,10 +274,11 @@ export const PULLS: FeatureGroup = {
       id: "see-the-push",
       name: "See a push after the approval",
       does: "Says when someone else pushed to yours after it was approved, and shows only those changes. Then it is ready to merge again.",
-      wayIn: "See the push, on your own under Yours, needs you.",
-      keys: "↵",
+      wayIn: "See the push, on your own under Yours, needs you, or when Merge asks.",
+      keys: "↵ · {pulls.seePush} when Merge asks",
       needs: EITHER,
       place: "pulls",
+      shortcuts: ["PRs: See what was pushed after the approval, when Merge asks"],
       noDemonstration: "It takes a teammate who pushes to your branch after the approval.",
     },
     {

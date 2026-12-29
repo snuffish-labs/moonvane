@@ -27,6 +27,7 @@ export type MergePull = Pick<
   | "source"
   | "target"
   | "conflicts"
+  | "me"
   | "reviewers"
   | "checks"
   | "about"
@@ -121,6 +122,8 @@ export function MergeFrame<T extends string>(
 
   const approvers = pull.reviewers.filter((r) => r.vote > 0);
   const approved = approvers.map((r) => r.name);
+  // Your own vote isn't one the push came after, and a team ("[shop]\\Backend") votes through its members.
+  const before = approvers.filter((r) => r.id !== pull.me && !r.name.startsWith("["));
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogBackdrop className="kd-scrim" />
@@ -141,7 +144,7 @@ export function MergeFrame<T extends string>(
             <>
               {late && (
                 <PushedSince
-                  what={lateWords(late, named(approvers, ""))}
+                  what={lateWords(late, named(before, "") || undefined)}
                   more={lateDetail(late, now)}
                   busy={busy}
                   onSee={onSeePush}

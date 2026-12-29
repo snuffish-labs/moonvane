@@ -68,6 +68,7 @@ function Shown(props: {
   pulls: InboxPull[];
   diff: (pull: unknown, range?: PushRange) => Promise<(typeof lateDiff)[]>;
   iterations: () => Promise<PullIteration[]>;
+  onMergeFailed?: (why: string) => void;
 }) {
   const inbox = useUnseen(
     bothInboxes(
@@ -79,7 +80,8 @@ function Shown(props: {
   return (
     <PullsView
       {...{ inbox, now: NOW, diff: props.diff, iterations: props.iterations, starting: [] }}
-      {...{ onReviewing: vi.fn(), onSignIn: vi.fn(), onSyncNow: vi.fn(), onMergeFailed: vi.fn() }}
+      {...{ onReviewing: vi.fn(), onSignIn: vi.fn(), onSyncNow: vi.fn() }}
+      onMergeFailed={props.onMergeFailed ?? vi.fn()}
       {...{ startStep: vi.fn(), startOwn: vi.fn(), pushRead: nope, post: nope, merge: nope }}
       lines={() => Promise.resolve([])}
       threads={() => Promise.resolve([])}
@@ -124,6 +126,17 @@ describe("See the push", () => {
     await screen.findByText("Iteration 2 → 3");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(diff.mock.calls.map((c: unknown[]) => c[1])).toEqual([{ from: 2, to: 3 }]);
+  });
+
+  it("says so when a sync took it off the list while the merge dialog was open", async () => {
+    const onMergeFailed = vi.fn();
+    const { again } = show({ onMergeFailed });
+    fireEvent.click(screen.getByRole("button", { name: /^Merge…/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Merge !1477 into main?" }));
+    again([]);
+    fireEvent.click(dialog.getByRole("button", { name: /^See the push/ }));
+    expect(onMergeFailed).toHaveBeenCalledWith(expect.stringContaining("It isn't in your list any more"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows only the pushes since the approval, and then it is ready until the next one", async () => {

@@ -618,7 +618,7 @@ export function PullsView({
     at: PostAt,
   ) => Promise<PostOutcome>;
   merge: Merge;
-  /** Why a merge failed, when this view was left before Azure DevOps answered. */
+  /** Why a merge failed, when this view was left before Azure DevOps answered, or its push can't be shown. */
   onMergeFailed: (why: string) => void;
   /** Has Claude start on what is in the way of your own pull request, in its session. */
   startStep: (pull: InboxPull, step: OwnStep) => void;
@@ -642,7 +642,11 @@ export function PullsView({
   const seePush = (key: string) => {
     // Gone from the list when a sync since has it merged.
     const pull = entries.find((e) => keyOf(e.pull) === key)?.pull;
-    if (pull) onOpen(pull, { asReviewer: false, thread: null, part: "new" });
+    if (pull) return onOpen(pull, { asReviewer: false, thread: null, part: "new" });
+    onMergeFailed(
+      "It isn't in your list any more: someone may have merged or closed it, so its push can't be shown here.",
+    );
+    inList.refocus();
   };
   const line = inList.at;
   const linkedTo = useLinkedTo(line?.key === at.row ? line?.pull : null, at.place, threads, onOpen);
