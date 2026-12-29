@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir, release } from "node:os";
+import { homedir, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -168,6 +168,8 @@ import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
+import { FirstRun } from "./setup/first-run.js";
+import { findTools, openSignIn } from "./setup/tools.js";
 import {
   createOpenFileQueue,
   DOCK_RECENT_FOLDERS,
@@ -263,6 +265,10 @@ const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
 const NOTES_CHANGED = "coordinator:notes-changed";
 /** What the Tour marks features by (src/shared/ipc.ts's TourBridge; written in src/preload/preload.cts too). */
+const SETUP_WELCOME = "setup:welcome";
+const SETUP_DONE = "setup:done";
+const SETUP_TOOLS = "setup:tools";
+const SETUP_SIGN_IN = "setup:sign-in";
 const TOUR_MARKS = "tour:marks";
 const TOUR_CHANGED = "tour:marks-changed";
 const TOUR_TRIED = "tour:tried";
@@ -1257,6 +1263,11 @@ const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
 /** What the Tour marks features by: only its own page's channels, below, write it. */
+/** Whether the window opens on the guided start (plan GS). */
+const firstRun = new FirstRun(app.getPath("userData"), join(app.getPath("userData"), "setup.json"));
+/** What the guided start looks for tools with. */
+const computer = { env: process.env, home: homedir(), exists: existsSync };
+
 const tourMarks = new TourMarksFile({
   file: join(app.getPath("userData"), "tour.json"),
   on: () => settingsStore.current.tourMarks,
@@ -1951,6 +1962,12 @@ app.whenReady().then(async () => {
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
     const host = sessionHostPath();
+    load(
+      firstRun,
+      "setup.json",
+      "MoonVane can't tell whether it is set up",
+      "Open the setup from ⌘K, with Set up MoonVane, if you want it.",
+    );
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
@@ -2204,6 +2221,10 @@ app.whenReady().then(async () => {
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });
+    handle(SETUP_WELCOME, () => firstRun.welcome());
+    handle(SETUP_DONE, () => firstRun.done());
+    handle(SETUP_TOOLS, () => findTools(computer));
+    handle(SETUP_SIGN_IN, (tool) => openSignIn(tool, { ...computer, platform: process.platform, temp: tmpdir() }));
     handle(TOUR_MARKS, () => tourMarks.now());
     handle(TOUR_TRIED, (id) => tourMarks.tried(id));
     handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));

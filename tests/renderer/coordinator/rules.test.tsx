@@ -66,6 +66,7 @@ function show(
     },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
     ...{ approval: null, card: null, proposes: null, mcp: { servers: null, said: null }, starting: false },
+    projectSettings: null,
     settings: { model: "opus", effort: "high", mode: "default", models: [], readOnly: false },
   };
   render(<RulesPage {...{ coordinator, source, drafts, at, limits }} now={NOW} />);

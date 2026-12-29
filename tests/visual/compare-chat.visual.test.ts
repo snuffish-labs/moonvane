@@ -52,7 +52,18 @@ import {
   writesBesideBoards,
   writesBesideMochaBoards,
 } from "./compare-boards.js";
-import { HOUR, inboxOf, lastLine, newSession, now, past, quiet, sessions, whereMenu } from "./compare-data.js";
+import {
+  everyModel,
+  HOUR,
+  inboxOf,
+  lastLine,
+  newSession,
+  now,
+  past,
+  quiet,
+  sessions,
+  whereMenu,
+} from "./compare-data.js";
 import { brokenLabels } from "./labels.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
@@ -110,7 +121,7 @@ const cartSessions: SessionInfo[] = [
   { title: "Docs screenshots", cwd: "/Users/me/Projects/moonvane" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
-/** What Account header's vc says on connecting, for the V-Menu board: its four models, high effort and Ask. */
+/** What Account header's vc says on connecting, for the ST boards: every model Claude Code lists, high effort and Ask. */
 const menuHello = {
   ...phaseHello,
   context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
@@ -120,33 +131,10 @@ const menuHello = {
     { id: "m1", role: "assistant", parts: [{ type: "text", content: "Splitting this three ways so it goes faster." }] },
   ],
   settings: {
-    model: null,
+    model: "sonnet",
     effort: "high",
     mode: "default",
-    models: [
-      {
-        value: "default",
-        displayName: "Opus 5.5",
-        description: "",
-        resolvedModel: null,
-        efforts: ["low", "medium", "high", "max"],
-      },
-      {
-        value: "fable",
-        displayName: "Fable 5.2",
-        description: "",
-        resolvedModel: null,
-        efforts: ["low", "medium", "high", "max"],
-      },
-      {
-        value: "sonnet",
-        displayName: "Sonnet 5.5",
-        description: "",
-        resolvedModel: null,
-        efforts: ["low", "medium", "high"],
-      },
-      { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
-    ],
+    models: everyModel,
   },
   usage: { ...phaseHello.usage, context: contextOf(410_000) },
 };
@@ -937,46 +925,28 @@ describe("the chat's states beside their boards", () => {
   );
 });
 
-// The canvas draws the session menu in Mocha only: Latte's build is written alone, for the PR's side-by-side.
-describe("the session menu beside its board", () => {
-  it.each([
-    ["mocha", "dark"],
-    ["latte", "light"],
-  ] as const)(
-    "writes V-Menu in %s",
-    async (mode, colorScheme) => {
-      const page = await browser.newPage({
-        viewport: { width: 1440, height: 900 },
-        colorScheme,
-        reducedMotion: "reduce",
-        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-      });
-      const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      await page.addInitScript(installBridge, {
-        past,
-        sessions,
-        waiting: [],
-        inbox: { state: "signed-out" },
-        diffs: [],
-        said: { "3": [menuHello] },
-      } satisfies BridgeData);
-      await page.goto(url);
-      await windowReady(page);
-      await page.keyboard.press("Meta+3");
-      await page.getByRole("button", { name: /Model, effort and mode/ }).click();
-      await page.getByRole("button", { name: /^Back to CLI/ }).waitFor();
-      const build = await page.screenshot({ path: resolve(out, "build", `V-Menu-${mode}.png`) });
-      if (mode === "mocha") {
-        const render = readFileSync(resolve(boards, "V-Menu-mocha.png"));
-        await sideBySide(page, "V-Menu · mocha", render, build, resolve(out, "V-Menu-mocha.png"));
-      }
-      await page.close();
-      expect(errors).toEqual([]);
+const menuData: BridgeData = {
+  ...{ past, sessions, waiting: [], diffs: [] },
+  inbox: { state: "signed-out" },
+  said: { "3": [menuHello] },
+};
+const openMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /Model, effort and mode/ }).click();
+  await p.getByText("Opus 5.5 · high, from your settings").waitFor();
+};
+writesBesideBoards([
+  { board: "ST-menu", keys: ["Meta+3"], open: openMenu, data: menuData },
+  {
+    board: "ST-older",
+    keys: ["Meta+3"],
+    open: async (p) => {
+      await openMenu(p);
+      await p.getByRole("button", { name: /^Older models/ }).click();
+      await p.getByRole("menuitemradio", { name: /Opus 4.6/ }).waitFor();
     },
-    60_000,
-  );
-});
+    data: menuData,
+  },
+]);
 
 describe("a narrow window beside its board", () => {
   it.each([

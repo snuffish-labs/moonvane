@@ -91,6 +91,10 @@ sending to the page, which listens with `on`.
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |
 | `setup:checks-changed` | push | `onSetupChecks(fn, onError)` | Home's setup checks again after sign-in or alert settings change. |
+| `setup:welcome` | ask | `setup.welcome()` | Whether the window opens on the guided start: a new user who hasn't finished or skipped it. |
+| `setup:done` | ask | `setup.done()` | The user finished or skipped the guided start, so it doesn't open by itself again. |
+| `setup:tools` | ask | `setup.tools()` | Where Claude Code, the GitHub CLI and the Azure CLI are on this computer, each null when it isn't there. Looked for again each time. |
+| `setup:sign-in` | ask | `setup.signIn(tool)` | Opens a terminal that signs in with `claude`, `gh` or `az`: `claude setup-token`, `gh auth login` or `az login`. The page names the tool and main has the command. Rejects any other name, a tool that isn't there, and a computer without a terminal it knows. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
@@ -98,7 +102,7 @@ sending to the page, which listens with `on`.
 | `look:code-changed` | push | `onCodeLook(fn, onError)` | Those again after each change. |
 | `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
-| `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
+| `claude:default-mode` | ask | `claudeDefaultMode(cwd?)` | The mode a folder's Claude Code settings start in, or only the user's own without `cwd`; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel(cwd?)` | The model Claude Code's settings pick (respecting `cwd`'s project settings when given). |
 
 ## Needs you

@@ -29,6 +29,7 @@ const session = (
     card: null,
     proposes: null,
     settings: null,
+    projectSettings: null,
     mcp: { servers: null, said: null },
     starting: false,
   },

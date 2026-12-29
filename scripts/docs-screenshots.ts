@@ -12,6 +12,10 @@ import { join, resolve } from "node:path";
 const SHOTS = {
   "home.png": "compare/build/New-session-mocha.png",
   "home-latte.png": "compare/build/New-session-latte.png",
+  "setup-welcome.png": "compare/build/GS-welcome-mocha.png",
+  "setup-welcome-latte.png": "compare/build/GS-welcome-latte.png",
+  "setup-claude.png": "compare/build/GS-claude-mocha.png",
+  "setup-claude-latte.png": "compare/build/GS-claude-latte.png",
   "tour.png": "compare/build/TR-play-mocha.png",
   "tour-latte.png": "compare/build/TR-play-latte.png",
   "tour-marks.png": "compare/build/TR-marks-mocha.png",

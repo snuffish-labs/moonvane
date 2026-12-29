@@ -445,7 +445,7 @@ export interface MainSessionsDeps<
     dockBadge: () => boolean;
     archivedSessions: () => string[];
     toggleTheme: () => Promise<void>;
-    defaultMode: (cwd: string) => Promise<string | null>;
+    defaultMode: (cwd?: string) => Promise<string | null>;
     archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
     readDiscussions: () => boolean;
     itemFolder: (project: Pick<SessionItem, "organization" | "project">) => string | null;
@@ -1106,7 +1106,7 @@ export function serveSessions<
   handle(THEME_TOGGLE, () => settings.toggleTheme());
   handle(WINDOW_CONTROL, (action) => controlWindow(parseWindowControl(action)));
   // The session menu's Reset: read each time, since the CLI or Settings may have changed the files.
-  handle(CLAUDE_MODE, (cwd) => settings.defaultMode(knownFolders.check(cwd, home)));
+  handle(CLAUDE_MODE, (cwd) => settings.defaultMode(cwd === undefined ? undefined : knownFolders.check(cwd, home)));
   const globalModelLabel = () => {
     const t = now();
     if (!modelLabel || t - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: t, label: readModelLabel() };

@@ -18,59 +18,139 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* Gap is set here because ui-sdk's popover rule spaces what is in it. */
 .kd-session-menu {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  box-sizing: border-box;
+  gap: 0;
   width: var(--session-menu);
   max-height: var(--available-height);
   overflow-y: auto;
   margin: 0;
-  padding: var(--space-3);
+  padding: var(--space-1);
   border: var(--rule) solid var(--line-pop);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--fg);
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
-.kd-session-menu-title {
-  margin: 0;
-  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
-}
-.kd-session-menu-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+.kd-session-menu-group {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: var(--rule) solid var(--line);
 }
 .kd-session-menu-name {
-  color: var(--fg-2);
-  font-size: var(--text-xs);
+  display: block;
+  padding: var(--space-1) 0;
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
-/* Rows of choices fill the menu's width. */
-.kd-session-menu-choices {
-  align-self: stretch;
+.kd-session-menu-models > .kd-session-menu-name {
+  padding-inline: var(--space-3);
 }
-.kd-session-menu-choices > .kd-segment {
-  text-align: center;
-}
-.kd-session-menu-note {
-  margin: 0;
-  color: var(--fg-2);
-}
-.kd-session-menu-choices[data-column] {
-  flex-direction: column;
-}
-.kd-session-menu-choices[data-column] > .kd-segment {
-  text-align: left;
-}
-.kd-session-menu-actions {
+/* Gap is set here because ui-sdk's radio-group rule spaces the rows. */
+.kd-session-menu-models > .kd-session-menu-choices {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: 0;
 }
 
-/* A label squeezed onto two lines reads as two buttons; a row too full wraps instead. */
-.kd-session-menu-actions > * {
-  flex-shrink: 0;
+/* A row: a model to pick, or something to do with the session. */
+.kd-session-menu-item {
+  display: flex;
+  box-sizing: border-box;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kd-session-menu-item b {
+  font-weight: 600;
+}
+.kd-session-menu-item:is(:hover, [data-picked], [aria-expanded="true"], :has([data-checked])) {
+  background: var(--surface-high);
+}
+.kd-session-menu-item:is(:focus-visible, :has(:focus-visible)) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-session-menu-item[data-destructive] {
+  color: var(--error);
+}
+.kd-session-menu-item:is(:disabled, :has([data-disabled])) {
+  background: none;
+  color: var(--fg-disabled);
+  /* The colour says it is off; ui-sdk fades a menu's button on top of it. */
+  opacity: 1;
+  cursor: default;
+}
+.kd-session-menu-item > .kd-kbd {
+  margin-inline-start: auto;
+}
+.kd-session-menu-tick {
+  flex: none;
+  width: var(--icon-sm);
+  color: var(--pick);
+}
+.kd-session-menu-note {
+  overflow: hidden;
+  margin-inline-start: auto;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+.kd-session-menu-hint {
+  margin-inline-start: auto;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-session-menu-item:is(:disabled, :has([data-disabled])) > :is(.kd-session-menu-note, .kd-session-menu-hint) {
+  color: inherit;
+}
+
+.kd-session-menu-row {
+  padding: 0 var(--space-3) var(--space-2);
+}
+/* Rows of choices fill the menu's width. */
+.kd-session-menu-row > .kd-session-menu-choices > .kd-segment {
+  justify-content: center;
+  text-align: center;
+}
+.kd-session-menu-row .kd-segment:has([data-disabled]) {
+  color: var(--fg-disabled);
+  cursor: default;
+}
+.kd-session-menu-applies {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--fg-2);
+}
+.kd-session-menu-reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pick);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kd-session-menu-reset:hover {
+  text-decoration: underline;
+}
+.kd-session-menu-reset:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-session-menu-older {
+  width: max-content;
 }

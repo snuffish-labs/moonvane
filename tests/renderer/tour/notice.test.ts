@@ -194,6 +194,12 @@ describe("noticing what you use", () => {
     expect(used).toHaveBeenCalledWith("settings");
   });
 
+  it("notices an older model picked in the menu beside the session menu", () => {
+    const menu = '<div role="menu" class="kd-ctx kd-session-menu-older"><div role="menuitemradio">Opus 4.8</div></div>';
+    draw(menu, '[role="menuitemradio"]').click();
+    expect(used).toHaveBeenCalledWith("model-effort-mode");
+  });
+
   it("takes a row of the folder menu for picking a folder, and none of the menus drawn like it", () => {
     const menu = (label: string) =>
       `<div class="kd-ctx kd-home-folders" role="menu" aria-label="${label}"><div role="menuitem">Sonnet</div></div>`;

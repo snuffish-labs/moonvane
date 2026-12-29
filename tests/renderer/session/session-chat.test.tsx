@@ -39,6 +39,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
           card: null,
           proposes: null,
           settings: null,
+          projectSettings: null,
           mcp: { servers: null, said: null },
           starting: false,
         },

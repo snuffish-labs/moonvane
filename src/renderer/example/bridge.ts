@@ -2,6 +2,7 @@ import type {
   Builds,
   CriteriaCheck,
   Definitions,
+  DevOpsState,
   Discussions,
   Dropped,
   FoundWork,
@@ -33,7 +34,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { Noted, SessionPreview } from "@moonvane/core/protocol";
-import type { FoundIssues, GitHubState } from "@moonvane/github/protocol";
+import type { FoundIssues, GitHubState, Repositories } from "@moonvane/github/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../../main/app/error-banner.js";
 import type { HomeAsk } from "../../main/cloud/cloud-home.js";
@@ -46,6 +47,8 @@ import type { ItemFollow } from "../../main/pulls/follows.js";
 import type { SessionPull } from "../../main/pulls/session-pull.js";
 import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
+import type { SetupTools } from "../../main/setup/tools.js";
 import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
@@ -78,6 +81,8 @@ export type BridgeData = {
   inbox: Inbox;
   /** The pushed branch that every session here could open a pull request from; none when left out. */
   sessionPull?: SessionPull;
+  /** A new computer, which opens on the guided start: its tools, what each sign-in says, and what is yours on GitHub. */
+  setup?: { repositories?: Repositories; tools: SetupTools; claude: ClaudeAccountState; devOps: DevOpsState };
   /** What was read of GitHub; it is off without. */
   gitHub?: GitHubState;
   /** Your open work items; signed out when left out. */
@@ -342,6 +347,12 @@ export function installBridge(data: BridgeData): void {
     landOn: refused,
     targetsOf: async (id) => data.targets?.[id] ?? refused(),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
+    setup: {
+      welcome: async () => data.setup !== undefined,
+      done: async () => undefined,
+      tools: async () => data.setup?.tools ?? refused(),
+      signIn: refused,
+    },
     tour: {
       marks: (fn) => {
         fn(data.tourMarks ?? null);
@@ -626,7 +637,7 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
-      claude: { account: refused, setToken: refused, clearToken: refused },
+      claude: { account: async () => data.setup?.claude ?? refused(), setToken: refused, clearToken: refused },
       phone: {
         onChange: off,
         look: refused,
@@ -640,9 +651,20 @@ export function installBridge(data: BridgeData): void {
           fn(data.gitHub ?? { state: "off" });
           return () => undefined;
         },
-        ...{ use: refused, stop: refused, repositories: refused, track: refused, stopTracking: refused },
+        ...{
+          use: refused,
+          stop: refused,
+          repositories: async () => data.setup?.repositories ?? refused(),
+          track: refused,
+          stopTracking: refused,
+        },
       },
-      devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
+      devOps: {
+        account: async () => data.setup?.devOps ?? refused(),
+        signIn: refused,
+        signOut: refused,
+        teams: refused,
+      },
     },
     sprint: {
       onTeam: (fn) => {

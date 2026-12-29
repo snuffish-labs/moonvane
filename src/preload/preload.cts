@@ -74,6 +74,12 @@ function subscribe(
 }
 
 const bridge: MoonVaneBridge = {
+  setup: {
+    welcome: () => ipcRenderer.invoke("setup:welcome"),
+    done: () => ipcRenderer.invoke("setup:done"),
+    tools: () => ipcRenderer.invoke("setup:tools"),
+    signIn: (tool) => ipcRenderer.invoke("setup:sign-in", tool),
+  },
   tour: {
     marks: (fn, onError) => subscribe("tour:marks-changed", "tour:marks", fn, onError),
     tried: (id) => ipcRenderer.invoke("tour:tried", id),

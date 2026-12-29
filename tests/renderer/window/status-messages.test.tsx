@@ -76,6 +76,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
+      onSetup={vi.fn()}
       tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
@@ -240,6 +241,7 @@ describe("the status bar's earlier messages", () => {
       zoom: vi.fn(),
       settings: vi.fn(),
       tour: vi.fn(),
+      setup: vi.fn(),
       vimKeys: true,
     });
     act(() => items.find((i) => i.label === "Show earlier messages")?.run());

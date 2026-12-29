@@ -631,8 +631,8 @@ export class MainSettings {
     });
   }
 
-  /** Reads the default permission mode Claude Code starts a session in `cwd` with. */
-  defaultMode(cwd: string): Promise<string | null> {
+  /** Reads the default permission mode Claude Code starts a session in `cwd` with; without it, the user's own. */
+  defaultMode(cwd?: string): Promise<string | null> {
     return readDefaultMode(this.claudeSettingsFile(), cwd);
   }
 

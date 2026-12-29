@@ -741,6 +741,7 @@ function WindowSample() {
         onZoom={() => undefined}
         onSettings={() => undefined}
         onTour={() => undefined}
+        onSetup={() => undefined}
         tourCrumb=""
         vim={vimOf(DEFAULT_SETTINGS)}
         onFeedback={() => undefined}
@@ -947,6 +948,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           current="claude-opus-5-5"
           context={{ percent: 41 }}
           live
+          askDefault={async () => "Opus 5.5 · high"}
           change={() => undefined}
           onReset={() => undefined}
           onCompact={() => undefined}
