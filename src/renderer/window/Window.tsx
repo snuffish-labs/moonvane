@@ -58,7 +58,7 @@ import {
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { SortMenu } from "./SortMenu.js";
-import { canLeave, STAYS_LED, stageOf, takes, waitsAloud } from "./sessions.js";
+import { canLeave, stageOf, waitsAloud, whyNotIn } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
@@ -254,6 +254,8 @@ interface WindowProps {
   messages: readonly StatusMessage[];
   /** The usage meters, at the sidebar's foot. */
   meters: ReactNode;
+  /** What MoonVane uses of the computer, over the meters. */
+  performance?: ReactNode;
   /** Home's setup checks, above the meters; null on every other view. */
   setup: ReactNode;
   /** A newer build of MoonVane, over the meters; null while there is none. */
@@ -658,6 +660,11 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     { name: "search", ...hist },
     { name: "history", ...hist },
     {
+      name: "performance",
+      detail: "What MoonVane and its sessions use",
+      run: done(() => p.go({ view: "performance" })),
+    },
+    {
       name: "send-feedback",
       detail: "Mark the window and file an issue",
       keys: chips("window.feedback"),
@@ -798,8 +805,12 @@ function OwnRow({ drag, rows }: { drag: SessionDrag; rows: readonly WorkspaceEnt
 function DragHint({ drag, rows, shown }: { drag: SessionDrag; rows: readonly WorkspaceEntry[]; shown: string | null }) {
   if (!drag.session) return null;
   const row = rows.find((r) => r.sessions.some((s) => s.id === shown));
-  if (row && !takes(row, rows, drag.session)) return <span className="kd-titlebar-drag">{STAYS_LED}</span>;
-  return <span className="kd-titlebar-drag">Drop on a pane's edge to split it, or in its middle to add a tab</span>;
+  const why = row ? whyNotIn(row, rows, drag.session) : null;
+  return (
+    <span className="kd-titlebar-drag">
+      {why ?? "Drop on a pane's edge to split it, or in its middle to add a tab"}
+    </span>
+  );
 }
 
 /** Mac-style traffic lights drawn inside the title bar off macOS, where the OS frame is hidden. */
@@ -900,6 +911,7 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     pulls: pull ?? "Pull requests",
     devops: item ?? "My work",
     history: "History",
+    performance: "Performance",
   };
   return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
 }
@@ -1465,12 +1477,14 @@ export function Window(props: WindowProps) {
         </div>
         {setup}
         {props.newerBuild}
+        {props.performance}
         <div className="kd-sidebar-foot">
           {meters}
           <MoreMenu
             {...{ mac, onSettings, onTour }}
             view={view}
             onHistory={() => go({ view: "history" })}
+            onPerformance={() => go({ view: "performance" })}
             onFold={sidebar.divider && sidebar.toggle}
             rail={sidebar.rail}
           />

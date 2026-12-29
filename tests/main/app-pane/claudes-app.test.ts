@@ -32,6 +32,7 @@ async function opened(answers: Record<string, (params: { functionDeclaration?: s
   };
   const contents = Object.assign(new EventEmitter(), {
     ...{ id: 1, debugger: debug, loadURL: async () => undefined, isLoading: () => false, isDestroyed: () => false },
+    reloadIgnoringCache: () => undefined as unknown,
     ...{ setWindowOpenHandler: () => undefined, getURL: () => "http://localhost:3000/", close: () => undefined },
     navigationHistory: { canGoBack: () => false },
   });
@@ -84,6 +85,34 @@ it("says that a click may have been done when the page stops answering in it, an
     /^Step 1 \(click "Refund"\) may have been done, so look before you do it again: The page doesn't/,
   );
   expect(asked).not.toContain("Input.dispatchKeyEvent");
+});
+
+it("goes by the name after a reload among its steps, where one thing alone has it", async () => {
+  let loaded = 0;
+  const now = () => ({ ...BUTTON, backendDOMNodeId: 2 + loaded });
+  let twice = false;
+  const page = await opened({
+    "Accessibility.getFullAXTree": () => ({
+      nodes: twice
+        ? [{ ...ROOT, childIds: ["2", "3"] }, now(), { ...now(), nodeId: "3", backendDOMNodeId: 99 }]
+        : [
+            { ...ROOT, childIds: ["2", "4"] },
+            now(),
+            { ...now(), nodeId: "4", role: { value: "StaticText" }, backendDOMNodeId: 50 + loaded },
+          ],
+    }),
+  });
+  page.contents.reloadIgnoringCache = () => (loaded += 1);
+  const steps = [{ do: "reload" }, click] as const;
+  expect((await page.answer("s1", { tool: "use_app", steps: [...steps] })).text).toContain("Done.");
+  // Without the reload the number is one from an older page, which Claude has to read again.
+  expect((await page.answer("s1", { tool: "use_app", steps: [click] })).error).toContain(
+    "[2] is no longer on the page",
+  );
+  twice = true;
+  expect((await page.answer("s1", { tool: "use_app", steps: [...steps] })).error).toContain(
+    "[2] is no longer on the page",
+  );
 });
 
 it("says what was done also when the page can't be read after it, or was gone before the ring", async () => {

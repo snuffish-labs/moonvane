@@ -135,7 +135,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
-- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`), `src/shared/performance.ts`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, and the moments MoonVane stood still. [Performance](#performance)
+- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`, `servePerformance`), `src/shared/performance.ts`, `src/renderer/performance/`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, and the moments MoonVane stood still. [Performance](#performance)
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
@@ -147,7 +147,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
-- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
+- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -380,7 +380,7 @@ at it.
 
 `WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
 `src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
-shown. `WorkLeft` reads the branch in such a session's folder, and whether a
+shown, and sessions it didn't start go to a row of theirs. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
@@ -1103,8 +1103,11 @@ none may. It holds the stop key through Electron's `globalShortcut`, from a turn
 host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
-(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. Nothing calls `OtherApps` yet: the helper that
-sees and clicks (CU3) and Claude's tools (CU4) come next.
+(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
+App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
+two permissions this takes should be its alone ([decision 2451](decisions/2451-a-helper-of-our-own-uses-the-mac.md)).
+`AppControl` (`app-control.ts`) starts it when first asked and speaks lines of JSON with it over a socket in a private
+folder. Nothing calls either yet: Claude's tools (CU4) come next.
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
@@ -2164,6 +2167,12 @@ reading that fails is in `main.log` once, until it fails in another way.
 took longest. A Mac may let an app in the background wait, so then it counts only when main worked for a fifth of it. The
 time the computer slept doesn't count. The window's own come from the preload's `long-animation-frame` observer
 (`performance:slow`), with the view it showed.
+
+**What shows it.** `servePerformance` gives the window at most 160 steps (`timelineOf`), however long the time, each with
+the most of it, so a short burst shows in a week too. The Performance view asks for that again as often as a step is long,
+and every two seconds for what is used now, with a reader of its own, so it takes nothing from the record. The line at
+the sidebar's foot gets the last hour with each reading. Main keeps that hour in memory; the rest is read from the files
+when it is asked for, 500 lines at a time, so that nothing else has to wait.
 
 ## Core and features
 

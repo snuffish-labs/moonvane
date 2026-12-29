@@ -23,8 +23,11 @@ export type Act =
   /** Something from outside the window, by its name in the demonstration's start. */
   | { happens: string };
 
-/** What must be on screen: words, the control that is picked, by its name, or that words that were there have left. */
-export type Shown = string | { picked: string } | { gone: string };
+/**
+ * What must be on screen: words, the control that is picked, by its name and, where another has a pick of that name, `in`
+ * which region or group it is, or that words that were there have left.
+ */
+export type Shown = string | { picked: string; in?: string } | { gone: string };
 
 export type Step = {
   /** The sentence under the example, with its keys as a feature's texts have them. */

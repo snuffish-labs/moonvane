@@ -61,7 +61,7 @@ claims.
 | The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there. | App in the title bar, beside Review. | ⇧⌘L · Space V | |
 | Ask on the side | Ask about the session without a turn in it: the answer stays out of the conversation, and Claude goes on with its work. Ask more about it there, put it in your message, or move it beside the chat, where all you asked on the side stands. | Ask on the side in the message box, or /btw and your question. | ⌥↵ | |
 | The terminal | Your own shell in the session's folder, under the conversation, for what asks you for something: a sign-in, git add -p, a new project's questions. It goes on while it is folded. Claude can't type in it, and reads it only when you give it what it shows. | Its key, or Open the terminal in the palette. | ⇧⌘T · Space C | |
-| MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools. | MCP at the status bar, beside the model. | ⇧⌘M | |
+| MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, look through its tools, or add one. | MCP at the status bar, beside the model. | ⇧⌘M | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |
 | Open PR | Opens a draft pull request from the branch a session pushed, once you have read its title and description. After that it says how the pull request is doing. | Open PR over the session's conversation. | | A branch on GitHub or in Azure DevOps, and your sign-in there. |
@@ -298,7 +298,7 @@ claims.
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
 | Command line | Run a command by a part of its name, or go to a session with “session” and its name. | The key outside a text field. | : · Space : | Vim keys on. They are at first. |
 | Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
-| List keys | Go through any list without the mouse: the sidebar, History, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
+| List keys | Go through any list without the mouse: the sidebar, History, Performance, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
 | What the status bar said | Lists the messages that went by, the newest first. | Click the words in the status bar. | Space E | |
 | Change the Vim keys | Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off. | Settings › Vim. | | |
 
@@ -336,6 +336,7 @@ claims.
 | What Claude can read | Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository. | Settings › Accounts. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Usage meters | How much of your plan's 5-hour and weekly windows is used, and by which session. | The foot of the sidebar; click for the details. | | |
 | A banner at the limit | Says when your sessions go on. You can read, review and answer meanwhile. | Shows by itself. | | |
+| Performance | How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still. | The CPU line at the foot of the sidebar; point at it for the busiest sessions. Also in More. | H L earlier, later · [ ] slow moments · O processes · M memory · N now | |
 | A newer build | Says when there is a newer MoonVane, what is new in it and where to download it. | Shows by itself at the foot of the sidebar. | | A MoonVane you downloaded, not one you started from its code. |
 | Send feedback | Mark what is wrong on a picture of the window, and file it as an issue. | Help › Send feedback…. | ⇧⌘F · Space F | |
 | Logs and diagnostics | Shows the log files, or copies versions and the end of the log for a bug report. | Settings › Advanced, or the Help menu. | | |

@@ -503,7 +503,10 @@ stopped halfway and `CK-plan` a session that runs a plan's phase.
 
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which
 two need you, and the tools of one. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction 1, *An
-item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096).
+item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096). `MC-add` adds
+a server there, direction *In the session's MCP menu* of [three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA) that
+Snuffish picked on 2026-12-29 together with `SE-servers`. Its Plugins row counts the plugins; the build's leads to
+Settings, which has them. `MC-list` was taken from the build again that day, with the ways to both under its list.
 
 `ZS-change`, `ZS-comment` and `ZS-end` show zen mode in a session's Review: a change with Revert, one with your comment
 under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction
@@ -526,3 +529,9 @@ direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/sn
 name open, and a file with one use. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction A that
 Snuffish picked for [#2119](https://github.com/snuffish-labs/moonvane/issues/2119). They are for that section; the rest of
 the window is filler.
+
+`PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
+from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
+[#2446](https://github.com/snuffish-labs/moonvane/issues/2446). In the drawing the view also has *Improve MoonVane with
+Claude* in its head and *Improve this with Claude* in the box, which come with
+[#2447](https://github.com/snuffish-labs/moonvane/issues/2447).

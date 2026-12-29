@@ -24,20 +24,30 @@ const FIVE = [
   server("postgres", "failed", { from: "project", error: "spawn uvx ENOENT" }),
 ];
 
+/** The session says something new of its servers. */
+let hears: (now: SessionSnapshot["mcp"]) => void;
+
 function menu(
   servers: McpServerInfo[] | null,
   over: Partial<SessionSnapshot> = {},
   said: SessionSnapshot["mcp"]["said"] = null,
+  props: Partial<Parameters<typeof McpMenu>[0]> = {},
 ) {
   const ask = vi.fn();
-  const session = {
-    info: { id: "1", cwd: "/Users/me/work/shop-web", state: "running", startedAt: 1 },
-    ...{ connected: true, unreachable: false, since: 1, ring: "idle", status: "Idle", usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, proposes: null, settings: null, projectSettings: null, starting: false },
-    mcp: { servers, said },
-    ...over,
-  } as SessionSnapshot;
-  render(<McpMenu mac session={session} ask={ask} />);
+  const sessionWith = (now: SessionSnapshot["mcp"]) =>
+    ({
+      info: { id: "1", cwd: "/Users/me/work/shop-web", state: "running", startedAt: 1 },
+      ...{ connected: true, unreachable: false, since: 1, ring: "idle", status: "Idle", usage: EMPTY_USAGE },
+      ...{ approval: null, card: null, proposes: null, settings: null, projectSettings: null, starting: false },
+      mcp: now,
+      ...over,
+    }) as SessionSnapshot;
+  const bridge = { add: async () => ({ servers: [], problems: [], folder: null }) };
+  const shown = (now: SessionSnapshot["mcp"]) => (
+    <McpMenu mac session={sessionWith(now)} ask={ask} bridge={bridge} onSettings={vi.fn()} {...props} />
+  );
+  const { rerender } = render(shown({ servers, said }));
+  hears = (now) => rerender(shown(now));
   return ask;
 }
 const item = () => screen.queryByRole("button", { name: /^MCP/ });
@@ -127,10 +137,11 @@ it("turns to a server's tools, finds one of them, and goes back", async () => {
   expect(rowOf("Linear").getByText("1 tool")).toBeTruthy();
 });
 
-it("tells how to add a server where there is none", () => {
+it("says what servers are for where there is none, and offers to add one", () => {
   menu([]);
   open();
-  expect(screen.getByRole("dialog").textContent).toContain("claude mcp add");
+  expect(screen.getByRole("dialog").textContent).toContain("They give Claude tools");
+  expect(screen.getByRole("button", { name: /^Add a server/ })).toBeTruthy();
 });
 
 it("opens and closes with its key, whichever that is, but not under a sheet", async () => {
@@ -160,4 +171,75 @@ it("goes to the find field with its key, whichever that is, and leaves ⌘⌫ to
   expect(document.activeElement).toBe(page);
   fireEvent.keyDown(page, { key: "F3" });
   expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find a tool" }));
+});
+
+const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: /^Paste its address/ });
+const addButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^(Add|Adding|Starting)/ });
+
+it("adds a server for good and starts it in this session, then shows it in the list", async () => {
+  const add = vi.fn(async () => ({ servers: [], problems: [], folder: null }));
+  const ask = menu([playwright], {}, null, { bridge: { add } });
+  open();
+  fireEvent.click(screen.getByRole("button", { name: /^Add a server/ }));
+  expect(addButton().disabled).toBe(true);
+  fireEvent.change(field(), { target: { value: "https://mcp.linear.app/mcp" } });
+  expect(screen.getByText(/on the web, at mcp\.linear\.app/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Only shop-web" }));
+  fireEvent.click(addButton());
+  await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ type: "mcp-start", name: "linear" }));
+  expect(add).toHaveBeenCalledWith({
+    text: "https://mcp.linear.app/mcp",
+    scope: "local",
+    folder: "/Users/me/work/shop-web",
+  });
+  await waitFor(() => expect(addButton().textContent).toContain("Starting linear…"));
+  hears({ servers: [playwright, server("linear", "needs-auth")], said: null });
+  expect(rowOf("linear").getByRole("button", { name: /^Sign in/ })).toBeTruthy();
+});
+
+it("says on the page why a server wasn't added or didn't start, until you change the text", async () => {
+  const add = vi.fn().mockRejectedValueOnce(new Error("MCP server a already exists in user config"));
+  const ask = menu([], {}, null, { bridge: { add } });
+  open();
+  fireEvent.click(screen.getByRole("button", { name: /^Add a server/ }));
+  fireEvent.change(field(), { target: { value: "npx a" } });
+  fireEvent.click(addButton());
+  expect((await screen.findByRole("alert")).textContent).toContain("already exists");
+  expect(ask).not.toHaveBeenCalledWith({ type: "mcp-start", name: "a" });
+  fireEvent.change(field(), { target: { value: "npx b" } });
+  fireEvent.click(addButton());
+  await waitFor(() => expect(ask).toHaveBeenLastCalledWith({ type: "mcp-start", name: "b" }));
+  hears({ servers: [], said: { name: "b", error: "Start a new session." } });
+  expect((await screen.findByRole("alert")).textContent).toBe("Start a new session.");
+  fireEvent.change(field(), { target: { value: "npx c" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("goes back from adding with ⌫ outside the field, and with Cancel", () => {
+  menu([playwright]);
+  open();
+  for (const leave of [
+    () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Backspace" }),
+    () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name: /^Add a server/ }));
+    fireEvent.keyDown(field(), { key: "Backspace" });
+    leave();
+    expect(rowOf("playwright")).toBeTruthy();
+  }
+});
+
+it("leads to the plugins and the connectors in Settings, the latter only while there are none", () => {
+  const onSettings = vi.fn();
+  menu([playwright], {}, null, { onSettings });
+  open();
+  fireEvent.click(screen.getByRole("button", { name: /^Plugins/ }));
+  expect(onSettings).toHaveBeenLastCalledWith("Servers and plugins");
+  open();
+  fireEvent.click(screen.getByRole("button", { name: /^Your claude.ai connectors/ }));
+  expect(onSettings).toHaveBeenLastCalledWith("Accounts");
+  cleanup();
+  menu(FIVE);
+  open();
+  expect(screen.queryByRole("button", { name: /^Your claude.ai connectors/ })).toBeNull();
 });

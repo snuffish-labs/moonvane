@@ -171,7 +171,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](2266-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
 | [2301. Always stands on every approval card, and covers one kind of call](2301-always-covers-one-kind-of-call.md) | Accepted | 2026-12-28 |
 | [2325. Always is kept by repository, encrypted, until you remove it](2325-always-is-kept-by-repository.md) | Accepted | 2026-12-29 |
-| [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
+| [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted; other sessions beside them amended by 2456 | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
@@ -189,6 +189,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
 | [2405. You allow each app Claude uses, and one key stops it](2405-you-allow-each-app-claude-uses.md) | Accepted | 2026-12-29 |
 | [2412. Another folder gives a session its files, not its settings](2412-another-folder-gives-its-files-not-its-settings.md) | Accepted | 2026-12-29 |
+| [2451. A helper of our own sees and uses apps on the Mac](2451-a-helper-of-our-own-uses-the-mac.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
@@ -199,10 +200,12 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
 | [2428. You untick on Landing what stays out of a push](2428-you-untick-what-stays-out-of-landing.md) | Accepted | 2026-12-29 |
 | [2478. Settings is one page, and what asks outside the window waits until you come near it](2478-settings-loads-as-you-come-near.md) | Accepted | 2026-12-29 |
+| [2471. Performance shows a lane for each session and part](2471-performance-shows-a-lane-for-each.md) | Accepted | 2026-12-29 |
 | [2452. MoonVane keeps what it and its sessions use, on this computer](2452-moonvane-keeps-what-it-uses.md) | Accepted | 2026-12-29 |
 | [2431. MoonVane writes its own desktop entry on Linux](2431-moonvane-writes-its-own-desktop-entry.md) | Accepted | 2026-12-29 |
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
 | [2430. Claude Code adds its own servers and plugins; MoonVane asks it to](2430-claude-code-adds-its-servers-and-plugins.md) | Accepted | 2026-12-29 |
+| [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 

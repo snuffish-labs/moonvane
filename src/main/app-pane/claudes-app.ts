@@ -87,11 +87,23 @@ async function onPage(contents: WebContents, step: Extract<AppStep, { do: "click
   }
 }
 
-/** The page can have changed since Claude read it, and the user allowed what the card named. */
-async function stillThere(contents: WebContents, { on, name }: { on: number; name: string }): Promise<void> {
-  const now = (await readPage(contents)).names.get(on);
-  if (now === undefined) throw new Error(`[${on}] is no longer on the page.`);
-  if (now !== name) throw new Error(`[${on}] is "${now}" now.`);
+/**
+ * The step on what it names. The page can have changed since Claude read it, and the user allowed what the card named.
+ * `reloaded`: by a step before it, which gives everything another number, so it goes by the name if only one has it.
+ */
+async function stillThere<S extends { on: number; name: string }>(
+  contents: WebContents,
+  step: S,
+  reloaded: boolean,
+): Promise<S> {
+  const { on, name } = step;
+  const { names, words } = await readPage(contents);
+  const now = names.get(on);
+  if (now === name) return step;
+  if (now !== undefined) throw new Error(`[${on}] is "${now}" now.`);
+  const [same, ...more] = reloaded && name !== "" ? [...names].filter(([n, one]) => one === name && !words.has(n)) : [];
+  if (!same || more.length > 0) throw new Error(`[${on}] is no longer on the page.`);
+  return { ...step, on: same[0] };
 }
 
 export class ClaudesApp {
@@ -216,7 +228,8 @@ export class ClaudesApp {
     for (const [done, step] of steps.entries()) {
       if (going.aborted) return `The user stopped this after ${done} of ${steps.length} steps.`;
       try {
-        await this.step(session, pages, step);
+        const reloaded = steps.slice(0, done).some((before) => before.do === "reload");
+        await this.step(session, pages, step, reloaded);
       } catch (err) {
         const named = "name" in step ? `${step.do} "${step.name}"` : step.do;
         const rest = done === 0 ? "" : " What came before it was done.";
@@ -227,7 +240,7 @@ export class ClaudesApp {
     return null;
   }
 
-  private async step(session: string, pages: AppPages, step: AppStep): Promise<void> {
+  private async step(session: string, pages: AppPages, step: AppStep, reloaded: boolean): Promise<void> {
     if (step.do === "open") {
       await pages.go(session, step.address, "claude");
       pages.setAct(session, doing(step));
@@ -236,10 +249,7 @@ export class ClaudesApp {
       if (!contents) throw new Error("No page is open.");
       pages.setAct(session, doing(step));
       if (step.do === "back" || step.do === "reload") pages.step(session, step.do);
-      else {
-        if (step.do !== "press") await stillThere(contents, step);
-        await onPage(contents, step);
-      }
+      else await onPage(contents, step.do === "press" ? step : await stillThere(contents, step, reloaded));
     }
     const contents = pages.contents(session);
     if (contents) await settled(contents);

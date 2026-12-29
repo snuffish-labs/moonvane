@@ -128,6 +128,7 @@ import type { NewerBuild } from "./newer-build.js";
 import type { FolderNotes } from "./notes.js";
 import type { OtherAppShown } from "./other-app.js";
 import type { ServerScope } from "./pasted-server.js";
+import type { PerformanceBridge } from "./performance.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
@@ -963,6 +964,7 @@ export type MoonVaneBridge = {
   claudeDefaultModel(cwd?: string): Promise<string | null>;
   needsYou: NeedsYouBridge;
   history: HistoryBridge;
+  performance: PerformanceBridge;
   /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
   saveTemplate(cwd: string, dsl: string): Promise<string>;
   /**

@@ -2502,7 +2502,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD11.** Going back to an earlier message can put the files back too ([#2378](https://github.com/snuffish-labs/moonvane/issues/2378)).
 
-- **LD12.** Add MCP servers and plugins ([#2379](https://github.com/snuffish-labs/moonvane/issues/2379)).
+- ✓ **LD12.** Add MCP servers and plugins ([#2379](https://github.com/snuffish-labs/moonvane/issues/2379)).
 
 - ✓ **LD13.** A question on the side, outside the conversation ([#2380](https://github.com/snuffish-labs/moonvane/issues/2380)).
 
@@ -2522,7 +2522,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - ✓ **CU2.** You allow each app, and one key stops Claude; beside the chat, as Snuffish picked ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
 
-- **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
+- ✓ **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
 
 - **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
 
@@ -2562,9 +2562,9 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 
 - ✓ **PM2.** A record of a week with the slow moments, and a summary in Copy diagnostics ([#2444](https://github.com/snuffish-labs/moonvane/issues/2444)).
 
-- **PM3.** A run that can be repeated, before and after a change ([#2445](https://github.com/snuffish-labs/moonvane/issues/2445)).
+- ✓ **PM3.** A run that can be repeated, before and after a change ([#2445](https://github.com/snuffish-labs/moonvane/issues/2445)).
 
-- **PM4.** The view; its look waits for a pick from three directions ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
+- ✓ **PM4.** The view with a lane for each session and part, and the line at the foot of the sidebar ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
 
 - **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
 

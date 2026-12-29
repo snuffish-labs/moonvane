@@ -39,6 +39,8 @@ function called(name: string, among: string, within: ParentNode = document): HTM
   return (all.find((c) => c.is === name) ?? all.find((c) => c.is.startsWith(name)))?.el;
 }
 
+const REGIONS = "[aria-label], [aria-labelledby]";
+
 /** `el`, or for one that leaves its layout to its children, the element that has a box around them. */
 const boxOf = (el: Element | null): Element | null =>
   el && getComputedStyle(el).display === "contents" ? boxOf(el.parentElement) : el;
@@ -63,7 +65,8 @@ const PICKED = '[aria-checked="true"], [aria-selected="true"], [aria-pressed="tr
 function find(shown: Shown): Element | undefined {
   if (typeof shown !== "string") {
     if ("gone" in shown) return find(shown.gone) ? undefined : document.body;
-    const picked = [...document.querySelectorAll(PICKED)];
+    const within = shown.in === undefined ? document : called(shown.in, REGIONS);
+    const picked = [...(within?.querySelectorAll(PICKED) ?? [])];
     // A picked option may be hidden behind the label that draws it.
     return picked.find((el) =>
       [el, el.closest("label")].some((on) => on && isShown(on) && nameOf(on).startsWith(shown.picked)),
@@ -355,7 +358,7 @@ export type Stage = { keys: KeyMap; happens: Record<string, () => void> };
 /** Finds the control `name`, once it is there, and again as it is drawn by then. */
 async function control(name: string, region: string | undefined): Promise<() => HTMLElement> {
   const look = () => {
-    const within = region === undefined ? document : called(region, "[aria-label], [aria-labelledby]");
+    const within = region === undefined ? document : called(region, REGIONS);
     // What only the mouse uses, such as a mark on the overview ruler, is called what its tooltip says.
     return within && (called(name, CONTROLS, within) ?? called(name, "[title]", within));
   };
@@ -441,7 +444,7 @@ function wordsFor(shown: Shown): string {
 function shownHere(shown: Shown, keys: KeyMap): Shown {
   const here = (text: string) => written(text, isMac(), keys);
   if (typeof shown === "string") return here(shown);
-  return "gone" in shown ? { gone: here(shown.gone) } : { picked: here(shown.picked) };
+  return "gone" in shown ? { gone: here(shown.gone) } : { ...shown, picked: here(shown.picked) };
 }
 
 /** Plays one step, and ends once what it shows is there; throws in words for the user what was missing. */

@@ -95,7 +95,7 @@ describe("the pane keys", () => {
     expect(placeKey("t", "c", all, "c")).toEqual({ say: "That is the session shown: pick another to place beside it" });
   });
 
-  it("keeps a coordinator and the sessions it started in one row, while others leave it and join it", () => {
+  it("keeps a coordinator and the sessions it started in one row, which others leave but don't join", () => {
     const { all: made, pane } = rows();
     const led = (startedBy: string) => (s: SessionEntry) => ({
       ...s,
@@ -110,7 +110,10 @@ describe("the pane keys", () => {
     expect(paneKeys("x", all, "b")).toEqual(stays);
     expect(placeKey("v", "b", all, "e")).toEqual(stays);
     expect(placeKey("v", "b", all, "a")).toEqual({ move: "b", to: { pane: pane("a"), zone: "right" } });
-    expect(placeKey("t", "e", all, "a")).toEqual({ move: "e", to: { pane: pane("a"), zone: "centre" } });
+    const only = { say: "Only sessions a coordinator started go beside it" };
+    expect(placeKey("t", "e", all, "a")).toEqual(only);
+    expect(placeKey("t", "e", all, "b")).toEqual(only);
+    expect(placeKey("v", "a", all, "e")).toEqual(only);
     expect(paneKeys("x", all, "d")).toEqual({ move: "d", to: "own" });
     // The coordinator leaves one it didn't start, and has nobody to leave among its own.
     expect(paneKeys("x", all, "a")).toEqual({ move: "a", to: "own" });
