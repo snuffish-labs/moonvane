@@ -27,6 +27,8 @@ beforeAll(async () => {
   // A profile Klådler left, which the first launch moves to MoonVane's folder (decision 0038).
   mkdirSync(oldProfileDir, { recursive: true });
   writeFileSync(join(oldProfileDir, "from-kladler.txt"), "kept");
+  // Its user has used the app, so no guided start covers the window.
+  writeFileSync(join(oldProfileDir, "settings.json"), "{}");
   const project = join(home, "project");
   mkdirSync(project);
   // Project settings, so the session's first card asks whether to trust them (a bare folder asks nothing).

@@ -76,6 +76,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
 
+- **The guided start.** `src/main/setup/`, `src/renderer/setup/`. Welcome a new user and sign them in to Claude, GitHub and Azure DevOps, one step at a time. [The window](#the-window)
+
 - **What you have tried.** `src/renderer/tour/notice.ts` and `uses.ts`, `src/main/settings/tour-marks.ts`. Notice the first time you use each feature and keep the day in `tour.json`, for the Tour's marks. [The window](#the-window)
 
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
@@ -1161,6 +1163,15 @@ Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes
 settings change (`setup:checks-changed`). The model a session starts on without a pick comes from core's `defaultModel`,
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
 session menu changes a session's model, effort and mode through `SessionHub`'s messages on the session port.
+
+**The guided start.** On a new profile the window opens on it, over everything under the title bar. `src/main/setup/first-run.ts`
+decides that before any other file is written: a profile with settings, sessions or a sign-in in it was used before, so
+its user isn't new, and `setup.json` keeps the answer. The page (`src/renderer/setup/SetupView.tsx`, loaded when it
+opens) keeps no progress of its own. Each step's mark comes from the sign-in itself, through the same calls as Settings ›
+Accounts. `src/main/setup/tools.ts` finds the three command line tools, again each time the window gets the focus,
+and opens a terminal to sign in with one. The page sends the tool's name and main has the command, so the page can't have
+main run anything else. The terminal shows the token of `claude setup-token`, and MoonVane never reads it from there: the
+user pastes it.
 
 **Frame.** On macOS the system title bar is hidden (`hiddenInset`) and the native traffic lights sit in the renderer's
 40px title bar. Elsewhere the main window is frameless (`frame: false`, `autoHideMenuBar: true`) and draws matching

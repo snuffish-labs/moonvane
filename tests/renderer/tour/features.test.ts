@@ -43,6 +43,7 @@ function paletteCommands(): string[] {
       zoom: act,
       settings: act,
       tour: act,
+      setup: act,
       vimKeys: true,
     },
   };

@@ -61,6 +61,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     zoom: vi.fn(),
     settings: vi.fn(),
     tour: vi.fn(),
+    setup: vi.fn(),
     vimKeys: true,
     ...over,
   };
@@ -334,6 +335,7 @@ describe("the palette", () => {
       ["Commands", "Send feedback", "", "⇧⌘F"],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
+      ["Commands", "Set up MoonVane", "", ""],
       ["Commands", "Open the Tour", "", "F1"],
     ]);
     // No selected session: no Review tab or active-surface commands to show. Ctrl off a Mac.
