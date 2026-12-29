@@ -43,6 +43,10 @@ where the menu is under 560px. Both are drawn over the build in Mocha and Latte 
 the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
 are made up.
 
+`CT-aside` is the answer to a question on the side in a card over the message box, and `CT-aside-beside` the same in a tab beside the
+chat. Both are taken from the build in Mocha and Latte on 2026-12-29, after directions *A · Over the message box* and *B · Beside the
+chat*, which Snuffish picked together for [#2380](https://github.com/snuffish-labs/moonvane/issues/2380).
+
 `CT-files` is the `@` menu in the message box, taken from the build in Mocha and Latte on 2026-12-29, after direction *A · One line for
 each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moonvane/issues/2374). The files are made up.
 
@@ -106,6 +110,10 @@ top*, that Snuffish picked from [three](https://claude.ai/artifact/2FGcwbmHTj4ib
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
+
+`V-edit` is that review with lines being changed by hand, taken from the build on 2026-12-29 after direction *A · In the
+diff*, that Snuffish picked from [three](https://claude.ai/artifact/BW9bnmrNYquatcoWpBkHuC) for
+[#2381](https://github.com/snuffish-labs/moonvane/issues/2381).
 
 `PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
 [#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
@@ -216,6 +224,8 @@ picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH)
 
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
+`CO-cli-asks` and `CO-cli-later` are the same after ⇧⌘E, taken on 2026-12-29 from the build of direction *A · Asks first, as Archive does*
+that Snuffish picked for [#1823](https://github.com/snuffish-labs/moonvane/issues/1823).
 
 The `AC-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *1 · The change is in the card* that
 Snuffish picked for [#1939](https://github.com/snuffish-labs/moonvane/issues/1939).

@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
@@ -579,14 +579,44 @@ export async function blobLines(cwd: string, blob: string): Promise<string[]> {
  * hunk the file has moved on from fails instead of landing in the wrong place.
  */
 export async function revertHunk(cwd: string, path: string, hunk: Hunk): Promise<void> {
+  await applyHunk(await topOf(cwd, path), path, hunk, ["--reverse"], "reverted");
+}
+
+/**
+ * Writes the user's own edit of `path`, sent as a hunk: the lines as they read them are `del`, theirs are `add`. Works
+ * on the files only, and fails as `revertHunk` does when the file isn't what they read any more.
+ */
+export async function editLines(cwd: string, path: string, hunk: Hunk): Promise<void> {
+  // git makes a new file of a hunk that reads nothing.
+  if (hunk.lines.every((l) => l.kind === "add")) throw new Error(`An edit of ${path} has to replace a line of it.`);
+  const top = await topOf(cwd, path);
+  await applyHunk(top, path, toTheEnd(hunk, await readFile(join(top, path), "utf8")), [], "saved");
+}
+
+/** `hunk`, saying so where it reaches the last line of a file that ends without a newline: the diff the user reads doesn't. */
+function toTheEnd({ whole: _, ...hunk }: Hunk, file: string): Hunk {
+  if (file.endsWith("\n") || hunk.oldStart + hunk.oldLines <= file.split("\n").length) return hunk;
+  const last = hunk.lines.findLast((l) => l.kind !== "add");
+  // The user's own last line ends as the one it replaces did.
+  const theirs = last?.kind === "del" ? hunk.lines.findLast((l) => l.kind === "add") : undefined;
+  return { ...hunk, lines: hunk.lines.map((l) => (l === last || l === theirs ? { ...l, noNewline: true } : l)) };
+}
+
+/** The top of `cwd`'s repository, which a diff's paths are from: the session's folder can be below it. */
+async function topOf(cwd: string, path: string): Promise<string> {
   if (isAbsolute(path) || path.split("/").includes("..")) throw new Error(`Not a path in the repository: ${path}`);
-  // Diff paths are from the repository's top, and the session's folder can be below it.
-  const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
-  const patch = join(await mkdtemp(join(tmpdir(), "moonvane-revert-")), "hunk.patch");
+  return (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
+}
+
+async function applyHunk(top: string, path: string, hunk: Hunk, how: string[], done: string): Promise<void> {
+  const patch = join(await mkdtemp(join(tmpdir(), "moonvane-hunk-")), "hunk.patch");
   try {
     await writeFile(patch, hunkPatch(path, hunk));
-    await git(top, ["apply", "--reverse", "--whitespace=nowarn", patch]).catch((err: unknown) => {
-      throw new Error(`That change no longer matches ${path}, so it wasn't reverted: ${(err as Error).message}`);
+    await git(top, ["apply", ...how, "--whitespace=nowarn", patch]).catch((err: unknown) => {
+      const why = (err as Error).message;
+      // Its own words for a file that moved on say nothing more.
+      const says = /patch does not apply|already exists in working directory/.test(why) ? "." : `: ${why}`;
+      throw new Error(`That change no longer matches ${path}, so it wasn't ${done}${says}`);
     });
   } finally {
     await rm(dirname(patch), { recursive: true, force: true });

@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { systemText } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useKeys } from "../bound-keys.js";
@@ -81,6 +82,9 @@ const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const plain = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey);
 
+const isOptionEnter = (e: KeyEvent) =>
+  e.key === "Enter" && e.altKey && !(e.shiftKey || e.ctrlKey || e.metaKey) && !e.repeat;
+
 /**
  * Arrow Up on the box's first line steps back through the messages the user sent, Arrow Down on its last line steps
  * forward and, past the newest, brings back what they were typing. Like a shell.
@@ -127,6 +131,8 @@ interface ComposerProps {
   value: string;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
+  /** Asks what stands in the box on the side, outside the conversation; `waits` while Claude still answers the last. */
+  aside?: { ask: (question: string) => void; waits: boolean } | undefined;
   /** Escape in the box: true when it stopped the turn, else Escape leaves the box (decision 0016). */
   onEscape: () => boolean;
   disabled: boolean;
@@ -361,6 +367,7 @@ function Foot(props: {
   tools: ReactNode;
   attach: ReactNode;
   hint: ReactNode;
+  aside: ReactNode;
   send: ReactNode;
   disabled: boolean;
   onSend: () => void;
@@ -375,6 +382,7 @@ function Foot(props: {
       ) : (
         props.hint
       )}
+      {props.aside && <div className="kd-composer-aside">{props.aside}</div>}
       <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
         {props.send}
       </Button>
@@ -506,6 +514,14 @@ export function Composer(props: ComposerProps) {
     if (onEscape()) e.preventDefault();
   };
 
+  // Not in a shell line, which isn't a question.
+  const aside = shell || disabled ? undefined : props.aside;
+  const askAside = () => {
+    if (!aside || aside.waits) return;
+    recall.forget();
+    aside.ask(value);
+  };
+
   // The menu has taken its keys by now. It stops ⌘/Ctrl+Enter too, but does nothing with it.
   const onMenuKey = (e: KeyEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
@@ -521,7 +537,16 @@ export function Composer(props: ComposerProps) {
       e.preventDefault();
     } else if (e.key === "Escape") {
       onEscapeKey(e);
-    } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+    } else if (e.key === "Enter") {
+      onAnyEnter(e);
+    }
+  };
+
+  const onAnyEnter = (e: KeyEvent<HTMLTextAreaElement>) => {
+    if (aside && isOptionEnter(e)) {
+      e.preventDefault();
+      askAside();
+    } else if (!e.shiftKey && !e.altKey) {
       onEnter(e);
     }
   };
@@ -628,6 +653,13 @@ export function Composer(props: ComposerProps) {
           tools={props.tools}
           attach={props.files && <AttachButton {...props} disabled={disabled} iconOnly={props.tools !== undefined} />}
           hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} says={props.hint} />}
+          aside={
+            aside && (
+              <Button variant="quiet" kbd={systemText("⌥↵", mac)} disabled={aside.waits} onClick={askAside}>
+                Ask on the side
+              </Button>
+            )
+          }
           send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}
           onSend={() => {

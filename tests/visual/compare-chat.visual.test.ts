@@ -783,6 +783,33 @@ const BOARDS: Board[] = [
       said: { "1": [{ ...said, checklist }] },
     },
   })),
+  ...(["CT-aside", "CT-aside-beside"] as const).map((board) => ({
+    board,
+    keys: ["Meta+1"],
+    open: async (p: Page) => {
+      const box = p.getByRole("textbox", { name: "Message Claude" });
+      await box.fill("Which files round money today?");
+      await box.press("Alt+Enter");
+      await p.getByText("Claude is answering").waitFor();
+      await p.evaluate((text) => {
+        const { heard, say } = window as unknown as {
+          heard: [string, { type: string; id: string }][];
+          say: (message: unknown, session: string) => void;
+        };
+        const asked = heard.findLast(([, { type }]) => type === "aside")?.[1];
+        say({ type: "aside-answer", id: asked?.id, text, unfinished: false }, "1");
+      }, "Four: `vat.ts`, `total.ts`, `email.tsx` and `RefundSummary.tsx`. Only `total.ts` should after this change.");
+      await p.getByText("should after this change").waitFor();
+      if (board === "CT-aside-beside") await p.getByRole("button", { name: "Beside the chat" }).click();
+      await p.locator(".kd-chat").evaluate((log) => {
+        log.scrollTop = 0;
+      });
+    },
+    data: {
+      ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },
+      said: { "1": [{ ...cartHello(now, true), checklist: cartChecklist(4) }] },
+    },
+  })),
   ...(
     [
       ["SG-agents", agentsHello(now, true), "2 work"],

@@ -20,6 +20,7 @@ import {
   branchBase,
   cacheRepo,
   diffSince,
+  editLines,
   hunkOf,
   missingBlobs,
   revertHunk,
@@ -288,9 +289,64 @@ describe("branchBase", () => {
   });
 });
 
-describe("revertHunk", () => {
-  const read = (cwd: string, name: string) => readFileSync(join(cwd, name), "utf8");
+const read = (cwd: string, name: string) => readFileSync(join(cwd, name), "utf8");
 
+/** The edit that turns `was` into `is` at line `at`, with what stands around it. */
+const edit = (at: number, was: string[], is: string[], around: [string[], string[]] = [[], []]) => {
+  const all = around.flat().length;
+  return hunkOf({
+    ...{ oldStart: at, oldLines: was.length + all, newStart: at, newLines: is.length + all },
+    lines: [
+      ...around[0].map((text) => ({ kind: "context", text })),
+      ...was.map((text) => ({ kind: "del", text })),
+      ...is.map((text) => ({ kind: "add", text })),
+      ...around[1].map((text) => ({ kind: "context", text })),
+    ],
+  });
+};
+
+describe("editLines", () => {
+  it("writes the user's lines over the ones they read, also in a file git doesn't know yet", async () => {
+    const cwd = repo({ "a.txt": `${lines(6)}\n` });
+    await editLines(cwd, "a.txt", edit(2, ["line 3"], ["three", "and more"], [["line 2"], ["line 4"]]));
+    expect(read(cwd, "a.txt")).toBe(`${lines(6).replace("line 3", "three\nand more")}\n`);
+    writeFileSync(join(cwd, "new.txt"), "a\n");
+    await editLines(cwd, "new.txt", edit(1, ["a"], ["b"]));
+    expect(read(cwd, "new.txt")).toBe("b\n");
+  });
+
+  it("keeps Windows' line ends, a missing last newline and what the user staged", async () => {
+    const cwd = repo({ "a.txt": "one\r\ntwo\r\n", "b.txt": "one" });
+    await editLines(cwd, "a.txt", edit(1, ["one\r"], ["ONE\r"], [[], ["two\r"]]));
+    expect(read(cwd, "a.txt")).toBe("ONE\r\ntwo\r\n");
+    await editLines(cwd, "b.txt", edit(1, ["one"], ["ONE", "and more"]));
+    expect(read(cwd, "b.txt")).toBe("ONE\nand more");
+    // The last line is only read around the edit, and then it goes.
+    await editLines(cwd, "b.txt", edit(1, ["ONE"], ["1"], [[], ["and more"]]));
+    expect(read(cwd, "b.txt")).toBe("1\nand more");
+    await editLines(cwd, "b.txt", edit(1, ["and more"], [], [["1"], []]));
+    expect(read(cwd, "b.txt")).toBe("1\n");
+    expect(git(cwd, "diff", "--cached", "--name-only")).toBe("");
+  });
+
+  it("says so when the file changed on disk meanwhile, and leaves it alone", async () => {
+    const cwd = repo({ "a.txt": `${lines(5)}\n` });
+    writeFileSync(join(cwd, "a.txt"), `${lines(5).replace("line 3", "Claude's")}\n`);
+    await expect(editLines(cwd, "a.txt", edit(3, ["line 3"], ["mine"]))).rejects.toThrow(
+      /^That change no longer matches a\.txt, so it wasn't saved\.$/,
+    );
+    expect(read(cwd, "a.txt")).toContain("Claude's");
+  });
+
+  it("never makes a new file", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    const made = hunkOf({ ...edit(1, [], ["x"]), whole: { change: "added", mode: "100755" } });
+    await expect(editLines(cwd, "new.sh", made)).rejects.toThrow("has to replace a line");
+    expect(existsSync(join(cwd, "new.sh"))).toBe(false);
+  });
+});
+
+describe("revertHunk", () => {
   it("takes one hunk back out and leaves the file's other changes", async () => {
     const cwd = repo({ "a.txt": `${lines(30)}\n` });
     writeFileSync(join(cwd, "a.txt"), `${lines(30).replace("line 3", "three").replace("line 27", "twenty-seven")}\n`);

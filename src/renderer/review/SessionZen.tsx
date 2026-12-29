@@ -33,13 +33,15 @@ export function SessionZenBelow(props: {
   drafts: readonly DraftComment[];
   /** A comment is being written, at this change or another. */
   writing: boolean;
+  /** What to finish before the change's lines may move: a comment, or an edit. */
+  first: string | undefined;
   viewed: Viewed;
   revert: (path: string, hunk: Hunk) => Promise<void>;
   nothingToSend: Record<Verdict, boolean>;
   onFinish: (verdict: Verdict) => void;
   mac: boolean;
 }) {
-  const { zen, files, drafts, writing, revert, viewed, nothingToSend, onFinish, mac } = props;
+  const { zen, files, drafts, writing, first, revert, viewed, nothingToSend, onFinish, mac } = props;
   // Here, so that one being taken back is still so when you go to another and come back.
   const [reverting, setReverting] = useState<Reverting>(null);
   if (!zen.on) return null;
@@ -54,8 +56,7 @@ export function SessionZenBelow(props: {
             {...{ hunk, reverting }}
             onChange={setReverting}
             revert={(h) => revert(file.path, h)}
-            // Its lines would move under the comment.
-            waits={writing ? "Add or drop your comment first." : undefined}
+            waits={first}
             alone
           />
         )}

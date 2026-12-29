@@ -81,15 +81,17 @@ export function archive(session: SessionInfo, notice: Say): void {
     );
 }
 
+/** What a session has to go on with in a terminal, and the messages that wait here, their ids. */
+type Along = { conversation: string | null; queued: readonly string[] };
+
+/** Whether a session can go on in a terminal now; `backToCli` says why not. */
+export const canGoOn = ({ conversation, queued }: Along): boolean => conversation !== null && queued.length === 0;
+
 /**
  * Back to CLI (⇧⌘E): copies the command that goes on with the session's `conversation` in a terminal, then archives it
  * here, so the two never write to one conversation at once. Where something would be lost, the session stays as it is.
  */
-export async function backToCli(
-  session: SessionInfo,
-  { conversation, queued }: { conversation: string | null; queued: readonly string[] },
-  notice: Say,
-): Promise<void> {
+export async function backToCli(session: SessionInfo, { conversation, queued }: Along, notice: Say): Promise<void> {
   const name = nameOf(session);
   if (conversation === null) {
     notice(`${name} has no conversation to go on with in a terminal yet. Send it a message first.`);

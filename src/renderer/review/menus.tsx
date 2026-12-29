@@ -4,6 +4,7 @@ import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import type { Chips } from "../bound-keys.js";
 import { cursorRow, fieldProps, inCode } from "../code/code-field.js";
 import { errorText } from "../error-text.js";
+import type { Editing } from "./edit-lines.js";
 
 /**
  * What a menu item says back: "Copied" for a moment, as the Copy button does, and why when a copy or an open failed,
@@ -84,6 +85,8 @@ export type LineActions<Spot> = {
   comment: ((spot: Spot) => void) | undefined;
   /** Asks Claude about the line, and the key that does. */
   ask: { act: (spot: Spot) => void; keys: string } | undefined;
+  /** Changes the line yourself, with the ones added around it: which lines those are, and the key that does. */
+  edit: { lines: (l: Line) => Editing | null; act: (at: Editing) => void; keys: string } | undefined;
   open: ((line: number) => void) | undefined;
   copy: (text: string) => void;
   revert: ((hunk: Hunk) => void) | undefined;
@@ -96,10 +99,17 @@ export function lineMenu<Spot extends { line: number }>(
   a: LineActions<Spot>,
 ): MenuAction[][] {
   const items: MenuAction[] = [];
-  const { comment, ask, open, revert } = a;
+  const { comment, ask, edit, open, revert } = a;
+  const edited = t.commentable ? edit?.lines(t.line) : null;
   if (comment && t.commentable) items.push({ label: "Comment on this line", onSelect: () => comment(spot) });
   if (ask && t.commentable)
     items.push({ label: "Ask Claude about this line", keys: ask.keys, onSelect: () => ask.act(spot) });
+  if (edit && edited)
+    items.push({
+      label: edited.end === undefined ? "Change this line" : `Change lines ${edited.line} to ${edited.end}`,
+      keys: edit.keys,
+      onSelect: () => edit.act(edited),
+    });
   if (open) items.push({ label: "Open in editor at this line", onSelect: () => open(spot.line) });
   items.push({ label: "Copy line", onSelect: () => a.copy(t.line.text) });
   const { hunk } = t;

@@ -128,6 +128,7 @@ export {
   type DiffLine,
   diffSince,
   diffTrees,
+  editLines,
   type FileDiff,
   type Hunk,
   hunkOf,

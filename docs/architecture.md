@@ -319,8 +319,9 @@ a turn or wait for you, as their states change after the read.
 
 **Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
 subagent or a background command that isn't a server works on after one. The window keeps the
-answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
-(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
+answer (`Archiving`, which also says whether it goes to the archive or, by Back to CLI, to a terminal), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
+(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over; the command for a terminal is copied
+before that, and only once the window has the focus, which the clipboard asks for. It waits a second first, since main
 hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after one of those, since
 Claude then takes a turn that shows only with its first word.
 
@@ -1105,6 +1106,13 @@ in main knows which there are and keeps the last 200,000 characters each wrote, 
 window's page names a session or a terminal, never a folder or a program. Claude has no way to open one or to read it.
 Archiving the session or quitting MoonVane ends them, with all that runs in them, in the background too.
 
+**Questions on the side.** The window sends a session `aside` with the question and the ones answered before it, and
+`Asides` (`packages/core/src/session/aside-controller.ts`) asks Claude Code with the Agent SDK's `askSideQuestion`, which
+reads the conversation and adds nothing to it. The SDK has that call in its code but not in its published types, so
+`agent.ts` names its shape and says so when it is gone. Only the window that asked gets the answer, and `aside-stop` ends
+one that is on its way. `SessionClient` holds what was asked until the user closes it, and `useAside`
+(`src/renderer/session/aside.tsx`) says where it stands. Nothing of it is saved.
+
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
 `readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is
@@ -1380,7 +1388,10 @@ transcripts and their subagents' since the scope began; nobody's name is on what
 out the files only others edited.
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
-longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
+longer matches. Lines you
+change yourself go the same way as a hunk of their own, without `--reverse` (core's `editLines`): the lines you read are
+what it takes out, with three lines on each side, so git refuses it when the file has changed there. It never makes a file,
+and main checks the path as it does for a revert. A folder outside git fails only the diff, with git's own message. The git calls are core's
 (`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
 ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)).
 
@@ -1542,6 +1553,14 @@ host asks the same before its one prompt goes out. Read-only sessions, coordinat
 server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
 (`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
 nothing.
+
+**Servers and plugins.** Claude Code keeps the MCP servers and plugins, and its own command changes them
+([decision 2430](decisions/2430-claude-code-adds-its-servers-and-plugins.md)). `ClaudeServers`
+(`src/main/settings/claude-servers.ts`) reads the servers from `~/.claude.json` and each project's `.mcp.json`, and gives
+the window what each runs without its keys. It adds and removes one with `claude mcp`. `pastedServer`
+(`src/shared/pasted-server.ts`) reads the text you paste: the window to say what it would add, and main once more before
+it does. `ClaudePlugins` (`claude-plugins.ts`) lists, installs, turns and removes plugins with `claude plugin`. The
+marketplaces offer thousands, so main keeps that list and searches it for the window. Both go through `run-claude.ts`.
 
 ## Phone
 

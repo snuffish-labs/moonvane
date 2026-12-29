@@ -21,6 +21,29 @@ export function whenBack(place: HTMLElement | null, leave: () => void): (() => v
 }
 
 /**
+ * What stands before the surfaces goes behind one that starts to wait for an answer; those that waited when it came to
+ * the front don't take its place. `waiting` names them.
+ */
+export function useGivesWay(
+  front: boolean,
+  waiting: readonly string[],
+  place: RefObject<HTMLElement | null>,
+  behind: () => void,
+): void {
+  const waited = useRef(waiting);
+  const leave = useEffectEvent(behind);
+  // Every change to a surface makes a new list, often of the same ones.
+  const ids = waiting.join("\n");
+  useEffect(() => {
+    const now = ids.split("\n").filter(Boolean);
+    const fresh = now.some((id) => !waited.current.includes(id));
+    if (front && fresh) return whenBack(place.current, () => leave());
+    waited.current = now;
+    return undefined;
+  }, [front, ids, place]);
+}
+
+/**
  * `offered`: not in a pull request's review or a coordinator, which have no app of their own. `surfaces`: the stage has
  * some to show. `waiting` names those that wait for the user. `setHidden` hides the stage, or brings it back.
  */
@@ -52,17 +75,7 @@ export function useAppTab(
   const show = useCallback(() => setState("front"), []);
   const close = useCallback(() => setState("closed"), []);
   const behind = useCallback(() => setState((now) => (now === "front" ? "behind" : now)), []);
-  // A surface that starts to wait for an answer comes before the app; those that waited when it was opened don't.
-  const waited = useRef(waiting);
-  // Every change to a surface makes a new list, often of the same ones.
-  const ids = waiting.join("\n");
-  useEffect(() => {
-    const now = ids.split("\n").filter(Boolean);
-    const fresh = now.some((id) => !waited.current.includes(id));
-    if (front && fresh) return whenBack(place.current, behind);
-    waited.current = now;
-    return undefined;
-  }, [front, ids, place, behind]);
+  useGivesWay(front, waiting, place, behind);
   // Alone again it is in front, so a surface that comes later finds it there.
   useEffect(() => {
     if (!surfaces) setState((now) => (now === "behind" ? "front" : now));

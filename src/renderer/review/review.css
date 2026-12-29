@@ -760,6 +760,94 @@
 [data-kind="add"] > .kd-suggested-sign {
   color: var(--done);
 }
+/* Lines you change yourself (LD14, board V-edit), in the place of the ones they were: the edge says the keys go here. */
+.kd-review-edit {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-3) 0;
+  border: var(--focus-width) solid var(--focus);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+}
+.kd-review-edit-lines {
+  display: flex;
+  gap: var(--space-3);
+  font: 400 var(--code-size) / var(--diff-row) var(--font-mono);
+  font-variant-ligatures: none;
+  tab-size: var(--tab-width);
+}
+.kd-review-edit-numbers {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: var(--gutter-number);
+  color: var(--line-number);
+  text-align: right;
+}
+/* The words and the field over them share one cell, as wide as the longest line, and scroll together. */
+.kd-review-edit-code {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(max-content, 1fr);
+  min-width: 0;
+  overflow-x: auto;
+  white-space: pre;
+}
+.kd-review-edit-code > * {
+  display: grid;
+  grid-area: 1 / 1;
+}
+.kd-review-edit-code > :first-child {
+  display: block;
+  /* The caret's room after the longest line. */
+  padding-right: 1ch;
+}
+.kd-review-edit-code > :first-child > div {
+  min-height: var(--diff-row);
+}
+.kd-review-edit-code textarea {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: none;
+  color: transparent;
+  caret-color: var(--fg);
+  font: inherit;
+  font-variant-ligatures: none;
+  tab-size: inherit;
+  white-space: pre;
+}
+.kd-review-edit-code textarea::selection {
+  background: var(--code-selection);
+  color: transparent;
+}
+/* In sight however many lines are over it, but where the lines scroll sideways in a box of their own. */
+.kd-review-edit-foot {
+  position: sticky;
+  /* Down past the diffs' own padding, or lines show under it. */
+  bottom: calc(-1 * var(--space-4));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  background: var(--surface-raised);
+}
+.kd-review-edit-foot > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.kd-review-edit-foot > p:not(.kd-review-error) {
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
 .kd-review-box-actions {
   display: flex;
   flex-wrap: wrap;

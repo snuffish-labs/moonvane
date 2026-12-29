@@ -259,6 +259,31 @@
 .kd-composer-lead > .kd-button {
   flex: none;
 }
+.kd-composer-aside {
+  flex: none;
+  margin-left: auto;
+}
+/* Beside Attach files and Send it has no room, so it goes on a line of its own over them. A one-line box has only its key. */
+@container kd-column (max-width: 480px) {
+  .kd-composer-foot {
+    flex-wrap: wrap;
+  }
+  .kd-composer-aside {
+    display: flex;
+    flex: 1 0 100%;
+    order: -1;
+    justify-content: flex-end;
+  }
+  .kd-composer-frame[data-line] .kd-composer-aside {
+    display: none;
+  }
+}
+/* In a short chat that line would push the text or Send out, so there too only its key is left. */
+@container kd-column (max-width: 480px) and (max-height: 540px) {
+  .kd-composer-aside {
+    display: none;
+  }
+}
 .kd-composer-attach-icon {
   flex: none;
   fill: none;

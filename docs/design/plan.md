@@ -2504,9 +2504,9 @@ Each view waits for a pick from three directions.
 
 - **LD12.** Add MCP servers and plugins ([#2379](https://github.com/snuffish-labs/moonvane/issues/2379)).
 
-- **LD13.** A question on the side, outside the conversation ([#2380](https://github.com/snuffish-labs/moonvane/issues/2380)).
+- ✓ **LD13.** A question on the side, outside the conversation ([#2380](https://github.com/snuffish-labs/moonvane/issues/2380)).
 
-- **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
+- ✓ **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
 - **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
 

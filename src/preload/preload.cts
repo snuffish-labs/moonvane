@@ -477,6 +477,7 @@ const bridge: MoonVaneBridge = {
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     image: (sessionId, blob) => ipcRenderer.invoke("review:image", sessionId, blob),
     revert: (sessionId, path, hunk) => ipcRenderer.invoke("review:revert", sessionId, path, hunk),
+    edit: (sessionId, path, hunk) => ipcRenderer.invoke("review:edit", sessionId, path, hunk),
     open: (sessionId, path, line) => ipcRenderer.invoke("review:open", sessionId, path, line),
   },
   handoff: {
@@ -577,6 +578,19 @@ const bridge: MoonVaneBridge = {
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
+    servers: {
+      list: () => ipcRenderer.invoke("servers:list"),
+      add: (server) => ipcRenderer.invoke("servers:add", server),
+      remove: (server) => ipcRenderer.invoke("servers:remove", server),
+    },
+    plugins: {
+      list: () => ipcRenderer.invoke("plugins:list"),
+      find: (words) => ipcRenderer.invoke("plugins:find", words),
+      add: (id) => ipcRenderer.invoke("plugins:add", id),
+      turn: (plugin, on) => ipcRenderer.invoke("plugins:turn", plugin, on),
+      remove: (plugin) => ipcRenderer.invoke("plugins:remove", plugin),
+      addMarketplace: (source) => ipcRenderer.invoke("plugins:add-marketplace", source),
+    },
     claude: {
       account: () => ipcRenderer.invoke("claude:account"),
       setToken: (token) => ipcRenderer.invoke("claude:set-token", token),

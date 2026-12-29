@@ -54,6 +54,7 @@ do.
 | New worktree | New session's choice (⌘T) that starts the session in a worktree of its own, on a new branch named after your message ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in, and VISUAL while code is selected in a review. |
 | Notes | What the sessions of a repository learned, a line each, kept by its coordinator for the sessions it starts later. They order nothing ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). |
+| On the side | A question about a session whose answer stays out of its conversation: *Ask on the side* (⌥↵) or `/btw`. |
 | Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
 | Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
 | Paired phone | An iPhone that may open MoonVane's page, after you typed or scanned a code from Settings › Phone. Remove ends its access at once ([decision 1651](decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). |

@@ -86,6 +86,7 @@ export const DEFAULT_KEYS = {
   "review.filterToo": "Mod+P",
   "review.tree": "Mod+B",
   "review.comment": "C",
+  "review.edit": "E",
   "review.suggest": "Mod+G",
   "review.wrap": "W",
   "review.newest": "R",

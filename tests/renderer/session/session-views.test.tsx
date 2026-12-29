@@ -99,16 +99,19 @@ describe("SessionViews", () => {
     busy.clear();
     const drawn = vi.fn();
     views.subscribe(drawn);
-    expect(["b", "r", "gone"].map((id) => views.asksToArchive(id))).toEqual([false, false, false]);
+    expect(["b", "r", "gone"].map((id) => views.asksToArchive(id, "archive"))).toEqual([false, false, false]);
     expect(drawn).not.toHaveBeenCalled();
-    expect(views.asksToArchive("a")).toBe(true);
-    expect(views.archivingOf("a")).toBe("asks");
+    expect(views.asksToArchive("a", "archive")).toBe(true);
+    expect(views.archivingOf("a")).toEqual({ when: "asks", to: "archive" });
     expect(drawn).toHaveBeenCalledOnce();
-    views.setArchiving("a", "later");
-    expect(views.asksToArchive("a")).toBe(false);
+    views.setArchiving("a", { when: "later", to: "archive" });
+    expect(views.asksToArchive("a", "archive")).toBe(false);
+    // On in a terminal is another question.
+    expect(views.asksToArchive("a", "terminal")).toBe(true);
+    expect(views.archivingOf("a")).toEqual({ when: "asks", to: "terminal" });
     views.setArchiving("a");
     expect(views.archivingOf("a")).toBeUndefined();
-    expect(views.asksToArchive("a")).toBe(true);
+    expect(views.asksToArchive("a", "archive")).toBe(true);
   });
 
   it("asks before it archives a session in which only a subagent works, while its process runs", () => {
@@ -116,8 +119,8 @@ describe("SessionViews", () => {
     const views = new SessionViews();
     views.sync([info("a", "running"), info("b", "running"), info("stopped", "stopped")]);
     helped.clear();
-    expect(["a", "b", "stopped"].map((id) => views.asksToArchive(id))).toEqual([true, false, false]);
-    expect(views.archivingOf("a")).toBe("asks");
+    expect(["a", "b", "stopped"].map((id) => views.asksToArchive(id, "archive"))).toEqual([true, false, false]);
+    expect(views.archivingOf("a")).toEqual({ when: "asks", to: "archive" });
   });
 
   it("says what a session started that still runs since that started, and asks before it archives that", () => {
@@ -131,7 +134,7 @@ describe("SessionViews", () => {
     const [tests, server] = views.getSnapshot();
     expect(tests).toMatchObject({ ring: "working", status: "Run the tests", since: 5 });
     expect(server).toMatchObject({ ring: "idle", status: "Idle · server runs" });
-    expect(["a", "b"].map((id) => views.asksToArchive(id))).toEqual([true, false]);
+    expect(["a", "b"].map((id) => views.asksToArchive(id, "archive"))).toEqual([true, false]);
     views.sync([a, b]);
     expect(views.getSnapshot().map((s) => s.status)).toEqual(["Idle", "Idle"]);
   });
