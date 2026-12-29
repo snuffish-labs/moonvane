@@ -246,7 +246,7 @@ class Order {
   async #heldBy(changed: readonly Source[]): Promise<Map<string, Source[]>> {
     const on = new Map<string, Source[]>(changed.map((work) => [work.id, []]));
     for (const other of [...changed, ...(await this.#leftBehind(changed))]) {
-      const made = await this.#madeBy(other);
+      const made = await this.#madeBy(other, changed.includes(other));
       const copied = this.#stay.has(other.id) ? await this.#authored(made) : new Set<string>();
       for (const work of changed) {
         if (other.id === work.id) continue;
@@ -272,8 +272,11 @@ class Order {
     return sources;
   }
 
-  /** The commits `work` made, also those it amended or rebased since, and how git's log words each. */
-  async #madeBy(work: Source): Promise<Map<string, string>> {
+  /**
+   * The commits `work` made, also those it amended or rebased since, and how git's log words each. One that `lands`
+   * keeps those it pushed: what holds them goes after it.
+   */
+  async #madeBy(work: Source, lands: boolean): Promise<Map<string, string>> {
     const { cwd, branch, head, gone } = work;
     // A worktree that is made again starts a new log, and its branch's goes on.
     const here = gone ? undefined : await madeIn(cwd);
@@ -281,8 +284,8 @@ class Order {
     // Without a log the branch itself has to do.
     const made = here || there ? new Map([...(there ?? []), ...(here ?? [])]) : new Map([[head, ""]]);
     const pushed = branch === null ? undefined : this.#read.origin.tips.get(branch);
-    if (!this.#stay.has(work.id) || pushed === undefined || (await this.#isPushed(work))) return made;
-    // What it had pushed before it went on keeps nobody here.
+    if (!this.#stay.has(work.id) || pushed === undefined || (lands && (await this.#isPushed(work)))) return made;
+    // What it had pushed keeps nobody here.
     const out = await this.#ownOf(pushed);
     return new Map([...made].filter(([commit]) => !out.has(commit)));
   }

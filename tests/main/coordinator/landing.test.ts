@@ -1427,6 +1427,17 @@ describe("a push in that order", () => {
       expect(remote(s.origin)).toHaveLength(2);
     });
 
+    it("lets one go that holds its work once that is pushed, also when its worktree went then", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      git(s.at("filter"), "push", "-q", "origin", "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      git(s.web, "worktree", "remove", "--force", s.at("filter"));
+      await s.push();
+      expect(remote(s.origin)).toHaveLength(2);
+    });
+
     it("holds what is built on it against none of the others either, and says that it stays too", async () => {
       const s = await ready("filter", "export", "upgrade");
       git(s.at("export"), "merge", "-q", "--no-edit", "filter");
