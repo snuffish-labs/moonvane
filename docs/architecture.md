@@ -888,7 +888,7 @@ which of those files go back too ([decision 2457](decisions/2457-a-rewind-asks-w
 the folder at both, as a git tree, in `src/main/sessions/turn-files.ts`. A file that changed while Claude did nothing
 there, or that another session edited, starts without a tick. `copied` gives the messages' ids in the copy that the
 session goes on in. The files go back first (`review:put-back`), as the window read them or not at all, and then the
-conversation is rewound. When nothing changed, or main has no tree from then, it is rewound at once and the files stay.
+conversation is rewound, and the line it leaves in the chat names them. When nothing changed, or main has no tree from then, it is rewound at once and the files stay.
 
 **Remove a turn.** The window's `remove-turn` takes one turn out of the conversation, and the turns after it stay
 ([decision 2392](decisions/2392-a-turn-is-cut-from-a-copy.md)). `withoutTurn` in core's `without-turn.ts` copies the

@@ -132,9 +132,10 @@ conversation stays in History.
 
 When files have changed since that message, MoonVane asks which of them go back too. A file you or a command changed as
 well, or another session, has no tick, so your own work stays unless you tick it. Press ↵ to rewind and put the ticked
-files back, **E** to rewind only the conversation, or Esc to leave both. Changes in a file that goes back are gone unless
-you have committed them. MoonVane knows how the files were only in a folder with git and while the session stays open;
-otherwise it rewinds without asking, and the files stay as they are.
+files back, **E** to rewind only the conversation, or Esc to leave both. A line in the chat then names the files that
+went back. Changes in a file that goes back are gone unless you have committed them. MoonVane knows how the files were
+only in a folder with git and while the session stays open; otherwise it rewinds without asking, and the files stay as
+they are.
 
 To take out one turn and keep those after it, right-click the turn's row, or your message in it, and choose **Remove this
 turn**. MoonVane asks first; press ↵ to remove it. Claude then no longer knows what was in the turn, and what the session

@@ -220,8 +220,8 @@ coordinator is a block under the answer. They were then taken from that build, w
 `CT-rewind-asks` is `CT-wide` after Rewind to here on its newest message. It is drawn over the build in Mocha and Latte on
 2026-12-29 after *A · Asks first, with the files*, which Snuffish picked from
 [three](https://claude.ai/artifact/SjVnywuxDuXgxV6rGUhkx1) for [#2378](https://github.com/snuffish-labs/moonvane/issues/2378).
-The drawing said "You changed it too"; the build says "You or a command changed it too", since MoonVane can't tell the two
-apart.
+The drawing said "You changed it too"; the build says "You or a command changed it", since MoonVane can't tell the two
+apart, nor whether Claude changed the file as well.
 
 `CT-remove-asks` and `CT-removed` are `CT-wide` with its second turn asked about, and removed. They are drawn over the build in
 Mocha and Latte on 2026-12-29 after *1B · Right-click, and it asks first* and *2A · A line with Put back*, which Snuffish

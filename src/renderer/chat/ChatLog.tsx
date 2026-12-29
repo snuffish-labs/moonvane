@@ -169,7 +169,7 @@ export interface ChatLogProps {
   /** Whether the strip over the message box shows. */
   onMissed: (missed: boolean) => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
-  onRewind: ((message: UIMessage) => void) | undefined;
+  onRewind: ((message: UIMessage, putBack?: readonly string[]) => void) | undefined;
   /** What changed in the session's folder since a message, and how it goes back; without it a rewind leaves the files. */
   rewindFiles?: RewindFiles | undefined;
   /** Removes the turn one of the user's messages began, once they said so; undefined while none can be. */

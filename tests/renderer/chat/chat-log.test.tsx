@@ -1093,8 +1093,8 @@ describe("rewinding when files have changed", () => {
       ["total.ts+2−1", true],
       ["new.tsnew", true],
       ["now.tsrenamed", true],
-      ["email.tsx+2−1You or a command changed it too", false],
-      ["both.ts+2−1Refund rounding changed it too", false],
+      ["email.tsx+2−1You or a command changed it", false],
+      ["both.ts+2−1Refund rounding changed it", false],
     ]);
     await key("Enter");
     expect(putBack).toHaveBeenCalledExactlyOnceWith(
@@ -1102,7 +1102,7 @@ describe("rewinding when files have changed", () => {
       ["src/total.ts", "src/new.ts", "src/now.ts", "src/was.ts"],
       "tree",
     );
-    expect(onRewind).toHaveBeenCalledExactlyOnceWith(second);
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(second, ["total.ts", "new.ts", "now.ts"]);
     expect(order).toEqual(["files", "talk"]);
     expect(asks()).toBeNull();
   });
@@ -1111,7 +1111,7 @@ describe("rewinding when files have changed", () => {
     const { putBack } = asking(async () => ({ files: files.slice(2, 4), seen: "tree" }));
     await press("Rewind to here");
     await act(async () => void fireEvent.click(ticks()[0] as Element));
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Rewind and put 0 back/ }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Rewind and put files back/ }).disabled).toBe(true);
     await key("Enter");
     expect(asks()).toBeTruthy();
     await act(async () => void fireEvent.click(ticks()[1] as Element));

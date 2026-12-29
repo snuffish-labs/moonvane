@@ -456,7 +456,7 @@ describe("a session view's message box", () => {
     act(() => hub.setBusy(false));
     await rewinds();
     expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id });
-    expect(onRewind).toHaveBeenCalledWith(id);
+    expect(onRewind).toHaveBeenCalledWith(id, []);
     expect(box().value).toBe("Fix the toolbar");
   });
 
@@ -475,7 +475,7 @@ describe("a session view's message box", () => {
     expect(review.sinceMessage).toHaveBeenCalledExactlyOnceWith("s1", id);
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Rewind and put 1 back/ })));
     expect(review.putBack).toHaveBeenCalledExactlyOnceWith("s1", id, ["bar.ts"], "tree");
-    expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id });
+    expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id, files: ["bar.ts"] });
   });
 
   it("removes a turn once you said so, leaves the message box alone, and puts the turn back", async () => {
@@ -517,7 +517,7 @@ describe("a session view's message box", () => {
     act(() => hub.setBusy(false));
     type("Half a thought");
     await rewinds();
-    expect(onRewind).toHaveBeenCalledWith(agent.send.mock.calls[0]?.[3]);
+    expect(onRewind).toHaveBeenCalledWith(agent.send.mock.calls[0]?.[3], []);
     expect(box().value).toBe("Half a thought");
   });
 

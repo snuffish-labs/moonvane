@@ -25,7 +25,8 @@ The Agent SDK can put files back itself (`rewindFiles`). Tried on 2026-12-29 wit
 - **Nothing is written that you didn't read.** When a file with a tick has changed since the list was made, nothing goes
   back, the conversation stays, and the list is read again.
 - **The files go back before the conversation does.** When they can't, you are still where you were.
-- **What you have staged is left alone,** and what came in from `main` meanwhile stays.
+- **What is staged is left alone,** by you or by Claude, and what came in from `main` meanwhile stays. A file that goes back
+  has its old text on disk, and a change to it that was staged is still staged.
 - **When MoonVane doesn't have the folder from then, it rewinds as before,** without a question.
 
 What we didn't pick:
@@ -38,6 +39,7 @@ What we didn't pick:
 
 - Each message in a folder with git costs two snapshots, beside those Review takes.
 - The snapshots are known only while the session is open. After a restart, or in a folder outside git, Rewind doesn't ask.
+- Putting files back can't be undone, so the line in the chat names those that went back.
 - What you change in a file while Claude works can't be told from what Claude changes.
 - A file that git ignores isn't listed, and stays, also one that it began to ignore after the message.
 - A message you send into a turn that runs has no snapshot of its own, so rewinding to it doesn't ask.

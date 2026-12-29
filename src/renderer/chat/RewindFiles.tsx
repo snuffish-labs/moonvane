@@ -22,8 +22,8 @@ const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** Who else changed a file, so that putting it back would undo their work too; null when only this session did. */
 function whoElse({ outside, editors }: FileSince): string | null {
-  if (editors && editors.others.length > 0) return `${LIST.format(editors.others)} changed it too`;
-  return outside ? "You or a command changed it too" : null;
+  if (editors && editors.others.length > 0) return `${LIST.format(editors.others)} changed it`;
+  return outside ? "You or a command changed it" : null;
 }
 
 const KIND = { added: "new", deleted: "deleted", renamed: "renamed", modified: null } as const;
@@ -48,7 +48,7 @@ function RewindAsk(props: {
   going: boolean;
   /** The window's keys act on this chat. */
   keys: boolean;
-  onPutBack: (paths: string[], seen: string) => void;
+  onPutBack: (paths: string[], seen: string, names: string[]) => void;
   onOnlyTalk: () => void;
   onCancel: () => void;
 }) {
@@ -63,6 +63,7 @@ function RewindAsk(props: {
       onPutBack(
         back.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])),
         since.seen,
+        back.map((f) => nameOf(f.path)),
       );
   };
   const toggle = (path: string) =>
@@ -109,7 +110,7 @@ function RewindAsk(props: {
       <div className="kd-archive-ask-actions">
         {since && (
           <Button variant="primary" kbd="↵" disabled={going || back.length === 0} onClick={putBack}>
-            Rewind and put {back.length} back
+            Rewind and put {back.length || "files"} back
           </Button>
         )}
         <Button variant={since ? "secondary" : "primary"} kbd={since ? "E" : "↵"} disabled={going} onClick={onOnlyTalk}>
@@ -130,7 +131,8 @@ type Asked = { message: UIMessage; since: FilesSince | null; trouble: string | n
  * you have said which files go back. `held`: nothing can be asked now, so a question goes for good.
  */
 export function useRewinding(props: {
-  onRewind: ((message: UIMessage) => void) | undefined;
+  /** `names`: the files that went back with it. */
+  onRewind: ((message: UIMessage, names?: readonly string[]) => void) | undefined;
   files: RewindFiles | undefined;
   held: boolean;
   keys: boolean;
@@ -178,13 +180,13 @@ export function useRewinding(props: {
     setAsked(null);
     onRewind?.(message);
   };
-  const putBack = async ({ message }: Asked, paths: string[], seen: string) => {
+  const putBack = async ({ message }: Asked, paths: string[], seen: string, names: string[]) => {
     setGoing(true);
     try {
       await files?.putBack(message, paths, seen);
       setAsked(null);
       // A turn may have started while git worked: the files are back, and the conversation can't be rewound now.
-      latest.current.onRewind?.(message);
+      latest.current.onRewind?.(message, names);
     } catch (err) {
       // What it lists may be out of date, which is the usual reason.
       await read(message, errorText(err));
@@ -203,7 +205,7 @@ export function useRewinding(props: {
         trouble={on.trouble}
         going={going}
         keys={keys}
-        onPutBack={(paths, seen) => void putBack(on, paths, seen)}
+        onPutBack={(...its) => void putBack(on, ...its)}
         onOnlyTalk={() => only(on.message)}
         onCancel={() => setAsked(null)}
       />

@@ -551,7 +551,7 @@ function yourWords(m: UIMessage): string[] {
  * The session a rewind to just before a message goes on in (null: a fresh one, before the first message), and the
  * chat up to there.
  */
-async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted: boolean) {
+async function rewound(hub: SessionHub, messageId: string, files: readonly string[], cwd: string, trusted: boolean) {
   // A fork has no id of its own until its first turn: until then its conversation is the one it copies.
   const from = hub.context.sessionId ?? hub.context.forkOf;
   if (!from) throw new Error("Claude Code hasn't saved this conversation yet.");
@@ -559,7 +559,7 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
   const { message, before, fromEnd } = hub.rewindTarget(messageId);
   const text = promptText(message);
   const next = nextSession(
-    { kind: "rewind", sessionId: from, messageId, fromEnd, text, before },
+    { kind: "rewind", sessionId: from, messageId, fromEnd, text, before, files },
     {
       here: cwd,
       current: from,
@@ -801,7 +801,7 @@ function workIn(hub: SessionHub, agent: Agent, folders: readonly string[]): void
 
 /** What the user can do to the conversation behind them. */
 type Cuts = {
-  rewind: (messageId: string) => Promise<void>;
+  rewind: (messageId: string, files: readonly string[]) => Promise<void>;
   remove: (messageId: string) => Promise<void>;
   putBack: () => Promise<void>;
 };
@@ -896,8 +896,8 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   /** The conversation with the turn that was removed last, for as long as that can be put back. */
   let removed: Removed | null = null;
 
-  const rewind = async (messageId: string): Promise<GoesOn> => {
-    const next = await rewound(hub, messageId, boot.cwd, trusted);
+  const rewind = async (messageId: string, files: readonly string[]): Promise<GoesOn> => {
+    const next = await rewound(hub, messageId, files, boot.cwd, trusted);
     removed = null;
     return {
       ...next,
@@ -995,7 +995,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       await launch(next);
     };
     l.onCurrent(running.agent, {
-      rewind: (messageId) => cut(() => rewind(messageId)),
+      rewind: (messageId, files) => cut(() => rewind(messageId, files)),
       remove: (messageId) => cut(() => remove(messageId)),
       putBack: () => cut(putBack),
     });
@@ -1051,7 +1051,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     onHostMsg: (msg) => opts.host.postMessage(msg),
     ownLogin: "noProfiles" in boot.signIn,
     askRules: () => askRules,
-    onRewind: async (messageId) => cutting().rewind(messageId),
+    onRewind: async (messageId, files) => cutting().rewind(messageId, files),
     onRemoveTurn: async (messageId) => cutting().remove(messageId),
     onPutBack: async () => cutting().putBack(),
     onSurfaceRecord: (sessionId, record) => {
