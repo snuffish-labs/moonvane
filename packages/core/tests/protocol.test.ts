@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answerMsgOf,
+  appAnsweredMsgOf,
   contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
@@ -438,5 +439,49 @@ describe("protocol edge parsers", () => {
     expect(
       poolMainMsgOf({ type: "spawn", id: "3", cwd: "/repo", args: [], trusted: "{}", planTrusted: 42 }),
     ).toBeNull();
+  });
+});
+
+describe("the tools for the running app", () => {
+  it("takes a call only when it is whole", () => {
+    const step = { do: "fill", on: 4, name: "Why", text: "Broken" };
+    for (const call of [
+      { tool: "look_at_app", show: ["page", "picture"], size: "phone", server: "web" },
+      {
+        tool: "use_app",
+        steps: [step, { do: "click", on: 5, name: "" }, { do: "press", key: "Enter" }, { do: "back" }],
+      },
+      { tool: "start_app", server: "web", command: "npm run dev" },
+      { tool: "stop_app", server: "web" },
+    ]) {
+      expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, extra: 1 } })).toEqual({
+        type: "app",
+        ask: "a",
+        call,
+      });
+      expect(hostMsgOf({ type: "app", ask: 1, call })).toBeNull();
+    }
+    for (const bad of [
+      { tool: "look_at_app", show: ["everything"] },
+      { tool: "look_at_app", show: [], size: "watch" },
+      { tool: "use_app", steps: [step, { ...step, on: "4" }] },
+      { tool: "use_app", steps: [{ do: "toString" }] },
+      { tool: "start_app", server: "web" },
+      { tool: "constructor" },
+      null,
+    ]) {
+      expect(hostMsgOf({ type: "app", ask: "a", call: bad })).toBeNull();
+    }
+  });
+
+  it("takes main's answer as words, a picture with them, or why not", () => {
+    const seen = { type: "app-answered", ask: "a", text: "Done.", picture: "iVBO" };
+    expect(appAnsweredMsgOf(seen)).toEqual(seen);
+    expect(appAnsweredMsgOf({ ...seen, error: "No page" })).toEqual({
+      type: "app-answered",
+      ask: "a",
+      error: "No page",
+    });
+    expect(appAnsweredMsgOf({ type: "app-answered", ask: "a" })).toBeNull();
   });
 });

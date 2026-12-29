@@ -66,7 +66,7 @@ it("starts a server, says when its page answers, and stops it with what it start
   const servers = appServers();
   expect(await stateOf(servers, dir)).toEqual({
     name: "web",
-    command: "node server.js",
+    command: `CHILD=${child} node server.js`,
     address: `http://localhost:${port}`,
     state: "off",
     why: null,
@@ -155,6 +155,20 @@ it("ends what a server that ended by itself left running", async () => {
   await expect.poll(() => isOpen(child)).toBe(true);
   await expect.poll(async () => (await stateOf(servers, dir))?.state).toBe("ended");
   await expect.poll(() => isOpen(child), { timeout: 5_000 }).toBe(false);
+});
+
+it("starts only the command that was allowed, with its folder and what it is given", async () => {
+  const port = await free();
+  const run = { name: "web", program: "../server.js", cwd: "web", env: { MODE: "test" }, port };
+  const dir = project([run]);
+  mkdirSync(join(dir, "web"));
+  const servers = appServers();
+  const command = "cd web && MODE=test node ../server.js";
+  expect(await stateOf(servers, dir)).toMatchObject({ command });
+  await expect(servers.start("s1", dir, "web", "node ../server.js")).rejects.toThrow(`is: ${command}`);
+  expect(await stateOf(servers, dir)).toMatchObject({ state: "off" });
+  await servers.start("s1", dir, "web", command);
+  expect(await servers.answered("s1", "web")).toBe(`http://localhost:${port}`);
 });
 
 it("says how a server ended by itself, and that a command isn't there", async () => {

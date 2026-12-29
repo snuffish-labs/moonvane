@@ -5,7 +5,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { type AddressInfo, connect, createServer } from "node:net";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { AppServer, AppServers as ServersNow } from "../../shared/app-pane.js";
 import { LAUNCH_FILE, type LaunchCommand, type LaunchServer, launchServers } from "./launch-file.js";
@@ -31,7 +31,13 @@ interface Running {
   settled: Promise<void>;
 }
 
-const commandOf = (run: LaunchCommand) => [run.file, ...run.args].join(" ");
+/** All that a start runs, as you would type it in the project's folder. */
+const commandOf = ({ file, args, env, cwd }: LaunchCommand, folder: string) =>
+  [
+    ...(relative(folder, cwd) ? [`cd ${relative(folder, cwd)} &&`] : []),
+    ...Object.entries(env).map(([name, value]) => `${name}=${value}`),
+    ...[file, ...args],
+  ].join(" ");
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -135,7 +141,7 @@ export class AppServers {
         const its = this.running.get(session)?.get(name);
         return {
           name,
-          command: commandOf(run),
+          command: commandOf(run, folder),
           address: its?.origin ?? origin,
           state: its?.state ?? "off",
           why: its?.why ?? null,
@@ -155,13 +161,16 @@ export class AppServers {
     return its?.state === "running" && !its.gone ? its.origin : null;
   }
 
-  /** Starts a server, and resolves once it runs, which is before its page answers. */
-  async start(session: string, folder: string, name: string): Promise<void> {
+  /**
+   * Starts a server, and resolves once it runs, which is before its page answers. With `allowed`, the command a card
+   * showed the user, it starts no other.
+   */
+  async start(session: string, folder: string, name: string, allowed?: string): Promise<void> {
     if ([...this.starts].some((s) => s.session === session && s.name === name && !s.stopped)) return;
     const start: Start = { session, name, stopped: this.quitting };
     this.starts.add(start);
     try {
-      await this.run(start, folder);
+      await this.run(start, folder, allowed);
     } finally {
       this.starts.delete(start);
     }
@@ -213,10 +222,12 @@ export class AppServers {
     return launchServers(text, folder);
   }
 
-  private async run(start: Start, folder: string): Promise<void> {
+  private async run(start: Start, folder: string, allowed?: string): Promise<void> {
     const { session, name } = start;
     const server = (await this.read(folder)).find((s) => s.name === name);
     if (!server?.run) throw new Error(`${LAUNCH_FILE} has no server "${name}" to start.`);
+    const command = commandOf(server.run, folder);
+    if (allowed !== undefined && allowed !== command) throw new Error(`The command of "${name}" is: ${command}`);
     const before = this.running.get(session)?.get(name);
     if (before && !before.gone) return;
     // Its port is free, and nothing of it is left, only then.
@@ -227,7 +238,7 @@ export class AppServers {
       this.given.delete(port);
       return;
     }
-    this.spawn(session, server, server.run, port, path, note);
+    this.spawn(session, server, server.run, command, port, path, note);
   }
 
   /** Your shell's PATH, or MoonVane's own with what to say of it in the server's output. */
@@ -262,6 +273,7 @@ export class AppServers {
     session: string,
     server: LaunchServer,
     run: LaunchCommand,
+    command: string,
     port: number,
     path: string | undefined,
     note: string,
@@ -276,7 +288,7 @@ export class AppServers {
     address.port = String(port);
     const its: Running = {
       child,
-      command: commandOf(run),
+      command,
       port,
       origin: address.origin,
       output: note,

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppPane, SET_UP } from "../../../src/renderer/app-pane/AppPane.js";
-import type { AppPage, AppServer, AppServers } from "../../../src/shared/app-pane.js";
+import { APP_SCREENS, type AppPage, type AppServer, type AppServers, NEW_PAGE } from "../../../src/shared/app-pane.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const web: AppServer = {
@@ -12,19 +12,28 @@ const web: AppServer = {
   state: "off",
   why: null,
 };
-const page: AppPage = { url: "http://localhost:5173/", loading: false, back: false, failed: null, refused: null };
+const page: AppPage = { ...NEW_PAGE, url: "http://localhost:5173/" };
 
 /** Main's side of the pane: what it holds, and how it says so. */
 let servers: AppServer[];
 let wrong: AppServers["wrong"];
 let said: { page: (page: AppPage | null) => void; servers: (session: string) => void };
-let app: Record<"start" | "stop" | "go" | "step" | "place" | "focus" | "close", ReturnType<typeof vi.fn>>;
+let app: Record<"start" | "stop" | "go" | "step" | "screen" | "place" | "focus" | "close", ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
   servers = [web];
   wrong = null;
   const done = () => vi.fn(async () => undefined);
-  app = { start: done(), stop: done(), go: done(), step: done(), place: done(), focus: done(), close: done() };
+  app = {
+    start: done(),
+    stop: done(),
+    go: done(),
+    step: done(),
+    screen: done(),
+    place: done(),
+    focus: done(),
+    close: done(),
+  };
   said = { page: () => undefined, servers: () => undefined };
   const on = (what: "page" | "servers", fn: (now: never) => void) => {
     said = { ...said, [what]: fn };
@@ -49,9 +58,7 @@ afterEach(() => {
 async function mount(first: AppPage | null = null) {
   const onAsk = vi.fn();
   const head = document.body.appendChild(document.createElement("div"));
-  const pane = (busy: boolean) => (
-    <AppPane session="s1" busy={busy} head={head} screen={null} onScreen={() => undefined} onAsk={onAsk} />
-  );
+  const pane = (busy: boolean) => <AppPane session="s1" busy={busy} head={head} onAsk={onAsk} />;
   const { rerender, unmount } = render(pane(false));
   await act(async () => said.page(first));
   return { onAsk, unmount, turn: (busy: boolean) => act(async () => rerender(pane(busy))) };
@@ -192,4 +199,20 @@ it("says what is wrong in the file, asks Claude to fix it, and can still stop wh
   expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("Unexpected token"));
   await click("Stop");
   expect(app.stop).toHaveBeenCalledWith("s1", "web");
+});
+
+it("says what Claude does with the page while it does, and what is wrong in its console", async () => {
+  servers = [{ ...web, state: "running" }];
+  await mount({ ...page, act: "clicks Refund 228.97", errors: 1 });
+  const foot = () => screen.getByRole("button", { name: "Servers" }).parentElement?.textContent;
+  expect(foot()).toBe("Claude clicks Refund 228.97✗ 1 error in the consoleServers");
+  await act(async () => said.page({ ...page, errors: 2 }));
+  expect(foot()).toBe("web Runs on localhost:5173✗ 2 errors in the consoleServers");
+});
+
+it("shows the size main lays the page out in, and asks it for another", async () => {
+  await mount({ ...page, screen: APP_SCREENS.phone });
+  await click("Screen size: Phone");
+  await act(async () => void fireEvent.click(screen.getByRole("menuitemradio", { name: /^Tablet/ })));
+  expect(app.screen).toHaveBeenCalledWith("s1", "tablet");
 });

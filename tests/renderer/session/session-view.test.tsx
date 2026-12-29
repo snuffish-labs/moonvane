@@ -4,6 +4,7 @@ import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
 import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 import { questionText } from "../../../src/renderer/review/question.js";
@@ -17,6 +18,7 @@ import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
+import { type AppPage, NEW_PAGE } from "../../../src/shared/app-pane.js";
 import type { Sending } from "../../../src/shared/cards.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
@@ -71,6 +73,7 @@ async function mount(
   options: Partial<SessionHubOptions> = {},
   onReview: (path?: string) => void = () => undefined,
   slot: ChatSlot = chat,
+  onAppPage: ComponentProps<typeof SessionView>["onAppPage"] = () => () => undefined,
 ) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
   const agent = {
@@ -111,7 +114,7 @@ async function mount(
 
   const draw = (visible: boolean) => (
     <main tabIndex={-1} data-session="s1">
-      <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }} />
+      <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview, onAppPage }} />
     </main>
   );
   const { rerender } = renderInApp(draw(true), { onDrawingEnded: () => () => undefined });
@@ -977,10 +980,42 @@ describe("a session view's stage", () => {
       expect(pane()).toBeNull();
     });
 
+    it("comes forward when Claude opens a page, but not before a surface that waits for you", async () => {
+      let turnTo: (page: AppPage | null) => void = () => undefined;
+      const hears = (fn: typeof turnTo) => {
+        turnTo = fn;
+        fn(null);
+        return () => undefined;
+      };
+      vi.stubGlobal("moonvane", { app });
+      const start = () => mount({}, undefined, undefined, hears);
+      await start();
+      const claudes: AppPage = { ...NEW_PAGE, url: "http://localhost:5173/", by: "claude" };
+      const opens = (now: AppPage | null) => act(async () => turnTo(now));
+      await opens({ ...claudes, by: "you" });
+      expect(pane()).toBeNull();
+      await opens(null);
+      await opens(claudes);
+      expect(await screen.findByRole("region", { name: "App" })).toBeTruthy();
+      cleanup();
+
+      const { hub } = await start();
+      open(hub, "ask", true);
+      await opens(claudes);
+      expect(tab("App").getAttribute("aria-selected")).toBe("false");
+      expect(pane()).toBeNull();
+    });
+
     it("doesn't take away the address you were typing when you come back to the window", async () => {
-      const page = { url: "http://localhost:5173/", loading: false, back: false, failed: null, refused: null };
+      const page = { ...NEW_PAGE, url: "http://localhost:5173/" };
       vi.stubGlobal("moonvane", {
-        app: { ...app, page: (_: string, fn: (now: typeof page) => void) => (fn(page), () => undefined) },
+        app: {
+          ...app,
+          page: (_: string, fn: (now: typeof page) => void) => {
+            fn(page);
+            return () => undefined;
+          },
+        },
       });
       const { hub } = await mount();
       await says("toggle-app");

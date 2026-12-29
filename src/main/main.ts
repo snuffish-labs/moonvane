@@ -104,6 +104,7 @@ import {
 } from "./app/shell.js";
 import { AppPages, PANE_PARTITION } from "./app-pane/app-pages.js";
 import { AppServers } from "./app-pane/app-servers.js";
+import { ClaudesApp } from "./app-pane/claudes-app.js";
 import { PROXY_HOST } from "./app-pane/pane-proxy.js";
 import { serveApp } from "./app-pane/serve-app.js";
 import { readAzurePull } from "./cloud/cloud-azure.js";
@@ -788,6 +789,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
+        if (msg.type === "app") {
+          const { ask, call } = msg;
+          void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
+        }
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
@@ -1474,6 +1479,12 @@ let sessionPool: SessionPool | null = null;
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
 let appPages: AppPages | null = null;
+/** The folder of a session that can have an app; null for any other. */
+const appFolderOf = (id: string): string | null => {
+  const its = sessions?.list().find((s) => s.id === id);
+  return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
+};
+const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** Stops and closes the app of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
@@ -2292,10 +2303,7 @@ app.whenReady().then(async () => {
       handle,
       servers: appServers,
       pages: appPages,
-      folderOf: (id) => {
-        const its = all.list().find((s) => s.id === id);
-        return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
-      },
+      folderOf: appFolderOf,
     });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());

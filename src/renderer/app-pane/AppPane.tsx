@@ -1,30 +1,31 @@
 // The running app beside a session (plan LD3, docs/design/README.md "Running app"): the servers its folder names, and
 // the page of one of them. Main runs the servers and owns the page (src/main/app-pane); this says where it goes.
 
+import type { AppSize } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { ChevronLeft, MonitorSmartphone, RotateCw, Square } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AppPage, AppServer, AppServers } from "../../shared/app-pane.js";
+import { APP_SCREENS, type AppPage, type AppScreen, type AppServer, type AppServers } from "../../shared/app-pane.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
-import type { AppScreen } from "../session/app-tab.js";
 import { usePlace } from "./use-place.js";
 import "./app-pane.css";
 
 /** What Claude is asked when the folder names no server. */
 export const SET_UP = `Set up this project's app for the App tab beside our chat. Find out how its web app is started, then write .claude/launch.json: {"version": "0.0.1", "configurations": [{"name", "runtimeExecutable", "runtimeArgs", "port"}]}, with one entry for each server and the port it listens on. Don't start anything; I start it from the tab.`;
 
-const SCREENS: readonly { name: string; screen: AppScreen }[] = [
-  { name: "Fit", screen: null },
-  { name: "Phone", screen: { width: 390, height: 844 } },
-  { name: "Tablet", screen: { width: 820, height: 1180 } },
-  { name: "Desktop", screen: { width: 1440, height: 900 } },
+const SCREENS: readonly { name: string; size: AppSize }[] = [
+  { name: "Fit", size: "fit" },
+  { name: "Phone", size: "phone" },
+  { name: "Tablet", size: "tablet" },
+  { name: "Desktop", size: "desktop" },
 ];
-const screenName = (screen: AppScreen) => SCREENS.find((s) => s.screen?.width === screen?.width)?.name ?? "Fit";
+const screenName = (screen: AppScreen) =>
+  SCREENS.find((s) => APP_SCREENS[s.size]?.width === screen?.width)?.name ?? "Fit";
 
 const RINGS: Record<AppServer["state"], RingState> = {
   off: "idle",
@@ -32,6 +33,8 @@ const RINGS: Record<AppServer["state"], RingState> = {
   running: "done",
   ended: "error",
 };
+
+const sizeWords = (screen: AppScreen) => (screen ? `${screen.width} × ${screen.height}` : "the pane's own");
 
 /** How often the output of a server that starts is read again. */
 const OUTPUT_MS = 1_000;
@@ -136,7 +139,7 @@ function ServerRow(props: {
 }
 
 /** The size the page is laid out in, as a phone's or a wider screen's. */
-function ScreenMenu({ screen, onScreen }: { screen: AppScreen; onScreen: (screen: AppScreen) => void }) {
+function ScreenMenu({ screen, onScreen }: { screen: AppScreen; onScreen: (size: AppSize) => void }) {
   const now = screenName(screen);
   return (
     <Menu>
@@ -155,12 +158,12 @@ function ScreenMenu({ screen, onScreen }: { screen: AppScreen; onScreen: (screen
       >
         <MenuRadioGroup<string>
           value={now}
-          onValueChange={(name) => onScreen(SCREENS.find((s) => s.name === name)?.screen ?? null)}
+          onValueChange={(name) => onScreen(SCREENS.find((s) => s.name === name)?.size ?? "fit")}
         >
-          {SCREENS.map(({ name, screen: its }) => (
+          {SCREENS.map(({ name, size }) => (
             <MenuRadioItem key={name} className="kd-ctx-item" value={name} label={name} closeOnSelect>
               <span className="kd-ctx-label">{name}</span>
-              <span className="kd-ctx-keys">{its ? `${its.width} × ${its.height}` : "the pane's own"}</span>
+              <span className="kd-ctx-keys">{sizeWords(APP_SCREENS[size])}</span>
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
@@ -170,7 +173,7 @@ function ScreenMenu({ screen, onScreen }: { screen: AppScreen; onScreen: (screen
 }
 
 /** Back, reload and where the page is. */
-function Bar(props: { page: AppPage; screen: AppScreen; onScreen: (s: AppScreen) => void; runs: Runs }) {
+function Bar(props: { page: AppPage; runs: Runs }) {
   const { page, runs } = props;
   const [typed, setTyped] = useState<string | null>(null);
   const go = (e: FormEvent) => {
@@ -206,7 +209,7 @@ function Bar(props: { page: AppPage; screen: AppScreen; onScreen: (s: AppScreen)
           setTyped(null);
         }}
       />
-      <ScreenMenu screen={props.screen} onScreen={props.onScreen} />
+      <ScreenMenu screen={page.screen} onScreen={runs.setScreen} />
     </form>
   );
 }
@@ -273,6 +276,7 @@ function useRuns(session: string, servers: readonly AppServer[], page: AppPage |
     setListing(false);
     app.step(session, how).catch(fail);
   };
+  const setScreen = (size: AppSize) => void app.screen(session, size).catch(fail);
   const start = (s: AppServer) => {
     fail(null);
     app.start(session, s.name).catch(fail);
@@ -294,7 +298,7 @@ function useRuns(session: string, servers: readonly AppServer[], page: AppPage |
   useEffect(() => {
     if (up) onUp();
   }, [up]);
-  return { ...{ listing, setListing, running }, ...{ go, step, start, stop, stopAll } };
+  return { ...{ listing, setListing, running }, ...{ go, step, setScreen, start, stop, stopAll } };
 }
 
 type Runs = ReturnType<typeof useRuns>;
@@ -345,17 +349,34 @@ function ServerList(props: { session: string; servers: AppServers; runs: Runs; o
   );
 }
 
-/** How the page's server does, and the way to the others. */
+/** How the page's server does, or what Claude does with the page, and the way to the servers. */
 function Foot({ page, servers, runs }: { page: AppPage; servers: readonly AppServer[]; runs: Runs }) {
   const its = serverOf(servers, page);
   const loading = page.loading && its?.state !== "ended";
   return (
     <div className="kd-app-foot">
-      {its && <StatusRing state={RINGS[its.state]} size={14} />}
-      <span className="kd-app-note" role="status">
-        {its && <b>{its.name} </b>}
-        {loading ? "Loading" : its ? stateWords(its) : "None of this project's servers"}
-      </span>
+      {page.act !== null ? (
+        <>
+          <StatusRing state="working" size={14} />
+          <span className="kd-app-note">
+            <b>Claude </b>
+            {page.act}
+          </span>
+        </>
+      ) : (
+        <>
+          {its && <StatusRing state={RINGS[its.state]} size={14} />}
+          <span className="kd-app-note" role="status">
+            {its && <b>{its.name} </b>}
+            {loading ? "Loading" : its ? stateWords(its) : "None of this project's servers"}
+          </span>
+        </>
+      )}
+      {page.errors > 0 && (
+        <span className="kd-app-errors">
+          <span aria-hidden="true">✗</span> {page.errors === 1 ? "1 error" : `${page.errors} errors`} in the console
+        </span>
+      )}
       {servers.length > 0 && (
         <Button variant="quiet" aria-pressed={runs.listing} onClick={() => runs.setListing(!runs.listing)}>
           Servers
@@ -399,12 +420,10 @@ export function AppPane(props: {
   busy: boolean;
   /** Where the stage's head has room for Stop. */
   head: HTMLElement | null;
-  screen: AppScreen;
-  onScreen: (screen: AppScreen) => void;
   /** Sends Claude a message; undefined when the session takes none. */
   onAsk: Ask;
 }) {
-  const { session, head, screen } = props;
+  const { session, head } = props;
   const [error, setError] = useState<string | null>(null);
   const fail = useCallback((err: unknown) => setError(err === null ? null : errorText(err)), []);
   const { servers, page } = useApp(session, props.busy, fail);
@@ -423,7 +442,7 @@ export function AppPane(props: {
           </Button>,
           head,
         )}
-      {page && <Bar page={page} screen={screen} onScreen={props.onScreen} runs={runs} />}
+      {page && <Bar page={page} runs={runs} />}
       {error && (
         <p className="kd-stage-alert" role="alert">
           {error}
@@ -431,7 +450,7 @@ export function AppPane(props: {
       )}
       {page?.refused && <Refused address={page.refused} />}
       {shown?.failed && <Failed page={shown} line={shown.failed} servers={list} runs={runs} />}
-      {shown && !shown.failed && <Page session={session} screen={screen} onError={fail} />}
+      {shown && !shown.failed && <Page session={session} screen={shown.screen} onError={fail} />}
       {page !== undefined && !shown && servers && (
         <ServerList session={session} servers={servers} runs={runs} onAsk={props.onAsk} onError={fail} />
       )}

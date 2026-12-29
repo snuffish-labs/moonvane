@@ -11,8 +11,9 @@ import type {
   WebContentsView,
   WebContentsViewConstructorOptions,
 } from "electron";
-import type { AppPage, AppPlace } from "../../shared/app-pane.js";
+import { type AppPage, type AppPlace, type AppScreen, NEW_PAGE } from "../../shared/app-pane.js";
 import { isLocalHost } from "./local-host.js";
+import { command } from "./page-hands.js";
 import { NOTHING_ANSWERS, PaneProxy, PROXY_HOST } from "./pane-proxy.js";
 
 /** The pane's session, kept between launches so you stay signed in to your own app. */
@@ -63,6 +64,14 @@ export function windowKey(
   return { type: "keyDown", keyCode: key, modifiers };
 }
 
+/** How much of the console, and of the requests, is kept: the newest. */
+const MOST_KEPT = 200;
+const MOST_CHARS = 1_000;
+/** How long the pane says what Claude did, unless it does something else. */
+const ACT_MS = 2_000;
+/** The size of a page that hasn't had a place in the window yet. */
+const UNSEEN = { width: 1_280, height: 800 };
+
 /** Chromium's word for a load that was cut off. */
 const ABORTED = -3;
 
@@ -93,7 +102,13 @@ export interface AppPagesDeps {
 interface Open {
   view: WebContentsView;
   page: AppPage;
-  screen: string;
+  /** Its width in the window, which its screen is drawn in; null before it has had a place. */
+  width: number | null;
+  /** The size it is laid out in now, to tell it only what changed. */
+  laidOut: string;
+  console: { level: string; text: string }[];
+  requests: string[];
+  acted: NodeJS.Timeout | undefined;
 }
 
 export class AppPages {
@@ -125,15 +140,48 @@ export class AppPages {
     return this.open.get(session)?.page ?? null;
   }
 
+  /** The page itself, for what Claude does with it. */
+  contents(session: string): WebContents | null {
+    return this.open.get(session)?.view.webContents ?? null;
+  }
+
+  /** What the page's console said since it was loaded, a message a line; only its errors with `level`. */
+  console(session: string, level?: "error"): string[] {
+    const said = this.open.get(session)?.console ?? [];
+    return said.filter((m) => !level || m.level === level).map((m) => `${m.level}: ${m.text}`);
+  }
+
+  /** What the page asked for since it was loaded, a request a line. */
+  requests(session: string): string[] {
+    return this.open.get(session)?.requests ?? [];
+  }
+
+  /** Says in the pane what Claude does, for a moment. */
+  setAct(session: string, act: string): void {
+    const its = this.open.get(session);
+    if (!its) return;
+    clearTimeout(its.acted);
+    its.acted = setTimeout(() => this.set(session, { act: null }), ACT_MS);
+    this.set(session, { act });
+  }
+
+  /** Lays the page out as on a screen of this size; null to follow its place. */
+  setScreen(session: string, screen: AppScreen): void {
+    const its = this.open.get(session);
+    if (!its) return;
+    this.set(session, { screen });
+    this.layOut(its);
+  }
+
   /** Goes to an address on this computer in the session's page, which opens if it hasn't. */
-  async go(session: string, said: string): Promise<void> {
+  async go(session: string, said: string, by: AppPage["by"] = "you"): Promise<void> {
     const address = localAddress(said);
     this.ready ??= this.seal().catch((err: unknown) => {
       this.ready = null;
       throw err;
     });
     await this.ready;
-    const { view } = this.open.get(session) ?? this.create(session);
+    const { view } = this.open.get(session) ?? this.create(session, by);
     this.set(session, { url: address, loading: true, failed: null, refused: null });
     // A page that doesn't load says so by `did-fail-load`.
     view.webContents.loadURL(address).catch((err: unknown) => this.deps.log.warn(`the app pane: ${String(err)}`));
@@ -160,7 +208,8 @@ export class AppPages {
     const zoom = window.webContents.getZoomFactor();
     const px = (n: number) => Math.round(n * zoom);
     its.view.setBounds({ x: px(place.x), y: px(place.y), width: px(place.width), height: px(place.height) });
-    this.layOut(its, place, zoom);
+    its.width = place.width * zoom;
+    this.layOut(its);
     its.view.setVisible(true);
   }
 
@@ -179,6 +228,7 @@ export class AppPages {
     const its = this.open.get(session);
     if (!its) return;
     this.open.delete(session);
+    clearTimeout(its.acted);
     const window = this.deps.window();
     if (window && !window.isDestroyed()) window.contentView.removeChildView(its.view);
     its.view.webContents.close();
@@ -203,13 +253,24 @@ export class AppPages {
     session.setSpellCheckerEnabled(false);
     // A server on this computer signs its own certificate. Any other is checked as usual.
     session.setCertificateVerifyProc(({ hostname }, answer) => answer(isLocalHost(hostname) ? 0 : -3));
+    session.webRequest.onCompleted(({ webContentsId, method, url, statusCode }) =>
+      this.asked(webContentsId, `${statusCode} ${method} ${url}`),
+    );
+    session.webRequest.onErrorOccurred(({ webContentsId, method, url, error }) =>
+      this.asked(webContentsId, `${error} ${method} ${url}`),
+    );
     session.on("will-download", (event, item) => {
       event.preventDefault();
       this.deps.log.warn(`the app pane saves no files, and refused ${item.getFilename()}`);
     });
   }
 
-  private create(session: string): Open {
+  private asked(contents: number | undefined, line: string): void {
+    const its = [...this.open.values()].find(({ view }) => view.webContents.id === contents);
+    if (its) its.requests = [...its.requests, line.slice(0, MOST_CHARS)].slice(-MOST_KEPT);
+  }
+
+  private create(session: string, by: AppPage["by"]): Open {
     const view = this.deps.createView({
       webPreferences: {
         session: this.deps.session,
@@ -223,13 +284,15 @@ export class AppPages {
     view.setVisible(false);
     const its: Open = {
       view,
-      page: { url: "", loading: false, back: false, failed: null, refused: null },
-      screen: "",
+      page: { ...NEW_PAGE, by },
+      ...{ width: null, laidOut: "", console: [], requests: [], acted: undefined },
     };
     this.open.set(session, its);
     this.deps.window()?.contentView.addChildView(view);
     this.guard(session, view.webContents);
     this.follow(session, view.webContents);
+    this.listen(session, its);
+    this.layOut(its);
     return its;
   }
 
@@ -282,6 +345,22 @@ export class AppPages {
     });
   }
 
+  /** Keeps what the page says and asks for, from each load on. */
+  private listen(session: string, its: Open): void {
+    const { webContents: contents } = its.view;
+    contents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+      if (!isMainFrame || isSameDocument) return;
+      its.console = [];
+      its.requests = [];
+      this.set(session, { errors: 0 });
+    });
+    contents.on("console-message", ({ level, message, sourceId, lineNumber }) => {
+      const at = sourceId ? ` (${sourceId}:${lineNumber})` : "";
+      its.console = [...its.console, { level, text: message.slice(0, MOST_CHARS) + at }].slice(-MOST_KEPT);
+      if (level === "error") this.set(session, { errors: its.page.errors + 1 });
+    });
+  }
+
   private set(session: string, change: Partial<AppPage>): void {
     const its = this.open.get(session);
     if (!its) return;
@@ -289,23 +368,23 @@ export class AppPages {
     this.deps.onPage(session, its.page);
   }
 
-  /** Lays a page out in a screen of another size than its place, drawn at the place's size. */
-  private layOut(its: Open, { width, screen }: AppPlace, zoom: number): void {
-    const scale = screen ? (width * zoom) / screen.width : 1;
-    const wanted = screen ? `${screen.width}x${screen.height}@${scale}` : "";
-    if (wanted === its.screen) return;
-    its.screen = wanted;
-    const { debugger: control } = its.view.webContents;
-    if (!control.isAttached()) control.attach("1.3");
-    const done = screen
-      ? control.sendCommand("Emulation.setDeviceMetricsOverride", {
-          ...screen,
+  /** Lays a page out in its screen, drawn at its place's size, or as large as a window while it has had no place. */
+  private layOut(its: Open): void {
+    const { screen } = its.page;
+    const size = screen ?? (its.width === null ? UNSEEN : null);
+    const scale = screen && its.width !== null ? its.width / screen.width : 1;
+    const wanted = size ? `${size.width}x${size.height}@${scale}` : "";
+    if (wanted === its.laidOut) return;
+    its.laidOut = wanted;
+    const done = size
+      ? command(its.view.webContents, "Emulation.setDeviceMetricsOverride", {
+          ...size,
           deviceScaleFactor: 0,
           // Lays out as a phone's browser does, by the page's own viewport.
-          mobile: screen.width < 1000,
+          mobile: size.width < 1000,
           scale,
         })
-      : control.sendCommand("Emulation.clearDeviceMetricsOverride");
+      : command(its.view.webContents, "Emulation.clearDeviceMetricsOverride");
     done.catch((err: unknown) => this.deps.log.warn(`the app pane's size: ${String(err)}`));
   }
 }

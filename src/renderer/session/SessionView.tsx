@@ -3,6 +3,7 @@
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { AppPage } from "../../shared/app-pane.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
@@ -134,12 +135,12 @@ function appOnStage(
   its: { session: string; busy: boolean; live: boolean; send: (text: string, images: [], answered: boolean) => void },
 ): StageApp | undefined {
   if (!tab.open) return undefined;
-  const { front, show, behind, screen, setScreen } = tab;
+  const { front, show, behind } = tab;
   const { session, busy } = its;
   const ask = its.live ? (text: string) => its.send(text, [], false) : undefined;
   const draw = (head: HTMLElement | null) => (
     <Suspense>
-      <AppPane session={session} busy={busy} onAsk={ask} head={head} screen={screen} onScreen={setScreen} />
+      <AppPane session={session} busy={busy} onAsk={ask} head={head} />
     </Suspense>
   );
   return { front, onShow: show, onSurface: behind, draw };
@@ -184,6 +185,7 @@ export function SessionView({
   onReview,
   cwd,
   onReopenSurface,
+  onAppPage,
   stage,
 }: {
   sessionId: string;
@@ -196,6 +198,8 @@ export function SessionView({
   /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
   cwd?: string;
   onReopenSurface?: (message: string) => Promise<void>;
+  /** Tells of the page of the session's app, now and after each change. */
+  onAppPage?: (fn: (page: AppPage | null) => void) => () => void;
   /** What the stage shows instead of surfaces, for a session that has none. */
   stage?: StageSlot | undefined;
 }) {
@@ -215,7 +219,14 @@ export function SessionView({
   // The subagents stand where the stage does, which comes back once they close.
   const agents = useAgentsPane(visible, width, surfaceSnap.waiting);
   const stagePaneRef = useRef<HTMLDivElement>(null);
-  const appTab = useAppTab(stagePaneRef, stage === undefined, hasSurfaces(surfaceSnap), surfaceSnap.waiting);
+  const appTab = useAppTab(
+    stagePaneRef,
+    stage === undefined,
+    hasSurfaces(surfaceSnap),
+    surfaceSnap.waiting,
+    onAppPage,
+    setStageHidden,
+  );
   const onAppCommand = appTab.onCommand;
   const [finding, setFinding] = useState(false);
 
