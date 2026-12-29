@@ -308,6 +308,35 @@ describe.each(["mocha", "latte"] as const)("dragging a workspace, in %s", (mode)
     await page.close();
   });
 
+  it("moves a row with its keys, which keeps the focus, and with its menu, as WO-menu", async () => {
+    const data = orderData();
+    const { workspaces: rows = [] } = data;
+    const inOrder = (...ids: string[]) => ids.flatMap((id) => rows.find((r) => r.id === id) ?? []);
+    const page = await open(mode, false, { ...data, moved: inOrder("w1", "w2", "w4", "w3", "w5") });
+    await page.keyboard.press("Meta+4");
+    const row = page.locator('[data-row="w4"] .kd-session');
+    await row.focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect.poll(() => names(page)).toBe("w1 w2 w4 w3 w5");
+    expect(await row.evaluate((el) => el === document.activeElement)).toBe(true);
+    // A group's row has the keys too, and takes all of its sessions along.
+    await page.locator('[data-row="w3"] .kd-workspace-main').focus();
+    await page.keyboard.press("Alt+Shift+ArrowUp");
+    await page.keyboard.press("Alt+ArrowUp");
+    const moves = () => page.evaluate(() => (window as unknown as { moves: unknown[] }).moves);
+    await expect.poll(moves).toEqual([
+      ["w1", "w2", "w4", "w3", "w5"],
+      ["w1", "w2", "w3", "w4", "w5"],
+    ]);
+    await page.locator('[data-row="w4"]').click({ button: "right", position: { x: 120, y: 20 } });
+    await page.getByRole("menuitem", { name: "Move up" }).hover();
+    await compare(page, "WO-menu", 560);
+    await page.getByRole("menuitem", { name: "Move down" }).click();
+    await expect.poll(moves).toHaveLength(3);
+    expect((await moves())[2]).toEqual(["w1", "w2", "w3", "w5", "w4"]);
+    await page.close();
+  });
+
   it("puts a session on the open one, as WO-join", async () => {
     const page = await start("4");
     const from = await middle(page, "w1");

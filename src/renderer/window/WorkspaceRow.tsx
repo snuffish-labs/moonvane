@@ -16,6 +16,7 @@ import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionDrag } from "./drag.js";
 import type { Words as RailWords } from "./rail-words.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
+import type { Nudge } from "./row-order.js";
 import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
@@ -55,6 +56,8 @@ interface WorkspaceRowProps {
   drag: SessionDrag;
   /** Whether the dragged row is over the list, where it is the gap it would land in. */
   lands: boolean;
+  /** Moves the workspace a place up or down; undefined for one that a drag can't move either. */
+  nudge: Nudge | undefined;
   /** v, s or t on the row: its session (null on the row of a group or split, whose members pick one) goes beside, below or as a tab. */
   onPlace: (session: string | null, key: "v" | "s" | "t") => void;
 }
@@ -115,6 +118,15 @@ function places(session: string | null, e: KeyboardEvent, { vimKeys, onPlace }: 
   return true;
 }
 
+/** Whether the key was ⌥↑ or ⌥↓, which move the row's workspace. At the end of its group it stays, and so does the focus. */
+function nudges(nudge: Nudge | undefined, e: KeyboardEvent): boolean {
+  if (!nudge || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return false;
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return false;
+  e.preventDefault();
+  nudge[e.key === "ArrowUp" ? "up" : "down"]?.();
+  return true;
+}
+
 /** Whether the key was d, or what is bound to it, on a row that counts what changed since you looked: it opens that. */
 function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: KeyContext): boolean {
   // Only with Vim keys on, as v, s and t.
@@ -136,7 +148,7 @@ function placeOf(row: WorkspaceEntry, drag: SessionDrag, lands: boolean): Place 
   return { "data-row": row.id, "data-dragged": drag.row === row.id ? dragged : undefined };
 }
 
-interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands"> {
+interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" | "nudge"> {
   session: SessionEntry;
   kbd: string | undefined;
   /** It stands under its coordinator's row, or the cloud session's it goes on from. */
@@ -147,12 +159,13 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands">
   pinned: boolean;
   /** The workspace that a drag of this row moves; absent on a session a coordinator lists. */
   moves?: string;
+  nudge?: Nudge | undefined;
   /** What tells the list which workspace's row this is; absent inside a coordinator's. */
   place?: Place;
 }
 
 /** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
-function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: PlainRowProps) {
+function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, ...p }: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
   return (
@@ -162,6 +175,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: 
       mac={mac}
       vimKeys={vimKeys}
       pinned={pinned}
+      nudge={nudge}
       actions={actions}
       onPlace={onPlace}
       {...place}
@@ -189,7 +203,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: 
         selected={current}
         {...(kbd ? { kbd } : {})}
         onSelect={() => onSelect(session.id)}
-        onKeyDown={(e) => diffs(session, e, p) || places(session.id, e, p)}
+        onKeyDown={(e) => nudges(nudge, e) || diffs(session, e, p) || places(session.id, e, p)}
       />
       <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
     </RowMenu>
@@ -197,7 +211,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, place, ...p }: 
 }
 
 /** A coordinator's row with those of its sessions under it. A drag of the coordinator's moves them all. */
-function LedRows({ row, kbd, place, ...plain }: Omit<PlainRowProps, "session"> & { row: WorkspaceEntry }) {
+function LedRows({ row, kbd, place, nudge, ...plain }: Omit<PlainRowProps, "session"> & { row: WorkspaceEntry }) {
   return (
     <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
       {row.sessions.map((s, i) => (
@@ -207,7 +221,7 @@ function LedRows({ row, kbd, place, ...plain }: Omit<PlainRowProps, "session"> &
           {...plain}
           kbd={i === 0 ? kbd : undefined}
           listed={i > 0}
-          {...(i === 0 && { moves: row.id })}
+          {...(i === 0 && { moves: row.id, nudge })}
         />
       ))}
     </section>
@@ -309,6 +323,7 @@ export function WorkspaceRow({
   onSelect,
   drag,
   lands,
+  nudge,
   onPlace,
 }: WorkspaceRowProps) {
   const [within, setWithin] = useState(false);
@@ -320,12 +335,18 @@ export function WorkspaceRow({
   const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only && row.under) return <PlainRow session={only} {...plain} kbd={kbd} listed called={row.under.name} />;
-  if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} place={place} />;
-  if (isLed(row)) return <LedRows row={row} {...plain} kbd={kbd} place={place} />;
+  if (only) return <PlainRow session={only} {...plain} kbd={kbd} moves={row.id} nudge={nudge} place={place} />;
+  if (isLed(row)) return <LedRows row={row} {...plain} kbd={kbd} place={place} nudge={nudge} />;
   const split = row.panes.length > 1;
   // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
   const into = (e: KeyboardEvent) => {
-    if (places(null, e, plain) || (e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
+    if (
+      nudges(nudge, e) ||
+      places(null, e, plain) ||
+      (e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) ||
+      !bare(e)
+    )
+      return;
     e.preventDefault();
     const members = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
     members?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
@@ -349,6 +370,7 @@ export function WorkspaceRow({
         mac={mac}
         vimKeys={vimKeys}
         pinned={pinned}
+        nudge={nudge}
         actions={actions}
         onPlace={onPlace}
         {...drag.source(null, row.id)}

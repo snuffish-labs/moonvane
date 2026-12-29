@@ -27,4 +27,5 @@ rows, rows that make room and a grip to move by, they picked the second
 ## Consequences
 
 - Joining a workspace that isn't open takes one step more: open it first.
-- The order can't be changed with the keyboard yet.
+- The order couldn't be changed with the keyboard at first. ⌥↑, ⌥↓ and the row's menu do it since
+  [#2114](https://github.com/snuffish-labs/moonvane/issues/2114), by the same rules.

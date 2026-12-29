@@ -109,6 +109,7 @@ more than one press.
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |
+| ⌥↑ / ⌥↓ | Move the workspace up or down, on its row in the sidebar | |
 | D | Show the diff since you looked, on a sidebar row that counts one | `sidebar.diff` |
 | W | Wrap the code block the focus is in | `code.wrap` |
 | ↵ | Open the code block the focus is in, large | |

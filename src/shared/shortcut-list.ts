@@ -203,6 +203,7 @@ const everywhere: Row[] = [
     "history",
   ]),
   fixed("together", "V / S / T", "Place the sidebar's session beside, below or as a tab of the shown one", ["sidebar"]),
+  fixed("together", "⌥↑ / ⌥↓", "Move the workspace up or down, on its row in the sidebar", ["sidebar"]),
   change("sidebar.diff", "Show the diff since you looked, on a sidebar row that counts one", ["sidebar"]),
   change("code.wrap", "Wrap the code block the focus is in", ["code"]),
   fixed("go", "↵", "Open the code block the focus is in, large", ["code"]),

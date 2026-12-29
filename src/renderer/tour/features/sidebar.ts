@@ -261,10 +261,27 @@ export const SIDEBAR: FeatureGroup = {
     {
       id: "order-workspaces",
       name: "Order workspaces by hand",
-      does: "Put the rows in the order you like. The others make room as you drag, and the order is kept.",
-      wayIn: "Drag a row up or down the list.",
+      does: "Put the rows in the order you like, by dragging or with keys. The order is kept.",
+      wayIn: "Drag a row up or down the list, or Move up and Move down in its right-click menu.",
+      keys: "⌥↑ · ⌥↓ on a row",
+      shortcuts: ["Everywhere: Move the workspace up or down, on its row in the sidebar"],
       place: "session",
-      noDemonstration: "It is all in the drag, which the example can't do for you.",
+      demonstration: {
+        from: "three sessions",
+        steps: [
+          { says: "Three workspaces, in the order they started.", does: [], shows: "Cart totals⌘3" },
+          {
+            says: "Right-click a row to move it. The menu shows the keys that do the same on the row in focus.",
+            does: [{ menu: "Cart totals" }],
+            shows: "Move up",
+          },
+          {
+            says: "It goes one place up. Dragging the row takes it further at once.",
+            does: [{ click: "Move up" }],
+            shows: "Cart totals⌘2",
+          },
+        ],
+      },
     },
     {
       id: "pin-a-workspace",
