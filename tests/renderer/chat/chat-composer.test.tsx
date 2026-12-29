@@ -64,7 +64,8 @@ afterEach(() => {
   problem.mockReset();
 });
 
-const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
+// The open list of files or commands has the box's label too.
+const box = () => screen.getByLabelText<HTMLTextAreaElement>("Message Claude", { selector: "textarea" });
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
 const key = (k: string, mods: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey" | "repeat", boolean>> = {}) =>
   fireEvent.keyDown(box(), { key: k, ...mods });
