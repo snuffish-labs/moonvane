@@ -22,9 +22,12 @@ export const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
-/** `open`: the open entry's card id; the first is open when it is null or gone. */
-export type NeedsYouAt = { open: string | null; filter: Filter };
-export const NEEDS_YOU_START: NeedsYouAt = { open: null, filter: "all" };
+/**
+ * `open`: the open entry's card id; the first is open when it is null or gone. `linked`: the address of the link in it
+ * that you came back to.
+ */
+export type NeedsYouAt = { open: string | null; filter: Filter; linked?: string | null };
+export const NEEDS_YOU_START: NeedsYouAt = { open: null, filter: "all", linked: null };
 
 /** Which chip an entry, or an earlier ask, falls under. */
 const CHIP: Record<Kind, Filter> = {
@@ -60,3 +63,13 @@ export const opening = (card: Listed["card"], { filter }: NeedsYouAt): NeedsYouA
   open: card.id,
   filter: fits(card, filter) ? filter : "all",
 });
+
+/** Needs you with the entry it shows named, so that coming back to it opens that one, whatever came meanwhile. */
+export const named = (queue: readonly Entry[], at: NeedsYouAt): NeedsYouAt => ({
+  ...at,
+  open: shownCard(filtered(listed(queue), at.filter), at.open)?.card.id ?? null,
+});
+
+/** The link you came back to in the entry `shown`; it went with its entry when that one is gone. */
+export const linkIn = (shown: Entry | undefined, { open, linked }: NeedsYouAt): string | null =>
+  (shown?.card.id === open && linked) || null;

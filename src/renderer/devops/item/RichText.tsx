@@ -3,9 +3,10 @@ import { parseMarkdown } from "@tanstack/markdown/parser";
 import { createContext, createElement, Fragment, memo, type ReactNode, useContext, useEffect, useState } from "react";
 import { CommentMarkdown } from "../../chat/Markdown.js";
 import { COMMENT } from "../../chat/markdown-profiles.js";
+import { splitNumbers } from "../../chat/number-refs.js";
 import { errorText } from "../../error-text.js";
 import { safeHref } from "../../parts/safe-href.js";
-import { WrittenLink } from "../../written.js";
+import { WrittenLink, WrittenNumber } from "../../written.js";
 
 /** Reads a picture in an item's text through main (the bridge's `items.picture`), as a data URL. */
 export const ReadPicture = createContext<(src: string) => Promise<string>>(() =>
@@ -67,8 +68,35 @@ function placeOf(el: Element) {
   return el instanceof HTMLOListElement ? { start: el.start } : {};
 }
 
+/** Where a number is code, or has its link already. */
+const NO_NUMBERS = "a, code, pre";
+
+/** The character a text follows on its line, whatever elements stand between; none where its line starts. */
+function before(node: Node): string {
+  const previous = node.previousSibling;
+  const beside = previous ?? node.parentElement;
+  if (!beside || (beside instanceof Element && beside.matches(`body, ${APART}`))) return "";
+  return previous?.textContent?.slice(-1) || before(beside);
+}
+
+/** A text with its bare numbers as links. */
+function numbersIn(node: Node): ReactNode {
+  const { textContent, parentElement } = node;
+  const parts = splitNumbers(textContent ?? "", before(node));
+  if (parts.every((part) => typeof part === "string") || parentElement?.closest(NO_NUMBERS)) return textContent;
+  return parts.map((part) =>
+    typeof part === "string" ? (
+      part
+    ) : (
+      <WrittenNumber key={part.at} sign={part.sign} number={String(part.id)}>
+        {`${part.sign}${part.id}`}
+      </WrittenNumber>
+    ),
+  );
+}
+
 function nodeOf(node: Node, key: number): ReactNode {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+  if (node.nodeType === Node.TEXT_NODE) return numbersIn(node);
   if (!(node instanceof Element)) return null;
   const tag = node.localName;
   if (DROPPED.has(tag)) return null;
@@ -101,11 +129,16 @@ export const RichText = memo(function RichText({ text }: { text: Text }) {
   return <div className="kd-md kd-item-html">{nodesOf(parsed(text.text).childNodes)}</div>;
 });
 
-/** Whether a text has a link to `href`. */
-export const linksTo = ({ format, text }: Text, href: string): boolean =>
-  format === "html"
-    ? [...parsed(text).querySelectorAll("a")].some((a) => a.getAttribute("href") === href)
-    : text.includes(href);
+/**
+ * Whether a text has a link to `href`, or the number at its end, which can be the link. One in code counts too: that
+ * only unfolds a text too many.
+ */
+export function linksTo({ format, text }: Text, href: string): boolean {
+  const [, end] = /\/(\d+)$/.exec(href) ?? [];
+  if (end && new RegExp(`[#!]${end}(?!\\d)`).test(text)) return true;
+  if (format === "markdown") return text.includes(href);
+  return [...parsed(text).querySelectorAll("a")].some((a) => a.getAttribute("href") === href);
+}
 
 /** What stands apart from the words around it. */
 const APART = "p, div, br, hr, pre, blockquote, ul, ol, li, h1, h2, h3, h4, h5, h6, table, tr, th, td, img";

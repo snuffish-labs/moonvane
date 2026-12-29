@@ -10,7 +10,13 @@ const STATUSES = new Set<string>(["active", "pending", "fixed", "wontFix", "clos
 
 const lineOf = (v: unknown) => (isObject(v) && typeof v.line === "number" && v.line > 0 ? v.line : null);
 
-/** A person's comment; system notes ("Anna voted 10") and deleted comments are left out. */
+/**
+ * What a descriptor of a program starts with: a build service, a service of Azure DevOps itself such as the one that
+ * reports coverage, or an application in Entra.
+ */
+const PROGRAM = /^(?:svc|s2s|aadsp)\./;
+
+/** A comment someone wrote, or a program for them; system notes ("Anna voted 10") and deleted comments are left out. */
 function commentOf(organization: string, c: Json): ThreadComment | null {
   if (c.commentType !== "text" || c.isDeleted === true || typeof c.content !== "string" || typeof c.id !== "number")
     return null;
@@ -18,7 +24,10 @@ function commentOf(organization: string, c: Json): ThreadComment | null {
   const author = typeof by.displayName === "string" ? by.displayName : "Someone";
   const published = typeof c.publishedDate === "string" ? c.publishedDate : "";
   const authorId = typeof by.id === "string" ? { authorId: by.id } : {};
-  return { id: c.id, author, ...authorId, ...avatarOf(organization, by), text: c.content, published };
+  const { avatar } = avatarOf(organization, by);
+  const descriptor = typeof by.descriptor === "string" ? by.descriptor : (avatar?.split("/")[1] ?? "");
+  const bot = PROGRAM.test(descriptor) && { bot: true as const };
+  return { id: c.id, author, ...authorId, ...(avatar && { avatar }), ...bot, text: c.content, published };
 }
 
 /** The push a thread was written on: the later of the two its context compares. */

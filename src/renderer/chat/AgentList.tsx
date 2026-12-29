@@ -3,6 +3,7 @@
 
 import type { Card, SubagentInfo } from "@moonvane/core/protocol";
 import type { ReactNode } from "react";
+import { wantsTo } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -40,7 +41,9 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 function wantOf(card: Card): string {
   if (card.kind !== "approval") return "has a question";
   if (card.change) return `wants to edit ${fileName(card.change.path)}`;
-  return card.tool === "Bash" ? "wants to run a command" : `wants to use ${card.app?.name ?? shortName(card.tool)}`;
+  return card.tool === "Bash"
+    ? "wants to run a command"
+    : `wants to ${wantsTo(card.tool, card.app?.name ?? shortName(card.tool))}`;
 }
 
 /** The second line of a row, and how it looks. */

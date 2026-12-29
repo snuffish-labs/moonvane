@@ -29,7 +29,7 @@ import { grammarOfFence, useColouredText } from "../code/highlight.js";
 import { errorText } from "../error-text.js";
 import { Findable } from "../find/Findable.js";
 import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
-import { WrittenLink } from "../written.js";
+import { WrittenLink, WrittenNumber } from "../written.js";
 import { fileRefsExtension } from "./file-links.js";
 import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";
 import { SessionLink, SessionMore, SessionRow, SessionRows } from "./SessionLink.js";
@@ -427,8 +427,8 @@ const components = {
   "kd-session-row": SessionRow,
   "kd-session-more": SessionMore,
 };
-/** A teammate's text may link to a work item or a pull request that opens here. */
-const commentComponents = { ...components, a: WrittenLink };
+/** A teammate's text may link to a work item or a pull request that opens here, also by its number alone. */
+const commentComponents = { ...components, a: WrittenLink, "kd-number-ref": WrittenNumber };
 /** The result line is a heading, so its paragraph brings no <p> of its own. */
 const resultComponents = { ...components, p: Fragment };
 

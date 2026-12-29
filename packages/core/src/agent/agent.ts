@@ -97,8 +97,15 @@ export type AgentConfig = {
   feature: Feature | null;
 };
 
-/** One reading from the agent: fields to overwrite, and/or one rate-limit window. */
-export type UsageUpdate = { fields?: Partial<Omit<UsageInfo, "rateLimits">>; rateLimit?: RateLimit };
+/**
+ * One reading from the agent: fields to overwrite, and/or one rate-limit window. `early`: from before this Claude Code's
+ * first answer, when it can still name a larger context window than the model has (2.1.358 does for Haiku).
+ */
+export type UsageUpdate = {
+  fields?: Partial<Omit<UsageInfo, "rateLimits">>;
+  rateLimit?: RateLimit;
+  early?: true;
+};
 
 /** What Claude Code says of a compact: it runs, it ended, perhaps with an error, and its summary, with whether you asked for it. */
 export type CompactEvent =
@@ -472,7 +479,7 @@ export class Agent {
       const c = await q.getContextUsage({ detail: "summary" });
       if (this.closed) return;
       this.lastContext = contextReading(c);
-      this.events.onUsage?.({ fields: { model: c.model || null, context: this.lastContext } });
+      this.tellContext({ model: c.model || null, context: this.lastContext });
     } catch (e) {
       // Claude Code stopping fails this call too, and its stream may end just after: that leaves the last reading alone.
       await new Promise((resolve) => setImmediate(resolve));
@@ -484,7 +491,11 @@ export class Agent {
   private contextFailed(e: unknown): void {
     if (this.closed || this.ended || !this.lastContext) return;
     this.lastContext = { ...this.lastContext, parts: { error: e instanceof Error ? e.message : String(e) } };
-    this.events.onUsage?.({ fields: { context: this.lastContext } });
+    this.tellContext({ context: this.lastContext });
+  }
+
+  private tellContext(fields: NonNullable<UsageUpdate["fields"]>): void {
+    this.events.onUsage?.({ fields, ...(this.lastAssistantId === null && { early: true }) });
   }
 
   private turnsDone = 0;

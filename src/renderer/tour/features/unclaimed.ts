@@ -16,7 +16,7 @@ export const UNCLAIMED: readonly (Claims & { why: string })[] = [
   },
   {
     shortcuts: [
-      "Everywhere: Step through the tabs or filters: the palette, the shortcuts sheet, History, Work, the pull requests and a pull request's review",
+      "Everywhere: Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review",
       "Work: Step between My work, Sprint, Threads and All items",
     ],
     why: "How tabs work everywhere. What each tab shows is listed.",

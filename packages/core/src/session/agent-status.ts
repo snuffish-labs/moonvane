@@ -93,12 +93,21 @@ export class AgentStatus {
     this.broadcast({ type: "mcp-servers", servers });
   }
 
+  /** An early reading in the window that the Claude Code before this one ended with, as after a rewind. */
+  private inWindow({ fields, early }: UsageUpdate): UsageUpdate["fields"] {
+    const { context: last, model } = this.usage;
+    const now = fields?.context;
+    if (!early || !now || !last || (fields.model ?? model) !== model) return fields;
+    const { max, autoCompact } = last;
+    return { ...fields, context: { ...now, max, autoCompact, percent: (now.tokens / max) * 100 } };
+  }
+
   /** Merges a usage reading from the agent and sends the whole meter to every tab. */
   updateUsage(update: UsageUpdate): void {
     const u = this.usage;
     const rl = update.rateLimit;
     const rateLimits = rl ? [...u.rateLimits.filter((r) => r.window !== rl.window), rl] : u.rateLimits;
-    this.usage = { ...u, ...update.fields, rateLimits };
+    this.usage = { ...u, ...this.inWindow(update), rateLimits };
     this.broadcast({ type: "usage", usage: this.usage });
   }
 }

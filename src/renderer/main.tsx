@@ -23,7 +23,7 @@ import { ageOf } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
-import { Linked } from "./linked.js";
+import { Linked, SignedIn } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
@@ -31,7 +31,6 @@ import { useSessionPull } from "./review/use-session-pull.js";
 import type { McpAsk, SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
-import { SignedIn } from "./written.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -127,7 +126,7 @@ import { useLaunchView } from "./launch-view.js";
 import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { listed, opening } from "./needs-you/place.js";
+import { listed, named, opening } from "./needs-you/place.js";
 import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
@@ -237,6 +236,8 @@ const RunningHandoffDialog = lazyView(
 );
 const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
 const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlanDialog.js")).RunPlanDialog);
+const PerformanceView = lazyView(async () => (await import("./performance/PerformanceView.js")).PerformanceView);
+const PerformanceFoot = lazyView(async () => (await import("./performance/PerformanceFoot.js")).PerformanceFoot);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
@@ -2380,6 +2381,32 @@ function contextActions(views: SessionViews, shown: SessionSnapshot | undefined,
   };
 }
 
+/** The sessions as the record knows them, by the links they keep across launches. */
+function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSnapshot[]) {
+  return useMemo(() => {
+    const links = new Map(sessions.map(({ info }) => [info.id, info.link]));
+    // An earlier phase of a plan that still runs has no row of its own in the sidebar, and it uses something too.
+    return allSessions(entries).flatMap(({ id, name, ring, path }) => {
+      const link = links.get(id);
+      return link === undefined ? [] : [{ id, link, name, ring, path }];
+    });
+  }, [entries, sessions]);
+}
+
+function PerformancePage({
+  shown,
+  ...props
+}: Omit<ComponentProps<typeof PerformanceView>, "performance"> & { shown: boolean }) {
+  if (!shown) return null;
+  return (
+    <ErrorBoundary view="Performance">
+      <Suspense fallback={null}>
+        <PerformanceView performance={bridge().performance} {...props} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2501,6 +2528,7 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
   useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
   const newerBuild = useNewerBuild(now, setNotice);
+  const runs = useRuns(entries, sessions);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
@@ -2538,7 +2566,13 @@ function App({ views }: { views: SessionViews }) {
   // From the palette: over what is open in Work, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
-  const links = linksOf(behind, go, inbox, sessionName);
+  const links = linksOf(
+    { ...behind, "needs-you": named(waiting.here, behind["needs-you"]) },
+    go,
+    inbox,
+    work,
+    sessionName,
+  );
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
@@ -3075,6 +3109,16 @@ function App({ views }: { views: SessionViews }) {
       }
       setup={setup}
       newerBuild={newerBuild}
+      performance={
+        <Suspense fallback={null}>
+          <PerformanceFoot
+            performance={bridge().performance}
+            sessions={runs}
+            onOpen={() => go({ view: "performance" })}
+            onError={setNotice}
+          />
+        </Suspense>
+      }
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
@@ -3197,6 +3241,14 @@ function App({ views }: { views: SessionViews }) {
             </Suspense>
           </ErrorBoundary>
         )}
+        <PerformancePage
+          shown={behind.view === "performance"}
+          sessions={runs}
+          now={now}
+          at={route.performance}
+          onAt={change.performance}
+          onSession={goToSession}
+        />
         {behind.view === "needs-you" && (
           <ErrorBoundary view="Needs you">
             <Findable>
@@ -3206,6 +3258,7 @@ function App({ views }: { views: SessionViews }) {
                 devOpsOffline={isDevOpsOffline(azureWork, azureDiscussions)}
                 repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
                 onOpenMentioned={openMentioned}
+                picture={bridge().items.picture}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}

@@ -8,6 +8,7 @@ import {
   type HostMsg,
   hostMsgOf,
   type ProposalCard,
+  USE_APP_TOOL,
   type WaitingSurface,
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -148,6 +149,10 @@ describe("cards.ts summaryOf", () => {
   it("summarises each kind of ask without exposing an approval's command", () => {
     expect(summaryOf({ id: "a", kind: "approval", tool: "Bash", detail: "curl -H TOKEN", rule: null })).toBe(
       "Approve Bash?",
+    );
+    // You never gave MoonVane's own tools their names.
+    expect(summaryOf({ id: "u", kind: "approval", tool: USE_APP_TOOL, detail: "", rule: null })).toBe(
+      "Use the running app?",
     );
     expect(
       summaryOf({

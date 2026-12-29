@@ -88,6 +88,7 @@ function opens(entry: Entry): unknown {
         go: went,
         onOpenComment: went,
         onOpenMentioned: went,
+        picture: async () => "",
         repositoryOf: () => null,
         mac: true,
         now: NOW,

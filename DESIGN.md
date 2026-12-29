@@ -235,6 +235,8 @@ The card in Needs you for several new comments on one pull request of yours (boa
 - A line has a `--line` rule over it and `--space-1` plus `--space-half` above and below: where the comment is in mono `--text-xs` `--fg-2`, who wrote it in `--text-sm` `--fg-2`, and what in `--text-base`, on one baseline.
 - The columns stand `--space-6` apart. The first two are as wide as their longest line, up to 28% and 18% of the card. A long path, name or comment wraps; none is cut.
 
+- What people wrote, here and on the card of a mention, is a teammate's comment as in a pull request (`CommentMarkdown`, or `RichText` for a work item's), in `--text-base`.
+
 ### Asked in the chat
 
 The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the cards and the same caps heading as *Your reviews*, with its count.
@@ -553,8 +555,9 @@ The app on made-up data, on a feature's page in the Tour (board `TR-play`, `src/
 - While a row counts changes since you looked, the head of `WORKSPACES` says `4 MOVED SINCE 09:53` in the heading's own small caps and `--fg-2` (board [*3C*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P3C)): under the heading, across the sidebar. The rail leaves it out with the heading.
 - The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0026](docs/decisions/0026-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged, unless they sort by recent activity: a `--icon-sm` icon button right of the heading, `--space-1` of padding and `--radius-1`, `--fg-2`, `--fg` under the pointer and `--accent` while the list isn't in their order. It opens a [menu](#menu) with Your order and Recent activity, a tick after the one picked. The rail leaves it out with the heading. Pinned rows stand first, then those that wait for you, with nothing between the groups; a pinned row's name starts with a 14px pin, drawn as a plan's link icon is.
 - New session is a + and its key chip at the right of the `WORKSPACES` heading (board `SM-foot`), `--control-md` tall as an entry is, `--space-3` from the edge. In a sidebar under 220px it has `--space-1` around it and before its edge, since Ctrl N is wider than ⌘N.
-- More is three dots at the end of the usage line, `--control-md` by `--control-sm`, filled with `--surface-high` while its [menu](#menu) is open (board `SM-menu`) and while History shows. Its rows have the entry's 14px icon before the name, `--space-2` between them, and a rule before Fold sidebar. On the rail (board `SM-rail`) the + is the last entry over the list, and More stands over the two figures.
+- More is three dots at the end of the usage line, `--control-md` by `--control-sm`, filled with `--surface-high` while its [menu](#menu) is open (board `SM-menu`) and while History or Performance shows. Its rows have the entry's 14px icon before the name, `--space-2` between them, and a rule before Fold sidebar. On the rail (board `SM-rail`) the + is the last entry over the list, and More stands over the two figures.
 - A newer build stands over the usage line, with a `--rule` `--line` over it (boards `NB-about` and `NB-rail`): an entry with a 14px download arrow in `--pick` and, at the right in `--text-xs` `--fg-2`, how many changes it has. It is filled with `--surface-high` while its popover is open, which is drawn as the usage meters' (`--usage`): a title in `--text-md` weight 600, when the builds are from in `--fg-2`, the newest three changes as a list, how many more in `--fg-2`, then a primary Get it ↗ and a quiet Not this one.
+- What MoonVane uses stands right over the usage line (board `PM-foot`, `src/renderer/performance/PerformanceFoot.tsx`): `CPU 203 %`, a [lane](#lanes) 14px high and `3.7 GB` in mono `--text-xs` `--fg-2`, `--control-md` high with a `--rule` `--line` over it, on `--surface-high` under the pointer. On the rail only the per cent. Pointing at it opens a card at its right, 460px wide, on `--surface-raised` with a `--line-pop` edge, `--radius-2` and `--space-4` of padding: a title in `--text-md` weight 600, then rows of a ring, a name in weight 600, a lane of 96px and two numbers in mono `--text-xs`, a `--line` rule before MoonVane's own row and before the slow moment.
 - With several sessions the three lines are the focused session's name, then `+n` and a tag in mono `--fg-2` (`group · 2`, `3 panes`), then a summary in mono `--text-xs` `--fg-2` (`1 waits · 2 working`, else `Idle`), then the focused session's path.
 - A group (one pane, several tabs) leads with two stacked 14px rings: an idle ring behind, the most urgent session's ring in front, and a chevron under the key chip that turns 90° while its members show.
 - A split leads with its pane map (`--pane-map`, 38px square): a box per pane at its share of the layout, `--radius-1`, `--surface-raised` with a `--line-frame` border (`--accent` for the focused pane), the shown session's 12px ring in the middle.
@@ -787,6 +790,21 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 - **Width.** Under 1100px of list the columns are narrower and the least needed ones go. From 1500px they are wider and
   extra ones come in. Under 640px of list, as beside the panel in a 1280px
   window, a pull request group's name, and one in History, stands over its rows instead of at their edge.
+
+### Lanes
+
+What each row of a list used over time, all on one time (boards `PM-lanes` and `PM-foot`). In code
+`src/renderer/performance/`.
+
+- **Lane.** 22px high, on a `--line-control` floor: a `--stroke-3` `--series-1` line over the same colour at 30%. One hue for all,
+  since the row's name says whose it is. It breaks where there was no reading, and is cut at its top. Rows are those of a
+  [list in groups](#list-in-groups), with three parts of the width for the lane to one for the name.
+- **Over the lanes.** The times in mono `--text-xs` `--fg-2`, as many as fit, then "now" at the right; under them a 14px
+  `--waiting` triangle for each slow moment, which is a button. A `--rule` line in `--fg` goes down through every lane at the
+  time the numbers are from.
+- **A slow moment** you are at has a box over the lanes: `--surface-raised`, `--radius-3`, the triangle, what stood still
+  in weight 600 and why in `--fg-2`.
+- **An open row** has its processes under it as rows without a mark, their names `--space-4` in and in weight 400.
 
 ### Keys footer
 

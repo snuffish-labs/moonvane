@@ -68,6 +68,7 @@ import type { Limits } from "../../shared/limits.js";
 import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { OtherAppShown } from "../../shared/other-app.js";
+import type { Timeline, UsedBy } from "../../shared/performance.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
@@ -165,6 +166,9 @@ export type BridgeData = {
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: SessionDiff[];
+  /** What Performance and the line at the sidebar's foot show, and what is used right now; neither shows without it. */
+  performance?: { day: Timeline; hour: Timeline };
+  usedNow?: UsedBy;
   /** History's preview of every past session; a question about Safari without it. */
   preview?: SessionPreview;
   /** What a session's host says as the window connects to it (its hello, usage and the rest), by session id. */
@@ -681,6 +685,14 @@ export function installBridge(data: BridgeData): void {
       open: async () => undefined,
       onEarlier: (fn) => {
         fn(data.earlier ?? []);
+        return () => undefined;
+      },
+    },
+    performance: {
+      timeline: async () => data.performance?.day ?? refused(),
+      now: async () => data.usedNow ?? { parts: {}, sessions: {}, processes: [] },
+      hour: (fn) => {
+        if (data.performance) fn(data.performance.hour);
         return () => undefined;
       },
     },

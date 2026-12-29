@@ -6,14 +6,18 @@ import {
   CHOICE_TOOL,
   COMPACT_FLAG,
   type CompactInfo,
+  LOOK_AT_APP_TOOL,
   REMOVED_FLAG,
   REPORT_TOOL,
+  START_APP_TOOL,
   STEERED_FLAG,
+  STOP_APP_TOOL,
   STOPPED_WAITING,
   TURN_FLAG,
   type TurnEnd,
   type TurnInfo,
   tellsOutcome,
+  USE_APP_TOOL,
   WROTE_INSTEAD,
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
@@ -105,6 +109,17 @@ function usingApp(call: ToolCall): string | undefined {
   return app && `Using ${app}`;
 }
 
+/** What a call of one of MoonVane's own tools does, whatever it was given. */
+const OWN_DOING: Partial<Record<string, string>> = {
+  [REPORT_TOOL]: "Reporting to the coordinator",
+  [CHECKLIST_TOOL]: "Updating the checklist",
+  [CHOICE_TOOL]: "Noting a choice",
+  [LOOK_AT_APP_TOOL]: "Looking at the running app",
+  [USE_APP_TOOL]: "Using the running app",
+  [START_APP_TOOL]: "Starting a server",
+  [STOP_APP_TOOL]: "Stopping a server",
+};
+
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
 export function nowDoing(call: ToolCall): string {
   if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
@@ -112,9 +127,8 @@ export function nowDoing(call: ToolCall): string {
   if (isLook(call.name)) return "Looking at the sessions";
   if (isPassOn(call.name)) return "Passing the question on";
   if (isOwnQuestion(call.name)) return isWriting(call) ? "Writing a question" : "Asking you";
-  if (call.name === REPORT_TOOL) return "Reporting to the coordinator";
-  if (call.name === CHECKLIST_TOOL) return "Updating the checklist";
-  if (call.name === CHOICE_TOOL) return "Noting a choice";
+  const known = OWN_DOING[call.name];
+  if (known) return known;
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : usingApp(call);
   return own ? cut(own) : `Running ${shortName(call.name)}`;

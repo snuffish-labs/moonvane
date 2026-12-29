@@ -1745,6 +1745,44 @@ describe("SessionHub control messages", () => {
     });
   });
 
+  it("keeps the window's size over a rewind, until the new Claude Code has answered", () => {
+    const { hub, sent } = setup();
+    const reads = (tokens: number, max: number, more: { early?: true; model?: string } = {}) => {
+      const { early, model = "claude-haiku-5-5" } = more;
+      const context = { tokens, max, percent: (tokens / max) * 100, autoCompact: max - 33_000, parts: { error: "" } };
+      hub.setUsage({ fields: { model, context }, ...(early && { early }) });
+      const said = sent.findLast((m) => m.type === "usage");
+      const { max: shown, percent, autoCompact } = (said?.type === "usage" && said.usage.context) || {};
+      return [shown, Math.round(percent ?? 0), autoCompact];
+    };
+    expect(reads(40_000, 1_000_000, { early: true })).toEqual([1_000_000, 4, 967_000]);
+    expect(reads(60_000, 400_000)).toEqual([400_000, 15, 367_000]);
+    expect(reads(48_000, 1_000_000, { early: true })).toEqual([400_000, 12, 367_000]);
+    expect(reads(48_000, 500_000)).toEqual([500_000, 10, 467_000]);
+    expect(reads(48_000, 1_000_000, { early: true, model: "claude-opus-5-6" })).toEqual([1_000_000, 5, 967_000]);
+  });
+
+  it("takes a `/model` that is typed for a pick, and leaves the change to Claude Code", async () => {
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    if (agent.control)
+      agent.control.models = async () => [...MODELS, { ...MODELS[0], value: "default" } as ModelOption];
+    hub.attachAgent(agent);
+    await flush();
+    const typed = (text: string) => {
+      hub.handle(tab, { type: "send", text });
+      hub.setBusy(false);
+      return hub.sessionSettings().model;
+    };
+    expect(typed("/model opus")).toBe("opus");
+    expect(typed("/model")).toBe("opus");
+    expect(typed("/model no-such-model")).toBe("opus");
+    expect(typed("Say what /model haiku does")).toBe("opus");
+    expect(typed("/model default")).toBeNull();
+    expect(calls.control).toEqual([]);
+    expect(calls.sent).toContain("/model opus");
+  });
+
   it("shows a resumed session's own model, unless that is the default or one picked at the start", async () => {
     const row = (value: string, resolvedModel: string) => ({ ...MODELS[0], value, resolvedModel }) as ModelOption;
     const shown = async (ranOn: string | null, models: ModelOption[], picked: string | null = null) => {

@@ -46,6 +46,7 @@ export type Place =
   | "history"
   | "history:decisions"
   | "history:plans"
+  | "performance"
   | "palette"
   | "shortcuts"
   | "devops"

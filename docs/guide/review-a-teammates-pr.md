@@ -329,6 +329,7 @@ folded until you open it. Images in a comment show as their alt text, and other 
 
 A link to a work item in Azure DevOps, or to another pull request in your list, there or on GitHub, opens in MoonVane,
 from a comment and from the description, and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
+A number such as `#123`, or `!123` for a pull request in Azure DevOps, is a link in the same way.
 A link to one comment of a pull request, or to one file of one in Azure DevOps, shows the pull request in your list, and
 says there what the link is to. Press ↵, or **Go on to the comment** or **Go on to the file**, to open the review at it. If the comment or the file
 isn't there any more, the review says so.

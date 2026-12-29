@@ -169,6 +169,10 @@ it("follows a link, and stops at the first step it can't do", async () => {
 
 it("types into nothing but the field the user allowed, and tells the errors of a page it loaded again", async () => {
   await claude("use_app", { steps: [{ do: "open", address: `localhost:${port}` }] });
+  const old = await claude("look_at_app", { show: ["page"] });
+  const why = { do: "fill", on: numberOf(old.text, "Why"), name: "Why", text: "Again" };
+  // As after a change to the page's code: Claude has the numbers from before.
+  expect((await claude("use_app", { steps: [{ do: "reload" }, why] })).text).toContain("Done.");
   const seen = await claude("look_at_app", { show: ["page"] });
   expect(seen.text).toContain("1 error in its console");
   const behind = { do: "fill", on: numberOf(seen.text, "Behind"), name: "Behind", text: "Broken" };
