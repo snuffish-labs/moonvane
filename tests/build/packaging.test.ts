@@ -76,7 +76,12 @@ describe("packaging configuration and release gate", () => {
     expect(build).toMatch(/rmSync\(['"]dist['"]/);
     const script = pkg.scripts?.package ?? "";
     const parts = script.split("&&").map((part) => part.trim());
-    expect(parts).toEqual(["npm run build", "npm run core:deps", "electron-builder"]);
+    expect(parts).toEqual([
+      "npm run build",
+      "npm run core:deps",
+      // The commit is what the packaged app compares a newer build with (src/main/updates/newer-build.ts).
+      "electron-builder -c.extraMetadata.commit=$(git rev-parse HEAD)",
+    ]);
     expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
       "@moonvane/azure-devops",
       "@moonvane/core",

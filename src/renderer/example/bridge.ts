@@ -63,6 +63,7 @@ import type {
 } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
+import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
@@ -85,6 +86,7 @@ export type BridgeData = {
   errors?: AppError[];
   /** What the Tour marks features by; off without it, as in the example. */
   tourMarks?: TourMarks;
+  newerBuild?: NewerBuild;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -253,9 +255,9 @@ export function installBridge(data: BridgeData): void {
     return Array.from(lines, (text) => text ?? "");
   }
   /** The app beside every session: its page is a drawing over the place the window gives it, as the real one's view is. */
-  function appBridge(app: ExampleApp): AppBridge {
-    let servers = app.servers;
-    let page = app.page ?? null;
+  function appBridge(app: ExampleApp | undefined): AppBridge {
+    let servers = app?.servers ?? [];
+    let page = app?.page ?? null;
     let shown: HTMLElement | null = null;
     const changed = new Set<(session: string) => void>();
     const paged = new Set<(page: AppPage | null) => void>();
@@ -268,15 +270,16 @@ export function installBridge(data: BridgeData): void {
       for (const fn of paged) fn(page);
     };
     const go = async (address: string) => {
+      if (!app) return;
       const url = new URL(/^https?:/.test(address) ? address : `http://${address}`).href;
-      turnTo({ url, loading: false, back: false, failed: null, refused: null });
+      turnTo({ ...app.fresh, screen: page?.screen ?? null, url });
     };
     const place = async (at: AppPlace | null) => {
       shown?.remove();
       shown = null;
-      if (!at || !page) return;
+      if (!at || !page || !app) return;
       const el = document.createElement("div");
-      const { width, height } = at.screen ?? at;
+      const { width, height } = page.screen ?? at;
       Object.assign(el.style, {
         // The window looks for what can be clicked over the page.
         ...{ position: "fixed", overflow: "hidden", pointerEvents: "none", transformOrigin: "0 0" },
@@ -302,13 +305,16 @@ export function installBridge(data: BridgeData): void {
         if (!page) await go(servers.find((s) => s.name === name)?.address ?? "");
       },
       stop: async (session, name) => put(session, name, "off"),
-      output: async () => app.output ?? "",
+      output: async () => app?.output ?? "",
       page: (_session, fn) => {
         paged.add(fn);
         fn(page);
         return () => paged.delete(fn);
       },
       go: (_session, address) => go(address),
+      screen: async (_session, size) => {
+        if (page && app) turnTo({ ...page, screen: app.screens[size] });
+      },
       place: (_session, at) => place(at),
       ...{ step: async () => undefined, focus: async () => undefined, picture: async () => null },
       close: async () => {
@@ -396,7 +402,7 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
-    app: appBridge(data.app ?? { servers: [], html: "", css: "" }),
+    app: appBridge(data.app),
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",
@@ -436,6 +442,13 @@ export function installBridge(data: BridgeData): void {
         return () => undefined;
       },
       ...{ tried: refused, closed: async () => undefined, forget: refused },
+    },
+    newerBuild: {
+      on: (fn) => {
+        fn(data.newerBuild ?? null);
+        return () => undefined;
+      },
+      notThis: refused,
     },
     limits: (fn) => {
       fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });

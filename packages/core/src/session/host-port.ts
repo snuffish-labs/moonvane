@@ -7,6 +7,7 @@ import {
   type AlwaysMsg,
   alwaysMsgOf,
   answerMsgOf,
+  appAnsweredMsgOf,
   type ContextMsg,
   codeDrawingsMsgOf,
   contextMsgOf,
@@ -57,17 +58,19 @@ function isTab(data: unknown): boolean {
   return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "tab";
 }
 
-/** Takes what main sends for what the host asked it, a surface's feed or a coordinator's tool; false for anything else. */
+/** Takes what main sends for what the host asked it, a surface's feed, a coordinator's tool or one for the app; false for anything else. */
 function takesAnswer(hub: SessionHub, data: unknown): boolean {
   const feed = feedMsgOf(data);
   if (feed) hub.mainFeeds.answer(feed);
   const coordinated = coordinatedMsgOf(data);
   if (coordinated) hub.coordinatorCalls.answer(coordinated);
+  const app = appAnsweredMsgOf(data);
+  if (app) hub.appCalls.answer(app);
   const proposed = proposedMsgOf(data);
   if (proposed) hub.propose(proposed);
   const started = startedMsgOf(data);
   if (started) hub.cards.started(started.id, started.start);
-  return [feed, coordinated, proposed, started].some((msg) => msg !== null);
+  return [feed, coordinated, app, proposed, started].some((msg) => msg !== null);
 }
 
 /** Has MoonVane say what main sends, or take back what it said; false for anything else. */

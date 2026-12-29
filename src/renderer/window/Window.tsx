@@ -256,6 +256,8 @@ interface WindowProps {
   meters: ReactNode;
   /** Home's setup checks, above the meters; null on every other view. */
   setup: ReactNode;
+  /** A newer build of MoonVane, over the meters; null while there is none. */
+  newerBuild: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
   /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
@@ -1426,6 +1428,7 @@ export function Window(props: WindowProps) {
           <OwnRow drag={drag} rows={rows} />
         </div>
         {setup}
+        {props.newerBuild}
         <div className="kd-sidebar-foot">
           {meters}
           <MoreMenu

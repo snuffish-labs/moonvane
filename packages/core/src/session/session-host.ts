@@ -32,6 +32,7 @@ import { storedUsage, type UsageTotals } from "../conversation/stored-usage.js";
 import { newestPart } from "../conversation/whole-conversation.js";
 import type { Feature } from "../feature.js";
 import {
+  APP_SERVER,
   COMPACT_FLAG,
   type ContextMsg,
   type HostMsg,
@@ -58,6 +59,7 @@ import {
   readStage,
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
+import { APP_PROMPT, appServer } from "./app-tools.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
 import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
@@ -278,6 +280,7 @@ function buildCombinedFeature(
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
   checklist: ReturnType<typeof checklistServer>,
+  app: ReturnType<typeof appServer>,
   cards: CardBroker,
   readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
@@ -344,13 +347,18 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: [surfaceFeature.prompt, CHECKLIST_PROMPT, WORK_DONE_PROMPT, ...(started ? [STARTED_PROMPT] : [])].join(
-      "\n\n",
-    ),
+    prompt: [
+      surfaceFeature.prompt,
+      CHECKLIST_PROMPT,
+      APP_PROMPT,
+      WORK_DONE_PROMPT,
+      ...(started ? [STARTED_PROMPT] : []),
+    ].join("\n\n"),
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
       [CHECKLIST_SERVER]: checklist,
+      [APP_SERVER]: app,
     },
     hooks,
   };
@@ -950,6 +958,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
+          appServer(hub.appCalls),
           hub.cards,
           readAskRules,
           args.startedByCoordinator

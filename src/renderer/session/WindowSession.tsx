@@ -5,6 +5,7 @@ import { memo, type RefObject, Suspense, useEffect, useMemo, useRef, useState, u
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { AppPage } from "../../shared/app-pane.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import type { OpenPull } from "../../shared/landing.js";
 import { bridge } from "../bridge.js";
@@ -116,6 +117,7 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     /** A mockup's Review changes gives the file. */
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
+    onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
     retry: () => bridge().restart(id),
     onArchive: () => acts.current.archive(id),
     onArchiveNow: () => acts.current.archiveNow(id),
@@ -196,6 +198,7 @@ export const WindowSession = memo(function WindowSession(props: {
       cwd={cwd}
       onReview={links.onReview}
       onReopenSurface={links.onReopenSurface}
+      onAppPage={links.onAppPage}
       starting={(slot) => (
         <Queued views={views} id={id} retry={links.retry}>
           <Starting {...slot} name={nameOf(info)} retry={links.retry} />

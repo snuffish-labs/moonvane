@@ -104,6 +104,7 @@ import {
 } from "./app/shell.js";
 import { AppPages, PANE_PARTITION } from "./app-pane/app-pages.js";
 import { AppServers } from "./app-pane/app-servers.js";
+import { ClaudesApp } from "./app-pane/claudes-app.js";
 import { PROXY_HOST } from "./app-pane/pane-proxy.js";
 import { serveApp } from "./app-pane/serve-app.js";
 import { readAzurePull } from "./cloud/cloud-azure.js";
@@ -177,6 +178,7 @@ import { MainSettings } from "./settings/main-settings.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { builtFrom, NewerBuilds } from "./updates/newer-build.js";
 import {
   createOpenFileQueue,
   DOCK_RECENT_FOLDERS,
@@ -284,6 +286,12 @@ const TOUR_CHANGED = "tour:marks-changed";
 const TOUR_TRIED = "tour:tried";
 const TOUR_CLOSED = "tour:closed";
 const TOUR_FORGET = "tour:forget";
+/** A newer build of MoonVane (src/shared/ipc.ts's NewerBuildBridge; written in src/preload/preload.cts too). */
+const NEWER_BUILD = "newer-build:get";
+const NEWER_BUILD_CHANGED = "newer-build:changed";
+const NEWER_BUILD_NOT_THIS = "newer-build:not-this";
+/** How often GitHub is asked. It answers 60 questions an hour without a sign-in, and a look has at most three. */
+const NEWER_BUILD_EVERY_MS = 3_600_000;
 const WORKSPACES_CHANGED = "workspaces:changed";
 const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
@@ -788,6 +796,11 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
+        if (msg.type === "app") {
+          const { ask, call } = msg;
+          void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
+        }
+        if (msg.type === "app-stop") claudesApp.stop(id);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
@@ -1300,6 +1313,16 @@ const tourMarks = new TourMarksFile({
   changed: (marks) => win?.webContents.send(TOUR_CHANGED, marks),
   failed: showFailure("MoonVane can't keep what the Tour marks", "saving tour.json"),
 });
+const newerBuilds = new NewerBuilds({
+  file: join(app.getPath("userData"), "newer-build.json"),
+  mine: builtFrom(join(app.getAppPath(), "package.json")),
+  get: (url) => fetch(url),
+  now: Date.now,
+  changed: (build) => win?.webContents.send(NEWER_BUILD_CHANGED, build),
+});
+/** Only the log hears of a look that fails, such as one without a network: the next is an hour away. */
+const lookForNewerBuild = () =>
+  void newerBuilds.look().catch((err: unknown) => log.error("looking for a newer build", err));
 /** What a coordinator's sessions are held to (decision 0087): only Settings and Raise for today change it. */
 const limits = new CoordinatorLimits({
   file: join(app.getPath("userData"), "coordinator-limits.json"),
@@ -1474,6 +1497,12 @@ let sessionPool: SessionPool | null = null;
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
 let appPages: AppPages | null = null;
+/** The folder of a session that can have an app; null for any other. */
+const appFolderOf = (id: string): string | null => {
+  const its = sessions?.list().find((s) => s.id === id);
+  return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
+};
+const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** Stops and closes the app of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
@@ -2076,6 +2105,14 @@ app.whenReady().then(async () => {
       "Every feature counts as not tried until you use it again.",
     );
     load(
+      newerBuilds,
+      "newer-build.json",
+      "MoonVane can't read which newer build you turned down",
+      "It may tell you of that one again.",
+    );
+    lookForNewerBuild();
+    setInterval(lookForNewerBuild, NEWER_BUILD_EVERY_MS);
+    load(
       landsOnFile,
       "lands-on.json",
       "MoonVane can't read where your branches land",
@@ -2292,10 +2329,7 @@ app.whenReady().then(async () => {
       handle,
       servers: appServers,
       pages: appPages,
-      folderOf: (id) => {
-        const its = all.list().find((s) => s.id === id);
-        return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
-      },
+      folderOf: appFolderOf,
     });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
@@ -2305,6 +2339,8 @@ app.whenReady().then(async () => {
     handle(TOUR_TRIED, (id) => tourMarks.tried(id));
     handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));
     handle(TOUR_FORGET, () => tourMarks.forget());
+    handle(NEWER_BUILD, () => newerBuilds.now());
+    handle(NEWER_BUILD_NOT_THIS, (commit) => newerBuilds.turnDown(commit));
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => {
       gitHub.readNow();

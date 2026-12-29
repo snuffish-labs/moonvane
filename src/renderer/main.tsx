@@ -94,6 +94,7 @@ import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { OpenPull, WayOut } from "../shared/landing.js";
 import type { Limits } from "../shared/limits.js";
+import type { NewerBuild } from "../shared/newer-build.js";
 import type { Place } from "../shared/place.js";
 import type { Quitting } from "../shared/quitting.js";
 import { type CodeLook, codeLookOf, DEFAULT_SETTINGS, type QueueOrder, vimOf, type Zoom } from "../shared/settings.js";
@@ -582,6 +583,27 @@ function useDefaultModel(onError: (message: string) => void, cwd?: string): stri
     };
   }, [onError, cwd]);
   return label;
+}
+
+const NewerBuildEntry = lazyView(async () => (await import("./updates/NewerBuildEntry.js")).NewerBuildEntry);
+
+/** A newer build of MoonVane, once main knows of one. */
+function useNewerBuild(now: number, onError: (message: string) => void): ReactNode {
+  const [build, setBuild] = useState<NewerBuild | null>(null);
+  useEffect(
+    () => bridge().newerBuild.on(setBuild, (err) => onError(`Couldn't ask for a newer build: ${errorText(err)}`)),
+    [onError],
+  );
+  if (!build) return null;
+  const notThis = () =>
+    void bridge()
+      .newerBuild.notThis(build.commit)
+      .catch((err: unknown) => onError(`Couldn't turn that build down: ${errorText(err)}`));
+  return (
+    <Suspense fallback={null}>
+      <NewerBuildEntry build={build} now={now} onNotThis={notThis} />
+    </Suspense>
+  );
 }
 
 /** Home's setup checks, read when home shows and updated live if sign-in or alert settings change. */
@@ -2468,6 +2490,7 @@ function App({ views }: { views: SessionViews }) {
   // One asked for while the page loaded comes as this subscribes, too early to draw at once.
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
   useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
+  const newerBuild = useNewerBuild(now, setNotice);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
@@ -3024,6 +3047,7 @@ function App({ views }: { views: SessionViews }) {
         )
       }
       setup={setup}
+      newerBuild={newerBuild}
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}

@@ -80,6 +80,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **What you have tried.** `src/renderer/tour/notice.ts` and `uses.ts`, `src/main/settings/tour-marks.ts`. Notice the first time you use each feature and keep the day in `tour.json`, for the Tour's marks. [The window](#the-window)
 
+- **A newer build.** `src/main/updates/newer-build.ts`, `src/renderer/updates/NewerBuildEntry.tsx`. Ask GitHub at launch and every hour whether the Package workflow has built a newer `main`, and say so at the sidebar's foot. [Packaging](#packaging)
+
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **The one place that shows.** `src/shared/place.ts`, `src/renderer/places/`, `placeOfFolder` in `src/main/sessions/repository.ts`, `src/renderer/needs-you/belongs.ts`. The repository or project that narrows Work, Pull requests, Needs you and History, picked in the title bar and kept in the page's `localStorage` as `moonvane.place` ([decision 2218](decisions/2218-one-place-for-the-whole-window.md)). A place's id comes from where it is hosted, so a folder, a work item and a pull request of one project meet without comparing names. A pull request's clone has no remote, so its session is in its pull request's place, by the list.
@@ -1038,6 +1040,13 @@ it wants a password that only main has. The view goes to addresses on this compu
 page asks; what a page there loads can come from anywhere. The window tells main where the view goes (`app:place`), and
 takes a picture in its place while something of its own lies there, since the view covers all of the window's page. A key
 with ⌘ or Ctrl goes to the window, but for those that edit text.
+Claude has the same servers and page through four tools, `look_at_app`, `use_app`, `start_app` and `stop_app`
+([decision 2391](decisions/2391-claude-uses-the-running-app.md)). The session host offers them (`app-tools.ts` in
+`packages/core`, not to a coordinator or a session that only reads) and asks main with an `app` message, which
+`ClaudesApp` answers. `page-text.ts` puts the page in words, from what Chromium tells a screen reader, with a number for
+each thing. `page-hands.ts` clicks, fills in, presses keys and takes pictures through Chromium's debugger protocol, also
+while the page is out of sight; a mouse doesn't reach it there, so a click is done in the page itself. Main holds the
+screen size (`app:screen`), which Claude can change too.
 In the window, `src/renderer/app-pane/` is the App tab of a session's stage: `AppPane` has the servers, the bar and the
 foot, and `use-place.ts` follows where the page goes and what lies over it. `useAppTab`
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
@@ -2051,6 +2060,14 @@ checks that the packaged main loads all four. `@moonvane/core` and its productio
 `resources/azure-devops`. Electron's fuses are set at packaging: no `runAsNode`, no `NODE_OPTIONS`, no `--inspect`, the
 app only from an asar with its integrity checked, and cookies encrypted. Nothing is published and there is no
 auto-update yet.
+
+`npm run package` writes the commit it builds from into the packaged `package.json`, as `commit`. With it `NewerBuilds`
+(`src/main/updates/newer-build.ts`) finds the newest Package run on `main` that passed, compares the two commits and tells
+the window what the newer build has. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but
+that commit ([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md)). It tells of nothing when the
+running build isn't an ancestor of the newer one, when the newer one is over 14 days old, as its files are gone then, and
+in a checkout, which has no `commit`. A look that fails is in `main.log` only. The build you said Not this one to is in
+the profile's `newer-build.json`.
 
 ## Not yet
 

@@ -4,7 +4,7 @@ import { type ExampleApp, shop } from "../../src/renderer/example/app-data.js";
 import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { cartHello } from "../../src/renderer/example/cart.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
-import type { AppPage, AppServer } from "../../src/shared/app-pane.js";
+import { type AppPage, type AppServer, NEW_PAGE } from "../../src/shared/app-pane.js";
 import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js";
 
 /** The running app beside a session, beside its boards, part of `npm run compare`. */
@@ -43,10 +43,7 @@ const api: AppServer = {
   ...{ name: "api", command: "npm run api", address: "http://localhost:4000" },
   ...{ state: "running", why: null },
 };
-const page: AppPage = {
-  ...{ url: "http://localhost:5173/refund/10482", loading: false, back: true },
-  ...{ failed: null, refused: null },
-};
+const page: AppPage = { ...NEW_PAGE, url: "http://localhost:5173/refund/10482", back: true };
 const STARTS =
   "> shop-web@0.4.0 dev\n> vite --port 5173\n\n  VITE v8.0.3  ready in 412 ms\n  Reading the orders at http://localhost:4000";
 const ENDED = "> shop-web@0.4.0 api\n> node api/server.js\n\nError: Cannot find module 'pg'\n    at api/server.js:3:12";
@@ -67,6 +64,12 @@ const board = (name: string, app: Partial<ExampleApp>, open: Board["open"], surf
 
 writesBesideBoards([
   board("AP-page", { servers: [web, api], page }, shows("Runs on localhost:5173"), true),
+  board(
+    "AP-claude",
+    { servers: [web, api], page: { ...page, by: "claude", act: "clicks Refund 228.97", errors: 1 } },
+    // The page Claude opened comes forward by itself.
+    (p) => p.getByRole("region", { name: "App", exact: true }).getByText("clicks Refund 228.97").waitFor(),
+  ),
   board(
     "AP-phone",
     { servers: [web, api], page },

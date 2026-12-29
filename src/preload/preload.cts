@@ -100,6 +100,7 @@ const bridge: MoonVaneBridge = {
       }),
     go: (session, address) => ipcRenderer.invoke("app:go", session, address),
     step: (session, how) => ipcRenderer.invoke("app:step", session, how),
+    screen: (session, size) => ipcRenderer.invoke("app:screen", session, size),
     place: (session, place) => ipcRenderer.invoke("app:place", session, place),
     focus: (session) => ipcRenderer.invoke("app:focus", session),
     picture: (session) => ipcRenderer.invoke("app:picture", session),
@@ -110,6 +111,10 @@ const bridge: MoonVaneBridge = {
     tried: (id) => ipcRenderer.invoke("tour:tried", id),
     closed: (ids) => ipcRenderer.invoke("tour:closed", ids),
     forget: () => ipcRenderer.invoke("tour:forget"),
+  },
+  newerBuild: {
+    on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
+    notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
   },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
