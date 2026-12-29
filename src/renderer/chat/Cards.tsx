@@ -10,7 +10,7 @@ import type {
   TrustCard,
 } from "@moonvane/core/protocol";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { approvalAsks, type Sending } from "../../shared/cards.js";
+import { approvalAsks, denyAsks, type Sending } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { Change, isLong } from "../../ui/components/Change.js";
@@ -128,11 +128,7 @@ export function Approval(props: {
   // Not while the note is open: there ↵ denies.
   useAnswerKey(keys && !denying, mac, allow);
   return (
-    <Card
-      label={band && denying ? `Deny ${card.app?.name ?? card.tool}` : approvalAsks(card)}
-      ring="waiting"
-      band={band}
-    >
+    <Card label={band && denying ? denyAsks(card) : approvalAsks(card)} ring="waiting" band={band}>
       <Asked card={card} keys={keys} mac={mac} />
       {card.app && <OpensApp app={card.app} />}
       <AlwaysAllows card={card} />
