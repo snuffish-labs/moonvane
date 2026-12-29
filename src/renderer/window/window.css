@@ -706,6 +706,49 @@ body,
 .kd-workspace {
   anchor-scope: --kd-workspace;
 }
+/*
+ * The arrow on a coordinator's row, at the left of its key chip and beside its button, which can hold no other. Its row
+ * leaves it the room. On the rail there is none: the menu and the keys fold there.
+ */
+.kd-workspace:has(> .kd-workspace-fold) {
+  position: relative;
+  anchor-scope: --kd-workspace, --kd-fold;
+  .kd-session-name {
+    padding-right: var(--space-6);
+  }
+  .kd-kbd {
+    anchor-name: --kd-fold;
+  }
+}
+.kd-workspace-fold {
+  position: absolute;
+  top: anchor(--kd-fold center, calc(var(--space-2) + var(--text-sm) * var(--leading-sm) / 2));
+  right: anchor(--kd-fold left, var(--space-3));
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  height: var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  cursor: pointer;
+}
+/* The arrow is part of the row it stands on. */
+.kd-workspace:has(> .kd-workspace-fold:hover) > .kd-session {
+  background: var(--surface-high);
+}
+.kd-workspace-fold:hover .kd-workspace-chevron {
+  stroke: var(--fg);
+}
+.kd-workspace-fold:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-window[data-rail="true"] .kd-workspace-fold {
+  display: none;
+}
 /* A right-click outlines the row its menu is open on, as focus does, in --pick; it doesn't select it. */
 .kd-workspace[data-open] > .kd-session {
   outline: var(--focus-width) solid var(--pick);
@@ -821,7 +864,8 @@ body,
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.kd-workspace:hover .kd-workspace-chevron,
+.kd-workspace-row:hover .kd-workspace-chevron,
+.kd-workspace-fold[aria-expanded="true"] .kd-workspace-chevron,
 .kd-workspace-main[aria-expanded="true"] .kd-workspace-chevron {
   transform: rotate(90deg);
 }

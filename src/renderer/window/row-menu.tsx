@@ -32,6 +32,13 @@ export interface RowActions {
   pin: (id: string, on: boolean) => void;
 }
 
+/** Whether a coordinator's sessions are folded under its row, whether one of them is shown then, and what folds them. */
+export interface Fold {
+  folded: boolean;
+  holds: boolean;
+  onFold: (on: boolean) => void;
+}
+
 interface MenuContext {
   chips: Chips;
   mac: boolean;
@@ -41,6 +48,8 @@ interface MenuContext {
   pinned?: boolean;
   /** Moves the session's workspace; absent where a drag of the row wouldn't. */
   nudge?: Nudge | undefined;
+  /** On a coordinator's row that has sessions under it. */
+  fold?: Fold | undefined;
   actions: RowActions;
   /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
   onPlace: (session: string, key: "v" | "s" | "t") => void;
@@ -68,6 +77,12 @@ function landsOnMenu({ id, landsOn }: SessionEntry, actions: RowActions): MenuSu
     },
   ];
 }
+
+const foldAction = ({ folded, onFold }: Fold): MenuAction => ({
+  label: folded ? "Show its sessions" : "Fold its sessions",
+  keys: folded ? "→" : "←",
+  onSelect: () => onFold(!folded),
+});
 
 /** The groups of board B1 for one session: start, the session's own actions, place, archive. */
 export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | MenuSubmenu)[][] {
@@ -103,7 +118,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     pinned === undefined
       ? []
       : [{ label: pinned ? "Unpin workspace" : "Pin workspace", onSelect: () => actions.pin(s.id, !pinned) }];
-  const { nudge } = c;
+  const { nudge, fold } = c;
   const move = (label: string, keys: string, onSelect: (() => void) | null): MenuAction => ({
     label,
     keys: systemText(keys, c.mac),
@@ -118,6 +133,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         label: "Place in this workspace",
         groups: [[place("Beside", "v"), place("Below", "s"), place("As a tab", "t")]],
       },
+      ...(fold ? [foldAction(fold)] : []),
       ...pin,
       ...moves,
     ],
@@ -159,6 +175,7 @@ export function RowMenu({
   vimKeys,
   pinned,
   nudge,
+  fold,
   actions,
   onPlace,
   ...area
@@ -175,6 +192,7 @@ export function RowMenu({
         mac,
         vimKeys,
         nudge,
+        fold,
         actions,
         onPlace,
         ...(pinned === undefined ? {} : { pinned }),

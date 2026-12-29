@@ -3057,6 +3057,87 @@ describe("the sidebar's workspaces", () => {
       expect(onPick).toHaveBeenLastCalledWith("x");
     });
 
+    describe("with its sessions folded", () => {
+      const [co, ...theirs] = led;
+      const linked = [{ ...co, link: "a1" } as SessionEntry, ...theirs];
+      const open = (session = "c", sessions = linked) => show(session, { rows: workspaceRows(joined(), sessions) });
+      const names = () =>
+        [...document.querySelectorAll(".kd-workspace .kd-session-name")].map((n) => n.textContent?.split(" ")[0]);
+      const ALL = ["Coordinator", "Date", "Report", "Login"];
+      const FOLDED = ["Coordinator", "Login"];
+      const row = (name: RegExp) => list().getByRole("button", { name });
+      const press = (key: string, more = {}) =>
+        fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
+
+      it("folds them with the arrow, still says how they do, and stays folded the next time", () => {
+        const onPick = open();
+        const arrow = screen.getByRole("button", { name: "Fold its sessions" });
+        expect(arrow.getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(arrow);
+        expect(names()).toEqual(FOLDED);
+        expect(onPick).not.toHaveBeenCalled();
+        cleanup();
+        // Its id is another after a launch; its link isn't.
+        open("x", [{ ...(linked[0] as SessionEntry), ring: "waiting", status: "1 needs you · 1 working" }, ...theirs]);
+        expect(names()).toEqual(FOLDED);
+        expect(row(/^Coordinator.*1 needs you · 1 working/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Show its sessions" }));
+        expect(names()).toEqual(ALL);
+      });
+
+      it("folds only the coordinator it is about, and one without sessions has no arrow", () => {
+        localStorage.setItem("moonvane.coordinatorsFolded", "b2");
+        open();
+        expect(names()).toEqual(ALL);
+        cleanup();
+        show("c", { rows: workspaceRows(sync([], ["c", "x"], counter()), linked) });
+        expect(screen.queryByRole("button", { name: /its sessions$/ })).toBeNull();
+      });
+
+      it("folds with ← and shows with →, which then steps in, and ← steps back out", () => {
+        open();
+        row(/^Coordinator/).focus();
+        press("ArrowLeft", { metaKey: true });
+        expect(names()).toEqual(ALL);
+        press("ArrowLeft");
+        expect(names()).toEqual(FOLDED);
+        press("ArrowRight");
+        expect(names()).toEqual(ALL);
+        press("ArrowRight");
+        expect(document.activeElement).toBe(row(/^Date filter/));
+        press("ArrowLeft");
+        expect(document.activeElement).toBe(row(/^Coordinator/));
+        press("h");
+        expect(names()).toEqual(FOLDED);
+        press("l");
+        expect(names()).toEqual(ALL);
+      });
+
+      it("folds from its right-click menu, which its sessions' rows don't have", () => {
+        open();
+        fireEvent.contextMenu(row(/^Coordinator/), { button: 2 });
+        fireEvent.click(screen.getByRole("menuitem", { name: /^Fold its sessions/ }));
+        expect(names()).toEqual(FOLDED);
+        fireEvent.contextMenu(row(/^Coordinator/), { button: 2 });
+        fireEvent.click(screen.getByRole("menuitem", { name: /^Show its sessions/ }));
+        fireEvent.contextMenu(row(/^Date filter/), { button: 2 });
+        expect(screen.queryByRole("menuitem", { name: /its sessions/ })).toBeNull();
+      });
+
+      it("lights its row for the one shown, and ⇧⌘J and ⇧⌘K pass over the others", () => {
+        localStorage.setItem("moonvane.coordinatorsFolded", "a1");
+        const goes = (from: string, key: string) => {
+          const onPick = open(from);
+          fireEvent.keyDown(document.body, { key, metaKey: true, shiftKey: true });
+          const lit = list().getAllByRole("button", { current: true });
+          expect(lit).toEqual([row(from === "x" ? /^Login/ : /^Coordinator/)]);
+          cleanup();
+          return onPick.mock.lastCall?.[0];
+        };
+        expect([goes("c", "J"), goes("x", "K"), goes("s2", "J"), goes("s2", "K")]).toEqual(["x", "c", "x", "c"]);
+      });
+    });
+
     it("shows its pin once, and unpins from each of its rows", () => {
       const actions = rowActions();
       show("s1", {

@@ -197,6 +197,11 @@ direction the user picked ([decision 1747](../../decisions/1747-a-new-pick-count
 `CO-session-report` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
 coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
+`CO-folded` and `CO-unfolded` are the sidebar's left 400px with a coordinator's sessions folded and not. They were drawn over
+the build on 2026-12-29, after direction *A · Arrow on the coordinator* that Snuffish picked from three for
+[#2459](https://github.com/snuffish-labs/moonvane/issues/2459). Its arrow is on every coordinator's row, which the older
+boards draw without one.
+
 `CO-still-runs` was drawn over the build on 2026-12-28, after direction *A · It works, and says on what* that Snuffish picked
 from three for [#2248](https://github.com/snuffish-labs/moonvane/issues/2248).
 

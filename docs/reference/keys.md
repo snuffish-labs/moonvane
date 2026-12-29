@@ -108,6 +108,7 @@ more than one press.
 | J / K | Move through the list: the sidebar, History, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
+| ← / → | Fold a coordinator's sessions under its row in the sidebar, or show them | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |
 | ⌥↑ / ⌥↓ | Move the workspace up or down, on its row in the sidebar | |
 | D | Show the diff since you looked, on a sidebar row that counts one | `sidebar.diff` |

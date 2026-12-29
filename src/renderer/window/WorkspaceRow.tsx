@@ -15,8 +15,9 @@ import {
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionDrag } from "./drag.js";
+import { fold, isShown, useFolded } from "./folded.js";
 import type { Words as RailWords } from "./rail-words.js";
-import { type RowActions, RowMenu } from "./row-menu.js";
+import { type Fold, type RowActions, RowMenu } from "./row-menu.js";
 import type { Nudge } from "./row-order.js";
 import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
@@ -141,6 +142,23 @@ function diffs(s: SessionEntry, e: KeyboardEvent, { mac, vimKeys, actions }: Key
   return true;
 }
 
+/**
+ * Whether the key was ← or →, or h or l with Vim keys on, among a coordinator's rows, which are a tree of one level: on
+ * its own row ← folds its sessions and → shows them or goes to the first, and on one of theirs ← goes back to it.
+ */
+function folds(own: boolean, { folded, onFold }: Fold, e: KeyboardEvent, vimKeys: boolean): boolean {
+  const out = e.key === "ArrowLeft" || (vimKeys && e.key === "h");
+  const into = e.key === "ArrowRight" || (vimKeys && e.key === "l");
+  if (!bare(e) || e.shiftKey || !(out || (into && own))) return false;
+  e.preventDefault();
+  if (own && out !== folded) onFold(out);
+  else if (!own || into) {
+    const rows = e.currentTarget.closest(".kd-workspace-led")?.querySelectorAll<HTMLElement>(".kd-session");
+    rows?.[own ? 1 : 0]?.focus();
+  }
+  return true;
+}
+
 /** What a workspace's row has on it for the list: its id, and how it is drawn while it is dragged. */
 interface Place {
   "data-row": string;
@@ -166,15 +184,20 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd" | "lands" 
   nudge?: Nudge | undefined;
   /** What tells the list which workspace's row this is; absent inside a coordinator's. */
   place?: Place;
+  /** How the coordinator's sessions are folded; absent for one without any, and in every other workspace. */
+  fold?: Fold | undefined;
 }
 
-/** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
-function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, ...p }: PlainRowProps) {
+/** A session in a row of its own: alone in its workspace, or one of a coordinator's, listed under it. */
+function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, fold, ...p }: PlainRowProps) {
   const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
-  const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
+  const own = fold && !listed ? fold : undefined;
+  // Folded, the coordinator's row stands for all of them.
+  const current = isShown(session, selected) || own?.holds === true;
   return (
     <RowMenu
       className={listed ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
+      fold={own}
       session={session}
       mac={mac}
       vimKeys={vimKeys}
@@ -207,24 +230,55 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, .
         selected={current}
         {...(kbd ? { kbd } : {})}
         onSelect={() => onSelect(session.id)}
-        onKeyDown={(e) => nudges(nudge, e) || diffs(session, e, p) || places(session.id, e, p)}
+        onKeyDown={(e) =>
+          nudges(nudge, e) ||
+          (fold && folds(!listed, fold, e, vimKeys)) ||
+          diffs(session, e, p) ||
+          places(session.id, e, p)
+        }
       />
       <Under mac={mac} session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
+      {own && <FoldButton {...own} />}
     </RowMenu>
   );
 }
 
-/** A coordinator's row with those of its sessions under it. A drag of the coordinator's moves them all. */
+/** The arrow on a coordinator's row (board CO-folded): it points down while its sessions show under it. */
+function FoldButton({ folded, onFold }: Fold) {
+  const label = folded ? "Show its sessions" : "Fold its sessions";
+  return (
+    <button
+      type="button"
+      className="kd-workspace-fold"
+      aria-expanded={!folded}
+      aria-label={label}
+      title={label}
+      onClick={() => onFold(!folded)}
+    >
+      <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-chevron">
+        <path d="M6 4l4 4-4 4" />
+      </svg>
+    </button>
+  );
+}
+
+/** A coordinator's row with those of its sessions under it, unless you folded them. A drag of the coordinator's moves them all. */
 function LedRows({ row, kbd, place, nudge, ...plain }: Omit<PlainRowProps, "session"> & { row: WorkspaceEntry }) {
+  const folded = useFolded()(row);
+  const { link } = row.sessions[0] ?? {};
+  const holds = folded && row.sessions.some((s) => isShown(s, plain.selected));
+  const has = link !== undefined && row.sessions.length > 1;
+  const theirs = has ? { folded, holds, onFold: (on: boolean) => fold(link, on) } : undefined;
   return (
     <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...place}>
-      {row.sessions.map((s, i) => (
+      {(folded ? row.sessions.slice(0, 1) : row.sessions).map((s, i) => (
         <PlainRow
           key={s.id}
           session={s}
           {...plain}
           kbd={i === 0 ? kbd : undefined}
           listed={i > 0}
+          fold={theirs}
           {...(i === 0 && { moves: row.id, nudge })}
         />
       ))}
