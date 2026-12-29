@@ -108,6 +108,7 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.shortcuts": "shortcuts",
   "session.review": "go session",
   "session.app": "app",
+  "session.shell": "shell",
   "session.maximize": "panes",
   "session.rename": "rename",
   "session.done": "done",
@@ -133,6 +134,7 @@ const SPACE: Partial<Record<ShortcutId, string>> = {
   "space.review": "go session",
   "space.subagents": "subagents",
   "space.app": "app",
+  "space.shell": "shell",
   "space.zen": "zen",
   "space.sidebar": "rail",
   "space.theme": "theme",
@@ -149,7 +151,7 @@ const onNewKeys = (acts: Partial<Record<ShortcutId, string>>) =>
 
 const subagents = hears("subagents");
 const zen = hears("zen");
-let offApp = () => {};
+let offSurface = () => {};
 /** Space's panel loads when it first shows, and shows at once from then on. */
 beforeAll(async () => {
   render(<Shown />);
@@ -161,7 +163,10 @@ beforeEach(() => {
   heard.length = 0;
   window.addEventListener(OPEN_SUBAGENTS, subagents);
   window.addEventListener(TOGGLE_ZEN, zen);
-  offApp = onSurfaceCommand("a", ({ kind }) => void (kind === "toggle-app" && heard.push("app")));
+  offSurface = onSurfaceCommand("a", ({ kind }) => {
+    if (kind === "toggle-app") heard.push("app");
+    if (kind === "toggle-terminal") heard.push("shell");
+  });
   // jsdom lays nothing out, and a hint goes only on what is in sight.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 40, 20));
   document.elementFromPoint = () => null;
@@ -172,7 +177,7 @@ afterEach(() => {
   localStorage.clear();
   window.removeEventListener(OPEN_SUBAGENTS, subagents);
   window.removeEventListener(TOGGLE_ZEN, zen);
-  offApp();
+  offSurface();
   vi.restoreAllMocks();
 });
 
