@@ -138,7 +138,7 @@ export function useStopped(
   if (!info || (info.state === "running" && at === undefined)) return chat;
   // The band says why a start failed.
   const errors = [...chat.errors, ...(failed !== null && isNews(failed, info) ? [failed] : [])];
-  const quiet = gone ? { messages, cards: [], rewind: undefined } : {};
+  const quiet = gone ? { messages, cards: [], rewind: undefined, remove: undefined, putBack: undefined } : {};
   if (at === undefined) return { ...chat, ...quiet, errors };
   const when = clockTime(at, Date.now());
   const turns = info.turns ? `, after ${counted(info.turns, "turn")}` : "";
