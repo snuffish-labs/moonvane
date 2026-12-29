@@ -72,7 +72,7 @@ function AskedRow({ row, agent, agents }: { row: Row; agent: SubagentInfo | unde
   const ref = useArrival<HTMLLIElement>("step");
   if (!agent || !agents) {
     return (
-      <li ref={ref} className="kd-receipt-row">
+      <li ref={ref}>
         <RowCells row={row} marked />
       </li>
     );

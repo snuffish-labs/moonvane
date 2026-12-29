@@ -38,6 +38,9 @@ export type Step =
 /** The turn as it went: its steps, and Claude's other texts where it wrote them. */
 export type Item = Step | { kind: "text"; key: string; text: string };
 
+/** Whether an item is one of the turn's steps, and not a text between them. */
+export const isStep = (item: Item): item is Step => item.kind !== "text";
+
 /**
  * What stands in the open under the receipt: Claude's text, `last` for its newest, your answers, the session's notes,
  * and what it reported to its coordinator.
@@ -203,10 +206,9 @@ export type GroupKind = "changed" | "ran" | "asked" | "read";
 /** One line of a group: a file, a command, a subagent. */
 export interface Row {
   key: string;
+  calls: readonly ToolCall[];
   label: string;
   status: ToolStatus;
-  /** The file it opens. */
-  path: string | null;
   /** The id of the surface it shows. */
   surface: string | null;
   /** What it came to: `212 passed`, `exit code 1`; "" where only its status is known. */
@@ -279,7 +281,8 @@ export function surfaceOf(call: ToolCall): { id: string | null; title: string | 
   return { id: surfaceId, title };
 }
 
-const inputPath = (call: ToolCall): string | null => {
+/** The file a call was on. */
+export const inputPath = (call: ToolCall): string | null => {
   const input = toolInput(call);
   const path = input.file_path ?? input.notebook_path;
   return typeof path === "string" && path ? path : null;
@@ -329,9 +332,9 @@ function rowsOf(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome
     const newest = went.at(-1);
     return {
       key,
+      calls: own,
       label: path ? nameOf(path) : callLabel(own),
       status: went.some((o) => o.status === "running") ? "running" : (newest?.status ?? "idle"),
-      path,
       surface: isSurface(first.name) ? surfaceOf(first).id : null,
       word: newest?.word ?? "",
       lines: allLines(went.filter((o) => o.status === "done").map((o) => o.lines)),

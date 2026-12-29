@@ -726,8 +726,8 @@ export function serveSessions<
   });
   handle(SESSION_OUTPUT, async (arg): Promise<string | null> => {
     const { id, call } = parseOutputArg(arg);
-    const claude = sessions.claudeSession(id);
-    return claude === null ? null : readOutput(claude, call);
+    const stored = sessions.storedSession(id);
+    return stored === null ? null : readOutput(stored, call);
   });
   const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
   handle(SESSION_UNSENT, (arg) => {

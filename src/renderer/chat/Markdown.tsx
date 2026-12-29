@@ -134,7 +134,7 @@ type CopyState = "idle" | "copied" | "failed";
 const COPY_LABEL: Record<CopyState, string> = { idle: "Copy", copied: "Copied", failed: "Copy failed" };
 
 /** Copies text, then says on the button for a moment whether it worked. */
-function useCopy(): [string, (text: string) => void] {
+export function useCopy(): [string, (text: string) => void] {
   const [state, setState] = useState<CopyState>("idle");
   const show = (next: CopyState) => {
     setState(next);
@@ -340,6 +340,20 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   );
 }
 
+/** Opens a file in the editor, and says in the nearest `LinkErrors` why it couldn't; null where files don't open. */
+export function useOpenFile(): ((path: string, line: number | null) => void) | null {
+  const open = useContext(FileLinkContext);
+  const place = useContext(FilePlaceContext);
+  const showError = useContext(LinkErrorContext);
+  if (!open) return null;
+  return (path, line) => {
+    showError(null);
+    new Promise<void>((done) => done(open(path, line))).catch((err: unknown) =>
+      showError(`Couldn't open ${path} in ${place}: ${errorText(err)}`),
+    );
+  };
+}
+
 export function FileRefButton({
   path,
   line,
@@ -351,9 +365,8 @@ export function FileRefButton({
   code?: string;
   children?: ReactNode;
 }) {
-  const open = useContext(FileLinkContext);
+  const open = useOpenFile();
   const place = useContext(FilePlaceContext);
-  const showError = useContext(LinkErrorContext);
   if (!open || !path) return code ? <code>{children}</code> : children;
   const parsed = line ? Number.parseInt(line, 10) : null;
   const validLine = parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
@@ -366,10 +379,7 @@ export function FileRefButton({
       title={`Open ${label} in ${place}`}
       onClick={(e) => {
         e.stopPropagation();
-        showError(null);
-        new Promise<void>((done) => done(open(path, validLine))).catch((err: unknown) =>
-          showError(`Couldn't open ${path} in ${place}: ${errorText(err)}`),
-        );
+        open(path, validLine);
       }}
     >
       {code ? <code>{children}</code> : children}

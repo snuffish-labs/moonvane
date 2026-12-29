@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { type ReactNode, useContext } from "react";
 import { AGENT_STATUS } from "./AskedRows.js";
 import { AgentsContext } from "./agents.js";
 import { CodeBlock, ReplyMarkdown } from "./Markdown.js";
@@ -29,23 +29,6 @@ function BlockView({ block }: { block: Block }) {
   );
 }
 
-function CallBody({ call, outcome, output }: { call: ToolCall; outcome: Outcome; output: string }) {
-  const whole = useWholeOutput(call.id, showsOutput(call, outcome.status) ? output : "");
-  return (
-    <>
-      {blocksOf(call, outcome.status, whole.output).map((block, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a step's blocks never change places.
-        <BlockView key={i} block={block} />
-      ))}
-      {whole.cut && (
-        <p className="kd-step-note" role={whole.failed ? "alert" : undefined}>
-          {whole.cut}
-        </p>
-      )}
-    </>
-  );
-}
-
 /**
  * How each call of a turn went and what it gave back, by its agent where the session knows that: one in the background
  * goes on after its call, whose result only says that it started.
@@ -65,10 +48,32 @@ export function useCalls(outcome: (call: ToolCall) => Outcome, outputs: Readonly
   };
 }
 
-/** What a step did and all that came back, or all of what Claude thought or wrote. */
+/** What a step did and all that came back, or all of what Claude thought or wrote; and the same as `text` to copy. */
+export function useStep(item: Item, calls: Calls): { body: ReactNode; text: string } {
+  const call = item.kind === "call" ? item.call : null;
+  const status = call ? calls.outcome(call).status : "done";
+  const whole = useWholeOutput(call?.id ?? "", call && showsOutput(call, status) ? calls.output(call) : "");
+  if (item.kind !== "call") {
+    const thought = <p className="kd-step-thought">{item.text}</p>;
+    return { body: item.kind === "thinking" ? thought : <ReplyMarkdown source={item.text} />, text: item.text };
+  }
+  const blocks = blocksOf(item.call, status, whole.output);
+  const body = (
+    <>
+      {blocks.map((block, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a step's blocks never change places.
+        <BlockView key={i} block={block} />
+      ))}
+      {whole.cut && (
+        <p className="kd-step-note" role={whole.failed ? "alert" : undefined}>
+          {whole.cut}
+        </p>
+      )}
+    </>
+  );
+  return { body, text: blocks.flatMap((b) => (b.kind === "note" ? [] : [b.text])).join("\n\n") };
+}
+
 export function StepBody({ item, calls }: { item: Item; calls: Calls }) {
-  if (item.kind === "call")
-    return <CallBody call={item.call} outcome={calls.outcome(item.call)} output={calls.output(item.call)} />;
-  if (item.kind === "thinking") return <p className="kd-step-thought">{item.text}</p>;
-  return <ReplyMarkdown source={item.text} />;
+  return useStep(item, calls).body;
 }

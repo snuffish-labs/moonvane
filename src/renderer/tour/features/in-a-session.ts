@@ -44,8 +44,13 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Changed 5 files",
           },
           {
-            says: "All 18 steps opens every one in the order they happened, with all that the picked one did beside it.",
-            does: [{ click: "All 18 steps" }],
+            says: "Click a file or a command to see what changed or what came back, right at its row.",
+            does: [{ click: "npm test -- cart refund" }],
+            shows: "61 passed (61)",
+          },
+          {
+            says: "All steps opens every one in the order they happened, with all that the picked one did beside it.",
+            does: [{ click: "All steps" }],
             shows: "What this turn did",
           },
         ],

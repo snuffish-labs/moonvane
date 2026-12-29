@@ -134,6 +134,7 @@ function createHarness(
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
     claudeSession: vi.fn((_id: string): string | null => OPEN),
+    storedSession: vi.fn((_id: string): string | null => OPEN),
   };
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
@@ -1299,7 +1300,7 @@ describe("what the page asks of main", () => {
     const h = createHarness({ callOutput });
     expect(await h.invoke("session:output", { id: "1", call: "toolu_1" })).toBe("all of it");
     expect(callOutput).toHaveBeenCalledExactlyOnceWith(OPEN, "toolu_1");
-    h.sessions.claudeSession.mockReturnValueOnce(null);
+    h.sessions.storedSession.mockReturnValueOnce(null);
     expect(await h.invoke("session:output", { id: "1", call: "toolu_1" })).toBeNull();
     for (const bad of [null, "1", { id: "1" }, { id: "1", call: 7 }, { call: "toolu_1" }])
       await expect(async () => h.invoke("session:output", bad)).rejects.toThrow();

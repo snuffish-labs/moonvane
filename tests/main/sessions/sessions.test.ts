@@ -708,7 +708,9 @@ describe("Sessions", () => {
     const started = sessions.continueFrom("/work/a", past);
     last().ready();
     expect(await started).toBe("1");
+    expect(sessions.storedSession("1")).toBe(past);
     last().emit("message", { type: "session", id: own });
+    expect(sessions.storedSession("1")).toBe(own);
     const restarted = sessions.restart("1");
     await new Promise((r) => setImmediate(r));
     last().ready();

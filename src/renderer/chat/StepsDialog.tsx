@@ -12,7 +12,7 @@ import type { Outcome } from "./outcome.js";
 import { Mark, Result } from "./Receipt.js";
 import { StepBody, useCalls } from "./StepBody.js";
 import { lasted, type ToolCall } from "./turn.js";
-import { type GroupKind, groupOf, type Item, stepDetail, stepVerb } from "./turn-steps.js";
+import { type GroupKind, groupOf, type Item, isStep, stepDetail, stepVerb } from "./turn-steps.js";
 import { SurfaceTitles } from "./UserMessage.js";
 import "./steps.css";
 
@@ -26,7 +26,6 @@ const TABS: readonly [kind: GroupKind, name: string][] = [
 /** A text's first line, as its row in the list. */
 const lineOf = (text: string) => text.split("\n", 1)[0] ?? "";
 const wroteIt = (item: Item) => (item.kind === "thinking" ? "Thought" : "Said");
-const isStep = (item: Item) => item.kind !== "text";
 
 type OutcomeOf = (call: ToolCall) => Outcome;
 
@@ -74,8 +73,8 @@ function StepHead({ item, after, outcome }: { item: Item; after: string | null; 
   );
 }
 
-/** Where the dialog opens: at one kind of step, else at all of them. */
-export type StepsAt = { kind: GroupKind | null };
+/** Where the dialog opens: at one kind of step, else at all of them, and at the step `key`, else the first. */
+export type StepsAt = { kind: GroupKind | null; key: string | null };
 
 /**
  * Every step of a turn in the order it happened, under what Claude wrote on the way, and beside it all of the picked
@@ -98,7 +97,7 @@ export function StepsDialog(props: {
   const surfaces = useContext(SurfaceTitles);
   const list = useRef<HTMLOListElement>(null);
   const [kind, setKind] = useState(props.at.kind);
-  const [key, setKey] = useState<string | null>(null);
+  const [key, setKey] = useState(props.at.key);
 
   const ofKind = (k: GroupKind) => items.filter((i) => i.kind === "call" && groupOf(i.call) === k);
   const shown = kind ? ofKind(kind) : items;

@@ -63,7 +63,7 @@ function asked(slot: Slot, ids = ["call1"], cards: Card[] = []) {
       key,
       label: `Asked by ${key}`,
       status: "done",
-      path: null,
+      calls: [],
       surface: null,
       word: "",
       lines: null,
