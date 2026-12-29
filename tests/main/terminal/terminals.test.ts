@@ -119,3 +119,13 @@ it("ends a session's terminals with it", () => {
   expect(asked("end")).toEqual([{ type: "end", id }]);
   expect(terminals.sessions()).toEqual([]);
 });
+
+it("knows the process of each shell while it runs, and whose session it is", () => {
+  const { terminals, ask, says } = served();
+  const id = ask("start", "s1", size);
+  expect(terminals.shells()).toEqual([]);
+  says({ type: "started", id, pid: 4711 });
+  expect(terminals.shells()).toEqual([{ session: "s1", pid: 4711 }]);
+  says({ type: "ended", id, why: "It ended with exit code 1." });
+  expect(terminals.shells()).toEqual([]);
+});

@@ -22,7 +22,12 @@ export function bashContext(result: BashResult): string {
 }
 
 /** Runs `command` in the user's shell with process-group termination on abort or timeout. */
-export const runShell: ShellFn = (command, cwd, signal) =>
+export const runShell = (
+  command: string,
+  cwd: string,
+  signal: AbortSignal,
+  onStart?: (pid: number) => void,
+): Promise<BashResult> =>
   new Promise((resolve) => {
     const shell = process.env.SHELL || "/bin/sh";
     const child = spawn(shell, ["-c", command], {
@@ -31,6 +36,7 @@ export const runShell: ShellFn = (command, cwd, signal) =>
       env: process.env,
       detached: true,
     });
+    if (child.pid !== undefined) onStart?.(child.pid);
     let out = "";
     let timedOut = false;
     let finished = false;

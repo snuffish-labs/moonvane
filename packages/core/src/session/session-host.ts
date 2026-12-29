@@ -48,6 +48,7 @@ import {
   type SignIn,
   type SubagentInfo,
 } from "../protocol.js";
+import { followClaudeCode } from "../runtime/claude-process.js";
 import {
   currentSessionContext,
   installStopHandlers,
@@ -65,6 +66,7 @@ import {
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { APP_PROMPT, appServer } from "./app-tools.js";
+import { runShell } from "./bash.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
 import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
@@ -443,7 +445,7 @@ async function askFolderTrust(
 export function runSession(opts: SessionRunOpts): Promise<void> {
   const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
   const parentCtx = currentSessionContext();
-  const sessionCtx: SessionContext = { stderr: errOut, ...(parentCtx?.onError ? { onError: parentCtx.onError } : {}) };
+  const sessionCtx: SessionContext = { stderr: errOut, onError: parentCtx?.onError, outer: parentCtx };
   return runInSessionContext(sessionCtx, () => runSessionInner(opts, errOut));
 }
 
@@ -1048,6 +1050,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    shell: (command, folder, signal) =>
+      runShell(command, folder, signal, (pid) => opts.host.postMessage({ type: "started", pid, claude: false })),
     ownLogin: "noProfiles" in boot.signIn,
     askRules: () => askRules,
     onRewind: async (messageId) => cutting().rewind(messageId),
@@ -1091,9 +1095,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
   const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
+  const unfollow = followClaudeCode(claudePath(), (pid) =>
+    opts.host.postMessage({ type: "started", pid, claude: true }),
+  );
   const stop = async (_reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
+    unfollow();
     compact.reset("Session stopped");
     phaseDone.reset();
     hub.sayNoMore();

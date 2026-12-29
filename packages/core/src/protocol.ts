@@ -160,6 +160,8 @@ export type HostMsg =
   | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
+  /** The session started a Claude Code, whose process has this pid. */
+  | { type: "started"; pid: number; claude: boolean }
   /**
    * The user rewound a coordinator, or removed a turn of it: the messages of theirs that are still in its conversation.
    * `removed`: what they said in the removed turn, and when each part of it was.
@@ -840,6 +842,13 @@ function queuedOf(count: unknown): HostMsg | null {
 
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", sentOf],
+  [
+    "started",
+    (m) =>
+      Number.isInteger(m.pid) && typeof m.claude === "boolean"
+        ? { type: "started", pid: m.pid as number, claude: m.claude }
+        : null,
+  ],
   ["mode", (m) => modeMsgOf(m.mode)],
   ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
