@@ -2,10 +2,39 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const read = (...parts: string[]) => readFileSync(join(root, ...parts), "utf8");
+
+/** What a file still imports once it is built. `import { type A }` counts: verbatimModuleSyntax keeps its import. */
+function runtimeImports(file: string): string[] {
+  const code = readFileSync(file, "utf8");
+  const { program, module, errors } = parseSync(file, code);
+  expect(errors, file).toEqual([]);
+  const from = program.body.flatMap((node) => {
+    if (node.type === "ImportDeclaration") return node.importKind === "type" ? [] : [node.source.value];
+    if (node.type === "ExportAllDeclaration" || node.type === "ExportNamedDeclaration")
+      return node.exportKind === "type" || !node.source ? [] : [node.source.value];
+    return [];
+  });
+  const lazy = module.dynamicImports.map(({ moduleRequest: { start, end } }) => code.slice(start + 1, end - 1));
+  return [...from, ...lazy];
+}
+
+/** The workspace package entries main loads, from its own files and the ones in `src/shared` it uses. */
+function loadedByMain(): string[] {
+  const files = new Set([join(root, "src", "main", "main.ts")]);
+  const entries = new Set<string>();
+  // The loop also visits the files added while it runs.
+  for (const file of files)
+    for (const to of runtimeImports(file)) {
+      if (to.startsWith(".")) files.add(resolve(file, "..", to.replace(/\.js$/, ".ts")));
+      else if (to.startsWith("@moonvane/")) entries.add(to);
+    }
+  return [...entries].sort();
+}
 
 describe("packaging configuration and release gate", () => {
   it("uses the ASCII productName MoonVane with no separate display name, disables runAsNode, excludes sourcemaps, and stages core extraResources", () => {
@@ -85,6 +114,15 @@ describe("packaging configuration and release gate", () => {
     ]) {
       expect(workflow).toContain(`- ${trigger}`);
     }
+  });
+
+  it("checks that every workspace package entry main loads, itself or through src/shared, loads from the packaged app", () => {
+    const names = /const names = \[([^\]]*)\]/.exec(read(".github", "workflows", "package.yml"))?.[1] ?? "";
+    const checked = [...names.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    const loaded = loadedByMain();
+    // One that main imports itself, and one that only src/shared does.
+    expect(loaded).toEqual(expect.arrayContaining(["@moonvane/core/history", "@moonvane/core/asked-lines"]));
+    expect(loaded.filter((name) => !checked.includes(name))).toEqual([]);
   });
 
   it("packages again when a job never got a runner, and not when one broke", () => {
