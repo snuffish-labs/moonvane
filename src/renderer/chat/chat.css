@@ -629,14 +629,11 @@
   overflow-wrap: anywhere;
 }
 /* Only there to switch off what is in it: it draws nothing of its own. */
-.kd-card-held {
+.kd-card-set {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-}
-.kd-card-held > .kd-card-note {
-  padding-block-end: var(--space-3);
 }
 .kd-card-note {
   margin: 0;
@@ -647,6 +644,7 @@
 .kd-card-rule {
   font-family: var(--font-mono);
   color: var(--fg);
+  overflow-wrap: anywhere;
 }
 .kd-deny-note {
   padding: var(--space-1) var(--space-2);

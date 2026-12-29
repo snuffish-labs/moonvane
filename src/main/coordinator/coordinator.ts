@@ -22,11 +22,13 @@ import {
   SAID_FLAG,
   type SaidBy,
 } from "@moonvane/core/protocol";
+import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
 import { ownPart } from "../../shared/copied.js";
 import type { AtWork } from "../../shared/decided.js";
 import { foldersOf } from "../../shared/folders.js";
+import type { WayOut } from "../../shared/landing.js";
 import {
   atItsLimit,
   type Limits,
@@ -80,6 +82,7 @@ type CoordinatorsDeps = {
     | "passOn"
     | "openAgain"
     | "openedFrom"
+    | "hadWorkAt"
     | "waitsForWord"
     | "waitingPictures"
   > | null;
@@ -159,6 +162,8 @@ type SessionNow = {
   checked: string | null;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read. */
   left: string | null;
+  /** The open pull request from its branch, absent when MoonVane knows of none. */
+  pull?: string;
 };
 
 /** `08:58`, with the day when that isn't `now`'s. */
@@ -333,6 +338,8 @@ export class Coordinators {
   #making = new Map<string, number>();
   /** The queued sessions whose worktrees are being made. */
   #leaving = new Set<string>();
+  /** Each coordinator's open sessions, and since when nothing may have been left to do in those that were open before. */
+  #open = new Map<string, { ids: readonly string[]; over: number }>();
 
   constructor(deps: CoordinatorsDeps) {
     this.#deps = deps;
@@ -653,16 +660,33 @@ export class Coordinators {
    * moves up when one of them is done or gone. One whose message was lost on the way is still to get it.
    */
   follow(list: readonly SessionInfo[]): void {
-    const known = list.flatMap((s): [string, number][] =>
-      s.coordinator && s.link !== undefined
-        ? [[s.link, list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).length]]
-        : [],
-    );
+    const known = list.flatMap((s): [string, number | null][] => {
+      if (!s.coordinator || s.link === undefined) return [];
+      const open = list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).map((one) => one.id);
+      const was = this.#open.get(s.id);
+      const ended = was?.ids.filter((id) => !open.includes(id)).map((id) => this.#overAt(id, list)) ?? [];
+      const over = Math.max(was?.over ?? 0, ...ended);
+      if (open.length > 0) {
+        this.#open.set(s.id, { ids: open, over });
+        return [[s.link, null]];
+      }
+      this.#open.delete(s.id);
+      return [[s.link, was ? over : Date.now()]];
+    });
     for (const id of list.flatMap((s) => s.unheard ?? [])) this.#deps.words.openedNothing((d) => d.id === id);
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
     const coordinators = new Set(list.flatMap((s) => (s.coordinator ? (s.link ?? []) : [])));
     this.#deps.pictures.follow(coordinators, this.#sessions().waitingPictures());
     this.startWaiting();
+  }
+
+  /**
+   * Since when nothing may have been left to do in session `id`, which is over. A push is seen only at the next read of
+   * the folder, and what the user types between the two is about what comes after it.
+   */
+  #overAt(id: string, list: readonly SessionInfo[]): number {
+    const { doneAt, doneByClaude } = list.find((s) => s.id === id) ?? {};
+    return doneByClaude === undefined ? (doneAt ?? Date.now()) : Math.max(doneByClaude, this.#sessions().hadWorkAt(id));
   }
 
   /** Starts the queued sessions there is a place for now, oldest first. For each change of the sessions or a limit. */
@@ -1171,6 +1195,7 @@ export class Coordinators {
         s.workLeft === null || s.state === "queued" || s.folderGone
           ? null
           : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
+      ...pullOf(s.wayOut),
     };
   }
 
@@ -1184,6 +1209,10 @@ export class Coordinators {
     return sessions;
   }
 }
+
+/** The open pull request Landing knows of for a session. It can miss one, such as before the host's list is read. */
+const pullOf = (out: WayOut | undefined): Pick<SessionNow, "pull"> =>
+  out?.pull ? { pull: `${numberOfKey(out.pull.key)}, ${out.pull.draft ? "a draft" : "ready for review"}` } : {};
 
 /** The branch checked out in `cwd`. A folder git can't read, such as a removed worktree, still leaves the rest to tell. */
 async function branchOf(cwd: string): Promise<Pick<SessionNow, "branch" | "branchError">> {

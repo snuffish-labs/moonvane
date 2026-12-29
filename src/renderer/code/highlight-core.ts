@@ -132,7 +132,7 @@ async function grammarFor(lang: string): Promise<HighlighterCore> {
 }
 
 /** A Shiki token as ours: its role from its colour, `decl` and `in` from the styles their rules give. */
-function tokenOf(t: { content: string; color?: string; fontStyle?: number }): Token {
+function tokenOf(t: { content: string; color?: string | undefined; fontStyle?: number | undefined }): Token {
   const role = t.color ? ROLE_OF.get(t.color) : undefined;
   const style = t.fontStyle ?? 0;
   const decl = style & UNDERLINE ? (style & BOLD ? ("maybe" as const) : true) : undefined;

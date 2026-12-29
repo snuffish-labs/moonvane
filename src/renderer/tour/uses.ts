@@ -107,7 +107,8 @@ export const USES: Record<string, readonly Use[]> = {
   "note-on-text": [...press("{session.note}", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],
   "folded-turns": [inside(".kd-fold:not([data-compact])"), ...click("Jump to latest")],
   "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
-  "model-effort-mode": [inside(".kd-session-menu-choices")],
+  "always-allow": click("Always"),
+  "model-effort-mode": [inside(".kd-session-menu-choices, .kd-session-menu-older")],
   "compact-context": [...click("Compact context")],
   "compacted-row": [inside(".kd-fold[data-compact]")],
   "quit-while-busy": click("Quit now · Quit when…"),
@@ -153,7 +154,11 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "filter-what-waits": [...press("{queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
-  "undo-an-answer": [...press("{queue.undo}", { in: NEEDS }), ...click("Undo", NEEDS)],
+  "undo-an-answer": [
+    ...press("{queue.undo}", { in: NEEDS }),
+    ...click("Undo", NEEDS),
+    ...click("Undo", ".kd-band-held"),
+  ],
   "next-card": [...press("{window.nextCard} · {leader} {space.nextCard}")],
   "asked-in-the-chat": [
     ...press("↵", { in: ".kd-needs-open.kd-needs-asked" }),
@@ -226,6 +231,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Approve · Request changes", REVIEW),
   ],
   workspaces: [...press("⌘1–9 · {leader} 1–9", { in: ".kd-workspace" }), inside(".kd-workspace")],
+  "session-above-or-below": press("{window.sessionBelow} · {window.sessionAbove}"),
   panes: [drop(PANES)],
   "pane-keys": [
     ...press(

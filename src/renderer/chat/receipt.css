@@ -80,6 +80,26 @@
 .kd-receipt-row .kd-file-link:focus-visible {
   outline-offset: calc(-1 * var(--focus-width));
 }
+/* The button is the label's block, so a long command is cut in it, and what was asked wraps in it. */
+.kd-receipt-row > .kd-receipt-label:has(> .kd-file-link) {
+  display: grid;
+  justify-items: start;
+}
+.kd-receipt-row .kd-file-link {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+/* The whole row opens it. */
+.kd-receipt-row {
+  position: relative;
+}
+.kd-receipt-row .kd-file-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
 .kd-receipt-mark {
   width: var(--ring-sm);
   text-align: center;

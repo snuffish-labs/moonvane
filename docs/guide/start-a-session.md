@@ -62,6 +62,11 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
 - Press ↑ in an empty box to bring back what you sent before.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead, and **Delete** drops it.
+- When Claude asks you a question, you don't have to answer it. Write what you want instead and press **Send instead**:
+  that closes the question, with all its parts, and Claude goes by what you wrote. A `/` command leaves the question
+  open and goes in when Claude finishes.
+- The same goes for an approval and for a surface that waits for you. **Send instead** denies the command or closes the
+  surface without an answer, whatever you write: to let a command run, press **Allow**.
 
 ## Quote part of the conversation
 
@@ -122,7 +127,8 @@ To add a server, run `claude mcp add` in a terminal, then start a new session.
 
 ## Modes
 
-The mode decides which tools ask you first. You can change it later from the session menu.
+The mode decides which tools ask you first. You can change it later from the session menu, and the session keeps
+it after a restart.
 
 | Mode | What asks first |
 | --- | --- |
@@ -130,6 +136,11 @@ The mode decides which tools ask you first. You can change it later from the ses
 | Accept edits | File edits run without a card. Other tools still ask. |
 | Plan | Claude plans and does not change files. |
 | Auto | A classifier approves most tools. Only risky ones still ask. |
+
+**Always** on an approval card lets later calls of the same kind go without one, in every session in that repository and
+after a restart. The card says what it covers. [Settings › Permissions takes it back](change-settings.md#take-back-an-always).
+In a session that works in a folder of a repository, it counts in that folder only.
+On a computer without a keychain it counts until you quit MoonVane, and the card says so.
 
 `bypassPermissions` is never offered.
 

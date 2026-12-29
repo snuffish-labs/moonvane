@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { StreamChunk } from "@tanstack/ai";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Agent,
   type AgentConfig,
@@ -10,11 +13,19 @@ import {
   type QueryFn,
   rateLimitReading,
   settingSourcesFor,
-  sumModelUsage,
   type UsageUpdate,
 } from "../../src/agent/agent.js";
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../../src/claude-code/env.js";
+import { sumModelUsage } from "../../src/conversation/stored-usage.js";
 import type { Feature } from "../../src/feature.js";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "agent-"));
+
+// The settings of whoever runs the tests stay out of them.
+beforeEach(() => {
+  vi.stubEnv("CLAUDE_CONFIG_DIR", tmp());
+  return () => vi.unstubAllEnvs();
+});
 
 function config(over: Partial<AgentConfig> = {}): AgentConfig {
   return {
@@ -571,7 +582,7 @@ describe("agent.ts turns (AG-UI runs)", () => {
     const agent = new Agent(config(), ev, q.fn);
     await agent.start();
     agent.send("a");
-    agent.steer("also b");
+    void agent.steer("also b", [], "b");
     await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(1));
     expect(runIds(ev.chunks, "RUN_STARTED")).toHaveLength(1);
     expect(q.calls.inputs.map((m) => [m.message.content, m.priority])).toEqual([
@@ -579,6 +590,40 @@ describe("agent.ts turns (AG-UI runs)", () => {
       ["also b", "next"],
     ]);
     expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
+  });
+
+  it("says when Claude Code has a steered message, and doesn't wait for one that never says so", async () => {
+    const took = (id: string) =>
+      ({ type: "command_lifecycle", command_uuid: id, state: "queued" }) as unknown as SDKMessage;
+    const q = scriptedQuery([[init("none")], [took("another"), took("b")], []]);
+    const agent = new Agent(config(), events(), q.fn);
+    await agent.start();
+    vi.useFakeTimers();
+    try {
+      agent.send("a");
+      const heard: string[] = [];
+      void agent.steer("also b", [], "b").then(() => heard.push("b"));
+      void agent.steer("also c", [], "c").then(() => heard.push("c"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(heard).toEqual(["b"]);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(heard).toEqual(["b", "c"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says when Claude Code changes the permission mode itself, but not which one it starts in", async () => {
+    const status = (permissionMode: string) =>
+      ({ type: "system", subtype: "status", status: null, permissionMode }) as unknown as SDKMessage;
+    const first = { ...init("none"), permissionMode: "plan" } as SDKMessage;
+    const q = scriptedQuery([[first, status("plan"), status("acceptEdits"), status("acceptEdits")], []]);
+    const onMode = vi.fn();
+    const agent = new Agent(config(), { ...events(), onMode }, q.fn);
+    await agent.start();
+    agent.send("a");
+    await vi.waitFor(() => expect(agent.mode).toBe("acceptEdits"));
+    expect(onMode.mock.calls).toEqual([["acceptEdits"]]);
   });
 
   it("a message steered in too late for the turn gets the next one, before what is sent after it", async () => {
@@ -593,7 +638,7 @@ describe("agent.ts turns (AG-UI runs)", () => {
     const agent = new Agent(config(), ev, q.fn);
     await agent.start();
     agent.send("a", "run-a", [], "a");
-    agent.steer("too late", [], "late");
+    void agent.steer("too late", [], "late");
     await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a"]));
     // Still busy, so nothing takes the next turn for its own.
     expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true"]);
@@ -882,6 +927,15 @@ describe("agent.ts session controls", () => {
     ).toEqual(["high"]);
   });
 
+  it("says which models Claude Code keeps out of its short list", () => {
+    const model = (value: string, more = {}) => ({ value, displayName: value, description: "", ...more });
+    const models = modelOptions([model("opus"), model("claude-opus-4-8", { overflow: true })]);
+    expect(models.map((m) => [m.value, m.older])).toEqual([
+      ["opus", undefined],
+      ["claude-opus-4-8", true],
+    ]);
+  });
+
   it("setModel(null) clears the model; effort goes through applyFlagSettings; setMode reports the mode in effect", async () => {
     const { agent, calls } = await started({ modeInEffect: "default" });
     await agent.control.setModel("sonnet");
@@ -896,6 +950,25 @@ describe("agent.ts session controls", () => {
       ["applyFlagSettings", { effortLevel: null }],
       ["setPermissionMode", "acceptEdits"],
     ]);
+  });
+
+  it("setModel(null) goes back to the model of the settings the session loaded", async () => {
+    const [user, project] = [tmp(), tmp()];
+    vi.stubEnv("CLAUDE_CONFIG_DIR", user);
+    writeFileSync(join(user, "settings.json"), JSON.stringify({ model: "sonnet" }));
+    mkdirSync(join(project, ".claude"));
+    writeFileSync(join(project, ".claude", "settings.json"), JSON.stringify({ model: "haiku" }));
+    const reset = async (over: Partial<AgentConfig>) => {
+      const { fn, calls } = fakeQuery({});
+      const agent = new Agent(config({ cwd: project, ...over }), events(), fn);
+      await agent.start();
+      await agent.control.setModel(null);
+      return calls.control;
+    };
+    expect(await reset({ trusted: true })).toEqual([["setModel", "haiku"]]);
+    expect(await reset({ trusted: false })).toEqual([["setModel", "sonnet"]]);
+    expect(await reset({ coordinator: true })).toEqual([["setModel", undefined]]);
+    expect(await reset({ env: { ...config().env, ANTHROPIC_MODEL: "opus" } })).toEqual([["setModel", "opus"]]);
   });
 
   it("reads which model runs after a switch, as for the default only Claude Code knows", async () => {

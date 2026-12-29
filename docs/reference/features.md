@@ -34,19 +34,20 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | The conversation in two sides | Your words stand at the left and what Claude did at the right, one row per turn. | Any session in the sidebar. | | |
-| What a turn did | Each turn says what it changed, ran, asked and read, with every step in order behind a click. | Under each turn. | | |
+| What a turn did | Each turn says what it changed, ran, asked and read. Every step, with all that came back, is a click away. | Under each turn. | J / K next or previous step · N next failure | |
 | Checklist and choices | Work in several steps has a list on top of the turn that follows it. Beside it are the choices Claude made for you. | On top of a turn, by itself, when the work takes three steps or more. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
 | Slash commands | Lists Claude Code's commands and your skills as you type. | / anywhere in the message box. | / | |
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
-| Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn, Delete drops it. | Send a message during a turn. | | |
+| Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it. | Send a message during a turn. | | |
 | Stop Claude | Ends the turn where it is. What Claude did so far stays. | Stop, under your words while Claude works. | ⌘. | |
 | Rewind to here | Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it. | Point at one of your messages, or right-click it. | | |
 | Note on selected text | Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves. | Select text in a turn, then Note. | Q · ↵ adds it · ⌘↵ sends it now | |
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
-| What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. | Shows by itself when Claude asks. | | |
+| What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question. | Shows by itself when Claude asks. | | |
+| Allow a kind of call for good | Always on an approval lets later calls of that kind go without one, in every session in the repository. | Always on an approval. Settings › Permissions takes it back. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
 | Compact context | Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs. | The session menu. | | |
 | What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session's chat. | | |
@@ -88,7 +89,7 @@ claims.
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
 | Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the cards. | / | |
 | Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the cards. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
-| Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card. Settings › Needs you & alerts sets how long it waits. | U | |
+| Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card, there and in its session's chat. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
 | Asked in the chat | Questions Claude wrote as plain text stand as quiet rows. They aren't counted and never alert you. | After the cards in Needs you. | ↵ answers | |
 | Mentions of you on work items and issues | Someone who names you in a discussion shows up here until you answer or say Not now. | After the cards in Needs you. | ↵ opens · X not now | An Azure DevOps sign-in, or repositories you track on GitHub. |
@@ -129,6 +130,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Workspaces | Sessions you keep together share a row, and are laid out as you left them when you come back. | The rows under WORKSPACES. | ⌘1–9 · Space 1–9 | |
+| The session above or below | Go through every session in the sidebar without the mouse, also those under a coordinator and in a group. | ⇧⌘J and ⇧⌘K, from anywhere in the window. | ⇧⌘J · ⇧⌘K | |
 | Panes side by side | Several sessions in sight at once, beside and over each other, each pane with tabs of its own. | Drag a session onto a pane's edge or its middle. | | |
 | Pane keys | Move between panes, move a session to another, split one out or make them even. | Space, then W: a panel lists the keys that follow. | Space W, then H J K L · M · V · S · X · = | Vim keys on, and a session showing. |
 | Place a session beside another | Puts a session beside, below or as a tab of the one you are looking at. | Place in this workspace, in a session row's right-click menu. | V · S · T on a row | |
@@ -167,7 +169,7 @@ claims.
 | Coordinate | A session that splits your work into others, watches them and keeps you out of what you have already settled. | Where it runs on New session, then Coordinate (2). | | A git repository. |
 | Its proposal of sessions | A coordinator proposes sessions, each with a brief, the paths it owns and a branch. Nothing starts before you press Start. | A card in its conversation, and in Needs you. | E edits a brief · ⌘↵ starts them | A coordinator. |
 | A picture for a session it starts | The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out. | Paste a picture in a message to a coordinator. It stands under the session's brief in the proposal. | P goes to the next picture · ↵ leaves it out | A coordinator. |
-| Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” to the coordinator, and it has the session do that once you allow it. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
+| Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” or “merge it” to the coordinator, and it has the session do that once you allow it. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
 | Overview | Its sessions by what they need, and what they cost today. It uses no tokens. | Beside the coordinator's conversation. | | A coordinator. |
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
 | Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |
@@ -308,6 +310,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Settings | Every setting in one place, with a search over all of them. A change is saved as you make it. | Settings in More, the menu at the foot of the sidebar. | ⌘, · Space , | |
+| Set up MoonVane | Signs you in to Claude, GitHub and Azure DevOps, one step at a time. It opens by itself on a new computer. | “setup” in ⌘K. | | |
 | Accent, density and type | The colour of the buttons, how much fits on screen, how large the text is and which font code has. | Settings › Appearance. | | |
 | Light or dark | Switch at once, or have it follow your computer. | The moon in the title bar, or Settings › Appearance. | Space T | |
 | Spinner, motion and icon | How the mark moves while a session works, less motion everywhere, and the Dock icon's look. | Settings › Appearance. | | |

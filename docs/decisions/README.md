@@ -95,7 +95,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted; the shortest quote amended by 2260 | 2026-12-23 |
 | [0087. A coordinator's limits are held in code, and only you change them](0087-a-coordinators-limits-are-held-in-code.md) | Accepted | 2026-12-24 |
 | [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
-| [0090. A coordinator's session asks you before it pushes, merges or sends, whatever its mode](0090-a-coordinators-session-asks-before-it-sends.md) | Accepted | 2026-12-24 |
+| [0090. A coordinator's session asks you before it pushes, merges or sends, whatever its mode](0090-a-coordinators-session-asks-before-it-sends.md) | Accepted; its card without Always amended by 2301 | 2026-12-24 |
 | [0093. A coordinator can work in several repositories, and what belongs to one stays apart from the other's](0093-a-coordinator-works-in-several-repositories.md) | Accepted | 2026-12-24 |
 | [0081. The sidebar's rail is a choice at any window width](0081-the-rail-at-any-width.md) | Accepted | 2026-12-24 |
 | [0082. A pull request's chapters stand beside its file tree, not in a view of their own](0082-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
@@ -166,12 +166,22 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2258. A background command counts as work, unless it is a server](2258-a-background-command-counts-as-work.md) | Accepted | 2026-12-28 |
 | [2245. A card dropped on the sprint's board is sent at once](2245-a-dropped-card-is-sent-at-once.md) | Accepted | 2026-12-28 |
 | [2250. The packages have a folder per domain, as `src/main` has](2250-the-packages-have-a-folder-per-domain.md) | Accepted | 2026-12-28 |
-| [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted | 2026-12-28 |
+| [2260. A coordinator passes on a push or a pull request you ask it for](2260-a-coordinator-passes-on-a-push-you-ask-for.md) | Accepted; the card that stays each time amended by 2301, merging by 2309 | 2026-12-28 |
 | [2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](2266-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
+| [2301. Always stands on every approval card, and covers one kind of call](2301-always-covers-one-kind-of-call.md) | Accepted | 2026-12-28 |
+| [2325. Always is kept by repository, encrypted, until you remove it](2325-always-is-kept-by-repository.md) | Accepted | 2026-12-29 |
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
-| [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Accepted | 2026-12-28 |
+| [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
+| [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Accepted | 2026-12-28 |
+| [2336. A new profile opens on a guided start](2336-a-new-profile-opens-on-a-guided-start.md) | Accepted | 2026-12-29 |
+| [2308. Tokens that restarts counted again are put right, dollars aren't](2308-what-restarts-counted-twice.md) | Accepted | 2026-12-28 |
+| [2324. Claude Code says which models are older](2324-claude-code-says-which-models-are-older.md) | Accepted | 2026-12-29 |
+| [2309. A coordinator has a session do what it can't, merging included](2309-a-coordinator-has-a-session-do-what-it-cant.md) | Accepted | 2026-12-28 |
+| [2335. What you type after a push stays, though MoonVane sees the push later](2335-words-after-a-push-stay.md) | Accepted | 2026-12-29 |
+| [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
+| [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 

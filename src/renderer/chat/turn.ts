@@ -12,6 +12,7 @@ import {
   type TurnEnd,
   type TurnInfo,
   tellsOutcome,
+  WROTE_INSTEAD,
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { clockTime } from "../clock.js";
@@ -27,15 +28,25 @@ export const AGENT_TOOLS = new Set(["Agent", "Task"]);
 const MAX_DETAIL = 120;
 
 /** What the Claude Code adapter answers for a tool that hadn't when its run ended. */
-const UNANSWERED = JSON.stringify({ status: "interrupted" });
+export const UNANSWERED = JSON.stringify({ status: "interrupted" });
 
 /** What Claude Code answers for a call that a stop cut, only where it writes that: a command can print the same words. */
 const CUT =
   /^(Exit code \d+\n)?\[Request interrupted by user|^The user doesn't want to .*STOP what you are doing and wait for the user|<error>Command was aborted before completion<\/error>\s*$/;
 
+/** What a card that you closed without an answer gives its call, in the words of 2026-12-28 too: a session keeps them. */
+const CLOSED = new Set([
+  STOPPED_WAITING,
+  WROTE_INSTEAD,
+  "The user closed this question without answering it and wrote a message instead. Go by that message.",
+]);
+
+/** Whether what a call got is your no to it, or a card you closed: it never ran. */
+export const isDenied = (content: string): boolean => CLOSED.has(content) || /^The user denied this[.:]/.test(content);
+
 function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
   const content = typeof p.content === "string" ? p.content : "";
-  if (p.state === "error") return content === STOPPED_WAITING || CUT.test(content) ? "idle" : "error";
+  if (p.state === "error") return CLOSED.has(content) || CUT.test(content) ? "idle" : "error";
   return content === UNANSWERED ? "idle" : "done";
 }
 
@@ -104,16 +115,21 @@ export function nowDoing(call: ToolCall): string {
  * What a call was on, cut at 120 characters: its command, path, pattern or question, what a subagent was asked, else
  * its input. Its tool's name while the input is still coming in.
  */
-export function toolDetail(call: ToolCall): string {
+export const toolDetail = (call: ToolCall): string => detailOf(call).text;
+
+/** The same with the `key` of the input it is from; null where it is from no one of them. */
+export function detailOf(call: ToolCall): { key: string | null; text: string } {
   // Half an input says nothing yet.
-  if (isWriting(call)) return shortName(call.name);
+  if (isWriting(call)) return { key: null, text: shortName(call.name) };
   const input = toolInput(call);
   const keys = AGENT_TOOLS.has(call.name)
     ? ["description"]
     : ["command", "file_path", "notebook_path", "url", "pattern", "query"];
-  const found = keys.map((k) => text(input[k])).find(Boolean);
-  if (found) return cut(found);
-  return Object.keys(input).length > 0 ? cut(JSON.stringify(input)) : shortName(call.name);
+  for (const key of keys) {
+    const found = text(input[key]);
+    if (found) return { key, text: cut(found) };
+  }
+  return { key: null, text: Object.keys(input).length > 0 ? cut(JSON.stringify(input)) : shortName(call.name) };
 }
 
 /** `mcp__server__tool` → `tool`. */

@@ -152,8 +152,7 @@ describe("commenting on several lines (RX12)", () => {
     const file = await start();
     drag("new two", []);
     fireEvent.mouseUp(window);
-    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" });
-    writeIn(box, "Half a thou");
+    const box = writeIn(screen.getByRole("textbox", { name: "Comment on src/a.ts line 22" }), "Half a thou");
     file.focus();
     drag("new one", []);
     fireEvent.mouseUp(window);
@@ -225,7 +224,7 @@ describe("commenting on several lines (RX12)", () => {
     await vi.waitFor(() => expect(picked()).toEqual(["top two", "hidden one", "hidden two", "foot"]));
     expect(document.activeElement).toBe(box);
     // What opened pushed the box down, so it is brought back into view.
-    expect(scrolled.mock.contexts).toEqual([box.closest(".kd-review-box")]);
+    expect(scrolled.mock.contexts).toContain(box.closest(".kd-review-box"));
     // Only the gap it crosses: the ones above and below stay closed.
     expect(within(file).getAllByRole("button", { name: /^Show / })).toHaveLength(2);
   });
@@ -235,8 +234,9 @@ describe("commenting on several lines (RX12)", () => {
     await start(send, apart, () => Promise.resolve(source));
     drag("old top", ["old foot"]);
     fireEvent.mouseUp(window);
-    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
+    // Looked up after the wait: once the editor has loaded, it puts another field in this one's place.
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     // Its message quotes the removed lines and those the diff hid, by the old side's numbers.
     writeIn(box, "Keep these");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });

@@ -5,6 +5,7 @@ import {
   createSdkMcpServer,
   forkSession,
   type Options,
+  resolveSettings,
   type SessionMessage,
   type SyncHookJSONOutput,
   tool,
@@ -12,7 +13,8 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
-import { askBeforeSending } from "../cards/sends.js";
+import type { CardBroker } from "../cards/cards.js";
+import { askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
@@ -26,6 +28,7 @@ import {
   toUIMessages,
 } from "../conversation/history.js";
 import { keepSaid, keepSaidOfCopy, unattributed } from "../conversation/said.js";
+import { storedUsage, type UsageTotals } from "../conversation/stored-usage.js";
 import { newestPart } from "../conversation/whole-conversation.js";
 import type { Feature } from "../feature.js";
 import {
@@ -275,6 +278,8 @@ function buildCombinedFeature(
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
   checklist: ReturnType<typeof checklistServer>,
+  cards: CardBroker,
+  readAskRules: () => Promise<void>,
   /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
   started: { tools: ReturnType<typeof startedTools>; hooks: ReturnType<typeof askBeforeSending> } | null,
 ): Feature {
@@ -302,6 +307,17 @@ function buildCombinedFeature(
   });
 
   const hooks: Options["hooks"] = {
+    UserPromptSubmit: [
+      {
+        hooks: [
+          async () => {
+            await readAskRules();
+            return {};
+          },
+        ],
+      },
+    ],
+    PreToolUse: seeCalls(cards),
     ...started?.hooks,
     PreCompact: [
       {
@@ -486,6 +502,18 @@ async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): P
   }
 }
 
+/** Has main hear only what comes on top of what session `id` cost before; a copy a rewind makes starts at zero by itself. */
+async function countOn(hub: SessionHub, id: string | null, countFrom: (totals: UsageTotals) => void): Promise<void> {
+  if (id === null) return;
+  try {
+    const before = await storedUsage(id);
+    if (before) countFrom(before);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    hub.notice(`What this session cost before can't be read, so it may count twice: ${why}`);
+  }
+}
+
 /** The conversation Claude Code starts on, and with which settings. */
 type AgentStart = Pick<AgentConfig, "forkOf" | "resume" | "permissionMode" | "model" | "effort" | "subagents">;
 
@@ -599,6 +627,7 @@ function createSessionAgent(
       onFailed: whileCurrent((error, tries) => hub.onFailed(error, tries)),
       onCompact: whileCurrent((compact) => hub.onCompact(compact)),
       onSessionId: whileCurrent(keepId),
+      onMode: whileCurrent((mode) => hub.keepMode(mode)),
       onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);
         hub.notice(`Claude Code could not sign in: ${err.message}`);
@@ -762,10 +791,21 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     resolveDone = r;
   });
 
+  let askRules: readonly string[] | null = null;
+  // Read again with each turn, as Claude Code takes a change of its settings while it runs.
+  const readAskRules = async () => {
+    try {
+      askRules = (await resolveSettings({ cwd })).effective.permissions?.ask ?? [];
+    } catch {
+      // Unknown counts as asked for, and Claude Code itself says what is wrong with its settings.
+      askRules = null;
+    }
+  };
   const hub = new SessionHub({
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    askRules: () => askRules,
     onRewind: async (messageId) => {
       if (!rewind) throw new Error("Claude Code has not started yet.");
       await rewind(messageId);
@@ -840,10 +880,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   };
   hub.surfaces.broker.codeAllowed = args.codeDrawings;
   let autoTrusting = false;
-  connectHostPort(hub, opts.host, {
+  const countFrom = connectHostPort(hub, opts.host, {
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
+    always: (msg) => hub.cards.allow(msg),
     plan: () => {
       compact.plan();
       phaseDone.plan();
@@ -866,6 +907,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   out(`MoonVane session host ready in ${cwd}\n`);
 
   const subagents = await hydrateHistory(hub, cwd, args);
+  const from = args.fork ?? args.resume;
+  await countOn(hub, from, countFrom);
 
   // These load none of the folder's settings, so there is nothing to trust, remembered or not.
   const trusted =
@@ -896,6 +939,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           checklistServer(hub.checklist, (toolUseId) => hub.askerFor(toolUseId)),
+          hub.cards,
+          readAskRules,
           args.startedByCoordinator
             ? {
                 tools: startedTools(
@@ -931,7 +976,6 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   // Just before there is a Claude Code to take an answer: earlier, one would be lost, and later, a message that waited
   // for Claude Code would be sent with an empty stage to rewind to.
-  const from = args.fork ?? args.resume;
   if (from) hub.reopenStage(readStage(from));
   if (from) reopenChecklist(hub, from);
 

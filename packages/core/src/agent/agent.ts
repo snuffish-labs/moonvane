@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   type CanUseTool,
-  type ModelUsage,
   type Options,
   type Query,
   type SDKControlGetContextUsageResponse,
@@ -13,8 +12,10 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
+import { modelFromSettings } from "../claude-code/default-model.js";
 import { assertAccount, assertSubscription } from "../claude-code/env.js";
 import { compactMessage } from "../conversation/history.js";
+import { sumModelUsage } from "../conversation/stored-usage.js";
 import { type Feature, featureOptions } from "../feature.js";
 import {
   asksToCompact,
@@ -105,6 +106,8 @@ export type AgentEvents = {
   /** A compact of the conversation, in order with the chunks of the turn it comes in. */
   onCompact?: (compact: CompactEvent) => void;
   onSessionId: (sessionId: string) => void;
+  /** Claude Code changed the permission mode itself, such as when you approve a plan. */
+  onMode?: (mode: string) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
   onExit: (error?: Error) => void;
@@ -147,19 +150,9 @@ export function modelOptions(models: Awaited<ReturnType<Query["supportedModels"]
         : (m.supportedEffortLevels ?? []).filter((e): e is EffortLevel =>
             (EFFORT_LEVELS as readonly string[]).includes(e),
           ),
+    // Claude Code 2.1.358 sends `overflow`, which the SDK's types leave out. Without it every model is in the short list.
+    ...((m as { overflow?: unknown }).overflow === true && { older: true as const }),
   }));
-}
-
-/** Token totals across every model the session used (main loop, subagents, compaction). */
-export function sumModelUsage(modelUsage: Record<string, ModelUsage> | undefined): UsageInfo["tokens"] {
-  const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const m of Object.values(modelUsage ?? {})) {
-    t.input += m.inputTokens ?? 0;
-    t.output += m.outputTokens ?? 0;
-    t.cacheRead += m.cacheReadInputTokens ?? 0;
-    t.cacheWrite += m.cacheCreationInputTokens ?? 0;
-  }
-  return t;
 }
 
 /** getContextUsage's answer as a meter reading. */
@@ -233,6 +226,9 @@ export function settingSourcesFor(trusted: boolean): SettingSource[] {
  * and no `canUseTool`, so nothing it may not do can become a card for the user to allow.
  */
 /** The window makes `path:line` a link only when the path starts at the session's folder. */
+/** Claude Code says it has a steered message within milliseconds. */
+const TAKEN_WITHIN_MS = 2000;
+
 const CITE_LINES = "When you point at code, write its path from the working folder and its line, as in src/app.ts:12.";
 
 function readOnlyOptionsFor(cfg: AgentConfig): Options {
@@ -348,6 +344,8 @@ export class Agent {
   private turns: Turn[] = [];
   /** The ids of steered messages that no result has said Claude Code read. */
   private steered: string[] = [];
+  /** What to do once Claude Code has queued a steered message, by its id. */
+  private untaken = new Map<string, () => void>();
   /** The ids of appended messages that no result has said Claude Code has. */
   private appended: string[] = [];
   /** The session id Claude Code gave for appended messages alone, while a turn waits: it has nothing of the turn yet. */
@@ -531,11 +529,17 @@ export class Agent {
     }
   }
 
+  private onModeMessage(msg: SDKMessage): void {
+    if (msg.type !== "system" || (msg.subtype !== "init" && msg.subtype !== "status")) return;
+    const mode = msg.permissionMode ?? this.mode;
+    // The first one only says which mode it started in.
+    if (this.mode !== null && mode !== null && mode !== this.mode) this.events.onMode?.(mode);
+    this.mode = mode;
+  }
+
   /** Handles one message from the SDK; false when the billing guard failed the session. */
   private onMessage(msg: SDKMessage): boolean {
-    if (msg.type === "system" && (msg.subtype === "init" || msg.subtype === "status")) {
-      this.mode = msg.permissionMode ?? this.mode;
-    }
+    this.onModeMessage(msg);
     if (msg.type === "system" && msg.subtype === "init") {
       try {
         assertSubscription(msg);
@@ -549,12 +553,19 @@ export class Agent {
     if (msg.type === "system" && msg.subtype === "api_retry") this.retries = msg.attempt;
     // An answer comes in: that request went through.
     else if (msg.type === "stream_event" && !isSubagentMessage(msg)) this.retries = 0;
+    this.tellTaken(msg);
     this.onUsageMessage(msg);
     if (msg.type === "result") this.lookAtServers();
     this.subagents.handle(msg);
     this.tasks.handle(msg);
     this.routeToTurn(msg);
     return true;
+  }
+
+  /** The SDK's types don't name this message: Claude Code says of each one sent with an id what became of it. */
+  private tellTaken(msg: { type: string; command_uuid?: unknown }): void {
+    if (msg.type === "command_lifecycle" && typeof msg.command_uuid === "string")
+      this.untaken.get(msg.command_uuid)?.();
   }
 
   /** Whoever hears the id takes it that the conversation holds what was sent, such as a session's brief. */
@@ -692,10 +703,21 @@ export class Agent {
   /**
    * Sends a user message into the running turn: Claude Code reads it at its next step, as it does a message typed
    * mid-turn, so it opens no run of its own. Should the turn end first, `routeToTurn` gives it a run.
+   * Resolves once Claude Code has queued it: a step that ends before then goes on without it.
    */
-  steer(text: string, images: ImageInput[] = [], uuid?: string): void {
+  steer(text: string, images: ImageInput[], uuid: string): Promise<void> {
     if (this.closed) throw new Error("the agent has stopped");
-    if (uuid) this.steered.push(uuid);
+    this.steered.push(uuid);
+    const taken = new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(late);
+        this.untaken.delete(uuid);
+        resolve();
+      };
+      // A Claude Code that never says so mustn't keep what the user closed open.
+      const late = setTimeout(done, TAKEN_WITHIN_MS);
+      this.untaken.set(uuid, done);
+    });
     this.queue.push({
       type: "user",
       message: { role: "user", content: userContent(text, images) },
@@ -704,6 +726,7 @@ export class Agent {
       ...stamp(uuid),
     });
     this.wake?.();
+    return taken;
   }
 
   /** Adds a user message to the conversation without starting a turn: Claude reads it with the next prompt. */
@@ -739,9 +762,10 @@ export class Agent {
 
   /** The switcher's controls over the running query. Each rejects when the SDK refuses. */
   readonly control = {
-    /** null goes back to the default model. */
+    /** null goes back to the model of the settings the session loaded, else to Claude Code's default. */
     setModel: async (model: string | null): Promise<void> => {
-      await this.live().setModel(model ?? undefined);
+      const named = model ?? (await modelFromSettings(buildOptions(this.cfg)));
+      await this.live().setModel(named);
       // Its reading names the model that runs now, which for null only Claude Code knows.
       void this.refreshContext();
     },

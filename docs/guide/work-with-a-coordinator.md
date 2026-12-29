@@ -21,6 +21,11 @@ worktree, and runs on Sonnet at low effort, which you can change from the sessio
 coordinator already, your message goes to that one. The mode and model then show what its sessions start with. Pick
 another, and the sessions it starts from then on use it, while those that run keep theirs.
 
+You can ask it for anything. What it can't do itself, such as running a command or commenting on an issue, it has a
+session do: one that is there already, or a new one it proposes
+([decision 2309](../decisions/2309-a-coordinator-has-a-session-do-what-it-cant.md)). A session shows you its card before
+it sends anything to Azure DevOps or GitHub.
+
 You can be vague. When a session could find out what you mean, the coordinator proposes one that looks first and goes on
 from there. It asks you only for what no session can find out, such as a choice that is yours.
 
@@ -70,9 +75,10 @@ This still comes to you:
   with a question card. It also asks for a session that is stuck on something you have to choose, and sends it your
   answer.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
-  or GitHub, whatever its mode, and also when you asked for it there or through the coordinator. The card shows the whole command and has no
-  Always. MoonVane can't see inside a script, so one that pushes runs as the session's mode says
-  ([decision 0090](../decisions/0090-a-coordinators-session-asks-before-it-sends.md)).
+  or GitHub, whatever its mode, and also when you asked for it there or through the coordinator. The card shows the whole command. Press
+  **Always** and the next calls of the same kind in that repository go without a card. A force push, a push to `main` and a merge are kinds of
+  their own ([decision 2301](../decisions/2301-always-covers-one-kind-of-call.md)). MoonVane can't see inside a script, so one that
+  pushes runs as the session's mode says.
 - **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
   you under **Asked in the chat**, but isn't counted in Needs you's number and never notifies you, so look there now and
   then. Press **Reply to #4215** (↵) under the coordinator's turn to answer in that session.
@@ -122,7 +128,8 @@ next time: answer this question yourself.
 ![The Rules page: your words for this work, standing rules for shop-web with Remove, and what is always yours](images/coordinator-rules-latte.png#gh-light-mode-only)
 
 **Always yours** lists what no word and no rule can change: every approval and question card, trust for a folder, a
-session's permission mode, and push, merge and anything sent to Azure DevOps or GitHub.
+session's permission mode, and push, merge and anything sent to Azure DevOps or GitHub. Only you can press **Always** on
+a card, and take it back in Settings › Permissions.
 
 **Notes**, beside it, has what the sessions learned about the repository, such as how long the tests take. The
 coordinator writes them, and the sessions it starts later can read them. Press **New note** (N) to add one, **Edit** (E)
@@ -193,8 +200,14 @@ the session's name, and pushes nothing. Open the row first to see what they are.
 
 You can also ask for it. Type "open PR" or "push #4215" to the coordinator, and it tells that session, also one that is
 done. When you don't say which and it could be several, it asks. The session then shows you a card with the command, and
-nothing is sent before you press Allow. A standing rule can't ask for this, and a merge you have to ask for in the session
+nothing is sent before you press Allow. A standing rule can't ask for this
 ([decision 2260](../decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
+
+Once the pull requests are open, type "set auto-merge" to have each merge by itself when its required checks and reviews
+have passed. Each session shows its card first, and one more to mark a draft ready for review, since a draft isn't
+merged. When nothing required holds a pull request back while a check still runs or has failed, auto-merge would merge it
+at once. The session then stops and tells you. To merge right away, type "merge #4215". The session looks at the checks
+first and shows its card too. When it stops, it says why. If only a check that isn't required is in the way, type "merge it anyway".
 
 Some repositories need a step more:
 

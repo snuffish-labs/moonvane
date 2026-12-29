@@ -43,6 +43,9 @@ it("says what a session does, what an Allow that hasn't left comes to, and that 
   expect(cutWords({ allowed: { runs: "npm run migrate" }, asks: true }, snap({ busy: true }))).toBe(
     "You just allowed npm run migrate. It runs to its end if you wait, and not at all if you quit now.",
   );
+  expect(cutWords({ allowed: { runs: "npm run migrate", always: true } }, snap({ busy: true }))).toMatch(
+    /not at all if you quit now\. Your Always isn't kept then either\.$/,
+  );
   expect(cutWords({ allowed: { starts: 3 } }, snap({ busy: true }))).toContain("start 3 sessions. They start if you");
   expect(cutWords({}, snap({ busy: false, subagents: [{ status: "running" }] }))).toBe("A subagent works on.");
 });

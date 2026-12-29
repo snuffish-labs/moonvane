@@ -76,7 +76,8 @@ type WorkLeftOptions = {
   sessions: () => readonly SessionInfo[];
   read: (cwd: string) => Promise<Unpushed>;
   /** Every session in `cwd` has `left`; null when it couldn't be read. */
-  note: (cwd: string, left: Unpushed | null) => void;
+  /** `at` is when the read began. */
+  note: (cwd: string, left: Unpushed | null, at: number) => void;
   readBranch: (cwd: string) => Promise<Branch | null>;
   /** The sessions in `cwd` are on `branch`, which is null too where no row says it; `shared` where they work side by side. */
   noteBranch: (cwd: string, branch: Branch | null, shared?: { by: Switcher | null }) => void;
@@ -134,16 +135,18 @@ export class WorkLeft {
   }
 
   private async readOne(cwd: string, named: boolean, shared: boolean): Promise<void> {
+    // A push while git reads is later than what git finds.
+    const at = Date.now();
     try {
       if (shared) await this.readShared(cwd);
       else this.opts.noteBranch(cwd, named || rebasedIn(cwd) ? await this.opts.readBranch(cwd) : null);
       const left = await this.opts.read(cwd);
       this.broken.delete(cwd);
-      this.opts.note(cwd, left);
+      this.opts.note(cwd, left, at);
     } catch (err) {
       if (!this.broken.has(cwd)) this.opts.failed(cwd, err);
       this.broken.add(cwd);
-      this.opts.note(cwd, null);
+      this.opts.note(cwd, null, at);
     }
   }
 }

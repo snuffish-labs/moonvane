@@ -11,6 +11,7 @@ import {
   STEERED_FLAG,
   type SubagentInfo,
   TURN_FLAG,
+  WROTE_INSTEAD,
 } from "../../src/protocol.js";
 import type { Clock } from "../../src/runtime/lifecycle.js";
 import type { HostPort, TabPort } from "../../src/runtime/pool.js";
@@ -56,6 +57,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const report = (costUsd: number, input: number) =>
@@ -77,6 +79,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const week = { window: "seven_day", utilization: 31, resetsAt: 2, status: "allowed" as const };
@@ -103,6 +106,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     expect(host.sent.some((m) => m.type === "ready")).toBe(true);
@@ -173,7 +177,7 @@ function fakeAgent(over: Partial<SessionAgentLike> = {}) {
     sessionId: "s-1",
     control,
     send: (text) => void calls.sent.push(text),
-    steer: (text) => void calls.steered.push(text),
+    steer: async (text) => void calls.steered.push(text),
     append: (text) => void calls.appended.push(text),
     interrupt: async () => {
       calls.interrupts++;
@@ -500,6 +504,7 @@ describe("a session as a phone follows it", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const main = (data: object) => host.emitter.emit("message", { data });
@@ -605,6 +610,7 @@ describe("what MoonVane says to a session", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     posted.length = 0;
@@ -992,7 +998,7 @@ describe("SessionHub control messages", () => {
     const { shell, runs } = hangingShell();
     const { hub, tab, sent } = setup({ shell });
     const { agent } = fakeAgent();
-    hub.attachAgent({ ...agent, steer: () => undefined });
+    hub.attachAgent({ ...agent, steer: async () => undefined });
     hub.handle(tab, { type: "bash", command: "npm test" });
     hub.handle(tab, { type: "send", text: "Fix what fails", now: true });
     hub.onAgentChunk({ type: EventType.RUN_STARTED } as StreamChunk);
@@ -1092,6 +1098,27 @@ describe("SessionHub control messages", () => {
     expect(calls.sent).toEqual([""]);
   });
 
+  it("tells main the permission mode you change to, once Claude Code took it", async () => {
+    const posted: HostMsg[] = [];
+    const { hub, tab } = setup({ onHostMsg: (m) => void (m.type === "mode" && posted.push(m)) });
+    const setMode = vi.fn(async (mode: string) => mode);
+    const { agent } = fakeAgent({ control: { setMode } } as never);
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "set-mode", mode: "default" });
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    setMode.mockRejectedValueOnce(new Error("no"));
+    hub.handle(tab, { type: "set-mode", mode: "auto" });
+    await vi.waitFor(() => expect(setMode).toHaveBeenCalledTimes(2));
+    expect(posted).toEqual([{ type: "mode", mode: "default" }]);
+    // Reset to my settings: a restart reads them again.
+    hub.handle(tab, { type: "set-mode", mode: "auto", own: true });
+    await vi.waitFor(() => expect(posted.slice(1)).toEqual([{ type: "mode", mode: null }]));
+    // Approving a plan changes it too, and a mode MoonVane never starts a session in isn't kept.
+    hub.keepMode("acceptEdits");
+    hub.keepMode("bypassPermissions");
+    expect(posted.slice(2)).toEqual([{ type: "mode", mode: "acceptEdits" }]);
+  });
+
   it("send with now steers into the running turn, and starts a turn when none runs", () => {
     const { hub, tab } = setup();
     const { agent, calls } = fakeAgent();
@@ -1102,6 +1129,91 @@ describe("SessionHub control messages", () => {
 
     expect(calls.sent).toEqual(["first"]);
     expect(calls.steered).toEqual(["also this"]);
+  });
+
+  it("closes Claude's open question when a message goes in now, unless its answer is on its way", async () => {
+    const question = { question: "Which?", header: "Pick", multiSelect: true, options: [] };
+    const ask = (hub: SessionHub) =>
+      hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, {
+        signal: new AbortController().signal,
+        toolUseID: "t",
+      } as never) as Promise<PermissionResult>;
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "first" });
+    const closed = ask(hub);
+
+    hub.handle(tab, { type: "send", text: "None of these", now: true });
+    expect(calls.steered).toEqual(["None of these"]);
+    expect(await closed).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
+
+    const kept = ask(hub);
+    const [card] = hub.cards.cards();
+    const other = ask(hub);
+    hub.handle(tab, { type: "send", text: "And this", now: true, answered: [card?.id] });
+    expect(calls.steered).toEqual(["None of these", "And this"]);
+    expect(await other).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
+    hub.handle(tab, { type: "answer", id: card?.id, answer: { answers: { "Which?": "This one" } } });
+    expect(await kept).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which?": "This one" } } });
+  });
+
+  it("closes what waits only once Claude Code has the message, so Claude never goes on without it", async () => {
+    let taken = () => {};
+    const { hub, tab } = setup();
+    const { agent } = fakeAgent({ steer: () => new Promise<void>((resolve) => (taken = resolve)) });
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "first" });
+    const denied = hub.cards.canUseTool("Bash", { command: "rm -rf .next" }, {
+      signal: new AbortController().signal,
+      toolUseID: "t",
+    } as never) as Promise<PermissionResult>;
+    hub.handle(tab, { type: "send", text: "Keep it", now: true });
+    await new Promise(setImmediate);
+    expect(hub.cards.cards()).toHaveLength(1);
+    taken();
+    expect(await denied).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
+  });
+
+  it("denies an approval when a message goes in now, but not a subagent's or one whose answer is on its way", async () => {
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "first" });
+    const run = (command: string, agentID?: string) =>
+      hub.cards.canUseTool("Bash", { command }, {
+        signal: new AbortController().signal,
+        toolUseID: command,
+        ...(agentID ? { agentID } : {}),
+      } as never) as Promise<PermissionResult>;
+    const denied = run("rm -rf .next");
+    const held = run("npm test");
+    void run("npm run lint", "a1");
+    const [, answered, subagents] = hub.cards.cards();
+    // Whatever it says, only Allow lets a command run.
+    hub.handle(tab, { type: "send", text: "Yes, go ahead", now: true, answered: [answered?.id] });
+    expect(calls.steered).toEqual(["Yes, go ahead"]);
+    expect(await denied).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
+    expect(hub.cards.cards()).toEqual([answered, subagents]);
+    hub.handle(tab, { type: "answer", id: answered?.id, answer: { decision: "allow" } });
+    expect(await held).toMatchObject({ behavior: "allow" });
+  });
+
+  it("closes a surface Claude waits for when a message goes in now, and no other surface", async () => {
+    const { hub, tab } = setup();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "first" });
+    const { broker } = hub.surfaces;
+    await broker.open({ dsl: 'surface "shown" wait=false { text "x" }' });
+    void broker.open({ dsl: 'surface "sub" wait=true { text "x" }', asker: { kind: "subagent", id: "a1" } });
+    const asked = broker.open({ dsl: 'surface "asked" wait=true { text "x" }' });
+    hub.handle(tab, { type: "send", text: "And this", now: true, answered: ["asked"] });
+    expect(broker.waitingSurfaces().map((s) => s.id)).toEqual(["sub", "asked"]);
+    hub.handle(tab, { type: "send", text: "Show it for a refund", now: true });
+    expect(await asked).toEqual({ ok: true, status: "cancelled", id: "asked", reason: WROTE_INSTEAD });
+    expect(broker.snapshot().map((s) => s.id)).toEqual(["shown", "sub"]);
+    expect(calls.steered).toEqual(["And this", "Show it for a refund"]);
   });
 
   it("keeps a turn's calls in it when a message is sent before the window hears that it runs", () => {
@@ -1315,7 +1427,7 @@ describe("SessionHub control messages", () => {
       const keep = (text: string, id = "") => void ids.set(text, id);
       const { agent } = fakeAgent({
         send: (text, _run, _images, id) => keep(text, id),
-        steer: (text, _images, id) => keep(text, id),
+        steer: async (text, _images, id) => keep(text, id),
         append: (text, id) => keep(text, id),
       });
       hub.attachAgent(agent);

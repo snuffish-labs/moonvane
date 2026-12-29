@@ -35,6 +35,38 @@ export const SIDEBAR: FeatureGroup = {
       },
     },
     {
+      id: "session-above-or-below",
+      name: "The session above or below",
+      does: "Go through every session in the sidebar without the mouse, also those under a coordinator and in a group.",
+      wayIn: "{window.sessionBelow} and {window.sessionAbove}, from anywhere in the window.",
+      keys: "{window.sessionBelow} · {window.sessionAbove}",
+      shortcuts: [
+        "Everywhere: Show the session below, in the sidebar",
+        "Everywhere: Show the session above, in the sidebar",
+      ],
+      place: "session",
+      demonstration: {
+        from: "several workspaces",
+        steps: [
+          {
+            says: "The first row keeps two sessions together. {window.sessionBelow} shows the second of them.",
+            does: [{ press: "{window.sessionBelow}" }],
+            shows: "Plan how gift cards work",
+          },
+          {
+            says: "Once more goes on to the next row.",
+            does: [{ press: "{window.sessionBelow}" }],
+            shows: "Retry webhooks that fail",
+          },
+          {
+            says: "{window.sessionAbove} goes back up.",
+            does: [{ press: "{window.sessionAbove}" }],
+            shows: "Plan how gift cards work",
+          },
+        ],
+      },
+    },
+    {
       id: "panes",
       name: "Panes side by side",
       does: "Several sessions in sight at once, beside and over each other, each pane with tabs of its own.",

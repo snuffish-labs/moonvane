@@ -1,12 +1,11 @@
 // Your key map (decisions 0022 and 1997): `keys.json` in the profile has the key of each shortcut you changed, by the
 // shortcut's id. No Electron import, so tests read real files.
 
-import { watch } from "node:fs";
-import { basename, dirname } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import { editsText, fitsMenu, isSign, type KeyMap, keyText } from "../../shared/key-map.js";
 import { holderOf } from "../../shared/shortcut-list.js";
+import { watchFile } from "../app/watch-file.js";
 
 /** What `keys.json` says, each value as it stands there. */
 export type KeysFile = Record<string, unknown>;
@@ -27,6 +26,16 @@ const VIM: readonly string[] = ["leader", "hints", "command"] satisfies Shortcut
 
 /** What these act on is a text field you write in, so their keys come from inside one. */
 const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save", "review.suggest", "write.markdown"];
+
+/**
+ * Shortcuts that came after a file could have their key, and the key each has instead while another one in the file has
+ * it, or else the first of the F keys that is free: a key you chose goes on working.
+ */
+const CAME_LATER = {
+  "window.sessionBelow": "Mod+Alt+Shift+J",
+  "window.sessionAbove": "Mod+Alt+Shift+K",
+} as const satisfies Partial<KeyMap>;
+const F_KEYS = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `F${n}`);
 
 /** Keys that mean one thing in every app, and those that go ahead: no shortcut can have them. */
 const NEVER = /(^|\+)(Enter|Tab|Escape|Arrow\w+|Home|End|Page\w+|ContextMenu)$/;
@@ -127,6 +136,9 @@ export function keysIn(file: KeysFile, mac: boolean): ReadKeys {
       asked.unshift(id);
     }
   }
+  for (const id of Object.keys(CAME_LATER) as (keyof typeof CAME_LATER)[])
+    if (!asked.includes(id) && takenBy(id, keys))
+      keys[id] = [CAME_LATER[id], ...F_KEYS].find((key) => !holderOf(id, key, keys)) ?? DEFAULT_KEYS[id];
   const clash = () =>
     asked.find((id) => keys[id] !== DEFAULT_KEYS[id] && takenBy(id, keys) && !isFromBefore(id, keys[id], keys));
   // One that goes back to its own key may have it taken by another that asked for it, which then goes back too.
@@ -170,19 +182,18 @@ export async function writeKeysFile(file: string, data: KeysFile): Promise<void>
 const SETTLE_MS = 200;
 
 /**
- * Calls `saved` once `file` has been written and left alone for a moment. Watches its folder, not the file: an editor
- * that saves by renaming a new file over it would end a watch on the file. Throws when the folder can't be watched.
+ * Calls `saved` once `file` has been written and left alone for a moment. Throws when its folder can't be watched.
  * Returns how to stop.
  */
 export function watchKeyMap(file: string, saved: () => void, onError: (err: Error) => void): () => void {
   let settle: NodeJS.Timeout | undefined;
-  const watcher = watch(dirname(file), (_event, name) => {
-    if (name !== basename(file)) return;
+  const changed = () => {
     clearTimeout(settle);
     settle = setTimeout(saved, SETTLE_MS);
-  }).on("error", onError);
+  };
+  const stop = watchFile(file, changed, onError);
   return () => {
     clearTimeout(settle);
-    watcher.close();
+    stop();
   };
 }

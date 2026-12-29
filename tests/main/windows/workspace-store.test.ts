@@ -266,7 +266,7 @@ describe("WorkspaceStore", () => {
     expect(renameSpy).toHaveBeenCalledTimes(1);
     expect(existsSync(`${file}.moonvane.tmp`)).toBe(false);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      ...{ sessions: savedSessions, workspaces: savedWorkspaces, quitAt: null },
+      ...{ sessions: savedSessions, workspaces: savedWorkspaces, quitAt: null, countedOnce: true },
     });
 
     for (const f of forked) f.proc.ready();
@@ -289,6 +289,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...A, activeAt: null, link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      countedOnce: true,
     });
     forked[0]?.proc.ready();
     expect(await failures).toEqual([]);
@@ -524,6 +525,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...A, cwd: project, activeAt: expect.any(Number), link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      countedOnce: true,
     });
   });
 
@@ -661,6 +663,7 @@ describe("WorkspaceStore", () => {
         { root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 1 },
       ],
       quitAt: null,
+      countedOnce: true,
     });
 
     // Simulate an unexpected shared-pool crash taking every running session down together.
@@ -677,6 +680,7 @@ describe("WorkspaceStore", () => {
       sessions: [{ ...any, cwd: "/work/b" }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
+      countedOnce: true,
     });
   });
 

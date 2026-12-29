@@ -20,6 +20,9 @@ const total = (folder: string) => readFileSync(join(folder, "total.ts"), "utf8")
 
 beforeAll(async () => {
   mkdirSync(shop);
+  // Not a new user, so no guided start covers the window.
+  mkdirSync(profileDir, { recursive: true });
+  writeFileSync(join(profileDir, "setup.json"), JSON.stringify({ done: true }));
   git(shop, "init", "-q", "-b", "main");
   writeFileSync(join(shop, "total.ts"), "export const total = 0;\n");
   // Project settings, so each session waits at its trust card and needs no Claude Code.

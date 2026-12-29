@@ -18,7 +18,7 @@ const row = (key: string): Row => ({
   key,
   label: key,
   status: "running",
-  path: null,
+  calls: [],
   surface: null,
   word: "",
   lines: null,

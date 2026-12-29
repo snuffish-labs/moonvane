@@ -342,22 +342,46 @@ function WaitingRow({
   );
 }
 
+type Following = {
+  /** The team whose sprint you follow, and what follows another. */
+  team: Team | null;
+  follow: (team: Team) => Promise<void>;
+};
+
 export function Accounts({
   claude,
-  devOps,
   gitHub,
   tracked,
-  team,
-  follow,
-}: {
+  ...azure
+}: Following & {
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
   gitHub: GitHubBridge;
   /** The GitHub repositories you track, by id, each with its name. */
   tracked: Record<string, string>;
-  /** The team whose sprint you follow, and what follows another. */
-  team: Team | null;
-  follow: (team: Team) => Promise<void>;
+}) {
+  return (
+    <>
+      <ClaudeAccountSection claude={claude} />
+      <DevOpsAccount {...azure} />
+      <GitHubAccount gitHub={gitHub} tracked={tracked} />
+    </>
+  );
+}
+
+/** Azure DevOps' part of Accounts, which is also the guided start's step for it (src/renderer/setup). */
+export function DevOpsAccount({
+  devOps,
+  team,
+  follow,
+  onState,
+  children,
+}: Following & {
+  devOps: DevOpsBridge;
+  /** Hears each state it shows; null while Azure DevOps is asked. */
+  onState?: (state: DevOpsState | null) => void;
+  /** Stands right under the ways to sign in. */
+  children?: ReactNode;
 }) {
   // null while Azure DevOps is asked who the sign-in is.
   const [state, setState] = useState<DevOpsState | null>(null);
@@ -383,6 +407,9 @@ export function Accounts({
     void account().then(setState);
   }, [account]);
   useEffect(ask, [ask]);
+  useEffect(() => {
+    onState?.(state);
+  }, [onState, state]);
   const signedIn = state?.state === "signed-in";
   // DevOps' Sign in brings an open Settings forward: a sign-in that ran out since then shows, with what to do.
   useEffect(() => {
@@ -426,7 +453,6 @@ export function Accounts({
 
   return (
     <>
-      <ClaudeAccountSection claude={claude} />
       {error && (
         <p className="kd-settings-error" role="alert">
           {error}
@@ -500,6 +526,7 @@ export function Accounts({
           )}
         </div>
       </div>
+      {children}
       {state?.state === "signed-in" && (
         <TeamList
           open={picking || !followed}
@@ -525,7 +552,6 @@ export function Accounts({
           </div>
         </div>
       )}
-      <GitHubAccount gitHub={gitHub} tracked={tracked} />
     </>
   );
 }

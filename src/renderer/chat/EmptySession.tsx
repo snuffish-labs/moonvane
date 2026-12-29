@@ -107,7 +107,8 @@ const DUST: readonly Star[] = [
 const stars = (list: readonly Star[], className: string) =>
   list.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} className={className} cx={cx} cy={cy} r={r} />);
 
-function Sky({ earlier, draft, loaded }: { earlier: number; draft: string; loaded: boolean }) {
+/** The night sky with the Crescent Vane as its moon, behind an empty session, home and the guided start. */
+export function Sky({ earlier, draft, loaded }: { earlier: number; draft: string; loaded: boolean }) {
   const sky = useMoon(draft, loaded);
   const joined = JOINED.slice(-Math.min(earlier, JOINED.length) || JOINED.length);
   const newest = joined.at(-1);

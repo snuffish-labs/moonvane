@@ -19,6 +19,7 @@ import {
   commandOf,
   type Outcome,
   type PastAsk,
+  type Sending,
   type SurfaceAsk,
   summaryOf,
   type Waiting,
@@ -86,6 +87,10 @@ function answerResolution(a: CardAnswer): Resolution {
   return { outcome: "answered", said: cutSaid(Object.values(a.answers).join(" · ")) };
 }
 
+/** How a held answer will read. A surface's reply has no words for its picks until its session has read it. */
+const heldResolution = (msg: QueueReplyMsg): Resolution =>
+  msg.type === "answer" ? answerResolution(msg.answer) : { outcome: "answered", said: null };
+
 /** How an ask of `kind` left, from what its session said. */
 function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
   if (how === "ended") return { outcome: "expired", said: "Its session ended" };
@@ -135,10 +140,11 @@ const starting = (card: Ask) => card.kind === "proposal" && card.starting === tr
 const letsWork = (msg: QueueReplyMsg) =>
   msg.type === "answer" && (("decision" in msg.answer && msg.answer.decision !== "deny") || "start" in msg.answer);
 
-function allowedIn(card: Ask): QuitSession["allowed"] {
+function allowedIn(card: Ask, msg: QueueReplyMsg): QuitSession["allowed"] {
   if (card.kind === "proposal") return { starts: card.sessions.length };
   if (card.kind !== "approval") return undefined;
-  return { runs: card.detail.split("\n", 1)[0] || card.tool };
+  const always = msg.type === "answer" && "decision" in msg.answer && msg.answer.decision === "always";
+  return { runs: card.detail.split("\n", 1)[0] || card.tool, ...(always && { always }) };
 }
 
 const heldKey = (sessionId: string, cardId: string) => `${sessionId}\0${cardId}`;
@@ -168,7 +174,7 @@ export type NeedsYouEvents = {
    * After each change: the cards still waiting (least sure first, then oldest), which of them just opened (a new card,
    * one the settings count again, a proposal whose Start failed), and the answered ones in the outbox.
    */
-  changed(waiting: readonly Waiting[], opened: readonly Waiting[], sending: readonly Waiting[]): void;
+  changed(waiting: readonly Waiting[], opened: readonly Waiting[], sending: readonly Sending[]): void;
   /** After a counted ask leaves or learns its Claude Code session: the Earlier list, newest first. */
   earlierChanged(asks: readonly PastAsk[]): void;
 };
@@ -283,8 +289,8 @@ export class NeedsYou {
   }
 
   /** The answered cards in the outbox, oldest answer first. */
-  get sending(): readonly Waiting[] {
-    return [...this.held.values()].map((h) => h.item);
+  get sending(): readonly Sending[] {
+    return [...this.held.values()].map(({ item, msg, until }) => ({ ...item, ...heldResolution(msg), until }));
   }
 
   /** The answers in the outbox, oldest first. */
@@ -341,7 +347,7 @@ export class NeedsYou {
   /** What session `sessionId` may do by an answer that is still in the outbox; undefined for nothing. */
   allowed(sessionId: string): QuitSession["allowed"] {
     for (const { item, msg } of this.held.values())
-      if (item.sessionId === sessionId && letsWork(msg)) return allowedIn(item.card);
+      if (item.sessionId === sessionId && letsWork(msg)) return allowedIn(item.card, msg);
     return undefined;
   }
 

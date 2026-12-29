@@ -35,7 +35,7 @@ const project = join(dir, "project");
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
  * "hang" is never answered, "die" ends it, "close <id>" closes a surface, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
- * with the surface tools before the answer. "checklist {…}" and "note_choice {…}" call that tool. With a file "slow" in the home folder it takes a while to get ready.
+ * with the surface tools before the answer. Each answer takes 1,000 tokens and a dollar, on top of what the transcript says the session cost before. "checklist {…}" and "note_choice {…}" call that tool. With a file "slow" in the home folder it takes a while to get ready.
  */
 const CLI = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -49,6 +49,7 @@ const id = argv.includes("--fork-session") || !from ? randomUUID() : from;
 let mode = value("--permission-mode");
 appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model: value("--model") }) + "\\n");
 const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
+let cost = entries.findLast((e) => e.type === "cost-state")?.totalCostUSD ?? 0;
 const say = (m) => console.log(JSON.stringify(m));
 const keep = (type, uuid, message) => {
   entries.push({ type, uuid, parentUuid: entries.findLast((e) => e.message)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
@@ -86,7 +87,11 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     const uuid = randomUUID();
     keep("assistant", uuid, message);
     say({ type: "assistant", uuid, message, parent_tool_use_id: null, session_id: id });
-    say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: 0, duration_ms: 1, usage: {}, modelUsage: {} });
+    cost += 1;
+    const modelUsage = { opus: { inputTokens: cost * 100, outputTokens: 0, cacheReadInputTokens: cost * 900, cacheCreationInputTokens: 0 } };
+    entries.push({ type: "cost-state", totalCostUSD: cost, modelUsage });
+    keep("mode", randomUUID());
+    say({ type: "result", subtype: "success", result: "", session_id: id, total_cost_usd: cost, duration_ms: 1, usage: {}, modelUsage });
   }
 });
 `;
@@ -862,5 +867,42 @@ describe("the checklist", () => {
     );
     expect(resumed.checklist().at(-1)?.items).toEqual(["Read waiting", "Fix waiting"]);
     await resumed.stop();
+  }, 30_000);
+});
+
+describe("what main hears that a session spent", () => {
+  const spent = (s: ReturnType<typeof session>) =>
+    s.posted.flatMap((m) => (m.type === "spent" ? [{ usd: m.usd, tokens: m.tokens }] : []));
+  const TURN = { usd: 1, tokens: 1000 };
+
+  it.each(["--resume", "--fork"])(
+    "is only what its turns cost since it started with %s",
+    async (flag) => {
+      const first = session();
+      for (const text of ["one", "two"]) await first.turn(text);
+      expect(spent(first)).toEqual([TURN, TURN]);
+      await first.stop();
+
+      const again = session([flag, first.ids().at(-1) ?? ""]);
+      await again.started(2);
+      await again.turn("three");
+      await again.turn("four");
+      expect(spent(again)).toEqual([TURN, TURN]);
+      await again.stop();
+    },
+    30_000,
+  );
+
+  it("is a whole turn's cost when a rewind right after a restart leaves the old totals behind", async () => {
+    const first = session();
+    for (const text of ["one", "two", "three"]) await first.turn(text);
+    await first.stop();
+    const again = session(["--resume", first.ids().at(-1) ?? ""]);
+    await again.started(2);
+    again.rewind("two");
+    await again.started(3);
+    for (const text of ["four", "five", "six", "seven"]) await again.turn(text);
+    expect(spent(again)).toEqual([TURN, TURN, TURN, TURN]);
+    await again.stop();
   }, 30_000);
 });

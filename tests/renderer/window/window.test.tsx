@@ -166,6 +166,7 @@ function win(
       onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
+      onSetup={vi.fn()}
       tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
@@ -219,6 +220,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
+      onSetup={vi.fn()}
       tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
@@ -686,6 +688,7 @@ describe("the window", () => {
       onZoom: vi.fn(),
       onSettings: vi.fn(),
       onTour: vi.fn(),
+      onSetup: vi.fn(),
       tourCrumb: "",
       onFeedback: vi.fn(),
       onDropFolder: vi.fn(),
@@ -1332,6 +1335,7 @@ describe("the Space leader", () => {
       onShortcuts: vi.fn(),
       onSettings: vi.fn(),
       onTour: vi.fn(),
+      onSetup: vi.fn(),
       tourCrumb: "",
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
@@ -1675,6 +1679,7 @@ describe("hints", () => {
         onZoom={vi.fn()}
         onSettings={vi.fn()}
         onTour={vi.fn()}
+        onSetup={vi.fn()}
         tourCrumb=""
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
@@ -1876,6 +1881,7 @@ describe("the command line", () => {
         onNext={vi.fn()}
         onNew={vi.fn()}
         onTour={vi.fn()}
+        onSetup={vi.fn()}
         tourCrumb=""
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
@@ -1919,6 +1925,7 @@ describe("the command line", () => {
     expect([...document.querySelectorAll(".kd-cmd-name")].map((n) => n.textContent)).toEqual([
       ":session",
       ":settings",
+      ":setup",
       ":search",
       ":send-feedback",
     ]);
@@ -2973,6 +2980,90 @@ describe("the sidebar's workspaces", () => {
     });
   });
 
+  describe("the keys to the session above and below", () => {
+    const coordinator = { ...entry("k", "Coordinator · shop-web"), coordinator: true };
+    const all = [...sessions, coordinator, entry("s1", "Date filter"), entry("s2", "Report export")];
+    const cloud = oneRowEach([{ ...entry("cloud:1", "In the cloud"), cloud: true }]);
+    /** A cloud session, a group (a, b), a split (c, d) and a coordinator with two sessions, as the sidebar lists them. */
+    function everyKind(): WorkspaceEntry[] {
+      const newId = counter();
+      const alone = sync([], ["k", "s1", "s2"], newId);
+      const led = join(join(alone, "s1", "k", newId), "s2", "k", newId).map((w) => ({ ...w, id: `led-${w.id}` }));
+      return [...cloud, ...workspaceRows([...layouts(), ...led], all)];
+    }
+    const ORDER = ["cloud:1", "a", "b", "c", "d", "k", "s1", "s2"];
+    const at = (id: string): Route => (id === "cloud:1" ? routeTo({ view: "cloud", id }) : onSession(id));
+    const show = (route: Route, over: Partial<Parameters<typeof Window>[0]> = {}) =>
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: everyKind(),
+        route,
+        ...over,
+      });
+    const press = (key: string, on: Element = document.body, more = {}) =>
+      fireEvent.keyDown(on, { key, metaKey: true, shiftKey: true, ...more });
+    /** Something in the shown view, which the keys reach first. */
+    function inView<T extends keyof HTMLElementTagNameMap>(tag: T): HTMLElementTagNameMap[T] {
+      const el = document.createElement(tag);
+      screen.getByRole("main").append(el);
+      return el;
+    }
+    /** What a key goes to from each session in turn; null where it goes nowhere. */
+    const goes = (key: string, over = {}) =>
+      ORDER.map((id) => {
+        const onPick = show(at(id), over);
+        press(key);
+        cleanup();
+        return onPick.mock.lastCall?.[0] ?? null;
+      });
+
+    it("go one session at a time through every kind of row, and stop at the ends", () => {
+      const [down, up] = ["J", "K"];
+      expect(goes(down)).toEqual([...ORDER.slice(1), null]);
+      expect(goes(up)).toEqual([null, ...ORDER.slice(0, -1)]);
+      const vim = { ...VIM, listWrap: true };
+      expect(goes(down, { vim })).toEqual([...ORDER.slice(1), "cloud:1"]);
+      expect(goes(up, { vim })).toEqual(["s2", ...ORDER.slice(0, -1)]);
+    });
+
+    it("go to the first or the last from a view that shows no session", () => {
+      const onPick = show(NEEDS_YOU);
+      press("J");
+      press("K");
+      expect(onPick.mock.calls).toEqual([["cloud:1"], ["s2"]]);
+    });
+
+    it("work while you write, and do nothing more while held down", () => {
+      const onPick = show(onSession("a"));
+      const box = inView("textarea");
+      box.value = "a draft";
+      press("J", box);
+      expect([onPick.mock.calls, box.value]).toEqual([[["b"]], "a draft"]);
+      for (const key of ["J", "K"]) press(key, box, { repeat: true });
+      expect(onPick).toHaveBeenCalledTimes(1);
+    });
+
+    it("wait under an open sheet", () => {
+      const onPick = show(onSession("a"));
+      const sheet = inView("div");
+      sheet.setAttribute("role", "dialog");
+      for (const key of ["J", "K"]) press(key, sheet);
+      expect(onPick).not.toHaveBeenCalled();
+    });
+
+    it("bring the row of the session they show into sight", () => {
+      const into = vi.fn();
+      const was = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element) {
+        into(this.querySelector(".kd-session-name")?.textContent);
+      };
+      onTestFinished(() => {
+        Element.prototype.scrollIntoView = was;
+      });
+      show(onSession("s2"));
+      expect(into.mock.calls).toEqual([["Report export"]]);
+    });
+  });
+
   it("picks the session a pane shows from the split's map", () => {
     const onPick = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows: workspaceRows(layouts(), sessions),
@@ -3622,6 +3713,7 @@ describe("window-wide folder drop", () => {
           onZoom={vi.fn()}
           onSettings={vi.fn()}
           onTour={vi.fn()}
+          onSetup={vi.fn()}
           tourCrumb=""
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}

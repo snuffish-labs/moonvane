@@ -227,6 +227,7 @@ export interface PaletteContext {
   settings(find?: string): void;
   /** Opens the Tour, at a feature by its id. */
   tour(feature?: string): void;
+  setup(): void;
   /** Whether Settings › Vim's Vim keys are on, which decides whether the leader key chip shows. */
   vimKeys: boolean;
 }
@@ -453,6 +454,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     command("feedback", "Send feedback", chips("window.feedback"), c.feedback, "issue report"),
     command("shortcuts", "Show keyboard shortcuts", chips("window.shortcuts"), c.shortcuts),
     command("settings", "Open Settings", chips("window.settings"), () => c.settings()),
+    command("setup", "Set up MoonVane", undefined, () => c.setup(), "welcome start sign in github azure claude token"),
     command("tour", "Open the Tour", chips("window.tour"), () => c.tour(), "help features"),
   ];
   const sectionKeywords: Record<string, string> = {

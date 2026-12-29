@@ -20,6 +20,7 @@ import {
   yoursHello,
 } from "../../src/renderer/example/cart.js";
 import { contextOf } from "../../src/renderer/example/context-data.js";
+import { longHello } from "../../src/renderer/example/long-turn.js";
 import {
   emailPlan,
   handoff,
@@ -51,7 +52,18 @@ import {
   writesBesideBoards,
   writesBesideMochaBoards,
 } from "./compare-boards.js";
-import { HOUR, inboxOf, lastLine, newSession, now, past, quiet, sessions, whereMenu } from "./compare-data.js";
+import {
+  everyModel,
+  HOUR,
+  inboxOf,
+  lastLine,
+  newSession,
+  now,
+  past,
+  quiet,
+  sessions,
+  whereMenu,
+} from "./compare-data.js";
 import { brokenLabels } from "./labels.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
@@ -109,7 +121,7 @@ const cartSessions: SessionInfo[] = [
   { title: "Docs screenshots", cwd: "/Users/me/Projects/moonvane" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
 
-/** What Account header's vc says on connecting, for the V-Menu board: its four models, high effort and Ask. */
+/** What Account header's vc says on connecting, for the ST boards: every model Claude Code lists, high effort and Ask. */
 const menuHello = {
   ...phaseHello,
   context: { cwd: "/Users/me/work/shop-web", forkOf: null, sessionId: null },
@@ -119,33 +131,10 @@ const menuHello = {
     { id: "m1", role: "assistant", parts: [{ type: "text", content: "Splitting this three ways so it goes faster." }] },
   ],
   settings: {
-    model: null,
+    model: "sonnet",
     effort: "high",
     mode: "default",
-    models: [
-      {
-        value: "default",
-        displayName: "Opus 5.5",
-        description: "",
-        resolvedModel: null,
-        efforts: ["low", "medium", "high", "max"],
-      },
-      {
-        value: "fable",
-        displayName: "Fable 5.2",
-        description: "",
-        resolvedModel: null,
-        efforts: ["low", "medium", "high", "max"],
-      },
-      {
-        value: "sonnet",
-        displayName: "Sonnet 5.5",
-        description: "",
-        resolvedModel: null,
-        efforts: ["low", "medium", "high"],
-      },
-      { value: "haiku", displayName: "Haiku 5.5", description: "", resolvedModel: null, efforts: [] },
-    ],
+    models: everyModel,
   },
   usage: { ...phaseHello.usage, context: contextOf(410_000) },
 };
@@ -276,6 +265,44 @@ const receiptsQuestion: Card = {
       ],
     },
   ],
+};
+
+/** Four questions in one, of which the board shows the second. */
+const testsQuestion: Card = {
+  id: "c",
+  kind: "question",
+  questions: [
+    {
+      question: "Which part should I start with?",
+      header: "Start",
+      multiSelect: false,
+      options: [
+        { label: "Cart", description: "The totals first, then what reads them." },
+        { label: "Receipts", description: "What the customer sees first." },
+      ],
+    },
+    {
+      question: "Which of these tests should I fix along the way?",
+      header: "Tests",
+      multiSelect: true,
+      options: [
+        { label: "Rounding on gift cards", description: "Fails when a card covers part of the order." },
+        { label: "Receipt by email", description: "Times out now and then when the machine is busy." },
+        { label: "Discount codes", description: "Passes alone, fails after the cart's tests." },
+        { label: "Shipping to Norway", description: "Uses a rate that changed in May." },
+      ],
+    },
+    { question: "In which order?", header: "Order", multiSelect: false, options: [] },
+    { question: "When should it go out?", header: "Release", multiSelect: false, options: [] },
+  ],
+};
+
+/** What Needs you holds for `CT-held`, in the board's words. */
+const HELD_ANSWERS = {
+  start: "The totals first, then what reads them.",
+  tests: "Rounding on gift cards, Discount codes",
+  order: "Leave them as they are",
+  release: "All shops at once",
 };
 
 const buildApproval: Card = {
@@ -536,6 +563,112 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [cartHello(now, false), receipts] },
+    },
+  },
+  {
+    board: "TD-steps",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^All 52 steps/ }).click();
+      await p.keyboard.press("n");
+      await p.getByText("Step 21 of 52").waitFor();
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [longHello(now)] },
+    },
+  },
+  {
+    board: "TD-row",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "npm test -- refund" }).click();
+      await p.getByText("Step 21 of 52").waitFor();
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [longHello(now)] },
+    },
+  },
+  {
+    board: "CT-question",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("The totals first, then what reads them.").waitFor();
+      // A card that just came takes no click (UNREAD_MS).
+      await p.waitForTimeout(600);
+      await p.getByText("The totals first, then what reads them.").click();
+      await p.getByRole("button", { name: /^Answer/ }).click();
+      await p.getByText("Which of these tests should I fix along the way?").waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("None of these. Show me the failing tests first.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 2 * 60_000, card: testsQuestion }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [testsQuestion] }] },
+    },
+  },
+  {
+    board: "CT-held",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("The totals first, then what reads them.").waitFor();
+      await p.evaluate(
+        ({ id, answers }) => window.moonvane.needsYou.hold("1", { type: "answer", id, answer: { answers } }),
+        { id: testsQuestion.id, answers: HELD_ANSWERS },
+      );
+      await p.getByText("You answered 4 questions in Needs you").waitFor();
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 2 * 60_000, card: testsQuestion }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [testsQuestion] }] },
+    },
+  },
+  {
+    board: "CT-approval",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Approve Bash?").first().waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Keep .next, and only build the cart.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 5 * 60_000, card: buildApproval }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [buildApproval] }] },
+    },
+  },
+  {
+    board: "CT-surface",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Show it for a refund first.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, true), receipts] },
     },
   },
   {
@@ -836,46 +969,28 @@ describe("the chat's states beside their boards", () => {
   );
 });
 
-// The canvas draws the session menu in Mocha only: Latte's build is written alone, for the PR's side-by-side.
-describe("the session menu beside its board", () => {
-  it.each([
-    ["mocha", "dark"],
-    ["latte", "light"],
-  ] as const)(
-    "writes V-Menu in %s",
-    async (mode, colorScheme) => {
-      const page = await browser.newPage({
-        viewport: { width: 1440, height: 900 },
-        colorScheme,
-        reducedMotion: "reduce",
-        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-      });
-      const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      await page.addInitScript(installBridge, {
-        past,
-        sessions,
-        waiting: [],
-        inbox: { state: "signed-out" },
-        diffs: [],
-        said: { "3": [menuHello] },
-      } satisfies BridgeData);
-      await page.goto(url);
-      await windowReady(page);
-      await page.keyboard.press("Meta+3");
-      await page.getByRole("button", { name: /Model, effort and mode/ }).click();
-      await page.getByRole("button", { name: /^Back to CLI/ }).waitFor();
-      const build = await page.screenshot({ path: resolve(out, "build", `V-Menu-${mode}.png`) });
-      if (mode === "mocha") {
-        const render = readFileSync(resolve(boards, "V-Menu-mocha.png"));
-        await sideBySide(page, "V-Menu · mocha", render, build, resolve(out, "V-Menu-mocha.png"));
-      }
-      await page.close();
-      expect(errors).toEqual([]);
+const menuData: BridgeData = {
+  ...{ past, sessions, waiting: [], diffs: [] },
+  inbox: { state: "signed-out" },
+  said: { "3": [menuHello] },
+};
+const openMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /Model, effort and mode/ }).click();
+  await p.getByText("Opus 5.5 · high, from your settings").waitFor();
+};
+writesBesideBoards([
+  { board: "ST-menu", keys: ["Meta+3"], open: openMenu, data: menuData },
+  {
+    board: "ST-older",
+    keys: ["Meta+3"],
+    open: async (p) => {
+      await openMenu(p);
+      await p.getByRole("button", { name: /^Older models/ }).click();
+      await p.getByRole("menuitemradio", { name: /Opus 4.6/ }).waitFor();
     },
-    60_000,
-  );
-});
+    data: menuData,
+  },
+]);
 
 describe("a narrow window beside its board", () => {
   it.each([

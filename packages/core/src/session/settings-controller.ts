@@ -35,7 +35,8 @@ export type SessionSettings = {
 
 export type SettingsMsg =
   | { type: "set-model"; model: string | null }
-  | { type: "set-mode"; mode: string }
+  /** `own`: it is the user's own default, which a restart then reads again. */
+  | { type: "set-mode"; mode: string; own?: true }
   | { type: "set-effort"; effort: string | null };
 
 export type SettingsBroadcastMsg = { type: "session-settings"; settings: SessionSettings };
@@ -52,6 +53,8 @@ export type SettingsHub = {
   agent: () => SessionAgent | null;
   broadcast: (msg: SettingsBroadcastMsg) => void;
   usageModel: () => string | null;
+  /** The mode a restart goes on in; null is the user's own default. */
+  keepMode: (mode: string | null) => void;
 };
 
 /** The model, effort and permission-mode switcher. Values carry over to the next session. */
@@ -150,12 +153,13 @@ export class SettingsController {
     this.settings = { ...this.settings, model };
   }
 
-  private async applyMode(control: SessionControl, mode: unknown): Promise<void> {
+  private async applyMode(control: SessionControl, mode: unknown, own: boolean): Promise<void> {
     if (typeof mode !== "string" || !(PERMISSION_MODES as readonly string[]).includes(mode)) {
       throw new Error(`mode must be one of: ${PERMISSION_MODES.join(", ")}`);
     }
     const inEffect = await control.setMode(mode as PermissionMode);
     this.settings = { ...this.settings, mode: inEffect };
+    this.hub.keepMode(own ? null : inEffect);
   }
 
   private async applyEffort(agent: SessionAgent, control: SessionControl, effort: unknown): Promise<void> {
@@ -195,7 +199,7 @@ export class SettingsController {
       if (agent.isClosed) throw new Error(AGENT_STOPPED);
       const control = agent.control;
       if (msg.type === "set-model") await this.applyModel(agent, control, msg.model);
-      else if (msg.type === "set-mode") await this.applyMode(control, msg.mode);
+      else if (msg.type === "set-mode") await this.applyMode(control, msg.mode, msg.own === true);
       else await this.applyEffort(agent, control, msg.effort);
       this.broadcast();
     } catch (e) {

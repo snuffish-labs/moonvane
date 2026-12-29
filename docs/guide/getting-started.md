@@ -7,22 +7,10 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 
 - macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
 - A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
-- Claude Code installed, so `claude` is in `~/.local/bin`, on your `PATH` or in Homebrew's folder.
+- A Claude subscription. Claude Code too, but the welcome shows how to install it if you don't have it.
 - A folder to try it on: a small git repository you don't mind Claude editing.
 
-## 1. Sign in with your subscription
-
-Sessions use your Claude subscription, not an API key. Run `claude setup-token` in a terminal and copy the token it
-prints. Then either:
-
-- Open MoonVane, open **Settings › Accounts** (⌘,), paste the token into **Subscription token**, and press **Save
-  token**. MoonVane checks it with Claude Code and encrypts it with your system's keychain (`claude-token.json`).
-- Or save it in `~/.claude/settings.api-key.json` as `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}` and run
-  `chmod 600 ~/.claude/settings.api-key.json`. MoonVane falls back to this file when no keychain token is saved.
-
-Claude Code never passes this token to the commands it runs.
-
-## 2. Build and start MoonVane
+## 1. Build and start MoonVane
 
 From the repository root:
 
@@ -31,8 +19,38 @@ npm ci
 npm start
 ```
 
-`npm start` builds MoonVane and its workspace packages first, so the first start takes longer. It opens on
-home, where this tutorial starts.
+`npm start` builds MoonVane and its workspace packages first, so the first start takes longer.
+
+## 2. Connect what you use
+
+The first time, MoonVane opens on a welcome.
+
+![The welcome on a new computer in Mocha: Claude Code found, Claude needed, GitHub and Azure DevOps optional, with Skip setup and Set up MoonVane](images/setup-welcome.png#gh-dark-mode-only)
+![The welcome on a new computer in Latte: Claude Code found, Claude needed, GitHub and Azure DevOps optional, with Skip setup and Set up MoonVane](images/setup-welcome-latte.png#gh-light-mode-only)
+
+Press **Set up MoonVane** (↵). It takes you through three steps, and passes over what works already:
+
+1. **Claude.** Sessions use your Claude subscription, not an API key. Press **Open in Terminal**, sign in in the browser,
+   and copy the token the terminal shows. Paste it under **2. Paste it here** and press **Sign in** (↵). MoonVane checks it
+   with Claude Code and encrypts it with your system's keychain. If Claude Code isn't on your computer, the step shows
+   how to install it.
+2. **GitHub**, if you use it. Press **Connect GitHub** to use the GitHub CLI's sign-in, then tick the repositories to follow.
+3. **Azure DevOps**, if you use it. Sign in with a token for your organization, or with the Azure CLI.
+
+**Skip GitHub** and **Skip Azure DevOps** leave a step for later: both are in **Settings › Accounts** (⌘,). At the end,
+press **Start your first session** (↵), or **Take the tour** to see what MoonVane can do.
+
+![The Claude step in Mocha: Claude Code found, the command that makes a token with Copy and Open in Terminal, and the field to paste it in](images/setup-claude.png#gh-dark-mode-only)
+![The Claude step in Latte: Claude Code found, the command that makes a token with Copy and Open in Terminal, and the field to paste it in](images/setup-claude-latte.png#gh-light-mode-only)
+
+To go through the steps again, press ⌘K and pick **Set up MoonVane**. If you used MoonVane before it had a welcome, it
+doesn't open by itself.
+
+Without a keychain, save the token in `~/.claude/settings.api-key.json` as
+`{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}` and run `chmod 600 ~/.claude/settings.api-key.json`. MoonVane falls
+back to this file when no keychain token is saved. Claude Code never passes the token to the commands it runs.
+
+You are now on home, where a session starts.
 
 ![Home in Mocha: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home.png#gh-dark-mode-only)
 ![Home in Latte: "What's next in shop-web?" over a message box with the folder, mode, model and Send, and the three setup checks at the foot of the sidebar](images/home-latte.png#gh-light-mode-only)
@@ -70,8 +88,15 @@ its row to read only those changes.
 ![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat-latte.png#gh-light-mode-only)
 
 What is yours stands at the left: your message, and under it whether Claude is working, waits for you or is done. What
-Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer. **All steps,
-in order** opens every step.
+Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer.
+
+Press a file or a command to see what changed in it or what it printed, in a small popup at its row. The file's name in
+the popup opens it in Antigravity. A right-click on the row has the same, and **Open file**.
+
+To see all that a turn did, press **All steps, in order** under it. Every step stands at the left, under what Claude
+wrote on the way, and the picked one at the right with all of it: an edit's lines, what a command printed, what a subagent
+came back with. J and K go to the next and the previous step and N to the next one that failed. The tabs on top show only
+what the turn changed, ran, asked or read, and Esc closes it.
 
 When the work takes several steps, Claude keeps a **Checklist** on top of the turn: what is done, what it is doing now and
 what is left. You don't have to ask for it. Beside it, **Choices Claude made** says what Claude settled for you and what

@@ -164,6 +164,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onGitHubChanged,
     onClaudeDefaultsChanged,
     env: {},
+    always: { all: () => ({ "/work/shop": [{ key: "p", text: "pushes" }] }), remove: vi.fn(async () => undefined) },
     claudeModels: async () => [
       model("default", "claude-opus-5-6"),
       model("opus", "claude-opus-5-6"),
@@ -246,6 +247,15 @@ describe("MainSettings", () => {
     expect(h.store.current.theme).toBe("latte");
     expect(h.store.current.textSize).toBe("large");
     expect(h.themeSources).toEqual(["system", "light"]);
+  });
+
+  it("takes back what Always allowed in the repository you name, and refuses a request that names none", async () => {
+    const always = { all: () => ({}), remove: vi.fn(async () => undefined) };
+    const h = harness({ always });
+    await h.store.set("removeAlways", { repository: "/work/shop", key: "p" });
+    expect(always.remove).toHaveBeenCalledExactlyOnceWith("/work/shop", "p");
+    await expect(h.store.set("removeAlways", { key: "p" })).rejects.toThrow("What to ask for again isn't clear");
+    expect(always.remove).toHaveBeenCalledTimes(1);
   });
 
   it("remembers the folder of the last session from a project's work items", async () => {
@@ -817,6 +827,7 @@ describe("MainSettings Claude Code defaults and trust", () => {
     expect(await h.store.defaultMode(project)).toBe("plan");
     write(project, "acceptEdits");
     expect(await h.store.defaultMode(project)).toBe("acceptEdits");
+    expect(await h.store.defaultMode()).toBe("plan");
   });
 });
 

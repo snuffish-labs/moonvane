@@ -18,10 +18,19 @@ import type { QuietCount } from "../sessions/sessions.js";
 
 /** The fewest characters a quote may have, but for one that asks for what `SENDS` finds. */
 const SHORTEST = 8;
-/** "push it", "open PR". Such a quote is widened to its whole sentence, so that no "don't" stays behind. */
-const SENDS = /\bpush|\bprs?\b/iu;
-/** Where a sentence ends: at its mark, an empty line, or what stands for something left out. */
-const ENDS = /[.!?…]+(?=\s|$)|\n\s*\n|\0/gu;
+/** "push it", "open PR", "set auto-merge". Such a quote may be short, and is widened to its whole sentence. */
+const SENDS = /\bpush|\bprs?\b|\b(auto)?merg|\bauto[\s-]?complet/iu;
+/** What turns a sentence around or puts a condition on it, in English and Swedish. A quote that leaves one out is widened too. */
+const TURNS = new RegExp(
+  String.raw`\b(${[
+    "not|cannot|never|no|nor|none|nothing|without|unless|until|till|except|only|if|when|once|before|after|but|first|wait|hold",
+    "as soon as|as long as|(do|does|did|ca|wo|is|are|should|must|would|could)n['’]?t",
+    "inte|ej|aldrig|ingen|inget|inga|utan|om|ifall|när|innan|förrän|tills|efter|först|bara|men|vänta|så fort|så snart",
+  ].join("|")})(?!\p{L})`,
+  "iu",
+);
+/** Where a sentence ends: at its mark, an empty line, the next item of a list, or what stands for something left out. */
+const ENDS = /[.!?…]+(?=\s|$)|\n\s*\n|\n(?=\s*([*•-]|\d+[.)])\s)|\0/gu;
 
 /** Something the user typed to a coordinator, for the work it has now. */
 type Typed = { at: number; text: string };
@@ -141,6 +150,9 @@ function sentenceOf(text: string, start: number, end: number): string {
   return text.slice(from ? from.index + from[0].length : 0, to).replace(/^[\s*•-]+/, "");
 }
 
+/** Whether `whole` says a "not", an "if" or the like that its part `quote` leaves out. */
+const turnsMore = (whole: string, quote: string) => TURNS.test(whole.replace(quote, "\0"));
+
 export class Words {
   #file: string;
   #failed: (err: unknown) => void;
@@ -230,32 +242,35 @@ export class Words {
   }
 
   /**
-   * Which coordinators there are, by link, with how many sessions each has open. One whose last session closed starts
-   * over: its words end, and what the user typed before can't be quoted again. One that is gone is forgotten, but for
-   * what one of `sessions`, the links of all that are open, is still to be told no longer stands.
+   * Which coordinators there are, by link: null while a session of its is open, else since when none may have been. One
+   * whose last session closed starts over: its words from until then end, and what the user typed until then can't be
+   * quoted again. One that is gone is forgotten, but for what one of `sessions`, the links of all that are open, is
+   * still to be told no longer stands.
    */
-  follow(open: ReadonlyMap<string, number>, sessions: ReadonlySet<string>): void {
+  follow(open: ReadonlyMap<string, number | null>, sessions: ReadonlySet<string>): void {
     const links = Object.keys(this.#kept);
     const owed = (kept: Kept) => kept.decisions.filter((d) => d.back?.told === "waits" && sessions.has(d.session));
     this.#seen ||= Object.entries(this.#kept).some(([link, kept]) => open.has(link) || owed(kept).length > 0);
     if (!this.#seen) return;
     const next = Object.fromEntries(
       Object.entries(this.#kept).flatMap(([link, kept]): [string, Kept][] => {
-        const count = open.get(link);
-        if (count === undefined) {
+        const over = open.get(link);
+        if (over === undefined) {
           const decisions = owed(kept);
           if (decisions.length === 0) return [];
           const others = kept.typed.length + kept.words.length + kept.decisions.length - decisions.length;
           return [[link, others === 0 ? kept : { ...NOTHING, decisions }]];
         }
-        const working = count > 0;
+        const working = over === null;
         if (working === kept.working) return [[link, kept]];
         if (working) return [[link, { ...kept, working }]];
         // `typed` tells `rules` which taken back quotes are from this work. An answer is in no message, so its end does.
+        const isPast = (w: Word) => w.saidAt <= over;
         const words = kept.words.map((w) =>
-          w.question !== undefined && w.ended?.why === "taken back" ? { ...w, ended: null } : w,
+          w.question !== undefined && w.ended?.why === "taken back" && isPast(w) ? { ...w, ended: null } : w,
         );
-        return [[link, { ...kept, working, typed: [], words: ending(words, "work over", () => true) }]];
+        const typed = kept.typed.filter((t) => t.at > over);
+        return [[link, { ...kept, working, typed, words: ending(words, "work over", isPast) }]];
       }),
     );
     if (links.some((link) => next[link] !== this.#kept[link])) this.#note(next);
@@ -275,7 +290,8 @@ export class Words {
       const [found] = still.matchAll(finder);
       if (!found) continue;
       const { index } = found;
-      const quoted = oneLine(SENDS.test(asked) ? sentenceOf(still, index, index + found[0].length) : found[0]);
+      const whole = sentenceOf(still, index, index + found[0].length);
+      const quoted = oneLine(SENDS.test(asked) || turnsMore(whole, found[0]) ? whole : found[0]);
       const known = kept.words.find((w) => !w.ended && w.saidAt === at && w.quote === quoted);
       if (known) return known;
       const word: Word = { id: newId(), quote: quoted, saidAt: at, ended: null };

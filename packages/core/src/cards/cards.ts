@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { CanUseTool, PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import type {
+  AlwaysMsg,
   ApprovalAnswer,
   ApprovalCard,
   Card,
@@ -8,24 +9,39 @@ import type {
   CardOutcome,
   CompactCard,
   FolderSettings,
+  Kind,
   ProposalCard,
   Question,
   QuestionCard,
   TrustCard,
 } from "../protocol.js";
 import { changeOf } from "./card-change.js";
+import { isItself, kindsOf } from "./kinds.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
 
+/** Why MoonVane's own hook asks. Claude Code passes it on to `canUseTool`, unless a rule of the user's asks too. */
+export const SENDS_REASON = "It sends something to a remote.";
+
+/** More calls than Claude starts at once. */
+const MOST_SEEN = 500;
+
 type Pending = {
   card: Card;
+  /** An approval's: what Always on it covers. */
+  kinds?: Kind[] | undefined;
   /** The answer as the session took it, or null when it is malformed; the card then stays open. */
   settle: (answer: unknown) => CardAnswer | null;
   cancel: (reason: string) => void;
 };
 
-export type CardEvents = { onCard: (card: Card) => void; onClosed: (id: string, outcome: CardOutcome) => void };
+export type CardEvents = {
+  onCard: (card: Card) => void;
+  onClosed: (id: string, outcome: CardOutcome) => void;
+  /** The user pressed Always for these. */
+  onAlways: (kinds: Kind[]) => void;
+};
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -43,23 +59,18 @@ export function approvalDetail(input: Record<string, unknown>): string {
   return pick("command") ?? pick("file_path") ?? pick("url") ?? pick("pattern") ?? JSON.stringify(input);
 }
 
-/**
- * The single rule "Always" may add: the CLI's first allow-rule suggestion, moved to this
- * app session. Other suggestions (setMode, addDirectories, saved destinations) are dropped,
- * so "Always" can never switch the session to accept-edits or write a settings file (spike P6).
- */
-export function sessionRule(
-  suggestions: PermissionUpdate[] | undefined,
-): { update: PermissionUpdate; text: string } | null {
-  for (const s of suggestions ?? []) {
-    if (s.type === "addRules" && s.behavior === "allow" && s.rules.length > 0) {
-      const update: PermissionUpdate = { type: "addRules", rules: s.rules, behavior: "allow", destination: "session" };
-      const text = s.rules.map((r) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)).join(", ");
-      return { update, text };
-    }
-  }
-  return null;
-}
+/** What a tool call says of itself before it runs, which `canUseTool` isn't told: where it runs, and in which mode. */
+type Seen = { cwd: string; mode: string | undefined };
+
+/** What an approval card is about, beside the call. */
+type About = {
+  agent?: string;
+  detail?: string;
+  /** What Always on it would cover; absent when it can't hold. */
+  kinds?: Kind[] | undefined;
+  /** Whether what the user allowed for good may answer it. */
+  passes?: boolean | undefined;
+};
 
 /**
  * Approval, question and trust cards. Each card has a random id; only an answer for a
@@ -67,8 +78,13 @@ export function sessionRule(
  */
 export class CardBroker {
   private pending = new Map<string, Pending>();
-  /** What the user allowed before Claude Code asked (`askFirst`), by tool call. */
-  private allowed = new Map<string, string>();
+  /** What was let through before Claude Code asked (`askFirst`), by tool call, and whether an Always did that. */
+  private allowed = new Map<string, { input: string; always: boolean }>();
+  /** The kinds of call the user pressed Always for, by key. */
+  private always = new Set<string>();
+  /** How long and where an Always holds. */
+  private holds: Pick<ApprovalCard, "untilQuit" | "inFolder"> = {};
+  private seen = new Map<string, Seen>();
 
   constructor(
     private events: CardEvents,
@@ -76,6 +92,8 @@ export class CardBroker {
     private autoAllowed: ReadonlySet<string>,
     /** Where the session works: a file is read there for what an edit would change. */
     private cwd: string,
+    /** The rules in Claude Code's settings that make it ask, such as `Bash(git push *)`; null while they aren't known. */
+    private askRules: () => readonly string[] | null,
     private newId: () => string = randomUUID,
   ) {}
 
@@ -87,7 +105,13 @@ export class CardBroker {
     return this.pending.has(id);
   }
 
-  private open(card: Card, settle: Pending["settle"], cancel: Pending["cancel"], signal?: AbortSignal): void {
+  private open(
+    card: Card,
+    settle: Pending["settle"],
+    cancel: Pending["cancel"],
+    signal?: AbortSignal,
+    kinds?: Kind[],
+  ): void {
     const abortReason = () =>
       typeof signal?.reason === "string" && signal.reason.length > 0 ? signal.reason : "The request was interrupted.";
     // Aborted before the card opened: the abort event will not fire again, so answer now and show nothing.
@@ -95,7 +119,7 @@ export class CardBroker {
       cancel(abortReason());
       return;
     }
-    this.pending.set(card.id, { card, settle, cancel });
+    this.pending.set(card.id, { card, settle, cancel, kinds });
     signal?.addEventListener("abort", () => this.cancel(card.id, abortReason()), { once: true });
     this.events.onCard(card);
   }
@@ -114,6 +138,12 @@ export class CardBroker {
     const took = p?.settle(answer);
     if (!took) return false;
     this.pending.delete(id);
+    if (p?.kinds && "decision" in took && took.decision === "always") {
+      // Cards that wait already stay: what they are about can have changed since, and the user may be denying one.
+      for (const kind of p.kinds) this.always.add(kind.key);
+      // Before the card closes: quitting waits for the card, then for the write this starts in main.
+      this.events.onAlways(p.kinds);
+    }
     this.events.onClosed(id, { answer: took });
     return true;
   }
@@ -133,6 +163,16 @@ export class CardBroker {
     for (const p of this.cards()) if ("agent" in p && p.agent === agent) this.cancel(p.id, reason);
   }
 
+  /**
+   * Denies the conversation's own approvals and closes its questions, but those in `answered`. A subagent's doesn't wait
+   * for what the user tells Claude.
+   */
+  cancelOwn(reason: string, answered: readonly unknown[]): void {
+    for (const c of this.cards())
+      if ((c.kind === "question" || c.kind === "approval") && c.agent === undefined && !answered.includes(c.id))
+        this.cancel(c.id, reason);
+  }
+
   /** Denies every approval and question, declines trust. Returns how many cards were open. */
   cancelAll(reason: string): number {
     const ids = [...this.pending.keys()];
@@ -148,51 +188,102 @@ export class CardBroker {
     const allowed = this.allowed.get(opts.toolUseID);
     if (allowed !== undefined) {
       this.allowed.delete(opts.toolUseID);
-      if (allowed === JSON.stringify(input)) return Promise.resolve({ behavior: "allow", updatedInput: input });
+      // Another reason than MoonVane's own is an "ask" rule of the user's, which an Always doesn't answer.
+      const stands = !allowed.always || (opts.decisionReason === SENDS_REASON && !opts.matchedAskRule);
+      if (stands && allowed.input === JSON.stringify(input)) {
+        return Promise.resolve({ behavior: "allow", updatedInput: input });
+      }
       // A hook of the user's changed it since: they see what would run, again with nothing to remember.
-      return this.askWhole(toolName, input, opts.signal, agent);
+      return this.askApproval(toolName, input, opts.signal, { ...agent, ...wholeOf(toolName, input) });
     }
     if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal, agent);
-    return this.askApproval(toolName, input, opts.suggestions, opts.signal, agent);
+    if (toolName === "ExitPlanMode") return this.askApproval(toolName, input, opts.signal, agent);
+    return this.askUnlessAllowed(toolName, input, opts.signal, { ...agent, ...this.about(toolName, input, opts) });
   };
+
+  /** What Always covers on the card of a call that Claude Code asks about, and whether an earlier one answers it. */
+  private about(tool: string, input: Record<string, unknown>, opts: Parameters<CanUseTool>[2]): About {
+    const seen = this.seen.get(opts.toolUseID);
+    this.seen.delete(opts.toolUseID);
+    const plans = seen?.mode === "plan";
+    // An "ask" rule of the user's comes with neither, but so does a long command line, and anything in plan mode.
+    const unsaid = !plans && opts.suggestions === undefined && opts.decisionReason === undefined;
+    const rules = this.askRules();
+    if (opts.matchedAskRule) return {};
+    // Unknown rules count as one: the card then only offers no Always.
+    if (unsaid && (rules === null || rules.some((rule) => rulesOn(rule, tool)))) return {};
+    const kinds = kindsOf({
+      ...{ tool, input, cwd: seen?.cwd ?? this.cwd, folder: this.cwd, suggestions: opts.suggestions },
+      odd: opts.blockedPath !== undefined || opts.suppressAlwaysAllowRule === true,
+      // Without suggestions it can come from a hook of the user's, which asks about more than an earlier Always knew.
+      alone: (!plans && opts.suggestions === undefined) || opts.defaultToNo === true,
+    });
+    // Whoever plans hasn't asked for a change yet.
+    return { kinds, passes: !plans };
+  }
+
+  /** Keeps where a call runs until Claude Code asks for it. */
+  note(toolUseId: string, seen: Seen): void {
+    this.seen.set(toolUseId, seen);
+    // Most calls never ask. The oldest are long over.
+    const [oldest] = this.seen.keys();
+    if (this.seen.size > MOST_SEEN && oldest !== undefined) this.seen.delete(oldest);
+  }
 
   /**
    * Asks before a tool call that sends something (decision 0090), whatever the permission mode: null once the user allows
-   * it, else why not. It offers no rule, so the next one asks again. `canUseTool` then lets this one call through.
+   * it or an Always of theirs covers it, else why not. `canUseTool` then lets this one call through.
    */
   async askFirst(
     toolUseId: string,
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal,
-    agent: { agent?: string },
+    { cwd = this.cwd, ...agent }: { agent?: string; cwd?: string },
   ): Promise<string | null> {
-    const result = await this.askWhole(tool, input, signal, agent);
+    const kinds = kindsOf({ tool, input, cwd, folder: this.cwd });
+    const always = this.covers(kinds);
+    const about = { ...agent, ...wholeOf(tool, input), kinds, passes: true };
+    const result = await this.askUnlessAllowed(tool, input, signal, about);
     if (result.behavior === "deny") return result.message;
-    this.allowed.set(toolUseId, JSON.stringify(input));
+    this.allowed.set(toolUseId, { input: JSON.stringify(input), always });
     return null;
   }
 
-  /** An approval without a rule. A tool of an MCP server says beside its address what it does there, so it shows it all. */
-  private askWhole(tool: string, input: Record<string, unknown>, signal: AbortSignal, agent: { agent?: string }) {
-    const whole = tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
-    return this.askApproval(tool, input, undefined, signal, { ...agent, ...whole });
+  /** What the user allowed for good, in place of what counted before: they can have taken one back. */
+  allow({ kinds, untilQuit, inFolder }: Omit<AlwaysMsg, "type">): void {
+    this.holds = { ...(untilQuit && { untilQuit }), ...(inFolder && { inFolder }) };
+    this.always = new Set(kinds.map((kind) => kind.key));
+  }
+
+  private covers(kinds: readonly Kind[]): boolean {
+    return kinds.length > 0 && kinds.every((kind) => this.always.has(kind.key));
+  }
+
+  private askUnlessAllowed(
+    tool: string,
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+    about: About,
+  ): Promise<PermissionResult> {
+    if (about.passes && this.covers(about.kinds ?? []))
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    return this.askApproval(tool, input, signal, about);
   }
 
   /** An approval card the app asks itself (no rule to remember): true when the user allows it. */
   async confirm(tool: string, detail: string): Promise<boolean> {
-    const r = await this.askApproval(tool, { url: detail }, undefined, new AbortController().signal);
+    const r = await this.askApproval(tool, { url: detail }, new AbortController().signal);
     return r.behavior === "allow";
   }
 
   private askApproval(
     tool: string,
     input: Record<string, unknown>,
-    suggestions: PermissionUpdate[] | undefined,
     signal: AbortSignal,
-    more: { agent?: string; detail?: string } = {},
+    { kinds: found, passes: _passes, ...more }: About = {},
   ): Promise<PermissionResult> {
-    const rule = sessionRule(suggestions);
+    const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
     const card: ApprovalCard = {
       id: this.newId(),
@@ -200,17 +291,19 @@ export class CardBroker {
       tool,
       detail: approvalDetail(input),
       ...(change && { change }),
-      rule: rule?.text ?? null,
+      rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
+      ...(kinds?.every(isItself) && { exact: true }),
+      ...(kinds && this.holds),
       ...more,
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): ApprovalAnswer | null => {
-        const taken = approvalResult(answer, input, rule);
+        const taken = approvalResult(answer, input, kinds !== undefined);
         if (taken) resolve(taken.result);
         return taken?.answer ?? null;
       };
       const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
-      this.open(card, settle, cancel, signal);
+      this.open(card, settle, cancel, signal, kinds);
     });
   }
 
@@ -305,6 +398,20 @@ export class CardBroker {
   }
 }
 
+/** Names that Claude Code's settings may still use for a tool. */
+const RENAMED: Record<string, string> = { Task: "Agent", KillShell: "TaskStop", BashOutput: "TaskOutput" };
+
+/** Whether a rule such as `Bash(git push *)` can be about `tool`: one for Read or Edit holds for whatever opens the file. */
+function rulesOn(rule: string, tool: string): boolean {
+  const named = rule.replace(/\(.*$/s, "").replace(/\*$/, "");
+  const on = RENAMED[named] ?? named;
+  return tool.startsWith(on) || (/^(Read|Edit)$/.test(on) && !tool.startsWith("mcp__"));
+}
+
+/** A tool of an MCP server says beside its address what it does there, so its card shows it all. */
+const wholeOf = (tool: string, input: Record<string, unknown>): { detail?: string } =>
+  tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
+
 /**
  * An approval card's answer from a tab, as the SDK's result and as the session took it; null when it is malformed (the
  * card then stays open).
@@ -312,17 +419,12 @@ export class CardBroker {
 function approvalResult(
   answer: unknown,
   input: Record<string, unknown>,
-  rule: ReturnType<typeof sessionRule>,
+  remembers: boolean,
 ): { result: PermissionResult; answer: ApprovalAnswer } | null {
   if (!isObj(answer)) return null;
   const note = typeof answer.note === "string" ? answer.note.slice(0, MAX_ANSWER).trim() : "";
-  if (answer.decision === "allow")
-    return { result: { behavior: "allow", updatedInput: input }, answer: { decision: "allow" } };
-  if (answer.decision === "always" && rule)
-    return {
-      result: { behavior: "allow", updatedInput: input, updatedPermissions: [rule.update] },
-      answer: { decision: "always" },
-    };
+  if (answer.decision === "allow" || (answer.decision === "always" && remembers))
+    return { result: { behavior: "allow", updatedInput: input }, answer: { decision: answer.decision } };
   if (answer.decision === "deny")
     return {
       result: { behavior: "deny", message: note ? `The user denied this: ${note}` : "The user denied this." },

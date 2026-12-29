@@ -1,0 +1,220 @@
+/* Every step of a turn in a dialog: the list at the left, the picked step whole at the right (board TD-steps). */
+.kd-steps-name {
+  flex: none;
+  margin: 0;
+  font: 600 var(--text-md) / var(--leading-base) var(--font-ui);
+}
+.kd-steps-about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-preview > .kd-findable {
+  flex: 1;
+  min-height: 0;
+}
+.kd-steps-split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--steps-list) minmax(0, 1fr);
+  min-height: 0;
+}
+.kd-steps-list {
+  overflow: auto;
+  border-right: var(--rule) solid var(--line);
+}
+.kd-steps-list > li {
+  margin: 0 var(--space-4);
+}
+.kd-steps-list > li + li {
+  border-top: var(--rule) solid var(--line);
+}
+/* Its ground runs from edge to edge, past the rules between the rows. */
+.kd-steps-row {
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--space-4));
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-steps-row.kd-step {
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+}
+.kd-steps-row > .kd-step-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-steps-said {
+  display: block;
+  padding-top: var(--space-3);
+  overflow: hidden;
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-steps-row:hover,
+.kd-steps-row[aria-current] {
+  background: var(--surface-high);
+}
+.kd-steps-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-steps-shown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+}
+.kd-steps-shown > * {
+  flex: none;
+}
+.kd-steps-title > h3 {
+  margin: 0 0 var(--space-2);
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-steps-title > p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-steps-title > p > * {
+  flex: none;
+}
+.kd-steps-title > p > * + *:not(.kd-sr-only)::before {
+  color: var(--fg-2);
+  content: "·";
+  margin-right: var(--space-2);
+}
+.kd-steps-title > p > .kd-steps-after {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-step-prose > h4 {
+  margin: 0 0 var(--space-1);
+  color: var(--fg-2);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-step-note,
+.kd-step-thought {
+  max-width: var(--chat-text);
+  margin: 0;
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-step-note {
+  color: var(--fg-2);
+}
+.kd-steps-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-steps-foot > span {
+  margin-right: auto;
+}
+/* One step at its row in the receipt (board TD-row). */
+.kd-step-peek {
+  box-sizing: border-box;
+  width: var(--peek);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+}
+.kd-step-peek-all {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--menu-h) + 2 * var(--bar-h));
+}
+.kd-step-peek-head > h3 {
+  margin: 0;
+  overflow: hidden;
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kd-step-peek-head > * {
+  flex: none;
+}
+.kd-step-peek-head > h3 {
+  flex: 0 1 auto;
+}
+.kd-step-peek-head > [data-status],
+.kd-step-peek-head > .kd-receipt-lines {
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-step-peek-head > :nth-last-child(1 of :not(.kd-button)) {
+  margin-right: auto;
+}
+.kd-step-peek-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3);
+  overflow: auto;
+}
+.kd-step-peek-body > * {
+  flex: none;
+}
+/* A single block fills the popup, whose own bar has its Copy. */
+.kd-step-peek-body[data-one]:has(> .kd-code-block:only-child) {
+  padding: 0;
+  background: var(--surface);
+}
+.kd-step-peek-body[data-one] > .kd-code-block:only-child {
+  border: 0;
+  border-radius: 0;
+}
+.kd-step-peek-body[data-one] > .kd-code-block:only-child > .kd-code-head {
+  display: none;
+}
+.kd-step-peek-body:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-receipt-row:has([aria-expanded="true"]) {
+  border-radius: var(--radius-1);
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: var(--focus-offset);
+}
+@media (max-width: 959px) {
+  .kd-steps-split {
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kd-steps-list {
+    border-right: 0;
+    border-bottom: var(--rule) solid var(--line);
+  }
+}

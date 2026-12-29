@@ -10,7 +10,7 @@ import type {
   TrustCard,
 } from "@moonvane/core/protocol";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { approvalAsks } from "../../shared/cards.js";
+import { approvalAsks, type Sending } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { Change, isLong } from "../../ui/components/Change.js";
@@ -18,6 +18,7 @@ import { QuestionCard as QuestionView } from "../../ui/components/QuestionCard.j
 import { useAnswerKey, useShortcut } from "../answer-key.js";
 import { useKeys } from "../bound-keys.js";
 import { isMac, modKey } from "../keys.js";
+import { deniedBy, HeldCard } from "./HeldCard.js";
 import { Proposal } from "./Proposal.js";
 
 /** An AskUserQuestion, or a question of a coordinator's own: its questions one at a time, sent together after the last. */
@@ -30,9 +31,11 @@ export function Question(props: {
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
   band?: Band | undefined;
+  /** The chat's: what you write in the message box closes it unanswered. */
+  closes?: boolean | undefined;
   mac?: boolean;
 }) {
-  const { card, onAnswer, keys = false, onSkip, onOpen, band, mac } = props;
+  const { card, onAnswer, keys = false, onSkip, onOpen, band, closes = false, mac } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -56,6 +59,7 @@ export function Question(props: {
       other
       keys={keys}
       band={band && card.coordinator ? { ...band, who: "The coordinator" } : band}
+      closes={closes ? count : undefined}
       onAnswer={answer}
       {...(onSkip ? { onSkip } : {})}
       {...(onOpen ? { onOpen } : {})}
@@ -63,6 +67,9 @@ export function Question(props: {
     />
   );
 }
+
+/** Whether what Always would allow is this one call, too long to say again under it. Any wider kind is said in full. */
+const isWhole = ({ rule, exact }: ApprovalCard) => exact && rule && (rule.includes("\n") || rule.length > 200);
 
 /** What an approval asks to do: a file's change, or the command, path or input whole. */
 function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; keys: boolean; mac: boolean }) {
@@ -74,8 +81,20 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
   return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: chips("briefs.edit") } : {})} />;
 }
 
+/** What Always would allow, where and for how long. */
+function AlwaysAllows({ card }: { card: ApprovalCard }) {
+  if (!card.rule) return null;
+  return (
+    <p className="kd-card-note">
+      Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
+      {card.inFolder ? "folder" : "repository"},{" "}
+      {card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings"}.
+    </p>
+  );
+}
+
 /**
- * A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. In the
+ * A tool call waiting for the user's yes: Allow, Always (allows that kind of call in the repository) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
  */
 export function Approval(props: {
@@ -85,6 +104,8 @@ export function Approval(props: {
   /** Needs you's ⌘↵, which allows from anywhere in the window. */
   keys?: boolean;
   band?: Band | undefined;
+  /** The chat's: what you write in the message box denies it. */
+  closes?: boolean | undefined;
   mac?: boolean;
 }) {
   const { card, onAnswer, onReview, keys = false, band, mac = isMac() } = props;
@@ -97,10 +118,9 @@ export function Approval(props: {
   return (
     <Card label={band && denying ? `Deny ${card.tool}` : approvalAsks(card)} ring="waiting" band={band}>
       <Asked card={card} keys={keys} mac={mac} />
-      {card.rule && (
-        <p className="kd-card-note">
-          Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.
-        </p>
+      <AlwaysAllows card={card} />
+      {props.closes && !denying && (
+        <p className="kd-card-note">Or write what you want instead. That denies {deniedBy(card)}.</p>
       )}
       {denying && (
         <input
@@ -302,11 +322,13 @@ export function CardView(props: CardViewProps) {
   // A proposal says so itself, since its briefs stay open to read.
   if (props.held === undefined || props.card.kind === "proposal") return <OpenCard {...props} />;
   return (
-    // There also while nothing is held, so an answer you take back finds the card as you left it.
-    <fieldset className="kd-card-held" disabled={props.held}>
-      <OpenCard {...props} />
-      {props.held && <p className="kd-card-note">You answered this in Needs you, where you can still undo it.</p>}
-    </fieldset>
+    <>
+      {/* There also while its answer is held, so one you take back finds the card as you left it. */}
+      <fieldset className="kd-card-set" disabled={props.held !== null} hidden={props.held !== null}>
+        <OpenCard {...props} />
+      </fieldset>
+      {props.held && <HeldCard card={props.card} held={props.held} more={props.band?.more ?? 0} />}
+    </>
   );
 }
 
@@ -317,8 +339,10 @@ type CardViewProps = {
   onReview?: () => void;
   /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question or a proposal has keys of its own. */
   keys?: boolean;
-  /** The chat's: it is answered in Needs you, which holds the answer so you can undo it. */
-  held?: boolean | undefined;
+  /** The chat's: how it is answered in Needs you, which holds the answer so you can undo it; null while it isn't. */
+  held?: Sending | null | undefined;
+  /** The chat's: what you write in the message box closes it unanswered. */
+  closes?: boolean;
   /** Needs you's: the answers' row of a question or a proposal also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
@@ -351,6 +375,7 @@ function OpenCard(props: CardViewProps) {
         onAnswer={(a) => answer(card.id, a)}
         onReview={props.onReview}
         band={band}
+        closes={props.closes}
         {...(mac !== undefined ? { mac } : {})}
       />
     );
@@ -370,7 +395,7 @@ function OpenCard(props: CardViewProps) {
       <Proposal
         card={card}
         keys={props.keys ?? false}
-        held={props.held ?? false}
+        held={Boolean(props.held)}
         onStart={(a) => answer(card.id, a)}
         onSkip={props.onSkip}
         onOpen={props.onOpen}
@@ -385,6 +410,7 @@ function OpenCard(props: CardViewProps) {
       onSkip={props.onSkip}
       onOpen={props.onOpen}
       band={band}
+      closes={props.closes}
       onAnswer={(a) => answer(card.id, a)}
       {...(mac !== undefined ? { mac } : {})}
     />

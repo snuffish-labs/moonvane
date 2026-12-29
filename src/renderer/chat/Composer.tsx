@@ -119,8 +119,10 @@ interface ComposerProps {
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */
   tools?: ReactNode;
-  /** What Send is called where it does something else, as home's Open on claude.ai. */
-  send?: string | undefined;
+  /** What Send is called where it does something else, as home's Open on claude.ai and Send instead while something waits. */
+  send?: ReactNode;
+  /** Stands in the hints' place while Send does more than send. */
+  hint?: string | undefined;
   /** Under the tools and Send: what home says of where the session goes. */
   note?: ReactNode;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
@@ -154,11 +156,14 @@ interface ComposerProps {
   mac?: boolean;
 }
 
-function Hint({ shell, bare, files }: { shell: boolean; bare: boolean; files: boolean }) {
+function Hint(props: { shell: boolean; bare: boolean; files: boolean; says: string | undefined }) {
+  const { shell, bare, files, says } = props;
   return (
     <div className="kd-composer-hint">
       {shell ? (
         <span>Shell mode. Runs in the session folder, and Claude sees the output.</span>
+      ) : says ? (
+        <span>{says}</span>
       ) : (
         <>
           <span>/ commands</span>
@@ -321,7 +326,7 @@ function Foot(props: {
   tools: ReactNode;
   attach: ReactNode;
   hint: ReactNode;
-  send: string;
+  send: ReactNode;
   disabled: boolean;
   onSend: () => void;
 }) {
@@ -561,7 +566,7 @@ export function Composer(props: ComposerProps) {
         <Foot
           tools={props.tools}
           attach={props.files && <AttachButton {...props} disabled={disabled} iconOnly={props.tools !== undefined} />}
-          hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} />}
+          hint={<Hint shell={shell} bare={bare} files={props.files !== undefined} says={props.hint} />}
           send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}
           onSend={() => {

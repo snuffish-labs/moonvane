@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import { CardBroker, sessionRule } from "../../src/cards/cards.js";
-import type { Card, CardOutcome, ProposalCard } from "../../src/protocol.js";
+import { CardBroker } from "../../src/cards/cards.js";
+import type { Card, CardOutcome, Kind, ProposalCard } from "../../src/protocol.js";
 
 /** A feature's own tools, allowed without a card from its in-process server. */
 const SHOW_SCREEN_TOOL = "mcp__vc__show_screen";
@@ -10,13 +10,14 @@ const SUBMIT_CONTRACT_TOOL = "mcp__vc__submit_contract";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8"));
 
-function broker() {
+function broker(askRules: string[] = []) {
   const cards: Card[] = [];
   const closed: string[] = [];
   const outcomes: CardOutcome[] = [];
   let n = 0;
   const b = new CardBroker(
     {
+      onAlways: () => undefined,
       onCard: (c) => cards.push(c),
       onClosed: (id, outcome) => {
         closed.push(id);
@@ -25,6 +26,7 @@ function broker() {
     },
     new Set([SHOW_SCREEN_TOOL, SUBMIT_CONTRACT_TOOL]),
     "/repo",
+    () => askRules,
     () => `id-${++n}`,
   );
   return { b, cards, closed, outcomes };
@@ -32,42 +34,13 @@ function broker() {
 
 const signal = () => new AbortController().signal;
 
-describe("cards.ts sessionRule", () => {
-  it("keeps only the allow rule, moved to destination session (spike P6 suggestions)", () => {
-    const { suggestions } = fixture("p6-approval.json") as { suggestions: PermissionUpdate[] };
-    const rule = sessionRule(suggestions)!;
-    expect(rule.update).toEqual({
-      type: "addRules",
-      rules: [{ toolName: "Bash", ruleContent: "touch spike-p6-a.txt" }],
-      behavior: "allow",
-      destination: "session",
-    });
-    expect(rule.text).toBe("Bash(touch spike-p6-a.txt)");
-  });
-  it("rewrites localSettings and userSettings suggestions to session", () => {
-    for (const destination of ["localSettings", "userSettings", "projectSettings"] as const) {
-      const r = sessionRule([
-        { type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test" }], behavior: "allow", destination },
-      ]);
-      expect(r!.update.destination).toBe("session");
-    }
-  });
-  it("never offers setMode or addDirectories", () => {
-    expect(
-      sessionRule([
-        { type: "setMode", mode: "acceptEdits", destination: "session" },
-        { type: "addDirectories", directories: ["/"], destination: "session" },
-      ]),
-    ).toBeNull();
-  });
-});
-
 describe("cards.ts CardBroker approvals", () => {
   const ask = (b: CardBroker, suggestions?: PermissionUpdate[]) =>
     b.canUseTool("Bash", { command: "touch a.txt" }, {
       signal: signal(),
       suggestions,
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
     } as never) as Promise<PermissionResult>;
 
   it("the card shows the whole command, however long: Allow approves all of it", async () => {
@@ -76,6 +49,7 @@ describe("cards.ts CardBroker approvals", () => {
     const p = b.canUseTool("Bash", { command }, {
       signal: signal(),
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
     } as never) as Promise<PermissionResult>;
     expect((cards[0] as { detail: string }).detail).toBe(command);
     b.answer("id-1", { decision: "allow" });
@@ -84,10 +58,16 @@ describe("cards.ts CardBroker approvals", () => {
 
   it("says which subagent asked, and nothing for the main thread", () => {
     const { b, cards } = broker();
-    void b.canUseTool("Bash", { command: "ls" }, { signal: signal(), toolUseID: "t1", agentID: "task7" } as never);
+    void b.canUseTool("Bash", { command: "ls" }, {
+      signal: signal(),
+      toolUseID: "t1",
+      decisionReason: "This command requires approval",
+      agentID: "task7",
+    } as never);
     void b.canUseTool("AskUserQuestion", { questions: [] }, {
       signal: signal(),
       toolUseID: "t2",
+      decisionReason: "This command requires approval",
       agentID: "task7",
     } as never);
     void ask(b);
@@ -99,6 +79,7 @@ describe("cards.ts CardBroker approvals", () => {
     const theirs = b.canUseTool("Bash", { command: "ls" }, {
       signal: signal(),
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
       agentID: "task7",
     } as never) as Promise<PermissionResult>;
     void ask(b);
@@ -114,6 +95,7 @@ describe("cards.ts CardBroker approvals", () => {
     const r = await (b.canUseTool("Bash", { command: "ls" }, {
       signal: ctl.signal,
       toolUseID: "t1",
+      decisionReason: "This command requires approval",
     } as never) as Promise<PermissionResult>);
     expect(r).toEqual({ behavior: "deny", message: "The request was interrupted." });
     expect(cards).toEqual([]);
@@ -123,27 +105,156 @@ describe("cards.ts CardBroker approvals", () => {
   it("deny with note reaches the agent", async () => {
     const { b, cards } = broker();
     const p = ask(b);
-    expect(cards[0]).toMatchObject({ kind: "approval", tool: "Bash", detail: "touch a.txt", rule: null });
+    expect(cards[0]).toMatchObject({ kind: "approval", tool: "Bash", detail: "touch a.txt", rule: "touch a.txt" });
     expect(b.answer("id-1", { decision: "deny", note: "use a temp dir" })).toBe(true);
     expect(await p).toEqual({ behavior: "deny", message: "The user denied this: use a temp dir" });
   });
 
-  it("Always applies the shown rule with destination session only", async () => {
+  const callIn = (b: CardBroker, tool: string, input: Record<string, unknown>, more: object = {}) =>
+    b.canUseTool(tool, input, {
+      ...{ signal: signal(), toolUseID: "t1", decisionReason: "This command requires approval" },
+      ...more,
+    } as never) as Promise<PermissionResult>;
+  const rule = (...contents: string[]): PermissionUpdate[] => [
+    {
+      ...{ type: "addRules", behavior: "allow", destination: "localSettings" },
+      rules: contents.map((ruleContent) => ({ toolName: "Bash", ruleContent })),
+    },
+  ];
+
+  it("lets the next call through once you pressed Always for what Claude Code would ask about", async () => {
     const { b, cards } = broker();
-    const { suggestions } = fixture("p6-approval.json");
-    const p = ask(b, suggestions);
-    expect((cards[0] as { rule: string }).rule).toBe("Bash(touch spike-p6-a.txt)");
+    const p = callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    expect((cards[0] as { rule: string }).rule).toBe("Bash(npm test *)");
     b.answer("id-1", { decision: "always" });
-    const r = await p;
-    expect(r.behavior).toBe("allow");
-    expect((r as { updatedPermissions: PermissionUpdate[] }).updatedPermissions).toEqual([
-      {
-        type: "addRules",
-        rules: [{ toolName: "Bash", ruleContent: "touch spike-p6-a.txt" }],
-        behavior: "allow",
-        destination: "session",
-      },
-    ]);
+    // MoonVane keeps it: a rule given to Claude Code couldn't be taken back.
+    expect(await p).toEqual({ behavior: "allow", updatedInput: { command: "npm test" } });
+    const next = { command: "npm test -- vat" };
+    expect(await callIn(b, "Bash", next, { suggestions: rule("npm test *") })).toEqual({
+      ...{ behavior: "allow", updatedInput: next },
+    });
+    void callIn(b, "Bash", next, { suggestions: rule("npm test *"), defaultToNo: true });
+    void callIn(
+      b,
+      "Bash",
+      { command: "npm test && npm publish" },
+      { suggestions: rule("npm test *", "npm publish *") },
+    );
+    expect(cards).toHaveLength(3);
+  });
+
+  it("tells main what you allowed, and goes by what main then says, also when you took it back", async () => {
+    const said: Kind[][] = [];
+    const cards: Card[] = [];
+    // Quitting waits for the card, so main has to hear it before the card closes.
+    let saidAtClose = 0;
+    const onClosed = () => {
+      saidAtClose = said.length;
+    };
+    const b = new CardBroker(
+      { onCard: (c) => cards.push(c), onClosed, onAlways: (kinds) => said.push(kinds) },
+      ...([new Set<string>(), "/repo", () => []] as const),
+    );
+    const test = () => callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    void test();
+    b.answer(cards[0]?.id ?? "", { decision: "always" });
+    expect(said).toEqual([[{ key: expect.any(String), text: "Bash(npm test *)" }]]);
+    expect(saidAtClose).toBe(1);
+    b.allow({ kinds: [], untilQuit: true, inFolder: true });
+    void test();
+    expect(cards).toHaveLength(2);
+    expect(cards[1]).toMatchObject({ untilQuit: true, inFolder: true });
+    b.allow({ kinds: said[0] ?? [] });
+    expect(await test()).toMatchObject({ behavior: "allow" });
+  });
+
+  it("says on the card whether Always would allow only that one call", () => {
+    const { b, cards } = broker();
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    void callIn(b, "Bash", { command: "rm x" }, { suggestions: rule("rm *"), suppressAlwaysAllowRule: true });
+    expect(cards.map((c) => c.kind === "approval" && c.exact)).toEqual([undefined, true]);
+  });
+
+  it("leaves a card that waits already to the user, who may be denying it", () => {
+    const { b } = broker();
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    void callIn(b, "Bash", { command: "npm test -- vat" }, { suggestions: rule("npm test *") });
+    b.answer("id-1", { decision: "always" });
+    expect(b.cards().map((c) => c.id)).toEqual(["id-2"]);
+  });
+
+  it("remembers a call alone when its rule would allow more, or it reaches outside the folder", async () => {
+    const { b, cards } = broker();
+    const wide = { suggestions: rule("rm *"), suppressAlwaysAllowRule: true };
+    void callIn(b, "Bash", { command: "rm a" }, wide);
+    b.answer("id-1", { decision: "always" });
+    expect(await callIn(b, "Bash", { command: "rm a" }, wide)).toMatchObject({ behavior: "allow" });
+    void callIn(b, "Bash", { command: "rm b" }, wide);
+    void callIn(b, "Bash", { command: "rm /x/a" }, { suggestions: rule("rm *"), blockedPath: "/x/a" });
+    expect(cards.map((c) => (c as { rule: string }).rule)).toEqual(["rm a", "rm b", "rm /x/a"]);
+  });
+
+  const edit = (file_path: string) => ({ file_path, old_string: "a", new_string: "b" });
+  const acceptEdits: PermissionUpdate[] = [{ type: "setMode", mode: "acceptEdits", destination: "session" }];
+
+  it("covers later edits in the folder, but none outside it or of what decides what may run", async () => {
+    const { b, cards } = broker();
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
+    b.answer("id-1", { decision: "always" });
+    const write = { file_path: "/repo/src/b.ts", content: "" };
+    expect(await callIn(b, "Write", write, { suggestions: acceptEdits })).toMatchObject({ behavior: "allow" });
+    const others = ["/other/a.ts", "/repo-2/a.ts", "/repo/../x.ts", "/repo/.claude/settings.json", "/repo/.git/config"];
+    for (const file of [...others, "/repo/.mcp.json"]) void callIn(b, "Edit", edit(file), { suggestions: acceptEdits });
+    expect(cards).toHaveLength(7);
+  });
+
+  it("asks when a hook of the user's says to, whatever was allowed before", async () => {
+    const { b, cards } = broker(["Task"]);
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
+    b.answer("id-1", { decision: "always" });
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: undefined, decisionReason: "A migration" });
+    expect((cards[1] as { rule: string }).rule).toMatch(/^Edit \{/);
+    // `Task` is what Agent was called.
+    void callIn(b, "Agent", { prompt: "Look" }, { suggestions: undefined, decisionReason: undefined });
+    expect((cards[2] as { rule: string | null }).rule).toBeNull();
+  });
+
+  it("still asks in plan mode", async () => {
+    const { b, cards } = broker();
+    void callIn(b, "Edit", edit("/repo/a.ts"), { suggestions: acceptEdits });
+    b.answer("id-1", { decision: "always" });
+    b.note("t2", { cwd: "/repo", mode: "plan" });
+    void callIn(b, "Edit", edit("/repo/a.ts"), { toolUseID: "t2", suggestions: undefined, decisionReason: undefined });
+    expect(cards).toHaveLength(2);
+  });
+
+  it("offers no Always where a rule of the user's own says to ask, and lets none answer it", async () => {
+    const { b, cards } = broker(["Bash(npm test *)"]);
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    b.answer("id-1", { decision: "always" });
+    // With a rule of the user's, Claude Code says neither why it asks nor what to allow.
+    void callIn(b, "Bash", { command: "npm test" }, { decisionReason: undefined });
+    expect(cards).toHaveLength(2);
+    expect((cards[1] as { rule: string | null }).rule).toBeNull();
+    expect(b.answer("id-2", { decision: "always" })).toBe(false);
+  });
+
+  it("offers none either where Claude Code names that rule, or it is one for reading a file", async () => {
+    const { b, cards } = broker(["Read(secrets/**)"]);
+    const matchedAskRule = { source: "userSettings", toolName: "Bash", ruleContent: "npm test *" };
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *"), matchedAskRule });
+    void callIn(b, "Grep", { pattern: "key", path: "secrets" }, { decisionReason: undefined });
+    expect(cards.map((c) => (c as { rule: string | null }).rule)).toEqual([null, null]);
+  });
+
+  it("offers Always on a long command line, where Claude Code says no more than for such a rule", async () => {
+    const { b, cards } = broker(["WebFetch(*)"]);
+    void callIn(b, "Bash", { command: "a && b && c" }, { decisionReason: undefined });
+    expect(cards).toHaveLength(1);
+    b.answer("id-1", { decision: "always" });
+    expect(await callIn(b, "Bash", { command: "a && b && c" }, { decisionReason: undefined })).toMatchObject({
+      behavior: "allow",
+    });
   });
 
   it("ignores an answer for an unknown id, and a second tab's answer", async () => {
@@ -168,6 +279,7 @@ describe("cards.ts CardBroker approvals", () => {
       {
         signal: signal(),
         toolUseID: "t2",
+        decisionReason: "This command requires approval",
       } as never,
     );
     b.answer("id-2", { answers: { "Q?": "Yes" }, annotations: {} });
@@ -190,7 +302,6 @@ describe("cards.ts CardBroker approvals", () => {
     const { b } = broker();
     void ask(b);
     expect(b.answer("id-1", { decision: "maybe" })).toBe(false);
-    expect(b.answer("id-1", { decision: "always" })).toBe(false); // no rule was offered
     expect(b.has("id-1")).toBe(true);
   });
 
@@ -309,9 +420,10 @@ describe("cards.ts askTrust", () => {
   it("says a folder is remembered before its card closes, so a quit that waits for the card keeps it", () => {
     const said: string[] = [];
     const b = new CardBroker(
-      { onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
+      { onAlways: () => undefined, onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
       new Set(),
       "/repo",
+      () => [],
       () => "id-1",
     );
     const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };

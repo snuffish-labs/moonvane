@@ -30,8 +30,10 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "receipt",
       name: "What a turn did",
-      does: "Each turn says what it changed, ran, asked and read, with every step in order behind a click.",
+      does: "Each turn says what it changed, ran, asked and read. Every step, with all that came back, is a click away.",
       wayIn: "Under each turn.",
+      keys: "J / K next or previous step · {steps.nextFailure} next failure",
+      shortcuts: ["Session: Go to the next step that failed, in a turn's steps"],
       place: "session",
       demonstration: {
         from: "Claude is done",
@@ -42,9 +44,14 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Changed 5 files",
           },
           {
-            says: "All 18 steps opens every one, in the order they happened.",
-            does: [{ click: "All 18 steps" }],
-            shows: "VAT is rounded in vat.ts and again in total.ts.",
+            says: "Click a file or a command to see what changed or what came back, right at its row.",
+            does: [{ click: "npm test -- cart refund" }],
+            shows: "61 passed (61)",
+          },
+          {
+            says: "All steps opens every one in the order they happened, with all that the picked one did beside it.",
+            does: [{ click: "All steps" }],
+            shows: "What this turn did",
           },
         ],
       },
@@ -241,7 +248,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "queue-a-message",
       name: "Queue a message",
-      does: "What you send while Claude works waits over the message box. Send now puts it in the running turn, Delete drops it.",
+      does: "What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it.",
       wayIn: "Send a message during a turn.",
       place: "session",
       demonstration: {
@@ -370,7 +377,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "waiting-band",
       name: "What waits on you, in the session",
-      does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll.",
+      does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question.",
       wayIn: "Shows by itself when Claude asks.",
       place: "session",
       demonstration: {
@@ -391,6 +398,28 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "always-allow",
+      name: "Allow a kind of call for good",
+      does: "Always on an approval lets later calls of that kind go without one, in every session in the repository.",
+      wayIn: "Always on an approval. Settings › Permissions takes it back.",
+      place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          {
+            says: "Claude asks to push. The card says what Always would allow, and for how long.",
+            does: [{ happens: "Claude asks" }],
+            shows: "until you remove it in Settings",
+          },
+          {
+            says: "Press Always, and Claude goes on. The next push of a session's own branch doesn't ask.",
+            does: [{ click: "Always" }, { happens: "Claude goes on" }],
+            shows: "The branch is pushed.",
+          },
+        ],
+      },
+    },
+    {
       id: "model-effort-mode",
       name: "Model, effort and mode",
       does: "Change them for this session only. Reset to my settings takes them back.",
@@ -402,7 +431,7 @@ export const IN_A_SESSION: FeatureGroup = {
           {
             says: "The right end of the status bar says which model the session runs, and opens its menu.",
             does: [{ click: "Model, effort and mode" }],
-            shows: "This session",
+            shows: "Reset to my settings",
           },
           {
             says: "Pick Sonnet 5 for this session only.",

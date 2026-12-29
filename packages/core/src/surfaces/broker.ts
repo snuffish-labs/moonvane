@@ -585,6 +585,13 @@ export class SurfaceBroker {
     return closed;
   }
 
+  /** Closes the surfaces Claude itself waits for, but those in `answered`: `reason` is what it hears of each. */
+  closeOwn(reason: string, answered: readonly unknown[]): void {
+    for (const entry of [...this.live.values()])
+      if (entry.waiting && entry.asker.kind === "main" && !answered.includes(entry.id))
+        this.closeInternal(entry.id, "cancelled", reason, []);
+  }
+
   private supersedeAsker(asker: PendingAsker, incomingId: string): void {
     const key = askerKey(asker);
     for (const entry of [...this.live.values()]) {

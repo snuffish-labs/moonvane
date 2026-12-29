@@ -83,6 +83,7 @@ function createHarness(
     reviews?: Reviews;
     historyMessages?: () => Promise<UIMessage[]>;
     readChecklist?: () => Noted[];
+    callOutput?: () => Promise<string | null>;
   } = {},
 ) {
   const root = tempDir("kladler-main-sessions-");
@@ -133,6 +134,7 @@ function createHarness(
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
     claudeSession: vi.fn((_id: string): string | null => OPEN),
+    storedSession: vi.fn((_id: string): string | null => OPEN),
   };
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
@@ -378,6 +380,7 @@ function createHarness(
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
     historyMessages: overrides.historyMessages ?? (async () => []),
     readChecklist: overrides.readChecklist ?? (() => []),
+    callOutput: overrides.callOutput ?? (async () => null),
     searchHistory,
     historyPreview,
     readDefaultModel,
@@ -1290,6 +1293,18 @@ describe("what the page asks of main", () => {
       checklist: [],
       problem: "The session's checklist can't be shown: EACCES",
     });
+  });
+
+  it("reads all that a call gave back from Claude Code's own store, and nothing in a session without a conversation", async () => {
+    const callOutput = vi.fn(async () => "all of it");
+    const h = createHarness({ callOutput });
+    expect(await h.invoke("session:output", { id: "1", call: "toolu_1" })).toBe("all of it");
+    expect(callOutput).toHaveBeenCalledExactlyOnceWith(OPEN, "toolu_1");
+    h.sessions.storedSession.mockReturnValueOnce(null);
+    expect(await h.invoke("session:output", { id: "1", call: "toolu_1" })).toBeNull();
+    for (const bad of [null, "1", { id: "1" }, { id: "1", call: 7 }, { call: "toolu_1" }])
+      await expect(async () => h.invoke("session:output", bad)).rejects.toThrow();
+    expect(callOutput).toHaveBeenCalledTimes(1);
   });
 
   it("refuses an id that isn't one before anything is asked", () => {

@@ -3,8 +3,8 @@
 /** A session that quitting would cut off. */
 export type QuitSession = {
   id: string;
-  /** What you allowed there that hasn't left yet, so it can still not run; absent for nothing. */
-  allowed?: { runs: string } | { starts: number };
+  /** What you allowed there that hasn't left yet, so it can still not run; absent for nothing. `always`: you pressed Always for it. */
+  allowed?: { runs: string; always?: true } | { starts: number };
   /** Something there waits for your answer. */
   asks?: true;
 };

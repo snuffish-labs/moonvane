@@ -76,6 +76,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
 
+- **The guided start.** `src/main/setup/`, `src/renderer/setup/`. Welcome a new user and sign them in to Claude, GitHub and Azure DevOps, one step at a time. [The window](#the-window)
+
 - **What you have tried.** `src/renderer/tour/notice.ts` and `uses.ts`, `src/main/settings/tour-marks.ts`. Notice the first time you use each feature and keep the day in `tour.json`, for the Tour's marks. [The window](#the-window)
 
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
@@ -100,11 +102,11 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `PullDescription.tsx` is the description in the two sheets that open a pull request, and `src/renderer/handoff/Outline.tsx` the sections of a handoff, which turn together. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
 
-- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
+- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`), `src/main/app/watch-file.ts` (`watchFile`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/always.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, what the user always allows, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -334,8 +336,20 @@ turn's answer.
 The same flag gives the session the hooks of core's `sends.ts`
 ([decision 0090](decisions/0090-a-coordinators-session-asks-before-it-sends.md)). Before each tool call `PreToolUse` reads whether it
 pushes, merges, or sends something to Azure DevOps or GitHub; `shell-commands.ts` takes a command line apart for it. If so,
-`CardBroker.askFirst` opens an approval card without a rule to remember, and the call waits, whatever the permission mode. After an Allow the
+`CardBroker.askFirst` opens an approval card, and the call waits, whatever the permission mode. After an Allow the
 hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellCommand` refuses such a command while a skill loads.
+
+**Always.** `kindsOf` in core's `cards/kinds.ts` says which kinds of call a tool call is
+([decision 2301](decisions/2301-always-covers-one-kind-of-call.md)), and `push-kinds.ts` asks git what a push sends where. `CardBroker` keeps the
+kinds the user pressed Always for, and lets a call through when it has every one of the call's.
+A card that waits already stays, since what it is about can have changed. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
+notes both for each call.
+
+Main keeps them in `always.json` by repository, a worktree counted as the repository it was made from, and a folder in it
+apart (`allowed-in.ts` in `src/main/settings`, and `always.ts` there, [decision 2325](decisions/2325-always-is-kept-by-repository.md)). A host tells main what the user
+pressed Always for, and main sends every running session all that counts in its repository (`AlwaysMsg`), also when one
+gets ready and when the user removes one. That list replaces what the session had. The file is encrypted, since a session could
+otherwise write itself a permission.
 
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
 its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` of each folder (`worksIn` in
@@ -372,8 +386,9 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message. One
-  that names a push or a PR, such as "open PR", may be shorter, and is widened to its whole sentence
-  ([decision 2260](decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
+  that names a push, a PR or a merge, such as "open PR", may be shorter, and is widened to its whole sentence, as is one that leaves out a "not", an "if" or the like
+  ([decisions 2260](decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md) and
+  [2309](decisions/2309-a-coordinator-has-a-session-do-what-it-cant.md)).
 
 - `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
   you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or
@@ -385,6 +400,7 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   tool gets an error.
 
 - `follow` hears each list of sessions. When all of a coordinator's are over, its words end and what you typed goes.
+  What you typed after the last of them was seen with something left to push (`Sessions.hadWorkAt`) stays: the push is seen later than it is made.
   A coordinator that was archived is forgotten.
 
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
@@ -1156,6 +1172,15 @@ settings change (`setup:checks-changed`). The model a session starts on without 
 which asks a Claude Code that sends nothing, in the home folder with user settings only, so no project's hooks run. The
 session menu changes a session's model, effort and mode through `SessionHub`'s messages on the session port.
 
+**The guided start.** On a new profile the window opens on it, over everything under the title bar. `src/main/setup/first-run.ts`
+decides that before any other file is written: a profile with settings, sessions or a sign-in in it was used before, so
+its user isn't new, and `setup.json` keeps the answer. The page (`src/renderer/setup/SetupView.tsx`, loaded when it
+opens) keeps no progress of its own. Each step's mark comes from the sign-in itself, through the same calls as Settings ›
+Accounts. `src/main/setup/tools.ts` finds the three command line tools, again each time the window gets the focus,
+and opens a terminal to sign in with one. The page sends the tool's name and main has the command, so the page can't have
+main run anything else. The terminal shows the token of `claude setup-token`, and MoonVane never reads it from there: the
+user pastes it.
+
 **Frame.** On macOS the system title bar is hidden (`hiddenInset`) and the native traffic lights sit in the renderer's
 40px title bar. Elsewhere the main window is frameless (`frame: false`, `autoHideMenuBar: true`) and draws matching
 Mac-style traffic-light controls inside the same title bar, calling `window:control` to close, minimise or toggle
@@ -1295,7 +1320,9 @@ stopped doesn't count. Of two sessions on one phase, the last to start on it has
 several phases; its last one is what it comes back to and what a handoff goes on from.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
-window on each change.
+window on each change. `watchFile` (`src/main/app/watch-file.ts`) does the watching, for `keys.json` too. On macOS a
+change made just before or after any watcher starts or stops may never be told, so it looks at every watched file again a
+little later.
 
 **Drafting a plan.** `PlanDrafts` (`src/main/plans/drafts.ts`) has Claude split a goal into phases. `plan.draft` runs
 core's `draftReadRequest` in the same read-only host as a handoff, but resumes no session: Claude reads the folder with
@@ -1398,7 +1425,9 @@ with it is shown in an inline error banner. Main gives a new window its keys as 
 menu, so main builds the menu again with the new key. A key that a menu can't have, such as a letter alone, stays out of
 it, and the window answers to that one itself. While a row in Settings waits for a new key, main sends the page every
 press, those of the menu too, and lets go of the key that works from any app. Spend is kept per local day in
-`spend.json` for a week, from the cost each host reports after each turn.
+`spend.json` for a week, from the cost each host reports after each turn. Claude Code reports a session's totals, those from
+before it was resumed too, so the host first reads where they start from the transcript (`storedUsage` in
+`packages/core/src/conversation/stored-usage.ts`) and tells main only what came on top.
 
 **Claude subscription token.** `ClaudeAccountStore` (`src/main/settings/claude-token.ts`) keeps a `claude setup-token` OAuth token in
 `claude-token.json` (mode 600), encrypted with Electron's `safeStorage`, and falls back to

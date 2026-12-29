@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
-import { CHECKLIST_TOOL, CHOICE_TOOL, REPORT_TOOL, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import {
+  CHECKLIST_TOOL,
+  CHOICE_TOOL,
+  REPORT_TOOL,
+  STEERED_FLAG,
+  TURN_FLAG,
+  WROTE_INSTEAD,
+} from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { ClaudeTurn } from "../../../src/renderer/chat/ClaudeTurn.js";
-import { FileLinkContext } from "../../../src/renderer/chat/Markdown.js";
 import { outcomeOf } from "../../../src/renderer/chat/outcome.js";
 import {
   groupTurns,
@@ -68,6 +74,17 @@ describe("turnParts", () => {
     const { steps, shown } = turnParts(messages);
     return { steps: steps.map((s) => `${s.kind} ${s.key}`), shown: shown.map((s) => `${s.kind} ${s.key}`) };
   };
+
+  it("has Claude's longer texts between the steps they came between", () => {
+    const messages = [
+      claude("a", [read("a"), said("The first.\n\nPart."), bash("npm test")]),
+      claude("b", [said("Now the rest."), read("b"), said("Done.")]),
+    ];
+    expect(turnParts(messages).inOrder.map((i) => `${i.kind} ${i.key}`)).toEqual([
+      ...["call a:0", "text a:1", "call a:2"],
+      ...["remark b:0", "call b:1", "text b:2"],
+    ]);
+  });
 
   it("lists every call, thought and remark in order, over all of the turn's messages", () => {
     const thought: MessagePart = { type: "thinking", content: "Hm" };
@@ -160,10 +177,10 @@ describe("receiptGroups", () => {
     ];
     const [changed] = groups(calls, done);
     expect(changed?.head).toBe("Changed 3 files");
-    expect(changed?.rows.map((r) => [r.label, r.path])).toEqual([
-      ["a/index.ts", "/w/a/index.ts"],
-      ["b/index.ts", "/w/b/index.ts"],
-      ["vat.ts", "/w/a/vat.ts"],
+    expect(changed?.rows.map((r) => [r.label, r.calls.map((c) => c.id)])).toEqual([
+      ["a/index.ts", ["1"]],
+      ["b/index.ts", ["2"]],
+      ["vat.ts", ["3", "4"]],
     ]);
   });
 
@@ -351,6 +368,12 @@ describe("a question of a coordinator's own", () => {
     const { steps, shown } = turnOf(answered("You stopped the turn.", "error"));
     expect(steps).toMatchObject([{ kind: "call" }]);
     expect(shown.map((s) => s.kind)).toEqual(["text"]);
+  });
+
+  it("is no failed step when you closed it to write instead", () => {
+    const before =
+      "The user closed this question without answering it and wrote a message instead. Go by that message.";
+    for (const said of [WROTE_INSTEAD, before]) expect(turnOf(answered(said, "error")).steps).toEqual([]);
   });
 
   it("has its own words while it runs", () => {
@@ -611,6 +634,19 @@ describe("ClaudeTurn", () => {
     expect(rowsOf(turnOf(message, results))[2]).toBe("cstopped");
   });
 
+  it("doesn't count a command you denied as run, but counts one you stopped", () => {
+    const said = (id: string, content: string) => ({ ...result(id, "error"), content }) as MessagePart;
+    const calls = [bash("a"), bash("b"), bash("c")];
+    const denied = [said("a", WROTE_INSTEAD), said("b", "The user denied this: keep it")];
+    const message = claude("m", [...calls, ...denied, said("c", "Exit code 1\n[Request interrupted by user]")]);
+    turnOf(message, toolResults([message]));
+    expect(screen.getByText("Ran 1 command")).toBeTruthy();
+    cleanup();
+    const none = claude("m", [...calls.slice(0, 2), ...denied]);
+    turnOf(none, toolResults([none]));
+    expect(screen.getByText("Ran nothing")).toBeTruthy();
+  });
+
   it("shows a file's lines and a test run's count in the receipt and beside the step", () => {
     const edit = call("e", "Edit", { file_path: "/w/vat.ts", old_string: "a", new_string: "b\nc" });
     const printed: MessagePart = {
@@ -621,7 +657,7 @@ describe("ClaudeTurn", () => {
     const container = turnOf(message, toolResults([message]));
     expect(rowsOf(container)).toEqual(["vat.ts+2−1done", "✓npm test212 passed"]);
     fireEvent.click(screen.getByRole("button", { name: "All 2 steps, in order" }));
-    expect([...container.querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
+    expect([...screen.getByRole("dialog").querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
       "✓Edited/w/vat.ts+2−1done",
       "✓Rannpm test212 passed",
     ]);
@@ -638,51 +674,6 @@ describe("ClaudeTurn", () => {
     const message = claude("m", [edit, made]);
     expect(rowsOf(turnOf(message, toolResults([message])))).toEqual(["vat.tsstopped"]);
     expect(screen.getByText("Changed nothing")).toBeTruthy();
-  });
-
-  it("opens every step in order, and folds it again", () => {
-    const thinking: MessagePart = { type: "thinking", content: "Weighing it" };
-    const message = claude("m", [thinking, said("I'll check."), read("a"), bash("npm test"), said("Done.")]);
-    const container = turnOf(
-      message,
-      toolResults([claude("r", [result("a", "complete"), result("npm test", "error")])]),
-    );
-    expect(screen.queryByText("Weighing it")).toBeNull();
-    expect(screen.queryByText("I'll check.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "All 4 steps, in order" }));
-    expect([...container.querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
-      "ThoughtWeighing it",
-      "SaidI'll check.",
-      "✓Readsrc/a.tsdone",
-      "✗Rannpm testfailed",
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: "Fold the 4 steps" }));
-    expect(container.querySelector(".kd-step")).toBeNull();
-  });
-
-  it("opens the steps from a group's rest", () => {
-    turnOf(
-      claude(
-        "m",
-        Array.from({ length: 8 }, (_, i) => bash(`c${i}`)),
-      ),
-      new Map(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "2 more" }));
-    expect(screen.getByRole("button", { name: "Fold the 8 steps" })).toBeTruthy();
-  });
-
-  it("opens a changed file, and says under its group why it couldn't", async () => {
-    const open = vi.fn(() => Promise.reject(new Error("it isn't a file")));
-    const message = claude("m", [call("e", "Edit", { file_path: "/w/src/vat.ts" })]);
-    render(
-      <FileLinkContext.Provider value={open}>
-        <ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />
-      </FileLinkContext.Provider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Open /w/src/vat.ts in Antigravity" }));
-    expect(open).toHaveBeenCalledWith("/w/src/vat.ts", null);
-    expect((await screen.findByRole("alert")).textContent).toContain("it isn't a file");
   });
 
   it("gives the final reply a Preview of its Markdown", async () => {

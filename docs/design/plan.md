@@ -456,6 +456,10 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
     since its ⌘R would win over the page's.
 
+  - ✓ **SM5.** The menu in one order: the models in Claude Code's short list with the older ones beside, effort and mode,
+    then a row for each thing to do, boards `ST-menu`, `ST-older` and `CO-menu`
+    ([#2323](https://github.com/snuffish-labs/moonvane/issues/2323)).
+
   - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
     hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
 
@@ -1665,6 +1669,9 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL5.** Drag a workspace up or down to order the list, boards `WO-move` and `WO-join`
   ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)).
 
+- ✓ **WL6.** Keys to the session above and below, through a coordinator's sessions too
+  ([#2316](https://github.com/snuffish-labs/moonvane/issues/2316)).
+
 ## AR · After the architecture review
 
 A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.
@@ -2404,6 +2411,18 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP5.** The picked direction, on both hosts
   ([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
 
+- ✓ **OP6.** The coordinator passes on a merge or auto-merge you ask it for
+  ([#2304](https://github.com/snuffish-labs/moonvane/issues/2304)).
+
+- ✓ **OP7.** The coordinator hands what it can't do to a session
+  ([#2305](https://github.com/snuffish-labs/moonvane/issues/2305)).
+
+- ✓ **OP8.** They say the right thing about a merge
+  ([#2328](https://github.com/snuffish-labs/moonvane/issues/2328)).
+
+- ✓ **OP9.** What you type after a push stays, though MoonVane sees the push later
+  ([#2341](https://github.com/snuffish-labs/moonvane/issues/2341)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
@@ -2424,6 +2443,30 @@ Snuffish asked for it on 2026-12-28. The tracking issue is
 
 - ✓ **BR5.** The review's foot says how many files Claude read, and opens what it read of them
   ([#2293](https://github.com/snuffish-labs/moonvane/issues/2293)).
+
+## AL · Always on every approval card
+
+A coordinator's session asked before every push, and its card offered no Always. Snuffish asked on 2026-12-28 for one on
+every approval card that counts in future sessions too. The tracking issue is
+[#2264](https://github.com/snuffish-labs/moonvane/issues/2264).
+
+- ✓ **AL1.** The kinds of calls that Always covers, for the session.
+
+- ✓ **AL2.** What is allowed for good is kept by repository, and reaches running sessions.
+
+- ✓ **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
+
+## GS · The guided start
+
+A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing said what to do about it. Snuffish asked on
+2026-12-29 for a welcome that helps set it all up. The tracking issue is
+[#2329](https://github.com/snuffish-labs/moonvane/issues/2329).
+
+- ✓ **GS1.** The welcome, Claude, GitHub, Azure DevOps and the end, after Snuffish's pick from three directions
+  ([#2333](https://github.com/snuffish-labs/moonvane/issues/2333)).
+
+- ✓ **GS2.** The guide starts from the welcome, with its pictures
+  ([#2334](https://github.com/snuffish-labs/moonvane/issues/2334)).
 
 ## Docs
 
@@ -2511,6 +2554,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Claude's choices in History's Decisions**, after CK: beside what you decided on surfaces, and for a coordinator to
   read.
 
+- **An approval card says what its command does**, after OP: the words Claude gives with the command, such as "Merge #12
+  into main now", which show only among the session's steps today.
+
 - **Show me where**, after the Tour (TR): when a feature's button has taken you from the Tour to the real view, a ring
   points at the real control once. It was part of a direction Snuffish didn't pick, *Pointers on your own window*.
 
@@ -2547,6 +2593,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
+
+- **How a coordinator's sessions stand, only when it changed.** Each message to it carries that, up to 9,000 characters
+  that stay in its conversation, also when nothing is new since the last one.
 
 - **Tokens per folded turn of a coordinator**, such as "woken once, 2k tokens" ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)).
 

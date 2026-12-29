@@ -20,8 +20,17 @@ const file = (text: string, name = "vat.ts") => {
 /** What the card of this call shows, a line as "-15 text"; "…" for lines left out. */
 function shown(tool: string, input: Record<string, unknown>) {
   const cards: Card[] = [];
-  const broker = new CardBroker({ onCard: (c) => cards.push(c), onClosed: () => {} }, new Set(), cwd);
-  void broker.canUseTool(tool, input, { signal: new AbortController().signal, toolUseID: "t" } as never);
+  const broker = new CardBroker(
+    { onAlways: () => undefined, onCard: (c) => cards.push(c), onClosed: () => {} },
+    new Set(),
+    cwd,
+    () => [],
+  );
+  void broker.canUseTool(tool, input, {
+    signal: new AbortController().signal,
+    toolUseID: "t",
+    decisionReason: "This command requires approval",
+  } as never);
   const { change } = cards[0] as ApprovalCard;
   if (!change) return null;
   const sign = { same: " ", add: "+", del: "-" };

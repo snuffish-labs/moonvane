@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { sending } from "../../helpers/held.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { ProposalCard } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -44,7 +45,7 @@ function chat(card: ProposalCard, keys = true, held = false) {
         since={undefined}
         answer={answer}
         keys={keys}
-        held={held}
+        held={held ? sending(shown) : null}
         onReview={vi.fn()}
         onHandOff={vi.fn()}
       >
@@ -81,7 +82,7 @@ describe("a coordinator's proposal", () => {
     expect(band.textContent).toContain("The coordinator is waiting for you");
     expect(band.textContent).toContain("Each gets its own worktree of ");
     expect(band.textContent).toContain(
-      "in Accept edits mode on your default model, as you picked. Each commits its work on its own branch. Nothing is pushed.",
+      "in Accept edits mode on your default model, as you picked. Each commits its work on its own branch. Nothing is pushed until you say so.",
     );
     expect(band.textContent).not.toContain("queue");
     expect([...band.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
@@ -96,7 +97,7 @@ describe("a coordinator's proposal", () => {
     const terms = () => document.querySelector(".kd-proposal-terms")?.textContent;
     chat(proposal({ sessions: [filter, { ...report, uncommitted: true }] }));
     expect(terms()).toContain(
-      "Each commits its work on its own branch, but not #4215, as you said. Nothing is pushed.",
+      "Each commits its work on its own branch, but not #4215, as you said. Nothing is pushed until you say so.",
     );
     cleanup();
     chat(proposal({ sessions: [{ ...filter, uncommitted: true }] }));

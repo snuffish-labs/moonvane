@@ -52,7 +52,12 @@ class HubProcess extends EventEmitter implements SessionProcess {
     const post = (msg: HostMsg) => void this.emit("message", structuredClone(msg));
     this.#hub = new SessionHub({ context: { cwd, forkOf: null, sessionId: null }, onHostMsg: post });
     this.#hub.attachAgent({
-      ...{ sessionId: null, send: (text) => void this.got.push(text), steer: () => undefined, append: () => undefined },
+      ...{
+        sessionId: null,
+        send: (text) => void this.got.push(text),
+        steer: async () => undefined,
+        append: () => undefined,
+      },
       ...{ interrupt: async () => void this.stopped++, stopTask: async () => undefined, close: () => undefined },
       control: {
         ...{ setModel: async () => undefined, setMode: async (m) => m, setEffort: async () => undefined },
@@ -71,7 +76,13 @@ class HubProcess extends EventEmitter implements SessionProcess {
       connectHostPort(
         this.#hub,
         { postMessage: post, on: (_event: "message", fn: (e: { data: unknown }) => void) => void (this.#toHost = fn) },
-        { plan: () => undefined, context: () => undefined, trusted: () => undefined, codeDrawings: () => undefined },
+        {
+          plan: () => undefined,
+          context: () => undefined,
+          trusted: () => undefined,
+          always: () => undefined,
+          codeDrawings: () => undefined,
+        },
       ),
     );
   }
@@ -328,11 +339,14 @@ describe("a word", () => {
     expect((await note(by, quote)).error).toContain("stands in no message");
   });
 
-  it.each(["open PR", "Push it!", "push", "pr"])("can be shorter when it asks for a push: %s", async (typed) => {
-    const { by, note, type } = await atWork();
-    type(by, typed);
-    expect(await note(by, typed.toUpperCase())).toMatchObject({ quote: typed });
-  });
+  it.each(["open PR", "Push it!", "push", "pr", "merge"])(
+    "can be shorter when it asks for a push or a merge: %s",
+    async (typed) => {
+      const { by, note, type } = await atWork();
+      type(by, typed);
+      expect(await note(by, typed.toUpperCase())).toMatchObject({ quote: typed });
+    },
+  );
 
   it.each([
     ["a message about something else", "ok do it", "do it", "too short to be a word"],
@@ -349,11 +363,24 @@ describe("a word", () => {
     ["Looks good.\n\nNo, never\npush that", "PUSH", "No, never push that"],
     ["- open PR\n\nThe rest can wait.", "open pr", "open PR"],
     [withFiles("open PR", ["/tmp/text.md"]), "open PR", "open PR"],
-  ])("is the whole sentence when it asks for a push: %s", async (typed, quote, whole) => {
-    const { by, note, type } = await atWork();
-    type(by, typed);
-    expect(await note(by, quote)).toMatchObject({ quote: whole });
-  });
+    ["PRs created, don't set auto-merge yet", "set auto-merge", "PRs created, don't set auto-merge yet"],
+    ["Never automerge these. Thanks!", "automerge these", "Never automerge these"],
+    ["Not before Anna is back, set auto-complete", "set auto-complete", "Not before Anna is back, set auto-complete"],
+    ["Don't comment on #518 yet. Thanks!", "comment on #518", "Don't comment on #518 yet"],
+    ["Once Anna agrees, reply to her thread", "reply to her thread", "Once Anna agrees, reply to her thread"],
+    ["Don’t open an issue for this yet", "open an issue for this", "Don’t open an issue for this yet"],
+    ["Skapa inte någon issue än", "någon issue än", "Skapa inte någon issue än"],
+    ["dont comment on #518 yet", "comment on #518", "dont comment on #518 yet"],
+    ["Hold off, let Anna look, then reply to her", "reply to her", "Hold off, let Anna look, then reply to her"],
+    ["Vänta tills Anna har tittat och svara henne", "svara henne", "Vänta tills Anna har tittat och svara henne"],
+  ])(
+    "is the whole sentence when it asks for a push or a merge, or leaves out a condition: %s",
+    async (typed, quote, whole) => {
+      const { by, note, type } = await atWork();
+      type(by, typed);
+      expect(await note(by, quote)).toMatchObject({ quote: whole });
+    },
+  );
 
   it("is over once a short one is taken back, until you type it again", async () => {
     const { by, report, note, tell, type, coordinators } = await atWork();
@@ -370,6 +397,19 @@ describe("a word", () => {
     vi.setSystemTime(Date.now() + 1000);
     type(by, "open PR");
     expect(await note(by, "open PR")).toMatchObject({ quote: "open PR" });
+  });
+
+  it("is one item of a list, whatever the others say", async () => {
+    const { by, note, type } = await atWork();
+    type(by, "- Rename the export button\n- Don't touch the footer\n1) Add a test for the list");
+    expect(await note(by, "Add a test for the list")).toMatchObject({ quote: "Add a test for the list" });
+    expect(await note(by, "touch the footer")).toMatchObject({ quote: "Don't touch the footer" });
+  });
+
+  it("stays as short as it was quoted when the rest is about something else", async () => {
+    const { by, note, type } = await atWork();
+    type(by, "#4211 should create the filter first, #4215 can push and open its PR");
+    expect(await note(by, "create the filter first")).toMatchObject({ quote: "create the filter first" });
   });
 
   it("takes eight characters, and signs that mean something to a search as they are", async () => {
@@ -713,6 +753,58 @@ describe("the end of a word", () => {
     expect((await tell(by, filter, word)).error).toMatch(/was marked done after that/);
     sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
     expect(await list(by)).toMatchObject({ words: [{ good: false, ended: "work over" }] });
+  });
+
+  it("leaves what you typed after the push alone, though MoonVane sees that push later", async () => {
+    const { by, filter, report, sessions, process, note, tell, list, type } = await atWork();
+    const { word: before } = await note(by, ORDER);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const pass = () => vi.setSystemTime(Date.now() + 1000);
+    sessions.markDone(filter, true);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    sessions.markFinished(() => false);
+    pass();
+    type(by, "Rebase it on main.");
+    pass();
+    // Read again with the same left: nothing changed, but it wasn't pushed by then.
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    pass();
+    type(by, "merge it");
+    const { word } = await note(by, "merge it");
+    type(by, "set auto-merge");
+    pass();
+    // A read that failed saw nothing.
+    sessions.noteWorkLeft(repo("shop-web"), null);
+    pass();
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect(await list(by)).toMatchObject({
+      words: [
+        { word: before, ended: "work over" },
+        { word, good: true },
+      ],
+    });
+    expect((await note(by, "rebase it on main")).error).toContain("stands in no message");
+    expect(await note(by, "set auto-merge")).toHaveProperty("word");
+    expect((await tell(by, report, before)).error).toMatch(/^That word ended with the work it was for/);
+    expect(await tell(by, report, word, { text: "Merge your pull request." })).toHaveProperty("decision");
+  });
+
+  it("comes with your own done mark for what you typed until then, though another's earlier push is seen later", async () => {
+    const { by, filter, report, sessions, process, note } = await atWork();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const pass = () => vi.setSystemTime(Date.now() + 1000);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    sessions.markFinished(() => false);
+    pass();
+    process(by).fromWindow({ type: "send", text: "The search index may change." });
+    await vi.waitFor(async () => expect(await note(by, "the search index may change")).toHaveProperty("word"));
+    pass();
+    sessions.markDone(filter, true);
+    pass();
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect((await note(by, "the search index may change")).error).toContain("stands in no message");
   });
 
   it("doesn't come before the folder of what a session finished is read", async () => {
@@ -1686,8 +1778,8 @@ it("knows the files you attached after the work they came with is over and MoonV
   const path = "/Users/me/at 10\u202fPM.mov";
   const words = new Words(file, vi.fn(), vi.fn());
   words.typed("c", withFiles("Fix this.", [path]));
-  words.follow(new Map([["c", 1]]), new Set());
-  words.follow(new Map([["c", 0]]), new Set());
+  words.follow(new Map([["c", null]]), new Set());
+  words.follow(new Map([["c", Date.now()]]), new Set());
   const again = new Words(file, vi.fn(), vi.fn());
   again.load();
   expect(again.withPaths("c", "See /Users/me/at 10 PM.mov")).toBe(`See ${path}`);

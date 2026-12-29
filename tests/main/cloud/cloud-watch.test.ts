@@ -18,6 +18,9 @@ import {
   readWork,
 } from "../../../src/main/cloud/cloud-watch.js";
 
+// A test here runs git up to some seventy times, which passes vitest's own five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 let root: string;
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-cloud-watch-")));

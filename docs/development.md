@@ -108,9 +108,8 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check, the visual checks (four jobs that share the files), *Unit tests* (types,
-lint, and the tests of MoonVane and its packages) and *MoonVane* (the build, the app launch, the budgets and the
-dependencies). One job, `check`, gathers their results, and it is the status branch protection requires. A
+CI runs these as parallel jobs: the docs check, the visual checks (four jobs that share the files) and MoonVane's other
+checks (including `@moonvane/dsl`, `@moonvane/core`, `@moonvane/pulls` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
@@ -135,7 +134,8 @@ doesn't.
 It then launches the app again and measures it:
 
 - **Startup.** How long the relaunch takes to show the window and to bring its sessions back: `Startup:` in the log,
-  and `dist/perf/startup.json`.
+  and `dist/perf/startup.json`. It launches three times and keeps the fastest of each, since a busy CI machine slows
+  any one launch and slow code slows all three.
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
 

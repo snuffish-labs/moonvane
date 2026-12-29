@@ -3,7 +3,7 @@
 
 import { isTestCommand, testCounts } from "../../shared/test-runs.js";
 import { commonWords } from "../review/word-diff.js";
-import { type ToolCall, type ToolStatus, toolInput } from "./turn.js";
+import { isDenied, type ToolCall, type ToolStatus, toolInput } from "./turn.js";
 
 export type Lines = { added: number; removed: number };
 
@@ -13,6 +13,8 @@ export interface Outcome {
   word: string;
   /** What an edit added to its file and took out of it. */
   lines: Lines | null;
+  /** You denied the call, so it never ran. */
+  denied?: true;
 }
 
 /** Past this many pairs of lines an edit isn't compared while the chat draws, and has no count. */
@@ -28,6 +30,33 @@ function changedLines(before: string, after: string): Lines | null {
   if (a.length * b.length > MOST_PAIRS) return null;
   const { keptA, keptB } = commonWords(a, b);
   return { added: b.length - keptB.size, removed: a.length - keptA.size };
+}
+
+/**
+ * An edit's lines as a diff: ` ` before one that stays, `-` one that went and `+` one that came. Texts too long to
+ * compare are all gone and all new.
+ */
+export function lineChanges(before: string, after: string): string[] {
+  const a = before === "" ? [] : before.split("\n");
+  const b = after === "" ? [] : after.split("\n");
+  const { keptA, keptB } =
+    a.length * b.length > MOST_PAIRS ? { keptA: new Set(), keptB: new Set() } : commonWords(a, b);
+  const out: string[] = [];
+  let j = 0;
+  const came = () => {
+    for (; j < b.length && !keptB.has(j); j++) out.push(`+${b[j]}`);
+  };
+  a.forEach((line, i) => {
+    if (!keptA.has(i)) {
+      out.push(`-${line}`);
+      return;
+    }
+    came();
+    out.push(` ${line}`);
+    j++;
+  });
+  came();
+  return out;
 }
 
 /** The sum; null when any of them isn't known, or there are none. */
@@ -82,6 +111,8 @@ function commandOutcome(call: ToolCall, status: "done" | "error", output: string
 }
 
 export function outcomeOf(call: ToolCall, status: ToolStatus, output: string): Outcome {
+  if ((status === "error" || status === "idle") && isDenied(output))
+    return { status, word: "", lines: null, denied: true };
   if (call.name === "Bash" && (status === "done" || status === "error")) return commandOutcome(call, status, output);
   return { status, word: "", lines: status === "done" ? linesIn(call, output) : null };
 }

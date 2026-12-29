@@ -34,6 +34,7 @@ import type { Worktrees } from "../coordinator/worktrees.js";
 import { repositoryIn } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionItem } from "../sessions/sessions.js";
+import type { Always } from "./always.js";
 import {
   claudeChangeOf,
   effortOf,
@@ -118,6 +119,8 @@ export interface MainSettingsDeps {
   onClaudeDefaultsChanged: () => void;
   /** Claude Code's model list, with what each alias resolves to now. */
   claudeModels: () => Promise<ModelInfo[]>;
+  /** What the user pressed Always for, by repository. */
+  always: Pick<Always, "all" | "remove">;
   /** The environment sessions get, whose model and effort go before Claude Code's settings. */
   env: Record<string, string | undefined>;
   repositories: () => NamedRepo[];
@@ -532,6 +535,7 @@ export class MainSettings {
       claude,
       file: tilde(this.settingsFile()),
       launchAtLogin: this.launchAtLogin(),
+      always: this.deps.always.all(),
       keyMap: this.keyMap,
       keysFile: tilde(this.keysFile()),
     };
@@ -631,8 +635,8 @@ export class MainSettings {
     });
   }
 
-  /** Reads the default permission mode Claude Code starts a session in `cwd` with. */
-  defaultMode(cwd: string): Promise<string | null> {
+  /** Reads the default permission mode Claude Code starts a session in `cwd` with; without it, the user's own. */
+  defaultMode(cwd?: string): Promise<string | null> {
     return readDefaultMode(this.claudeSettingsFile(), cwd);
   }
 
@@ -741,8 +745,16 @@ export class MainSettings {
     return editorLink(checkout, path, line);
   }
 
+  /** Asks again for a kind of call that Always on an approval card allowed. */
+  private async removeAlways(value: unknown): Promise<void> {
+    const { repository, key } = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    if (typeof repository !== "string" || typeof key !== "string") throw new Error("What to ask for again isn't clear");
+    await this.deps.always.remove(repository, key);
+  }
+
   /** Applies one setting change from Settings, serialized with other writes. */
   set(key: unknown, value: unknown): Promise<void> {
+    if (key === "removeAlways") return this.removeAlways(value);
     const claude = claudeChangeOf(key, value);
     return this.inTurn(async () => {
       // Against the settings when its turn comes, so two quick changes don't undo each other.

@@ -19,6 +19,7 @@ type Place =
   | "code"
   | "home"
   | "tour"
+  | "steps"
   | "history"
   | "queue"
   | "pulls"
@@ -160,6 +161,8 @@ const everywhere: Row[] = [
   ]),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),
+  change("window.sessionBelow", "Show the session below, in the sidebar", EVERYWHERE),
+  change("window.sessionAbove", "Show the session above, in the sidebar", EVERYWHERE),
   change("window.sidebar", "Fold the sidebar to a rail of icons, or unfold it", EVERYWHERE),
   // Zooming in takes = too, which is + without ⇧ on a US keyboard.
   fixed("together", "⌘+ / ⌘−", "Zoom the whole app in or out", EVERYWHERE, ["Mod++", "Mod+=", "Mod+-"]),
@@ -182,12 +185,16 @@ const everywhere: Row[] = [
   fixed("typed", "⌘B / ⌘I / ⌘E", "Make the selected words bold, italic or code, while you write", WRITES),
   fixed("typed", "⌘K", "Link the selected words, while you write", WRITES),
   fixed("typed", "/", "Add a table, a list, code or another block, while you write", WRITES),
-  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, Work", [...LISTS, "tour"]),
+  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, Work, a turn's steps", [
+    ...LISTS,
+    "tour",
+    "steps",
+  ]),
   fixed(
     "two",
     "gg / G",
     "Go to the list's first or last row",
-    [...LISTS, "overview", "threads", "iterations", "own pull"],
+    [...LISTS, "overview", "threads", "iterations", "own pull", "steps"],
     ENDS,
   ),
   fixed("together", "L / H", "Step into a workspace's sessions in the sidebar or History's preview, or back out", [
@@ -277,6 +284,7 @@ const session: Row[] = [
   fixed("app", "Esc", "Close the subagents pane", ["subagents"]),
   change("mcp.find", "Find a tool, in an MCP server's menu", ["mcp"]),
   fixed("go", "⌫", "Go back to every MCP server, in an MCP server's menu", ["mcp"]),
+  change("steps.nextFailure", "Go to the next step that failed, in a turn's steps", ["steps"]),
   change("session.archive", "Archive the session", [...OVER_SESSION, ...PULL]),
   fixed("go", "↵", "Stop the turn and archive, when Archive asks", ["archive"]),
   change("session.archiveLater", "Archive once the turn ends, when Archive asks", ["archive"]),

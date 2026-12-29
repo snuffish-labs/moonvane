@@ -360,7 +360,7 @@ describe("the outbox", () => {
     q.hold("s1", msg("x"));
     q.hold("s1", deny("y"));
     q.hold("s2", { type: "answer", id: "z", answer: { decision: "always" } });
-    expect(q.allowed("s2")).toEqual({ runs: "npm run migrate" });
+    expect(q.allowed("s2")).toEqual({ runs: "npm run migrate", always: true });
     expect(q.allowed("s3")).toBeUndefined();
     q.takeBackAllowed();
     expect(queue()).toEqual(["s1/x", "s2/z"]);
@@ -391,6 +391,18 @@ describe("the outbox", () => {
     q.hold("s1", msg("x"));
     vi.advanceTimersByTime(OUTBOX_MS);
     expect(q.undo("x")).toBe(false);
+  });
+
+  it("says of each held answer what it says and when it leaves", () => {
+    vi.setSystemTime(NOW);
+    const { q, openCard } = held();
+    openCard("s2", "y");
+    q.hold("s1", { type: "answer", id: "x", answer: { decision: "always" } });
+    q.hold("s2", { type: "answer", id: "y", answer: { decision: "deny", note: "Keep it" } });
+    expect(q.sending.map(({ outcome, said, until }) => [outcome, said, until - NOW])).toEqual([
+      ["approved", "Always", OUTBOX_MS],
+      ["denied", "Keep it", OUTBOX_MS],
+    ]);
   });
 
   it("refuses a card that no longer waits or a surface, and drops a held answer whose card closes", () => {
@@ -818,7 +830,7 @@ describe("needs-you.ts against SessionHub over its host port", () => {
           toHost = fn;
         },
       },
-      { plan: () => {}, context: () => {}, trusted: () => {}, codeDrawings: () => undefined },
+      { plan: () => {}, context: () => {}, trusted: () => {}, always: () => {}, codeDrawings: () => undefined },
     );
     return { hub, queue, opened };
   }

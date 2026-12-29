@@ -3,7 +3,7 @@
 import type { SubagentInfo } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { cloneElement, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Land } from "../../../src/renderer/window/route.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -11,6 +11,8 @@ import type { HandoffLink } from "../../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../../src/main/plans/phase-checks.js";
 import { ChatColumn, type ChatColumnProps, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 import { withFiles } from "../../../src/renderer/chat/files.js";
+import type { Sending } from "../../../src/shared/cards.js";
+import { held, sending } from "../../helpers/held.js";
 
 afterEach(cleanup);
 
@@ -277,7 +279,7 @@ describe("ChatColumn", () => {
   it("says on your side of the turn that Claude waits for you, since when and what for", () => {
     const waits = new Map([["a", Date.now() - 5 * 60_000]]);
     const watchWaits: WatchWaits = (fn) => {
-      fn(waits, new Set());
+      fn(waits, held());
       return () => {};
     };
     const bash = { ...approval, tool: "Bash" };
@@ -299,38 +301,103 @@ describe("ChatColumn", () => {
     cleanup();
     const waits = { id: "p", kind: "proposal" as const, folder: "/r", mode: null, model: null, sessions: [] };
     // Needs you holds your Start for as long as you can undo it there.
-    let hold: (held: ReadonlySet<string>) => void = () => {};
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
     const watchWaits: WatchWaits = (fn) => {
-      hold = (held) => fn(new Map(), held);
+      hold = (now) => fn(new Map(), now);
       return () => {};
     };
     column({ cards: [waits], draft: "", busy: true, watchWaits });
     expect(line()).toBeNull();
     const buttons = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^(Edit a brief|Start 0)/ });
     expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
-    act(() => hold(new Set(["p"])));
+    act(() => hold(held("p")));
     expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
     expect(screen.getByText(/^You started this from Needs you/)).toBeTruthy();
     expect(screen.getByText("with a proposal", { exact: false }).closest(".kd-turn-mine")).not.toBeNull();
   });
 
-  it("says with what you send that Needs you holds your answer to the card", () => {
-    let hold: (held: ReadonlySet<string>) => void = () => {};
+  it("says that what you write instead closes Claude's questions, but not once you answered in Needs you", () => {
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
     const watchWaits: WatchWaits = (fn) => {
-      hold = (held) => fn(new Map(), held);
+      hold = (now) => fn(new Map(), now);
+      return () => {};
+    };
+    const one = { question: "Which page first?", header: "Page", multiSelect: false, options: [] };
+    const asks = (...questions: (typeof one)[]) => ({ id: "q", kind: "question" as const, questions });
+    const says = (what: string) => screen.queryByText(`Or write what you want instead. That closes ${what}.`);
+    const send = (name: RegExp) => screen.queryByRole("button", { name });
+    column({ cards: [asks(one, { ...one, question: "And then?" })], watchWaits });
+    expect(says("all 2 questions")).toBeTruthy();
+    expect(send(/^Send instead/)).toBeTruthy();
+    act(() => hold(held("q")));
+    expect(says("all 2 questions")).toBeNull();
+    expect(send(/^Send instead/)).toBeNull();
+    cleanup();
+    column({ cards: [asks(one)] });
+    expect(says("the question")).toBeTruthy();
+    cleanup();
+    // A command says nothing about the question, and waits its turn. A path isn't one.
+    const commands = [{ name: "compact", description: "", argumentHint: "" }];
+    column({ cards: [asks(one)], commands, draft: "/compact keep the plan" });
+    expect(says("the question")).toBeNull();
+    expect(send(/^Send instead/)).toBeNull();
+    cleanup();
+    column({ cards: [asks(one)], commands, draft: "/compactor.ts first" });
+    expect(send(/^Send instead/)).toBeTruthy();
+    cleanup();
+    // A subagent asked: what you write goes to Claude, who isn't the one that waits.
+    column({ cards: [{ ...asks(one), agent: "a1" }] });
+    expect(says("the question")).toBeNull();
+    expect(send(/^Send instead/)).toBeNull();
+  });
+
+  it("says that what you write instead denies an approval, and closes a surface Claude waits for", () => {
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (now) => fn(new Map(), now);
+      return () => {};
+    };
+    const says = (what: string) => screen.queryByText(`Or write what you want instead. That denies ${what}.`);
+    const send = () => screen.queryByRole("button", { name: /^Send instead/ });
+    column({ cards: [{ ...approval, tool: "Bash" }], watchWaits });
+    expect(says("the command")).toBeTruthy();
+    expect(send()).toBeTruthy();
+    // Deny… has a place of its own for what to do instead.
+    fireEvent.click(screen.getByRole("button", { name: "Deny…" }));
+    expect(says("the command")).toBeNull();
+    act(() => hold(held(approval.id)));
+    expect(send()).toBeNull();
+    cleanup();
+    column({ cards: [{ ...approval, tool: "WebFetch", agent: "a1" }] });
+    expect(says("it")).toBeNull();
+    expect(send()).toBeNull();
+    cleanup();
+    const closes = () => screen.queryByText("Send closes the surface without an answer.");
+    column({ cards: [], waitingSurfaces: ["receipt"], watchWaits });
+    expect(closes()).toBeTruthy();
+    expect(send()).toBeTruthy();
+    act(() => hold(held("receipt")));
+    expect(closes()).toBeNull();
+    expect(send()).toBeNull();
+  });
+
+  it("says with what you send that Needs you holds your answer to the card", () => {
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (now) => fn(new Map(), now);
       return () => {};
     };
     const { send } = column({ cards: [approval], watchWaits });
     fireEvent.keyDown(box(), { key: "Enter" });
-    act(() => hold(new Set([approval.id])));
+    act(() => hold(held(approval.id)));
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(send.mock.calls).toEqual([["next"], ["next", true]]);
   });
 
   it("shows a card answered in Needs you as answered, for as long as you can undo it there", () => {
-    let hold: (held: ReadonlySet<string>) => void = () => {};
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
     const watchWaits: WatchWaits = (fn) => {
-      hold = (held) => fn(new Map(), held);
+      hold = (now) => fn(new Map(), now);
       return () => {};
     };
     column({ watchWaits });
@@ -338,13 +405,79 @@ describe("ChatColumn", () => {
     expect(off()).toBe(false);
     const remember = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Remember/ });
     fireEvent.click(remember());
-    act(() => hold(new Set(["t"])));
-    expect(off()).toBe(true);
-    expect(screen.getByText(/^You answered this in Needs you/)).toBeTruthy();
-    act(() => hold(new Set()));
+    const settings = { files: [], hooks: [], mcpServers: [], unreadable: [] };
+    const trust = { id: "t", kind: "trust" as const, cwd: "/r", settings };
+    act(() => hold(new Map([["t", sending(trust, { outcome: "approved" })]])));
+    expect(screen.queryByRole("button", { name: /^Trust and load/ })).toBeNull();
+    expect(screen.getByText("You trusted this folder in Needs you")).toBeTruthy();
+    act(() => hold(held()));
     expect(off()).toBe(false);
-    expect(screen.queryByText(/^You answered this in Needs you/)).toBeNull();
+    expect(screen.queryByText("You trusted this folder in Needs you")).toBeNull();
     expect(remember().checked).toBe(true);
+  });
+
+  it("folds a card answered in Needs you to what you answered, when it goes, and Undo", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const undo = vi.fn(async () => true);
+    vi.stubGlobal("moonvane", { needsYou: { undo } });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const one = { question: "Which page first?", header: "Page", multiSelect: false, options: [] };
+    const asks = { id: "q", kind: "question" as const, questions: [one, { ...one, question: "And then?" }] };
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (now) => fn(new Map(), now);
+      return () => {};
+    };
+    const { answer } = column({ cards: [asks], watchWaits });
+    act(() => void vi.advanceTimersByTime(1000));
+    act(() => hold(new Map([["q", sending(asks, { said: "The cart · Checkout" })]])));
+    const folded = screen.getByRole("region", { name: "You answered 2 questions in Needs you" });
+    expect(folded.textContent).toContain("goes to Claude in 8 s");
+    expect(folded.textContent).toContain("The cart · Checkout");
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(folded.textContent).toContain("goes to Claude in 6 s");
+    // A screen reader hears that it is answered, and not each second after.
+    expect(screen.getByText("goes to Claude in 6 s").getAttribute("aria-live")).toBe("off");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Undo" }), { detail: 1 }));
+    expect(undo).toHaveBeenCalledWith("q");
+    act(() => hold(held()));
+    expect(document.activeElement?.className).toBe("kd-band");
+    // Undo's second click lands where the card has its answer.
+    const field = screen.getByRole("textbox", { name: /^Other/ });
+    fireEvent.change(field, { target: { value: "The cart" } });
+    const next = () => fireEvent.click(screen.getByRole("button", { name: /^Answer/ }), { detail: 2 });
+    next();
+    expect(screen.queryByText("And then?")).toBeNull();
+    act(() => void vi.advanceTimersByTime(1000));
+    next();
+    expect(screen.getByText("And then?")).toBeTruthy();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("says what you allowed or denied in Needs you, and why Undo came too late", async () => {
+    vi.stubGlobal("moonvane", { needsYou: { undo: async () => false } });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const bash = { ...approval, tool: "Bash", detail: "rm -rf build\nnpm run build" };
+    const show = (answer: Partial<Sending>) => {
+      column({
+        cards: [bash],
+        watchWaits: (fn) => {
+          fn(new Map(), new Map([["a", sending(bash, answer)]]));
+          return () => {};
+        },
+      });
+    };
+    show({ outcome: "approved", said: "Always" });
+    expect(screen.getByRole("region", { name: "You allowed the command in Needs you" }).textContent).toContain(
+      "Always · rm -rf build npm run build",
+    );
+    cleanup();
+    show({ outcome: "denied", said: "Keep build", until: Date.now() - 1 });
+    const denied = screen.getByRole("region", { name: "You denied the command in Needs you" });
+    expect(denied.textContent).toContain("going to Claude");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Too late to undo: that answer has left.")).toBeTruthy();
   });
 
   it("answers a card with its id", () => {

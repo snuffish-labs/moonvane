@@ -22,8 +22,14 @@ export type ApprovalCard = {
   detail: string;
   /** What it would change, for a tool that edits a file; absent for any other. */
   change?: ApprovalChange;
-  /** Rule "Always" would add for this session, e.g. `Bash(npm test)`; null when the CLI offered none. */
+  /** What "Always" would allow in this repository, e.g. `Bash(npm test)`; null when it can't be offered. */
   rule: string | null;
+  /** Always would allow only this call as it stands, not a kind of call. */
+  exact?: true;
+  /** Always holds only until MoonVane quits: this computer has nowhere safe to keep it. */
+  untilQuit?: true;
+  /** Always holds in the session's folder, which is no whole repository. */
+  inFolder?: true;
   /** The subagent that asked (its task id, as `SubagentInfo.id`); absent when the main thread did. */
   agent?: string;
 };
@@ -158,6 +164,8 @@ export type HostMsg =
   /** The shells, subagents and workflows that run beside the turns, whenever they change: one can outlive its turn. */
   | { type: "background"; tasks: RunningTask[] }
   | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean }
+  /** The user pressed Always for these kinds of call: main keeps them for the repository. */
+  | AlwaysMsg
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
@@ -177,6 +185,8 @@ export type HostMsg =
    * coordinator's has its `images`, which main may pass on to a session it starts.
    */
   | { type: "sent"; text: string; images?: ImageInput[] }
+  /** The session's permission mode changed: main starts it again in this one, or in the user's own default (null). */
+  | { type: "mode"; mode: PermissionMode | null }
   /** How many user messages are currently queued behind the running turn across connected clients. */
   | { type: "queued"; count: number }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
@@ -317,6 +327,7 @@ export type MainMsg =
   | WriteMsg
   | FollowMsg
   | TrustedMsg
+  | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
   | { type: "tab" }
@@ -350,6 +361,10 @@ export type TrustedMsg = {
   folders: Record<string, string>;
   planFolders?: Record<string, string>;
 };
+/** A kind of call that Always on an approval card covers: what tells it from others, and what the user reads of it. */
+export type Kind = { key: string; text: string };
+/** From main it is every kind the user allowed for good in the session's repository, in place of what it said before; `untilQuit` when none is kept longer, `inFolder` when they count in its folder alone. */
+export type AlwaysMsg = { type: "always"; kinds: Kind[]; untilQuit?: true; inFolder?: true };
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
@@ -699,12 +714,19 @@ function latestOf(turn: unknown): HostMsg | null {
   return ok ? { type: "latest", turn: turn as LatestTurn } : null;
 }
 
+function modeMsgOf(value: unknown): HostMsg | null {
+  if (value === null) return { type: "mode", mode: null };
+  const mode = PERMISSION_MODES.find((m) => m === value);
+  return mode ? { type: "mode", mode } : null;
+}
+
 function queuedOf(count: unknown): HostMsg | null {
   return typeof count === "number" && Number.isInteger(count) && count >= 0 ? { type: "queued", count } : null;
 }
 
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", sentOf],
+  ["mode", (m) => modeMsgOf(m.mode)],
   ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],
@@ -713,6 +735,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
+  ["always", alwaysMsgOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.tasks)],
   ["doing", (m) => doingOf(m.call)],
@@ -932,6 +955,22 @@ export function trustedMsgOf(data: unknown): TrustedMsg | null {
   return { type, folders: Object.fromEntries(all), planFolders: Object.fromEntries(planEntries) };
 }
 
+const isKind = (v: unknown): v is Kind =>
+  typeof v === "object" && v !== null && "key" in v && "text" in v && isText(v.key) && typeof v.text === "string";
+
+/** Kinds of call, checked where they enter a process; null when one isn't. */
+export const kindsIn = (v: unknown): Kind[] | null =>
+  Array.isArray(v) && v.every(isKind) ? v.map(({ key, text }) => ({ key, text })) : null;
+
+/** What the user allowed for good, checked where it enters the host or main; null for anything else. */
+export function alwaysMsgOf(data: unknown): AlwaysMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, kinds: said, untilQuit, inFolder } = data as Record<string, unknown>;
+  const kinds = type === "always" ? kindsIn(said) : null;
+  if (!kinds) return null;
+  return { type: "always", kinds, ...(untilQuit === true && { untilQuit }), ...(inFolder === true && { inFolder }) };
+}
+
 /** Whether drawings with code are on, checked where it enters the host; null for anything else. */
 export function codeDrawingsMsgOf(data: unknown): CodeDrawingsMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -1094,6 +1133,9 @@ export type TurnEnd = "done" | "stopped" | "error";
 export type CutBy = "quit" | "crash";
 /** What Claude Code gets, and keeps as the call's result, for a call whose approval still waited when the user stopped the turn. */
 export const STOPPED_WAITING = "The user stopped the turn.";
+/** The same for an approval, a question or a surface that still waited when the user sent a message instead of answering. */
+export const WROTE_INSTEAD =
+  "The user closed this without allowing or answering it, and wrote a message instead. Go by that message.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";
 /** Metadata flag on a user message that MoonVane sent in the user's place: who wrote it (a SaidBy under the flag). */
@@ -1125,6 +1167,8 @@ export type ModelOption = {
   description: string;
   resolvedModel: string | null;
   efforts: EffortLevel[];
+  /** Claude Code keeps it out of its own short list, as it does the models a newer one replaced. */
+  older?: true;
 };
 
 /** A plan rate-limit window (claude.ai subscription), from the SDK's rate_limit_event. */

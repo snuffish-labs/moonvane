@@ -37,7 +37,7 @@ A shortcut with an id in the tables below can have another key. The keys you cha
 shortcut at a time.
 
 ```json
-{ "leader": ",", "window.palette": "Mod+Shift+K", "window.tour": "F2" }
+{ "leader": ",", "window.palette": "Mod+Shift+L", "window.tour": "F2" }
 ```
 
 - **How a key is written.** Any of `Mod+`, `Ctrl+`, `Alt+` and `Shift+`, then one key: a letter, a digit, a sign, `Space`,
@@ -52,6 +52,9 @@ shortcut at a time.
   shortcut works outside one. You press `handoff.save`, `plan.save`, `review.suggest` and
   `write.markdown` while you type, so they can't
   have such a key.
+
+- **When a new shortcut's key was yours already.** If your file gave ⇧⌘J or ⇧⌘K to another shortcut, that one keeps it, and
+  `window.sessionBelow` or `window.sessionAbove` is on ⌥⇧⌘J or ⌥⇧⌘K (or a free F key, when you gave those away too) until you give it a key.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
   digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
@@ -84,6 +87,8 @@ more than one press.
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⌘↵ | Continue a past session or handoff, in History | |
 | ⌘1–9 | Show workspace 1 to 9 | |
+| ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
+| ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it | `window.sidebar` |
 | ⌘+ / ⌘− | Zoom the whole app in or out | |
 | ⌘, | Open Settings | `window.settings` |
@@ -100,7 +105,7 @@ more than one press.
 | ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
 | ⌘K | Link the selected words, while you write | |
 | / | Add a table, a list, code or another block, while you write | |
-| J / K | Move through the list: the sidebar, History, pull requests, Work | |
+| J / K | Move through the list: the sidebar, History, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |
@@ -168,6 +173,7 @@ more than one press.
 | Esc | Close the subagents pane | |
 | / | Find a tool, in an MCP server's menu | `mcp.find` |
 | ⌫ | Go back to every MCP server, in an MCP server's menu | |
+| N | Go to the next step that failed, in a turn's steps | `steps.nextFailure` |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
 | E | Archive once the turn ends, when Archive asks | `session.archiveLater` |

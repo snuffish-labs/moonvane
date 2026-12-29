@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir, release } from "node:os";
+import { homedir, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -165,9 +165,13 @@ import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
+import { allowedIn } from "./settings/allowed-in.js";
+import { Always, byKeychain } from "./settings/always.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
+import { FirstRun } from "./setup/first-run.js";
+import { findTools, openSignIn } from "./setup/tools.js";
 import {
   createOpenFileQueue,
   DOCK_RECENT_FOLDERS,
@@ -263,6 +267,10 @@ const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
 const NOTES_CHANGED = "coordinator:notes-changed";
 /** What the Tour marks features by (src/shared/ipc.ts's TourBridge; written in src/preload/preload.cts too). */
+const SETUP_WELCOME = "setup:welcome";
+const SETUP_DONE = "setup:done";
+const SETUP_TOOLS = "setup:tools";
+const SETUP_SIGN_IN = "setup:sign-in";
 const TOUR_MARKS = "tour:marks";
 const TOUR_CHANGED = "tour:marks-changed";
 const TOUR_TRIED = "tour:tried";
@@ -604,6 +612,12 @@ function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type:
   });
 }
 
+/** Sends session `to` what you allowed for good where it works. */
+function sendAlways(all: Sessions, to: string): void {
+  const session = all.list().find((s) => s.id === to);
+  if (session) all.send(to, always.msgFor(allowedIn(session.cwd, session.own)));
+}
+
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "turn") void reviews.turnStarted(id);
@@ -611,9 +625,14 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   tellAlerts(id, msg);
   // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
   if (msg.type === "trust") handleTrustMsg(all, id, msg);
+  if (msg.type === "always") {
+    const session = all.list().find((s) => s.id === id);
+    if (session) void always.add(allowedIn(session.cwd, session.own).place, msg.kinds);
+  }
   // It may have been starting as you trusted one, with the folders from before, or as you changed a setting.
   if (msg.type === "ready") {
     sendTrusted(all, id);
+    sendAlways(all, id);
     all.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
   }
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
@@ -1151,7 +1170,7 @@ const workLeft = new WorkLeft({
   before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
   read: workLeftIn,
-  note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
+  note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
   readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
@@ -1257,6 +1276,11 @@ const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
 /** What the Tour marks features by: only its own page's channels, below, write it. */
+/** Whether the window opens on the guided start (plan GS). */
+const firstRun = new FirstRun(app.getPath("userData"), join(app.getPath("userData"), "setup.json"));
+/** What the guided start looks for tools with. */
+const computer = { env: process.env, home: homedir(), exists: existsSync };
+
 const tourMarks = new TourMarksFile({
   file: join(app.getPath("userData"), "tour.json"),
   on: () => settingsStore.current.tourMarks,
@@ -1472,12 +1496,12 @@ const quitAsk = new QuitAsk({
 const quitSequence = new QuitSequence({
   mayQuit: () => quitAsk.mayQuit(),
   hasPendingAnswers: () => needsYou.sending.length > 0 || needsYou.flushing,
-  // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+  // A trust answer's "Remember" and an approval's Always come back as a write: the quit waits for it, or it is lost.
   // Quits anyway once it has said so: a failed send must not keep the app from quitting.
   flushAnswers: () =>
     needsYou
       .flush(QUIT_FLUSH_MS)
-      .then(() => settingsStore.flushed())
+      .then(() => Promise.all([settingsStore.flushed(), always.flushed()]))
       .catch(showFailure("Some answers may not have reached their sessions", "sending held answers on quit"))
       .then(() => undefined),
   beginShutdown: () => {
@@ -1502,6 +1526,7 @@ const quitSequence = new QuitSequence({
       workspaceStore.flushed(),
       waitingMessages.flushed(),
       settingsStore.flushed(),
+      always.flushed(),
       phoneLink.quit(),
     ]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
@@ -1571,6 +1596,7 @@ const settingsStore = new MainSettings({
   // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
   linuxExecPath: process.env.APPIMAGE ?? process.execPath,
   log,
+  always: { all: () => always.all(), remove: (repository, key) => always.remove(repository, key) },
   onError: (title, detail) => reportError(title, detail),
   onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {
@@ -1716,6 +1742,19 @@ const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json
 
 let pushSetupChecks = (): void => undefined;
 let invalidateModelLabel = (): void => undefined;
+
+/** What you pressed Always for, by repository. */
+const always = new Always({
+  file: join(app.getPath("userData"), "always.json"),
+  crypt: safeStorage,
+  canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
+  isSafe: (encrypted) => byKeychain(encrypted, process.platform),
+  onChange: () => {
+    if (sessions) for (const { id } of sessions.list()) sendAlways(sessions, id);
+    settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
+  },
+  onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
+});
 
 /** The Claude subscription token, kept encrypted in the profile with fallback to `~/.claude/settings.api-key.json`. */
 const claudeAccount = new ClaudeAccountStore({
@@ -1951,6 +1990,12 @@ app.whenReady().then(async () => {
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
   try {
     const host = sessionHostPath();
+    load(
+      firstRun,
+      "setup.json",
+      "MoonVane can't tell whether it is set up",
+      "Open the setup from ⌘K, with Set up MoonVane, if you want it.",
+    );
     // Settings, key map, plans and earlier history live in separate files; loading them together before devOps or
     // sessions start preserves ordering while cutting startup latency.
     await Promise.all([
@@ -1978,6 +2023,7 @@ app.whenReady().then(async () => {
         );
       }),
       claudeAccount.load(),
+      always.load(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
         reportError(
@@ -2204,6 +2250,10 @@ app.whenReady().then(async () => {
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });
+    handle(SETUP_WELCOME, () => firstRun.welcome());
+    handle(SETUP_DONE, () => firstRun.done());
+    handle(SETUP_TOOLS, () => findTools(computer));
+    handle(SETUP_SIGN_IN, (tool) => openSignIn(tool, { ...computer, platform: process.platform, temp: tmpdir() }));
     handle(TOUR_MARKS, () => tourMarks.now());
     handle(TOUR_TRIED, (id) => tourMarks.tried(id));
     handle(TOUR_CLOSED, (ids) => tourMarks.closed(ids));
@@ -2287,11 +2337,12 @@ app.whenReady().then(async () => {
       gitHub,
       comments: hosts.comments,
       startReview: (found) => startReview(found, null),
-      startOwn: (found) =>
-        showStart(
-          all.own(found.cwd, reviewPullOf(found), found.checkout),
-          `on your pull request ${numberOf(found.pull)}`,
-        ),
+      startOwn: (found) => {
+        const started = all.own(found.cwd, reviewPullOf(found), found.checkout);
+        // One that runs there already becomes the pull request's, where other calls can be allowed.
+        sendAlways(all, started.id);
+        return showStart(started, `on your pull request ${numberOf(found.pull)}`);
+      },
       reviewSent: (pull) => all.reviewSent(pull),
       leftPull: (pull) => all.leftPull(pull),
       keepPageStorage: () => session.defaultSession.flushStorageData(),

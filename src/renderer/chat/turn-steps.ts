@@ -35,6 +35,12 @@ export type Step =
   | { kind: "thinking"; key: string; text: string }
   | { kind: "remark"; key: string; text: string };
 
+/** The turn as it went: its steps, and Claude's other texts where it wrote them. */
+export type Item = Step | { kind: "text"; key: string; text: string };
+
+/** Whether an item is one of the turn's steps, and not a text between them. */
+export const isStep = (item: Item): item is Step => item.kind !== "text";
+
 /**
  * What stands in the open under the receipt: Claude's text, `last` for its newest, your answers, the session's notes,
  * and what it reported to its coordinator.
@@ -167,12 +173,13 @@ export function turnParts(
   messages: readonly UIMessage[],
   error?: string,
   listed = false,
-): { steps: Step[]; shown: Shown[] } {
+): { steps: Step[]; shown: Shown[]; inOrder: Item[] } {
   const newest = newestText(messages, error);
   const outputs = toolOutputs(messages);
   const results = toolResults(messages);
   const steps: Step[] = [];
   const shown: Shown[] = [];
+  const inOrder: Item[] = [];
   for (const m of messages) {
     if (m.role !== "assistant") {
       shown.push({ kind: "note", key: m.id, message: m });
@@ -181,14 +188,17 @@ export function turnParts(
     m.parts.forEach((part, at) => {
       const key = `${m.id}:${at}`;
       const step = stepOf(m.parts, at, key, newest, results, listed);
-      if (step) steps.push(step);
-      else if (part.type === "text" && written(part) && written(part) !== error)
+      if (step) {
+        steps.push(step);
+        inOrder.push(step);
+      } else if (part.type === "text" && written(part) && written(part) !== error) {
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
-      else if (part.type === "tool-call") shown.push(...inOpen(part, key, outputs, results));
+        inOrder.push({ kind: "text", key, text: written(part) });
+      } else if (part.type === "tool-call") shown.push(...inOpen(part, key, outputs, results));
     });
   }
   const isReport = (s: Shown) => s.kind === "report";
-  return { steps, shown: [...shown.filter((s) => !isReport(s)), ...shown.filter(isReport)] };
+  return { inOrder, steps, shown: [...shown.filter((s) => !isReport(s)), ...shown.filter(isReport)] };
 }
 
 export type GroupKind = "changed" | "ran" | "asked" | "read";
@@ -196,10 +206,9 @@ export type GroupKind = "changed" | "ran" | "asked" | "read";
 /** One line of a group: a file, a command, a subagent. */
 export interface Row {
   key: string;
+  calls: readonly ToolCall[];
   label: string;
   status: ToolStatus;
-  /** The file it opens. */
-  path: string | null;
   /** The id of the surface it shows. */
   surface: string | null;
   /** What it came to: `212 passed`, `exit code 1`; "" where only its status is known. */
@@ -247,6 +256,9 @@ function sorted(name: string): Sorted {
   return { kind: AGENT_TOOLS.has(name) ? "asked" : "ran", read };
 }
 
+/** The group of the receipt a call is in. */
+export const groupOf = (call: ToolCall): GroupKind => sorted(call.name).kind;
+
 /** The calls that asked a subagent, each of which has a row in its turn's receipt. */
 export function subagentCalls(messages: readonly UIMessage[]): ReadonlySet<string> {
   const parts = messages.flatMap((m) => m.parts);
@@ -269,7 +281,8 @@ export function surfaceOf(call: ToolCall): { id: string | null; title: string | 
   return { id: surfaceId, title };
 }
 
-const inputPath = (call: ToolCall): string | null => {
+/** The file a call was on. */
+export const inputPath = (call: ToolCall): string | null => {
   const input = toolInput(call);
   const path = input.file_path ?? input.notebook_path;
   return typeof path === "string" && path ? path : null;
@@ -319,9 +332,9 @@ function rowsOf(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome
     const newest = went.at(-1);
     return {
       key,
+      calls: own,
       label: path ? nameOf(path) : callLabel(own),
       status: went.some((o) => o.status === "running") ? "running" : (newest?.status ?? "idle"),
-      path,
       surface: isSurface(first.name) ? surfaceOf(first).id : null,
       word: newest?.word ?? "",
       lines: allLines(went.filter((o) => o.status === "done").map((o) => o.lines)),
@@ -366,8 +379,8 @@ function changed(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcom
 function ran(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const noun = calls.every((c) => c.name === "Bash") ? "command" : "tool";
   const running = calls.filter((c) => outcome(c).status === "running").length;
-  const ended = calls.length - running;
-  let head = `Ran ${count(ended, noun)}`;
+  const ended = calls.filter((c) => outcome(c).status !== "running" && !outcome(c).denied).length;
+  let head = ended ? `Ran ${count(ended, noun)}` : "Ran nothing";
   if (running) head = ended ? `Ran ${ended}, running ${running}` : `Running ${count(running, noun)}`;
   return { kind: "ran", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }

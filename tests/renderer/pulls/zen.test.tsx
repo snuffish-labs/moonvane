@@ -12,7 +12,7 @@ import { findWord } from "../../helpers/find.js";
 import { openFiles } from "../../helpers/open-files.js";
 import { pressKey } from "../../helpers/press-key.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
-import { writeIn } from "../../helpers/write-in.js";
+import { heldBy, writeIn } from "../../helpers/write-in.js";
 
 const hunk = (at: number, text: string): FileDiff["hunks"][number] => ({
   ...{ oldStart: at, oldLines: 1, newStart: at, newLines: 2, section: "" },
@@ -202,15 +202,14 @@ describe("zen mode", () => {
   it("keeps a comment being written while you go to other changes and out", async () => {
     await open();
     press("Shift+Z", "c");
-    const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { ...BOX, hidden: true });
-    writeIn(box(), "Why three");
+    const box = writeIn(screen.getByRole("textbox", BOX), "Why three");
     // J in the box is a letter.
-    pressKey("j", box());
+    pressKey("j", box);
     expect(shown()).toEqual([PAY]);
     const review = screen.getByRole("region", { name: /^Review !/ });
     for (const key of ["j", "j", "Escape"]) {
       pressKey(key, review);
-      expect(box().value).toBe("Why three");
+      expect(screen.getAllByRole("textbox", { ...BOX, hidden: true }).map(heldBy)).toContain("Why three");
     }
     expect(shown()).toHaveLength(3);
   });

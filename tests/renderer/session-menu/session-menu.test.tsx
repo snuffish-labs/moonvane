@@ -23,6 +23,9 @@ const settings: SessionSettings = {
   ],
 };
 
+/** What the user's own Claude Code settings start a session on. */
+const askDefault = async () => "Opus 5.6 · high";
+
 function menu(live = true, over: Partial<SessionSettings> = {}, review = false) {
   const change = vi.fn();
   render(
@@ -34,6 +37,7 @@ function menu(live = true, over: Partial<SessionSettings> = {}, review = false) 
       context={null}
       live={live}
       change={change}
+      askDefault={askDefault}
       onReset={vi.fn()}
       onCompact={vi.fn()}
       onRename={vi.fn()}
@@ -52,7 +56,7 @@ function menu(live = true, over: Partial<SessionSettings> = {}, review = false) 
 
 describe("the session menu", () => {
   it("offers a review session no Rename, and no way to a session that writes", () => {
-    menu(true, { readOnly: true }, true);
+    menu(true, { mode: "dontAsk", readOnly: true }, true);
     for (const name of [/^Rename/, /^Hand off/, /^Run as phases/, /^Back to CLI/])
       expect(screen.queryByRole("button", { name })).toBeNull();
     for (const name of [/^Mark done/, /^Archive/, /^Compact context/])
@@ -112,8 +116,7 @@ describe("the session menu", () => {
 
   it("offers no way from a read-only session to one with every tool in its folder", () => {
     menu(true, { mode: "dontAsk", readOnly: true });
-    expect(screen.getByRole("button", { name: /^Hand off/ })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Run as phases…" })).toHaveProperty("disabled", true);
+    for (const name of [/^Hand off/, /^Run as phases/]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
   it("shows a coordinator no mode, and nothing that needs a tool or a setting it doesn't have", () => {
@@ -121,9 +124,8 @@ describe("the session menu", () => {
     expect(menuLabel({ ...settings, model: "sonnet", effort: "low", ...over }, null, null)).toBe("Sonnet 5.5 · low");
     const change = menu(true, over);
     expect(screen.queryByRole("radiogroup", { name: "Mode" })).toBeNull();
-    expect(screen.getByText(/so it has no mode/)).toBeTruthy();
     for (const name of [/^Hand off/, /^Run as phases/, /^Reset to my settings/, /^Back to CLI/])
-      expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
+      expect(screen.queryByRole("button", { name })).toBeNull();
     // Its own model and effort change as any session's do.
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Effort" })).getByText("high"));
     expect(change).toHaveBeenCalledWith({ type: "set-effort", effort: "high" });
@@ -145,6 +147,53 @@ describe("the session menu", () => {
     expect([...efforts.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Default", "high"]);
   });
 
+  it("folds the models Claude Code keeps out of its short list, and says on their row which one is picked", async () => {
+    const row = (value: string, displayName: string, description = "", older?: true) => ({
+      ...{ value, displayName, description, resolvedModel: null, efforts: [] },
+      ...(older && { older }),
+    });
+    const models = [
+      row("default", "Default (recommended)"),
+      row("opus", "Opus 5.6", "For complex work and everyday tasks"),
+      row("claude-opus-5", "Opus 5", "", true),
+      row("claude-opus-4-8", "Opus 4.8", "", true),
+    ];
+    const change = menu(true, { models, model: "claude-opus-5" });
+    const list = within(screen.getByRole("radiogroup", { name: "Model" }));
+    expect(list.getAllByRole("radio")).toHaveLength(2);
+    expect(list.getByText("For complex work and everyday tasks")).toBeTruthy();
+    expect(list.queryByRole("radio", { checked: true })).toBeNull();
+    const older = screen.getByRole("button", { name: /^Older models/ });
+    expect(older.textContent).toContain("Opus 5");
+    fireEvent.click(older);
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Opus 4\.8/ }));
+    expect(change).toHaveBeenCalledWith({ type: "set-model", model: "claude-opus-4-8" });
+    // Picking one leaves the session menu open, as picking any other model does.
+    expect(screen.getByRole("dialog", { name: "This session" })).toBeTruthy();
+  });
+
+  it("shows no row for older models when Claude Code marks none", () => {
+    menu(true);
+    expect(screen.queryByRole("button", { name: /^Older models/ })).toBeNull();
+  });
+
+  it("says which model Default is: the user's own, or Claude Code's where the session loads none of theirs", async () => {
+    menu(true);
+    expect(await screen.findByText("Opus 5.6 · high, from your settings")).toBeTruthy();
+    cleanup();
+    const models = [
+      { value: "default", displayName: "Default", description: "", resolvedModel: "claude-opus-5-6", efforts: [] },
+      { value: "opus", displayName: "Opus 5.6", description: "", resolvedModel: "claude-opus-5-6", efforts: [] },
+    ];
+    for (const over of [{ coordinator: true as const }, { readOnly: true }]) {
+      menu(true, { models, model: "sonnet", ...over });
+      const byDefault = screen.getAllByRole("radio", { name: /^Default/ })[0]?.closest("label");
+      expect(byDefault?.textContent).toContain("Opus 5.6");
+      expect(screen.queryByText(/from your settings/)).toBeNull();
+      cleanup();
+    }
+  });
+
   it("still shows an effort the new model doesn't take", () => {
     menu(true, { model: "sonnet", effort: "high" });
     const efforts = screen.getByRole("radiogroup", { name: "Effort" });
@@ -156,7 +205,7 @@ describe("the session menu", () => {
   it("changes the model, effort and mode; Default clears a choice", () => {
     const change = menu(true, { model: "sonnet", effort: "low" });
     const model = screen.getByRole("radiogroup", { name: "Model" });
-    fireEvent.click(within(model).getByRole("radio", { name: "Default" }));
+    fireEvent.click(within(model).getByRole("radio", { name: /^Default/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Plan" }));
     expect(change.mock.calls).toEqual([[{ type: "set-model", model: null }], [{ type: "set-mode", mode: "plan" }]]);
   });
@@ -176,6 +225,7 @@ describe("the session menu", () => {
       current: null,
       context: null,
       change: vi.fn(),
+      askDefault,
       onReset,
       onCompact,
       onRename: vi.fn(),
@@ -206,6 +256,7 @@ describe("the session menu", () => {
       current: null,
       context: null,
       change: vi.fn(),
+      askDefault,
       onReset: vi.fn(),
       onCompact: vi.fn(),
       onRename,
@@ -249,6 +300,7 @@ describe("the session menu", () => {
       context: null,
       live: true,
       change: vi.fn(),
+      askDefault,
       onReset: vi.fn(),
       onCompact: vi.fn(),
       onRename: vi.fn(),
@@ -278,6 +330,7 @@ describe("the session menu", () => {
       current: null,
       context: null,
       change: vi.fn(),
+      askDefault,
       onReset: vi.fn(),
       onCompact: vi.fn(),
       onRename: vi.fn(),
@@ -312,6 +365,7 @@ describe("the session menu", () => {
       context: null,
       live: true,
       change: vi.fn(),
+      askDefault,
       onReset: vi.fn(),
       onCompact: vi.fn(),
       onRename: vi.fn(),
@@ -354,8 +408,14 @@ describe("the session menu", () => {
       { type: "set-model", model: null },
       { type: "set-effort", effort: null },
     ];
-    expect(resetTo("plan", false)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "plan" }], kept: null });
-    expect(resetTo(null, false)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "default" }], kept: null });
+    expect(resetTo("plan", false)).toEqual({
+      msgs: [...clear, { type: "set-mode", mode: "plan", own: true }],
+      kept: null,
+    });
+    expect(resetTo(null, false)).toEqual({
+      msgs: [...clear, { type: "set-mode", mode: "default", own: true }],
+      kept: null,
+    });
     expect(resetTo("bypassPermissions", false)).toEqual({ msgs: clear, kept: "bypassPermissions" });
     expect(resetTo("plan", true)).toEqual({ msgs: clear, kept: null });
   });

@@ -1,14 +1,16 @@
-import { Fragment, useContext } from "react";
+import { Fragment, useContext, useRef, useState } from "react";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
 import { AskedRows } from "./AskedRows.js";
-import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
+import { LinkErrors, ReplyMarkdown, useOpenFile } from "./Markdown.js";
 import { useArrival } from "./motion.js";
 import type { Lines, Outcome } from "./outcome.js";
+import { PeekedContext } from "./peeked.js";
 import { SurfaceLinksContext } from "./surface-links.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
-import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
+import { type Group, type GroupKind, inputPath, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
 
 const STATUS_WORD: Record<ToolStatus, string> = {
   running: "running",
@@ -52,7 +54,7 @@ export function LineCounts({ lines }: { lines: Lines }) {
  * What a call came to: a file's lines, a test run's count, an exit code; else in words where it didn't end well. A
  * screen reader hears the rest too.
  */
-function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
+export function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
   const wentWell = status === "done" || status === "running";
   const shown = word || (wentWell ? "" : STATUS_WORD[status]);
   return (
@@ -70,36 +72,68 @@ function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
   );
 }
 
-/** What a row is about: a button where it opens a file, or shows a surface that is still open. */
-function RowLabel({ row }: { row: Row }) {
-  const links = useContext(SurfaceLinksContext);
-  const { path, surface, label } = row;
-  if (path) return <FileRefButton path={path}>{label}</FileRefButton>;
-  if (!links || !surface || !links.open.has(surface)) return label;
+/** A row's name as its button. `open`: whether the row's popup is; null where it shows a surface instead. */
+function RowName({ label, open, press }: { label: string; open: boolean | null; press: () => void }) {
+  const says =
+    open === null ? { "aria-label": `Show ${label}` } : ({ "aria-haspopup": "dialog", "aria-expanded": open } as const);
   return (
-    <button type="button" className="kd-file-link" aria-label={`Show ${label}`} onClick={() => links.show(surface)}>
+    <button type="button" className="kd-file-link" {...says} onClick={press}>
       {label}
     </button>
   );
 }
 
-/** A row's mark, name and result. */
+/**
+ * A row's mark, name and result. Its name is a button, which shows a surface that is still open and opens any other
+ * row's step at the row; its right-click menu has the same, the step among all of them, and its file.
+ */
 export function RowCells({ row, marked }: { row: Row; marked: boolean }) {
-  return (
+  const at = useRef<HTMLDivElement>(null);
+  const links = useContext(SurfaceLinksContext);
+  const peeked = useContext(PeekedContext);
+  const openFile = useOpenFile();
+  const { surface, label } = row;
+  const shows = links && surface && links.open.has(surface) ? () => links.show(surface) : null;
+  const opens = peeked && (() => at.current && peeked.open(row, at.current));
+  const press = shows ?? opens;
+  const cells = (
     <>
       {marked && <Mark status={row.status} />}
-      <span className="kd-receipt-label" title={row.label}>
-        <RowLabel row={row} />
+      <span className="kd-receipt-label" title={label}>
+        {press ? <RowName {...{ label, press }} open={shows ? null : peeked?.key === row.key} /> : label}
       </span>
       <Result status={row.status} word={row.word} lines={row.lines} failed={row.failed} />
     </>
+  );
+  if (!press || !peeked) return <div className="kd-receipt-row">{cells}</div>;
+  // The focus goes to the row first: out of a menu that is gone it falls to the view, which closes what just opened.
+  const fromMenu = (act: () => void) => () => {
+    at.current?.querySelector("button")?.focus({ preventScroll: true });
+    act();
+  };
+  const path = row.calls[0] && inputPath(row.calls[0]);
+  return (
+    <ContextMenu
+      ref={at}
+      className="kd-receipt-row"
+      top={{ kind: "none", label }}
+      groups={[
+        [
+          { label: shows ? "Show" : "Open", onSelect: fromMenu(press) },
+          { label: "All steps", onSelect: fromMenu(() => peeked.openAll(row)) },
+        ],
+        ...(path && openFile ? [[{ label: "Open file", onSelect: () => openFile(path, null) }]] : []),
+      ]}
+    >
+      {cells}
+    </ContextMenu>
   );
 }
 
 function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
   const ref = useArrival<HTMLLIElement>("step");
   return (
-    <li ref={ref} className="kd-receipt-row">
+    <li ref={ref}>
       <RowCells row={row} marked={marked} />
     </li>
   );
@@ -146,12 +180,20 @@ function GroupBox({ group: g, onMore }: { group: Group; onMore: () => void }) {
 }
 
 /** What the turn did, on top of Claude's answer: what it changed, ran, asked and read. */
-export function Receipt({ groups, live, onMore }: { groups: Group[]; live: boolean; onMore: () => void }) {
+export function Receipt({
+  groups,
+  live,
+  onMore,
+}: {
+  groups: Group[];
+  live: boolean;
+  onMore: (kind: GroupKind) => void;
+}) {
   return (
     <div className="kd-receipt" data-live={live || undefined}>
       <div className="kd-receipt-groups">
         {groups.map((g) => (
-          <GroupBox key={g.kind} group={g} onMore={onMore} />
+          <GroupBox key={g.kind} group={g} onMore={() => onMore(g.kind)} />
         ))}
       </div>
     </div>
@@ -179,23 +221,29 @@ function StepRow({ step, outcome }: { step: Step; outcome: (call: ToolCall) => O
   );
 }
 
-/** Opens and folds every step of the turn: each call, thought and remark, in the order they happened. */
-export function Steps(props: {
+/**
+ * Opens every step of the turn: each call, thought and remark, in the order they happened. ⌘F in the chat finds in them
+ * too, and lists them here at a match, where they stay until they are folded.
+ */
+export function Steps({
+  steps,
+  outcome,
+  onOpen,
+}: {
   steps: Step[];
   outcome: (call: ToolCall) => Outcome;
-  open: boolean;
-  onOpen: (open: boolean) => void;
+  onOpen: () => void;
 }) {
-  const { steps, outcome, open, onOpen } = props;
+  const [listed, setListed] = useState(false);
   const n = steps.length;
   const label = n === 1 ? "Show the step" : `All ${n} steps, in order`;
   const fold = n === 1 ? "Fold the step" : `Fold the ${n} steps`;
   return (
     <Fragment>
-      <button type="button" className="kd-steps-toggle" aria-expanded={open} onClick={() => onOpen(!open)}>
-        {open ? fold : label}
+      <button type="button" className="kd-steps-toggle" onClick={() => (listed ? setListed(false) : onOpen())}>
+        {listed ? fold : label}
       </button>
-      <Folded open={open} onUnfold={() => onOpen(true)}>
+      <Folded open={listed} onUnfold={() => setListed(true)}>
         {() => (
           <ol className="kd-steps">
             {steps.map((step) => (

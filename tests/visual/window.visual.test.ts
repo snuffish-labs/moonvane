@@ -2756,21 +2756,6 @@ async function openOlder(page: Page) {
   for (const older of await page.locator(".kd-fold").all()) await older.click();
 }
 
-/** Opens the older turns and the newest one's steps, shoots those, and goes to the top, where your side doesn't stick over Claude's. */
-async function openSteps(page: Page, width: number) {
-  await openOlder(page);
-  await page
-    .getByRole("button", { name: /^All \d+ steps/ })
-    .last()
-    .click();
-  for (const mode of ["mocha", "latte"] as const) {
-    await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
-    const path = resolve(shots, `steps-${width}-${mode}.png`);
-    await page.locator(".kd-turn-claude").nth(2).screenshot({ path });
-  }
-  await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
-}
-
 describe("Settings over what you were doing", () => {
   const session = { cwd: "/Users/me/app", state: "running", startedAt: now } as const;
   const open = async (waiting: BridgeData["waiting"]) => {
@@ -2932,7 +2917,9 @@ describe("the chat in two sides", () => {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
       await page.locator(".kd-chat").screenshot({ path: resolve(shots, `chat-${width}-${mode}.png`) });
     }
-    await openSteps(page, width);
+    await openOlder(page);
+    // Your side doesn't stick over Claude's there.
+    await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
     const turns = await page.locator(".kd-turn").evaluateAll((rows) =>
       rows.map((row) => {
         const [mine, claude] = [...row.children].map((el) => ({
@@ -3574,7 +3561,7 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
   /** Send stands whole inside the box, and the box inside the chat. */
   const expectSendInBox = async (page: Page) => {
     const [send, frame] = await Promise.all([
-      page.getByRole("button", { name: /^Send ?↵/ }).boundingBox(),
+      page.getByRole("button", { name: /^Send( instead)? ?↵/ }).boundingBox(),
       page.locator(".kd-composer-frame").boundingBox(),
     ]);
     expect(send?.y ?? 0).toBeGreaterThan(frame?.y ?? 0);
@@ -3618,6 +3605,17 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
       said: { "1": [{ ...cartHello(now, true), cards }] },
     };
   };
+  const queueThree = async (box: Locator, queued: Locator) => {
+    for (const [i, text] of ["Check gift cards too.", "Then run the refund tests.", "Say what changed."].entries()) {
+      await box.fill(text);
+      await box.press("Enter");
+      await queued.getByRole("listitem").nth(i).waitFor();
+    }
+  };
+  const askApproval = async (page: Page) => {
+    await page.evaluate(`window.say(${JSON.stringify({ ...cartHello(now, true), cards: [card] })})`);
+    await page.getByText("Approve Bash?").first().waitFor();
+  };
   it.each([
     [448, 350, "nothing"],
     [700, 350, "nothing"],
@@ -3638,18 +3636,16 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       });
-      await page.addInitScript(installBridge, running(waits));
+      // What you write while an approval waits goes in at once, so the queued messages were there before it.
+      await page.addInitScript(installBridge, { ...running(waits), said: { "1": [cartHello(now, true)] } });
       await page.goto(url);
       await windowReady(page);
       await page.keyboard.press("Meta+1");
       const box = page.getByRole("textbox", { name: "Message Claude" });
       const queued = page.getByRole("list", { name: "Queued messages" });
-      for (const [i, text] of ["Check gift cards too.", "Then run the refund tests.", "Say what changed."].entries()) {
-        await box.fill(text);
-        await box.press("Enter");
-        await queued.getByRole("listitem").nth(i).waitFor();
-      }
+      await queueThree(box, queued);
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: ${height}px; }` });
+      if (waits !== "nothing") await askApproval(page);
       await box.fill(Array.from({ length: 10 }, (_, i) => `Line ${i + 1} of the draft`).join("\n"));
       for (const mode of ["mocha", "latte"] as const) {
         await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
@@ -3660,7 +3656,7 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
       const frame = await bottom(page.locator(".kd-composer-frame"));
       expect(await bottom(page.locator(".kd-composer"))).toBeLessThanOrEqual(column);
       expect(frame).toBeLessThan(column);
-      expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(frame);
+      expect(await bottom(page.getByRole("button", { name: /^Send( instead)? ?↵/ }))).toBeLessThan(frame);
       expect(await bottom(box)).toBeLessThan(frame);
       if (waits === "nothing") {
         // The queued messages give way before the text loses a line, and keep about one of theirs.
@@ -3683,7 +3679,7 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
         path: resolve(shots, `message-box-short-image-${waits.replaceAll(" ", "-")}-${width}x${height}.png`),
       });
       expect(await bottom(remove)).toBeLessThanOrEqual(await bottom(page.locator(".kd-attachments")));
-      expect(await bottom(page.getByRole("button", { name: /^Send ?↵/ }))).toBeLessThan(column);
+      expect(await bottom(page.getByRole("button", { name: /^Send( instead)? ?↵/ }))).toBeLessThan(column);
       expect(await right(remove)).toBeLessThanOrEqual(await right(page.locator(".kd-attachments")));
       expect((await box.boundingBox())?.width).toBeGreaterThan(60);
       if (waits !== "nothing") await expectAsks(page);

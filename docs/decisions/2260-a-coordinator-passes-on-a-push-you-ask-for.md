@@ -1,6 +1,7 @@
 # 2260. A coordinator passes on a push or a pull request you ask it for
 
-- **Status:** Accepted
+- **Status:** Accepted. A merge, auto-merge and anything else a session can do are passed on too, and MoonVane tells the
+  coordinator which pull requests are open ([2309](2309-a-coordinator-has-a-session-do-what-it-cant.md))
 - **Date:** 2026-12-28
 
 ## Context

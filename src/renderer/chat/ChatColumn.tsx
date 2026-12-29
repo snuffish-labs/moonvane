@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { PlanView } from "../../main/plans/plans.js";
+import type { Sending } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
@@ -22,18 +23,21 @@ import { withFiles } from "./files.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { NoteLayer } from "./NoteLayer.js";
 import { gistOf } from "./notes.js";
+import { OutputsContext } from "./outputs.js";
 import { Subagents } from "./Subagents.js";
 import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { useFiles } from "./use-files.js";
 import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
-import { waitsFor } from "./waiting.js";
+import { closesWithWords, isCommand, waitsFor } from "./waiting.js";
 
-/** Tells since when each of the session's cards waits, and which are answered in Needs you and still held there. */
-export type WatchWaits = (fn: (since: ReadonlyMap<string, number>, held: ReadonlySet<string>) => void) => () => void;
+type Waits = { since: ReadonlyMap<string, number>; held: ReadonlyMap<string, Sending> };
 
-const NO_WAITS = { since: new Map<string, number>(), held: new Set<string>() };
+/** Tells since when each of the session's cards waits, and those answered in Needs you and still held there, by id. */
+export type WatchWaits = (fn: (since: Waits["since"], held: Waits["held"]) => void) => () => void;
+
+const NO_WAITS: Waits = { since: new Map(), held: new Map() };
 
 /** Where a file attached to a message is: only the preload can ask Electron. */
 const pathOnDisk = (file: File) => bridge().filePath(file);
@@ -53,6 +57,25 @@ function waitOf(props: ChatSlotProps, since: number | undefined, held: boolean) 
 function isOneLine(card: Card | undefined, after: string, missed: boolean): boolean {
   const isIts = card?.kind === "proposal" || (card?.kind === "question" && card.coordinator);
   return card ? !isIts : after !== "" || missed;
+}
+
+/** Its second word is only read out where the text has no room beside it (composer.css). */
+const SEND_INSTEAD = (
+  // One element, as a button sets a gap between its parts.
+  <span>
+    Send <span className="kd-composer-instead">instead</span>
+  </span>
+);
+
+/** Whether what waits is answered in Needs you, which `answers` holds, and else what the message box says of closing it. */
+function writtenInstead(props: ChatSlotProps, answers: Waits["held"]) {
+  const [card] = props.cards;
+  const surfaces = props.waitingSurfaces ?? [];
+  const waiting = card ? [card.id] : surfaces;
+  const held = waiting.length > 0 && waiting.every((id) => answers.has(id));
+  if (held || !closesWithWords(card, surfaces) || isCommand(props.draft, props.commands)) return { held };
+  // A card says over the box what it closes.
+  return { held, send: SEND_INSTEAD, hint: card ? undefined : "Send closes the surface without an answer." };
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
@@ -227,7 +250,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
-  const [waits, setWaits] = useState<{ since: ReadonlyMap<string, number>; held: ReadonlySet<string> }>(NO_WAITS);
+  const [waits, setWaits] = useState(NO_WAITS);
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
@@ -240,7 +263,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const [stageSession, setStageSession] = useState<string | null>(null);
   // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
   const [sent, setSent] = useState(0);
-  const held = oldest !== undefined && waits.held.has(oldest.id);
+  const { held, send: sendName, hint } = writtenInstead(props, waits.held);
   const counted = (go: ChatSlotProps["send"]) => (text: string) => {
     if (!busy) setSent((n) => n + 1);
     if (held) go(text, true);
@@ -272,6 +295,11 @@ export function ChatColumn(props: ChatColumnProps) {
     return undefined;
   }, [onOpenFile, resolvedSession]);
 
+  const readOutput = useMemo(
+    () => (resolvedSession ? (call: string) => bridge().outputOf(resolvedSession, call) : null),
+    [resolvedSession],
+  );
+
   const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
 
   return (
@@ -296,66 +324,69 @@ export function ChatColumn(props: ChatColumnProps) {
           loaded={props.loaded}
         />
       )}
-      <FileLinkContext.Provider value={handleOpenFile}>
-        <SurfaceTitles.Provider value={titles}>
-          <OpenAskedContext.Provider value={props.onAsked}>
-            <Subagents
-              slot={props.subagents}
-              cards={props.cards}
-              calls={agentCalls}
-              onAsk={() => {
-                props.setDraft(withSubagents(props.draft));
-                setStartersUsed((n) => n + 1);
-              }}
-            >
-              <ChatLog
-                messages={messages}
-                busy={busy}
-                working={props.working}
-                sent={sent}
-                onStop={stop}
-                onMissed={setMissed}
-                onRewind={props.rewind}
-                waiting={waitOf(props, since, held)}
-                checklist={props.checklist}
-                rest={props.rest}
-                stillRuns={props.stillRuns}
-                did={props.did}
-                lookAt={props.lookAt}
-                land={props.land}
-                onLanded={props.onLanded}
-                under={props.under}
-                archiving={props.archiving}
-                onKeep={props.onKeep}
-                asks={props.asks === true}
-                ended={props.ended}
-                cards={props.inlineSurfaces}
-                holds={noted.writing !== null}
-                over={<NoteLayer noted={noted} />}
-                asked={
-                  handoff &&
-                  asking !== null && (
-                    <AskPhase
-                      key={asking}
-                      phase={handoff.phase}
-                      ask={props.askPhase}
-                      add={send}
-                      onClose={() => setAsking(null)}
-                    />
-                  )
-                }
-              />
-            </Subagents>
-          </OpenAskedContext.Provider>
-        </SurfaceTitles.Provider>
-      </FileLinkContext.Provider>
+      <OutputsContext.Provider value={readOutput}>
+        <FileLinkContext.Provider value={handleOpenFile}>
+          <SurfaceTitles.Provider value={titles}>
+            <OpenAskedContext.Provider value={props.onAsked}>
+              <Subagents
+                slot={props.subagents}
+                cards={props.cards}
+                calls={agentCalls}
+                onAsk={() => {
+                  props.setDraft(withSubagents(props.draft));
+                  setStartersUsed((n) => n + 1);
+                }}
+              >
+                <ChatLog
+                  messages={messages}
+                  busy={busy}
+                  working={props.working}
+                  sent={sent}
+                  onStop={stop}
+                  onMissed={setMissed}
+                  onRewind={props.rewind}
+                  waiting={waitOf(props, since, held)}
+                  checklist={props.checklist}
+                  rest={props.rest}
+                  stillRuns={props.stillRuns}
+                  did={props.did}
+                  lookAt={props.lookAt}
+                  land={props.land}
+                  onLanded={props.onLanded}
+                  under={props.under}
+                  archiving={props.archiving}
+                  onKeep={props.onKeep}
+                  asks={props.asks === true}
+                  ended={props.ended}
+                  cards={props.inlineSurfaces}
+                  holds={noted.writing !== null}
+                  over={<NoteLayer noted={noted} />}
+                  asked={
+                    handoff &&
+                    asking !== null && (
+                      <AskPhase
+                        key={asking}
+                        phase={handoff.phase}
+                        ask={props.askPhase}
+                        add={send}
+                        onClose={() => setAsking(null)}
+                      />
+                    )
+                  }
+                />
+              </Subagents>
+            </OpenAskedContext.Provider>
+          </SurfaceTitles.Provider>
+        </FileLinkContext.Provider>
+      </OutputsContext.Provider>
       <WaitingBand
         cards={props.cards}
         since={since}
         answer={props.answer}
         onReview={props.onReview}
         keys={props.visible}
-        held={held}
+        held={(oldest && waits.held.get(oldest.id)) ?? null}
+        command={isCommand(props.draft, props.commands)}
         childId={last.key}
         inPlan={Boolean(props.plan)}
         onHandOff={(id) => {
@@ -397,6 +428,8 @@ export function ChatColumn(props: ChatColumnProps) {
         }}
         disabled={!props.live}
         placeholder={props.placeholder}
+        send={sendName}
+        hint={hint}
         errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}

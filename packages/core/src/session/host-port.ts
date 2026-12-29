@@ -2,7 +2,10 @@
 // to SessionHub, projecting cards, blocking DSL surfaces, turns, sessions, and spend to main.
 
 import { existsSync, realpathSync } from "node:fs";
+import { allTokens, type UsageTotals } from "../conversation/stored-usage.js";
 import {
+  type AlwaysMsg,
+  alwaysMsgOf,
   answerMsgOf,
   type ContextMsg,
   codeDrawingsMsgOf,
@@ -86,6 +89,7 @@ type HostHears = {
   plan: () => void;
   context: (msg: ContextMsg) => void;
   trusted: (msg: TrustedMsg) => void;
+  always: (msg: AlwaysMsg) => void;
   phaseDoneReply?: (msg: PhaseDoneReplyMsg) => void;
   codeDrawings: (on: boolean) => void;
 };
@@ -96,13 +100,15 @@ function reaches(on: HostHears, data: unknown): boolean {
   if (plan) on.plan();
   const trusted = trustedMsgOf(data);
   if (trusted) on.trusted(trusted);
+  const always = alwaysMsgOf(data);
+  if (always) on.always(always);
   const context = contextMsgOf(data);
   if (context) on.context(context);
   const phaseDoneReply = phaseDoneReplyMsgOf(data);
   if (phaseDoneReply) on.phaseDoneReply?.(phaseDoneReply);
   const code = codeDrawingsMsgOf(data);
   if (code) on.codeDrawings(code.on);
-  return plan || trusted !== null || context !== null || phaseDoneReply !== null || code !== null;
+  return plan || [trusted, always, context, phaseDoneReply, code].some((msg) => msg !== null);
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -135,9 +141,10 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg` and `plan` messages.
+ * Answers with what says which totals the next Claude Code starts at: main heard of those from an earlier one.
  */
-export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): void {
+export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): (totals: UsageTotals) => void {
   let reported = 0;
   let counted = 0;
   let read: readonly RateLimit[] = [];
@@ -151,8 +158,7 @@ export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears):
       if (msg.usage.costUsd === reported) return;
       const usd = msg.usage.costUsd > reported ? msg.usage.costUsd - reported : msg.usage.costUsd;
       reported = msg.usage.costUsd;
-      const { input, output, cacheRead, cacheWrite } = msg.usage.tokens;
-      const total = input + output + cacheRead + cacheWrite;
+      const total = allTokens(msg.usage.tokens);
       const tokens = total >= counted ? total - counted : total;
       counted = total;
       if (usd > 0) port.postMessage({ type: "spent", usd, tokens });
@@ -177,6 +183,11 @@ export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears):
     writeStderr(`moonvane: ignored unexpected host message: ${JSON.stringify(e.data).slice(0, 200)}\n`);
   });
   port.postMessage({ type: "ready" });
+  return ({ costUsd, tokens }) => {
+    reported = costUsd;
+    counted = allTokens(tokens);
+    hub.setUsage({ fields: { costUsd, tokens } });
+  };
 }
 
 /** Parses `MOONVANE_TRUSTED` JSON map of trusted folder -> settings fingerprint. */

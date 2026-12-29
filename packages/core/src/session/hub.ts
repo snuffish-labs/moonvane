@@ -22,6 +22,7 @@ import {
   type ImageInput,
   type McpServerInfo,
   type Noted,
+  PERMISSION_MODES,
   type ProposedMsg,
   READ_NOTES_TOOL,
   READ_ONLY_REASON,
@@ -36,6 +37,7 @@ import {
   type UnsayMsg,
   type UsageInfo,
   WORK_DONE_TOOL,
+  WROTE_INSTEAD,
   type WriteMsg,
 } from "../protocol.js";
 import { type Clock, realClock } from "../runtime/lifecycle.js";
@@ -123,6 +125,8 @@ export type SessionHubOptions = {
   shell?: ShellFn;
   onHostMsg?: (msg: HostMsg) => void;
   onClientsChanged?: (count: number) => void;
+  /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
+  askRules?: () => readonly string[] | null;
   onRewind?: (messageId: string) => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
@@ -261,9 +265,11 @@ export class SessionHub {
       {
         onCard: (card) => this.broadcast({ type: "card", card }),
         onClosed: (id, outcome) => this.broadcast({ type: "card-closed", id, ...(outcome ? { outcome } : {}) }),
+        onAlways: (kinds) => this.opts.onHostMsg?.({ type: "always", kinds }),
       },
       MOONVANE_AUTO_ALLOWED_TOOLS,
       this.opts.context.cwd,
+      this.opts.askRules ?? (() => []),
     );
     const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
       opts: this.opts,
@@ -295,7 +301,7 @@ export class SessionHub {
         readFeed(name, { cwd: this.opts.context.cwd, main: this.mainFeeds, tasks: this.backgroundTasks }),
       now: () => this.clock.now(),
     });
-    this.settings = new SettingsController(core, opts.settings);
+    this.settings = new SettingsController({ ...core, keepMode: (mode) => this.keepMode(mode) }, opts.settings);
     this.subagents = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
   }
 
@@ -751,6 +757,12 @@ export class SessionHub {
     }
   }
 
+  /** Tells main the permission mode a restart goes on in; null is the user's own default. */
+  keepMode(mode: string | null): void {
+    const known = PERMISSION_MODES.find((m) => m === mode);
+    if (known || mode === null) this.opts.onHostMsg?.({ type: "mode", mode: known ?? null });
+  }
+
   private handleQueued(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
     if (typeof msg.count !== "number" || !Number.isInteger(msg.count) || msg.count < 0) return;
     if (msg.count === 0) this.clientQueued.delete(client);
@@ -765,7 +777,7 @@ export class SessionHub {
     } else if (msg.type === "set-effort" && (msg.effort === null || typeof msg.effort === "string")) {
       settingsMsg = { type: "set-effort", effort: msg.effort };
     } else if (msg.type === "set-mode" && typeof msg.mode === "string") {
-      settingsMsg = { type: "set-mode", mode: msg.mode };
+      settingsMsg = { type: "set-mode", mode: msg.mode, ...(msg.own === true && { own: true }) };
     }
     if (settingsMsg) void this.settings.change(client, settingsMsg);
   }
@@ -786,7 +798,7 @@ export class SessionHub {
       this.held.push(() => {
         // What MoonVane says of a restart, or a brief, comes before what the user goes on with.
         this.sayNext();
-        this.submitSent(checked.value, runId, images.value);
+        void this.submitSent(checked.value, runId, images.value);
       });
       return;
     }
@@ -794,28 +806,41 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
-    this.submitSent(checked.value, runId, images.value, msg.now === true);
+    const now = msg.now === true;
+    const taken = this.submitSent(checked.value, runId, images.value, now);
+    if (!now) return;
+    // Claude Code reads the message at its next step, and what waits for the user holds the step under way open. That
+    // ends only once the message is there: Claude would go on without it, told of words it can't see.
+    // `answered`: the cards and surfaces whose answers Needs you holds while they can be undone.
+    const answered: readonly unknown[] = Array.isArray(msg.answered) ? msg.answered : [];
+    void taken.then(() => {
+      this.cards.cancelOwn(WROTE_INSTEAD, answered);
+      this.surfaces.broker.closeOwn(WROTE_INSTEAD, answered);
+    });
   }
 
   /**
    * Gives Claude a message the user sent, and tells main it went. It goes into a turn that runs, as Claude Code takes it
    * there however it is sent: with a turn of its own, the rest of the running one would stand under it as over. The window
    * holds one back until the turn ends (`now`: Send now), but in a turn's first seconds it hasn't heard of that yet.
+   * Resolves once Claude Code has the message.
    */
-  private submitSent(text: string, runId: string | undefined, images: ImageInput[], now = false): void {
+  private submitSent(text: string, runId: string | undefined, images: ImageInput[], now = false): Promise<void> {
+    let taken = Promise.resolve();
     if ((now || this.openTurns.length > 0) && this.busy && this.agent?.steer) {
       const id = randomUUID();
       this.surfaces.broker.checkpoint(id);
       // While only a `! <cmd>` runs, Claude reads it at once.
       if (this.openTurns.length > 0) this.steered.push(id);
       else this.checklist.read(id);
-      this.agent.steer(text, images, id);
+      taken = this.agent.steer(text, images, id);
       this.opts.onHostMsg?.({ type: "work" });
       this.transcript.addSteered(text, images, id);
       this.broadcastSnapshot();
     } else this.submit(text, runId, images);
     const passable = images.length > 0 && this.settings.current().coordinator === true;
     this.opts.onHostMsg?.({ type: "sent", text, ...(passable ? { images } : {}) });
+    return taken;
   }
 
   private handleBash(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
@@ -960,7 +985,7 @@ export class SessionHub {
     const next = this.unsaid.shift();
     if (next?.by) this.submit(next.text, undefined, next.images, next);
     else if (next) {
-      this.submitSent(next.text, undefined, []);
+      void this.submitSent(next.text, undefined, []);
       this.tellQueued();
       this.opts.onHostMsg?.({ type: "wrote", id: next.id });
     }

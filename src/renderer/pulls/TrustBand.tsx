@@ -2,6 +2,7 @@
 
 import type { TrustCard } from "@moonvane/core/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Sending } from "../../shared/cards.js";
 import { CardView } from "../chat/Cards.js";
 import type { WatchWaits } from "../chat/ChatColumn.js";
 import { Fresh, useWaited } from "../chat/WaitingBand.js";
@@ -9,13 +10,12 @@ import type { SessionClient } from "../session/session-client.js";
 
 export function TrustBand({ card, claude, watch }: { card: TrustCard; claude: SessionClient; watch: WatchWaits }) {
   const [since, setSince] = useState<number>();
-  // Answered in Needs you, where you can still undo it.
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState<Sending | null>(null);
   useEffect(
     () =>
       watch((sinces, holds) => {
         setSince(sinces.get(card.id));
-        setHeld(holds.has(card.id));
+        setHeld(holds.get(card.id) ?? null);
       }),
     [watch, card.id],
   );
@@ -32,8 +32,8 @@ export function TrustBand({ card, claude, watch }: { card: TrustCard; claude: Se
   return (
     <div ref={box} className="kd-band-slot">
       {/* It comes when the session gets to it, and moves the page down under your pointer. */}
-      <Fresh>
-        <div className="kd-band">
+      <Fresh as={held ? "held" : "open"}>
+        <div className="kd-band" tabIndex={-1}>
           <CardView
             card={card}
             band={{ time, more: 0 }}

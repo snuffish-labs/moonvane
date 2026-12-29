@@ -17,8 +17,10 @@ import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
+import type { Sending } from "../../../src/shared/cards.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
+import { held } from "../../helpers/held.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
@@ -29,9 +31,9 @@ const empty = {
   onContinue: async () => undefined,
 };
 /** Has Needs you hold your answers to these cards. */
-let hold: (held: ReadonlySet<string>) => void = () => undefined;
+let hold: (now: ReadonlyMap<string, Sending>) => void = () => undefined;
 const watchWaits: WatchWaits = (fn) => {
-  hold = (held) => fn(new Map(), held);
+  hold = (now) => fn(new Map(), now);
   return () => undefined;
 };
 const chat: ChatSlot = (props) => (
@@ -75,7 +77,7 @@ async function mount(
     isClosed: false,
     sessionId: null,
     send: vi.fn(),
-    steer: vi.fn(),
+    steer: vi.fn(async () => undefined),
     interrupt: vi.fn(async () => undefined),
     stopTask: vi.fn(async () => undefined),
     close: () => undefined,
@@ -227,23 +229,65 @@ describe("a session view's message box", () => {
     expect(nonQueued().at(-1)).toEqual({ type: "send", text: "Make it two" });
   });
 
-  it("stops a question of a coordinator's own with what you write instead, but not one of Claude's", async () => {
-    const { hub, sent } = await mount();
-    const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };
+  it("closes a question of Claude's with what you write instead, but not once you answered it", async () => {
+    const { hub, agent, sent } = await mount();
+    const question = { question: "Which first?", header: "Tests", multiSelect: true, options: [] };
     const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
-    act(() => hub.setBusy(true));
+    send("Fix the cart");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
     act(() => void hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, opts));
     await screen.findByRole("group", { name: "Which first?" });
-    await act(async () => send("Neither"));
+    act(() => hold(held(...hub.cards.cards().map((c) => c.id))));
+    await act(async () => send("And the changelog"));
+    expect(agent.steer).not.toHaveBeenCalled();
+    act(() => hold(held()));
+    act(() => hub.setCommands([{ name: "compact", description: "", argumentHint: "" }]));
+    await act(async () => send("/compact"));
+    expect(agent.steer).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Which first?" })).toBeTruthy();
+    await act(async () => send("None of these"));
+    expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
     expect(sent).not.toContainEqual({ type: "interrupt" });
-    act(() => void hub.cards.cancelAll("Stopped"));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull());
+    // What you wrote before still waits for the turn to end.
+    expect(screen.getByText("And the changelog")).toBeTruthy();
+  });
+
+  it("denies an approval and closes a surface with what you write instead", async () => {
+    const { hub, agent } = await mount();
+    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
+    send("Fix the cart");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    let run: unknown;
+    act(() => void hub.cards.canUseTool("Bash", { command: "rm -rf .next" }, opts).then((r) => (run = r)));
+    await screen.findByRole("region", { name: "Approve Bash?" });
+    await act(async () => send("Keep .next"));
+    expect(agent.steer).toHaveBeenLastCalledWith("Keep .next", [], expect.any(String));
+    await waitFor(() => expect(run).toMatchObject({ behavior: "deny" }));
+
+    const { broker } = hub.surfaces;
+    act(() => void broker.open({ dsl: 'surface "receipt" wait=true { text "x" }' }));
+    await screen.findByText("Send closes the surface without an answer.");
+    act(() => hold(held("receipt")));
+    await act(async () => send("And the changelog"));
+    expect(broker.waitingSurfaces()).toHaveLength(1);
+    act(() => hold(held()));
+    await act(async () => send("Show it for a refund"));
+    expect(agent.steer).toHaveBeenLastCalledWith("Show it for a refund", [], expect.any(String));
+    await waitFor(() => expect(broker.waitingSurfaces()).toEqual([]));
+  });
+
+  it("stops a question of a coordinator's own with what you write instead", async () => {
+    const { hub, sent } = await mount();
+    const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };
+    act(() => hub.setBusy(true));
     act(() => void hub.cards.ask(question));
     await screen.findByText("The coordinator has a question");
     // Your answer in Needs you is on its way, so it isn't stopped then.
-    act(() => hold(new Set(hub.cards.cards().map((c) => c.id))));
+    act(() => hold(held(...hub.cards.cards().map((c) => c.id))));
     await act(async () => send("And the changelog"));
     expect(sent).not.toContainEqual({ type: "interrupt" });
-    act(() => hold(new Set()));
+    act(() => hold(held()));
     await act(async () => send("Neither, stop #4215"));
     expect(sent).toContainEqual({ type: "interrupt" });
     expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();
@@ -436,6 +480,24 @@ describe("a session view's message box", () => {
     click("Send now");
     expect(agent.steer).toHaveBeenCalledWith("second", [], expect.any(String));
     expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
+  });
+
+  it("closes the question that waits when you press Send now on what you wrote instead", async () => {
+    const { hub, agent } = await mount();
+    send("first");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    const questions = [{ question: "Which tests?", header: "Tests", multiSelect: true, options: [] }];
+    send("None of these");
+    act(() => {
+      void hub.cards.canUseTool("AskUserQuestion", { questions }, {
+        signal: new AbortController().signal,
+        toolUseID: "ask",
+      } as never);
+    });
+    expect(screen.getByText("Which tests?")).toBeTruthy();
+    click("Send now");
+    expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
+    await waitFor(() => expect(screen.queryByText("Which tests?")).toBeNull());
   });
 
   it("never sends a queued message you delete, tells main of it, and keeps the others", async () => {

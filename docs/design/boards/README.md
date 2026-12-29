@@ -7,6 +7,10 @@ To render a board again after the canvas changes: serve the board's `.dc.html` w
 HTTP, open it in Playwright at 1440×900, screenshot it as `<Board>-<mocha|latte>.png` here, and say in the PR which
 boards changed.
 
+The `GS-*` boards are the guided start on a new computer, one step or failure each, taken from the build in Mocha and Latte on
+2026-12-29. The build follows direction *A · A guided start* which Snuffish picked from three for
+[#2329](https://github.com/snuffish-labs/moonvane/issues/2329). The accounts and repositories are made up.
+
 The `CT-*` boards come from the [chat canvas](https://claude.ai/artifact/2DCvcgvXvZVLH5dwLZvrEW). `CT-open`, `CT-wide`,
 `CT-narrow` and `CT-phase` are whole windows, one file per theme; `CT-narrow` is 900 wide. The `CT-state-*` files show
 one state each, Mocha beside Latte in one file. `CT-yours`
@@ -17,6 +21,18 @@ where the menu is under 560px. Both are drawn over the build in Mocha and Latte 
 the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
 are made up.
 
+`CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
+in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
+[#2300](https://github.com/snuffish-labs/moonvane/issues/2300).
+
+`CT-approval` is an approval and `CT-surface` a surface Claude waits for, both with what you want instead in the message box. They
+are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
+[#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
+
+`CT-held` is the same four questions once you answered them in Needs you, which still holds the answer. It is drawn over the build in
+Mocha and Latte on 2026-12-29, after direction *C · Folded to one line, with Undo* that Snuffish picked for
+[#2332](https://github.com/snuffish-labs/moonvane/issues/2332). The pointer is on Undo.
+
 `CT-compact` is a session opened again after Claude Code compacted its conversation, and `CT-compact-open` the same with
 the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
 compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.
@@ -24,6 +40,10 @@ compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moo
 `CT-compacting` is an open chat while a `/compact` you sent runs, and `CT-compacting-itself` one where Claude Code compacts by
 itself in a turn. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · The same row, right
 away* that Snuffish picked for [#2214](https://github.com/snuffish-labs/moonvane/issues/2214).
+
+`TD-steps` is every step of a turn in the large dialog, and `TD-row` one step in the small popup at its row in the receipt. Both
+are drawn over the build in Mocha and Latte on 2026-12-29, after directions *D · List and step* and *F · Small popup at the row*,
+both of which Snuffish picked for [#2338](https://github.com/snuffish-labs/moonvane/issues/2338). The turn is made up.
 
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
@@ -272,6 +292,11 @@ The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the 
 drawn over the build on 2026-12-26 after direction *2 · A menu at the foot* that Snuffish picked from three. `SM-menu` has
 the menu open and `SM-rail` is the rail. They win over every older board on the entries above and below the workspaces,
 `SE-entry`, `TR-entry` and `SR-rail-*` too. The counts beside Pull requests and DevOps are made up.
+
+The `ST-*` boards are the session menu ([#2323](https://github.com/snuffish-labs/moonvane/issues/2323)), at 1440×900 in both
+themes, taken from the build on 2026-12-29 after direction *A · Everything in one menu* that Snuffish picked from
+[three](https://claude.ai/artifact/E9Yyfmz3kVefUpvquX3hUv). `ST-older` has the older models open, and `CO-menu` is a
+coordinator's. They replace the canvas's `V-Menu`.
 
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),
 800px tall at twice the pixels, drawn over the build on 2026-12-27 after direction *B · The rows make room* that Snuffish

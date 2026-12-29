@@ -21,7 +21,7 @@ import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { questionText } from "../../src/renderer/review/question.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
-import type { PastAsk, Waiting } from "../../src/shared/cards.js";
+import type { PastAsk, Sending, Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
@@ -1415,7 +1415,7 @@ describe("the Tour", () => {
 
   it("stands over Settings and Settings over it, each as you left it, one step back at a time", async () => {
     const settings: SettingsSnapshot = {
-      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {
@@ -1875,14 +1875,14 @@ describe("a card in Needs you", () => {
   });
 
   it("opens again when its answer is taken back, also when the filter hid it", async () => {
-    const listeners = new Set<(waiting: Waiting[], sending: Waiting[]) => void>();
+    const listeners = new Set<(waiting: Waiting[], sending: Sending[]) => void>();
     const undo = vi.fn(async () => {
       for (const fn of listeners) fn([approval], []);
       return true;
     });
     const onQueue: MoonVaneBridge["needsYou"]["onQueue"] = (fn) => {
       listeners.add(fn);
-      fn([], [approval]);
+      fn([], [{ ...approval, outcome: "approved", said: null, until: Date.now() + 8000 }]);
       return () => listeners.delete(fn);
     };
     await open({ sessions: two }, { needsYou: { onQueue, undo } });
@@ -2215,15 +2215,26 @@ describe("the session menu", () => {
   it("resets the session to the user's own settings, one after the other", async () => {
     const claudeDefaultMode = vi.fn(async () => "acceptEdits");
     const w = await open({ sessions: two }, { claudeDefaultMode });
+    await screen.findByRole("button", { name: /Model, effort and mode/ });
+    await w.say("a", { type: "project-settings", loaded: true });
     await click("Reset to my settings", await menu());
     expect(claudeDefaultMode).toHaveBeenCalledWith("/work/a");
     await waitFor(() =>
       expect(w.heard).toEqual([
         ["a", { type: "set-model", model: null }],
         ["a", { type: "set-effort", effort: null }],
-        ["a", { type: "set-mode", mode: "acceptEdits" }],
+        ["a", { type: "set-mode", mode: "acceptEdits", own: true }],
       ]),
     );
+  });
+
+  it("resets to the user's own mode in a folder whose settings weren't trusted", async () => {
+    const w = await open(
+      { sessions: two },
+      { claudeDefaultMode: async (cwd?: string) => (cwd === undefined ? "plan" : "acceptEdits") },
+    );
+    await click("Reset to my settings", await menu());
+    await waitFor(() => expect(w.heard.at(-1)).toEqual(["a", { type: "set-mode", mode: "plan", own: true }]));
   });
 
   it("keeps the mode when the user's default is one MoonVane doesn't set, and says so", async () => {
@@ -2231,6 +2242,24 @@ describe("the session menu", () => {
     await click("Reset to my settings", await menu());
     await says("Reset, but your default mode, bypassPermissions, isn't one MoonVane sets; the mode stays as it was.");
     expect(w.heard.map(([, m]) => m.type)).toEqual(["set-model", "set-effort"]);
+  });
+
+  it.each([
+    [true, "Haiku 5.5, from your settings"],
+    [false, "Opus 5.6, from your settings"],
+  ])("says on Default what the folder's own settings give it only once they are trusted (%s)", async (loaded, says) => {
+    const claudeDefaultModel = async (cwd?: string) => (cwd === "/work/a" ? "Haiku 5.5" : "Opus 5.6");
+    const w = await open({ sessions: two }, { claudeDefaultModel });
+    await screen.findByRole("button", { name: /Model, effort and mode/ });
+    await w.say("a", { type: "project-settings", loaded });
+    await menu();
+    expect(await screen.findByText(says)).toBeTruthy();
+  });
+
+  it("says on Default why it can't be told", async () => {
+    await open({ sessions: two }, { claudeDefaultModel: async () => Promise.reject(new Error("no such folder")) });
+    await menu();
+    expect(await screen.findByText("Couldn't read your settings: no such folder")).toBeTruthy();
   });
 
   it("asks the shown session to compact", async () => {
@@ -3410,7 +3439,7 @@ describe("a cloud session", () => {
     const home = vi.fn(async (): Promise<Got> => ({ asks: { said: "done", apart: { mine: 1, theirs: 2 } } }));
     const main = cloud([done]);
     const settings: SettingsSnapshot = {
-      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
+      ...{ ...DEFAULT_SETTINGS, trustedFolders: {}, always: {}, file: "", launchAtLogin: false, keyMap: DEFAULT_KEYS },
       ...{ keysFile: "", claude: { model: null, defaultMode: null, rules: { allow: [], ask: [], deny: [] } } },
     };
     const onChange = (fn: (now: SettingsSnapshot) => void) => {

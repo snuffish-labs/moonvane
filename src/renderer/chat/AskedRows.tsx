@@ -13,7 +13,7 @@ import { atMostSix, type Row } from "./turn-steps.js";
 
 /** An agent has its own ending, whatever ended the turn that asked it. */
 type AgentStatus = Exclude<ToolStatus, "unfinished">;
-const STATUS: Record<SubagentInfo["status"], AgentStatus> = {
+export const AGENT_STATUS: Record<SubagentInfo["status"], AgentStatus> = {
   running: "running",
   completed: "done",
   failed: "error",
@@ -32,7 +32,7 @@ function AgentCells({ row, agent, agents }: { row: Row; agent: SubagentInfo; age
   const running = agent.status === "running";
   const now = useNow(running);
   const asking = running && agents.asking.has(agent.id);
-  const status = STATUS[agent.status];
+  const status = AGENT_STATUS[agent.status];
   const said = asking ? "Waiting for you" : saidBy(agent);
   const { stop } = agents;
   return (
@@ -72,7 +72,7 @@ function AskedRow({ row, agent, agents }: { row: Row; agent: SubagentInfo | unde
   const ref = useArrival<HTMLLIElement>("step");
   if (!agent || !agents) {
     return (
-      <li ref={ref} className="kd-receipt-row">
+      <li ref={ref}>
         <RowCells row={row} marked />
       </li>
     );
@@ -95,7 +95,7 @@ export function AskedRows({ rows, onMore }: { rows: readonly Row[]; onMore: () =
   const all = rows.map((row) => {
     const agent = agentOf(row);
     if (!agent) return row;
-    return { ...row, status: STATUS[agent.status], failed: agent.status === "failed" ? 1 : 0 };
+    return { ...row, status: AGENT_STATUS[agent.status], failed: agent.status === "failed" ? 1 : 0 };
   });
   const { rows: shown, more } = atMostSix(all);
   const newest = shown.findLast((row) => agentOf(row)?.status === "running");

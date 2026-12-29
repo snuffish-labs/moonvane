@@ -20,6 +20,7 @@ sending to the page, which listens with `on`.
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:conversation` | ask | `conversationOf(id)` | What was said in a session that can't start because its folder is gone, as Claude Code kept it, with its checklist and why that can't be shown, if it can't; empty for one without a conversation. |
+| `session:output` | ask | `outputOf(id, call)` | All that one tool call in a session gave back, from what Claude Code kept: a long result reaches the chat with its middle left out. Null where Claude Code has no result of it. |
 | `session:unsent` | ask | `unsentOf(id)` | What you wrote to a session that it hadn't been sent when MoonVane last closed, oldest first. |
 | `session:keep-unsent` | ask | `keepUnsent(id, messages)` | What a session hasn't been sent now, for main to keep: the messages that wait for its turn to end, and what is left of those that came back as a draft. |
 | `session:make-folder` | ask | `makeFolder(id)` | You pressed Make the folder again: puts back the worktree that was removed outside MoonVane, from its branch, and starts the session there. Rejects with why it can't. Only the window may ask it; no coordinator has a tool for it. |
@@ -90,6 +91,10 @@ sending to the page, which listens with `on`.
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |
 | `setup:checks-changed` | push | `onSetupChecks(fn, onError)` | Home's setup checks again after sign-in or alert settings change. |
+| `setup:welcome` | ask | `setup.welcome()` | Whether the window opens on the guided start: a new user who hasn't finished or skipped it. |
+| `setup:done` | ask | `setup.done()` | The user finished or skipped the guided start, so it doesn't open by itself again. |
+| `setup:tools` | ask | `setup.tools()` | Where Claude Code, the GitHub CLI and the Azure CLI are on this computer, each null when it isn't there. Looked for again each time. |
+| `setup:sign-in` | ask | `setup.signIn(tool)` | Opens a terminal that signs in with `claude`, `gh` or `az`: `claude setup-token`, `gh auth login` or `az login`. The page names the tool and main has the command. Rejects any other name, a tool that isn't there, and a computer without a terminal it knows. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
@@ -97,14 +102,14 @@ sending to the page, which listens with `on`.
 | `look:code-changed` | push | `onCodeLook(fn, onError)` | Those again after each change. |
 | `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
-| `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
+| `claude:default-mode` | ask | `claudeDefaultMode(cwd?)` | The mode a folder's Claude Code settings start in, or only the user's own without `cwd`; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel(cwd?)` | The model Claude Code's settings pick (respecting `cwd`'s project settings when given). |
 
 ## Needs you
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `needs-you:get` | ask | `needsYou.onQueue(fn)` | All that Needs you lists, in its order (the sessions' cards, then mentions, failed builds, questions from the chats, pushes, your pull requests with new comments and what coordinators decided), the answers in the outbox and Settings' order, once. The answer panel asks this and nothing else about what waits. |
+| `needs-you:get` | ask | `needsYou.onQueue(fn)` | All that Needs you lists, in its order (the sessions' cards, then mentions, failed builds, questions from the chats, pushes, your pull requests with new comments and what coordinators decided), the answers in the outbox (what each says and when it leaves) and Settings' order, once. The answer panel asks this and nothing else about what waits. |
 | `needs-you:queue` | push | `needsYou.onQueue(fn)` | The same again after each change. |
 | `needs-you:answer` | ask | `needsYou.answer(sessionId, msg)` | Answers a card now; false when it is gone. |
 | `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |
@@ -303,7 +308,7 @@ sending to the page, which listens with `on`.
 | `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where MoonVane draws the traffic lights. |
 | `settings:get` | ask | `settings.onChange(fn)` | The settings, once. |
 | `settings:changed` | push | `settings.onChange(fn)` | The settings again after each change. |
-| `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap`, and `stop`, `track` and `stopTracking` of `settings.gitHub` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |
+| `settings:set` | ask | `settings.set`, `zoom`, `removeRule`, `removeAlways`, `forgetFolder`, `neverRead`, `readAgain`, `follow`, `clearRepoCheckout`, `bindKey`, `resetKeyMap`, and `stop`, `track` and `stopTracking` of `settings.gitHub` | Changes one setting; main checks each change. `zoom` steps `textSize` `in` or `out`, or puts it back with `reset`. `bindKey` gives a shortcut another key in `keys.json`, or its own back with `null`, and `resetKeys` gives every shortcut its own. |
 | `settings:listen-for-key` | ask | `settings.listenForKey(on)` | A row of Settings › Keyboard or Vim waits for a key, so every press goes to the page: the application menu's keys do nothing, and main lets go of the key that works from any app. It ends with `false`, or when the page loads again. |
 | `settings:open-keys` | ask | `settings.openKeyMap()` | Opens `keys.json` in the system's editor, writing the leader, hints and command line keys first when there is no file. |
 | `settings:effort` | ask | `settings.effort()` | The effort Claude Code keeps for the default model, that model's name and the efforts it takes, for Sessions. |

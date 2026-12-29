@@ -12,7 +12,6 @@ export {
   type QueryFn,
   rateLimitReading,
   settingSourcesFor,
-  sumModelUsage,
   type UsageUpdate,
   userContent,
 } from "./agent/agent.js";
@@ -51,6 +50,7 @@ export {
   storedMessages,
   toUIMessages,
 } from "./conversation/history.js";
+export { sumModelUsage } from "./conversation/stored-usage.js";
 export { Transcript } from "./conversation/transcript.js";
 export type { Feature } from "./feature.js";
 export type {

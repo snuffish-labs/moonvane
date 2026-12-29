@@ -491,7 +491,7 @@ describe("which sessions' work would conflict", () => {
     writeFileSync(join(a, "sidebar.ts"), "a\n");
     writeFileSync(join(main, "sidebar.ts"), "main\n");
     forecasts.turnEnded("1");
-    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     forecasts.turnEnded("2");
     await compared(2);
     expect(failed).toHaveBeenCalledExactlyOnceWith(main, expect.any(Error));

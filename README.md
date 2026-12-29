@@ -39,18 +39,17 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 ## Get started
 
 You need macOS or Linux, Node 22 (the version in `.nvmrc`), git, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
-signed in to a Claude subscription. There is no Windows build.
+with a Claude subscription. There is no Windows build.
 
 1. Clone this repository.
-2. Make a token for your subscription with `claude setup-token`, and save it in `~/.claude/settings.api-key.json` as
-   `{"env": {"CLAUDE_CODE_OAUTH_TOKEN": "<the token>"}}`. Run `chmod 600` on the file.
-3. Install and start MoonVane from the repository root:
+2. Install and start MoonVane from the repository root:
 
    ```sh
    npm ci
    npm start
    ```
 
+3. Follow the welcome, which signs you in to Claude, and to GitHub and Azure DevOps if you use them.
 4. Type a task on home, press **Choose folder…** (⌘O), and press **Send** (↵).
 
 [Getting started](docs/guide/getting-started.md) walks through a whole session in about ten minutes: a question

@@ -73,6 +73,7 @@ import type {
   AnswerMsg,
   EffortLevel,
   ImageInput,
+  Kind,
   Noted,
   PermissionMode,
   RecentFolder,
@@ -111,7 +112,8 @@ import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
-import type { Entry, PastAsk, Waiting } from "./cards.js";
+import type { SetupTool, SetupTools } from "../main/setup/tools.js";
+import type { Entry, PastAsk, Sending } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
 import type { ShortcutId } from "./default-keys.js";
@@ -137,7 +139,7 @@ export type NeedsYouBridge = {
    * Calls `fn` now, then after each change, until the returned function is called: all that waits on you, in Needs
    * you's order, the answered cards in the outbox, and Settings' selected queue order.
    */
-  onQueue(fn: (waiting: Entry[], sending: Waiting[], order?: QueueOrder) => void): () => void;
+  onQueue(fn: (waiting: Entry[], sending: Sending[], order?: QueueOrder) => void): () => void;
   /** Answers a card or blocking surface in its session now; false when already gone. */
   answer(sessionId: string, msg: AnswerMsg | SurfaceReplyMsg): Promise<boolean>;
   /**
@@ -282,6 +284,8 @@ export type SettingsSnapshot = Settings & {
   /** The key map from `keys.json` (Settings › Vim), and where the file is, with the home folder as `~`. */
   keyMap: KeyMap;
   keysFile: string;
+  /** What the user pressed Always for on approval cards, by the repository it counts in (Settings › Permissions). */
+  always: Record<string, Kind[]>;
 };
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
 export type Project = RecentFolder & {
@@ -346,6 +350,8 @@ export type SettingsBridge = {
   effort(): Promise<DefaultEffort>;
   /** Takes one rule out of Claude Code's user permissions; rejects when it is no longer there. */
   removeRule(list: RuleList, rule: string): Promise<void>;
+  /** Asks again for a kind of call that Always allowed in `repository`; rejects when it no longer is. */
+  removeAlways(repository: string, key: string): Promise<void>;
   /** Forgets a folder the trust card remembered: its next session asks again. */
   forgetFolder(cwd: string): Promise<void>;
   /** The repositories of the pull requests in the inbox, for Accounts' Per-repo opt out; none until a sync. */
@@ -523,6 +529,18 @@ export type PlanBridge = {
 };
 
 /** What the Tour marks features by (plan TR15). Main keeps it in the profile and sends it nowhere. */
+/** The guided start on a new computer (plan GS). */
+export interface SetupBridge {
+  /** Whether the window opens on it: a new user who hasn't finished or skipped it. */
+  welcome(): Promise<boolean>;
+  /** The user finished or skipped it. */
+  done(): Promise<void>;
+  /** Where Claude Code, the GitHub CLI and the Azure CLI are, looked for again each time. */
+  tools(): Promise<SetupTools>;
+  /** Opens a terminal that signs in with `tool`; rejects with why it can't. */
+  signIn(tool: SetupTool): Promise<void>;
+}
+
 interface TourBridge {
   /**
    * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
@@ -670,6 +688,11 @@ export type MoonVaneBridge = {
   restart(id: string): Promise<void>;
   /** What a session that can't start was about, as it was kept: its process, which would tell, never ran. */
   conversationOf(id: string): Promise<PastConversation>;
+  /**
+   * All that the tool call `call` gave back in session `id`, which its message holds only the start and end of when it
+   * is long. Null where Claude Code has no result of it.
+   */
+  outputOf(id: string, call: string): Promise<string | null>;
   /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
   unsentOf(id: string): Promise<UnsentMessage[]>;
   /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */
@@ -759,6 +782,7 @@ export type MoonVaneBridge = {
   folderAt(cwd: string): Promise<SessionFolder>;
   /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
   cloud: CloudBridge;
+  setup: SetupBridge;
   tour: TourBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
@@ -779,9 +803,9 @@ export type MoonVaneBridge = {
   controlWindow(action: WindowControlAction): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
-   * sets one: what the session menu's Reset goes back to.
+   * sets one; without `cwd`, only the user's: what the session menu's Reset goes back to.
    */
-  claudeDefaultMode(cwd: string): Promise<string | null>;
+  claudeDefaultMode(cwd?: string): Promise<string | null>;
   /**
    * The model and effort a session started without either runs on, from the folder's and user's Claude Code settings,
    * in words (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).
