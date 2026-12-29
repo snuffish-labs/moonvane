@@ -21,7 +21,7 @@ function readings(...tables: SystemProcess[][]): Reads[] {
   return tables.map((table, i) => {
     const placed = usage.place(table, owners);
     const looked = new Map(table.map(({ pid, file }) => [pid, { name: file, memory: pid * 100 }]));
-    return usage.read(i * 2, placed, looked);
+    return usage.read(i * 2, placed, looked, []);
   });
 }
 const cpuOf = (reading: Reads | undefined, session: string) =>
@@ -56,7 +56,18 @@ it("gives what main's ended commands used to them, not to main", () => {
   );
   expect(partOf(second, "main")).toMatchObject({ cpu: 0.25, processes: [{ pid: MAIN }] });
   // One of them had used a second already when last seen.
-  expect(partOf(second, "other")).toMatchObject({ cpu: 1.5, processes: [{ name: "Short commands", memory: 0 }] });
+  expect(partOf(second, "other")).toMatchObject({ cpu: 1.5, processes: [{ name: "Ended commands", memory: 0 }] });
+});
+
+it("gives what a session's ended commands used to that session, not to the session host", () => {
+  const usage = new Usage(MAIN);
+  const read = (at: number, table: SystemProcess[], endedIn: string[]) =>
+    usage.read(at, usage.place(table, owners), new Map(), endedIn);
+  read(0, base, []);
+  const four = base.map((p) => (p.pid === HOST ? made(HOST, MAIN, 3.5, undefined, 4) : p));
+  const reading = read(2, four, ["b", "a", "b", "b"]);
+  expect(partOf(reading, "sessions")?.cpu).toBe(0.25);
+  expect([cpuOf(reading, "a"), cpuOf(reading, "b")]).toEqual([0.5, 1.5]);
 });
 
 it("counts what an ended process used once, and only what is new of it", () => {
@@ -89,6 +100,6 @@ it("leaves a process with its session once who started it has gone", () => {
 
 it("gives no numbers for a process that ended before it was looked at", () => {
   const usage = new Usage(MAIN);
-  const reading = usage.read(0, usage.place(base, owners), new Map());
+  const reading = usage.read(0, usage.place(base, owners), new Map(), []);
   expect(partOf(reading, "sessions")).toMatchObject({ memory: 0, processes: [{ name: "p20" }] });
 });

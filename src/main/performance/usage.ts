@@ -37,13 +37,19 @@ export interface Placed {
 const keyOf = ({ pid, start }: SystemProcess) => `${pid} ${start}`;
 const nameOf = (owner: Owner) => ("part" in owner ? `part ${owner.part}` : `session ${owner.session}`);
 
-/** Main starts short commands, such as git, which aren't its own work. Those that ended have a row together. */
+/**
+ * What commands used that have ended has a row of its own: main starts short ones, such as git, which aren't its own
+ * work, and the session host starts those you run with `!`.
+ */
 const ENDED: Pick<ProcessUse, "pid" | "parent" | "name" | "memory"> = {
   pid: 0,
   parent: null,
-  name: "Short commands",
+  name: "Ended commands",
   memory: 0,
 };
+/** Keys for it, beside those of the processes. */
+const MAINS = "ended of main";
+const SESSIONS = "ended of the sessions";
 const passedOn = (owner: Owner): Owner => ("part" in owner && owner.part === "main" ? { part: "other" } : owner);
 
 export class Usage {
@@ -53,11 +59,17 @@ export class Usage {
 
   /**
    * What each part and session uses, of the processes `place` gave. `at` is in seconds, on a clock that stands still while
-   * the computer sleeps and that nobody sets.
+   * the computer sleeps and that nobody sets. `endedIn` has a session for each process it had the session host start
+   * that ended since the reading before.
    */
-  read(at: number, placed: Map<string, Placed>, looked: ReadonlyMap<number, Looked>): Omit<Reading, "at"> {
+  read(
+    at: number,
+    placed: Map<string, Placed>,
+    looked: ReadonlyMap<number, Looked>,
+    endedIn: readonly string[],
+  ): Omit<Reading, "at"> {
     const seconds = this.before && at - this.before.at;
-    const used = seconds ? this.used(placed) : null;
+    const used = seconds ? this.used(placed, endedIn.length > 0) : null;
     this.before = { at, placed };
 
     const by = new Map<string, { owner: Owner; processes: ProcessUse[] }>();
@@ -75,8 +87,15 @@ export class Usage {
         ...(looked.get(process.pid) ?? { name: process.file, memory: 0 }),
       });
     }
-    const ended = used?.get(ENDED.name);
-    if (seconds && ended) add(passedOn({ part: "main" }), { ...ENDED, cpu: ended / seconds });
+    const main = used?.get(MAINS);
+    if (seconds && main) add(passedOn({ part: "main" }), { ...ENDED, cpu: main / seconds });
+    // The system has one sum for all of them, so sessions that each had one share it alike.
+    const theirs = used?.get(SESSIONS);
+    if (seconds && theirs)
+      for (const session of new Set(endedIn)) {
+        const its = endedIn.filter((one) => one === session).length / endedIn.length;
+        add({ session }, { ...ENDED, cpu: (theirs * its) / seconds });
+      }
     const all = [...by.values()];
     return {
       seconds,
@@ -117,14 +136,17 @@ export class Usage {
 
   /**
    * The seconds each process took since the reading before. The system adds what a process took to who started it once
-   * it has ended, all of it at once, so what earlier readings had of that is taken off again. What main started has its
-   * own, under `ENDED`.
+   * it has ended, all of it at once, so what earlier readings had of that is taken off again. What main started is
+   * under `MAINS`, and with `inSessions` what the session host started under `SESSIONS`.
    */
-  private used(placed: ReadonlyMap<string, Placed>): Map<string, number> {
+  private used(placed: ReadonlyMap<string, Placed>, inSessions: boolean): Map<string, number> {
     const before = this.before?.placed ?? new Map<string, Placed>();
     const used = new Map<string, number>();
     const add = (key: string, seconds: number) => used.set(key, (used.get(key) ?? 0) + seconds);
-    const endedKey = ({ process }: Placed) => (process.pid === this.root ? ENDED.name : keyOf(process));
+    const endedKey = ({ process, owner }: Placed) => {
+      if (process.pid === this.root) return MAINS;
+      return inSessions && "part" in owner && owner.part === "sessions" ? SESSIONS : keyOf(process);
+    };
     for (const [key, its] of placed) {
       const was = before.get(key)?.process;
       add(key, its.process.cpuSeconds - (was?.cpuSeconds ?? 0));

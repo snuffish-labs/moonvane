@@ -52,6 +52,8 @@ function ofElectron({ type, name = type, serviceName }: ElectronProcess): Named 
 export class Performance {
   /** What each session started itself, by its pid. One that rewinds has two of Claude Code for a moment. */
   private readonly startedBy = new Map<number, { session: string; claude: boolean }>();
+  /** The same for each reader, with those that ended since it read last. */
+  private readonly sinceRead = new Set<Map<number, string>>();
 
   constructor(
     private readonly root: number,
@@ -62,16 +64,24 @@ export class Performance {
   /** Session `session` started a process: its Claude Code, or a command you ran with `!`. */
   startedIn(session: string, pid: number, claude: boolean): void {
     this.startedBy.set(pid, { session, claude });
+    for (const reader of this.sinceRead) reader.set(pid, session);
   }
 
   /** A reader of its own: each tells what was used since it read last, whatever others read meanwhile. */
   reader(): () => Promise<Reading> {
     const usage = new Usage(this.root);
+    const mine = new Map([...this.startedBy].map(([pid, { session }]) => [pid, session]));
+    this.sinceRead.add(mine);
     return async () => {
-      const startedBy = [...this.startedBy.keys()];
+      // One that starts while the system is asked isn't in its answer, and hasn't ended.
+      const started = [...mine];
       const { seconds, processes } = await this.table.list();
       const running = new Set(processes.map(({ pid }) => pid));
-      for (const pid of startedBy) if (!running.has(pid)) this.startedBy.delete(pid);
+      const ended = started.filter(([pid]) => !running.has(pid));
+      for (const [pid] of ended) {
+        mine.delete(pid);
+        this.startedBy.delete(pid);
+      }
       const named = this.named();
       const placed = usage.place(processes, new Map([...named].map(([pid, { owner }]) => [pid, owner])));
       const looked = await this.table.look([...placed.values()].map(({ process }) => process));
@@ -79,7 +89,15 @@ export class Performance {
         const its = looked.get(pid);
         if (its && name) looked.set(pid, { ...its, name });
       }
-      return { at: Date.now(), ...usage.read(seconds, placed, looked) };
+      return {
+        at: Date.now(),
+        ...usage.read(
+          seconds,
+          placed,
+          looked,
+          ended.map(([, session]) => session),
+        ),
+      };
     };
   }
 

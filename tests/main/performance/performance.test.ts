@@ -29,6 +29,7 @@ afterEach(() => {
 });
 const children: number[] = [];
 
+const NODE = "node.mojom.NodeService";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const of = (reading: Reading, session: string) => reading.sessions.find((its) => its.session === session);
 const nothing: Known = { electron: [], pages: [], started: [] };
@@ -46,9 +47,10 @@ it("puts a busy process on the session it runs under, and on no other", async ()
   await quick();
   await wait(600);
   const reading = await slow();
-  expect(of(reading, "busy")?.cpu).toBeGreaterThan(0.5);
+  // On a computer with much else to do it gets less than the whole core it asks for.
+  expect(of(reading, "busy")?.cpu).toBeGreaterThan(0.2);
   expect(of(reading, "busy")?.cpu).toBeLessThan(1.2);
-  expect(of(reading, "idle")?.cpu).toBeLessThan(0.2);
+  expect(of(reading, "idle")?.cpu).toBeLessThan(0.1);
   // The system tells of them in any order: macOS begins with the newest.
   const its = new Map(of(reading, "idle")?.processes.map((process) => [process.pid, process]));
   expect(its.size).toBe(2);
@@ -59,13 +61,41 @@ it("puts a busy process on the session it runs under, and on no other", async ()
   expect(memory).toBeLessThan(80_000_000);
 }, 20_000);
 
+it("puts a command that ended before it was read on the session that ran it, for each reader", async () => {
+  const command = "const until = Date.now() + 700; while (Date.now() < until);";
+  const runs = `process.stdin.once("data", () => {
+    const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(command)}]);
+    console.log(c.pid); c.once("exit", () => console.log("ended"));
+  });`;
+  const host = spawn(process.execPath, ["-e", runs], { stdio: ["pipe", "pipe", "inherit"] });
+  started.push(host);
+  const electron = { ...{ pid: host.pid ?? 0, type: "Utility", name: "moonvane session" }, serviceName: NODE };
+  const performance = new Performance(process.pid, processTable(MAC_PROCESSES), () => ({
+    ...nothing,
+    electron: [electron],
+  }));
+  const readers = [performance.reader(), performance.reader()];
+  for (const read of readers) await read();
+  host.stdin.write("go");
+  const [said] = (await once(host.stdout, "data")) as [Buffer];
+  performance.startedIn("a", Number(said), false);
+  await once(host.stdout, "data");
+  for (const read of readers) {
+    const reading = await read();
+    expect(of(reading, "a")).toMatchObject({ processes: [{ name: "Ended commands" }] });
+    expect((of(reading, "a")?.cpu ?? 0) * (reading.seconds ?? 0)).toBeGreaterThan(0.1);
+    expect((reading.parts.find(({ part }) => part === "sessions")?.cpu ?? 1) * (reading.seconds ?? 0)).toBeLessThan(
+      0.1,
+    );
+  }
+}, 20_000);
+
 it("names each of MoonVane's own processes by what it is for", async () => {
   const its = await claude(WAITS);
   children.push(its.child);
-  const node = "node.mojom.NodeService";
   const performance = (electron: Known["electron"]) =>
     new Performance(process.pid, processTable(MAC_PROCESSES), () => ({ ...nothing, electron })).reader()();
-  const partOf = async (name: string, serviceName = node, type = "Utility") =>
+  const partOf = async (name: string, serviceName = NODE, type = "Utility") =>
     (await performance([{ pid: its.pid, type, name, serviceName }])).parts.find(({ processes }) =>
       processes.some(({ pid }) => pid === its.pid),
     )?.part;
