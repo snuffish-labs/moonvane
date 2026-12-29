@@ -64,7 +64,12 @@ func signer(of url: URL) -> String? {
     var info: CFDictionary?
     let signing = SecCSFlags(rawValue: kSecCSSigningInformation)
     guard SecCodeCopySigningInformation(file, signing, &info) == errSecSuccess else { return nil }
-    return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    let signed = info as? [String: Any]
+    // Apple's apps from the App Store, such as Xcode, are signed as anyone's there are; the store gives its ids to no one else.
+    let fromStore = meets("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9] exists")
+    let id = signed?[kSecCodeInfoIdentifier as String] as? String
+    if fromStore && id?.hasPrefix("com.apple.") == true { return "apple" }
+    return signed?[kSecCodeInfoTeamIdentifier as String] as? String
 }
 
 func nameOf(_ url: URL) -> String {
