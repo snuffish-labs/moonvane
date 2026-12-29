@@ -150,6 +150,8 @@ describe("a command in a session a coordinator started", () => {
 
   it.each([
     "gh pr merge 12 --squash",
+    "gh pr merge 12 --auto --squash",
+    "gh pr ready 12",
     "gh pr create --fill",
     "gh pr comment 12 -b hi",
     "gh -R o/r pr merge 12",
@@ -169,6 +171,7 @@ describe("a command in a session a coordinator started", () => {
     "az repos pr create --title x",
     "az boards work-item update --id 1 --state Done",
     "az repos pr set-vote --id 1 --vote approve",
+    "az repos pr update --id 1 --auto-complete true",
     "az devops invoke --area git --http-method POST",
     "az rest --method post --url https://dev.azure.com/o",
     "AZURE_DEVOPS_EXT_PAT=x az repos pr update --id 1 --status completed",

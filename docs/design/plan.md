@@ -2407,6 +2407,12 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP5.** The picked direction, on both hosts
   ([#2257](https://github.com/snuffish-labs/moonvane/issues/2257)).
 
+- ✓ **OP6.** The coordinator passes on a merge or auto-merge you ask it for
+  ([#2304](https://github.com/snuffish-labs/moonvane/issues/2304)).
+
+- ✓ **OP7.** The coordinator hands what it can't do to a session
+  ([#2305](https://github.com/snuffish-labs/moonvane/issues/2305)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.

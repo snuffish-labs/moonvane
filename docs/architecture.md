@@ -378,8 +378,9 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message. One
-  that names a push or a PR, such as "open PR", may be shorter, and is widened to its whole sentence
-  ([decision 2260](decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md)).
+  that names a push, a PR or a merge, such as "open PR", may be shorter, and is widened to its whole sentence, as is one that leaves out a "not", an "if" or the like
+  ([decisions 2260](decisions/2260-a-coordinator-passes-on-a-push-you-ask-for.md) and
+  [2309](decisions/2309-a-coordinator-has-a-session-do-what-it-cant.md)).
 
 - `message_session` goes on only for a session with this coordinator as its `startedBy`. One that is over (marked done by
   you, or by Claude's word with nothing left to push) takes it only under a word you said after the mark (`doneAt`, or
