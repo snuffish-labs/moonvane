@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { type MainMsg, type PoolMainMsg, poolHostMsgOf } from "@moonvane/core/protocol";
+import { type MainMsg, type PoolMainMsg, poolHostMsgOf, type SignIn } from "@moonvane/core/protocol";
 import type { SessionProcess } from "./sessions.js";
 
 /** How long a session has to exit after `stop` before the pool escalates (SIGKILL when sole, else detach). */
@@ -114,7 +114,7 @@ export class SessionPool {
     cwd: string,
     args: string[],
     trusted: string,
-    token?: string,
+    signIn?: SignIn,
     planTrusted?: string,
   ): SessionProcess {
     const proc = this.ensurePool();
@@ -131,7 +131,7 @@ export class SessionPool {
         args,
         trusted,
         ...(planTrusted !== undefined ? { planTrusted } : {}),
-        ...(token !== undefined ? { token } : {}),
+        ...(signIn !== undefined ? { signIn } : {}),
       },
       [port2],
     );

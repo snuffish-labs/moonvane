@@ -83,7 +83,7 @@ async function start(
     cwd,
     pageOrigin: "app://kladler",
     liveKey: "",
-    token: "test-token",
+    signIn: { token: "test-token" },
     trustedEnv: JSON.stringify(remembered),
     ...(planTrustedEnv ? { planTrustedEnv: JSON.stringify(planTrustedEnv) } : {}),
     host: {

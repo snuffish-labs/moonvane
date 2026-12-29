@@ -106,6 +106,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const phone = vi.fn();
   const limits = vi.fn();
   const codeDrawings = vi.fn();
+  const claudeLogin = vi.fn();
   const onZoomed = vi.fn();
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
@@ -157,6 +158,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       phone,
       limits,
       codeDrawings,
+      claudeLogin,
     },
     onZoomed,
     onSettingsChanged,
@@ -212,6 +214,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     phone,
     limits,
     codeDrawings,
+    claudeLogin,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -912,6 +915,18 @@ describe("MainSettings errors", () => {
     expect(h.store.current.reduceMotion).toBe("on");
     expect(h.target.emulated).toEqual([]);
     expect(logged(h)).toContain("Another debugger is already attached");
+  });
+});
+
+describe("Claude Code's own login", () => {
+  it("is off until you turn it on, and tells main when it changes", async () => {
+    const h = harness();
+    expect(h.store.current.claudeLogin).toBe(false);
+    await h.store.set("theme", "latte");
+    expect(h.claudeLogin).not.toHaveBeenCalled();
+    await h.store.set("claudeLogin", "on");
+    expect(h.store.current.claudeLogin).toBe(true);
+    expect(h.claudeLogin).toHaveBeenCalledTimes(1);
   });
 });
 

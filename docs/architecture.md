@@ -254,7 +254,8 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 `coordinator-limits.json`, by the rule the usage meters go by (`src/shared/plan-window.ts`). While it is at or past
 `coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
-While either matters the clock is looked at once a minute. Signing in to Claude with another token forgets the reading.
+While either matters the clock is looked at once a minute. Signing in to Claude with another token, or turning
+`claudeLogin` on or off, forgets the reading, and those of the sessions that started before that no longer count.
 Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
 
@@ -1473,6 +1474,14 @@ Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo(
 call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
 passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
 environment variables or arguments.
+
+**Claude Code's own login.** With `claudeLogin` on, main sends no token but the path of an empty folder (`SignIn` in
+`packages/core/src/protocol.ts`), and Claude Code signs in with the login it keeps itself
+([decision 2408](decisions/2408-a-session-can-use-claude-codes-own-login.md)). MoonVane never reads that login.
+`buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
+folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
+host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP
+server of yours (`strictMcpConfig`), so they get no connectors either.
 
 ## Phone
 
