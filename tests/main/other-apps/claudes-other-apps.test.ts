@@ -203,3 +203,14 @@ it("shows the window as each step left it, also the step you stopped Claude at",
   await vi.waitFor(() => expect(told.at(-1)?.picture).toBe("data:after-2"));
   expect(clicks).toBe(2);
 });
+
+it("shows what a step did that failed halfway", async () => {
+  const { ask, hands, told } = setUp();
+  await ask(open);
+  hands.click.mockImplementation(async () => {
+    hands.picture.mockResolvedValue("data:a-dialog");
+    throw new Error("The app didn't answer.");
+  });
+  expect(await ask(click("7"))).toHaveProperty("error");
+  expect(told.at(-1)?.picture).toBe("data:a-dialog");
+});

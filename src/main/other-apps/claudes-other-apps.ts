@@ -245,10 +245,13 @@ export class ClaudesOtherApps {
         turn.throwIfAborted();
         const at = placeOf(before, step);
         await this.apps.use(session, app, { act: doing(step), ...(at && { at }) }, async (signal, see) => {
-          await this.step(its.path, look, step, signal);
-          await wait(SETTLE_MS);
-          // Also when you stopped Claude meanwhile: the click was done, and you see what it did.
-          unseen = await this.shows(its, see);
+          try {
+            await this.step(its.path, look, step, signal);
+          } finally {
+            // Also when it failed or you stopped Claude: a part of it can be done, and you see what that did.
+            await wait(SETTLE_MS);
+            unseen = await this.shows(its, see);
+          }
         });
       } catch (err) {
         const named = "name" in step ? `${step.do} ${JSON.stringify(step.name)}` : step.do;
