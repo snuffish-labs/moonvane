@@ -156,8 +156,11 @@ export type HostMsg =
   | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
-  /** The user rewound a coordinator: the messages of theirs that are still in its conversation. */
-  | { type: "rewound"; left: string[] }
+  /**
+   * The user rewound a coordinator, or removed a turn of it: the messages of theirs that are still in its conversation.
+   * `removed`: what they said in the removed turn, and when each part of it was.
+   */
+  | { type: "rewound"; left: string[]; removed?: RemovedTurn }
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
@@ -532,8 +535,18 @@ const saidMsgOf = (id: unknown): HostMsg => ({ type: "said", ...(typeof id === "
 
 const withdrawnOf = (id: unknown): HostMsg | null => (typeof id === "string" ? { type: "withdrawn", id } : null);
 
-function rewoundOf(left: unknown): HostMsg | null {
-  return Array.isArray(left) && left.every(isText) ? { type: "rewound", left } : null;
+function isSpan(v: unknown): v is RemovedSpan {
+  if (typeof v !== "object" || v === null) return false;
+  const { from, to } = v as Record<string, unknown>;
+  return typeof from === "number" && (to === null || typeof to === "number");
+}
+
+function rewoundOf(left: unknown, removed: unknown): HostMsg | null {
+  if (!Array.isArray(left) || !left.every(isText)) return null;
+  if (removed === undefined) return { type: "rewound", left };
+  const { said, spans } = (typeof removed === "object" && removed !== null ? removed : {}) as Record<string, unknown>;
+  const isTurn = Array.isArray(said) && said.every(isText) && Array.isArray(spans) && spans.every(isSpan);
+  return isTurn ? { type: "rewound", left, removed: { said, spans } } : null;
 }
 
 function askedOf(m: Record<string, unknown>): HostMsg | null {
@@ -817,7 +830,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],
   ["failed", failedOf],
-  ["rewound", (m) => rewoundOf(m.left)],
+  ["rewound", (m) => rewoundOf(m.left, m.removed)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
@@ -1253,6 +1266,11 @@ export const STEERED_FLAG = "mvSteered";
 export const SAID_FLAG = "mvSaid";
 /** Metadata flag on the system message that carries the summary Claude goes on from after a compact (a CompactInfo under the flag). */
 export const COMPACT_FLAG = "mvCompact";
+/** A part of a removed turn, in ms since the epoch; `to` is null for one that ended the conversation. */
+export type RemovedSpan = { from: number; to: number | null };
+export type RemovedTurn = { said: string[]; spans: RemovedSpan[] };
+/** Metadata flag on the system message that stands where a turn was removed, until something is said after it. */
+export const REMOVED_FLAG = "mvRemoved";
 /** When it was compacted, in ms since the epoch, and the tokens the conversation held before and after; each where it is known. */
 export type CompactInfo = { at?: number; before?: number; after?: number };
 /** Claude Code sums up the conversation in the turn that runs: `asked` by your `/compact`, else by itself. `tokens`: how many it holds. */
