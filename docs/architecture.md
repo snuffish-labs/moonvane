@@ -2057,7 +2057,7 @@ auto-update yet.
 `npm run package` writes the commit it builds from into the packaged `package.json`, as `commit`. With it `NewerBuilds`
 (`src/main/updates/newer-build.ts`) finds the newest Package run on `main` that passed, compares the two commits and tells
 the window what the newer build has. It asks GitHub without a sign-in, at launch and every hour, and sends nothing but
-that commit ([decision NNNN](decisions/NNNN-moonvane-asks-github-for-newer-builds.md)). It tells of nothing when the
+that commit ([decision 2403](decisions/2403-moonvane-asks-github-for-newer-builds.md)). It tells of nothing when the
 running build isn't an ancestor of the newer one, when the newer one is over 14 days old, as its files are gone then, and
 in a checkout, which has no `commit`. A look that fails is in `main.log` only. The build you said Not this one to is in
 the profile's `newer-build.json`.
