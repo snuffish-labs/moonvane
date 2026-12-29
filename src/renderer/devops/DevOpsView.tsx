@@ -182,7 +182,9 @@ function Head(props: {
           rel="noreferrer"
           aria-label="Open in Azure DevOps"
         >
-          Azure DevOps ↗
+          <span>
+            <span className="kd-work-away">Azure DevOps </span>↗
+          </span>
         </a>
       )}
     </header>

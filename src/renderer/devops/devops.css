@@ -70,6 +70,10 @@
   .kd-work-tabs .kd-tab {
     padding-inline: var(--space-2);
   }
+  /* The five tabs and Stand-up fill the row, so of the way out only its arrow is left. */
+  .kd-work-away {
+    display: none;
+  }
 }
 .kd-work-main {
   display: flex;
