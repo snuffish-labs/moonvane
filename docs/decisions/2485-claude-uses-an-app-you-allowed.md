@@ -1,4 +1,4 @@
-# MMMM. Claude opens, sees and uses an app you allowed
+# 2485. Claude opens, sees and uses an app you allowed
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
