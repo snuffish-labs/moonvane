@@ -49,13 +49,20 @@ function namedIn(folder: string, path: string, isOwn: boolean, changed: Readonly
   };
 }
 
-/** The files and folders in `read`, the nearest first. Its first folder is the session's own; `changed` has whole paths. */
-export function namedFiles(read: readonly FolderFiles[], changed: ReadonlySet<string>): NamedFile[] {
-  return read.flatMap(({ folder, paths }, i) =>
+/**
+ * The files and folders in `read`, the nearest first, by their paths from the folder `from` and whole outside it.
+ * `changed` has whole paths.
+ */
+export function namedFiles(
+  read: readonly FolderFiles[],
+  changed: ReadonlySet<string>,
+  from: string | null,
+): NamedFile[] {
+  return read.flatMap(({ folder, paths }) =>
     withFolders(paths)
       .map((path) => ({ path, depth: depthOf(path.replace(/\/$/, "")) }))
       .sort((a, b) => a.depth - b.depth || (a.path < b.path ? -1 : 1))
-      .map(({ path }) => namedIn(folder, path, i === 0, changed)),
+      .map(({ path }) => namedIn(folder, path, folder === from, changed)),
   );
 }
 
@@ -65,8 +72,9 @@ function scoreOf(query: string, { name, path }: NamedFile): number | null {
   return inName === null ? fuzzyScore(query, [path]) : 2 * inName;
 }
 
-/** The ones `query` could mean, best first after those Claude changed; a match in the name beats one in the folders. */
+/** The ones `query` could mean: the one it names in full, then those Claude changed, and the best first among them. */
 export function matchFiles(files: readonly NamedFile[], query: string): NamedFile[] {
+  const isWhole = ({ path, name }: NamedFile) => path === query || name === query;
   return files
     .flatMap((file) => {
       const score = scoreOf(query, file);
@@ -74,6 +82,7 @@ export function matchFiles(files: readonly NamedFile[], query: string): NamedFil
     })
     .sort(
       (a, b) =>
+        Number(isWhole(b.file)) - Number(isWhole(a.file)) ||
         Number(b.file.changed) - Number(a.file.changed) ||
         b.score - a.score ||
         // Nothing typed keeps the folders among the files.
@@ -84,4 +93,4 @@ export function matchFiles(files: readonly NamedFile[], query: string): NamedFil
 }
 
 /** How a message names it. Claude Code reads a bare name up to a space, and drops what isn't a letter at its end. */
-export const mentionOf = (path: string): string => (/\s|[^\w/]$/.test(path) ? `@"${path}"` : `@${path}`);
+export const mentionOf = (path: string): string => (/\s|[^\w/]\/?$/.test(path) ? `@"${path}"` : `@${path}`);

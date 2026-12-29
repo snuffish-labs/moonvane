@@ -125,6 +125,11 @@ describe("home", () => {
     expect(readFiles).toHaveBeenCalledWith(KLADLER);
     fireEvent.click(await screen.findByRole("option", { name: /total\.ts/ }));
     expect(box().value).toBe("Look at @src/total.ts ");
+    // The folder's coordinator may run in another of its repositories.
+    fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Coordinate/ }));
+    await act(async () => void fireEvent.input(box(), { target: typed }));
+    fireEvent.click(await screen.findByRole("option", { name: /total\.ts/ }));
+    expect(box().value).toBe(`Look at @${KLADLER}/src/total.ts `);
   });
 
   it("starts with Enter, in the mode and on the model picked, and not before", async () => {

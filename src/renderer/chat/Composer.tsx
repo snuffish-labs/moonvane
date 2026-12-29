@@ -433,13 +433,14 @@ function useLists(
 ) {
   const before = value.slice(0, caret);
   const words = !shell && !insideOpenFence(before);
-  const { found, isRead, problem } = useFileNames(words ? NAMING.exec(before)?.[1] : undefined, readFiles);
-  // The menu looks for its trigger as you type, so it is opened once the first files come, after that.
+  const { found, problems } = useFileNames(words ? NAMING.exec(before)?.[1] : undefined, readFiles);
+  const finds = found.length > 0;
+  // The menu looks for its trigger as you type, and the files may come after that.
   useEffect(() => {
-    if (isRead) menu.setOpen(true);
-  }, [menu, isRead]);
-  const triggers = found.length > 0 ? AT : words ? triggersFor(before, commands) : NO_TRIGGERS;
-  return { triggers, named: found, problems: problem === null ? [] : [problem] };
+    if (finds) menu.setOpen(true);
+  }, [menu, finds]);
+  const triggers = finds ? AT : words ? triggersFor(before, commands) : NO_TRIGGERS;
+  return { triggers, named: found, problems };
 }
 
 /**

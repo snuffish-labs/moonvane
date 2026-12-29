@@ -56,11 +56,14 @@ const row = (rest: Partial<SessionInfo> = {}): SessionInfo => ({
   ...{ id: CART, title: "Cart total rounding", cwd: FOLDER, state: "running", startedAt: now - 80 * MIN },
   ...rest,
 });
+/** The boards' cart has its files in another folder than the example's sessions. */
+const here = <T extends object>(boards: T): T =>
+  JSON.parse(JSON.stringify(boards).replaceAll("/Users/me/work/shop-web", FOLDER));
 const withCart = (says: object, info: SessionInfo = row()): BridgeData => ({
   ...three,
-  files: SHOP_FILES,
+  files: here(SHOP_FILES),
   sessions: [info, ...others],
-  said: { ...three.said, [CART]: [says] },
+  said: { ...three.said, [CART]: [here(says)] },
 });
 
 /** Claude is done with the last turn, or four minutes into it. */

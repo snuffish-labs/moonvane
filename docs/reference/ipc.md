@@ -53,7 +53,7 @@ sending to the page, which listens with `on`.
 | `coordinator:edit-note` | ask | `notes.edit(id, folder, note, text)` | Rewords one, and gives the id it then has. Rejects when its line has changed since. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:remove-note` | ask | `notes.remove(id, folder, note)` | Removes one. Only the window may ask it; no coordinator has a tool for it. |
 | `session:folder` | ask | `folderOf(id)` | What an empty session shows of its folder: the branch, the uncommitted files, how many earlier sessions it has (not the archived ones or those open now), the last one's result and how it ended, and why git or the sessions couldn't be read. |
-| `session:files` | ask | `filesOf(id)` | The files `@` finds in a session: those in its folder, then in each other folder it works in, by their paths from there. In a repository they are what git has or would take, elsewhere what isn't hidden, 20,000 at most and the nearest first. |
+| `session:files` | ask | `filesOf(id)` | The files `@` finds in a session: those in its folder, then in each other folder it works in, by their paths from there. In a repository they are what git has or would take, elsewhere what isn't hidden, 20,000 at most and the nearest first. A folder that can't be read says why, and the others still have theirs. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
 | `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, along a whole side of a workspace, or into a row of its own. |

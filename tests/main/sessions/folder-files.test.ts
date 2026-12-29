@@ -42,6 +42,13 @@ it("lists the files of a folder outside git, without hidden ones, packages and f
   expect(paths.filter((p) => !p.startsWith("locked/"))).toEqual(["notes.md", "a/b/deep.md"]);
 });
 
+it("lists a folder that the repository around it ignores", async () => {
+  git("init", "--quiet");
+  write("scratch/try.ts");
+  writeFileSync(join(root, ".gitignore"), "scratch\n");
+  expect((await folderFiles(join(root, "scratch"))).paths).toEqual(["try.ts"]);
+});
+
 it("says so when the folder is gone", async () => {
-  await expect(folderFiles(join(root, "gone"))).rejects.toThrow("ENOENT");
+  expect((await folderFiles(join(root, "gone"))).problem).toContain("ENOENT");
 });

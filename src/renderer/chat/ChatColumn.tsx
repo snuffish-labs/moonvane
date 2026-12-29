@@ -20,7 +20,6 @@ import { useArrival } from "./arrival.js";
 import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
-import { namedFiles } from "./file-names.js";
 import { withFiles } from "./files.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { NoteLayer } from "./NoteLayer.js";
@@ -29,6 +28,7 @@ import { OutputsContext } from "./outputs.js";
 import { Subagents } from "./Subagents.js";
 import { changedPaths, subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
+import { answerOf } from "./use-file-names.js";
 import { useFiles } from "./use-files.js";
 import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
@@ -258,9 +258,10 @@ export function ChatColumn(props: ChatColumnProps) {
   // Read as an `@` is typed, not for each word Claude writes.
   const latest = useRef(messages);
   latest.current = messages;
+  const { cwd } = props.empty;
   const listFiles = useMemo(
-    () => readFiles && (async () => namedFiles(await readFiles(), changedPaths(latest.current))),
-    [readFiles],
+    () => readFiles && (async () => answerOf(await readFiles(), cwd, changedPaths(latest.current))),
+    [readFiles, cwd],
   );
   const [waits, setWaits] = useState(NO_WAITS);
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);

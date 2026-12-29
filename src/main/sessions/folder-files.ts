@@ -7,7 +7,12 @@ import { git } from "@moonvane/core/diff";
 import { inGit } from "./session-folder.js";
 
 /** A folder and the paths of its files from there. A repository inside it that git doesn't look into ends in "/". */
-export type FolderFiles = { folder: string; paths: string[] };
+export type FolderFiles = {
+  folder: string;
+  paths: string[];
+  /** Why it couldn't be read; absent when it could. */
+  problem?: string;
+};
 
 /** A home folder can hold millions. */
 const MOST_OUTSIDE_GIT = 20_000;
@@ -48,8 +53,16 @@ async function walk(root: string): Promise<string[]> {
   return files;
 }
 
-/** The files in `folder`: in a repository those git has or would take, elsewhere those that aren't hidden. */
-export const folderFiles = async (folder: string): Promise<FolderFiles> => ({
-  folder,
-  paths: await (inGit(folder) ? gitFiles(folder) : walk(folder)),
-});
+/** In a repository those git has or would take, elsewhere those that aren't hidden. */
+async function pathsIn(folder: string): Promise<string[]> {
+  const known = inGit(folder) ? await gitFiles(folder) : [];
+  // Git lists nothing of a folder that the repository around it ignores.
+  return known.length > 0 ? known : walk(folder);
+}
+
+/** The files in `folder`. One that can't be read says why, so the others a session works in still have theirs. */
+export const folderFiles = (folder: string): Promise<FolderFiles> =>
+  pathsIn(folder).then(
+    (paths) => ({ folder, paths }),
+    (err: unknown) => ({ folder, paths: [], problem: err instanceof Error ? err.message : String(err) }),
+  );

@@ -744,6 +744,12 @@ describe("serveSessions IPC handlers", () => {
     const files = (folder: string) => ({ folder, paths: ["cart.ts"] });
     expect(await h.invoke("session:files", "1")).toEqual([files(h.repoA), files(h.repoB)]);
     expect(await h.invoke("folders:files", h.repoA)).toEqual([files(h.repoA)]);
+    // One that is gone doesn't take the others' files with it.
+    rmSync(h.repoB, { recursive: true });
+    expect(await h.invoke("session:files", "1")).toEqual([
+      files(h.repoA),
+      { folder: h.repoB, paths: [], problem: expect.stringContaining("ENOENT") },
+    ]);
     await expect(h.invoke("folders:files", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
   });
 

@@ -16,9 +16,9 @@ import { isKey, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
-import { namedFiles } from "../chat/file-names.js";
 import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
+import { answerOf } from "../chat/use-file-names.js";
 import { useFiles } from "../chat/use-files.js";
 import { ageOf } from "../clock.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
@@ -47,8 +47,6 @@ const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNot
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
 // Only a message for a coordinator that is there needs it.
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
-
-const NONE_CHANGED: ReadonlySet<string> = new Set();
 
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
@@ -383,6 +381,15 @@ function Said(props: {
   );
 }
 
+/** Reads what `@` finds in the folder. A coordinator may run in another of its own, so it gets whole paths. */
+function useListFiles(folder: string | null, where: Where, readFiles: HomeProps["readFiles"]) {
+  const from = where === "coordinate" ? null : folder;
+  return useMemo(
+    () => (folder === null ? undefined : async () => answerOf(await readFiles(folder), from)),
+    [folder, from, readFiles],
+  );
+}
+
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder, readFiles } = props;
@@ -393,13 +400,10 @@ export function Home(props: HomeProps) {
     () => (folder === null ? Promise.reject(new Error("No folder is picked")) : readFolder(folder)),
     [folder, readFolder],
   );
-  const listFiles = useMemo(
-    () => (folder === null ? undefined : async () => namedFiles(await readFiles(folder), NONE_CHANGED)),
-    [folder, readFiles],
-  );
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
   const place = placeIn(draft.where, state);
+  const listFiles = useListFiles(folder, place.where, readFiles);
   const its = place.where === "coordinate" ? state?.coordinator : undefined;
   const picks = picksOf(draft, its);
   const pickWhere = (to: Place) => {

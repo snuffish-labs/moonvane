@@ -6,8 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Composer, matchCommands } from "../../../src/renderer/chat/Composer.js";
 import { insideOpenFence } from "../../../src/renderer/chat/fences.js";
-import { type NamedFile, namedFiles } from "../../../src/renderer/chat/file-names.js";
+import { namedFiles } from "../../../src/renderer/chat/file-names.js";
 import { attachmentProblem, useAttachments } from "../../../src/renderer/chat/images.js";
+import type { ReadFiles } from "../../../src/renderer/chat/use-file-names.js";
 
 afterEach(cleanup);
 
@@ -20,7 +21,7 @@ interface BoxProps {
   focus?: number;
   queued?: { id: string; text: string }[];
   holdingPhase?: number | null;
-  readFiles?: () => Promise<NamedFile[]>;
+  readFiles?: ReadFiles;
 }
 function Box(props: BoxProps) {
   const { history = [], start = "", focus = 0, queued = [], holdingPhase = null } = props;
@@ -209,7 +210,10 @@ const paste = (files: File[], text = "") => fireEvent.paste(box(), { clipboardDa
 
 describe("@ in the message box", () => {
   const SHOP = { folder: "/work/shop", paths: ["README.md", "src/total.ts", "src/total.test.ts", "docs/my notes.md"] };
-  const readFiles = vi.fn(async () => namedFiles([SHOP], new Set(["/work/shop/src/total.test.ts"])));
+  const readFiles = vi.fn(async () => ({
+    files: namedFiles([SHOP], new Set(["/work/shop/src/total.test.ts"]), SHOP.folder),
+    problems: [] as string[],
+  }));
   afterEach(() => readFiles.mockClear());
   /** Typed in the box, where the caret then stands. */
   const write = (text: string) => {
@@ -240,6 +244,21 @@ describe("@ in the message box", () => {
     fireEvent.click(await screen.findByRole("option", { name: /my notes/ }));
     expect(box().value).toBe('Read @"docs/my notes.md" ');
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("opens for a file that is new since the last @, once the files are read again", async () => {
+    const [none, some] = [[], ["invoice.ts"]].map((paths) => ({
+      files: namedFiles([{ folder: "/w", paths }], new Set(), "/w"),
+      problems: ["Can't list the files in /gone"],
+    }));
+    if (!none || !some) throw new Error("No answers");
+    readFiles.mockResolvedValueOnce(none).mockResolvedValueOnce(some);
+    render(<Box readFiles={readFiles} />);
+    write("@inv");
+    expect((await screen.findByRole("alert")).textContent).toBe("Can't list the files in /gone");
+    write("@inv ");
+    write("@inv @inv");
+    await waitFor(() => expect(rows()).toEqual(["invoice.ts"]));
   });
 
   it("lists none in a shell line or a code block, where an @ is something else", async () => {
