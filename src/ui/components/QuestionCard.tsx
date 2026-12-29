@@ -36,6 +36,8 @@ interface QuestionCardProps {
    */
   keys?: boolean;
   band?: Band | undefined;
+  /** The chat's: how many questions what you write in the message box closes; without it there is no word of that. */
+  closes?: number | undefined;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 }
@@ -76,6 +78,16 @@ export const recommended = (options: Option[]) => options.find((o) => /\(recomme
 
 const whoAsks = ({ who = "Claude" }: Band) => `${who} has a question`;
 
+/** Says that what the user writes in the message box closes the questions, all `closes` of them. */
+function Instead({ closes }: { closes: number | undefined }) {
+  if (closes === undefined) return null;
+  return (
+    <p className="kd-question-instead">
+      Or write what you want instead. That closes {closes > 1 ? `all ${closes} questions` : "the question"}.
+    </p>
+  );
+}
+
 /** An AskUserQuestion or approval. Nothing is preselected, so Answer waits for a choice. */
 export function QuestionCard({
   session,
@@ -89,6 +101,7 @@ export function QuestionCard({
   onOpen,
   keys = false,
   band,
+  closes,
   mac,
 }: QuestionCardProps) {
   const [chosen, setChosen] = useState<string[]>([]);
@@ -197,6 +210,7 @@ export function QuestionCard({
       {/* One row, as board C-queue has it: the user's own words, then the ways on. */}
       <footer className="kd-question-foot">
         {!band && ownWords}
+        <Instead closes={closes} />
         {onOpen && (
           <Button variant="quiet" kbd="↵" onClick={onOpen}>
             Open
