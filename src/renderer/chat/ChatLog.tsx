@@ -357,6 +357,7 @@ export function ChatLog(props: ChatLogProps) {
             <NewestTurnContext.Provider value={t === newest}>
               <ClaudeTurn
                 messages={claudes}
+                asked={t.user}
                 results={results}
                 live={t === live}
                 result={result?.key ?? null}

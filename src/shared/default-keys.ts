@@ -34,6 +34,7 @@ export const DEFAULT_KEYS = {
   "tour.open": "G",
   "sidebar.diff": "D",
   "code.wrap": "W",
+  "steps.nextFailure": "N",
   "queue.skip": "S",
   "queue.log": "O",
   "queue.undo": "U",

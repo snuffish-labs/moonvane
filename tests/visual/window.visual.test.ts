@@ -2756,21 +2756,6 @@ async function openOlder(page: Page) {
   for (const older of await page.locator(".kd-fold").all()) await older.click();
 }
 
-/** Opens the older turns and the newest one's steps, shoots those, and goes to the top, where your side doesn't stick over Claude's. */
-async function openSteps(page: Page, width: number) {
-  await openOlder(page);
-  await page
-    .getByRole("button", { name: /^All \d+ steps/ })
-    .last()
-    .click();
-  for (const mode of ["mocha", "latte"] as const) {
-    await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
-    const path = resolve(shots, `steps-${width}-${mode}.png`);
-    await page.locator(".kd-turn-claude").nth(2).screenshot({ path });
-  }
-  await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
-}
-
 describe("Settings over what you were doing", () => {
   const session = { cwd: "/Users/me/app", state: "running", startedAt: now } as const;
   const open = async (waiting: BridgeData["waiting"]) => {
@@ -2932,7 +2917,9 @@ describe("the chat in two sides", () => {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
       await page.locator(".kd-chat").screenshot({ path: resolve(shots, `chat-${width}-${mode}.png`) });
     }
-    await openSteps(page, width);
+    await openOlder(page);
+    // Your side doesn't stick over Claude's there.
+    await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
     const turns = await page.locator(".kd-turn").evaluateAll((rows) =>
       rows.map((row) => {
         const [mine, claude] = [...row.children].map((el) => ({

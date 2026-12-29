@@ -107,6 +107,7 @@ const bridge: MoonVaneBridge = {
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   conversationOf: (id) => ipcRenderer.invoke("session:conversation", id),
+  outputOf: (id, call) => ipcRenderer.invoke("session:output", { id, call }),
   unsentOf: (id) => ipcRenderer.invoke("session:unsent", id),
   keepUnsent: (id, messages) => ipcRenderer.invoke("session:keep-unsent", { id, messages }),
   makeFolder: (id) => ipcRenderer.invoke("session:make-folder", id),

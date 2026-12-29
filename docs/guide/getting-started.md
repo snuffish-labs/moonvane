@@ -88,8 +88,12 @@ its row to read only those changes.
 ![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat-latte.png#gh-light-mode-only)
 
 What is yours stands at the left: your message, and under it whether Claude is working, waits for you or is done. What
-Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer. **All steps,
-in order** opens every step.
+Claude did stands at the right: the result, the files it changed and the commands it ran, then its answer.
+
+To see in detail what a turn did, press **All steps, in order** under it. Every step stands at the left, under what Claude
+wrote on the way, and the picked one at the right with all of it: an edit's lines, what a command printed, what a subagent
+came back with. J and K go to the next and the previous step and N to the next one that failed. The tabs on top show only
+what the turn changed, ran, asked or read, and Esc closes it.
 
 When the work takes several steps, Claude keeps a **Checklist** on top of the turn: what is done, what it is doing now and
 what is left. You don't have to ask for it. Beside it, **Choices Claude made** says what Claude settled for you and what
