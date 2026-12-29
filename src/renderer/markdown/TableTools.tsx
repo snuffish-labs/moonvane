@@ -24,11 +24,13 @@ const ROW: Act[] = [
   { name: "Delete table", run: deleteTable, destructive: true },
 ];
 
-function Handle(props: { view: EditorView; of: "column" | "row"; onOpen: (open: boolean) => void }) {
-  const { view, of, onOpen } = props;
+type Of = "column" | "row";
+
+function Handle(props: { view: EditorView; of: Of; open: boolean; onOpen: (open: boolean) => void }) {
+  const { view, of, open, onOpen } = props;
   const Grip = of === "column" ? GripHorizontal : GripVertical;
   return (
-    <Menu onOpenChange={onOpen}>
+    <Menu open={open} onOpenChange={onOpen}>
       <MenuTrigger
         className="kd-prose-handle"
         data-of={of}
@@ -71,9 +73,9 @@ function Handle(props: { view: EditorView; of: "column" | "row"; onOpen: (open: 
 export function TableTools({ view }: { view: EditorView }) {
   const ref = useRef<HTMLDivElement>(null);
   const [inside, setInside] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Of | null>(null);
   const { state } = view;
-  const shows = isInTable(state) && (view.hasFocus() || inside || open);
+  const shows = isInTable(state) && (view.hasFocus() || inside || open !== null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !isInTable(view.state)) return;
@@ -111,10 +113,24 @@ export function TableTools({ view }: { view: EditorView }) {
     </button>
   );
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it only sees that one of its buttons has the focus
-    <div ref={ref} className="kd-prose-around" onFocus={() => setInside(true)} onBlur={() => setInside(false)}>
-      <Handle view={view} of="column" onOpen={setOpen} />
-      <Handle view={view} of="row" onOpen={setOpen} />
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only sees that one of its buttons has the focus, and an Esc there
+    <div
+      ref={ref}
+      className="kd-prose-around"
+      onFocus={() => setInside(true)}
+      onBlur={() => setInside(false)}
+      onKeyDown={(e) => {
+        // A menu that just opened doesn't have the focus yet, and the Esc is still its own, not the field's.
+        if (e.key !== "Escape" || open === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(null);
+        view.focus();
+      }}
+    >
+      {(["column", "row"] as const).map((of) => (
+        <Handle key={of} view={view} of={of} open={open === of} onOpen={(opens) => setOpen(opens ? of : null)} />
+      ))}
       {add("Add a row", addRow, "row")}
       {add("Add a column", addColumn, "column")}
     </div>
