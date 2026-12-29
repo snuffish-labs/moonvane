@@ -148,8 +148,21 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
-.kd-settings-main {
+/* Why a change failed stands over the page, so it is in sight wherever on the page the row is. */
+.kd-settings-rest {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+.kd-settings-rest > .kd-settings-error {
+  margin: 0;
+  padding: var(--space-3) var(--space-8) 0;
+}
+.kd-settings-main {
+  /* A radio drawn as something else is placed by itself, and scrolls with its row only from here. */
+  position: relative;
+  flex: 1;
   min-height: 0;
   padding: var(--space-6) var(--space-8);
   overflow: auto;
@@ -166,15 +179,6 @@
 /* Room under the last section, so that it can come to the top as the others do. */
 .kd-settings-main:not([data-searching]) > .kd-settings-page:last-child {
   min-height: 100%;
-}
-/* Why a change failed stays in sight, wherever on the page the row is. */
-.kd-settings-failed {
-  position: sticky;
-  z-index: var(--z-raised);
-  /* The page's own padding counts as its edge, and rows would pass over the line there. */
-  top: calc(-1 * var(--space-6));
-  padding-block: var(--space-2);
-  background: var(--surface);
 }
 .kd-settings-page + .kd-settings-page {
   margin-top: var(--space-8);

@@ -22,6 +22,7 @@ import { fuzzyMatches } from "../fuzzy.js";
 import { typing } from "../keys.js";
 import { useNear } from "../review/near.js";
 import { findShortcuts, shortcutGroups } from "../shortcuts/shortcut-groups.js";
+import { focusIn } from "../window/focus.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
@@ -511,88 +512,100 @@ export function SettingsView({
             {s.title}
           </button>
         ))}
-        <button type="button" className="kd-settings-about" onClick={() => void shownError(onAbout())}>
+        <button
+          type="button"
+          className="kd-settings-about"
+          onClick={() => void shownError(onAbout())}
+          onKeyDown={(e) => {
+            // The list's last stop: the page's first control may be many sections over the one you are in.
+            if (e.key !== "Tab" || e.shiftKey || !page.current) return;
+            e.preventDefault();
+            focusIn(page.current);
+          }}
+        >
           <Spark size={16} />
           MoonVane · About
         </button>
       </nav>
-      <div className="kd-settings-main" ref={page} data-searching={q ? true : undefined}>
+      <div className="kd-settings-rest">
         {error && (
-          <p className="kd-settings-error kd-settings-failed" role="alert">
+          <p className="kd-settings-error" role="alert">
             {error}
           </p>
         )}
-        {!sections.some(isFound) && <p className="kd-settings-note">No setting matches “{query.trim()}”.</p>}
-        {drawnSections.map((s) => (
-          <section
-            key={s.id}
-            className="kd-settings-page"
-            aria-labelledby={`kd-settings-${s.id}`}
-            data-section={s.id}
-            hidden={!isFound(s)}
-          >
-            <header className="kd-settings-head">
-              <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
-              {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings)}</span>}
-            </header>
-            {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
-            {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
-            {/* A search is for a row, so it leaves the preview out. */}
-            {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
-            {(!s.keys || q) && groupsOf(s)}
-            {s.phone && (
-              <WhenNear hidden={!matchesPhone}>
-                <PhoneSettings bridge={phone} shownError={reportError} />
-              </WhenNear>
-            )}
-            {s.rules && (
-              <>
-                <Rules
-                  rules={rulesFor(settings, q)}
-                  searching={q !== ""}
-                  onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
-                />
-                <AlwaysAllowed
-                  always={alwaysFor(settings, q)}
-                  searching={q !== ""}
-                  onRemove={(repository, key) => shownError(onRemoveAlways(repository, key))}
-                />
-                {(!q || foldersFor(settings, q).length > 0) && (
-                  <TrustedFolders
-                    folders={foldersFor(settings, q)}
-                    onForget={(cwd) => shownError(onForgetFolder(cwd))}
+        <div className="kd-settings-main" ref={page} data-long-pane data-searching={q ? true : undefined}>
+          {!sections.some(isFound) && <p className="kd-settings-note">No setting matches “{query.trim()}”.</p>}
+          {drawnSections.map((s) => (
+            <section
+              key={s.id}
+              className="kd-settings-page"
+              aria-labelledby={`kd-settings-${s.id}`}
+              data-section={s.id}
+              hidden={!isFound(s)}
+            >
+              <header className="kd-settings-head">
+                <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
+                {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings)}</span>}
+              </header>
+              {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
+              {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
+              {/* A search is for a row, so it leaves the preview out. */}
+              {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
+              {(!s.keys || q) && groupsOf(s)}
+              {s.phone && (
+                <WhenNear hidden={!matchesPhone}>
+                  <PhoneSettings bridge={phone} shownError={reportError} />
+                </WhenNear>
+              )}
+              {s.rules && (
+                <>
+                  <Rules
+                    rules={rulesFor(settings, q)}
+                    searching={q !== ""}
+                    onRemove={(list, rule) => shownError(onRemoveRule(list, rule))}
                   />
-                )}
-              </>
-            )}
-            {s.keys && !q && (
-              <KeyboardKeys
-                groups={keys}
-                changes={changes}
-                at={keysAt}
-                onAt={setKeysAt}
-                onReset={resetKeys}
-                onOpen={openKeys}
-                everywhere={groupsOf(s)}
-              />
-            )}
-            {s.keys && q && foundKeys()}
-            {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
-            {s.accounts && (
-              <WhenNear hidden={!matchesAccounts}>
-                <LocalCheckouts repoCheckouts={settings.repoCheckouts} optOut={optOut} shownError={reportError} />
-                <HowItIsSent neverRead={settings.neverRead} optOut={optOut} shownError={reportError} />
-              </WhenNear>
-            )}
-            {s.projects && (
-              <ProjectList
-                mac={mac}
-                projects={projectsFor(projects, q)}
-                onSet={(path, key, value) => shownError(onSetProject(path, key, value))}
-              />
-            )}
-          </section>
-        ))}
+                  <AlwaysAllowed
+                    always={alwaysFor(settings, q)}
+                    searching={q !== ""}
+                    onRemove={(repository, key) => shownError(onRemoveAlways(repository, key))}
+                  />
+                  {(!q || foldersFor(settings, q).length > 0) && (
+                    <TrustedFolders
+                      folders={foldersFor(settings, q)}
+                      onForget={(cwd) => shownError(onForgetFolder(cwd))}
+                    />
+                  )}
+                </>
+              )}
+              {s.keys && !q && (
+                <KeyboardKeys
+                  groups={keys}
+                  changes={changes}
+                  at={keysAt}
+                  onAt={setKeysAt}
+                  onReset={resetKeys}
+                  onOpen={openKeys}
+                  everywhere={groupsOf(s)}
+                />
+              )}
+              {s.keys && q && foundKeys()}
+              {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
+              {s.accounts && (
+                <WhenNear hidden={!matchesAccounts}>
+                  <LocalCheckouts repoCheckouts={settings.repoCheckouts} optOut={optOut} shownError={reportError} />
+                  <HowItIsSent neverRead={settings.neverRead} optOut={optOut} shownError={reportError} />
+                </WhenNear>
+              )}
+              {s.projects && (
+                <ProjectList
+                  mac={mac}
+                  projects={projectsFor(projects, q)}
+                  onSet={(path, key, value) => shownError(onSetProject(path, key, value))}
+                />
+              )}
+            </section>
+          ))}
+        </div>
       </div>
     </div>
   );

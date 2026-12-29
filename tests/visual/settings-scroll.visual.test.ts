@@ -106,13 +106,47 @@ it("comes back to where you were after a search, and when you open Settings agai
   await page.close();
 });
 
-it("says why a change failed where you see it, however far down the row is", async () => {
+it("goes from the list into the section you are in, and into what a search shows", async () => {
+  const page = await open("Vim");
+  const focused = () => page.evaluate("document.activeElement.closest('[data-section]')?.dataset.section");
+  const list = page.getByRole("button", { name: "Vim", exact: true });
+  await list.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("l");
+  await expect.poll(focused).toBe("vim");
+  await page.getByRole("button", { name: "MoonVane · About" }).focus();
+  await page.keyboard.press("Tab");
+  expect(await focused()).toBe("vim");
+  expect(await current(page).textContent()).toBe("Vim");
+
+  // Accounts has loaded, over what this finds.
+  await page.getByRole("button", { name: "Accounts", exact: true }).click();
+  await page.getByText("sam@example.com").first().waitFor();
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("bug report");
+  await page.getByRole("heading", { level: 1, name: "Advanced" }).waitFor();
+  await expect.poll(() => page.getByText("sam@example.com").first().isVisible()).toBe(false);
+  await list.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("l");
+  await expect.poll(focused).toBe("advanced");
+  await page.close();
+});
+
+it("says why a change failed over the page, where it covers no section you go to", async () => {
   const page = await open("Vim");
   await page.getByRole("switch", { name: "Mode chip" }).click();
   const error = page.getByRole("alert");
   await error.waitFor();
   expect(await error.textContent()).toBe("disk full");
-  const [said, view] = [await error.boundingBox(), await scroller(page).boundingBox()];
-  expect(said && view && said.y >= view.y && said.y < view.y + 60).toBe(true);
+  await page.getByRole("button", { name: "Keyboard", exact: true }).click();
+  await expect.poll(() => under(page, "Keyboard")).toBeLessThan(60);
+  const [said, name] = [
+    await error.boundingBox(),
+    await page.getByRole("heading", { level: 1, name: "Keyboard" }).boundingBox(),
+  ];
+  if (!said || !name) throw new Error("not in sight");
+  expect(said.y).toBeGreaterThan(0);
+  expect(said.y + said.height).toBeLessThanOrEqual(name.y);
   await page.close();
 });

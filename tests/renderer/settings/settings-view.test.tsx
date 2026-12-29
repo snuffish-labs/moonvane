@@ -287,6 +287,18 @@ describe("Settings", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("disk full");
   });
 
+  it("keeps saying why a change was refused when a section it didn't come from can't be read", async () => {
+    const repos = vi.fn(async () => Promise.reject(new Error("the inbox is unreadable")));
+    const refused = vi.fn(async () => Promise.reject(new Error("disk full")));
+    view(refused, snapshot, undefined, undefined, undefined, "", [], undefined, undefined, { ...noOptOut, repos });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Theme" })).getByText("Mocha"));
+    expect(await inSection("Accounts").findByText("the inbox is unreadable")).toBeTruthy();
+    await screen.findByText("disk full");
+    // Phone looks again then.
+    await act(async () => void fireEvent.focus(window));
+    expect(screen.getByText("disk full")).toBeTruthy();
+  });
+
   it("searches every row, and says when nothing matches", () => {
     view();
     const search = screen.getByRole("searchbox", { name: "Search settings" });
