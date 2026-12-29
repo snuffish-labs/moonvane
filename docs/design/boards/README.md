@@ -503,7 +503,10 @@ stopped halfway and `CK-plan` a session that runs a plan's phase.
 
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which
 two need you, and the tools of one. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction 1, *An
-item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096).
+item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096). `MC-add` adds
+a server there, direction *In the session's MCP menu* of [three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA) that
+Snuffish picked on 2026-12-29 together with `SE-servers`. Its Plugins row counts the plugins; the build's leads to
+Settings, which has them. `MC-list` was taken from the build again that day, with the ways to both under its list.
 
 `ZS-change`, `ZS-comment` and `ZS-end` show zen mode in a session's Review: a change with Revert, one with your comment
 under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction

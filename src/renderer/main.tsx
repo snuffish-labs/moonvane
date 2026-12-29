@@ -3037,7 +3037,14 @@ function App({ views }: { views: SessionViews }) {
         shown?.settings && (
           <>
             <Suspense fallback={null}>
-              <McpMenu key={shown.info.id} mac={mac} session={shown} ask={(msg) => configure(shown.info.id, msg)} />
+              <McpMenu
+                key={shown.info.id}
+                mac={mac}
+                session={shown}
+                ask={(msg) => configure(shown.info.id, msg)}
+                bridge={bridge().settings.servers}
+                onSettings={openSettings}
+              />
             </Suspense>
             <SessionMenu
               key={`menu ${shown.info.id}`}

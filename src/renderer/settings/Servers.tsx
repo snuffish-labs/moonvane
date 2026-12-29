@@ -1,84 +1,14 @@
 // Settings › Servers and plugins (plan LD12, board SE-servers): the MCP servers in Claude Code's own files, and one
 // field that adds one. Plugins.tsx has the plugins. Claude Code makes each change, so a terminal has the same servers.
 
-import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useEffect, useState } from "react";
 import type { KeptServer, KeptServers, ServersBridge } from "../../shared/ipc.js";
-import { type PastedServer, pastedServer, type ServerScope } from "../../shared/pasted-server.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
+import { type AddsServer, meaning, useAddServer, Where } from "../mcp/add-server.js";
 
-type Read = { server: PastedServer | null } | { error: string };
-
-function read(text: string): Read {
-  try {
-    return { server: pastedServer(text) };
-  } catch (err) {
-    return { error: errorText(err) };
-  }
-}
-
-/** What adding the server means, said before it is added. */
-function meaning({ config }: PastedServer, scope: ServerScope): string {
-  const hasKeys = Object.keys((config.type === "stdio" ? config.env : config.headers) ?? {}).length > 0;
-  const shares = hasKeys && scope === "project" ? " Everyone who has the project gets the keys in it." : "";
-  if (config.type !== "stdio")
-    return `on the web, at ${new URL(config.url).host}. It gets what Claude sends it.${shares}`;
-  return `runs ${[config.command, ...config.args].join(" ")} on this computer, as you.${shares}`;
-}
-
-function Where(props: { scope: ServerScope; folder: string | undefined; onPick: (scope: ServerScope) => void }) {
-  const { scope, folder, onPick } = props;
-  const option = (value: ServerScope, label: string) => (
-    // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-    <label className="kd-segment">
-      <Radio value={value} className="kd-sr-only" />
-      {label}
-    </label>
-  );
-  return (
-    <RadioGroup
-      className="kd-segmented"
-      aria-label="Where it holds"
-      value={scope}
-      onValueChange={(v) => onPick(v as ServerScope)}
-    >
-      {option("user", "Every folder")}
-      {folder && option("local", `Only ${folder}`)}
-      {folder && option("project", "Shared, in .mcp.json")}
-    </RadioGroup>
-  );
-}
-
-function AddServer({
-  folder,
-  onAdd,
-}: {
-  folder: KeptServers["folder"];
-  onAdd: (server: Parameters<ServersBridge["add"]>[0]) => Promise<void>;
-}) {
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState<ServerScope | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const now = read(text);
-  const server = "server" in now ? now.server : null;
-  // The line from a server's page can say where it holds; your own pick wins.
-  const scope = folder ? (picked ?? server?.scope ?? "user") : "user";
-  const error = refused ?? ("error" in now ? now.error : null);
-  const add = () => {
-    if (!server || busy) return;
-    setBusy(true);
-    onAdd({ text, scope, folder: folder?.path ?? null })
-      .then(
-        () => {
-          setText("");
-          setPicked(null);
-        },
-        (err: unknown) => setRefused(errorText(err)),
-      )
-      .finally(() => setBusy(false));
-  };
+function AddServer({ folder, onAdd }: { folder: KeptServers["folder"]; onAdd: AddsServer }) {
+  const { text, write, server, scope, pick, error, busy, add } = useAddServer(folder?.path ?? null, onAdd);
   return (
     <form
       className="kd-settings-row kd-server-add"
@@ -95,10 +25,7 @@ function AddServer({
           autoComplete="off"
           spellCheck={false}
           value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setRefused(null);
-          }}
+          onChange={(e) => write(e.target.value)}
         />
         <Button variant="primary" type="submit" kbd="↵" disabled={!server || busy}>
           {busy ? "Adding…" : server ? `Add ${server.name}` : "Add"}
@@ -109,14 +36,14 @@ function AddServer({
           {error}
         </span>
       )}
-      {server && !refused && (
+      {server && !error && (
         <div className="kd-server-line">
           <span className="kd-settings-note kd-settings-text">
             <span>
               <strong>{server.name}</strong> {meaning(server, scope)}
             </span>
           </span>
-          <Where scope={scope} folder={folder?.name} onPick={setPicked} />
+          <Where scope={scope} folder={folder?.name} shared="Shared, in .mcp.json" onPick={pick} />
         </div>
       )}
     </form>
