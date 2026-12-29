@@ -60,7 +60,7 @@ export interface ChatSlotProps {
   starting: boolean;
   draft: string;
   setDraft: (text: string) => void;
-  /** `answered`: the oldest card has its answer from Needs you, held there while it can be undone. */
+  /** `answered`: what waits has its answer from Needs you, held there while it can be undone. */
   send: (text: string, answered?: boolean) => void;
   /** Sends without taking what stands in the message box. */
   sendBeside: (text: string, answered?: boolean) => void;
@@ -79,6 +79,8 @@ export interface ChatSlotProps {
   replaceAttachment: (id: string, file: File) => void;
   focusSignal: number;
   cards: readonly Card[];
+  /** The surfaces Claude itself waits for in the turn that runs. */
+  waitingSurfaces?: readonly string[];
   answer: (id: string, answer: CardAnswer) => void;
   subagents: SubagentSlot;
   /** What Claude set out to do and the choices it made, by the message each part came after. */

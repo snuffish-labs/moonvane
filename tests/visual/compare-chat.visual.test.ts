@@ -590,6 +590,38 @@ const BOARDS: Board[] = [
     },
   },
   {
+    board: "CT-approval",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Approve Bash?").first().waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Keep .next, and only build the cart.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 5 * 60_000, card: buildApproval }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [buildApproval] }] },
+    },
+  },
+  {
+    board: "CT-surface",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Show it for a refund first.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [cartHello(now, true), receipts] },
+    },
+  },
+  {
     board: "CT-slash",
     keys: ["Meta+1"],
     // Past the rows that fit, to the command with the most to say.

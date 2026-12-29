@@ -80,6 +80,23 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
   return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: chips("briefs.edit") } : {})} />;
 }
 
+/** What Always would allow, where and for how long. */
+function AlwaysAllows({ card }: { card: ApprovalCard }) {
+  if (!card.rule) return null;
+  return (
+    <p className="kd-card-note">
+      Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
+      {card.inFolder ? "folder" : "repository"},{" "}
+      {card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings"}.
+    </p>
+  );
+}
+
+function deniedBy({ change, tool }: ApprovalCard): string {
+  if (change) return "the change";
+  return tool === "Bash" ? "the command" : "it";
+}
+
 /**
  * A tool call waiting for the user's yes: Allow, Always (allows that kind of call in the repository) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
@@ -91,6 +108,8 @@ export function Approval(props: {
   /** Needs you's ⌘↵, which allows from anywhere in the window. */
   keys?: boolean;
   band?: Band | undefined;
+  /** The chat's: what you write in the message box denies it. */
+  closes?: boolean | undefined;
   mac?: boolean;
 }) {
   const { card, onAnswer, onReview, keys = false, band, mac = isMac() } = props;
@@ -103,12 +122,9 @@ export function Approval(props: {
   return (
     <Card label={band && denying ? `Deny ${card.tool}` : approvalAsks(card)} ring="waiting" band={band}>
       <Asked card={card} keys={keys} mac={mac} />
-      {card.rule && (
-        <p className="kd-card-note">
-          Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
-          {card.inFolder ? "folder" : "repository"},{" "}
-          {card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings"}.
-        </p>
+      <AlwaysAllows card={card} />
+      {props.closes && !denying && (
+        <p className="kd-card-note">Or write what you want instead. That denies {deniedBy(card)}.</p>
       )}
       {denying && (
         <input
@@ -361,6 +377,7 @@ function OpenCard(props: CardViewProps) {
         onAnswer={(a) => answer(card.id, a)}
         onReview={props.onReview}
         band={band}
+        closes={props.closes}
         {...(mac !== undefined ? { mac } : {})}
       />
     );

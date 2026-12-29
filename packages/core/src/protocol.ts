@@ -1124,9 +1124,9 @@ export type TurnEnd = "done" | "stopped" | "error";
 export type CutBy = "quit" | "crash";
 /** What Claude Code gets, and keeps as the call's result, for a call whose approval still waited when the user stopped the turn. */
 export const STOPPED_WAITING = "The user stopped the turn.";
-/** The same for a question that still waited when the user pressed Send now on a message. */
+/** The same for an approval, a question or a surface that still waited when the user sent a message instead of answering. */
 export const WROTE_INSTEAD =
-  "The user closed this question without answering it and wrote a message instead. Go by that message.";
+  "The user closed this without allowing or answering it, and wrote a message instead. Go by that message.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";
 /** Metadata flag on a user message that MoonVane sent in the user's place: who wrote it (a SaidBy under the flag). */
