@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
-import type { FoundItem, FoundWork, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
+import type { FoundItem, FoundWork, Sent, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { inAzure, onGitHub, type Place } from "../../../src/shared/place.js";
 import "../../helpers/setup-ui-sdk.js";
-import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
+import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
+import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
 import { AllItems, newOnes, searchLead } from "../../../src/renderer/devops/search/AllItems.js";
 import { useSearch } from "../../../src/renderer/devops/search/useSearch.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
@@ -15,6 +16,8 @@ import type { SearchBridge } from "../../../src/shared/ipc.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
+import { NOTHING_WAITS } from "./no-outbox.js";
+import { details } from "./work-item-details.js";
 
 afterEach(() => {
   cleanup();
@@ -248,6 +251,63 @@ it("keeps what a later search found when the next page of the one before comes a
   await act(async () => page([item(2)]));
   expect(screen.getByRole("button", { name: "Item 3" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Item 2" })).toBeNull();
+});
+
+/** All of Work on All items, and the palette, which opens an item over what shows. */
+function View(props: Omit<ComponentProps<typeof DevOpsView>, "at" | "onAt">) {
+  const [at, setAt] = useState<DevOpsAt>({ ...DEVOPS_START, tab: "all" });
+  const open = [{ organization: "shop", id: 7, title: "Item 7" }];
+  return (
+    <>
+      <button type="button" onClick={() => setAt((was) => ({ ...was, open }))}>
+        Item 7 in the palette
+      </button>
+      <DevOpsView {...props} at={at} onAt={setAt} />
+    </>
+  );
+}
+
+it("keeps to the words you typed since when a comment you sent from an item arrives late", async () => {
+  const find = vi.fn(async ({ words }: WorkSearch) => found([words ? item(2) : item(1)], words ? { old: null } : {}));
+  let arrive: (sent: Sent) => void = () => {};
+  const comment = vi.fn(() => new Promise<Sent>((resolve) => (arrive = resolve)));
+  const never = () => new Promise<never>(() => {});
+  const props: ComponentProps<typeof View> = {
+    ...{ work: SYNCED, now: NOW, discussions: { state: "syncing" }, builds: [], outbox: NOTHING_WAITS },
+    items: {
+      ...{ known: async () => null, read: async ({ id }) => details(id), comment, people: async () => [] },
+      ...{ start: vi.fn(), picture: vi.fn(), organizations: vi.fn(), states: vi.fn(), sprints: vi.fn() },
+      ...{ move: vi.fn(), edit: vi.fn(), link: vi.fn(), check: vi.fn(), history: vi.fn(), split: vi.fn() },
+      ...{ teammates: vi.fn(), linkables: async () => [], createTasks: vi.fn(), draft: vi.fn(), sumUp: vi.fn() },
+    },
+    sprint: {
+      ...{ onTeam: () => () => {}, read: never, known: never, sizes: never, drop: never, teams: never },
+      ...{ follow: never, onLooks: () => () => {}, look: never },
+    },
+    search: { find, issues: async () => null, more: never },
+    claude: { sessions: [], onStart: vi.fn(), onSession: vi.fn() },
+    keeping: { onKept: () => () => {}, keep: never },
+    ...{ onStandUp: never, onSetAside: vi.fn(), onWords: vi.fn(), onFix: vi.fn(), onError: vi.fn() },
+    ...{ onReadNow: vi.fn(), onSignIn: vi.fn() },
+  };
+  render(<View {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Item 1" }));
+  type(await screen.findByRole("textbox", { name: "Write to the team on #1" }), "Only the fee.");
+  fireEvent.click(screen.getByRole("button", { name: /^Post to #1/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
+  expect(comment).toHaveBeenCalledOnce();
+  // The sheet can't be closed while it sends, but another item takes its place, and Esc there goes to the list.
+  fireEvent.click(screen.getByText("Item 7 in the palette"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  type(await screen.findByRole("textbox", { name: "Find by words or number" }), "refund");
+  await screen.findByRole("heading", { name: "1 item with “refund”." });
+  const asked = find.mock.calls.length;
+  await act(async () => arrive({ state: "sent" }));
+  // What you sent may have changed the list, so it is read again.
+  expect(find.mock.calls.slice(asked).map(([s]) => s.words)).toEqual(["refund"]);
+  expect(screen.getByRole("heading", { name: "1 item with “refund”." })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Item 2" })).toBeTruthy();
 });
 
 it("offers a new sign-in when Azure DevOps refuses this one, and searches again after it", async () => {
