@@ -96,21 +96,22 @@ function takeFlagValue(
   return { value: argv[idx + 1] ?? "", next: idx + 1 };
 }
 
+/** The flags whose value is taken as it is. */
+const TEXT_FLAGS = {
+  "--model": "model",
+  "--resume": "resume",
+  "--fork": "fork",
+  "--worktree-of": "worktreeOf",
+  "--trust-for": "trustFor",
+  "--trusted-before": "trustedBefore",
+} as const;
+const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
+
 function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
   if (flag === "--permission-mode" && (PERMISSION_MODES as readonly string[]).includes(value)) {
     out.permissionMode = value as PermissionMode;
-  } else if (flag === "--model" && value) {
-    out.model = value;
-  } else if (flag === "--resume" && value) {
-    out.resume = value;
-  } else if (flag === "--fork" && value) {
-    out.fork = value;
-  } else if (flag === "--worktree-of" && value) {
-    out.worktreeOf = value;
-  } else if (flag === "--trust-for" && value) {
-    out.trustFor = value;
-  } else if (flag === "--trusted-before" && value) {
-    out.trustedBefore = value;
+  } else if (isTextFlag(flag) && value) {
+    out[TEXT_FLAGS[flag]] = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
   }
@@ -122,16 +123,7 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set([
-  "--permission-mode",
-  "--model",
-  "--resume",
-  "--fork",
-  "--worktree-of",
-  "--trust-for",
-  "--trusted-before",
-  "--disallow-tool",
-]);
+const VALUE_FLAGS = new Set(["--permission-mode", "--disallow-tool", ...Object.keys(TEXT_FLAGS)]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {

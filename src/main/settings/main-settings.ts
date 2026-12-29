@@ -769,14 +769,17 @@ export class MainSettings {
       else if (keys) await this.saveKeys(keys);
       else if (key === "neverRead") {
         await this.saveSettings(neverReadChange(value, this.deps.repositories(), this.settings.neverRead));
-      } else {
-        const change = changeOf(key, value, this.settings);
-        // A zoom key held down goes on at the end of the range, where there is nothing to save.
-        if (key === "zoom" && change.textSize === this.settings.textSize) return;
-        await this.saveSettings(change);
-        if (key === "forgetFolder") this.deps.onForgotFolder(String(value));
-      }
+      } else await this.saveChange(key, value);
       await this.pushSettings();
     });
+  }
+
+  /** Saves a change to MoonVane's own settings. Call inside `inTurn`. */
+  private async saveChange(key: unknown, value: unknown): Promise<void> {
+    const change = changeOf(key, value, this.settings);
+    // A zoom key held down goes on at the end of the range, where there is nothing to save.
+    if (key === "zoom" && change.textSize === this.settings.textSize) return;
+    await this.saveSettings(change);
+    if (key === "forgetFolder") this.deps.onForgotFolder(String(value));
   }
 }

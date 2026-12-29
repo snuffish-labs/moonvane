@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../../../src/main/plans/handoffs.js";
 import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
 import {
+  type OpenSession,
   READY_MS,
   type SessionInfo,
   type SessionProcess,
@@ -1832,8 +1833,21 @@ describe("starting from a handoff", () => {
         settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
       },
     };
+    /** What is saved of a session that posted `msgs`. */
+    async function openWith(msgs: unknown[]) {
+      const { sessions, last } = setup();
+      const started = sessions.start("/work/a", null);
+      last().ready();
+      await started;
+      for (const msg of msgs) last().emit("message", msg);
+      return sessions.open();
+    }
     /** A session that posted `msgs`, and what it was given at a restart and at the next launch. */
-    async function after(msgs: unknown[], then: (sessions: Sessions) => void = () => undefined, tree?: WorktreeOf) {
+    async function trustedAfter(
+      msgs: unknown[],
+      then: (sessions: Sessions) => void = () => undefined,
+      tree?: WorktreeOf,
+    ) {
       const { sessions, forked, starts, trees, last } = setup();
       if (tree) trees.set("/work/a", tree);
       const started = sessions.start("/work/a", null);
@@ -1851,7 +1865,7 @@ describe("starting from a handoff", () => {
     }
 
     it("goes with its next start, after a restart and at the next launch", async () => {
-      expect(await after([CARD, TRUSTED])).toEqual(["f1", "f1"]);
+      expect(await trustedAfter([CARD, TRUSTED])).toEqual(["f1", "f1"]);
     });
 
     it("is saved as soon as you give it", async () => {
@@ -1865,19 +1879,64 @@ describe("starting from a handoff", () => {
     });
 
     it("ends when the session asks again, whatever you answer then", async () => {
-      expect(await after([CARD, TRUSTED, CARD])).toEqual([undefined, undefined]);
+      expect(await trustedAfter([CARD, TRUSTED, CARD])).toEqual([undefined, undefined]);
     });
 
     it("isn't there for a folder you remembered, which has its own, or for another folder", async () => {
-      expect(await after([{ ...TRUSTED, remember: true }])).toEqual([undefined, undefined]);
-      expect(await after([{ ...TRUSTED, cwd: "/work/b" }])).toEqual([undefined, undefined]);
+      expect(await trustedAfter([{ ...TRUSTED, remember: true }])).toEqual([undefined, undefined]);
+      expect(await trustedAfter([{ ...TRUSTED, cwd: "/work/b" }])).toEqual([undefined, undefined]);
     });
 
     it("ends when you forget its folder, or the repository its worktree is of, and no other", async () => {
-      expect(await after([TRUSTED], (s) => s.forgetTrust("/work/a"))).toEqual([undefined, undefined]);
+      expect(await trustedAfter([TRUSTED], (s) => s.forgetTrust("/work/a"))).toEqual([undefined, undefined]);
       const tree = { checkout: "/work/web", folder: "/work/web" };
-      expect(await after([TRUSTED], (s) => s.forgetTrust("/work/web"), tree)).toEqual([undefined, undefined]);
-      expect(await after([TRUSTED], (s) => s.forgetTrust("/work/b"), tree)).toEqual(["f1", "f1"]);
+      expect(await trustedAfter([TRUSTED], (s) => s.forgetTrust("/work/web"), tree)).toEqual([undefined, undefined]);
+      expect(await trustedAfter([TRUSTED], (s) => s.forgetTrust("/work/b"), tree)).toEqual(["f1", "f1"]);
+    });
+
+    it("ends when you forget the repository, also when its worktree was made from another checkout or is gone", async () => {
+      const top = realpathSync(mkdtempSync(join(tmpdir(), "sessions-forget-")));
+      const git = (cwd: string, ...args: string[]) =>
+        execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args]);
+      const web = join(top, "web");
+      const second = join(top, "web-2");
+      mkdirSync(join(web, "api"), { recursive: true });
+      git(web, "init", "-q");
+      git(web, "commit", "-q", "--allow-empty", "-m", "First");
+      git(web, "worktree", "add", "-q", second);
+      const forget = (s: Sessions) => s.forgetTrust(web);
+      expect(await trustedAfter([TRUSTED], forget, { checkout: second, folder: second })).toEqual([
+        undefined,
+        undefined,
+      ]);
+      const inside = { checkout: web, folder: join(web, "api") };
+      expect(await trustedAfter([TRUSTED], forget, inside)).toEqual([undefined, undefined]);
+      // Its worktree is gone, so only what was saved says where that was made from.
+      const { sessions } = setup();
+      const [saved] = await openWith([TRUSTED]);
+      sessions.bringBack([{ ...(saved as OpenSession), checkout: second }]);
+      forget(sessions);
+      expect(sessions.open()[0]).not.toHaveProperty("trusted");
+    });
+
+    it("doesn't go along when your pull request's session moves to another folder", async () => {
+      const pull = { organization: "shop", repositoryId: "r1", id: 7, title: "Pay", repository: "web", source: "pay" };
+      const { sessions, starts, last, forked } = setup();
+      const [here, there] = ["a", "b"].map((name) => mkdtempSync(join(tmpdir(), `sessions-moved-${name}-`))) as [
+        string,
+        string,
+      ];
+      const first = sessions.own(here, pull, async () => undefined);
+      await vi.waitFor(() => expect(forked).toHaveLength(1));
+      last().ready();
+      await first.ready;
+      last().emit("message", { ...TRUSTED, cwd: here });
+      expect(sessions.open()[0]?.trusted).toBe("f1");
+      await sessions.stop(first.id);
+      const moved = sessions.own(there, pull, async () => undefined);
+      expect(moved.id).toBe(first.id);
+      await vi.waitFor(() => expect(forked).toHaveLength(2));
+      expect(starts[1]).not.toHaveProperty("trustedBefore");
     });
 
     it("isn't there for a session continued from it", async () => {

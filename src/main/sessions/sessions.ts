@@ -28,7 +28,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
-import { checkoutOf, onDisk, placeOfFolder } from "./repository.js";
+import { checkoutOf, onDisk, placeOfFolder, repositoryIn } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -630,7 +630,10 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
   return new Error(stderr.trim() || `session host exited (${code}) before it was ready`);
 }
 
-const trustOf = (own: ReviewPull | undefined) => own && { trustFor: pullTrustKey(own) };
+const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
+  ...(own && { trustFor: pullTrustKey(own) }),
+  ...(trusted !== null && { trustedBefore: trusted }),
+});
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Characters of a process's stderr kept to explain why it stopped. */
@@ -846,7 +849,11 @@ export class Sessions {
     const entry = open ?? this.register({ ...start, activeAt: Date.now() }, null);
     const { exitCode: _code, error: _error, stoppedAt: _at, gone: _gone, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
-    if (info.cwd !== cwd) entry.resume = null;
+    // And what you trusted was the other folder.
+    if (info.cwd !== cwd) {
+      entry.resume = null;
+      entry.trusted = null;
+    }
     entry.resume ??= resume;
     entry.info = { ...info, cwd, state: "starting", startedAt: Date.now() };
     entry.stopping = false;
@@ -1776,8 +1783,7 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
-          ...trustOf(info.own),
-          ...(entry.trusted !== null && { trustedBefore: entry.trusted }),
+          ...trustOf(entry),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },
@@ -1859,7 +1865,10 @@ export class Sessions {
   forgetTrust(place: string): void {
     for (const entry of this.entries.values()) {
       const { cwd, worktreeOf, own } = entry.info;
+      // A worktree goes by its repository's trust, whichever checkout it was made from, also once it is gone.
+      const checkout = worktreeOf?.checkout ?? entry.checkout;
       const at = [cwd, ...(worktreeOf ? [worktreeOf.folder] : [])].map(onDisk);
+      if (checkout !== undefined) at.push(repositoryIn(checkout));
       if (at.includes(onDisk(place)) || (own && pullTrustKey(own) === place)) entry.trusted = null;
     }
     this.changed();
