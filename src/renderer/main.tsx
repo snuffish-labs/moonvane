@@ -2386,7 +2386,8 @@ function contextActions(views: SessionViews, shown: SessionSnapshot | undefined,
 function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSnapshot[]) {
   return useMemo(() => {
     const links = new Map(sessions.map(({ info }) => [info.id, info.link]));
-    return entries.flatMap(({ id, name, ring, path }) => {
+    // An earlier phase of a plan that still runs has no row of its own in the sidebar, and it uses something too.
+    return allSessions(entries).flatMap(({ id, name, ring, path }) => {
       const link = links.get(id);
       return link === undefined ? [] : [{ id, link, name, ring, path }];
     });

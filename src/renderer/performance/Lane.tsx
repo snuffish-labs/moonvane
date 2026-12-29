@@ -20,9 +20,7 @@ export function Lane(props: { lane: Steps; of: "cpu" | "mb"; most: number; steps
   const { lane, of, most, steps, label } = props;
   const values = lane.map((its) => its && its[of]);
   // A lone reading is a step wide, so it shows.
-  const runs = stretches(values, most).map((points) =>
-    points.length === 1 ? [...points, wider(points[0] ?? "")] : points,
-  );
+  const runs = stretches(values, most).map((points) => (points.length === 1 ? wide(points[0] ?? "", steps) : points));
   const xOf = (point: string | undefined) => point?.split(" ")[0] ?? "0";
   return (
     <svg
@@ -46,7 +44,9 @@ export function Lane(props: { lane: Steps; of: "cpu" | "mb"; most: number; steps
   );
 }
 
-function wider(point: string): string {
+/** One point drawn a step wide, to the left where there is no step after it. */
+function wide(point: string, steps: number): string[] {
   const [x = "0", y = "0"] = point.split(" ");
-  return `${Number(x) + 1} ${y}`;
+  const from = Math.max(Math.min(Number(x), steps - 2), 0);
+  return [`${from} ${y}`, `${from + 1} ${y}`];
 }

@@ -16,7 +16,7 @@ export class Recorder {
       read: () => Promise<Reading>;
       record: PerformanceRecord;
       build: () => Promise<string>;
-      /** Hears each line once it is written. */
+      /** Hears each line. */
       recorded: (line: RecordLine) => void;
       failed: (err: unknown) => void;
     },
@@ -43,8 +43,9 @@ export class Recorder {
       if (seconds !== null) {
         const moments = this.moments.splice(0);
         const line = lineOf({ ...reading, seconds }, moments, await this.deps.build());
-        await this.deps.record.add(line);
+        // Also when it can't be written, or the window would go on showing the one before as now.
         this.deps.recorded(line);
+        await this.deps.record.add(line);
       }
       this.failure = null;
     } catch (err) {

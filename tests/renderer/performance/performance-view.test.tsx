@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { performanceDay } from "../../../src/renderer/example/performance-data.js";
+import { Lane } from "../../../src/renderer/performance/Lane.js";
 import { PerformanceFoot } from "../../../src/renderer/performance/PerformanceFoot.js";
 import { PerformanceView } from "../../../src/renderer/performance/PerformanceView.js";
 import { PERFORMANCE_START } from "../../../src/renderer/performance/place.js";
@@ -39,6 +40,14 @@ function View(props: Partial<ComponentProps<typeof PerformanceView>>) {
       {...props}
     />
   );
+}
+/** An answer that comes when the test says so. */
+function promised<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 const region = () => screen.getByRole("region", { name: "Performance" });
 const row = (name: string) => screen.getByRole("button", { name }).closest(".kd-list-row") as HTMLElement;
@@ -108,6 +117,48 @@ it("reads the time you pick with Tab", async () => {
   await waitFor(() => expect(timeline).toHaveBeenLastCalledWith("Today"));
 });
 
+it("keeps the time you picked last when an answer for another comes late", async () => {
+  const late = promised<Timeline>();
+  const timeline = vi.fn((span: string) => (span === "Today" ? late.promise : Promise.resolve(day)));
+  renderInApp(<View performance={bridge({ timeline })} />);
+  (await screen.findByRole("button", { name: "Window" })).focus();
+  press("Tab");
+  await waitFor(() => expect(timeline).toHaveBeenLastCalledWith("Today"));
+  fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
+  await screen.findByRole("button", { name: "Window" });
+  await act(async () => late.resolve(day));
+  expect(screen.queryByText("Reading the record…")).toBeNull();
+});
+
+it("keeps the row that has the focus as the picked one when another comes over it", async () => {
+  const timeline = vi.fn(async () => ({ ...day, step: 10 }));
+  renderInApp(<View performance={bridge({ timeline })} />);
+  (await screen.findByRole("button", { name: /Cart total rounding/ })).focus();
+  const cart = day.sessions.cart ?? [];
+  const busier = { ...day.sessions, search: cart.map((its) => its && { ...its, cpu: its.cpu * 2 }) };
+  timeline.mockImplementation(async () => ({ ...day, sessions: busier }));
+  const names = () => [...region().querySelectorAll(".kd-list-title")].map((title) => title.textContent?.trim());
+  await waitFor(() => expect(names()[0]).toBe("Search filters"));
+  expect(row("Cart total rounding").closest("li")?.dataset.picked).toBe("true");
+});
+
+it("has the times over the lanes when its rows come after the record", async () => {
+  const now = promised<typeof usedNow>();
+  const empty = { ...day, sessions: {}, parts: {}, processes: {}, slow: [] };
+  renderInApp(<View sessions={[]} performance={bridge({ timeline: async () => empty, now: () => now.promise })} />);
+  await waitFor(() => expect(note()).toBeTruthy());
+  await act(async () => now.resolve(usedNow));
+  await screen.findByRole("button", { name: "Main" });
+  expect(region().querySelector(".kd-performance-times")).toBeTruthy();
+});
+
+it("draws a lone reading at the end inside its lane", () => {
+  const { container } = renderInApp(
+    <Lane lane={[null, null, { cpu: 1, mb: 5 }]} of="cpu" most={2} steps={3} label="one" />,
+  );
+  expect(container.querySelector(".kd-lane-line")?.getAttribute("d")).toBe("M1 11.00L2 11.00");
+});
+
 it("says why the record can't be read", async () => {
   const timeline = async (): Promise<Timeline> => {
     throw new Error("EACCES: permission denied");
@@ -145,4 +196,19 @@ it("has no line before the first reading, and says why there is none", () => {
   );
   expect(screen.queryByRole("button")).toBeNull();
   expect(onError).toHaveBeenCalledWith("Couldn’t read what MoonVane uses: no table");
+});
+
+it("names those that are busiest now, not over the hour", async () => {
+  const busy = (now: number) =>
+    hour.sessions.docs?.map((_, i, all) => ({ cpu: i === all.length - 1 ? now : 1, mb: 100 }));
+  const names = ["a", "b", "c", "d"];
+  const late = hour.sessions.docs?.map((_, i, all) => (i === all.length - 1 ? { cpu: 1.9, mb: 900 } : null));
+  const its = { ...Object.fromEntries(names.map((name) => [name, busy(0.02)])), late } as Timeline["sessions"];
+  const runs = [...names, "late"].map((name) => ({ id: name, link: name, name, ring: "idle" as const }));
+  renderInApp(
+    <Foot sessions={runs} performance={bridge({ hour: (fn) => (fn({ ...hour, sessions: its }), () => undefined) })} />,
+  );
+  act(() => screen.getByRole("button").focus());
+  expect(await screen.findByText("late", undefined, { timeout: 3000 })).toBeTruthy();
+  expect(screen.getByText("1 other session, 100 MB")).toBeTruthy();
 });

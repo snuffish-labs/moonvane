@@ -69,7 +69,9 @@ function Card({ hour, sessions }: { hour: Timeline; sessions: readonly (Runs & {
   const now = hour.from + hour.step * hour.steps;
   const latest = Math.max(...[...Object.values(hour.parts)].map((lane) => lane.findLastIndex((its) => its !== null)));
   const { sessions: rows, parts } = rowsOf(hour, null, hour.from + latest * hour.step, sessions);
-  const running = rows.filter((row) => row.session !== null && row.used !== null);
+  const running = rows
+    .filter((row) => row.session !== null && row.used !== null)
+    .sort((a, b) => (b.used?.cpu ?? 0) - (a.used?.cpu ?? 0));
   const busy = running.filter((row) => (row.used?.cpu ?? 0) >= IDLE_CPU).slice(0, MOST_BUSY);
   const idle = running.filter((row) => !busy.includes(row));
   const own = { lane: total(Object.values(hour.parts), hour.steps), used: sum(parts.map(({ used }) => used)) };

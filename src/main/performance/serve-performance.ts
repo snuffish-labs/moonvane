@@ -20,6 +20,7 @@ export function servePerformance(deps: {
   const { handle, changed, read, record } = deps;
   /** Kept, so that the file of the day isn't read again for each reading. */
   let lastHour: Promise<RecordLine[]> | null = null;
+  let asked = false;
   const hour = () => {
     lastHour ??= record.since(HOUR, Date.now());
     // One that failed is read again when it is asked for next.
@@ -28,7 +29,10 @@ export function servePerformance(deps: {
   };
   const hourNow = async () => timelineOf(await hour(), Date.now(), HOUR);
 
-  handle("performance:hour", hourNow);
+  handle("performance:hour", () => {
+    asked = true;
+    return hourNow();
+  });
   handle("performance:timeline", async (span) => {
     if (!isSpan(span)) throw new Error("No such span");
     const now = Date.now();
@@ -44,10 +48,11 @@ export function servePerformance(deps: {
 
   return {
     recorded: (line) => {
-      const from = Date.now() - HOUR;
       // Nobody asked yet, and who asks first reads it from the file.
-      if (!lastHour) return;
-      lastHour = lastHour.then((lines) => [...lines.filter(({ at }) => Date.parse(at) >= from), line]);
+      if (!asked) return;
+      const from = Date.now() - HOUR;
+      // One read again after a failure may have this line already.
+      lastHour = hour().then((lines) => [...lines.filter(({ at }) => at !== line.at && Date.parse(at) >= from), line]);
       hourNow().then(changed, () => (lastHour = null));
     },
   };

@@ -69,7 +69,12 @@ const MOST_CPU = 2;
  * Reads with `read` until the view closes, each time once the time that `after` says has passed since the last answer. One
  * that failed says so in the view, and is tried again.
  */
-function useReads<T>(read: () => Promise<T>, after: (last: T | null) => number, onError: (why: string | null) => void) {
+function useReads<T>(
+  read: () => Promise<T>,
+  keep: (its: T) => void,
+  after: (last: T | null) => number,
+  onError: (why: string | null) => void,
+) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
@@ -77,7 +82,11 @@ function useReads<T>(read: () => Promise<T>, after: (last: T | null) => number, 
       let last: T | null = null;
       try {
         last = await read();
-        if (!gone) onError(null);
+        // An answer for what was asked before must not take the place of the one for now.
+        if (!gone) {
+          keep(last);
+          onError(null);
+        }
       } catch (err) {
         if (!gone) onError(errorText(err));
       }
@@ -88,7 +97,7 @@ function useReads<T>(read: () => Promise<T>, after: (last: T | null) => number, 
       gone = true;
       clearTimeout(timer);
     };
-  }, [read, after, onError]);
+  }, [read, keep, after, onError]);
 }
 
 const everyNow = () => EVERY_MS;
@@ -100,18 +109,11 @@ function useUse(performance: PerformanceBridge, span: Span) {
   const [now, setNow] = useState<UsedBy | null>(null);
   const [recordFails, setRecordFails] = useState<string | null>(null);
   const [nowFails, setNowFails] = useState<string | null>(null);
-  const readRecord = useCallback(async () => {
-    const timeline = await performance.timeline(span);
-    setRead({ span, timeline });
-    return timeline;
-  }, [performance, span]);
-  const readNow = useCallback(async () => {
-    const used = await performance.now();
-    setNow(used);
-    return used;
-  }, [performance]);
-  useReads(readRecord, everyStep, setRecordFails);
-  useReads(readNow, everyNow, setNowFails);
+  const readRecord = useCallback(() => performance.timeline(span), [performance, span]);
+  const keepRecord = useCallback((timeline: Timeline) => setRead({ span, timeline }), [span]);
+  const readNow = useCallback(() => performance.now(), [performance]);
+  useReads(readRecord, keepRecord, everyStep, setRecordFails);
+  useReads(readNow, setNow, everyNow, setNowFails);
   const error =
     (recordFails && `Couldn’t read the record: ${recordFails}`) ||
     (nowFails && `Couldn’t read what is used now: ${nowFails}`);
@@ -119,16 +121,16 @@ function useUse(performance: PerformanceBridge, span: Span) {
 }
 
 /** Where the lanes are in the list, for what lies over all of them. */
-function useLanes(list: RefObject<HTMLDivElement | null>) {
+function useLanes(list: RefObject<HTMLDivElement | null>, any: boolean) {
   const width = useWidth(list);
   const [lanes, setLanes] = useState<{ left: number; width: number } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the list's width changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the list's width changes or it gets its first row.
   useLayoutEffect(() => {
     const lane = list.current?.querySelector(".kd-lane");
     const box = lane?.getBoundingClientRect();
     const left = list.current?.getBoundingClientRect().left ?? 0;
     setLanes(box ? { left: box.left - left, width: box.width } : null);
-  }, [width, list]);
+  }, [width, any, list]);
   return lanes;
 }
 
@@ -326,7 +328,7 @@ function Lanes(props: {
 }) {
   const { timeline, rows, sessions, picked, at, index, change, goTo, onSession, children } = props;
   const list = useRef<HTMLDivElement>(null);
-  const lanes = useLanes(list);
+  const lanes = useLanes(list, rows.sessions.length + rows.parts.length > 0);
   const of = at.memory ? "mb" : "cpu";
   const most = at.memory ? mostMb([...rows.sessions, ...rows.parts]) : MOST_CPU;
   const laneOf = ({ name, lane }: ProcessRow) => {
@@ -407,7 +409,7 @@ function OneRow(props: {
       title={row.name}
       number=""
       picked={picked}
-      onFocus={() => !picked && pick()}
+      onFocus={pick}
       onPick={pick}
       onOpen={goes}
       columns={COLUMNS}

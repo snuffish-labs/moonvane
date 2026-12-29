@@ -61,6 +61,14 @@ it("adds up the processes of one name, and has the slow moments in order", () =>
   expect(slow.map(({ at }) => at)).toEqual([NOW - 20_000, NOW - 5_000]);
 });
 
+it("leaves out a slow moment from before the time it covers", () => {
+  const moment = (at: number) => ({ at: new Date(at).toISOString(), where: "main", ms: 300, busyMs: 300, doing: null });
+  const from = NOW - 10 * MINUTE;
+  const slow = { times: 2, longest: [moment(from - 5_000), moment(from + 5_000)] as RecordLine["slow"]["longest"] };
+  const all = timelineOf([line(from + 10_000, 0, { slow }), line(NOW, 0)], NOW, 10 * MINUTE);
+  expect(all.slow.map(({ at }) => at)).toEqual([from + 5_000]);
+});
+
 it("takes today from midnight, and ten minutes just after it", () => {
   const morning = new Date(2026, 11, 29, 9).getTime();
   expect(spanMs("Today", morning)).toBe(9 * HOUR);
@@ -104,12 +112,15 @@ it("keeps the last hour without reading its file again, and sends each new line"
 
 it("reads the hour again after a read that failed", async () => {
   let fails = true;
-  const { ask } = served([], async () => {
+  const { ask, recorded, sent } = served([], async () => {
     if (fails) throw new Error("disk full");
-    return [line(Date.now(), 0.1)];
+    return [line(Date.now() - MINUTE, 0.1)];
   });
   await expect(ask("performance:hour")).rejects.toThrow("disk full");
   fails = false;
+  // The window asks once, so the next reading brings it what it missed.
+  recorded(line(Date.now(), 0.2));
+  await expect.poll(() => sent.at(-1)?.parts.main?.flatMap((its) => (its ? [its.cpu] : []))).toEqual([0.1, 0.2]);
   await expect(ask("performance:hour")).resolves.toMatchObject({ steps: 20 });
 });
 

@@ -68,12 +68,13 @@ export function timelineOf(lines: readonly RecordLine[], now: number, ms: number
   const steps = Math.ceil((now - from) / step);
   const all: Timeline = { from, step, steps, parts: {}, sessions: {}, processes: {}, slow: [] };
   for (const line of lines) {
+    const moments = line.slow.longest.map((moment): SlowMoment => ({ ...moment, at: Date.parse(moment.at) }));
+    all.slow.push(...moments.filter(({ at }) => at >= from));
     const its = stepsOf(line, from, step, steps);
     if (its.length === 0) continue;
     // The next reading is on its way, and until then this one says what is used.
     if (line === lines.at(-1) && now - Date.parse(line.at) < 1.5 * READING_MS) its.push(steps - 1);
     for (const at of its) putLine(all, line, at);
-    all.slow.push(...line.slow.longest.map((moment): SlowMoment => ({ ...moment, at: Date.parse(moment.at) })));
   }
   all.slow.sort((a, b) => a.at - b.at);
   return all;

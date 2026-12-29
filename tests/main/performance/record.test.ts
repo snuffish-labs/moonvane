@@ -132,6 +132,17 @@ it("takes neither a nap in the background nor the computer's sleep for a slow mo
   expect(onSlow).toHaveBeenCalledOnce();
 });
 
+it("passes a line on that it can't write, so the window doesn't show the one before as now", async () => {
+  const recorded = vi.fn();
+  const record = new PerformanceRecord(folder());
+  record.add = async () => {
+    throw new Error("disk full");
+  };
+  const read = async () => reading(new Date().toISOString());
+  new Recorder({ read, record, build: async () => "b", recorded, failed: () => undefined }, 20).start();
+  await vi.waitFor(() => expect(recorded.mock.calls.length).toBeGreaterThan(1));
+});
+
 it("tells why it can't record once, until that changes", async () => {
   const failed = vi.fn();
   const read = vi.fn(async (): Promise<Reading> => {
