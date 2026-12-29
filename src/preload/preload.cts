@@ -569,6 +569,19 @@ const bridge: MoonVaneBridge = {
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
+    servers: {
+      list: () => ipcRenderer.invoke("servers:list"),
+      add: (server) => ipcRenderer.invoke("servers:add", server),
+      remove: (server) => ipcRenderer.invoke("servers:remove", server),
+    },
+    plugins: {
+      list: () => ipcRenderer.invoke("plugins:list"),
+      find: (words) => ipcRenderer.invoke("plugins:find", words),
+      add: (id) => ipcRenderer.invoke("plugins:add", id),
+      turn: (plugin, on) => ipcRenderer.invoke("plugins:turn", plugin, on),
+      remove: (plugin) => ipcRenderer.invoke("plugins:remove", plugin),
+      addMarketplace: (source) => ipcRenderer.invoke("plugins:add-marketplace", source),
+    },
     claude: {
       account: () => ipcRenderer.invoke("claude:account"),
       setToken: (token) => ipcRenderer.invoke("claude:set-token", token),
