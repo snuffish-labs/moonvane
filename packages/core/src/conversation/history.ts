@@ -144,9 +144,9 @@ export function recentFolders(
  */
 const toolFolder = (path: string) => /^-\d+$/.test(basename(path)) || path.split(/[\\/]/).includes(".claude-mem");
 
-/** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes. */
+/** Harness text Claude Code stores as user turns: slash-command wrappers, reminders, shell echoes, a subagent's report. */
 const HARNESS =
-  /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder|bash-stdout|bash-stderr|task-notification)\b/;
+  /^\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder|bash-stdout|bash-stderr|task-notification|agent-message)\b/;
 
 /** A `! <cmd>` run, from this app or Claude Code's own `!` mode: shown as the command the user typed. */
 const BASH_INPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/;

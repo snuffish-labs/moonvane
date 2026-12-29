@@ -238,3 +238,14 @@ it("puts the summary in place of a /compact sent into the turn before it", async
   expect(s.words().indexOf("system: sum-1")).toBeGreaterThan(s.words().indexOf("user: Fix it"));
   expect(s.words()).not.toContain("user: /compact");
 });
+
+it("shows nothing of a subagent's hand-back, only what Claude makes of it", async () => {
+  const s = await session();
+  await s.began();
+  const content = '<agent-message from="a1b2">\n[Subagent hand-back] Its final report.\n</agent-message>';
+  const handBack = { type: "user", uuid: "h1", isSynthetic: true, parent_tool_use_id: null };
+  s.emit(sdk({ ...handBack, message: { role: "user", content } }), says("Both are back."), done("Both are back."));
+  await vi.waitFor(() =>
+    expect(s.words()).toEqual([FIRST[0], "assistant: It rounds twice.", "assistant: Both are back."]),
+  );
+});
