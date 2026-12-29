@@ -1,4 +1,4 @@
-# NNNN. The running app shows in a sealed view with a proxy of its own
+# 2384. The running app shows in a sealed view with a proxy of its own
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

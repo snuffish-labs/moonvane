@@ -1028,7 +1028,7 @@ window's page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
 **A session's app.** `src/main/app-pane/` runs what a project's `.claude/launch.json` names and shows its page
-([decision NNNN](decisions/NNNN-the-running-app-shows-in-a-sealed-view.md)). `AppServers` starts a server in a process group
+([decision 2384](decisions/2384-the-running-app-shows-in-a-sealed-view.md)). `AppServers` starts a server in a process group
 of its own, with the PATH your shell has (`shell-path.ts`), keeps what it writes, and stops it with all it started when
 you say so, archive the session or quit. The window's page names a server and never a command. `AppPages` has one
 `WebContentsView` for each session, over the window and outside its page, in a session of its own

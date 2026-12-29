@@ -63,4 +63,4 @@ doesn't list, or one listed here is gone from it.
 
 The rest of the folder is Chromium's own state for MoonVane's pages: local storage (drafts, how the pull requests are listed, and the session shown last),
 cookies and caches. `Partitions/app-pane` is the same for the pages of your own apps, apart from MoonVane's
-([decision NNNN](../decisions/NNNN-the-running-app-shows-in-a-sealed-view.md)).
+([decision 2384](../decisions/2384-the-running-app-shows-in-a-sealed-view.md)).
