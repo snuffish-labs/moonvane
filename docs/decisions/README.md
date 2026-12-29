@@ -156,6 +156,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2352. A push after the approval counts as seen wherever you read it](2352-reading-a-late-push-anywhere-counts.md) | Accepted | 2026-12-29 |
 | [2218. One pick narrows every list to a repository or project](2218-one-place-for-the-whole-window.md) | Accepted | 2026-12-28 |
 | [2243. Only the title bar picks the place](2243-only-the-title-bar-picks-the-place.md) | Accepted | 2026-12-28 |
+| [2453. What a program wrote doesn't need you](2453-programs-dont-need-you.md) | Accepted | 2026-12-29 |
 | [2118. The merge button says how it merges on GitHub](2118-the-merge-button-says-how-it-merges-on-github.md) | Accepted | 2026-12-27 |
 | [2205. What came before a compact is read from the transcript](2205-what-came-before-a-compact-is-read-from-the-transcript.md) | Accepted | 2026-12-28 |
 | [2232. An open chat shows a compact as a reopened one does](2232-an-open-chat-shows-a-compact-as-a-reopened-one-does.md) | Accepted | 2026-12-28 |
@@ -202,7 +203,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2431. MoonVane writes its own desktop entry on Linux](2431-moonvane-writes-its-own-desktop-entry.md) | Accepted | 2026-12-29 |
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
 | [2430. Claude Code adds its own servers and plugins; MoonVane asks it to](2430-claude-code-adds-its-servers-and-plugins.md) | Accepted | 2026-12-29 |
-| [2453. What a program wrote doesn't need you](2453-programs-dont-need-you.md) | Accepted | 2026-12-29 |
 | [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
