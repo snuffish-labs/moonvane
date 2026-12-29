@@ -690,7 +690,10 @@ sandbox label="Another" "<p>Beside it</p>"`,
     const settings = await openSettings();
     await settings.getByRole("heading", { name: "General" }).waitFor();
     // The file each section saves to, as the boards name it: the home folder shown as ~.
-    await settings.getByText(`Saved as you change · ${profileDisplay}/settings.json`).waitFor();
+    await settings
+      .getByRole("region", { name: "General", exact: true })
+      .getByText(`Saved as you change · ${profileDisplay}/settings.json`)
+      .waitFor();
     // Launch at login reads the system; a development build refuses to register the bare Electron binary.
     await settings.getByRole("switch", { name: "Launch at login" }).click();
     await settings
@@ -778,7 +781,9 @@ sandbox label="Another" "<p>Beside it</p>"`,
       /not one of your projects/,
     );
     await settings.getByRole("button", { name: "Change past-project" }).click();
-    await settings.getByRole("radiogroup", { name: "Permission mode" }).getByText("Accept edits").click();
+    // Sessions has a pick of that name too, on the same page.
+    const projects = settings.getByRole("region", { name: "Projects", exact: true });
+    await projects.getByRole("radiogroup", { name: "Permission mode" }).getByText("Accept edits").click();
     const local = join(project, ".claude", "settings.local.json");
     await expect.poll(() => existsSync(local) && readFileSync(local, "utf8")).toContain('"defaultMode": "acceptEdits"');
     await settings.getByText("Accept edits in .claude/settings.local.json").waitFor();

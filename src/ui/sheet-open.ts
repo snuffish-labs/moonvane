@@ -13,9 +13,9 @@ export const underSheet = () => [...document.querySelectorAll(".kd-scrim")].some
 
 /**
  * Whether a layer that Esc closes first is open; one left open in a view that has stepped aside doesn't count, nor one
- * that `holds` an element.
+ * that `holds` an element or that stands in the page itself (`data-in-page`), which Esc doesn't close.
  */
 export const layerOpen = (holds?: Element | null) =>
-  [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]')].some(
+  [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"]:not([data-in-page])')].some(
     (layer) => !isAside(layer) && !(holds && layer.contains(holds)),
   );

@@ -183,7 +183,7 @@ function Find({
           {matches.length > SHOWN ? `${matching}. The ${SHOWN} last pushed to:` : matching}
         </p>
       )}
-      <div id={list} role="listbox" aria-label="Repositories found" aria-multiselectable="true">
+      <div id={list} role="listbox" aria-label="Repositories found" aria-multiselectable="true" data-in-page="">
         {shown.map((repo, i) => (
           // biome-ignore lint/a11y/useKeyWithClickEvents: the field above has the keys, as in any combobox.
           <div

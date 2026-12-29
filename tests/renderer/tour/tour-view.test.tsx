@@ -272,7 +272,7 @@ describe("Open, on a feature's page", () => {
     const { went } = show("hints");
     expect(button()).toBe("Open Settings › VimG");
     press("g");
-    expect(went).toEqual([{ view: "settings", section: "vim", query: "" }]);
+    expect(went).toEqual([{ view: "settings", section: "vim", down: 0, query: "" }]);
   });
 
   it("shows the session of yours you had in front of you last, not a review or a coordinator", () => {

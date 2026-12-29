@@ -41,7 +41,7 @@ export const WORK_ITEMS: FeatureGroup = {
           {
             says: "Follow your team, and Work shows its sprint.",
             does: [{ click: "Follow shop / Payments" }],
-            shows: "Change",
+            shows: { gone: "Pick the team whose sprint you follow." },
           },
         ],
       },

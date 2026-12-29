@@ -2586,6 +2586,20 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 
 - **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
 
+## SF · Settings as one page you scroll
+
+Settings shows one section at a time, and a click in the list swaps the page. Snuffish asked on 2026-12-29 for it to
+flow as the settings of the Antigravity editor do: all on one page, with headings that stay, a list that follows, and a
+search that filters both. The tracking issue is [#2476](https://github.com/snuffish-labs/moonvane/issues/2476).
+
+- ✓ **SF1.** One page, loaded as you come near it ([#2472](https://github.com/snuffish-labs/moonvane/issues/2472)).
+
+- **SF2.** The list unfolds the section you are in, and the headings stay over their rows ([#2473](https://github.com/snuffish-labs/moonvane/issues/2473)).
+
+- **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
+
+- **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

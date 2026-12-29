@@ -6,7 +6,7 @@
 ## Context
 
 History knows what each answered surface decided, and issue 716 asks for one-click export as a decision record: to the
-clipboard, or as a new `docs/decisions/NNNN-<slug>.md`. Many repositories have no `docs/decisions/`, and those that
+clipboard, or as a new `docs/decisions/2478-<slug>.md`. Many repositories have no `docs/decisions/`, and those that
 keep records number and name them in their own ways. The text comes from Claude and the user, so as a file name or a
 path it would need checks of its own.
 

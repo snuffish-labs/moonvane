@@ -1,6 +1,7 @@
 // "Open Needs you" on a feature's page: the real view where the feature is. It goes there and presses nothing.
 
 import type { Scope } from "../history/place.js";
+import { topOf } from "../settings/place.js";
 import { SECTION_NAMES } from "../settings/section-names.js";
 import { chatOf, type Go, type Route, type To } from "../window/route.js";
 import type { SessionEntry } from "../window/Window.js";
@@ -53,7 +54,7 @@ function yourSession({ sessions, visited }: PlaceActs): SessionEntry | undefined
 export function placeAt(place: Place, acts: PlaceActs, onBack: () => void): { name: string; open: () => void } {
   if (place.startsWith("settings:")) {
     const section = place.slice("settings:".length) as keyof typeof SECTION_NAMES;
-    const open = () => acts.go({ view: "settings", section, query: "" });
+    const open = () => acts.go({ view: "settings", ...topOf(section) });
     return { name: `Settings › ${SECTION_NAMES[section]}`, open };
   }
   if (place === "home") return { name: HOME, open: acts.openHome };
