@@ -57,10 +57,10 @@ describe("windowKey", () => {
 });
 
 it("takes a place only as numbers with a size", () => {
-  const place = { x: 0, y: 40, width: 400, height: 300, screen: null };
+  const place = { x: 0, y: 40, width: 400, height: 300 };
   expect(placeOf(place)).toEqual(place);
   expect(placeOf(null)).toBeNull();
-  for (const wrong of [{ ...place, width: 0 }, { ...place, x: "0" }, { ...place, screen: { width: 400 } }, undefined]) {
+  for (const wrong of [{ ...place, width: 0 }, { ...place, x: "0" }, { ...place, height: Number.NaN }, undefined]) {
     expect(() => placeOf(wrong)).toThrow("no place");
   }
 });

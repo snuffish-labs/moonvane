@@ -53,6 +53,7 @@ sending to the page, which listens with `on`.
 | `coordinator:edit-note` | ask | `notes.edit(id, folder, note, text)` | Rewords one, and gives the id it then has. Rejects when its line has changed since. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:remove-note` | ask | `notes.remove(id, folder, note)` | Removes one. Only the window may ask it; no coordinator has a tool for it. |
 | `session:folder` | ask | `folderOf(id)` | What an empty session shows of its folder: the branch, the uncommitted files, how many earlier sessions it has (not the archived ones or those open now), the last one's result and how it ended, and why git or the sessions couldn't be read. |
+| `session:files` | ask | `filesOf(id)` | The files `@` finds in a session: those in its folder, then in each other folder it works in, by their paths from there. In a repository they are what git has or would take, elsewhere what isn't hidden, 20,000 at most and the nearest first. A folder that can't be read says why, and the others still have theirs. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
 | `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, along a whole side of a workspace, or into a row of its own. |
@@ -65,6 +66,7 @@ sending to the page, which listens with `on`.
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
 | `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, its repository's coordinator when it has one (the folder it works in there, the mode and model its sessions start with, and how many of them run), and what it says of a new worktree: `brings` (what git ignores there that `.worktreeinclude` names, so a copy goes along), `misses` (what git ignores there and the worktree wouldn't have) or `cant` (why there can't be one), `always` (the project's setting) and `beside` (the open sessions in the same checkout). It also says whether Run in cloud can start from it. Refuses a folder that wasn't picked, dropped or worked in. |
+| `folders:files` | ask | `filesAt(cwd)` | The same for home, of a folder before a session runs there. Main refuses one that wasn't picked, dropped or worked in. |
 | `cloud:open` | ask | `cloud.start(cwd, task)` | Run in cloud: saves a row for the task, then opens claude.ai in the browser with the task, its brief and the folder's repository filled in, or for one on Azure DevOps how to clone it. Answers with the row's id. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in, or whose origin is neither on GitHub nor on Azure DevOps; where the browser doesn't open, no row is left. |
 | `tour:marks` | ask | `tour.marks(fn, onError)` | What the Tour marks features by, once, as `fn` subscribes: the day you first used each, by the feature's id, and the ids its list held when you last closed it. Null while Settings has the marks off. |
 | `tour:marks-changed` | push | `tour.marks(fn, onError)` | The same again after each change. |
@@ -103,11 +105,12 @@ sending to the page, which listens with `on`.
 | `app:start` | ask | `app.start(session, name)` | You pressed Start: runs the server of that name. The page names it, and main reads the command from the file. Once the first of those you started answers, its page opens, when the session has none. Rejects with why it can't, such as a port that is in use. |
 | `app:stop` | ask | `app.stop(session, name)` | Stops a server and everything it started. |
 | `app:output` | ask | `app.output(session, name)` | The last 100,000 characters a server wrote, without colours. |
-| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, once, as `fn` subscribes; null while it has none. |
+| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, its screen size, what Claude does on it and how many errors its console has, once, as `fn` subscribes; null while it has none. |
 | `app:page-changed` | push | `app.page(session, fn)` | The same again after each change. |
 | `app:go` | ask | `app.go(session, address)` | Goes to an address in the session's page, which opens if it hasn't. Rejects one that isn't on this computer. |
 | `app:step` | ask | `app.step(session, how)` | Back, or reload past the cache. |
-| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows, and the size it is laid out in; null takes it out of sight, and it goes on. |
+| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows; null takes it out of sight, and it goes on. |
+| `app:screen` | ask | `app.screen(session, size)` | The size the page is laid out in: `fit`, `phone`, `tablet` or `desktop`. Claude can set it too. |
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |

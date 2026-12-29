@@ -100,6 +100,7 @@ const bridge: MoonVaneBridge = {
       }),
     go: (session, address) => ipcRenderer.invoke("app:go", session, address),
     step: (session, how) => ipcRenderer.invoke("app:step", session, how),
+    screen: (session, size) => ipcRenderer.invoke("app:screen", session, size),
     place: (session, place) => ipcRenderer.invoke("app:place", session, place),
     focus: (session) => ipcRenderer.invoke("app:focus", session),
     picture: (session) => ipcRenderer.invoke("app:picture", session),
@@ -192,6 +193,8 @@ const bridge: MoonVaneBridge = {
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
+  filesOf: (id) => ipcRenderer.invoke("session:files", id),
+  filesAt: (cwd) => ipcRenderer.invoke("folders:files", cwd),
   cloud: {
     on: (fn, onError) => subscribe("cloud:changed", "cloud:list", fn, onError),
     start: (cwd, task) => ipcRenderer.invoke("cloud:open", { cwd, task }),

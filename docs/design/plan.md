@@ -2483,13 +2483,13 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD3.** The running app beside the session: start its server, and see its page ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)).
 
-- **LD4.** Claude looks at the app, uses it and reads its console ([#2371](https://github.com/snuffish-labs/moonvane/issues/2371)).
+- ✓ **LD4.** Claude looks at the app, uses it and reads its console ([#2371](https://github.com/snuffish-labs/moonvane/issues/2371)).
 
 - **LD5.** claude.ai connectors in a session, on Claude Code's own login ([#2372](https://github.com/snuffish-labs/moonvane/issues/2372)).
 
 - **LD6.** A terminal in the session's folder ([#2373](https://github.com/snuffish-labs/moonvane/issues/2373)).
 
-- **LD7.** `@` finds a file's name in the message box ([#2374](https://github.com/snuffish-labs/moonvane/issues/2374)).
+- ✓ **LD7.** `@` finds a file's name in the message box ([#2374](https://github.com/snuffish-labs/moonvane/issues/2374)).
 
 - **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
 

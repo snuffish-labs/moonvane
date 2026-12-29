@@ -19,7 +19,7 @@ import {
   SESSION_ID,
   searchHistory,
 } from "@moonvane/core/history";
-import type { StoredSession } from "@moonvane/core/protocol";
+import type { SignIn, StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
@@ -66,6 +66,7 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import { readProjectModelSettings } from "../settings/claude-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import { adoMcpServers } from "./ado-tools.js";
+import { folderFiles } from "./folder-files.js";
 import type { Forecasts } from "./forecast.js";
 import type { Looked } from "./looked.js";
 import {
@@ -107,6 +108,7 @@ const SESSION_LOOK = "session:look";
 const SESSION_LANDS_ON = "session:lands-on";
 const SESSION_TARGETS = "session:targets";
 const SESSION_FOLDER = "session:folder";
+const SESSION_FILES = "session:files";
 const SESSION_WORKS_IN = "session:works-in";
 /** The limits coordinators' sessions are held to (main.ts pushes the changes). */
 const COORDINATOR_LIMITS = "coordinator:limits";
@@ -143,6 +145,7 @@ const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
+const FOLDERS_FILES = "folders:files";
 const CLOUD_OPEN = "cloud:open";
 const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
@@ -465,7 +468,7 @@ export interface MainSessionsDeps<
   log: Log;
   exists?: (path: string) => boolean;
   now?: () => number;
-  loadToken?: () => string;
+  signIn?: () => SignIn;
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
@@ -544,7 +547,7 @@ export function serveSessions<
 
   const exists = deps.exists ?? existsSync;
   const now = deps.now ?? (() => Date.now());
-  const readToken = deps.loadToken ?? (() => loadToken());
+  const signIn = deps.signIn ?? (() => ({ token: loadToken() }));
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
@@ -564,7 +567,7 @@ export function serveSessions<
   const readModelLabel = async (cwd?: string, project?: ProjectModelSettings): Promise<string | null> => {
     try {
       if (deps.readDefaultModel) return await deps.readDefaultModel(cwd);
-      return await defaultModel(claudeSources(buildSdkEnv(env, readToken())), project);
+      return await defaultModel(claudeSources(buildSdkEnv(env, signIn())), project);
     } catch (err) {
       log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -805,6 +808,8 @@ export function serveSessions<
     if (!session) throw new Error(`No session ${sessionId}`);
     return session;
   };
+  handle(SESSION_FILES, (id) => Promise.all(itsFolders(listed(id)).map(folderFiles)));
+  handle(FOLDERS_FILES, async (cwd) => [await folderFiles(knownFolders.check(cwd, home))]);
   handle(SESSION_WORKS_IN, (id) => Promise.all(itsFolders(listed(id)).map(worksIn)));
   handle(COORDINATOR_ADD_FOLDER, async (id) => {
     const coordinator = idOf(id);
@@ -1096,7 +1101,7 @@ export function serveSessions<
       platform,
       packaged,
       exists,
-      loadToken: readToken,
+      signIn,
       sessionHost: sessionHostPath(),
       notifications: settings.notifications(),
       notificationsSupported: notificationsSupported(),

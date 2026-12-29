@@ -146,6 +146,7 @@ function Held(props: { from: ItemDraft; onStart: () => Promise<void>; pickFolder
       </button>
       <Home
         {...{ mac: false, lastFolder: null, now: 0, defaultModel: null, covered: false, recent, draft }}
+        readFiles={async () => []}
         readFolder={async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null })}
         busy={[]}
         openPlans={async () => []}

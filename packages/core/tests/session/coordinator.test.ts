@@ -89,7 +89,7 @@ function coordinator(args: string[] = []) {
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
-    token: "test-token",
+    signIn: { token: "test-token" },
     host: { postMessage: (msg) => void posted.push(msg), on: (_event, fn) => void (fromMain = fn) },
     stdout: () => undefined,
     stderr: () => undefined,

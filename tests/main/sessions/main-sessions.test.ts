@@ -374,7 +374,7 @@ function createHarness(
     notificationsSupported: () => true,
     log: openLog(logs, "main", 100_000),
     ...(overrides.now ? { now: overrides.now } : {}),
-    loadToken: () => "",
+    signIn: () => ({ token: "" }),
     listHistory: async () => historyList,
     folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,
@@ -733,6 +733,24 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 1 });
     h.sessions.list.mockReturnValue([Object.assign(session, { coordinator: { mode: null, model: null } })]);
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
+  });
+
+  it("lists the files of a session's folder and of the others it works in, and of a folder home may use", async () => {
+    const h = createHarness();
+    for (const repo of [h.repoA, h.repoB]) writeFileSync(join(repo, "cart.ts"), "");
+    const [ordinary] = h.sessions.list();
+    if (!ordinary) throw new Error("No session");
+    h.sessions.list.mockReturnValue([{ ...ordinary, cwd: h.repoA, folders: [h.repoB] }]);
+    const files = (folder: string) => ({ folder, paths: ["cart.ts"] });
+    expect(await h.invoke("session:files", "1")).toEqual([files(h.repoA), files(h.repoB)]);
+    expect(await h.invoke("folders:files", h.repoA)).toEqual([files(h.repoA)]);
+    // One that is gone doesn't take the others' files with it.
+    rmSync(h.repoB, { recursive: true });
+    expect(await h.invoke("session:files", "1")).toEqual([
+      files(h.repoA),
+      { folder: h.repoB, paths: [], problem: expect.stringContaining("ENOENT") },
+    ]);
+    await expect(h.invoke("folders:files", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
   });
 
   it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {

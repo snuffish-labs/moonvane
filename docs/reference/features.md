@@ -38,6 +38,7 @@ claims.
 | Checklist and choices | Work in several steps has a list on top of the turn that follows it. Beside it are the choices Claude made for you. | On top of a turn, by itself, when the work takes three steps or more. | | |
 | Message box | Write to Claude, and bring back what you sent before with the arrow up. | The foot of a session. | ⌘L · Space M · ↵ sends · ↑ ↓ earlier messages | |
 | Slash commands | Lists Claude Code's commands and your skills as you type. | / anywhere in the message box. | / | |
+| Name a file with @ | Finds a file or folder in the session's folder by a few letters, the ones Claude changed first. Claude reads what you name. | @ in the message box, in a session and on New session. | @ | |
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
@@ -55,7 +56,7 @@ claims.
 | Back to CLI | Copies the command that goes on with the conversation in a terminal, and archives the session here. | The session menu, or a session row's right-click menu. | ⇧⌘E | |
 | Context meter | Says how full the conversation is, with a mark where Claude Code compacts by itself, and lists what fills it. | Click Context over the session. The session menu's button at the status bar has the percent too. | | |
 | Subagents | Each one Claude starts says what it does and what it came to, and can be stopped by itself. | The rows under Asked in a turn; the pane beside the chat lists them all. | ⇧⌘A · Space A · ⌘. stops all | |
-| The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Only addresses on this computer open there. | Its key, or Show the running app in the palette. | ⇧⌘L · Space V | |
+| The running app | Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there. | Its key, or Show the running app in the palette. | ⇧⌘L · Space V | |
 | MCP servers | Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools. | MCP at the status bar, beside the model. | ⇧⌘M | |
 | Whether tests ran | A session that is done says whether tests ran after its last edit, and how they went. MoonVane counts it itself. | The session's row in the sidebar. | | |
 | A session marks itself done | Once Claude says all is finished, nothing waits and nothing is left to commit or push, its row says Done. | Happens by itself. | | |

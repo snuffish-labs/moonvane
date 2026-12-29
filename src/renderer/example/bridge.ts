@@ -45,6 +45,7 @@ import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../main/plans/plans.js";
 import type { ItemFollow } from "../../main/pulls/follows.js";
 import type { SessionPull } from "../../main/pulls/session-pull.js";
+import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
@@ -173,6 +174,8 @@ export type BridgeData = {
   notes?: Record<string, FolderNotes[]>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
+  /** The files `@` finds; none without it. */
+  files?: FolderFiles[];
   /** The cloud sessions' rows, newest first. */
   cloud?: CloudRow[];
   /** What each cloud session's branch holds, by the session's id. */
@@ -255,9 +258,9 @@ export function installBridge(data: BridgeData): void {
     return Array.from(lines, (text) => text ?? "");
   }
   /** The app beside every session: its page is a drawing over the place the window gives it, as the real one's view is. */
-  function appBridge(app: ExampleApp): AppBridge {
-    let servers = app.servers;
-    let page = app.page ?? null;
+  function appBridge(app: ExampleApp | undefined): AppBridge {
+    let servers = app?.servers ?? [];
+    let page = app?.page ?? null;
     let shown: HTMLElement | null = null;
     const changed = new Set<(session: string) => void>();
     const paged = new Set<(page: AppPage | null) => void>();
@@ -270,15 +273,16 @@ export function installBridge(data: BridgeData): void {
       for (const fn of paged) fn(page);
     };
     const go = async (address: string) => {
+      if (!app) return;
       const url = new URL(/^https?:/.test(address) ? address : `http://${address}`).href;
-      turnTo({ url, loading: false, back: false, failed: null, refused: null });
+      turnTo({ ...app.fresh, screen: page?.screen ?? null, url });
     };
     const place = async (at: AppPlace | null) => {
       shown?.remove();
       shown = null;
-      if (!at || !page) return;
+      if (!at || !page || !app) return;
       const el = document.createElement("div");
-      const { width, height } = at.screen ?? at;
+      const { width, height } = page.screen ?? at;
       Object.assign(el.style, {
         // The window looks for what can be clicked over the page.
         ...{ position: "fixed", overflow: "hidden", pointerEvents: "none", transformOrigin: "0 0" },
@@ -304,13 +308,16 @@ export function installBridge(data: BridgeData): void {
         if (!page) await go(servers.find((s) => s.name === name)?.address ?? "");
       },
       stop: async (session, name) => put(session, name, "off"),
-      output: async () => app.output ?? "",
+      output: async () => app?.output ?? "",
       page: (_session, fn) => {
         paged.add(fn);
         fn(page);
         return () => paged.delete(fn);
       },
       go: (_session, address) => go(address),
+      screen: async (_session, size) => {
+        if (page && app) turnTo({ ...page, screen: app.screens[size] });
+      },
       place: (_session, at) => place(at),
       ...{ step: async () => undefined, focus: async () => undefined, picture: async () => null },
       close: async () => {
@@ -398,7 +405,7 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
-    app: appBridge(data.app ?? { servers: [], html: "", css: "" }),
+    app: appBridge(data.app),
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",
@@ -494,6 +501,8 @@ export function installBridge(data: BridgeData): void {
     addFolder: refused,
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
+    filesOf: async () => data.files ?? [],
+    filesAt: async () => data.files ?? [],
     cloud: {
       on: (fn) => {
         fn(data.cloud ?? []);

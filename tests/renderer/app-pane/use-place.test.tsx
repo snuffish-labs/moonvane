@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fitted, usePlace } from "../../../src/renderer/app-pane/use-place.js";
-import type { AppScreen } from "../../../src/renderer/session/app-tab.js";
+import type { AppScreen } from "../../../src/shared/app-pane.js";
 
 const place = vi.fn(async (_session: string, _at: unknown) => undefined);
 const picture = vi.fn(async (_session: string): Promise<string | null> => "data:image/png;base64,AAAA");
@@ -46,7 +46,7 @@ const last = () => place.mock.lastCall?.[1];
 
 it("puts the page over its place, again only when that moves", async () => {
   render(<Place screen={null} />);
-  expect(last()).toEqual({ x: 600, y: 100, width: 400, height: 500, screen: null });
+  expect(last()).toEqual({ x: 600, y: 100, width: 400, height: 500 });
   resized();
   await frame();
   expect(place).toHaveBeenCalledTimes(1);

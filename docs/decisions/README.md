@@ -183,11 +183,13 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2335. What you type after a push stays, though MoonVane sees the push later](2335-words-after-a-push-stay.md) | Accepted | 2026-12-29 |
 | [2353. Your pick stays beside what Claude Code runs](2353-your-pick-stays-beside-what-runs.md) | Accepted | 2026-12-29 |
 | [2384. The running app shows in a sealed view with a proxy of its own](2384-the-running-app-shows-in-a-sealed-view.md) | Accepted | 2026-12-29 |
+| [2391. Claude looks at the running app without asking, and uses it as any tool](2391-claude-uses-the-running-app.md) | Accepted | 2026-12-29 |
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
 | [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted | 2026-12-29 |
 | [2409. The menu bar icon is an orange tile while something waits](2409-an-orange-tile-while-something-waits.md) | Accepted | 2026-12-29 |
+| [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 

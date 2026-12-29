@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   answerMsgOf,
+  appAnsweredMsgOf,
   contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
   hostMsgOf,
+  isSignIn,
   phaseDoneReplyMsgOf,
   poolHostMsgOf,
   poolMainMsgOf,
@@ -306,6 +308,20 @@ describe("protocol edge parsers", () => {
     }
   });
 
+  it("takes a sign-in that is a token or Claude Code's own login, never both or an empty folder", () => {
+    for (const good of [{ token: "tok" }, { noProfiles: "/empty" }]) expect(isSignIn(good)).toBe(true);
+    for (const bad of [
+      null,
+      "tok",
+      {},
+      { token: "tok", noProfiles: "/empty" },
+      { noProfiles: "" },
+      { noProfiles: 1 },
+    ]) {
+      expect(isSignIn(bad)).toBe(false);
+    }
+  });
+
   it("parses PoolMainMsg and rejects malformed control messages", () => {
     expect(poolMainMsgOf({ type: "stop", id: "1", extra: true })).toEqual({ type: "stop", id: "1" });
     expect(poolMainMsgOf({ type: "spawn", id: "2", cwd: "/a", args: ["--mode=plan"], trusted: "{}" })).toEqual({
@@ -316,14 +332,21 @@ describe("protocol edge parsers", () => {
       trusted: "{}",
     });
     expect(
-      poolMainMsgOf({ type: "spawn", id: "2", cwd: "/a", args: ["--mode=plan"], trusted: "{}", token: "tok-123" }),
+      poolMainMsgOf({
+        type: "spawn",
+        id: "2",
+        cwd: "/a",
+        args: ["--mode=plan"],
+        trusted: "{}",
+        signIn: { token: "tok-123" },
+      }),
     ).toEqual({
       type: "spawn",
       id: "2",
       cwd: "/a",
       args: ["--mode=plan"],
       trusted: "{}",
-      token: "tok-123",
+      signIn: { token: "tok-123" },
     });
     for (const bad of [
       null,
@@ -331,7 +354,7 @@ describe("protocol edge parsers", () => {
       { type: "stop", id: 1 },
       { type: "spawn", id: "1", cwd: "/a", args: [1], trusted: "{}" },
       { type: "spawn", id: "1", cwd: "/a", args: [], trusted: null },
-      { type: "spawn", id: "1", cwd: "/a", args: [], trusted: "{}", token: 42 },
+      { type: "spawn", id: "1", cwd: "/a", args: [], trusted: "{}", signIn: { token: 42 } },
       { type: "spawn", id: "1", args: [], trusted: "{}" },
       { type: "other", id: "1" },
     ]) {
@@ -438,5 +461,49 @@ describe("protocol edge parsers", () => {
     expect(
       poolMainMsgOf({ type: "spawn", id: "3", cwd: "/repo", args: [], trusted: "{}", planTrusted: 42 }),
     ).toBeNull();
+  });
+});
+
+describe("the tools for the running app", () => {
+  it("takes a call only when it is whole", () => {
+    const step = { do: "fill", on: 4, name: "Why", text: "Broken" };
+    for (const call of [
+      { tool: "look_at_app", show: ["page", "picture"], size: "phone", server: "web" },
+      {
+        tool: "use_app",
+        steps: [step, { do: "click", on: 5, name: "" }, { do: "press", key: "Enter" }, { do: "back" }],
+      },
+      { tool: "start_app", server: "web", command: "npm run dev" },
+      { tool: "stop_app", server: "web" },
+    ]) {
+      expect(hostMsgOf({ type: "app", ask: "a", call: { ...call, extra: 1 } })).toEqual({
+        type: "app",
+        ask: "a",
+        call,
+      });
+      expect(hostMsgOf({ type: "app", ask: 1, call })).toBeNull();
+    }
+    for (const bad of [
+      { tool: "look_at_app", show: ["everything"] },
+      { tool: "look_at_app", show: [], size: "watch" },
+      { tool: "use_app", steps: [step, { ...step, on: "4" }] },
+      { tool: "use_app", steps: [{ do: "toString" }] },
+      { tool: "start_app", server: "web" },
+      { tool: "constructor" },
+      null,
+    ]) {
+      expect(hostMsgOf({ type: "app", ask: "a", call: bad })).toBeNull();
+    }
+  });
+
+  it("takes main's answer as words, a picture with them, or why not", () => {
+    const seen = { type: "app-answered", ask: "a", text: "Done.", picture: "iVBO" };
+    expect(appAnsweredMsgOf(seen)).toEqual(seen);
+    expect(appAnsweredMsgOf({ ...seen, error: "No page" })).toEqual({
+      type: "app-answered",
+      ask: "a",
+      error: "No page",
+    });
+    expect(appAnsweredMsgOf({ type: "app-answered", ask: "a" })).toBeNull();
   });
 });

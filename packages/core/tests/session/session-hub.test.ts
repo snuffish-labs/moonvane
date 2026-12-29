@@ -1795,6 +1795,13 @@ describe("SessionHub agent events", () => {
     expect(notices(sent)[0]).toContain("Run `claude setup-token`");
   });
 
+  it("a session on Claude Code's own login says to sign in there when that runs out", () => {
+    const { hub, sent } = setup({ ownLogin: true });
+    hub.onAgentChunk({ type: EventType.RUN_ERROR, message: "Login expired", timestamp: 0 } as StreamChunk);
+    expect(notices(sent)[0]).toContain("Run `claude auth login`");
+    expect(notices(sent)[0]).not.toContain("setup-token");
+  });
+
   it("when Claude Code exits, the cards are denied, the turn ends and the tabs learn why", async () => {
     const { hub, tab, sent } = setup();
     const { agent } = fakeAgent();

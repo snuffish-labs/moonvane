@@ -20,6 +20,7 @@ import {
   type Doing,
   type HostMsg,
   type ImageInput,
+  LOOK_AT_APP_TOOL,
   type McpServerInfo,
   type Noted,
   PERMISSION_MODES,
@@ -31,6 +32,7 @@ import {
   type SaidBy,
   type SayMsg,
   type SlashCommandInfo,
+  STOP_APP_TOOL,
   STOPPED_WAITING,
   type SubagentInfo,
   type TurnEnd,
@@ -47,6 +49,7 @@ import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
 import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { StageSurface, SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
+import { AppCalls } from "./app-tools.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { Checklist } from "./checklist.js";
@@ -124,6 +127,8 @@ export type SessionHubOptions = {
   settings?: SettingsInitial;
   shell?: ShellFn;
   onHostMsg?: (msg: HostMsg) => void;
+  /** The session signs in with Claude Code's own login, not with MoonVane's token. */
+  ownLogin?: boolean;
   onClientsChanged?: (count: number) => void;
   /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
   askRules?: () => readonly string[] | null;
@@ -148,9 +153,13 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   READ_NOTES_TOOL,
   CHECKLIST_TOOL,
   CHOICE_TOOL,
+  LOOK_AT_APP_TOOL,
+  STOP_APP_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
+const LOGIN_REJECTED_NOTICE =
+  "Claude Code's own login doesn't work any more. Run `claude auth login` in a terminal, then restart MoonVane.";
 const TOKEN_REJECTED_NOTICE =
   "Claude rejected the token in ~/.claude/settings.api-key.json. Run `claude setup-token`, save the new token there, then restart MoonVane.";
 
@@ -198,6 +207,7 @@ export class SessionHub {
   readonly mainFeeds: MainFeeds;
   /** What a coordinator's tools ask Electron main. */
   readonly coordinatorCalls: CoordinatorCalls;
+  readonly appCalls: AppCalls;
   readonly checklist = new Checklist((noted) => {
     this.keepChecklist();
     this.broadcast({ type: "checklist", checklist: noted });
@@ -293,6 +303,7 @@ export class SessionHub {
       (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
       this.clock,
     );
+    this.appCalls = new AppCalls((msg) => this.opts.onHostMsg?.(msg));
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
@@ -905,6 +916,7 @@ export class SessionHub {
     this.stopping = this.openTurns[0] ?? null;
     if (this.stopping !== null) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();
+    this.appCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
   }
@@ -1079,8 +1091,9 @@ export class SessionHub {
     if (code === "agent_stopped" || code === STOPPED_CODE) return;
     const text = errorText(chunk);
     if (TOKEN_REJECTED.test(text)) {
-      this.setAuth("failed", TOKEN_REJECTED_NOTICE);
-      this.notice(TOKEN_REJECTED_NOTICE);
+      const said = this.opts.ownLogin ? LOGIN_REJECTED_NOTICE : TOKEN_REJECTED_NOTICE;
+      this.setAuth("failed", said);
+      this.notice(said);
     } else if (!inTurn) {
       this.notice(text ? `The turn ended with an error: ${text}` : "The turn ended with an error.");
     }

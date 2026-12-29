@@ -72,6 +72,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
+- **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
+
 - **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
 
 - **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)
@@ -252,7 +254,8 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 `coordinator-limits.json`, by the rule the usage meters go by (`src/shared/plan-window.ts`). While it is at or past
 `coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
-While either matters the clock is looked at once a minute. Signing in to Claude with another token forgets the reading.
+While either matters the clock is looked at once a minute. Signing in to Claude with another token, or turning
+`claudeLogin` on or off, forgets the reading, and those of the sessions that started before that no longer count.
 Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
 
@@ -1040,6 +1043,13 @@ it wants a password that only main has. The view goes to addresses on this compu
 page asks; what a page there loads can come from anywhere. The window tells main where the view goes (`app:place`), and
 takes a picture in its place while something of its own lies there, since the view covers all of the window's page. A key
 with ⌘ or Ctrl goes to the window, but for those that edit text.
+Claude has the same servers and page through four tools, `look_at_app`, `use_app`, `start_app` and `stop_app`
+([decision 2391](decisions/2391-claude-uses-the-running-app.md)). The session host offers them (`app-tools.ts` in
+`packages/core`, not to a coordinator or a session that only reads) and asks main with an `app` message, which
+`ClaudesApp` answers. `page-text.ts` puts the page in words, from what Chromium tells a screen reader, with a number for
+each thing. `page-hands.ts` clicks, fills in, presses keys and takes pictures through Chromium's debugger protocol, also
+while the page is out of sight; a mouse doesn't reach it there, so a click is done in the page itself. Main holds the
+screen size (`app:screen`), which Claude can change too.
 In the window, `src/renderer/app-pane/` is the App tab of a session's stage: `AppPane` has the servers, the bar and the
 foot, and `use-place.ts` follows where the page goes and what lies over it. `useAppTab`
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
@@ -1457,6 +1467,14 @@ Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo(
 call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
 passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
 environment variables or arguments.
+
+**Claude Code's own login.** With `claudeLogin` on, main sends no token but the path of an empty folder (`SignIn` in
+`packages/core/src/protocol.ts`), and Claude Code signs in with the login it keeps itself
+([decision 2408](decisions/2408-a-session-can-use-claude-codes-own-login.md)). MoonVane never reads that login.
+`buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
+folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
+host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP
+server of yours (`strictMcpConfig`), so they get no connectors either.
 
 ## Phone
 

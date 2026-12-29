@@ -7,6 +7,7 @@ import {
   type TurnInfo,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { contextOf } from "./context-data.js";
 
@@ -102,6 +103,26 @@ export const cartFolder = (now: number): SessionFolder => ({
   },
 });
 
+const SHOP = "/Users/me/work/shop-web";
+const CART_FILES = {
+  total: `${SHOP}/src/cart/total.ts`,
+  vat: `${SHOP}/src/cart/vat.ts`,
+  vatTest: `${SHOP}/tests/cart/vat.test.ts`,
+};
+
+/** The files `@` finds in the board's folder. */
+export const SHOP_FILES: FolderFiles[] = [
+  {
+    folder: SHOP,
+    paths: [
+      ...["README.md", "package.json", "db/reports/order-totals.sql", "docs/accounting/total.md", "src/app.tsx"],
+      ...["src/cart/Cart.tsx", "src/cart/line.ts", "src/cart/total.ts", "src/cart/vat.ts", "src/mail/email.tsx"],
+      ...["src/refund/RefundSummary.tsx", "src/refund/RefundTotals.tsx", "src/reports/totals/month.ts"],
+      ...["src/stripe/checkout.ts", "tests/cart/total.test.ts", "tests/cart/vat.test.ts"],
+    ],
+  },
+];
+
 const ASK =
   "Fix it properly now. Round once, on the order, not on every line. Keep the VAT per line on the receipt, because accounting reads it, but the lines have to add up to the total.\n\nCheck every place that shows money: cart, checkout, receipt email and refunds. Leave the Stripe amounts alone, they're right.";
 
@@ -109,20 +130,20 @@ const ASK =
 export function cartHello(now: number, running: boolean) {
   const steps: Part[] = [
     said("I'll start with where the total is made."),
-    ...read("total.ts"),
+    ...read(CART_FILES.total),
     { type: "thinking", content: "VAT is rounded in vat.ts and again in total.ts. One of them has to stop." },
-    ...read("vat.ts"),
+    ...read(CART_FILES.vat),
     ...call("Grep", { pattern: "formatMoney" }),
     ...call("Agent", { description: "Find every place that shows money", subagent_type: "Explore" }),
     ...read("email.tsx"),
     ...read("RefundSummary.tsx"),
     ...read("checkout.ts"),
-    ...edit("vat.ts", 18),
-    ...edit("total.ts", 2, 2),
+    ...edit(CART_FILES.vat, 18),
+    ...edit(CART_FILES.total, 2, 2),
     ...edit("email.tsx", 7, 7),
     ...run("npm test -- cart", "Exit code 1\n Tests  2 failed | 59 passed (61)", true),
     ...edit("RefundSummary.tsx", 5, 3),
-    ...edit("vat.test.ts", 42),
+    ...edit(CART_FILES.vatTest, 42),
   ];
   const last: Part[] = running
     ? [
@@ -211,13 +232,16 @@ function earlier(now: number): UIMessage[] {
     {
       id: "a1",
       role: "assistant",
-      parts: [...read("total.ts"), said("VAT is rounded on every line and the rounded lines are then added up.")],
+      parts: [...read(CART_FILES.total), said("VAT is rounded on every line and the rounded lines are then added up.")],
     },
     asked("u2", "Write a failing test for it before you fix anything.", now - 60 * MIN, 2),
     {
       id: "a2",
       role: "assistant",
-      parts: [...edit("vat.test.ts", 42), said("The new test fails on order 10482 with 279.29 instead of 279.28.")],
+      parts: [
+        ...edit(CART_FILES.vatTest, 42),
+        said("The new test fails on order 10482 with 279.29 instead of 279.28."),
+      ],
     },
   ];
 }
@@ -270,7 +294,11 @@ export function scrolledHello(now: number, running: boolean) {
       ]),
       ...older(5, "Do shipping and discounts carry VAT the way Skatteverket wants?", 7, 7, [said(SPLIT)]),
       asked("u3", ASK, now - 14 * MIN, running ? null : 14),
-      { id: "a3", role: "assistant", parts: running ? read("total.ts") : [...read("total.ts"), said(ANSWER)] },
+      {
+        id: "a3",
+        role: "assistant",
+        parts: running ? read(CART_FILES.total) : [...read(CART_FILES.total), said(ANSWER)],
+      },
     ],
     running,
   );
@@ -286,8 +314,8 @@ export function endedHello(now: number, end: "error" | "stopped") {
     ...["total.ts", "vat.ts", "email.tsx", "RefundSummary.tsx", "checkout.ts"].flatMap(read),
     ...call("Grep", { pattern: "formatMoney" }),
     ...call("Agent", { description: "Find every place that shows money", run_in_background: false }),
-    ...edit("vat.ts", 18),
-    ...edit("total.ts", 2, 2),
+    ...edit(CART_FILES.vat, 18),
+    ...edit(CART_FILES.total, 2, 2),
     ...edit("email.tsx", 7, 7),
     ...run("npm test -- cart", "Exit code 1\n Tests  2 failed | 59 passed (61)", true),
     said(end === "error" ? error : cut),
