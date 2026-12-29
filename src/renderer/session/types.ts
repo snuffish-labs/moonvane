@@ -122,7 +122,8 @@ export type SessionSettings = {
 export type SettingMsg =
   | { type: "set-model"; model: string | null }
   | { type: "set-effort"; effort: EffortLevel | null }
-  | { type: "set-mode"; mode: string };
+  /** `own`: it is the user's own default, which a restart then reads again. */
+  | { type: "set-mode"; mode: string; own?: true };
 
 /** Minimal session state read by the sidebar's `rowStatus` / `statusOf`. */
 export type SessionState = {

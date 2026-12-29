@@ -375,6 +375,7 @@ describe("SettingsController", () => {
         agent: () => agent,
         broadcast: (m) => void broadcasts.push(m),
         usageModel: () => usageModel,
+        keepMode: () => undefined,
       },
       opts.initial,
     );

@@ -554,6 +554,24 @@ describe("Sessions", () => {
     expect(sessions.open()).toMatchObject([{ mode: "plan", model: null }]);
   });
 
+  it("starts again in the permission mode you changed to, also in the next launch", async () => {
+    const { sessions, last, lists, starts } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    const seen = lists.length;
+    last().emit("message", { type: "mode", mode: "default" });
+    // Said, so main saves it.
+    expect(lists.length).toBe(seen + 1);
+    expect(sessions.open()).toMatchObject([{ mode: "default" }]);
+    last().exit(134);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(starts.at(-1)).toMatchObject({ mode: "default" });
+  });
+
   it("starts afresh after a rewind to before the first message, not from the session it copied", async () => {
     const { sessions, last, starts } = setup();
     const forked = sessions.continueFrom("/work/a", "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b");

@@ -627,6 +627,7 @@ function createSessionAgent(
       onFailed: whileCurrent((error, tries) => hub.onFailed(error, tries)),
       onCompact: whileCurrent((compact) => hub.onCompact(compact)),
       onSessionId: whileCurrent(keepId),
+      onMode: whileCurrent((mode) => hub.keepMode(mode)),
       onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);
         hub.notice(`Claude Code could not sign in: ${err.message}`);

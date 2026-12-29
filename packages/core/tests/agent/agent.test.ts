@@ -613,6 +613,19 @@ describe("agent.ts turns (AG-UI runs)", () => {
     }
   });
 
+  it("says when Claude Code changes the permission mode itself, but not which one it starts in", async () => {
+    const status = (permissionMode: string) =>
+      ({ type: "system", subtype: "status", status: null, permissionMode }) as unknown as SDKMessage;
+    const first = { ...init("none"), permissionMode: "plan" } as SDKMessage;
+    const q = scriptedQuery([[first, status("plan"), status("acceptEdits"), status("acceptEdits")], []]);
+    const onMode = vi.fn();
+    const agent = new Agent(config(), { ...events(), onMode }, q.fn);
+    await agent.start();
+    agent.send("a");
+    await vi.waitFor(() => expect(agent.mode).toBe("acceptEdits"));
+    expect(onMode.mock.calls).toEqual([["acceptEdits"]]);
+  });
+
   it("a message steered in too late for the turn gets the next one, before what is sent after it", async () => {
     const answers = (id: string, read: string) =>
       textTurn(id, id).map((m) => (m.type === "result" ? ({ ...m, user_message_uuids: [read] } as SDKMessage) : m));

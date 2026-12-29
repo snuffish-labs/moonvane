@@ -292,6 +292,9 @@ describe("protocol edge parsers", () => {
     for (const told of [{ type: "said" }, { type: "said", id: "d1" }, { type: "withdrawn", id: "d1" }])
       expect(hostMsgOf({ ...told, extra: 1 })).toEqual(told);
     expect(hostMsgOf({ type: "withdrawn" })).toBeNull();
+    expect(hostMsgOf({ type: "mode", mode: "auto", extra: 1 })).toEqual({ type: "mode", mode: "auto" });
+    expect(hostMsgOf({ type: "mode", mode: null })).toEqual({ type: "mode", mode: null });
+    expect(hostMsgOf({ type: "mode", mode: "bypassPermissions" })).toBeNull();
   });
 
   it("parses AnswerMsg and drops extra fields or wrong shapes", () => {

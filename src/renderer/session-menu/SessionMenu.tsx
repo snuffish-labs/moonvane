@@ -98,7 +98,7 @@ export function resetTo(defaultMode: string | null, readOnly: boolean): { msgs: 
   if (readOnly) return { msgs, kept: null };
   const mode = defaultMode ?? "default";
   if (!PERMISSION_MODES.some((m) => m === mode)) return { msgs, kept: mode };
-  return { msgs: [...msgs, { type: "set-mode", mode }], kept: null };
+  return { msgs: [...msgs, { type: "set-mode", mode, own: true }], kept: null };
 }
 
 /** One row of choices, segmented. */

@@ -127,7 +127,8 @@ To add a server, run `claude mcp add` in a terminal, then start a new session.
 
 ## Modes
 
-The mode decides which tools ask you first. You can change it later from the session menu.
+The mode decides which tools ask you first. You can change it later from the session menu, and the session keeps
+it after a restart.
 
 | Mode | What asks first |
 | --- | --- |
