@@ -41,7 +41,8 @@ passing on "merge it" too.
 - The coordinator gets no new tool. What it may ask a session for grows, and so does what such a session takes your quoted
   words as leave for.
 - That a session stops before such a merge, and that the coordinator hands work on, is in their prompts, and nothing checks
-  it. The card shows the command and is where you decide.
+  it. The card shows the command and is where you decide. What the command does is in the words the session gives with it,
+  which show among its steps, not on the card.
 - For a draft you answer two cards per pull request.
 - The card sees what goes to GitHub and Azure DevOps. What a session sends anywhere else goes as its permission mode says.
 - A quote can now be longer than what the coordinator chose, and taking it back takes back the whole sentence.

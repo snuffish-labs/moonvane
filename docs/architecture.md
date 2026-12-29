@@ -392,6 +392,7 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   tool gets an error.
 
 - `follow` hears each list of sessions. When all of a coordinator's are over, its words end and what you typed goes.
+  What you typed after the last of them was seen with something left to push (`Sessions.hadWorkAt`) stays: the push is seen later than it is made.
   A coordinator that was archived is forgotten.
 
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from

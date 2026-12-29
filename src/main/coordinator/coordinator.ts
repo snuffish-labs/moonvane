@@ -82,6 +82,7 @@ type CoordinatorsDeps = {
     | "passOn"
     | "openAgain"
     | "openedFrom"
+    | "hadWorkAt"
     | "waitsForWord"
     | "waitingPictures"
   > | null;
@@ -337,6 +338,8 @@ export class Coordinators {
   #making = new Map<string, number>();
   /** The queued sessions whose worktrees are being made. */
   #leaving = new Set<string>();
+  /** The sessions of each coordinator that were open when one last was. */
+  #open = new Map<string, readonly string[]>();
 
   constructor(deps: CoordinatorsDeps) {
     this.#deps = deps;
@@ -657,16 +660,32 @@ export class Coordinators {
    * moves up when one of them is done or gone. One whose message was lost on the way is still to get it.
    */
   follow(list: readonly SessionInfo[]): void {
-    const known = list.flatMap((s): [string, number][] =>
-      s.coordinator && s.link !== undefined
-        ? [[s.link, list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).length]]
-        : [],
-    );
+    const known = list.flatMap((s): [string, number | null][] => {
+      if (!s.coordinator || s.link === undefined) return [];
+      const open = list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).map((one) => one.id);
+      if (open.length === 0) return [[s.link, this.#overAt(this.#open.get(s.id), list)]];
+      this.#open.set(s.id, open);
+      return [[s.link, null]];
+    });
     for (const id of list.flatMap((s) => s.unheard ?? [])) this.#deps.words.openedNothing((d) => d.id === id);
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
     const coordinators = new Set(list.flatMap((s) => (s.coordinator ? (s.link ?? []) : [])));
     this.#deps.pictures.follow(coordinators, this.#sessions().waitingPictures());
     this.startWaiting();
+  }
+
+  /**
+   * Since when nothing may have been left to do in `sessions`, the last that were open. A push is seen only at the next
+   * read of the folder, and what the user types between the two is about what comes after it.
+   */
+  #overAt(sessions: readonly string[] | undefined, list: readonly SessionInfo[]): number {
+    const ends = sessions?.map((id) => {
+      const session = list.find((s) => s.id === id);
+      const mark = session?.doneAt ?? session?.doneByClaude;
+      if (!session || mark === undefined) return Date.now();
+      return session.doneByClaude === undefined ? mark : Math.max(mark, this.#sessions().hadWorkAt(id));
+    });
+    return ends ? Math.max(...ends) : Date.now();
   }
 
   /** Starts the queued sessions there is a place for now, oldest first. For each change of the sessions or a limit. */

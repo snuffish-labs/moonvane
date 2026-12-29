@@ -445,6 +445,8 @@ type Entry = {
   lostFiles: boolean;
   /** The branch its conversation knows its folder on (null: none), while others work there; undefined until one is read. */
   knows: string | null | undefined;
+  /** When its folder last held something not committed or not pushed, or wasn't read yet. */
+  hadWorkAt: number;
 };
 
 /** A session's `activeAt`: none while none is known. */
@@ -969,6 +971,7 @@ export class Sessions {
       checkout,
       lostFiles: false,
       knows: undefined,
+      hadWorkAt: Date.now(),
       ready: Promise.resolve(),
       claimed: false,
       settled: false,
@@ -1378,11 +1381,17 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { info } = entry;
+      if (info.cwd === cwd && !(left?.files === 0 && left.commits === 0)) entry.hadWorkAt = Date.now();
       if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
       entry.info = { ...info, workLeft: left };
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  /** When session `id` was last seen with work that isn't committed or pushed: what was left went at some time after it. */
+  hadWorkAt(id: string): number {
+    return this.entry(id).hadWorkAt;
   }
 
   /**
