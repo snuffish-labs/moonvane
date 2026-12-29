@@ -22,11 +22,13 @@ export interface FoundApp {
   running: boolean;
 }
 
-/** Something in an app's window or menus. Its number is its place in the list, and holds until the next look. */
+/** Something in an app's window or menus. Its number is its place in the list of its look. */
 export interface AppPart {
   role: string;
   name: string;
   value?: string;
+  /** Its value is longer than is told. */
+  more?: true;
   enabled: boolean;
   depth: number;
   /** Left, top, width and height, in the window's own points. */
@@ -34,6 +36,8 @@ export interface AppPart {
 }
 
 export interface AppLook {
+  /** Which look it is, for `PartRef`. */
+  look: number;
   title: string;
   size: [number, number];
   parts: AppPart[];
@@ -47,8 +51,9 @@ export interface MacAllows {
   recording: boolean;
 }
 
-/** A part as Claude was told of it: when its name has changed since, nothing is done. */
+/** A part as a look told of it: when its name has changed since, nothing is done. */
 export interface PartRef {
+  look: number;
   on: number;
   name: string;
 }
@@ -63,6 +68,10 @@ interface Waiting {
 const PATIENCE = 30_000;
 /** Typing takes about 20 ms a character, and can be stopped only between two pieces. */
 const PIECE = 20;
+
+/** One line: Swift ends one at these characters too, which JSON leaves as they are. */
+const lineOf = (request: object) =>
+  `${JSON.stringify(request).replace(/[\u0085\u2028\u2029]/g, (end) => `\\u${end.charCodeAt(0).toString(16).padStart(4, "0")}`)}\n`;
 
 const openHelper = async (app: string, socket: string): Promise<void> => {
   await promisify(execFile)("/usr/bin/open", ["-g", "-n", "-a", app, "--args", socket]);
@@ -82,12 +91,22 @@ export class AppControl {
 
   /** What macOS lets it do now. */
   allows(): Promise<MacAllows> {
-    return this.ask({ do: "allowed" });
+    return this.allowed("allowed");
   }
 
   /** Has macOS ask you for what is missing. */
   askToBeAllowed(): Promise<MacAllows> {
-    return this.ask({ do: "ask-to-be-allowed" });
+    return this.allowed("ask-to-be-allowed");
+  }
+
+  private async allowed(ask: string): Promise<MacAllows> {
+    const now = await this.ask<MacAllows>({ do: ask });
+    // macOS tells a program of a permission only as it starts, so the next ask is for a new one.
+    if (!now.accessibility || !now.recording) {
+      void this.line?.then((socket) => socket.destroy());
+      this.line = null;
+    }
+    return now;
   }
 
   /** The apps that a path, an id or a name stands for. */
@@ -141,6 +160,7 @@ export class AppControl {
   private async ask<T>(request: Ask): Promise<T> {
     this.line ??= this.connect();
     const socket = await this.line;
+    if (socket.destroyed) throw new Error("MoonVane App Control has quit.");
     const ask = ++this.asked;
     let hangs: NodeJS.Timeout | undefined;
     try {
@@ -150,7 +170,7 @@ export class AppControl {
           failed(new Error("MoonVane App Control doesn't answer."));
           socket.destroy();
         }, this.patience);
-        socket.write(`${JSON.stringify({ ask, ...request })}\n`);
+        socket.write(lineOf({ ask, ...request }));
       })) as T;
     } finally {
       clearTimeout(hangs);
@@ -160,22 +180,24 @@ export class AppControl {
 
   /** Starts it, and has it come to a socket that only this user can reach. It checks that MoonVane is who listens. */
   private async connect(): Promise<Socket> {
-    const folder = await mkdtemp(join(tmpdir(), "moonvane-"));
     const server = createServer();
+    let folder: string | null = null;
     try {
+      folder = await mkdtemp(join(tmpdir(), "moonvane-"));
       server.listen(join(folder, "s"));
       await once(server, "listening");
+      // From the moment it comes, or one that quits at once isn't noticed.
+      server.once("connection", (socket) => this.listen(socket));
       const came: Promise<Socket[]> = once(server, "connection", { signal: AbortSignal.timeout(this.patience) });
       const [[socket]] = await Promise.all([came, this.open(this.app, join(folder, "s"))]);
       if (!socket) throw new Error("Nothing came.");
-      this.listen(socket);
       return socket;
     } catch (err) {
       this.line = null;
       throw new Error("MoonVane App Control didn't start.", { cause: err });
     } finally {
       server.close();
-      await rm(folder, { recursive: true, force: true });
+      if (folder) await rm(folder, { recursive: true, force: true });
     }
   }
 
@@ -185,8 +207,10 @@ export class AppControl {
     socket.on("error", (err) => {
       why = err;
     });
+    const line = this.line;
     socket.on("close", () => {
-      this.line = null;
+      // Another may have been started by then.
+      if (this.line === line) this.line = null;
       for (const { failed } of this.waiting.values()) failed(why);
     });
     createInterface(socket).on("line", (line) => {

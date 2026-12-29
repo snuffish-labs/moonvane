@@ -33,8 +33,8 @@ it("starts once, and gives each ask its own answer", async () => {
   const { control, asked, starts } = setUp(({ what }) => [{ id: what }]);
   const [one, two] = await Promise.all([control.find("Calculator"), control.find("Notes")]);
   expect([one[0]?.id, two[0]?.id]).toEqual(["Calculator", "Notes"]);
-  await control.click(path, { on: 3, name: "7" });
-  expect(asked.at(-1)).toMatchObject({ do: "click", path, on: 3, name: "7" });
+  await control.click(path, { look: 1, on: 3, name: "7" });
+  expect(asked.at(-1)).toMatchObject({ do: "click", path, look: 1, on: 3, name: "7" });
   expect(starts()).toBe(1);
 });
 
@@ -42,7 +42,7 @@ it("says why the app didn't do it", async () => {
   const { control } = setUp(() => {
     throw new Error('[3] is "8" now.');
   });
-  await expect(control.click(path, { on: 3, name: "7" })).rejects.toThrow('[3] is "8" now.');
+  await expect(control.click(path, { look: 1, on: 3, name: "7" })).rejects.toThrow('[3] is "8" now.');
 });
 
 it("types in pieces, and none after the user stopped Claude", async () => {
@@ -81,4 +81,40 @@ it("says so when it doesn't start, and tries again", async () => {
   await expect(control.find("Notes")).rejects.toThrow("didn't start");
   there = true;
   await expect(control.find("Notes")).resolves.toEqual([]);
+});
+
+it("fails at once, and starts anew, when App Control quits as it comes", async () => {
+  let refuses = true;
+  const { open } = setUp(() => []);
+  const control = new AppControl("App Control.app", async (app, at) => {
+    if (!refuses) return open(app, at);
+    const socket = connect(at, () => socket.destroy());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  await expect(control.find("Notes")).rejects.toThrow("has quit");
+  refuses = false;
+  await expect(control.find("Notes")).resolves.toEqual([]);
+});
+
+it("starts anew after macOS said no, since a permission counts only from the next start", async () => {
+  const { control, starts } = setUp(({ do: what }) =>
+    what === "allowed" ? { accessibility: starts() > 1, recording: true } : [],
+  );
+  expect(await control.allows()).toEqual({ accessibility: false, recording: true });
+  expect(await control.allows()).toEqual({ accessibility: true, recording: true });
+  await control.find("Notes");
+  expect(starts()).toBe(2);
+});
+
+it("keeps a request on one line where its text has other line ends", async () => {
+  const lines: string[] = [];
+  const control = new AppControl("App Control.app", async (_app, at) => {
+    const socket = connect(at);
+    socket.on("data", (data) => {
+      lines.push(data.toString());
+      socket.write(`{"ask":${lines.length},"ok":true}\n`);
+    });
+  });
+  await control.type(path, "one\u2028two\u0085", new AbortController().signal);
+  expect(lines).toEqual([expect.stringContaining("one\\u2028two\\u0085")]);
 });

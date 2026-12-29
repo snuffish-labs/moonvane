@@ -5,6 +5,7 @@
 
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import ScreenCaptureKit
 import Security
 
@@ -16,7 +17,8 @@ struct Failure: Error { let text: String }
 let enclosing = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().standardizedFileURL
 
-/// Refuses any program but the MoonVane this is packed in: whoever is answered here has this app's permissions.
+/// Refuses any program but the one this is packed in: whoever is answered here has this app's permissions. That keeps out
+/// a program that finds the installed copy, not one that packs a copy of this into itself (decision 2451).
 func checkPeer(_ fd: Int32) throws {
     var token = audit_token_t()
     var size = socklen_t(MemoryLayout<audit_token_t>.size)
@@ -167,10 +169,11 @@ func label(_ e: AXUIElement) -> String {
 
 func isSecret(_ e: AXUIElement) -> Bool { text(e, kAXSubroleAttribute) == kAXSecureTextFieldSubrole }
 
+/// All it holds.
 func value(_ e: AXUIElement) -> String? {
     if isSecret(e) { return nil }
     let held = attribute(e, kAXValueAttribute)
-    if let s = held as? String { return s.isEmpty ? nil : String(s.prefix(500)) }
+    if let s = held as? String { return s.isEmpty ? nil : s }
     return (held as? NSNumber)?.stringValue
 }
 
@@ -178,6 +181,8 @@ struct Part: Encodable {
     let role: String
     let name: String
     let value: String?
+    /// Its value is longer than is told.
+    let more: Bool?
     let enabled: Bool
     let depth: Int
     /// In the window's own points, from its top left; nil for one that has no place there.
@@ -185,6 +190,8 @@ struct Part: Encodable {
 }
 
 struct Seen: Encodable {
+    /// Which look this is, for a part that is used later: another look gives other numbers.
+    let look: Int
     let title: String
     let size: [Double]
     let parts: [Part]
@@ -194,11 +201,19 @@ struct Seen: Encodable {
 
 /// The most of a window that is told at once.
 let mostParts = 600
-/// What was last told of each app: a part's number is its place here.
-var told: [String: [AXUIElement]] = [:]
+let mostLetters = 500
+/// The most that is gone through for them, and how long that may take: MoonVane gives up after 30 s.
+let mostVisits = 6000
+let mostDepth = 100
+let mostSeconds = 12.0
+/// What each of the last looks told: a part's number is its place there.
+var told: [Int: (path: String, parts: [AXUIElement])] = [:]
+var looks = 0
+
+let notTrusted = Failure(text: "Accessibility isn't allowed for MoonVane App Control.")
 
 func window(_ app: NSRunningApplication) throws -> AXUIElement {
-    guard AXIsProcessTrusted() else { throw Failure(text: "Accessibility isn't allowed for MoonVane App Control.") }
+    guard AXIsProcessTrusted() else { throw notTrusted }
     let root = AXUIElementCreateApplication(app.processIdentifier)
     AXUIElementSetMessagingTimeout(root, 3)
     for name in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
@@ -217,39 +232,74 @@ func says(_ role: String, _ name: String, _ value: String?) -> Bool {
         .contains(role)
 }
 
-func look(_ path: String, menus: Bool) throws -> Seen {
-    let app = try target(path)
-    let shown = try window(app)
-    let place = frame(shown) ?? .zero
+/// The parts under `roots`, top to bottom, with where each is from `corner`; without a corner, no part has a place.
+func gather(_ roots: [AXUIElement], corner: CGPoint?) -> (parts: [Part], elements: [AXUIElement], cut: Bool) {
     var parts: [Part] = []
     var elements: [AXUIElement] = []
-    var cut = false
-    func walk(_ e: AXUIElement, _ depth: Int) {
-        guard parts.count < mostParts else { cut = true; return }
+    var (cut, visits) = (false, 0)
+    let until = Date().addingTimeInterval(mostSeconds)
+    func walk(_ e: AXUIElement, _ depth: Int, _ shownDepth: Int) {
+        visits += 1
+        guard parts.count < mostParts, visits <= mostVisits, depth < mostDepth, Date() < until else { cut = true; return }
         let role = text(e, kAXRoleAttribute) ?? ""
         let (name, held) = (label(e), value(e))
         let tells = says(role, name, held)
         if tells {
-            let at = frame(e).map { [$0.minX - place.minX, $0.minY - place.minY, $0.width, $0.height].map(Double.init) }
+            let at = corner.flatMap { corner in
+                frame(e).map { [$0.minX - corner.x, $0.minY - corner.y, $0.width, $0.height].map(Double.init) }
+            }
+            let more = (held?.count ?? 0) > mostLetters ? true : nil
             let enabled = attribute(e, kAXEnabledAttribute) as? Bool ?? true
-            parts.append(Part(role: role, name: name, value: held, enabled: enabled, depth: depth, at: at))
+            let value = held.map { String($0.prefix(mostLetters)) }
+            parts.append(Part(role: role, name: name, value: value, more: more, enabled: enabled, depth: shownDepth, at: at))
             elements.append(e)
         }
-        guard depth < 40 else { cut = true; return }
-        for child in children(e) { walk(child, depth + (tells ? 1 : 0)) }
+        for child in children(e) { walk(child, depth + 1, shownDepth + (tells ? 1 : 0)) }
     }
+    for root in roots { walk(root, 0, 0) }
+    return (parts, elements, cut)
+}
+
+func look(_ path: String, menus: Bool) throws -> Seen {
+    let app = try target(path)
+    let title: String
+    let size: CGSize
+    let got: (parts: [Part], elements: [AXUIElement], cut: Bool)
     if menus {
+        guard AXIsProcessTrusted() else { throw notTrusted }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         guard let bar = attribute(root, kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() else {
             throw Failure(text: "The app has no menus.")
         }
+        title = ""
+        size = .zero
         // The first is the Apple menu, which is the system's: it can lock or shut down the Mac.
-        for menu in children(bar as! AXUIElement).dropFirst() { walk(menu, 0) }
+        got = gather(Array(children(bar as! AXUIElement).dropFirst()), corner: nil)
     } else {
-        for child in children(shown) { walk(child, 0) }
+        let shown = try window(app)
+        let place = frame(shown) ?? .zero
+        title = label(shown)
+        size = place.size
+        got = gather(children(shown), corner: place.origin)
     }
-    told[path] = elements
-    return Seen(title: label(shown), size: [Double(place.width), Double(place.height)], parts: parts, cut: cut)
+    looks += 1
+    told[looks] = (path, got.elements)
+    told[looks - 20] = nil
+    return Seen(look: looks, title: title, size: [Double(size.width), Double(size.height)], parts: got.parts, cut: got.cut)
+}
+
+/// The app's windows from the front to the back, by number: ScreenCaptureKit gives them in no order.
+func windowNumbers(_ pid: pid_t, at place: CGRect, _ which: CGWindowListOption) -> [CGWindowID] {
+    let all = CGWindowListCopyWindowInfo(which, kCGNullWindowID) as? [[String: Any]] ?? []
+    return all.compactMap { one in
+        guard one[kCGWindowOwnerPID as String] as? pid_t == pid, one[kCGWindowLayer as String] as? Int == 0,
+            let bounds = one[kCGWindowBounds as String] as? NSDictionary,
+            let its = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+            abs(its.minX - place.minX) < 2, abs(its.minY - place.minY) < 2,
+            abs(its.width - place.width) < 2, abs(its.height - place.height) < 2
+        else { return nil }
+        return one[kCGWindowNumber as String] as? CGWindowID
+    }
 }
 
 @MainActor func picture(_ path: String) async throws -> String {
@@ -257,12 +307,13 @@ func look(_ path: String, menus: Bool) throws -> Seen {
         throw Failure(text: "Screen Recording isn't allowed for MoonVane App Control.")
     }
     let app = try target(path)
+    guard let place = try frame(window(app)) else { throw Failure(text: "The app's window is nowhere.") }
+    // The window whose parts are told is the app's front one, and is known here only by where it is.
+    let pid = app.processIdentifier
+    let numbers = windowNumbers(pid, at: place, .optionOnScreenOnly) + windowNumbers(pid, at: place, .optionAll)
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
-    let place = try frame(window(app))
-    let mine = content.windows.filter { $0.owningApplication?.processID == app.processIdentifier && $0.windowLayer == 0 }
-    // The window whose parts are told, which ScreenCaptureKit knows only by where it is.
-    guard let one = mine.first(where: { $0.frame == place }) ?? mine.first(where: { $0.isOnScreen }) ?? mine.first else {
-        throw Failure(text: "The app has no window.")
+    guard let number = numbers.first, let one = content.windows.first(where: { $0.windowID == number }) else {
+        throw Failure(text: "The app's window can't be pictured.")
     }
     let filter = SCContentFilter(desktopIndependentWindow: one)
     let config = SCStreamConfiguration()
@@ -280,11 +331,12 @@ func look(_ path: String, menus: Bool) throws -> Seen {
 
 // MARK: What it does
 
-/// The part that was told as `on`, if it still has that name: the app can have changed since.
-func part(_ path: String, _ on: Int, _ name: String) throws -> AXUIElement {
+/// The part that a look told as `on`, if it still has that name: the app can have changed since.
+func part(_ path: String, _ look: Int, _ on: Int, _ name: String) throws -> AXUIElement {
     _ = try target(path)
-    guard let all = told[path], all.indices.contains(on) else { throw Failure(text: "[\(on)] isn't in the app.") }
-    let e = all[on]
+    guard let it = told[look], it.path == path else { throw Failure(text: "That was too long ago. Look at the app again.") }
+    guard it.parts.indices.contains(on) else { throw Failure(text: "[\(on)] isn't in the app.") }
+    let e = it.parts[on]
     guard text(e, kAXRoleAttribute) != nil else { throw Failure(text: "[\(on)] is no longer in the app.") }
     let now = label(e)
     guard now == name else { throw Failure(text: "[\(on)] is \"\(now)\" now.") }
@@ -292,6 +344,10 @@ func part(_ path: String, _ on: Int, _ name: String) throws -> AXUIElement {
 }
 
 func did(_ code: AXError, _ what: String) throws {
+    // The app took it and hasn't answered, such as one that opens a dialog on a click.
+    if code == .cannotComplete {
+        throw Failure(text: "The app didn't answer. The \(what) may have been done, so look before you do it again.")
+    }
     guard code == .success else { throw Failure(text: "The app didn't take the \(what) (\(code.rawValue)).") }
 }
 
@@ -313,6 +369,9 @@ func click(_ e: AXUIElement) throws {
 
 func fill(_ e: AXUIElement, _ words: String) throws {
     if isSecret(e) { throw Failure(text: "It holds a password, which only you type.") }
+    if (value(e)?.count ?? 0) > mostLetters {
+        throw Failure(text: "It holds more than you were told, and all of it would be replaced. Type in it instead.")
+    }
     try did(AXUIElementSetAttributeValue(e, kAXValueAttribute as CFString, words as CFString), "text")
 }
 
@@ -334,15 +393,27 @@ func scroll(_ e: AXUIElement, _ pages: Double) throws {
     throw Failure(text: "Nothing around it scrolls.")
 }
 
+/// Refuses keys that could go into a password: also when the app doesn't say where they go and one is being asked for.
+func checkFocus(_ app: NSRunningApplication) throws {
+    guard AXIsProcessTrusted() else { throw notTrusted }
+    let root = AXUIElementCreateApplication(app.processIdentifier)
+    var focus: CFTypeRef?
+    let code = AXUIElementCopyAttributeValue(root, kAXFocusedUIElementAttribute as CFString, &focus)
+    let secret: Bool
+    if code == .success, let focus, CFGetTypeID(focus) == AXUIElementGetTypeID() {
+        secret = isSecret(focus as! AXUIElement)
+    } else if code == .noValue || code == .attributeUnsupported {
+        secret = IsSecureEventInputEnabled()
+    } else {
+        throw Failure(text: "The app doesn't say where the keys would go, so none were pressed.")
+    }
+    if secret { throw Failure(text: "A password is being asked for, which only you type.") }
+}
+
 /// Keys go to the app alone, whatever is in front.
 func key(_ path: String, _ code: CGKeyCode, _ flags: CGEventFlags, _ typed: String? = nil) throws {
     let app = try target(path)
-    let root = AXUIElementCreateApplication(app.processIdentifier)
-    if let focus = attribute(root, kAXFocusedUIElementAttribute), CFGetTypeID(focus) == AXUIElementGetTypeID(),
-        isSecret(focus as! AXUIElement)
-    {
-        throw Failure(text: "A password is being asked for, which only you type.")
-    }
+    try checkFocus(app)
     for down in [true, false] {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else {
             throw Failure(text: "The key couldn't be made.")
@@ -378,7 +449,7 @@ func press(_ path: String, _ chord: String) throws {
 
 func enter(_ path: String, _ words: String) async throws {
     for letter in words {
-        if letter == "\n" { try key(path, 36, []) } else { try key(path, 0, [], String(letter)) }
+        if letter.isNewline { try key(path, 36, []) } else { try key(path, 0, [], String(letter)) }
         try await Task.sleep(for: .milliseconds(20))
     }
 }
@@ -390,6 +461,7 @@ struct Request: Decodable {
     let `do`: String
     let what: String?
     let path: String?
+    let look: Int?
     let on: Int?
     let name: String?
     let text: String?
@@ -420,7 +492,7 @@ func given<T>(_ value: T?, _ name: String) throws -> T {
 @MainActor func answer(_ r: Request) async throws -> Data {
     func ok<T: Encodable>(_ value: T) throws -> Data { try JSONEncoder().encode(Answer(ask: r.ask, ok: value)) }
     let path = { try given(r.path, "path") }
-    let one = { try part(path(), given(r.on, "on"), given(r.name, "name")) }
+    let one = { try part(path(), given(r.look, "look"), given(r.on, "on"), given(r.name, "name")) }
     switch r.do {
     case "allowed":
         return try ok(Allowed(accessibility: AXIsProcessTrusted(), recording: CGPreflightScreenCaptureAccess()))
@@ -439,6 +511,13 @@ func given<T>(_ value: T?, _ name: String) throws -> T {
     default: throw Failure(text: "There is no \(r.do).")
     }
     return try ok(true)
+}
+
+/// One line: other line ends than `\n`, which JSON leaves as they are, would cut it in two for who reads it.
+func line(_ json: Data) -> Data {
+    let escaped = [("\u{85}", "\\u0085"), ("\u{2028}", "\\u2028"), ("\u{2029}", "\\u2029")]
+        .reduce(String(decoding: json, as: UTF8.self)) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    return Data((escaped + "\n").utf8)
 }
 
 func words(_ error: Error) -> String { (error as? Failure)?.text ?? error.localizedDescription }
@@ -465,8 +544,7 @@ func connected(to path: String) throws -> Int32 {
         do { said = try await answer(request) } catch {
             said = try JSONEncoder().encode(Refusal(ask: request.ask, error: words(error)))
         }
-        said.append(10)
-        try handle.write(contentsOf: said)
+        try handle.write(contentsOf: line(said))
     }
 }
 
