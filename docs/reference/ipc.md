@@ -341,6 +341,8 @@ sending to the page, which listens with `on`.
 | `claude:account` | ask | `settings.claude.account()` | Who the active Claude subscription token signs in as, asked of Claude Code. |
 | `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. |
 | `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. |
+| `claude:check-login` | ask | `settings.claude.checkLogin()` | Asks Claude Code whether its own login pays for a session. Rejects with why not, and says nothing of who it is. |
+| `claude:connectors` | ask | `settings.claude.connectors()` | How many claude.ai connectors come with that login. |
 | `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut(drops)` | Signs out. While changes you approved still wait to go out it only says how many, unless `drops` is that many. |

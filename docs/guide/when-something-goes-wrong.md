@@ -48,6 +48,10 @@ would bill something other than your subscription, so MoonVane stops before any 
 switches from the session's environment, so the source is in Claude Code itself, such as an `apiKeyHelper` in its
 settings. Remove it there, then start the session again.
 
+**Refusing to run: Claude Code isn't signed in with your subscription** comes when Settings › Accounts › Sessions sign in
+with is on Claude Code's login. Run `claude auth login` in a terminal, then start the session again, or pick MoonVane's
+token there. When the message names another token, API key or provider, take that out of Claude Code's settings.
+
 ## A session doesn't start
 
 The session's view shows why, with **Start again**:

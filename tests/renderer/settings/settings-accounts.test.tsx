@@ -34,7 +34,29 @@ function makeClaude(
     account: vi.fn(async () => now),
     setToken: vi.fn(setToken),
     clearToken: vi.fn(clearToken),
+    checkLogin: vi.fn(async () => undefined),
+    connectors: vi.fn(async () => 5),
   };
+}
+
+/** Accounts with what sessions sign in with kept as main would, starting on Claude Code's login when `on`. */
+function SignsIn({ claude, on = false, refuses }: { claude: ClaudeAccountBridge; on?: boolean; refuses?: string }) {
+  const [login, setLogin] = useState(on);
+  return (
+    <Accounts
+      claude={claude}
+      claudeLogin={login}
+      onClaudeLogin={async (next) => {
+        if (refuses) throw new Error(refuses);
+        setLogin(next);
+      }}
+      devOps={{ account: async () => ({ state: "signed-out" }), signIn: refused, signOut: refused, teams: refused }}
+      gitHub={gitHubOff}
+      tracked={{}}
+      team={null}
+      follow={async () => undefined}
+    />
+  );
 }
 
 const refused = async () => Promise.reject(new Error("not asked here"));
@@ -60,6 +82,8 @@ function devOps(
   render(
     <Accounts
       claude={claude}
+      claudeLogin={false}
+      onClaudeLogin={async () => undefined}
       devOps={bridge}
       gitHub={gitHubOff}
       tracked={{}}
@@ -69,6 +93,49 @@ function devOps(
   );
   return bridge;
 }
+
+describe("Settings › Accounts · what sessions sign in with", () => {
+  it("asks nothing of Claude Code's login until you pick it, then says that it works and what comes with it", async () => {
+    const claude = makeClaude(claudeSignedIn);
+    render(<SignsIn claude={claude} />);
+    await screen.findByText("sam@claude.example");
+    expect((screen.getByRole("radio", { name: "MoonVane's token" }) as HTMLInputElement).ariaChecked).toBe("true");
+    expect(claude.checkLogin).not.toHaveBeenCalled();
+    expect(claude.connectors).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Claude Code's login" }));
+    expect(await screen.findByText("Works")).toBeTruthy();
+    expect(await screen.findByText("5 connectors")).toBeTruthy();
+    expect(screen.queryByText("sam@claude.example")).toBeNull();
+  });
+
+  it("says why the login doesn't work, without connectors, and looks again when asked", async () => {
+    const claude = makeClaude();
+    claude.checkLogin.mockRejectedValueOnce(new Error("Claude Code isn't signed in with your subscription."));
+    render(<SignsIn claude={claude} on />);
+    expect(await screen.findByText("Claude Code isn't signed in with your subscription.")).toBeTruthy();
+    expect(claude.connectors).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Works")).toBeTruthy();
+  });
+
+  it.each([
+    [0, "No connectors"],
+    [1, "1 connector"],
+  ])("counts %i", async (count, words) => {
+    const claude = makeClaude();
+    claude.connectors.mockResolvedValue(count);
+    render(<SignsIn claude={claude} on />);
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
+  it("stays as it was, and says why, when the pick can't be saved", async () => {
+    render(<SignsIn claude={makeClaude()} refuses="The disk is full." />);
+    fireEvent.click(screen.getByRole("radio", { name: "Claude Code's login" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("The disk is full.");
+    expect(screen.queryByText("Works")).toBeNull();
+  });
+});
 
 describe("Settings › Accounts · Claude", () => {
   it("saves a pasted setup-token, shows the verified account, and removes it", async () => {
@@ -298,6 +365,8 @@ function Window({ first, bridge }: { first: Team | null; bridge: DevOpsBridge })
   return (
     <Accounts
       claude={claude}
+      claudeLogin={false}
+      onClaudeLogin={async () => undefined}
       devOps={bridge}
       gitHub={gitHubOff}
       tracked={{}}
