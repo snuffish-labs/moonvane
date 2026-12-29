@@ -2655,6 +2655,10 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
 
+- **Claude uses the other apps on your computer:** sees the screen, clicks and types, on the Mac and on Linux. Claude
+  Code's own version isn't there in a session MoonVane starts (checked on 2026-12-29). It would need an approval for each
+  app, a key that stops it and, on the Mac, a signature that stays the same between versions.
+
 ## Open questions
 
 - Packaging (picked 2026-12-15): an ad-hoc signed macOS `.app` and a Linux AppImage, no auto-update yet. A Developer ID and notarization can follow without redoing it. Until it lands, notifications stay off on the Mac and the Dock carries the state.
