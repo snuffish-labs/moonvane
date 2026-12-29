@@ -135,7 +135,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
-- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`), `src/shared/performance.ts`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, and the moments MoonVane stood still. [Performance](#performance)
+- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`, `servePerformance`), `src/shared/performance.ts`, `src/renderer/performance/`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, and the moments MoonVane stood still. [Performance](#performance)
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
@@ -2166,6 +2166,12 @@ reading that fails is in `main.log` once, until it fails in another way.
 took longest. A Mac may let an app in the background wait, so then it counts only when main worked for a fifth of it. The
 time the computer slept doesn't count. The window's own come from the preload's `long-animation-frame` observer
 (`performance:slow`), with the view it showed.
+
+**What shows it.** `servePerformance` gives the window at most 160 steps (`timelineOf`), however long the time, each with
+the most of it, so a short burst shows in a week too. The Performance view asks for that again as often as a step is long,
+and every two seconds for what is used now, with a reader of its own, so it takes nothing from the record. The line at
+the sidebar's foot gets the last hour with each reading. Main keeps that hour in memory; the rest is read from the files
+when it is asked for, 500 lines at a time, so that nothing else has to wait.
 
 ## Core and features
 

@@ -17,7 +17,7 @@ const Icon = ({ box = 14, thin = false, children }: { box?: 14 | 16; thin?: bool
   </svg>
 );
 
-function Item(props: { name: string; keys: string; icon: ReactNode; onSelect: () => void }) {
+function Item(props: { name: string; keys?: string; icon: ReactNode; onSelect: () => void }) {
   const { name, keys, icon, onSelect } = props;
   return (
     <MenuItem className="kd-ctx-item" value={name} onSelect={onSelect}>
@@ -25,7 +25,7 @@ function Item(props: { name: string; keys: string; icon: ReactNode; onSelect: ()
         {icon}
         {name}
       </span>
-      <span className="kd-ctx-keys">{keys}</span>
+      {keys && <span className="kd-ctx-keys">{keys}</span>}
     </MenuItem>
   );
 }
@@ -33,9 +33,10 @@ function Item(props: { name: string; keys: string; icon: ReactNode; onSelect: ()
 interface MoreMenuProps {
   mac: boolean;
   rail: boolean;
-  /** What the window shows: More is marked for History, which has no entry of its own. */
+  /** What the window shows: More is marked for History and Performance, which have no entry of their own. */
   view: View;
   onHistory: () => void;
+  onPerformance: () => void;
   onTour: () => void;
   onSettings: () => void;
   /** Folds the sidebar or unfolds it; null where the window has room for the rail only. */
@@ -43,7 +44,7 @@ interface MoreMenuProps {
 }
 
 /** The menu at the sidebar's foot: what you open now and then, so that the workspaces get the room (decision 1792). */
-export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFold }: MoreMenuProps) {
+export function MoreMenu({ mac, rail, view, onHistory, onPerformance, onTour, onSettings, onFold }: MoreMenuProps) {
   const chips = useKeys(mac);
   const [open, setOpen] = useState(false);
   // The keys the menu shows work while it is open, some from the app's own menu bar, which the page never hears.
@@ -54,7 +55,7 @@ export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFol
       <MenuTrigger
         className="kd-sidebar-entry kd-sidebar-more"
         title={rail ? undefined : "More"}
-        aria-current={view === "history" || undefined}
+        aria-current={view === "history" || view === "performance" || undefined}
         onKeyDown={(e) => {
           // The arrows walk the sidebar, as on its other entries. The trigger would open the menu on them, and it skips
           // only a key that is taken; the real event stays free, since the window's own listener comes after this one.
@@ -88,6 +89,15 @@ export function MoreMenu({ mac, rail, view, onHistory, onTour, onSettings, onFol
             <Icon>
               <circle cx="7" cy="7" r="5.5" />
               <path d="M7 4v3l2 1.5" />
+            </Icon>
+          }
+        />
+        <Item
+          name="Performance"
+          onSelect={onPerformance}
+          icon={
+            <Icon>
+              <path d="M1.5 8h2.5l2-4.5 2.5 7L10.5 6l.8 2h1.2" />
             </Icon>
           }
         />

@@ -38,6 +38,7 @@ const PLACES: Record<
   history: { name: "History", to: { view: "history" } },
   "history:decisions": { name: "Decisions", to: historyAt("decisions") },
   "history:plans": { name: "Plans", to: historyAt("plans") },
+  performance: { name: "Performance", to: { view: "performance" } },
   palette: { name: "the palette", overlay: "palette" },
   shortcuts: { name: "the shortcuts sheet", overlay: "shortcuts" },
 };

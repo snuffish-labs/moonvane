@@ -85,7 +85,13 @@ it("has main's standing still in the record, with what it did", async () => {
   const dir = folder();
   const record = new PerformanceRecord(dir);
   const recorder = new Recorder(
-    { read: async () => reading(new Date().toISOString()), record, build: async () => "b", failed: vi.fn() },
+    {
+      read: async () => reading(new Date().toISOString()),
+      record,
+      build: async () => "b",
+      recorded: () => undefined,
+      failed: vi.fn(),
+    },
     400,
   );
   const watch = new MainWatch({ onSlow: (its) => recorder.slow(its), inFront: () => true });
@@ -126,12 +132,26 @@ it("takes neither a nap in the background nor the computer's sleep for a slow mo
   expect(onSlow).toHaveBeenCalledOnce();
 });
 
+it("passes a line on that it can't write, so the window doesn't show the one before as now", async () => {
+  const recorded = vi.fn();
+  const record = new PerformanceRecord(folder());
+  record.add = async () => {
+    throw new Error("disk full");
+  };
+  const read = async () => reading(new Date().toISOString());
+  new Recorder({ read, record, build: async () => "b", recorded, failed: () => undefined }, 20).start();
+  await vi.waitFor(() => expect(recorded.mock.calls.length).toBeGreaterThan(1));
+});
+
 it("tells why it can't record once, until that changes", async () => {
   const failed = vi.fn();
   const read = vi.fn(async (): Promise<Reading> => {
     throw new Error("no table");
   });
-  new Recorder({ read, record: new PerformanceRecord(folder()), build: async () => "b", failed }, 20).start();
+  new Recorder(
+    { read, record: new PerformanceRecord(folder()), build: async () => "b", recorded: () => undefined, failed },
+    20,
+  ).start();
   await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(3));
   expect(failed).toHaveBeenCalledTimes(1);
 });

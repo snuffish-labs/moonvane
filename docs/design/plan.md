@@ -2562,9 +2562,9 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 
 - ✓ **PM2.** A record of a week with the slow moments, and a summary in Copy diagnostics ([#2444](https://github.com/snuffish-labs/moonvane/issues/2444)).
 
-- **PM3.** A run that can be repeated, before and after a change ([#2445](https://github.com/snuffish-labs/moonvane/issues/2445)).
+- ✓ **PM3.** A run that can be repeated, before and after a change ([#2445](https://github.com/snuffish-labs/moonvane/issues/2445)).
 
-- **PM4.** The view; its look waits for a pick from three directions ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
+- ✓ **PM4.** The view with a lane for each session and part, and the line at the foot of the sidebar ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
 
 - **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
 

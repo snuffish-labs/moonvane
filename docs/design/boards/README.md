@@ -529,3 +529,9 @@ direction A that Snuffish picked on 2026-12-27 for [#1320](https://github.com/sn
 name open, and a file with one use. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction A that
 Snuffish picked for [#2119](https://github.com/snuffish-labs/moonvane/issues/2119). They are for that section; the rest of
 the window is filler.
+
+`PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
+from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
+[#2446](https://github.com/snuffish-labs/moonvane/issues/2446). In the drawing the view also has *Improve MoonVane with
+Claude* in its head and *Improve this with Claude* in the box, which come with
+[#2447](https://github.com/snuffish-labs/moonvane/issues/2447).

@@ -1,0 +1,518 @@
+// The Performance view (plan PM4, board PM-lanes): what each session and each part of MoonVane used over time, a lane
+// each, and what stood still. It opens at now, and a line through every lane goes back in time.
+
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { AppWindow, TriangleAlert } from "lucide-react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ShortcutId } from "../../shared/default-keys.js";
+import { keyOf } from "../../shared/key-map.js";
+import {
+  type PerformanceBridge,
+  type SlowMoment,
+  SPANS,
+  type Span,
+  type Timeline,
+  type UsedBy,
+} from "../../shared/performance.js";
+import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { type KeyHint, KeysFooter } from "../../ui/components/KeysFooter.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
+import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { isAside, layerOpen } from "../../ui/sheet-open.js";
+import { actOf, type Chips, useKeys } from "../bound-keys.js";
+import { clockTime } from "../clock.js";
+import { errorText } from "../error-text.js";
+import { isMac, typing } from "../keys.js";
+import { Chevron, type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
+import { useWidth } from "../panel-size.js";
+import { stepTabs } from "../tabs.js";
+import { Lane } from "./Lane.js";
+import type { PerformanceAt } from "./place.js";
+import {
+  type ProcessRow,
+  percent,
+  type Row,
+  type Runs,
+  rowsOf,
+  size,
+  slowBeside,
+  slowWords,
+  stepOf,
+  sum,
+} from "./rows.js";
+import "./performance.css";
+
+const COLUMNS: readonly Column[] = [
+  { name: "Over time", width: "minmax(0, 3fr)", quiet: true },
+  { name: "CPU", width: "52px", numeric: true },
+  { name: "Memory", width: "60px", numeric: true },
+];
+/** What `now` shows is this old at most. */
+const EVERY_MS = 2000;
+/** How soon a record that couldn't be read is read again. */
+const AGAIN_MS = 10_000;
+/** The height of a lane: two cores. */
+const MOST_CPU = 2;
+
+/**
+ * Reads with `read` until the view closes, each time once the time that `after` says has passed since the last answer. One
+ * that failed says so in the view, and is tried again.
+ */
+function useReads<T>(
+  read: () => Promise<T>,
+  keep: (its: T) => void,
+  after: (last: T | null) => number,
+  onError: (why: string | null) => void,
+) {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    const look = async () => {
+      let last: T | null = null;
+      try {
+        last = await read();
+        // An answer for what was asked before must not take the place of the one for now.
+        if (!gone) {
+          keep(last);
+          onError(null);
+        }
+      } catch (err) {
+        if (!gone) onError(errorText(err));
+      }
+      if (!gone) timer = setTimeout(look, after(last));
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [read, keep, after, onError]);
+}
+
+const everyNow = () => EVERY_MS;
+const everyStep = (last: Timeline | null) => last?.step ?? AGAIN_MS;
+
+/** The record over `span`, read again as it grows so that the end of each lane stays now, and what is used now. */
+function useUse(performance: PerformanceBridge, span: Span) {
+  const [read, setRead] = useState<{ span: Span; timeline: Timeline } | null>(null);
+  const [now, setNow] = useState<UsedBy | null>(null);
+  const [recordFails, setRecordFails] = useState<string | null>(null);
+  const [nowFails, setNowFails] = useState<string | null>(null);
+  const readRecord = useCallback(() => performance.timeline(span), [performance, span]);
+  const keepRecord = useCallback((timeline: Timeline) => setRead({ span, timeline }), [span]);
+  const readNow = useCallback(() => performance.now(), [performance]);
+  useReads(readRecord, keepRecord, everyStep, setRecordFails);
+  useReads(readNow, setNow, everyNow, setNowFails);
+  const error =
+    (recordFails && `Couldn’t read the record: ${recordFails}`) ||
+    (nowFails && `Couldn’t read what is used now: ${nowFails}`);
+  return { timeline: read?.span === span ? read.timeline : null, now, error };
+}
+
+/** Where the lanes are in the list, for what lies over all of them. */
+function useLanes(list: RefObject<HTMLDivElement | null>, any: boolean) {
+  const width = useWidth(list);
+  const [lanes, setLanes] = useState<{ left: number; width: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the list's width changes or it gets its first row.
+  useLayoutEffect(() => {
+    const lane = list.current?.querySelector(".kd-lane");
+    const box = lane?.getBoundingClientRect();
+    const left = list.current?.getBoundingClientRect().left ?? 0;
+    setLanes(box ? { left: box.left - left, width: box.width } : null);
+  }, [width, any, list]);
+  return lanes;
+}
+
+const MOST_TICKS = 5;
+/** The room for one, with its weekday. */
+const TICK_PX = 88;
+/** The times over the lanes, as many as fit before "now". */
+function ticks({ from, step, steps }: Timeline, span: Span, width: number): { share: number; time: string }[] {
+  const count = Math.max(1, Math.min(MOST_TICKS, Math.floor(width / TICK_PX) - 1));
+  const day = span === "7 days" && ({ weekday: "short" } as const);
+  return Array.from({ length: count }, (_, i) => ({
+    share: i / count,
+    time: new Date(from + (i / count) * step * steps).toLocaleString([], {
+      ...day,
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  }));
+}
+
+/** The longest slow moment of each step, so that none lies over another. */
+function marked(timeline: Timeline): SlowMoment[] {
+  const by = new Map<number, SlowMoment>();
+  for (const moment of timeline.slow) {
+    const step = stepOf(timeline, moment.at);
+    if ((by.get(step)?.ms ?? 0) < moment.ms) by.set(step, moment);
+  }
+  return [...by.values()];
+}
+
+/** What the view's keys do: those you can change by their shortcuts, the others by the key. */
+type Acts = { bound: Partial<Record<ShortcutId, () => void>>; fixed: Record<string, () => void> };
+
+/** Whether a key is the view's: pressed in it, or on what the window holds it in while nothing in it has the focus. */
+function isOurs(e: KeyboardEvent, view: HTMLElement | null): boolean {
+  if (!view || isAside(view) || e.defaultPrevented || typing(e.target)) return false;
+  return e.target instanceof Node && (view.contains(e.target) || e.target.contains(view)) && !layerOpen(view);
+}
+
+function useViewKeys(view: RefObject<HTMLElement | null>, acts: Acts, step: (e: KeyboardEvent) => void) {
+  const latest = useRef({ acts, step });
+  latest.current = { acts, step };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isOurs(e, view.current)) return;
+      if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) return latest.current.step(e);
+      const { bound, fixed } = latest.current.acts;
+      const act = actOf(e, bound) ?? fixed[keyOf(e, isMac()) ?? ""];
+      if (!act) return;
+      e.preventDefault();
+      act();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view]);
+}
+
+const cells = (used: ProcessRow["used"]) => [used ? percent(used.cpu) : "–", used ? size(used.mb) : "–"];
+
+type Session = Runs & { ring: RingState; path: string };
+type Change = (to: Partial<PerformanceAt>) => void;
+
+/** One process says nothing that its row doesn't. */
+const opens = (row: Row | undefined): boolean => row !== undefined && row.processes.length > 1;
+/** What opens a row to its processes, or closes it. */
+const toggled = (row: Row | undefined, { open }: PerformanceAt): Partial<PerformanceAt> =>
+  row && opens(row) ? { open: open === row.key ? null : row.key } : {};
+
+export function PerformanceView(props: {
+  performance: PerformanceBridge;
+  sessions: readonly Session[];
+  now: number;
+  at: PerformanceAt;
+  onAt: (change: (was: PerformanceAt) => PerformanceAt) => void;
+  onSession: (id: string) => void;
+}) {
+  const { performance, sessions, at, onAt, onSession } = props;
+  const { timeline, now, error } = useUse(performance, at.span);
+  const view = useRef<HTMLElement>(null);
+
+  // A line that stood at a time the record no longer has goes back to now.
+  const cut = timeline && at.at !== null && at.at >= timeline.from ? at.at : null;
+  const rows = useMemo(
+    () => (timeline ? rowsOf(timeline, now, cut, sessions) : { sessions: [], parts: [] }),
+    [timeline, now, cut, sessions],
+  );
+  const all = [...rows.sessions, ...rows.parts];
+  const picked = all.find(({ key }) => key === at.picked) ?? all[0];
+  const slow = timeline?.slow.find((moment) => moment.at === cut);
+
+  const change: Change = (to) => onAt((was) => ({ ...was, ...to }));
+  const last = (timeline?.steps ?? 1) - 1;
+  const index = timeline && cut !== null ? stepOf(timeline, cut) : last;
+  const goTo = (to: number) =>
+    timeline && change({ at: to >= last ? null : timeline.from + (Math.max(to, 0) + 0.5) * timeline.step });
+  const goToSlow = (by: -1 | 1) => {
+    const next = slowBeside(timeline?.slow ?? [], cut, by);
+    if (next) change({ at: next.at });
+  };
+  const chips = useKeys();
+  const toNow = () => change({ at: null });
+  const earlier = () => goTo(index - 1);
+  const later = () => goTo(index + 1);
+  useViewKeys(
+    view,
+    {
+      bound: {
+        "performance.memory": () => change({ memory: !at.memory }),
+        "performance.now": toNow,
+        "performance.open": () => change(toggled(picked, at)),
+      },
+      fixed: {
+        ...{ H: earlier, L: later, ArrowLeft: earlier, ArrowRight: later },
+        ...{ "[": () => goToSlow(-1), "]": () => goToSlow(1) },
+      },
+    },
+    (e) => stepTabs(e, SPANS, at.span, (span) => change({ span, at: null })),
+  );
+
+  return (
+    <section ref={view} className="kd-performance" aria-label="Performance">
+      <header className="kd-performance-head">
+        <h1 className="kd-performance-title">Performance</h1>
+        <div className="kd-performance-spans">
+          <RadioGroup
+            className="kd-tab-strip"
+            aria-label="How far back"
+            value={at.span}
+            onValueChange={(to) => change({ span: SPANS.find((span) => span === to) ?? at.span, at: null })}
+          >
+            {SPANS.map((span) => (
+              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+              <label key={span} className="kd-tab">
+                <Radio value={span} className="kd-sr-only" />
+                {span}
+              </label>
+            ))}
+          </RadioGroup>
+          <Kbd keys="⇥" />
+        </div>
+        <Button variant="quiet" kbd={chips("performance.now")} disabled={cut === null} onClick={toNow}>
+          Now
+        </Button>
+      </header>
+      <div className="kd-performance-main">
+        {error && (
+          <p className="kd-performance-error" role="alert">
+            {error}
+          </p>
+        )}
+        {slow && <Slow moment={slow} />}
+        {timeline ? (
+          <Lanes {...{ timeline, rows, sessions, picked, at, index, change, goTo, onSession }}>
+            {noteOf(timeline, all, cut, props.now, at.memory)}
+          </Lanes>
+        ) : (
+          !error && <p className="kd-performance-note">Reading the record…</p>
+        )}
+      </div>
+      <KeysFooter hints={hintsOf(chips, picked, (timeline?.slow.length ?? 0) > 0, at.memory)} />
+    </section>
+  );
+}
+
+const mostMb = (rows: readonly Row[]) => Math.max(250, ...rows.flatMap(({ lane }) => lane.map((its) => its?.mb ?? 0)));
+
+/** What the lanes and the numbers are, in words. */
+function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, now: number, memory: boolean): string {
+  const used = sum(rows.map((row) => row.used));
+  const total = used ? `: ${percent(used.cpu)} and ${size(used.mb)} in all` : "";
+  const minutes = Math.round(timeline.step / 60_000);
+  return [
+    memory
+      ? `The lanes show memory, up to ${size(mostMb(rows))}.`
+      : "The lanes show CPU, up to 200 %, which is two cores.",
+    `The numbers are those ${cut === null ? "now" : `at the line, ${clockTime(cut, now)}`}${total}.`,
+    ...(minutes > 1 ? [`Each step has the most of ${minutes} minutes.`] : []),
+  ].join(" ");
+}
+
+/** The rows with their lanes, and what lies over all of them. */
+function Lanes(props: {
+  timeline: Timeline;
+  rows: { sessions: Row[]; parts: Row[] };
+  sessions: readonly Session[];
+  picked: Row | undefined;
+  at: PerformanceAt;
+  /** The step the line stands at. */
+  index: number;
+  change: Change;
+  goTo: (step: number) => void;
+  onSession: (id: string) => void;
+  /** What stands under the lanes. */
+  children: string;
+}) {
+  const { timeline, rows, sessions, picked, at, index, change, goTo, onSession, children } = props;
+  const list = useRef<HTMLDivElement>(null);
+  const lanes = useLanes(list, rows.sessions.length + rows.parts.length > 0);
+  const of = at.memory ? "mb" : "cpu";
+  const most = at.memory ? mostMb([...rows.sessions, ...rows.parts]) : MOST_CPU;
+  const laneOf = ({ name, lane }: ProcessRow) => {
+    const peak = Math.max(0, ...lane.map((its) => its?.[of] ?? 0));
+    const label = `${name}: at most ${at.memory ? size(peak) : percent(peak)}`;
+    return <Lane {...{ lane, of, most, label }} steps={timeline.steps} />;
+  };
+  // A press on a lane puts the line there. It also picks the row, whose title lies over the whole of it.
+  const onPress = (e: MouseEvent) => {
+    const box = list.current?.getBoundingClientRect();
+    if (!lanes || !box || !(e.target instanceof Element) || !e.target.closest(".kd-list-row")) return;
+    const share = (e.clientX - box.left - lanes.left) / lanes.width;
+    if (share >= 0 && share <= 1) goTo(Math.round(share * (timeline.steps - 1)));
+  };
+  const groups = [
+    { title: "Sessions", count: sessions.length, its: rows.sessions },
+    { title: "MoonVane", count: rows.parts.length, its: rows.parts },
+  ];
+  return (
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: H and L move the line by key. */}
+      <div ref={list} className="kd-performance-lanes" onClick={onPress}>
+        {lanes && (
+          <Axis {...{ timeline, lanes, index }} span={at.span} onSlow={(moment) => change({ at: moment.at })} />
+        )}
+        <GroupedList columns={COLUMNS} title="minmax(160px, 1fr)">
+          {groups.map(
+            ({ title, count, its }) =>
+              its.length > 0 && (
+                <ListGroup key={title} title={title} count={count}>
+                  {its.map((row) => (
+                    <OneRow
+                      key={row.key}
+                      {...{ row, laneOf, change, onSession }}
+                      session={sessions.find(({ id }) => id === row.session)}
+                      picked={row === picked}
+                      open={at.open === row.key && opens(row)}
+                      onToggle={() => change(toggled(row, at))}
+                    />
+                  ))}
+                </ListGroup>
+              ),
+          )}
+        </GroupedList>
+      </div>
+      <p className="kd-performance-note">{children}</p>
+    </>
+  );
+}
+
+function OneRow(props: {
+  row: Row;
+  session: Session | undefined;
+  picked: boolean;
+  open: boolean;
+  laneOf: (row: ProcessRow) => ReactNode;
+  change: Change;
+  onToggle: () => void;
+  onSession: (id: string) => void;
+}) {
+  const { row, session, picked, open, laneOf, change, onToggle, onSession } = props;
+  const chips = useKeys();
+  const pick = () => change({ picked: row.key });
+  // A part of MoonVane has nowhere to go, so ↵ opens what it is made of.
+  const goes = session ? () => onSession(session.id) : onToggle;
+  const its: MenuAction[] = opens(row)
+    ? [
+        {
+          label: open ? "Close its processes" : "Open to its processes",
+          keys: chips("performance.open"),
+          onSelect: onToggle,
+        },
+      ]
+    : [];
+  return (
+    <ListRow
+      icon={session ? <StatusRing state={session.ring} size={14} /> : <AppWindow />}
+      title={row.name}
+      number=""
+      picked={picked}
+      onFocus={pick}
+      onPick={pick}
+      onOpen={goes}
+      columns={COLUMNS}
+      cells={[laneOf(row), ...cells(row.used)]}
+      {...(opens(row) && {
+        marked: (
+          <>
+            {row.name} <Chevron open={open} />
+          </>
+        ),
+        body: open ? <Processes rows={row.processes} laneOf={laneOf} /> : null,
+      })}
+      {...(session && {
+        menu: {
+          top: { kind: "header", ring: session.ring, name: session.name, folder: session.path },
+          groups: [[{ label: "Go to session", keys: "↵", onSelect: goes }, ...its]],
+        },
+      })}
+    />
+  );
+}
+
+function hintsOf(chips: Chips, row: Row | undefined, slow: boolean, memory: boolean): KeyHint[] {
+  return [
+    [["H", "L"], "earlier, later"],
+    ...(slow ? [[["[", "]"], "slow moments"] as const] : []),
+    [["J", "K"], "next, previous"],
+    ...(opens(row) ? [[[chips("performance.open")], "open to its processes"] as const] : []),
+    [[chips("performance.memory")], memory ? "lanes show CPU" : "lanes show memory"],
+    ...(row?.session ? [[["↵"], "go to session"] as const] : []),
+    [[chips("performance.now")], "now"],
+  ];
+}
+
+function Slow({ moment }: { moment: SlowMoment }) {
+  const { what, why } = slowWords(moment);
+  return (
+    <p className="kd-performance-slow" role="status">
+      <TriangleAlert aria-hidden="true" />
+      <span>
+        <b>{what}</b> {why}
+      </span>
+    </p>
+  );
+}
+
+/** The times, the slow moments and the line, over all the lanes. */
+function Axis(props: {
+  timeline: Timeline;
+  span: Span;
+  lanes: { left: number; width: number };
+  /** The step the line stands at. */
+  index: number;
+  onSlow: (moment: SlowMoment) => void;
+}) {
+  const { timeline, span, lanes, index, onSlow } = props;
+  const shareOf = (step: number) => `${(step / Math.max(timeline.steps - 1, 1)) * 100}%`;
+  return (
+    <div className="kd-performance-axis" style={lanes}>
+      <div className="kd-performance-times" aria-hidden="true">
+        {ticks(timeline, span, lanes.width).map(({ share, time }) => (
+          <span key={share} style={{ left: `${share * 100}%` }}>
+            {time}
+          </span>
+        ))}
+        <span>now</span>
+      </div>
+      {marked(timeline).map((moment) => (
+        <button
+          key={moment.at}
+          type="button"
+          tabIndex={-1}
+          className="kd-performance-mark"
+          style={{ left: shareOf(stepOf(timeline, moment.at)) }}
+          title={slowWords(moment).what}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSlow(moment);
+          }}
+        >
+          <TriangleAlert aria-label={slowWords(moment).what} />
+        </button>
+      ))}
+      <div className="kd-performance-line" style={{ left: shareOf(index) }} />
+    </div>
+  );
+}
+
+function Processes(props: { rows: readonly ProcessRow[]; laneOf: (row: ProcessRow) => ReactNode }) {
+  return (
+    <ul className="kd-performance-processes">
+      {props.rows.map((row) => (
+        <li key={row.name} className="kd-list-row">
+          <span />
+          <span className="kd-performance-process">{row.name}</span>
+          <span>{props.laneOf(row)}</span>
+          {cells(row.used).map((cell, i) => (
+            <span key={COLUMNS[i + 1]?.name} className="kd-list-cell" data-numeric="true">
+              {cell}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}

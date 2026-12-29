@@ -33,7 +33,7 @@ export type Column = {
 };
 
 /** The grid tracks of `columns`, after the row's icon and its title. */
-const tracks = (mark: string, widths: readonly string[]) => `${mark} minmax(34%, 1fr) ${widths.join(" ")}`;
+const tracks = (mark: string, title: string, widths: readonly string[]) => `${mark} ${title} ${widths.join(" ")}`;
 
 const shown = (c: Column) => ({
   "data-numeric": c.numeric,
@@ -45,23 +45,28 @@ export function GroupedList(props: {
   columns: readonly Column[];
   /** How wide the icon's own column is, for rows with more than one there. */
   mark?: string;
+  /** The title's grid track, where another column needs the room more. */
+  title?: string;
   /** A long title takes two lines before it is cut. */
   roomy?: boolean;
   children: ReactNode;
 }) {
-  const { columns, mark = "var(--ring-md)", roomy, children } = props;
+  const { columns, mark = "var(--ring-md)", title = "minmax(34%, 1fr)", roomy, children } = props;
   const style = {
     "--kd-list-mark": mark,
     "--kd-list-columns": tracks(
       mark,
+      title,
       columns.filter((c) => !c.ultraOnly).map((c) => c.width),
     ),
     "--kd-list-narrow": tracks(
       mark,
+      title,
       columns.filter((c) => !c.wideOnly && !c.ultraOnly).map((c) => c.narrow ?? c.width),
     ),
     "--kd-list-ultra": tracks(
       mark,
+      title,
       columns.map((c) => c.ultra ?? c.width),
     ),
   } as React.CSSProperties;

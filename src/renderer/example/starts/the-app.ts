@@ -6,6 +6,7 @@ import type { BridgeData } from "../bridge.js";
 import { FOLDER, hello, start, started, waiting } from "../demo-data.js";
 import { failedBuild } from "../devops-data.js";
 import { ITEMS } from "../item-data.js";
+import { performanceDay } from "../performance-data.js";
 import { answerSettings } from "../settings-answers.js";
 import { queue, type Start, say } from "../start.js";
 import { discussions, THREADS } from "../thread-data.js";
@@ -81,6 +82,10 @@ export const starts: Record<string, () => Start> = {
       "Claude works on": () => say("1", { type: "usage", usage: usage(190_000, 3.02, 11, 83) }),
     },
   }),
+  "a slow afternoon": () => {
+    const { day, hour, usedNow, sessions } = performanceDay(now);
+    return { data: { ...start, sessions, performance: { day, hour }, usedNow } };
+  },
   "a newer build": () => ({
     data: used,
     answers: (bridge) => {

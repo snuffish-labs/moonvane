@@ -294,6 +294,7 @@ const VIEW_NAMES: Record<View, string> = {
   pulls: "Pull requests",
   devops: "Work",
   history: "History",
+  performance: "Performance",
   cloud: "Cloud session",
   settings: "Settings",
   tour: "Tour",

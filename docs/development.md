@@ -185,6 +185,21 @@ one is over its budget. Why budgets fail the build and trends don't is in
   last 10 finished runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
+**One run to compare with.** `npm run perf` starts the built app in a throwaway home, with a stand-in for Claude Code, and
+prints what [its own record](reference/profile.md#performance) says while four sessions are idle and while four more
+answer at once, one of them with a command that keeps half a core busy:
+
+```text
+0.1.0 3e92b82
+                         CPU, idle        Memory, idle      CPU, answering   Memory, answering
+main                         0.7 %               53 MB               0.6 %               56 MB
+window                       0.4 %               72 MB              36.5 %              208 MB
+```
+
+Run `npm run build` first, and the run before and after your change on the same computer with nothing else busy. It takes
+two and a half minutes. Two runs of the same build differ by about 2 % of a core and 10 MB. It isn't a check: the numbers
+depend on the computer. In Claude Code's cloud, put `xvfb-run -a` before it.
+
 CI uploads `dist/perf` as the `perf` artifact, so each run keeps its numbers. To check the bundle locally after
 `npm run build`:
 
