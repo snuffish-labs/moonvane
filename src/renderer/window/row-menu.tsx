@@ -78,7 +78,8 @@ function landsOnMenu({ id, landsOn }: SessionEntry, actions: RowActions): MenuSu
   ];
 }
 
-const foldAction = ({ folded, onFold }: Fold): MenuAction => ({
+/** Folds a coordinator's sessions or shows them: in its menu, and on its row's arrow. */
+export const foldAction = ({ folded, onFold }: Fold): MenuAction => ({
   label: folded ? "Show its sessions" : "Fold its sessions",
   keys: folded ? "→" : "←",
   onSelect: () => onFold(!folded),

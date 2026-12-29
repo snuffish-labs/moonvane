@@ -17,7 +17,7 @@ import { isKey, useKeys } from "../bound-keys.js";
 import type { SessionDrag } from "./drag.js";
 import { fold, isShown, useFolded } from "./folded.js";
 import type { Words as RailWords } from "./rail-words.js";
-import { type Fold, type RowActions, RowMenu } from "./row-menu.js";
+import { type Fold, foldAction, type RowActions, RowMenu } from "./row-menu.js";
 import type { Nudge } from "./row-order.js";
 import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
@@ -244,16 +244,16 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, f
 }
 
 /** The arrow on a coordinator's row (board CO-folded): it points down while its sessions show under it. */
-function FoldButton({ folded, onFold }: Fold) {
-  const label = folded ? "Show its sessions" : "Fold its sessions";
+function FoldButton(fold: Fold) {
+  const { label, onSelect } = foldAction(fold);
   return (
     <button
       type="button"
       className="kd-workspace-fold"
-      aria-expanded={!folded}
+      aria-expanded={!fold.folded}
       aria-label={label}
       title={label}
-      onClick={() => onFold(!folded)}
+      onClick={onSelect}
     >
       <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-chevron">
         <path d="M6 4l4 4-4 4" />
