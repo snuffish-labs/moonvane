@@ -12,6 +12,7 @@ import type {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { ReactNode } from "react";
+import type { RewindFiles } from "../chat/RewindFiles.js";
 
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
@@ -77,7 +78,9 @@ export interface ChatSlotProps {
   /** Sends without taking what stands in the message box. */
   sendBeside: (text: string, answered?: boolean) => void;
   stop: () => void;
-  rewind: ((message: UIMessage) => void) | undefined;
+  rewind: ((message: UIMessage, files?: readonly string[]) => void) | undefined;
+  /** The files that changed since a message of yours, for a rewind to it. */
+  rewindFiles?: RewindFiles | undefined;
   /** Removes the turn a message of yours began. */
   remove?: ((message: UIMessage) => void) | undefined;
   putBack?: (() => void) | undefined;

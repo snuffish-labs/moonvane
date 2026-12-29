@@ -124,6 +124,21 @@ describe("FolderTrust", () => {
     expect(onAnswer).toHaveBeenLastCalledWith({ trusted: true, remember: true });
   });
 
+  it("remembers the whole repository in a worktree MoonVane made of it, and says so on the box", () => {
+    const onAnswer = vi.fn();
+    render(
+      <FolderTrust
+        card={{ id: "t", kind: "trust", cwd: "/trees/a", settings, worktreeOf: "shop-web" }}
+        onAnswer={onAnswer}
+      />,
+    );
+    expect(screen.getByText("/trees/a")).toBeTruthy();
+    const name = "Remember for shop-web and its worktrees, until its settings change";
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+    fireEvent.click(button(/^Trust and load/));
+    expect(onAnswer).toHaveBeenLastCalledWith({ trusted: true, remember: true });
+  });
+
   it("trusts on ⌘↵ only while focus is in the card", () => {
     const onAnswer = vi.fn();
     render(<FolderTrust card={{ id: "t", kind: "trust", cwd: "/r", settings }} onAnswer={onAnswer} />);

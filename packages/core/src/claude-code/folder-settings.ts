@@ -175,9 +175,13 @@ export function worktreeFingerprint(folder: string, repository: string): string 
     return name.startsWith("..") || isAbsolute(name) ? null : name.split(sep).join("/");
   };
   const place = (name: string) => (OWN_ORDER.includes(name) ? OWN_ORDER.indexOf(name) : OWN_ORDER.length);
+  // A local settings file that was copied into the worktree is there twice, and counts once while the two are the same.
+  const copied = (a: { name: string; path: string }, b: { name: string; path: string }) =>
+    a.name === b.name && Buffer.from(bytesOf(a.path)).equals(Buffer.from(bytesOf(b.path)));
   const files = projectFiles(cwd)
     .map((file) => join(cwd, file))
-    .map((path) => ({ name: inside(cwd, path) ?? inside(realpathSync(repository), path) ?? path, path }));
+    .map((path) => ({ name: inside(cwd, path) ?? inside(realpathSync(repository), path) ?? path, path }))
+    .filter((file, i, all) => !isSettingsFile(file.name) || all.findIndex((other) => copied(other, file)) === i);
   return fingerprintOf(files.sort((a, b) => place(a.name) - place(b.name)));
 }
 

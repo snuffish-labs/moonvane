@@ -127,8 +127,15 @@ bar at the bottom says what the session is doing. Click it, or press Space then 
 Right-click a code block in Claude's reply for **Copy**, **Wrap** and **Open**, the same as the buttons on its header.
 Point at one of your own messages, or right-click it, for **Rewind to here** and **Copy**; the copy says "Copied"
 under the message, or why it failed. A rewind takes that message and all after it out of the chat, and puts its text
-back in the message box. The surfaces on the stage go back to how they were before that message. The files Claude
-changed stay as they are, and the whole conversation stays in History.
+back in the message box. The surfaces on the stage go back to how they were before that message, and the whole
+conversation stays in History.
+
+When files have changed since that message, MoonVane asks which of them go back too. A file you or a command changed as
+well, or another session, has no tick, so your own work stays unless you tick it. Press ↵ to rewind and put the ticked
+files back, **E** to rewind only the conversation, or Esc to leave both. A line in the chat then names the files that
+went back. Changes in a file that goes back are gone unless you have committed them. MoonVane knows how the files were
+only in a folder with git and while the session stays open; otherwise it rewinds without asking, and the files stay as
+they are.
 
 To take out one turn and keep those after it, right-click the turn's row, or your message in it, and choose **Remove this
 turn**. MoonVane asks first; press ↵ to remove it. Claude then no longer knows what was in the turn, and what the session

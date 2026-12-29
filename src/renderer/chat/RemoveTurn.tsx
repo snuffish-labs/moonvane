@@ -1,8 +1,7 @@
 // Taking one turn out of the conversation (boards CT-remove-asks and CT-removed): the question under it, and the line where it was.
 
-import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { useAskKeys } from "./ask-keys.js";
+import { useAskFocus, useAskKeys } from "./ask-keys.js";
 import { Stop } from "./FoldRow.js";
 import "../session/archive-ask.css";
 
@@ -29,23 +28,7 @@ export function RemoveAsk(props: {
   onKeep: () => void;
 }) {
   const { after, runs, going, keys, onRemove, onKeep } = props;
-  const box = useRef<HTMLDivElement>(null);
-  const before = useRef<Element | null>(null);
-  // Out of the message box, where the menu puts the focus back and ↵ would send what you wrote. On no button, as a
-  // held ↵ would press it.
-  useEffect(() => {
-    before.current = document.activeElement;
-    box.current?.scrollIntoView({ block: "nearest" });
-    box.current?.focus({ preventScroll: true });
-  }, []);
-  // Before the box leaves the page, which says whether you are still in it.
-  useLayoutEffect(() => {
-    const el = box.current;
-    return () => {
-      if (el?.contains(document.activeElement) && before.current instanceof HTMLElement)
-        before.current.focus({ preventScroll: true });
-    };
-  }, []);
+  const box = useAskFocus();
   useAskKeys(keys && !going, { Enter: onRemove, Escape: onKeep });
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.

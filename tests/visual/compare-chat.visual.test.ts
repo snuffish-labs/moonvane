@@ -43,6 +43,7 @@ import { pull } from "../../src/renderer/example/pull-review-data.js";
 import { SLASH_COMMANDS } from "../../src/renderer/example/slash-commands.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
+import type { FilesSince } from "../../src/shared/rewind-files.js";
 import { agentsHello } from "./agents-board.js";
 import {
   type Board,
@@ -127,6 +128,18 @@ const cartSessions: SessionInfo[] = [
 const cartWide = (hello: object): BridgeData => ({
   ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" }, diffs: [], said: { "1": [hello] } },
 });
+
+/** What changed since the newest message of the cart's session, one of them also by you. */
+const changedSince: FilesSince = {
+  files: [
+    { path: "src/vat.ts", status: "modified", added: 18, removed: 0, binary: false, outside: false },
+    { path: "src/total.ts", status: "modified", added: 2, removed: 2, binary: false, outside: false },
+    { path: "src/email.tsx", status: "modified", added: 7, removed: 7, binary: false, outside: true },
+    { path: "src/RefundSummary.tsx", status: "modified", added: 5, removed: 3, binary: false, outside: false },
+    { path: "src/vat.test.ts", status: "added", added: 41, removed: 0, binary: false, outside: false },
+  ],
+  seen: "tree",
+};
 
 /** What Account header's vc says on connecting, for the ST boards: every model Claude Code lists, high effort and Ask. */
 const menuHello = {
@@ -584,6 +597,18 @@ const BOARDS: Board[] = [
     data: cartWide(cartHello(now, false)),
   },
   {
+    board: "CT-rewind-asks",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Stripe amounts are untouched.").waitFor();
+      await p.locator(".kd-msg-user").last().click({ button: "right" });
+      await p.getByRole("menuitem", { name: "Rewind to here" }).click();
+      await p.getByText("Put the files back too?").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { ...cartWide(cartHello(now, false)), sinceMessage: changedSince },
+  },
+  {
     board: "CT-removed",
     keys: ["Meta+1"],
     open: (p) => p.getByRole("button", { name: "Put back" }).waitFor(),
@@ -724,6 +749,48 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [cartHello(now, true), receipts] },
+    },
+  },
+  {
+    board: "V-Trust-worktree",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("region", { name: "Load this folder's settings?" }).waitFor(),
+    data: {
+      past,
+      sessions: quiet,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          {
+            ...phaseHello,
+            context: {
+              cwd: "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-5978ec6c/fix-cart-total",
+              forkOf: null,
+              sessionId: null,
+            },
+            auth: "starting",
+            cards: [
+              {
+                id: "t1",
+                kind: "trust",
+                worktreeOf: "shop-web",
+                cwd: "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-5978ec6c/fix-cart-total",
+                settings: {
+                  files: [".claude/settings.json", "CLAUDE.md"],
+                  hooks: [
+                    { event: "After edits", matcher: null, command: "npm run lint" },
+                    { event: "Before Bash", matcher: null, command: "./scripts/guard.sh" },
+                  ],
+                  mcpServers: [{ name: "playwright", run: "npx @playwright/mcp" }],
+                  unreadable: [],
+                },
+              },
+            ],
+          },
+        ],
+      },
     },
   },
   {

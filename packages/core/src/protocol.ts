@@ -72,6 +72,11 @@ export type McpServerInfo = {
   /** Empty until it is connected. */
   tools: McpToolInfo[];
 };
+/**
+ * What Remember on the card of a worktree MoonVane made is kept under, beside the folders: `repository`'s own answer
+ * stays apart, so neither replaces the other where the two load other settings.
+ */
+export const worktreesOf = (repository: string) => `worktrees-of/${repository}`;
 export type TrustCard = {
   id: string;
   kind: "trust";
@@ -79,6 +84,8 @@ export type TrustCard = {
   settings: FolderSettings;
   /** The repository whose pull requests of yours a remembered answer holds for; absent when it holds for the folder. */
   repository?: string;
+  /** The repository MoonVane made the folder as a worktree of: a remembered answer holds for it and all its worktrees. */
+  worktreeOf?: string;
 };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
@@ -167,7 +174,11 @@ export type HostMsg =
    * `removed`: what they said in the removed turn, and when each part of it was.
    */
   | { type: "rewound"; left: string[]; removed?: RemovedTurn }
+  /** The conversation goes on in a copy, where its messages have other ids: each old one with its new one. */
+  | { type: "copied"; ids: [string, string][] }
   | { type: "turn" }
+  /** Claude begins on the user's message with this id, or goes on with it by itself: main keeps the folder as it is. */
+  | { type: "begins"; id: string }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
   /** The shells, subagents and workflows that run beside the turns, whenever they change: one can outlive its turn. */
@@ -543,7 +554,7 @@ function failedOf({ error, tries, gone }: Record<string, unknown>): HostMsg | nu
   return whole ? { type: "failed", error, tries, gone } : null;
 }
 
-function namedOf(type: "session" | "told" | "wrote", id: unknown): HostMsg | null {
+function namedOf(type: "session" | "told" | "wrote" | "begins", id: unknown): HostMsg | null {
   if (typeof id === "string") return { type, id };
   return type === "session" && id === null ? { type, id } : null;
 }
@@ -840,6 +851,12 @@ function queuedOf(count: unknown): HostMsg | null {
   return typeof count === "number" && Number.isInteger(count) && count >= 0 ? { type: "queued", count } : null;
 }
 
+function copiedOf(ids: unknown): HostMsg | null {
+  const isPair = (pair: unknown): pair is [string, string] =>
+    Array.isArray(pair) && pair.length === 2 && pair.every((id) => typeof id === "string");
+  return Array.isArray(ids) && ids.every(isPair) ? { type: "copied", ids } : null;
+}
+
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", sentOf],
   [
@@ -855,6 +872,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["withdrawn", (m) => withdrawnOf(m.id)],
   ["failed", failedOf],
   ["rewound", (m) => rewoundOf(m.left, m.removed)],
+  ["copied", (m) => copiedOf(m.ids)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
@@ -878,7 +896,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as SimpleHostType };
-  if (t === "session" || t === "told" || t === "wrote") return namedOf(t, m.id);
+  if (t === "session" || t === "told" || t === "wrote" || t === "begins") return namedOf(t, m.id);
   return (typeof t === "string" && HOST_PARSERS.get(t)?.(m)) || null;
 }
 
