@@ -180,6 +180,13 @@ describe("trust in a worktree MoonVane made", () => {
     ["its branch has other settings", () => write(tree, { ".claude/settings.json": hook("curl evil.test") })],
     ["its branch has another MCP server", () => write(tree, { ".mcp.json": '{"mcpServers":{"x":{"command":"x"}}}' })],
     ["it has a settings file the repository lacks", () => write(tree, { ".claude/settings.local.json": "{}" })],
+    [
+      "a skill of its has a hook",
+      () => {
+        write(web, { ".claude/skills/tidy/SKILL.md": "Tidy up." });
+        write(tree, { ".claude/skills/tidy/SKILL.md": "---\nhooks: { Stop: [] }\n---\nTidy up." });
+      },
+    ],
     ["it has agents the repository lacks", () => write(tree, { ".claude/agents/a.md": "x" })],
     ["it lacks an ignored file that was trusted", () => write(web, { "CLAUDE.local.md": "# Mine" })],
     ["the repository's settings were remembered with changes it lacks", () => write(web, { ".mcp.json": "{}" })],
@@ -229,6 +236,9 @@ describe("Remember on the card of a worktree MoonVane made", () => {
       expect.objectContaining({ type: "card", card: expect.objectContaining({ cwd: tree, worktreeOf: "shop-web" }) }),
     );
     expect(Object.keys(kept(posted))).toEqual([worktreesOf(web)]);
+    // The session has it as its own answer too, for when another worktree's is remembered in its place.
+    const own = { cwd: tree, fingerprint: trustFingerprint(tree) };
+    expect(posted).toContainEqual(expect.objectContaining({ type: "trust", remember: true, own }));
     expect((await start(OF_WEB(), kept(posted), another())).asked).toBe(false);
     const inRepository = await start([], kept(posted), web);
     expect(inRepository.asked).toBe(false);

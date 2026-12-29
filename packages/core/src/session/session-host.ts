@@ -453,7 +453,7 @@ async function askFolderTrust(
   whose: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
-  onTrust: (cwd: string, fp: string, remember: boolean) => void,
+  onTrust: (said: Omit<Extract<HostMsg, { type: "trust" }>, "type">) => void,
 ): Promise<boolean> {
   const settings = folderSettings(cwd);
   if (settings.files.length === 0) return false;
@@ -467,8 +467,9 @@ async function askFolderTrust(
   return hub.cards.askTrust(
     cwd,
     settings,
-    () => onTrust(at, as, true),
-    () => onTrust(cwd, fp, false),
+    // The next worktree you remember replaces what is kept there, and this session's own answer stands.
+    () => onTrust({ cwd: at, fingerprint: as, remember: true, own: { cwd, fingerprint: fp } }),
+    () => onTrust({ cwd, fingerprint: fp, remember: false }),
     named,
   );
 }
@@ -1215,10 +1216,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const trusted =
     !readOnly &&
     !args.coordinator &&
-    (await askFolderTrust(hub, cwd, whose, remembered, planTrusted, (dir, fp, remember) => {
+    (await askFolderTrust(hub, cwd, whose, remembered, planTrusted, (said) => {
       if (autoTrusting) return;
-      if (remember) remembered.set(dir, fp);
-      opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp, remember });
+      if (said.remember) remembered.set(said.cwd, said.fingerprint);
+      opts.host.postMessage({ type: "trust", ...said });
     }));
 
   if (stopping) return donePromise;
