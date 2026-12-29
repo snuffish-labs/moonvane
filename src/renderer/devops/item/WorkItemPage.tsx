@@ -1097,7 +1097,7 @@ export function WorkItemPage(
     asked.current = button;
     moving.ask(asking);
   };
-  const giving = useGives({ item, items, askFrom, onUnfold: () => setDetails(true) });
+  const giving = useGives({ item, items, waiting: itemWaiting, askFrom, onUnfold: () => setDetails(true) });
   const { editing, onEditing } = props;
   const editable = useEdits({ editing, onEditing, item, items, onChanged, onLate });
   // One you began stays when it turns out that you may only read.

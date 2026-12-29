@@ -36,7 +36,7 @@ const isMove = (change: Change) => change.what === "state" || change.what === "s
 /** What a change sets, by the name people read. */
 const named = (one: Unsent, change: Change, value: string) =>
   change.what === "state" || change.what === "sprint" || change.what === "assigned"
-    ? calledOf(one, change.what, value)
+    ? calledOf(one, change, value)
     : value;
 
 /** Those that you have to say something about. */

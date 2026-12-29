@@ -1699,6 +1699,22 @@ describe("with issues on GitHub", () => {
     ).toContain("v2.4 to no milestone");
   });
 
+  it.each([
+    ["devops.people", /^Who has it/],
+    ["devops.milestone", /^Milestone:/],
+  ] as const)("opens %s with the key you gave it, and shows that key", async (id, name) => {
+    bindKeys({ [id]: "Mod+Shift+U" });
+    const { items } = show(both, async () => issuePage(NOW));
+    items.teammates.mockResolvedValue(CAN_GET_ONE);
+    items.sprints.mockResolvedValue(MILESTONES);
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect((await screen.findByRole("button", { name })).textContent).toContain(keyText("Mod+Shift+U", false));
+    pressKey(id === "devops.people" ? "A" : "L");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    pressKey("Mod+Shift+U", document.body, { mac: false });
+    expect(await screen.findByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
   it("only says who has an issue, and its milestone, where you may change neither", async () => {
     show(both, async () => ({ ...issuePage(NOW), gives: [] }));
     fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));

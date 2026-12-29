@@ -1,9 +1,10 @@
-// Who has an issue on GitHub, and its milestone (#2133, boards WH-people and WH-milestone): each fact is a button that
+// Who has an issue on GitHub, and its milestone (boards WH-people and WH-milestone): each fact is a button that
 // opens a menu, and what you pick shows on the sheet of `useChangeSheet` before it is sent.
 
 import {
   loginsOf,
   type SprintChoice,
+  type Unsent,
   type WorkItemDetails,
   type WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
@@ -17,7 +18,7 @@ import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { sprintOf } from "../groups.js";
 import type { Asking } from "./Move.js";
-import { nameOf, namesOf, Person } from "./people.js";
+import { nameAmong, namesOf, Person, peopleWith } from "./people.js";
 
 /** GitHub takes no more people on an issue. */
 const MOST = 10;
@@ -27,10 +28,22 @@ type Listed<T> = T[] | { error: string } | null;
 type GiveProps = {
   item: WorkItemDetails;
   items: Pick<ItemsBridge, "sprints" | "teammates">;
+  /** Your changes to it that wait to go out, which the next one comes after. */
+  waiting: readonly Unsent[];
   button: RefObject<HTMLButtonElement | null>;
   /** Something else than it has was picked: `useChangeSheet` asks before it is sent. */
   onPick: (asking: Asking) => void;
 };
+
+/** What the fact is once your changes that wait are out; `now` when none sets it, or they are held. */
+function valueAfter(waiting: readonly Unsent[], what: "assigned" | "sprint", now: string): string {
+  const held = waiting[0]?.held;
+  if (held && held.why !== "going") return now;
+  const set = waiting.flatMap(({ approved }) =>
+    "change" in approved && approved.change.what === what ? [approved.change.to] : [],
+  );
+  return set.at(-1) ?? now;
+}
 
 /** What can be picked, asked for each time the menu opens. */
 function useListed<T>(open: boolean, read: () => Promise<T[]>): Listed<T> {
@@ -114,21 +127,26 @@ function choicesOf(has: readonly WorkItemPerson[], team: readonly WorkItemPerson
 }
 
 /** Several people can have an issue, so they are ticked, and the change is reviewed once. */
-function PeopleMenu({ item, items, button, onPick }: GiveProps) {
+function PeopleMenu({ item, items, waiting, button, onPick }: GiveProps) {
   const has = item.people ?? [];
   const [open, setOpen] = useState(false);
-  const [ticked, setTicked] = useState<readonly WorkItemPerson[]>(has);
+  // Only what you ticked or unticked, so someone who is given it by others meanwhile keeps it.
+  const [turned, setTurned] = useState<ReadonlyMap<string | undefined, boolean>>(new Map());
   const team = useListed<WorkItemPerson>(open, () => items.teammates(item));
   const failed = team !== null && "error" in team ? `Couldn't read who can have it. ${team.error}` : undefined;
-  const choices = choicesOf(has, Array.isArray(team) ? team : []);
-  const isOn = ({ id }: WorkItemPerson) => ticked.some((one) => one.id === id);
-  const [from, to] = [loginsOf(has), loginsOf(ticked)];
+  const listed = Array.isArray(team) ? team : [];
+  const from = valueAfter(waiting, "assigned", loginsOf(has));
+  const having = peopleWith(from, [...has, ...listed]);
+  const choices = choicesOf(having, [...listed, ...has]);
+  const isOn = ({ id }: WorkItemPerson) => turned.get(id) ?? having.some((one) => one.id === id);
+  const ticked = choices.filter(isOn);
+  const to = loginsOf(ticked);
   const review = () => {
     setOpen(false);
     if (from === to) return;
     // In the order the menu has them, which is the order they are read in.
-    const name = namesOf(choices.filter(isOn));
-    onPick({ item, to: { what: "assigned", from, to, name, finishes: false } });
+    const name = namesOf(ticked, "nobody", choices);
+    onPick({ item, to: { what: "assigned", from, to, name, finishes: false, among: choices } });
   };
   return (
     <FactMenu
@@ -138,7 +156,7 @@ function PeopleMenu({ item, items, button, onPick }: GiveProps) {
       {...{ button, open }}
       onOpen={(next) => {
         setOpen(next);
-        if (next) setTicked(has);
+        if (next) setTurned(new Map());
       }}
       ready={team !== null}
       onKeyDown={(e) => {
@@ -154,14 +172,14 @@ function PeopleMenu({ item, items, button, onPick }: GiveProps) {
           key={person.id}
           className="kd-ctx-item"
           value={person.id ?? person.name}
-          label={nameOf(person)}
+          label={nameAmong(person, choices)}
           checked={isOn(person)}
           disabled={!isOn(person) && ticked.length >= MOST}
-          onCheckedChange={(on) => setTicked(on ? [...ticked, person] : ticked.filter((one) => one.id !== person.id))}
+          onCheckedChange={(on) => setTurned(new Map(turned).set(person.id, on))}
         >
           <span className="kd-item-choice">
             <Person person={person} />
-            {nameOf(person)}
+            {nameAmong(person, choices)}
           </span>
           {isOn(person) && <span aria-hidden="true">✓</span>}
         </MenuCheckboxItem>
@@ -183,22 +201,22 @@ function PeopleMenu({ item, items, button, onPick }: GiveProps) {
   );
 }
 
-function MilestoneMenu({ item, items, button, onPick }: GiveProps) {
+function MilestoneMenu({ item, items, waiting, button, onPick }: GiveProps) {
   const [open, setOpen] = useState(false);
   const listed = useListed<SprintChoice>(open, () => items.sprints(item));
   const milestones = Array.isArray(listed) ? listed : [];
   const failed = listed !== null && "error" in listed ? `Couldn't read the milestones. ${listed.error}` : undefined;
-  const now = sprintOf(item);
+  const from = valueAfter(waiting, "sprint", item.sprint);
   const pick = (name: string, to: string) => {
     setOpen(false);
-    if (to !== item.sprint) onPick({ item, to: { what: "sprint", from: item.sprint, to, name, finishes: false } });
+    if (to !== from) onPick({ item, to: { what: "sprint", from, to, name, finishes: false } });
   };
   // One in none has its repository's name alone.
   const none = () => pick("no milestone", item.project);
   return (
     <FactMenu
       title="Milestone"
-      says={now ?? "Not in one"}
+      says={sprintOf(item) ?? "Not in one"}
       shortcut="devops.milestone"
       {...{ button, open }}
       onOpen={setOpen}
@@ -217,12 +235,12 @@ function MilestoneMenu({ item, items, button, onPick }: GiveProps) {
           className="kd-ctx-item"
           value={path}
           label={name}
-          aria-current={path === item.sprint || undefined}
+          aria-current={path === from || undefined}
           onSelect={() => pick(name, path)}
         >
           <span className="kd-move-to">
             {name}
-            {path === item.sprint ? <span aria-hidden="true">✓</span> : "…"}
+            {path === from ? <span aria-hidden="true">✓</span> : "…"}
           </span>
           {i < 9 && <Kbd keys={String(i + 1)} />}
         </MenuItem>
@@ -231,7 +249,7 @@ function MilestoneMenu({ item, items, button, onPick }: GiveProps) {
       {Array.isArray(listed) && milestones.length === 0 && (
         <p className="kd-move-note">Its repository has no open milestones.</p>
       )}
-      {now !== null && listed !== null && (
+      {sprintOf({ sprint: from }) !== null && listed !== null && (
         <>
           <MenuSeparator className="kd-ctx-rule" />
           <MenuItem className="kd-ctx-item" value="none" label="No milestone" onSelect={none}>
@@ -250,12 +268,13 @@ export type Gives = { [fact in NonNullable<WorkItemDetails["gives"]>[number]]?: 
 export function useGives(props: {
   item: WorkItemDetails | null;
   items: GiveProps["items"];
+  waiting: GiveProps["waiting"];
   /** Asks about what was picked, and gives the focus back to that button. */
   askFrom: (button: GiveProps["button"]) => GiveProps["onPick"];
   /** Details has to show, which a narrow window folds. */
   onUnfold: () => void;
 }): { gives: Gives; acts: Partial<Record<ShortcutId, () => void>> } {
-  const { item, items, askFrom, onUnfold } = props;
+  const { item, items, waiting, askFrom, onUnfold } = props;
   const people = useRef<HTMLButtonElement>(null);
   const milestone = useRef<HTMLButtonElement>(null);
   if (!item?.gives) return { gives: {}, acts: {} };
@@ -267,8 +286,12 @@ export function useGives(props: {
   const [assigned, sprint] = [item.gives.includes("assigned"), item.gives.includes("sprint")];
   return {
     gives: {
-      ...(assigned && { assigned: <PeopleMenu {...{ item, items }} button={people} onPick={askFrom(people)} /> }),
-      ...(sprint && { sprint: <MilestoneMenu {...{ item, items }} button={milestone} onPick={askFrom(milestone)} /> }),
+      ...(assigned && {
+        assigned: <PeopleMenu {...{ item, items, waiting }} button={people} onPick={askFrom(people)} />,
+      }),
+      ...(sprint && {
+        sprint: <MilestoneMenu {...{ item, items, waiting }} button={milestone} onPick={askFrom(milestone)} />,
+      }),
     },
     acts: {
       ...(assigned && { "devops.people": () => open(people) }),

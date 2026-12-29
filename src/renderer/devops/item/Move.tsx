@@ -11,6 +11,7 @@ import type {
   StateChoice,
   WorkItemDetails,
   WorkItemKey,
+  WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -27,7 +28,7 @@ import { childrenOf, hostOf, isFixedForYou, onGitHub, whereOf } from "../host.js
 import { richOf } from "./editable.js";
 import { Linked, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { Named, namedIn, signsOf, usePeople } from "./Mention.js";
-import { namesOf } from "./people.js";
+import { namesOf, peopleWith } from "./people.js";
 import { RichText } from "./RichText.js";
 import "./move.css";
 
@@ -41,6 +42,8 @@ type Target = Pick<Move | Give, "what" | "from" | "to"> & {
   name: string;
   /** Whether its tasks should be done by then. */
   finishes: boolean;
+  /** For who has it: everyone the menu listed, to name those the change is from. */
+  among?: readonly WorkItemPerson[];
   /** What it needs, known before it is sent. */
   asks?: AskedField[];
   /** Whether it is yours now and nobody's afterwards. */
@@ -55,11 +58,14 @@ const isEdit = (to: Target | Edited): to is Edited => "markdown" in to;
 const unassigns = (to: Target | Edited) => !isEdit(to) && to.unassign === true;
 
 /** What people call a state, a sprint by its path, or those who have an issue. */
-export function calledOf(item: WorkItemKey & Pick<WorkItemDetails, "people">, what: Target["what"], value: string) {
+export function calledOf(
+  item: WorkItemKey & Pick<WorkItemDetails, "people">,
+  { what, among = item.people ?? [] }: Pick<Target, "what" | "among">,
+  value: string,
+) {
   if (what === "state") return value;
   if (what === "sprint") return sprintOf({ sprint: value }) ?? (onGitHub(item) ? "no milestone" : "no sprint");
-  const people = item.people ?? [];
-  return namesOf(value.split(", ").flatMap((id) => (id ? (people.find((p) => p.id === id) ?? { id, name: id }) : [])));
+  return namesOf(peopleWith(value, among), "nobody", among);
 }
 
 /** Where someone can let go of an item: the backlog of the team you follow, or the first state that finishes it. */
@@ -350,7 +356,7 @@ function saidOf(answer: Answer, { item, to }: Asking): { head: string; why: stri
 function sinceOf(item: WorkItemDetails, now: string, to: Asking["to"]): string {
   if (now === to.from) return `Nothing was sent. Close this and look at it before you ${saysOf(to).does} it.`;
   if (isEdit(to)) return `Someone changed the ${to.name}. Nothing was sent, and what you wrote is still on the page.`;
-  const called = calledOf(item, to.what, now);
+  const called = calledOf(item, to, now);
   if (to.what === "assigned") return `Someone changed who has it: ${called}. Nothing was sent.`;
   return `Someone moved it to ${called}. Nothing was sent.`;
 }
@@ -399,7 +405,7 @@ function titleOf({ item, to }: Asking): PlacedTitle {
   if (unassignOnly(to)) return titled("Take you off");
   if (to.what === "assigned") return titled("Change who has");
   if (onGitHub(item) && sprintOf({ sprint: to.to }) === null && to.what === "sprint")
-    return titled("Take", ` out of ${calledOf(item, "sprint", to.from)}`);
+    return titled("Take", ` out of ${calledOf(item, to, to.from)}`);
   return titled("Move", ` to ${to.name}`);
 }
 
@@ -497,7 +503,7 @@ function Becomes({ item, to }: Asking) {
   if (!isEdit(to) || to.what === "title") {
     const hub = onGitHub(item);
     const names = { assigned: "Assigned", sprint: hub ? "Milestone" : "Sprint", state: hub ? "Status" : "State" };
-    const [name, was] = isEdit(to) ? ["Title", to.from] : [names[to.what], calledOf(item, to.what, to.from)];
+    const [name, was] = isEdit(to) ? ["Title", to.from] : [names[to.what], calledOf(item, to, to.from)];
     return (
       <>
         <dt>{name}</dt>
