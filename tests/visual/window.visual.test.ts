@@ -2358,6 +2358,8 @@ describe("a review session", () => {
       "Mark done",
       "Place in this workspace",
       "Pin workspace",
+      "Move up⌥↑",
+      "Move down⌥↓",
       "Archive",
     ]);
     await page.keyboard.press("Escape");

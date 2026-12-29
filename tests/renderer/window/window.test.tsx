@@ -810,6 +810,8 @@ describe("a session row's right-click menu", () => {
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
       "Pin workspace",
+      "Move up⌥↑",
+      "Move down⌥↓",
       "Archive⌘⌫",
     ]);
   });
@@ -3848,6 +3850,8 @@ describe("a review session's row", () => {
     expect(screen.getByText("Reviewing !1482 · 3 comments drafted")).toBeTruthy();
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
-    expect(items).toEqual(["Mark done", "Place in this workspace", "Pin workspace", "Archive"]);
+    expect(items).toEqual([
+      ...["Mark done", "Place in this workspace", "Pin workspace", "Move up⌥↑", "Move down⌥↓", "Archive"],
+    ]);
   });
 });

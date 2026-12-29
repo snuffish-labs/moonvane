@@ -1405,6 +1405,7 @@ export function Window(props: WindowProps) {
               onSelect={onPick}
               drag={drag}
               lands={order.lands}
+              nudge={order.nudge(row.id)}
               onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
             />
           ))}

@@ -209,6 +209,15 @@ describe("noticing what you use", () => {
     expect(used.mock.calls).toEqual([["pick-a-folder"]]);
   });
 
+  it("notices a workspace moved from its row's menu, and not a table's row moved from its own", () => {
+    const menu = (name: string) =>
+      draw(`<div class="kd-ctx" aria-label="${name}"><div role="menuitem">Move up</div></div>`, "[role=menuitem]");
+    menu("This row").click();
+    expect(used).not.toHaveBeenCalledWith("order-workspaces");
+    menu("Faster product images").click();
+    expect(used).toHaveBeenCalledWith("order-workspaces");
+  });
+
   it("notices a row of History once it is opened, not while it is only picked", () => {
     const row = draw('<div class="kd-history-list"><button>Fix sheet height</button></div>', "button");
     row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));

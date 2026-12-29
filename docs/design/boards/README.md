@@ -309,7 +309,10 @@ coordinator's. They replace the canvas's `V-Menu`.
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),
 800px tall at twice the pixels, drawn over the build on 2026-12-27 after direction *B · The rows make room* that Snuffish
 picked from three. `WO-move` is a row on its way down the list, and `WO-join` the same row over the open session. The
-picture under the pointer is the system's own, so a screenshot of the build has none.
+picture under the pointer is the system's own, so a screenshot of the build has none. `WO-menu` is a row's menu with Move up
+and Move down ([#2114](https://github.com/snuffish-labs/moonvane/issues/2114)), taken from the build on 2026-12-29 after
+direction *A · Keys, and the same in the menu* that Snuffish picked from
+[three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh).
 
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,

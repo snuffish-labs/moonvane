@@ -30,10 +30,13 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Drag a row up or down to put it where you want it. The other rows make room, and Esc puts it back. A row moves among
   the pinned ones, among those that need you or among the rest. In **Recent activity**, a drop switches to **Your order**,
   starting from the order you see.
+- Without the mouse: with the focus on a row, ⌥↑ and ⌥↓ move it one place. **Move up** and **Move down** in its
+  right-click menu do the same.
 - A workspace that needs you moves to the top, whatever the order. **Pin workspace**, in a row's right-click menu, keeps
   one above even those, so its ⌘ number stays the same. **Unpin workspace** puts it back.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
-  Mark done, Hand off…, Run as phases…, Back to CLI, Lands on, Place in this workspace (beside, below or as a tab), Pin workspace and Archive.
+  Mark done, Hand off…, Run as phases…, Back to CLI, Lands on, Place in this workspace (beside, below or as a tab), Pin workspace, Move up,
+  Move down and Archive.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
   the session shown, and the shown session stays as it is.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two

@@ -1,6 +1,7 @@
 // The order of the sidebar's workspaces: the one you made, which main keeps, or by recent activity.
 
 import { type DragEvent, type FocusEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { SessionDrag } from "./drag.js";
 import type { WorkspaceEntry } from "./Window.js";
 
@@ -71,40 +72,53 @@ function asShown(rows: readonly WorkspaceEntry[], ids: readonly string[]): reado
 /** The group a head stands in: a drag moves it within that one, since the list sorts the groups. */
 const headGroup = (head: WorkspaceEntry[]) => Math.min(...head.map(groupOf));
 
+/** The heads that `id`'s can change places with, its own too; null for a row that doesn't move: a cloud session's, which main has no place for, and the one under it. */
+function groupWith(all: WorkspaceEntry[][], id: string): WorkspaceEntry[][] | null {
+  const head = all.find(([row]) => row?.id === id);
+  if (!head || head[0]?.focus.cloud) return null;
+  return all.filter((h) => headGroup(h) === headGroup(head) && !h[0]?.focus.cloud);
+}
+
 /**
- * Where the row `dragged` lands at height `y` of `list`: the ids of all rows as they then show, and of its group as
- * `kept`, the rows in your order, then has it. The two differ while the list holds still a row that needed you a moment
- * ago, which goes back to its place later. Null for a row that doesn't move: a cloud session's, which main has no place
- * for, and the one under it.
+ * Where the row `moved` lands with `count` of the others in its group above it: the ids of all rows as they then show,
+ * and of its group as `kept`, the rows in your order, then has it. The two differ while the list holds still a row that
+ * needed you a moment ago, which goes back to its place later. Null for a row that doesn't move.
  */
 function landingAt(
   rows: readonly WorkspaceEntry[],
   kept: readonly WorkspaceEntry[],
-  dragged: string,
-  list: Element,
-  y: number,
+  moved: string,
+  count: (others: WorkspaceEntry[][]) => number,
 ) {
   const all = heads(rows);
-  const head = all.find(([row]) => row?.id === dragged);
-  if (!head || head[0]?.focus.cloud) return null;
-  const group = all.filter((h) => headGroup(h) === headGroup(head) && !h[0]?.focus.cloud);
+  const group = groupWith(all, moved);
+  const head = group?.find(([row]) => row?.id === moved);
+  if (!group || !head) return null;
   const others = group.filter((h) => h !== head);
-  const boxes = new Map([...list.children].map((el) => [el.getAttribute("data-row"), el.getBoundingClientRect()]));
-  const above = others.filter(([row]) => {
-    const box = boxes.get(row?.id ?? null);
-    return box !== undefined && box.top + box.height / 2 < y;
-  });
-  const below = others.filter((h) => !above.includes(h));
+  const above = others.slice(0, count(others));
+  const below = others.slice(above.length);
   const next = [...above, head, ...below].values();
   const inGroup = kept.filter((r) => others.some(([row]) => row?.id === r.id)).map((r) => r.id);
   const before = below[0]?.[0]?.id;
   const after = above.at(-1)?.[0]?.id;
-  inGroup.splice(before === undefined ? inGroup.indexOf(after ?? "") + 1 : inGroup.indexOf(before), 0, dragged);
+  inGroup.splice(before === undefined ? inGroup.indexOf(after ?? "") + 1 : inGroup.indexOf(before), 0, moved);
   return {
     group: inGroup,
     all: all.flatMap((h) => (group.includes(h) ? (next.next().value ?? h) : h)).map((r) => r.id),
   };
 }
+
+/** How many of the rows drawn in `list` have their middle above height `y`. */
+const above = (list: Element, y: number) => (heads: WorkspaceEntry[][]) => {
+  const boxes = new Map([...list.children].map((el) => [el.getAttribute("data-row"), el.getBoundingClientRect()]));
+  return heads.filter(([row]) => {
+    const box = boxes.get(row?.id ?? null);
+    return box !== undefined && box.top + box.height / 2 < y;
+  }).length;
+};
+
+/** Moves a row one place up or down; null where it is the first or last of its group. */
+export type Nudge = Record<"up" | "down", (() => void) | null>;
 
 const rowIds = (rows: readonly WorkspaceEntry[]) => rows.map((r) => r.id).join();
 
@@ -184,7 +198,7 @@ export function useRowOrder(
   const onPin = (asked: boolean) => {
     pinning.current = asked;
   };
-  const landed = async ({ group, all: ids }: NonNullable<typeof landing>) => {
+  const landed = async ({ group, all: ids }: NonNullable<ReturnType<typeof landingAt>>) => {
     // In your order the other groups' places are kept. From recent activity, your order starts as what you see.
     if (await place(sort === "own" ? group : ids)) {
       shown.current = { sort: "own", rows: asShown(shown.current.rows, ids) };
@@ -192,11 +206,26 @@ export function useRowOrder(
     }
     setLanding(null);
   };
+  /** One place up or down, with ⌥↑, ⌥↓ or the row's menu; undefined for a row that doesn't move. */
+  const nudge = (id: string): Nudge | undefined => {
+    const group = groupWith(heads(rows), id);
+    if (!group) return undefined;
+    const at = group.findIndex(([row]) => row?.id === id);
+    const to = (place: number) => () => {
+      // A held key waits until main has put the row where the press before it did.
+      const next = landing ? null : landingAt(rows, wanted, id, () => place);
+      if (!next) return;
+      flushSync(() => setLanding({ ...next, dropped: true }));
+      document.querySelector(`.kd-sidebar-list > [data-row="${id}"]`)?.scrollIntoView?.({ block: "nearest" });
+      void landed(next);
+    };
+    return { up: at > 0 ? to(at - 1) : null, down: at < group.length - 1 ? to(at + 1) : null };
+  };
   const takes = {
     onDragOver: (e: DragEvent) => {
       if (drag.row === null) return;
       // "Its own row" stands in the list, and takes the session itself.
-      const at = e.defaultPrevented ? null : landingAt(rows, wanted, drag.row, e.currentTarget, e.clientY);
+      const at = e.defaultPrevented ? null : landingAt(rows, wanted, drag.row, above(e.currentTarget, e.clientY));
       if (at) {
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
@@ -215,7 +244,17 @@ export function useRowOrder(
       void landed(landing);
     },
   };
-  return { rows, sort, onSort, onPin, hold: { ...hold, ...takes }, onHints, onStep: stir, lands: landing !== null };
+  return {
+    rows,
+    sort,
+    onSort,
+    onPin,
+    nudge,
+    hold: { ...hold, ...takes },
+    onHints,
+    onStep: stir,
+    lands: landing !== null,
+  };
 }
 
 export type RowOrder = ReturnType<typeof useRowOrder>;
