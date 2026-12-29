@@ -3,7 +3,6 @@
 
 import type { Team } from "@moonvane/azure-devops/protocol";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { worktreesOf } from "@moonvane/core/protocol";
 import {
   ACCENTS,
   type Accent,
@@ -469,8 +468,7 @@ function removalOf(key: unknown, value: unknown, now: Settings): Partial<Setting
     if (typeof value !== "string" || !(value in now.trustedFolders)) {
       throw new Error(`${String(value)} is not a remembered folder`);
     }
-    // What a worktree's card remembered covers the folder too, so it goes along.
-    const { [value]: _forgotten, [worktreesOf(value)]: _trees, ...rest } = now.trustedFolders;
+    const { [value]: _forgotten, ...rest } = now.trustedFolders;
     return { trustedFolders: rest };
   }
   if (key === "readAgain") {
