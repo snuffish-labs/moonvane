@@ -444,6 +444,7 @@ describe("Sessions", () => {
         id: "1",
         cwd: "/work/a",
         place: { id: "/work/a", name: "a" },
+        repository: { id: "/work/a", name: "a" },
         state: "stopped",
         startedAt: expect.any(Number),
         stoppedAt: expect.any(Number),
@@ -2066,6 +2067,16 @@ describe("starting from a handoff", () => {
     expect(sessions.list().map((s) => s.branch)).toEqual([undefined, branch, undefined]);
     sessions.noteBranch("/trees/a", null);
     expect(sessions.list()[1]).not.toHaveProperty("branch");
+  });
+
+  it("notes the branch in a folder of its own beside the row's, but not the default one", async () => {
+    const { sessions } = setup();
+    void sessions.start("/work/a", null);
+    sessions.noteBranch("/work/a", { name: "date-filter", pushed: false });
+    expect(sessions.list()[0]).toMatchObject({ workBranch: "date-filter" });
+    expect(sessions.list()[0]).not.toHaveProperty("branch");
+    sessions.noteBranch("/work/a", { name: "main", pushed: true, main: true });
+    expect(sessions.list()[0]).not.toHaveProperty("workBranch");
   });
 
   describe("whose branch you pushed from Landing (OP4)", () => {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { placeOfFolder, placeOfPast, repositoryOf } from "../../../src/main/sessions/repository.js";
+import { placeOfFolder, placeOfPast, repositoryOf, whereIs } from "../../../src/main/sessions/repository.js";
 
 let root: string;
 const git = (cwd: string, ...args: string[]) =>
@@ -78,6 +78,33 @@ describe("placeOfFolder", () => {
     git(root, "init", "-q", "--separate-git-dir", join(root, "outer", ".git", "modules", "tiles"), inner);
     git(inner, "remote", "add", "origin", "https://github.com/harbor/tiles.git");
     expect(placeOfFolder(inner).id).toBe("github.com/harbor/tiles");
+  });
+});
+
+describe("whereIs", () => {
+  it("tells the repositories of one Azure DevOps project apart, however their address is written", () => {
+    const repo = join(root, "my-copy");
+    git(root, "init", "-q", repo);
+    git(repo, "remote", "add", "origin", "https://harbor@dev.azure.com/harbor/Map%20app/_git/Tiles");
+    const tiles = { id: "dev.azure.com/harbor/map app/tiles", name: "Tiles" };
+    expect(whereIs(repo)).toEqual({
+      place: { id: "dev.azure.com/harbor/map app", name: "Map app" },
+      repository: tiles,
+    });
+    git(repo, "remote", "set-url", "origin", "git@ssh.dev.azure.com:v3/harbor/Map%20app/Tiles");
+    expect(whereIs(repo).repository).toEqual(tiles);
+    git(repo, "remote", "set-url", "origin", "https://harbor.visualstudio.com/_git/Map%20app");
+    expect(whereIs(repo).repository).toEqual({ id: "dev.azure.com/harbor/map app/map app", name: "Map app" });
+  });
+
+  it("is the place itself on GitHub, and the folder outside git", () => {
+    const repo = join(root, "my-copy");
+    git(root, "init", "-q", repo);
+    git(repo, "remote", "add", "origin", "https://github.com/Harbor/web.git");
+    expect(whereIs(repo).repository).toEqual({ id: "github.com/harbor/web", name: "web" });
+    const notes = join(root, "notes");
+    mkdirSync(notes);
+    expect(whereIs(notes).repository).toEqual({ id: notes, name: "notes" });
   });
 });
 

@@ -159,7 +159,7 @@ describe("WorkLeft", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it("reads the branch of a session in a worktree MoonVane made, and says of any other that it has none to show", async () => {
+  it("reads the branch of every session with a folder of its own", async () => {
     const readBranch = vi.fn(async (cwd: string) => ({ name: `lanes${cwd}`, pushed: false }));
     const noteBranch = vi.fn();
     const left = new WorkLeft({
@@ -179,9 +179,9 @@ describe("WorkLeft", () => {
       inFront: () => false,
     });
     await left.look();
-    expect(readBranch.mock.calls).toEqual([["/b"], ["/c"]]);
+    expect(readBranch.mock.calls).toEqual([["/a"], ["/b"], ["/c"]]);
     expect(noteBranch.mock.calls).toEqual([
-      ["/a", null],
+      ["/a", { name: "lanes/a", pushed: false }],
       ["/b", { name: "lanes/b", pushed: false }],
       ["/c", { name: "lanes/c", pushed: false }],
     ]);
@@ -206,7 +206,7 @@ describe("WorkLeft", () => {
       inFront: () => false,
     });
     await left.look();
-    expect(noteBranch).toHaveBeenCalledWith(cwd, { name: "main", pushed: false }, { by: null });
+    expect(noteBranch).toHaveBeenCalledWith(cwd, { name: "main", pushed: false, main: true }, { by: null });
     expect(switchedBy).not.toHaveBeenCalled();
     git(cwd, "checkout", "-qb", "refund-emails");
     await left.look();
@@ -235,6 +235,7 @@ describe("WorkLeft", () => {
     const done = left.look();
     void left.look();
     void left.look();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
     finish();
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     expect(settled).not.toHaveBeenCalled();
@@ -305,7 +306,7 @@ describe("a rebase under way", () => {
     expect(rebasedIn(tree)).toBeNull();
     expect(() => git(tree, "rebase", "main")).toThrow();
     expect(await branchIn(tree)).toEqual({ name: "lane", pushed: false, rebasing: true });
-    expect(await branchIn(cwd)).toEqual({ name: "main", pushed: false });
+    expect(await branchIn(cwd)).toEqual({ name: "main", pushed: false, main: true });
     // The commits it made so far are on no branch, so the folder can't go.
     expect(await keptBy(tree, cwd)).toEqual({ stays: "a rebase of lane is under way in it" });
     git(tree, "rebase", "--abort");

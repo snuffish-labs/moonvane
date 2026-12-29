@@ -29,7 +29,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
-import { checkoutOf, onDisk, placeOfFolder, repositoryIn } from "./repository.js";
+import { checkoutOf, onDisk, repositoryIn, whereIs } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -160,7 +160,13 @@ export type LandsOn = { branch: string; main: string; to: string | null; likely:
  * The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push.
  * `rebasing` while a rebase of it is under way there.
  */
-export type Branch = { name: string; pushed: boolean; rebasing?: true };
+export type Branch = {
+  name: string;
+  pushed: boolean;
+  rebasing?: true;
+  /** It is the repository's default one. */
+  main?: true;
+};
 
 /** The session that switched the branch of a folder it shares. */
 export type Switcher = { id: string; name: string };
@@ -291,6 +297,8 @@ export type SessionInfo = {
   worktreeOf?: WorktreeOf;
   /** The place its folder is in, as of its last start; absent until it starts. */
   place?: Place;
+  /** The repository its folder is in, or that folder outside git, which the sidebar groups by; absent until it starts. */
+  repository?: Place;
   /** Which of that one's folders it is for, kept as long; absent for the coordinator's `cwd`. */
   startedIn?: string;
   /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
@@ -310,6 +318,8 @@ export type SessionInfo = {
    * one is rebased, or the one a queued one gets; absent until it is read, and on a detached HEAD.
    */
   branch?: Branch;
+  /** The branch in its folder, whoever works there; absent until it is read, on the default branch and on none. */
+  workBranch?: string;
   /** Another branch came to the folder it shares, and Claude has had no turn since. */
   switched?: Switched;
   /** Where its work is on its way out from its coordinator's Landing; absent for nowhere. */
@@ -1471,14 +1481,15 @@ export class Sessions {
    */
   noteBranch(cwd: string, branch: Branch | null, shared?: { by: Switcher | null }): void {
     if (this.events.isGone?.(cwd)) return;
+    const off = branch && !branch.main ? { workBranch: branch.name } : {};
     let changed = false;
     for (const entry of this.entries.values()) {
       if (entry.info.cwd !== cwd || entry.info.state === "queued") continue;
       const switched = this.noteSwitch(entry, branch, shared);
-      const { branch: before, ...info } = entry.info;
+      const { branch: before, workBranch, ...info } = entry.info;
       const said = namesBranch(info) || shared || branch?.rebasing ? branch : null;
-      const moved = JSON.stringify(before ?? null) !== JSON.stringify(said);
-      entry.info = said ? { ...info, branch: said } : info;
+      const moved = JSON.stringify([before ?? null, workBranch]) !== JSON.stringify([said, off.workBranch]);
+      entry.info = { ...info, ...(said && { branch: said }), ...off };
       changed ||= moved || switched;
     }
     if (changed) this.changed();
@@ -1746,8 +1757,8 @@ export class Sessions {
   /** Which place `cwd` is in, and what worktree, with the way back to that once it is gone. */
   private noteFolder(entry: Entry): void {
     const of = this.events.worktreeOf?.(entry.info.cwd);
-    // A pull request's clone has no remote: the window knows its place from the pull request.
-    if (!(entry.info.pull ?? entry.info.own)) entry.info.place = placeOfFolder(of?.checkout ?? entry.info.cwd);
+    // A pull request's clone has no remote: the window knows its place and repository from the pull request.
+    if (!(entry.info.pull ?? entry.info.own)) Object.assign(entry.info, whereIs(of?.checkout ?? entry.info.cwd));
     if (!of) return;
     entry.info.worktreeOf = of;
     entry.checkout = of.checkout;

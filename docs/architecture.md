@@ -305,7 +305,8 @@ place in the worktree. `Sessions` then starts an ordinary session there. When th
 At each start `worktreeOf` says from git's files which of your checkouts a session's worktree is of, and which folder in it. `SessionInfo.worktreeOf` has it
 for the row, the title bar and New session's folder, and nothing keeps it. `SessionInfo.place` is the
 repository on GitHub or the project in Azure DevOps that this checkout, or any other session's folder, is pushed to
-(`placeOfFolder`), or the folder's repository itself when it is on neither. `Worktrees.startedIn` puts that folder in
+(`placeOfFolder`), or the folder's repository itself when it is on neither. `SessionInfo.repository` is the repository
+alone, which is less than the place in Azure DevOps. `Worktrees.startedIn` puts that folder in
 place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
 
 Before that, `folders:read` answers New session with what it says of a worktree. `Worktrees.offer` makes the same checks
@@ -781,8 +782,11 @@ window is in front. It never fetches: a commit counts as pushed when a remote-tr
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
 
-**One folder, several sessions.** `WorkLeft` also reads the branch of a folder that sessions share, on the same poll and
-behind other windows too while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
+The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
+repository's default one.
+
+**One folder, several sessions.** `WorkLeft` reads the branch of a folder that sessions share behind other windows too
+while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
 session but the one that did it, tells their Claude at once with a `context` message, and takes it off at the next turn's
 start. `FolderEditors` (`src/main/sessions/editors.ts`) reads the sessions' transcripts, subagents' too, for who did it
 (a `git` or `gh` command that switches) and for who edited which file, which `Reviews` puts on each file as `editors`.
