@@ -50,9 +50,11 @@ export function PerformanceFoot(props: {
         onPointerEnter={again}
         onPointerLeave={again}
         onFocus={again}
-        onClick={() => {
+        onClick={(e) => {
           pressed.current = true;
           setOpen(false);
+          // The view's keys work at once, also when it was open already.
+          e.currentTarget.blur();
           onOpen();
         }}
       >

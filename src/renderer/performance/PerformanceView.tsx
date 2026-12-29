@@ -322,10 +322,9 @@ export function PerformanceView(props: {
   useEffect(() => {
     if (!timeline || !fromRow.current) return;
     fromRow.current = false;
-    const has = document.activeElement;
-    // Whoever went to something else meanwhile stays there.
-    if (has === document.body || view.current?.contains(has))
-      view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    const [has, its] = [document.activeElement, view.current];
+    // Whoever went to something else meanwhile stays there. What the view is in only holds the focus for it.
+    if (its && (has?.contains(its) || its.contains(has))) its.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [timeline]);
 
   return (

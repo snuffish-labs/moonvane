@@ -259,7 +259,12 @@ it("finds the row again after two ⇥ in a row, and leaves you where you went be
   const week = promised<Timeline>();
   const never = new Promise<Timeline>(() => undefined);
   const timeline = (span: string) => ({ Today: never, "7 days": week.promise })[span] ?? Promise.resolve(day);
-  const { unmount } = renderInApp(<View performance={bridge({ timeline })} />);
+  // The window's main area takes the focus when a row that had it goes.
+  const { unmount } = renderInApp(
+    <main tabIndex={-1} data-view-focus>
+      <View performance={bridge({ timeline })} />
+    </main>,
+  );
   (await screen.findByRole("button", { name: "Main" })).focus();
   press("Tab");
   press("Tab");
@@ -320,8 +325,11 @@ it("has everything together at the sidebar's foot, which leads to the view and s
   const onOpen = vi.fn();
   renderInApp(<Foot onOpen={onOpen} />);
   const line = screen.getByRole("button", { name: /^Performance: CPU \d+ %, 3\.\d GB$/ });
+  line.focus();
   fireEvent.click(line);
   expect(onOpen).toHaveBeenCalledOnce();
+  // The view's keys would do nothing while the line had the focus.
+  expect(document.activeElement).toBe(document.body);
   act(() => line.focus());
   expect(await screen.findByText("Cart total rounding", undefined, { timeout: 3000 })).toBeTruthy();
   expect(screen.getByText("2 other sessions, 775 MB")).toBeTruthy();
