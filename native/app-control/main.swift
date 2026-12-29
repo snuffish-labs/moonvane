@@ -543,8 +543,8 @@ func connected(to path: String) throws -> Int32 {
 }
 
 @MainActor func serve(_ handle: FileHandle) async throws {
-    for try await line in handle.bytes.lines {
-        let request = try JSONDecoder().decode(Request.self, from: Data(line.utf8))
+    for try await asked in handle.bytes.lines {
+        let request = try JSONDecoder().decode(Request.self, from: Data(asked.utf8))
         var said: Data
         do { said = try await answer(request) } catch {
             said = try JSONEncoder().encode(Refusal(ask: request.ask, error: words(error)))
