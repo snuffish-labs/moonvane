@@ -150,6 +150,12 @@ const bridge: MoonVaneBridge = {
     on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
     notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
   },
+  schedules: {
+    on: (fn, onError) => subscribe("schedules:changed", "schedules:list", fn, onError),
+    add: (ask) => ipcRenderer.invoke("schedules:add", ask),
+    remove: (id) => ipcRenderer.invoke("schedules:remove", id),
+    run: (id) => ipcRenderer.invoke("schedules:run", id),
+  },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model, item, coordinate, worktree, folders) =>

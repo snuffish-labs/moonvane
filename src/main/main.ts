@@ -158,6 +158,8 @@ import {
   yourPulls as yourPullsOf,
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
+import { LOOK_EVERY_MS, Scheduler } from "./schedule/schedules.js";
+import { serveSchedules } from "./schedule/serve-schedules.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
 import { Forecasts } from "./sessions/forecast.js";
@@ -172,9 +174,10 @@ import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
-import { Always, byKeychain } from "./settings/always.js";
+import { Always } from "./settings/always.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
+import { byKeychain } from "./settings/sealed-file.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
@@ -229,6 +232,8 @@ for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 const ERRORS_CHANGED = "errors:changed";
 const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
+/** The sessions on a schedule, after each change (src/main/schedule/serve-schedules.ts answers the asks). */
+const SCHEDULES_CHANGED = "schedules:changed";
 const APP_CHANGED = "app:changed";
 const APP_PAGE_CHANGED = "app:page-changed";
 const TERMINALS_CHANGED = "terminal:changed";
@@ -1510,6 +1515,7 @@ let sessionPool: SessionPool | null = null;
 /** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
 const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
 let appPages: AppPages | null = null;
+let scheduler: Scheduler | null = null;
 /** The folder of a session that can have an app; null for any other. */
 const appFolderOf = (id: string): string | null => {
   const its = sessions?.list().find((s) => s.id === id);
@@ -1601,6 +1607,7 @@ const quitSequence = new QuitSequence({
       waitingMessages.flushed(),
       settingsStore.flushed(),
       always.flushed(),
+      scheduler?.flushed(),
       phoneLink.quit(),
     ]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
@@ -2302,6 +2309,28 @@ app.whenReady().then(async () => {
       if (win && !win.isDestroyed()) win.webContents.send(SETUP_CHECKS_CHANGED, sessionsApi.currentSetupChecks());
     };
     invalidateModelLabel = () => sessionsApi.invalidateModelLabel();
+    const schedules = new Scheduler({
+      file: join(app.getPath("userData"), "schedules.json"),
+      crypt: safeStorage,
+      canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
+      isSafe: (encrypted) => byKeychain(encrypted, process.platform),
+      start: async (schedule) => void showStart(await sessionsApi.startScheduled(schedule), "in a scheduled session"),
+      goes: (id) => all.scheduleGoes(id),
+      onChange: () => {
+        if (win && !win.isDestroyed()) win.webContents.send(SCHEDULES_CHANGED, schedules.all());
+      },
+      onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
+    });
+    scheduler = schedules;
+    const { loaded } = serveSchedules({ handle, scheduler: schedules, check: sessionsApi.checkSchedule });
+    // Once the sessions are back: one of them can be a run that still waits for the user.
+    void Promise.all([failures, loaded]).then(() => {
+      const look = () => {
+        if (!quitting) void schedules.look();
+      };
+      look();
+      setInterval(look, LOOK_EVERY_MS);
+    });
     serveNeedsYou({
       ipcMain: ipc,
       fromPage: isPage,

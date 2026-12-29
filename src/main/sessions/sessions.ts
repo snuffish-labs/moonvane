@@ -24,6 +24,7 @@ import { foldersOf } from "../../shared/folders.js";
 import { isCommitted, type WayOut } from "../../shared/landing.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey } from "../../shared/pull-trust.js";
+import type { Schedule } from "../../shared/schedule.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
@@ -84,6 +85,8 @@ export type OpenSession = {
   coordinator: StartsWith | null;
   /** The folders it works in beside `cwd`: a coordinator's other repositories (decision 0093), or those you gave it. */
   folders: string[];
+  /** The schedule that started it (plan LD9); absent for any other session. */
+  schedule?: string;
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
   startedBy: number | null;
   /** Which of that one's folders it is for; null for its `cwd`, and for any other session. */
@@ -281,6 +284,8 @@ export type SessionInfo = {
   coordinator?: StartsWith;
   /** The folders it works in beside `cwd`, for a coordinator one per repository, kept likewise; absent for none. */
   folders?: string[];
+  /** The schedule that started it, kept across restarts and launches, also once that is gone; absent for any other session. */
+  schedule?: string;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
   /** Its number from 2 among the sessions of the same name, in the order they started; absent on the first. */
@@ -329,6 +334,8 @@ export type SessionStart = {
   coordinator: boolean;
   /** A coordinator started it and may write to it. */
   startedByCoordinator: boolean;
+  /** It started on a schedule, with nobody there. */
+  scheduled?: true;
   /** Tool specs to disallow via `--disallow-tool` when the user opted in. */
   disallowedTools?: string[];
   /** What the trust in your own pull request's settings is remembered under (`pullTrustKey`). */
@@ -625,6 +632,8 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
   return new Error(stderr.trim() || `session host exited (${code}) before it was ready`);
 }
 
+const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
+const scheduledOf = (schedule: string | undefined) => schedule !== undefined && { scheduled: true as const };
 const trustOf = (own: ReviewPull | undefined) => own && { trustFor: pullTrustKey(own) };
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -715,6 +724,37 @@ export class Sessions {
    */
   startWith(cwd: string, title: string, firstMessage: string): Promise<string> {
     return this.begin({ ...FRESH, cwd, title, firstMessage }, null);
+  }
+
+  /**
+   * Starts a session in `cwd` for a schedule, as `startWith` does, and with what was picked for it. Throws where none may
+   * start. Else it is listed at once, and `ready` rejects with why it doesn't run: it then starts with a Restart or
+   * the next launch.
+   */
+  startScheduled(
+    cwd: string,
+    { id: schedule, message, mode, model }: Schedule,
+    folders: string[],
+  ): { id: string; ready: Promise<void> } {
+    this.refuse(cwd, false);
+    const start = { ...FRESH, cwd, mode, model, folders, firstMessage: message, schedule, activeAt: Date.now() };
+    const entry = this.register(start, null);
+    return { id: entry.info.id, ready: this.spawn(entry) };
+  }
+
+  /** Whether a run of the schedule isn't over: it works, waits for you on a card, or goes on once you let it. */
+  scheduleGoes(schedule: string): boolean {
+    return [...this.entries.values()].some(
+      ({ info, turning, firstMessage, stopping }) =>
+        info.schedule === schedule &&
+        !stopping &&
+        (turning ||
+          // Claude hasn't got the message of one that asks for trust in its folder, or that couldn't start.
+          firstMessage !== null ||
+          // A server it left on doesn't end by itself.
+          info.background?.some((task) => !task.server) === true ||
+          (info.cut !== undefined && !info.cutBeside)),
+    );
   }
 
   /**
@@ -925,6 +965,7 @@ export class Sessions {
       item,
       coordinator,
       folders,
+      schedule,
       startedIn,
       brief,
       pictures = [],
@@ -960,6 +1001,7 @@ export class Sessions {
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
         ...worksIn(folders, startedIn),
+        ...bySchedule(schedule),
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
         ...(turns > 0 ? { turns } : {}),
@@ -1133,6 +1175,7 @@ export class Sessions {
       item: e.info.item ?? null,
       coordinator: e.info.coordinator ?? null,
       folders: e.info.folders ?? [],
+      ...bySchedule(e.info.schedule),
       startedBy: placeOf(e.info.startedBy),
       startedIn: e.info.startedIn ?? null,
       brief: e.brief,
@@ -1782,6 +1825,7 @@ export class Sessions {
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
+          ...scheduledOf(info.schedule),
           ...trustOf(info.own),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),

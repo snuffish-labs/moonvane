@@ -127,7 +127,8 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"
  * `--read-only` goes with every start of a session that may only read (decision 0050), which never starts where the
  * launch does. `--coordinator` goes with every start of a coordinator (decision 0071), which runs in no mode and on a
  * model of its own, whatever the launch asked for. `--started-by-coordinator` goes with every start of a session one
- * started, which begins in its own worktree and not where the launch does. `worktreeOf` is the repository whose worktree MoonVane made the session's folder as; null for any other.
+ * started, which begins in its own worktree and not where the launch does. `--scheduled` goes likewise with one that
+ * started on a schedule, with nobody there (decision NNNN). `worktreeOf` is the repository whose worktree MoonVane made the session's folder as; null for any other.
  * `inWorktree` holds for a folder inside such a worktree too, which begins there as well.
  */
 export function sessionArgs(
@@ -136,9 +137,10 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, trustFor, disallowedTools } = start;
+  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, scheduled } = start;
+  const { trustFor, disallowedTools } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
-  const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || inWorktree;
+  const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
     ...(ownStart ? START_FLAGS : []),
     ...(coordinator ? ["--permission-mode", "--model"] : []),
@@ -149,6 +151,7 @@ export function sessionArgs(
     ...(readOnly ? ["--read-only"] : []),
     ...(coordinator ? ["--coordinator"] : []),
     ...(startedByCoordinator ? ["--started-by-coordinator"] : []),
+    ...(scheduled ? ["--scheduled"] : []),
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
     ...(trustFor ? ["--trust-for", trustFor] : []),
     ...(disallowedTools ?? []).flatMap((tool) => ["--disallow-tool", tool]),

@@ -1,31 +1,17 @@
 // What the user pressed Always for on an approval card, by repository (decision 2301): kept in the profile, encrypted, so
 // that a session can't write itself a permission. No Electron import: main passes `safeStorage` in, and tests a fake.
 
-import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { isObject } from "@moonvane/core/json-file";
 import { type AlwaysMsg, type Kind, kindsIn } from "@moonvane/core/protocol";
 import type { AllowedIn } from "./allowed-in.js";
-import type { TokenCrypt } from "./claude-token.js";
+import { canSeal, readSealed, type SealedFile, writeSealed } from "./sealed-file.js";
 
-export type AlwaysDeps = {
-  file: string;
-  crypt: Pick<TokenCrypt, "encryptStringAsync" | "decryptStringAsync">;
-  /** Whether `crypt` works on this computer. */
-  canKeep: () => Promise<boolean>;
-  /** Whether this was encrypted so that no other program could have written it. */
-  isSafe: (encrypted: Buffer) => boolean;
+export type AlwaysDeps = SealedFile & {
   onChange: () => void;
   onError: (what: string, detail: string, err: unknown) => void;
 };
 
 const said = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-/**
- * Whether the system's keychain encrypted this. On Linux decrypting also takes what a key that anybody knows encrypted
- * (`v10`), also when there is a password store, and a session can write that. Encrypting uses that key too when no store
- * answers, whichever one Electron names.
- */
-export const byKeychain = (encrypted: Buffer, platform: NodeJS.Platform): boolean =>
-  platform !== "linux" || /^v1[12]/.test(encrypted.toString("latin1", 0, 3));
 
 export class Always {
   #allowed = new Map<string, Kind[]>();
@@ -40,8 +26,7 @@ export class Always {
   /** Reads what earlier runs kept, before a session starts. Nothing is allowed when that fails. */
   async load(): Promise<void> {
     try {
-      if (!(await this.deps.canKeep())) return;
-      if (!this.deps.isSafe(await this.deps.crypt.encryptStringAsync("{}"))) return;
+      if (!(await canSeal(this.deps))) return;
       this.#allowed = await this.#read();
       this.#keeps = true;
     } catch (err) {
@@ -118,13 +103,8 @@ export class Always {
   }
 
   async #read(): Promise<Map<string, Kind[]>> {
-    const data = await readJsonFile(this.deps.file);
-    if (data === undefined) return new Map();
-    if (!isObject(data) || typeof data.always !== "string") throw new Error("It isn't a file of MoonVane's.");
-    const encrypted = Buffer.from(data.always, "base64");
-    if (!this.deps.isSafe(encrypted)) throw new Error("The keychain didn't encrypt it, so something else wrote it.");
-    const { result } = await this.deps.crypt.decryptStringAsync(encrypted);
-    const kept: unknown = JSON.parse(result);
+    const kept = await readSealed(this.deps, "always");
+    if (kept === undefined) return new Map();
     if (!isObject(kept)) throw new Error("It isn't a file of MoonVane's.");
     return new Map(
       Object.entries(kept).map(([repository, value]) => {
@@ -137,8 +117,6 @@ export class Always {
 
   async #write(): Promise<void> {
     if (!this.#keeps) return;
-    const text = JSON.stringify(Object.fromEntries(this.#allowed));
-    const always = (await this.deps.crypt.encryptStringAsync(text)).toString("base64");
-    await writeJsonAtomic(this.deps.file, { always }, 0o600);
+    await writeSealed(this.deps, "always", Object.fromEntries(this.#allowed));
   }
 }

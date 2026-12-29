@@ -78,6 +78,11 @@ sending to the page, which listens with `on`.
 | `newer-build:get` | ask | `newerBuild.on(fn, onError)` | The newer build of MoonVane to tell of, once, as `fn` subscribes: its commit, when it was built, when the running one is from, how many changes it has, the newest three titles and its page on GitHub. Null when there is none, when you turned it down, and always in a checkout. |
 | `newer-build:changed` | push | `newerBuild.on(fn, onError)` | The same again after each look at GitHub, and once you turned one down. |
 | `newer-build:not-this` | ask | `newerBuild.notThis(commit)` | Not this one: nothing is said until there is a build after it. Rejects a commit that isn't the one it told of. |
+| `schedules:list` | ask | `schedules.on(fn, onError)` | The sessions on a schedule, once, as `fn` subscribes: for each what it starts with, when it runs next and why its last run couldn't start. `untilQuit` when this computer can't keep them safely. |
+| `schedules:changed` | push | `schedules.on(fn, onError)` | The same again after each change and each run. |
+| `schedules:add` | ask | `schedules.add(ask)` | Schedules a session. Main checks each folder as `session:start` does, and keeps the mode that counts now ([decision NNNN](../decisions/NNNN-a-scheduled-run-asks-before-it-sends.md)). Rejects a time that has passed. |
+| `schedules:remove` | ask | `schedules.remove(id)` | Takes one off the schedule. A session it started stays. |
+| `schedules:run` | ask | `schedules.run(id)` | Starts it now. Rejects while its last run is at work or waits for you. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change and each read of GitHub or Azure DevOps. |
 | `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and after that on the session, or on the list of sessions when its commits don't name its page. |

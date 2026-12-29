@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Always, byKeychain } from "../../../src/main/settings/always.js";
+import { Always } from "../../../src/main/settings/always.js";
+import { byKeychain } from "../../../src/main/settings/sealed-file.js";
 
 const push = { key: "push", text: "pushes of a session's own branch" };
 const edit = { key: "edit", text: "file edits" };

@@ -130,6 +130,7 @@ import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
 import type { Rules } from "./rules.js";
+import type { ScheduleAsk, Schedules } from "./schedule.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { Terminal, TerminalSize } from "./terminal.js";
@@ -621,6 +622,17 @@ interface NewerBuildBridge {
   notThis(commit: string): Promise<void>;
 }
 
+/** The sessions that start on a schedule while MoonVane is open (plan LD9). */
+interface SchedulesBridge {
+  /** Calls `fn` with them, then after each change and each run, until the returned function is called. */
+  on(fn: (schedules: Schedules) => void, onError: (err: Error) => void): () => void;
+  /** Rejects for a time that has passed, a folder main didn't hand out, and one that holds a teammate's pull request. */
+  add(ask: ScheduleAsk): Promise<void>;
+  remove(id: string): Promise<void>;
+  /** Starts it now; rejects while its last run is at work or waits for the user. */
+  run(id: string): Promise<void>;
+}
+
 /** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
 interface CloudBridge {
   /**
@@ -866,6 +878,7 @@ export type MoonVaneBridge = {
   terminal: TerminalBridge;
   tour: TourBridge;
   newerBuild: NewerBuildBridge;
+  schedules: SchedulesBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

@@ -119,6 +119,7 @@ function createHarness(
     connectTab: vi.fn((id: string) => id === "1"),
     start: vi.fn(async () => "2"),
     startWith: vi.fn(async () => "2"),
+    startScheduled: vi.fn(() => ({ id: "2", ready: Promise.resolve() })),
     say: vi.fn((_id: string, _text: string, _by: object) => true),
     worksIn: vi.fn((_cwd: string) => false),
     stop: vi.fn(async () => {}),
@@ -576,6 +577,51 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("folders:pick")).toBe(h.repoB);
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: "sonnet" })).toBe("2");
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet", null, null, null, []);
+  });
+
+  it("checks the folders of what the page schedules, and names its mode there and then", async () => {
+    const h = createHarness();
+    const when = { days: [1], time: "08:00" };
+    const ask = {
+      message: "Read them",
+      folder: h.repoA,
+      folders: [h.repoB],
+      mode: null,
+      model: null,
+      worktree: true,
+      when,
+    };
+    await expect(h.api.checkSchedule(ask)).rejects.toThrow("isn't a folder you picked");
+    await h.invoke("folders:pick");
+    h.settings.defaultMode.mockResolvedValueOnce("acceptEdits");
+    expect(await h.api.checkSchedule(ask)).toEqual({ ...ask, mode: "acceptEdits" });
+    // One of the user's own that MoonVane never starts a session in: with nobody there it would do anything.
+    h.settings.defaultMode.mockResolvedValueOnce("bypassPermissions");
+    expect(await h.api.checkSchedule(ask)).toEqual({ ...ask, mode: "default" });
+    const teammates = `${h.repoA}-pr-7`;
+    mkdirSync(teammates);
+    h.knownFolders.hand([teammates]);
+    await expect(h.api.checkSchedule({ ...ask, folder: teammates })).rejects.toThrow("nothing is scheduled there");
+  });
+
+  it("starts what is scheduled in a folder nobody picked since the launch, in a new worktree each time", async () => {
+    const h = createHarness();
+    const schedule = {
+      ...{ id: "weekdays", message: "Read them", folder: h.repoB, folders: [h.repoA], mode: "auto" as const },
+      ...{ model: null, worktree: true, when: { days: [1], time: "08:00" }, next: null },
+    };
+    h.worktrees.makeFor.mockResolvedValueOnce("/profile/worktrees/read-them");
+    expect((await h.api.startScheduled(schedule)).id).toBe("2");
+    // Its worktree went when that was archived.
+    expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoB);
+    expect(h.worktrees.makeFor).toHaveBeenCalledWith(h.repoB, "Read them", expect.any(Function));
+    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith("/profile/worktrees/read-them", schedule, [h.repoA]);
+    const here = { ...schedule, worktree: false };
+    await h.api.startScheduled(here);
+    expect(h.sessions.startScheduled).toHaveBeenLastCalledWith(h.repoB, here, [h.repoA]);
+    rmSync(h.repoB, { recursive: true });
+    await expect(h.api.startScheduled(here)).rejects.toThrow();
+    expect(h.sessions.startScheduled).toHaveBeenCalledTimes(2);
   });
 
   it("starts a session with more folders to work in, and changes them, each one the page was given", async () => {

@@ -519,6 +519,15 @@ export function installBridge(data: BridgeData): void {
       },
       notThis: refused,
     },
+    schedules: {
+      on: (fn) => {
+        fn({ list: [] });
+        return () => undefined;
+      },
+      add: refused,
+      remove: refused,
+      run: refused,
+    },
     limits: (fn) => {
       fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });
       return () => undefined;

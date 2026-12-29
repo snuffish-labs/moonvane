@@ -145,6 +145,16 @@ describe("shell.ts", () => {
     ]);
   });
 
+  it("tells a session's host that it started on a schedule, also as it goes on, and not where the launch starts", () => {
+    const start = { mode: "auto", model: null, from: null, readOnly: false, coordinator: false } as const;
+    const scheduled = { ...start, startedByCoordinator: false, scheduled: true } as const;
+    expect(argsOf(["--fork", "abc"], { ...scheduled, resume: null })).toEqual([
+      ...["--permission-mode", "auto", "--scheduled"],
+    ]);
+    const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    expect(argsOf([], { ...scheduled, resume: id })).toContain("--scheduled");
+  });
+
   it("tells the host of your own pull request what its trust is remembered under", () => {
     const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false } as const;
     const trustFor = "pull-requests/contoso/r-web/shop web";
