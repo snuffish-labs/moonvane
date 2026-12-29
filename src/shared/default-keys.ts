@@ -50,6 +50,7 @@ export const DEFAULT_KEYS = {
   "pulls.sync": "R",
   "pulls.start": "S",
   "pulls.merge": "M",
+  "pulls.seePush": "S",
   "session.review": "Mod+Shift+R",
   "session.maximize": "Mod+Shift+S",
   "session.rename": "Mod+R",

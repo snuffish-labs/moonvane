@@ -290,7 +290,8 @@ function yours(p: InboxPull, base: InboxPull | undefined): Place {
 }
 
 /** What someone else pushed after the approval; null when nobody did, or that isn't known. */
-export const pushedLate = ({ late }: InboxPull): LatePush | null => (late && !("error" in late) ? late : null);
+export const pushedLate = ({ late }: Pick<InboxPull, "late">): LatePush | null =>
+  late && !("error" in late) ? late : null;
 
 /** Whose it is, by first name; from the third on they are counted. */
 const whoseOf = ({ by }: LatePush) => (by.length > 2 ? `${by.length} people` : by.map(shortName).join(" and "));
@@ -299,11 +300,11 @@ const whoseOf = ({ by }: LatePush) => (by.length > 2 ? `${by.length} people` : b
 const lateRow = (late: LatePush) =>
   `${late.pushed ? `${whoseOf(late)} pushed` : `New ${late.commits === 1 ? "commit" : "commits"} by ${whoseOf(late)}`} after the approval`;
 
-/** The same in a sentence, with how much it was. */
-export function lateWords(late: LatePush): string {
+/** The same in a sentence, with how much it was, and `approvers` where nothing beside it names them. */
+export function lateWords(late: LatePush, approvers = "they"): string {
   const who = whoseOf(late);
-  if (!late.pushed) return `${count(late.commits, "new commit")} by ${who} after they approved`;
-  return `${who} pushed ${late.commits > 0 ? `${count(late.commits, "commit")} ` : ""}after they approved`;
+  if (!late.pushed) return `${count(late.commits, "new commit")} by ${who} after ${approvers} approved`;
+  return `${who} pushed ${late.commits > 0 ? `${count(late.commits, "commit")} ` : ""}after ${approvers} approved`;
 }
 
 /** One ready to merge, unless someone else pushed after the approval: that is yours to look at first (issue 1859). */

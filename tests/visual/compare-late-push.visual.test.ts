@@ -28,6 +28,17 @@ writesBesideBoards([
     },
     data,
   },
+  {
+    board: "PL-merge-pushed",
+    keys: ["Meta+Shift+p"],
+    open: async (p) => {
+      await p.getByRole("button", { name: NAME }).click();
+      await p.getByRole("button", { name: /^Merge…/ }).click();
+      await p.getByRole("dialog", { name: "Merge !1477 into main?" }).waitFor();
+      await p.mouse.move(5, 5);
+    },
+    data,
+  },
 ]);
 
 it.each(["dark", "light"] as const)(

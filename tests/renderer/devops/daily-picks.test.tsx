@@ -29,6 +29,7 @@ describe("daily Work workflow picks", () => {
       source: "feature/9012-retry",
       target: "main",
       conflicts: false,
+      me: "u0",
       reviewers: [{ id: "u1", name: "Anna Lind", vote: 10, required: true }],
       checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
       about: {
@@ -48,7 +49,7 @@ describe("daily Work workflow picks", () => {
       },
       head: HEAD,
     };
-    render(<MergeDialog pull={pull} merge={merge} onClose={vi.fn()} onLate={vi.fn()} />);
+    render(<MergeDialog pull={pull} now={0} onSeePush={vi.fn()} merge={merge} onClose={vi.fn()} onLate={vi.fn()} />);
     const task1 = screen.getByRole<HTMLInputElement>("checkbox", { name: /Close Task #9106 Add retry loop/ });
     const task2 = screen.getByRole<HTMLInputElement>("checkbox", { name: /Close Task #9107 Add unit test/ });
     const story = screen.getByRole<HTMLInputElement>("checkbox", {

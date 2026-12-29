@@ -5,9 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { MergeDialog } from "../../../src/renderer/pulls/MergeDialog.js";
 import type { MergePull } from "../../../src/renderer/pulls/MergeFrame.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
+import { latePush } from "../../helpers/late-pushes.js";
 
 afterEach(cleanup);
 
+const NOW = Date.parse("2026-12-17T12:00:00Z");
 const HEAD = "a".repeat(40);
 const reviewer = (name: string, vote: 10 | 5 | 0) => ({ id: name, name, vote, required: true });
 const pull = (over: Partial<MergePull> = {}): MergePull => ({
@@ -20,6 +23,7 @@ const pull = (over: Partial<MergePull> = {}): MergePull => ({
   repository: "webshop",
   head: HEAD,
   conflicts: false,
+  me: "me",
   reviewers: [reviewer("Sara K", 10), reviewer("Mikael R", 5), reviewer("Jonas B", 0)],
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
   about: { description: "", workItems: [{ id: 9047, title: "VAT per line on the receipt" }], titlesError: null },
@@ -29,10 +33,17 @@ const pull = (over: Partial<MergePull> = {}): MergePull => ({
 async function open(shown = pull(), answer: () => Promise<MergeState> = () => Promise.resolve("merged")) {
   const merge = vi.fn(answer);
   const onClose = vi.fn();
-  const view = render(<MergeDialog pull={shown} merge={merge} onClose={onClose} onLate={() => undefined} />);
+  const asks = { now: NOW, onSeePush: vi.fn() };
+  const view = render(<MergeDialog {...asks} pull={shown} merge={merge} onClose={onClose} onLate={() => undefined} />);
   const again = (next: MergePull) =>
-    view.rerender(<MergeDialog pull={next} merge={merge} onClose={onClose} onLate={() => undefined} />);
-  return { merge, onClose, again, dialog: await screen.findByRole("dialog", { name: "Merge !1477 into main?" }) };
+    view.rerender(<MergeDialog {...asks} pull={next} merge={merge} onClose={onClose} onLate={() => undefined} />);
+  return {
+    merge,
+    onClose,
+    again,
+    ...asks,
+    dialog: await screen.findByRole("dialog", { name: "Merge !1477 into main?" }),
+  };
 }
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 const mergeButton = () => screen.getByRole("button", { name: /^Squash and merge/ }) as HTMLButtonElement;
@@ -53,6 +64,44 @@ describe("the merge dialog", () => {
     expect(box("Delete the branch feature/9047-vat-lines").checked).toBe(true);
     expect(box("Also close task #9047").checked).toBe(false);
     expect(merge).not.toHaveBeenCalled();
+  });
+
+  it("says first what someone pushed after the approval, and S or its button shows that instead", async () => {
+    const late = latePush(NOW);
+    const { dialog, merge, onSeePush } = await open(pull({ late }));
+    expect(dialog.textContent).toContain("Jonas pushed 1 commit after Sara and Mikael approved.");
+    expect(dialog.textContent).toContain("“Round VAT on each line”, 20 minutes ago.");
+    fireEvent.click(screen.getByRole("button", { name: "Ways to merge" }));
+    fireEvent.keyDown(screen.getByRole("menuitemradio", { name: "Squash and merge" }), { key: "s", code: "KeyS" });
+    expect(onSeePush).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: "s", code: "KeyS" });
+    fireEvent.click(screen.getByRole("button", { name: /^See the push/, hidden: true }));
+    expect(onSeePush).toHaveBeenCalledTimes(2);
+    expect(merge).not.toHaveBeenCalled();
+    cleanup();
+    for (const none of [pull(), pull({ late: { error: "503 Busy" } })]) {
+      const plain = await open(none);
+      expect(plain.dialog.textContent).not.toContain("pushed");
+      fireEvent.keyDown(plain.dialog, { key: "s", code: "KeyS" });
+      expect(plain.onSeePush).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it("doesn't say the push came after your own approval, or a team's", async () => {
+    const reviewers = [{ ...reviewer("Sam K", 10), id: "me" }, reviewer("Sara K", 10), reviewer("[shop]\\Backend", 10)];
+    const { dialog } = await open(pull({ late: latePush(NOW), reviewers }));
+    expect(dialog.textContent).toContain("Jonas pushed 1 commit after Sara approved.");
+  });
+
+  it("shows the push with the key you gave it, which its button says", async () => {
+    bindKeys({ "pulls.seePush": "P" });
+    const { dialog, onSeePush } = await open(pull({ late: latePush(NOW) }));
+    expect(screen.getByRole("button", { name: /^See the push/ }).textContent).toBe("See the pushP");
+    fireEvent.keyDown(dialog, { key: "s", code: "KeyS" });
+    expect(onSeePush).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: "p", code: "KeyP" });
+    expect(onSeePush).toHaveBeenCalledOnce();
   });
 
   it("says it merges cleanly only when Azure DevOps has checked", async () => {

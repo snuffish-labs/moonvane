@@ -249,11 +249,14 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
   From the peek, ↵ goes to the definition: its line in Files when the diff shows that file as it is there, opening a gap or a viewed file that hides it, else the whole file in the peek, read only, with the cursor on the declaration (DX8). The peek's code has the review's own cursor and selection, and the status bar says where it is; Esc lets a selection go before it closes the peek, which gives the review its cursor back where it was. ⇧↵ lists the added lines of the PR that use the name, the declaration left out, each a way to its line. A button or a field in focus keeps its own ↵. A peek that is used this way stays until it is closed, also when the pointer opened it.
 
-- **A push after the approval.** Board: `PL-pushed`. In *Teammates' PRs*' list, one of yours that is ready to merge but that
+- **A push after the approval.** Boards: `PL-pushed`, and `PL-merge-pushed` (the merge dialog). In *Teammates' PRs*' list, one of yours that is ready to merge but that
   someone else pushed to after the newest approval stands last under *Yours, needs you*: *Jonas pushed after the approval*,
   or *New commit by Jonas after the approval* on GitHub, which doesn't say who pushed. *See the push* (↵) is its main button
   and opens its Files on only the pushes since the approval, with Merge… (M) beside it. Once they have shown it is ready
-  again, until the next such push. When MoonVane can't tell what was pushed since, it stays ready to merge and the row says
+  again, until the next such push. So it is once Files has shown another comparison that holds them, or, among every
+  change, once each file they changed is marked viewed, on its own page and in *Start review*. Until then the merge dialog says so first, in a note of its own: *Jonas pushed 1
+  commit after Sara and Mikael approved*, what it was and *See the push* (S), which opens the same instead. Merging stays one
+  press. When MoonVane can't tell what was pushed since, it stays ready to merge and the row says
   *Approved, pushes since not known*
   ([decision 2242](../decisions/2242-a-push-after-the-approval-is-yours-to-see.md)).
 

@@ -30,6 +30,7 @@ type Place =
   | "open pull"
   | "plan"
   | "archive"
+  | "merge"
   | "coordinator"
   | "take back"
   | "rules"
@@ -255,6 +256,7 @@ const pulls: Row[] = [
     "pulls",
   ]),
   change("pulls.merge", "Merge your own that is ready, once you confirm it", ["pulls"]),
+  change("pulls.seePush", "See what was pushed after the approval, when Merge asks", ["merge"]),
   fixed("together", "L / H", "Open the row or folded group, or close the row, then fold its group", ["pulls"]),
   fixed("app", "Esc", "Go back to the work item or session whose link led here", ["pulls"]),
 ];

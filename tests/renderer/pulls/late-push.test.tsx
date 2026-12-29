@@ -18,6 +18,11 @@ const mine = (late: InboxPull["late"] = latePush(NOW), over: Partial<InboxPull> 
   if (!pull) throw new Error("the example has your approved pull request");
   return { ...pull, ...over };
 };
+/** Jonas's push with one of your own after it. */
+const push4 = (): PullIteration[] => [
+  ...latePushList,
+  { ...(latePushList[2] as PullIteration), id: 4, head: "mine", author: "Sam K.", paths: ["src/receipt/total.ts"] },
+];
 const rowOf = (pull: InboxPull) => {
   const [entry] = byNext([pull], NOW);
   return `${entry?.group}: ${entry?.reason?.text}`;
@@ -63,6 +68,7 @@ function Shown(props: {
   pulls: InboxPull[];
   diff: (pull: unknown, range?: PushRange) => Promise<(typeof lateDiff)[]>;
   iterations: () => Promise<PullIteration[]>;
+  onMergeFailed?: (why: string) => void;
 }) {
   const inbox = useUnseen(
     bothInboxes(
@@ -74,7 +80,8 @@ function Shown(props: {
   return (
     <PullsView
       {...{ inbox, now: NOW, diff: props.diff, iterations: props.iterations, starting: [] }}
-      {...{ onReviewing: vi.fn(), onSignIn: vi.fn(), onSyncNow: vi.fn(), onMergeFailed: vi.fn() }}
+      {...{ onReviewing: vi.fn(), onSignIn: vi.fn(), onSyncNow: vi.fn() }}
+      onMergeFailed={props.onMergeFailed ?? vi.fn()}
       {...{ startStep: vi.fn(), startOwn: vi.fn(), pushRead: nope, post: nope, merge: nope }}
       lines={() => Promise.resolve([])}
       threads={() => Promise.resolve([])}
@@ -109,6 +116,27 @@ describe("See the push", () => {
     expect(panel.getByText(/“Round VAT on each line”, 20 minutes ago\./)).toBeTruthy();
     expect(panel.getByText("Sara and Mikael approved the version before it")).toBeTruthy();
     expect(panel.getByText("Once you have seen it, it goes back to Ready to merge.")).toBeTruthy();
+  });
+
+  it("opens from the merge dialog too, in place of it", async () => {
+    const { diff } = show();
+    fireEvent.click(screen.getByRole("button", { name: /^Merge…/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Merge !1477 into main?" }));
+    fireEvent.click(dialog.getByRole("button", { name: /^See the push/ }));
+    await screen.findByText("Iteration 2 → 3");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(diff.mock.calls.map((c: unknown[]) => c[1])).toEqual([{ from: 2, to: 3 }]);
+  });
+
+  it("says so when a sync took it off the list while the merge dialog was open", async () => {
+    const onMergeFailed = vi.fn();
+    const { again } = show({ onMergeFailed });
+    fireEvent.click(screen.getByRole("button", { name: /^Merge…/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Merge !1477 into main?" }));
+    again([]);
+    fireEvent.click(dialog.getByRole("button", { name: /^See the push/ }));
+    expect(onMergeFailed).toHaveBeenCalledWith(expect.stringContaining("It isn't in your list any more"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows only the pushes since the approval, and then it is ready until the next one", async () => {
@@ -153,5 +181,115 @@ describe("See the push", () => {
     localStorage.setItem("moonvane.pushesSeen", "{ half");
     show();
     expect(screen.getAllByText("Jonas pushed after the approval").length).toBeGreaterThan(0);
+  });
+});
+
+describe("Reading the push another way", () => {
+  const OTHER = { ...lateDiff, path: "src/receipt/total.ts", blob: "b2" };
+  const LATE = "Jonas pushed after the approval";
+  const show = (over: Partial<Parameters<typeof Shown>[0]> = {}) => {
+    const diff = vi.fn(async (_: unknown, range?: PushRange) => (range ? [lateDiff] : [lateDiff, OTHER]));
+    const props = { pulls: [mine()], diff, iterations: async () => latePushList, ...over };
+    const shown = render(<Shown {...props} />);
+    return { diff, again: (pulls: InboxPull[]) => shown.rerender(<Shown {...props} pulls={pulls} />) };
+  };
+  const tab = (name: RegExp) => fireEvent.click(screen.getByRole("tab", { name }));
+  const startReview = () => fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+  const back = () => fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
+  const viewed = async (file: string) =>
+    fireEvent.click(
+      (
+        await screen.findAllByRole("checkbox", { name: new RegExp(`viewed.*${file}|${file}.*viewed`, "i") })
+      )[0] as HTMLElement,
+    );
+  const isLate = () => screen.queryAllByText(LATE).length > 0;
+  /** Compares two pushes in Iterations, and opens what changed in Files. */
+  const compare = async (from: number, to: number) => {
+    tab(/^Iterations/);
+    const row = async (n: number) =>
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`Iteration ${n}`) }));
+    const pushes = () => screen.getByRole("region", { name: "Iterations tab" });
+    await row(to);
+    fireEvent.keyDown(pushes(), { key: "t" });
+    await row(from);
+    fireEvent.keyDown(pushes(), { key: "f" });
+    fireEvent.click(screen.getByRole("button", { name: /^Open in Files/ }));
+    await screen.findAllByText("vat.ts");
+  };
+
+  it("counts in Start review once the files it changed are viewed, not when every change shows", async () => {
+    show();
+    startReview();
+    tab(/^Files/);
+    await viewed("total.ts");
+    back();
+    expect(isLate()).toBe(true);
+    startReview();
+    tab(/^Files/);
+    await viewed("vat.ts");
+    back();
+    expect(isLate()).toBe(false);
+  });
+
+  it("counts when the pushes compared begin at the approval or before, not after it", async () => {
+    const own = push4();
+    show({ pulls: [mine(latePush(NOW), { head: "mine" })], iterations: async () => own });
+    startReview();
+    await compare(3, 4);
+    back();
+    expect(isLate()).toBe(true);
+    startReview();
+    await compare(2, 3);
+    back();
+    expect(isLate()).toBe(false);
+  });
+
+  it("counts on your own page too, where comments wait first", async () => {
+    const { again } = show({ pulls: [mine(latePush(NOW), { toWorkThrough: 1 })] });
+    fireEvent.click(screen.getByRole("button", { name: /^Work through/ }));
+    await compare(1, 3);
+    back();
+    again([mine()]);
+    expect(isLate()).toBe(false);
+  });
+
+  it("doesn't count while what is compared can't be read", async () => {
+    show({ diff: (_, range) => (range ? Promise.reject(new Error("503 Busy")) : Promise.resolve([lateDiff])) });
+    startReview();
+    tab(/^Iterations/);
+    fireEvent.click(await screen.findByRole("button", { name: /^Open in Files/ }));
+    await screen.findByText(/Couldn't read the changes/);
+    back();
+    expect(isLate()).toBe(true);
+  });
+
+  it("doesn't count while a file it put back can't be among those viewed", async () => {
+    const back2 = latePushList.map((p) => (p.id === 3 ? { ...p, paths: [...p.paths, "src/receipt/undone.ts"] } : p));
+    show({ iterations: async () => back2 });
+    startReview();
+    tab(/^Files/);
+    await viewed("vat.ts");
+    back();
+    expect(isLate()).toBe(true);
+  });
+
+  it("says in Files why reading there can't count, and Iterations asks for the pushes again", async () => {
+    const iterations = vi.fn().mockRejectedValueOnce(new Error("503 Busy")).mockResolvedValue(latePushList);
+    show({ pulls: [mine(latePush(NOW), { toWorkThrough: 1 })], iterations });
+    fireEvent.click(screen.getByRole("button", { name: /^Work through/ }));
+    tab(/^Files/);
+    expect(await screen.findByText(/reading them here doesn't count as seen: 503 Busy/)).toBeTruthy();
+    tab(/^Iterations/);
+    expect(await screen.findByRole("button", { name: /Iteration 3/ })).toBeTruthy();
+  });
+
+  it("says when it can't keep that you read it", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("the disk is full");
+    });
+    show();
+    startReview();
+    await compare(2, 3);
+    expect(await screen.findByText(/Couldn't keep that you have seen this push: the disk is full/)).toBeTruthy();
   });
 });
