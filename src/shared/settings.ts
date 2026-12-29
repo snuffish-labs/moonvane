@@ -277,6 +277,7 @@ export const DEFAULT_SETTINGS: Settings = {
   listWrap: false,
   tourMarks: true,
   gitHub: false,
+  claudeLogin: false,
   queueOrder: "least-sure",
   sound: "off",
   quietHours: "off",

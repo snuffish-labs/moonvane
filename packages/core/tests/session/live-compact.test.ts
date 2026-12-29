@@ -2,6 +2,7 @@ import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { Agent, type QueryFn } from "../../src/agent/agent.js";
+import { buildSdkEnv } from "../../src/claude-code/env.js";
 import { COMPACT_FLAG, type HostMsg, NOTICE_FLAG, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../../src/protocol.js";
 import { SessionHub } from "../../src/session/hub.js";
 
@@ -72,7 +73,8 @@ async function session() {
   });
   const agent = new Agent(
     {
-      ...{ claudePath: "/bin/claude", env: {}, cwd: "/work", forkOf: null, trusted: false, readOnly: false },
+      ...{ claudePath: "/bin/claude", env: buildSdkEnv({}, { token: "tok" }), cwd: "/work", forkOf: null },
+      ...{ trusted: false, readOnly: false },
       ...{ coordinator: false, feature: null, threadId: hub.threadId, canUseTool: hub.cards.canUseTool },
     },
     {

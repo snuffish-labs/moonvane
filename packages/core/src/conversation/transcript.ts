@@ -8,6 +8,7 @@ import {
   type Compacting,
   type ImageInput,
   type LatestTurn,
+  REMOVED_FLAG,
   SAID_FLAG,
   type SaidBy,
   STEERED_FLAG,
@@ -19,6 +20,7 @@ import {
 import { askedLines } from "./asked-lines.js";
 import { closingQuestion } from "./chat-question.js";
 import { notice, wentOnAfter } from "./history.js";
+import type { TakenOut } from "./without-turn.js";
 
 const MESSAGE_LIMIT = 500;
 
@@ -33,6 +35,46 @@ function isCompactAsk(m: UIMessage): boolean {
   const [part, ...more] = m.parts;
   const isYours = m.role === "user" && m.metadata?.[SAID_FLAG] === undefined;
   return isYours && more.length === 0 && part?.type === "text" && asksToCompact(part.content);
+}
+
+const isRemoved = (m: UIMessage) => m.metadata?.[REMOVED_FLAG] === true;
+
+/** What stands in the chat where a turn was removed. */
+const removedLine = (): UIMessage => ({
+  id: `removed-${randomUUID()}`,
+  role: "system",
+  parts: [{ type: "text", content: "Turn removed" }],
+  metadata: { [REMOVED_FLAG]: true },
+});
+
+const begins = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
+
+/** `messages` without the calls and words of `late`, which stand last under the message they came after. */
+function withoutLate(messages: UIMessage[], late: TakenOut["late"][number]): UIMessage[] {
+  const under = late.after.map((id) => messages.findIndex((m) => m.id === id)).find((at) => at !== -1) ?? -1;
+  const next = messages.findIndex((m, i) => i > under && begins(m));
+  const end = next === -1 ? messages.length : next;
+  const calls = new Set(late.calls.map((c) => c.id));
+  const texts = [...late.texts];
+  const isLate = (p: UIMessage["parts"][number]) => {
+    if (p.type === "tool-call") return calls.has(p.id);
+    if (p.type === "tool-result") return calls.has(p.toolCallId);
+    const at = p.type === "text" || p.type === "thinking" ? texts.lastIndexOf(p.content) : -1;
+    if (at !== -1) texts.splice(at, 1);
+    return at !== -1;
+  };
+  // From the end, as Claude can have said the same before.
+  return messages
+    .toReversed()
+    .map((m, i) => {
+      const at = messages.length - 1 - i;
+      const parts = m.parts.toReversed();
+      return m.role === "assistant" && at > under && at < end
+        ? { ...m, parts: parts.filter((p) => !isLate(p)).reverse() }
+        : m;
+    })
+    .reverse()
+    .filter((m) => m.parts.length > 0);
 }
 
 /**
@@ -72,6 +114,7 @@ export class Transcript {
   }
 
   private pushUser(text: string, images: ImageInput[], id?: string): void {
+    this.goesOn();
     if (!images.length) this.proc.addUserMessage(text, id);
     else {
       const parts: ContentPart[] = images.map((i) => ({
@@ -157,6 +200,7 @@ export class Transcript {
   resumeTurn(at: number): string | null {
     const last = this.proc.getMessages().findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
     if (!last) return null;
+    this.goesOn();
     const info = last.metadata?.[TURN_FLAG] as TurnInfo | undefined;
     const { endedAt, end: _, error, tries: _tries, ...kept } = info ?? { startedAt: at };
     if (error !== undefined) {
@@ -206,6 +250,7 @@ export class Transcript {
 
   /** A `! <cmd>` run starts: the command shows as the user's message. */
   addBashCommand(command: string, id?: string): void {
+    this.goesOn();
     this.proc.addUserMessage(`! ${command}`, id);
     this.trim();
   }
@@ -234,6 +279,44 @@ export class Transcript {
     if (i < 0 || !message) return null;
     const fromEnd = all.slice(i + 1).filter((m) => m.role === "user").length;
     return { message, before: copy.slice(0, i), cut: new Set(all.slice(i).map((m) => m.id)), fromEnd };
+  }
+
+  /**
+   * The turn a user message began: its messages, the id of the one the next begins at, and the chat without it, given
+   * what was `late`. Null when the message began none, or isn't in the chat.
+   */
+  turnOf(
+    id: string,
+  ): { turn: UIMessage[]; next: string | null; without: (late: TakenOut["late"]) => UIMessage[] } | null {
+    const all = this.all();
+    const at = all.findIndex((m) => m.id === id && begins(m));
+    if (at === -1) return null;
+    const next = all.findIndex((m, i) => i > at && begins(m));
+    const end = next === -1 ? all.length : next;
+    return {
+      turn: all.slice(at, end),
+      next: all[end]?.id ?? null,
+      without: (late) => [
+        ...all.slice(0, at).filter((m) => !isRemoved(m)),
+        removedLine(),
+        ...late.reduce(withoutLate, all.slice(end)).filter((m) => !isRemoved(m)),
+      ],
+    };
+  }
+
+  /** The whole chat, to go back to. */
+  all(): UIMessage[] {
+    return structuredClone(this.proc.getMessages());
+  }
+
+  /** Whether a turn was removed, and nothing said since. */
+  hasRemoved(): boolean {
+    return this.proc.getMessages().some(isRemoved);
+  }
+
+  /** The conversation goes on without the removed turn, so it can't be put back into it. */
+  private goesOn(): void {
+    if (this.hasRemoved()) this.proc.setMessages(this.proc.getMessages().filter((m) => !isRemoved(m)));
   }
 
   addChunk(chunk: StreamChunk): void {

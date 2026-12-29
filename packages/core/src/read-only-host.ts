@@ -2,8 +2,9 @@
 // over its parent port, and gets the result or why it failed; then the process ends.
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { buildSdkEnv, claudePath, loadToken } from "./claude-code/env.js";
+import { buildSdkEnv, checkClaudeAccount, claudePath, loadToken, onOwnLogin } from "./claude-code/env.js";
 import { isObject } from "./json-file.js";
+import { isSignIn } from "./protocol.js";
 import { STOP } from "./read-only/host-ask.js";
 import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly } from "./read-only/read-only.js";
 
@@ -29,7 +30,7 @@ function requestOf(data: unknown): ReadOnlyRequest {
     (data.resume !== undefined && typeof data.resume !== "string") ||
     (data.forkSession !== undefined && typeof data.forkSession !== "boolean") ||
     (data.maxTurns !== undefined && (!Number.isInteger(data.maxTurns) || (data.maxTurns as number) <= 0)) ||
-    (data.token !== undefined && typeof data.token !== "string")
+    (data.signIn !== undefined && !isSignIn(data.signIn))
   )
     throw new Error("Claude's read-only host got a request it can't read");
   return data as ReadOnlyRequest;
@@ -56,7 +57,10 @@ port.on("message", ({ data }) => {
   asked = abort;
   const run = async (): Promise<ReadOnlyReply> => {
     const request = requestOf(data);
-    const cfg = { claudePath: claudePath(), env: buildSdkEnv(process.env, request.token ?? loadToken()), query };
+    const env = buildSdkEnv(process.env, request.signIn ?? { token: loadToken() });
+    // A query of one prompt sends it at once, so who pays is asked first. A token needs no asking: nothing outranks it.
+    if (onOwnLogin(env)) await checkClaudeAccount(env);
+    const cfg = { claudePath: claudePath(), env, query };
     const done = await runReadOnly(request, cfg, abort);
     return { type: "done", ...done };
   };

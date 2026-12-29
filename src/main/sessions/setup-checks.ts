@@ -1,5 +1,6 @@
 import { sep } from "node:path";
 import { claudePath, isOnPath } from "@moonvane/core/env";
+import type { SignIn } from "@moonvane/core/protocol";
 
 /** One line of home's setup checks (board *First run*): whether a session can start, and how alerts arrive. */
 export type SetupCheck = {
@@ -18,8 +19,8 @@ export type SetupFacts = {
   /** A packaged build; an unpackaged one on macOS is unsigned, so its notifications fail. */
   packaged: boolean;
   exists: (path: string) => boolean;
-  /** Reads the subscription token the sessions use, or throws why it can't. */
-  loadToken: () => unknown;
+  /** What the sessions sign in with, or throws why they can't. */
+  signIn: () => SignIn;
   /** MoonVane's session host module (`@moonvane/core/dist/session/session-host.js`). */
   sessionHost: string;
   notifications: boolean;
@@ -42,8 +43,13 @@ function claudeCheck(facts: SetupFacts): SetupCheck {
     };
   }
   try {
-    facts.loadToken();
-    return { ok: true, label: "Claude Code found, signed in", detail: null };
+    // Whether its own login works, only a Claude Code that runs can say.
+    const own = "noProfiles" in facts.signIn();
+    return {
+      ok: true,
+      label: own ? "Claude Code found, on its own login" : "Claude Code found, signed in",
+      detail: null,
+    };
   } catch (err) {
     return {
       ok: false,

@@ -256,7 +256,8 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 `coordinator-limits.json`, by the rule the usage meters go by (`src/shared/plan-window.ts`). While it is at or past
 `coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
-While either matters the clock is looked at once a minute. Signing in to Claude with another token forgets the reading.
+While either matters the clock is looked at once a minute. Signing in to Claude with another token, or turning
+`claudeLogin` on or off, forgets the reading, and those of the sessions that started before that no longer count.
 Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
 
@@ -410,7 +411,10 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   A coordinator that was archived is forgotten.
 
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
-  the stored one, since the chat holds only its newest part. The others go, with the words from them.
+  the stored one, since the chat holds only its newest part. The others go, with the words from them. When you removed a
+  turn, `removed` has what you said in it and when it was. An answer you gave the coordinator then is no word either, and
+  neither is another message that says the same. Putting the turn back doesn't bring those words back: the coordinator has
+  to ask again.
 
 **A question of a coordinator's own.** `ask_user` opens a question card in the coordinator's own host (`CardBroker.ask`),
 marked `coordinator`, and returns once you answered it
@@ -865,6 +869,21 @@ session was resumed opens none. What the surfaces before the cut last showed and
 them go in the new session's surface log, so a revision still has them after a restart; History doesn't list them again.
 The whole conversation stays in History under the old
 session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
+
+**Remove a turn.** The window's `remove-turn` takes one turn out of the conversation, and the turns after it stay
+([decision 2392](decisions/2392-a-turn-is-cut-from-a-copy.md)). `withoutTurn` in core's `without-turn.ts` copies the
+session with the Agent SDK, takes the turn's entries out of the copy's transcript and links the rest over the gap. A turn
+is what the chat shows as one: from its message to the next one that began a turn. With it go a later report on something
+it started in the background, and Claude's answer to that. It then reads the copy as Claude Code does, and when anything
+else changed, or the turn is in the summary of a compact, it deletes the copy and the chat says why; the session runs on
+as it was. Otherwise the session goes on with the copy the way it does after a rewind. The subagents the turn started go,
+and so does what Claude noted in it on the checklist. A surface it opened is again as it was before the turn, unless a
+later turn opened it again; one that wasn't there goes.
+
+Where the turn was stands a message with `REMOVED_FLAG`, until something is said after it. As long as it is there,
+`put-back` has the session go on with the conversation it had, from the host's memory: a restart takes that away, and the
+whole conversation is then in History only. A session that was a copy without a turn of its own gets another copy, since
+main would start it afresh otherwise.
 
 ### The session port
 
@@ -1468,6 +1487,14 @@ Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo(
 call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
 passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
 environment variables or arguments.
+
+**Claude Code's own login.** With `claudeLogin` on, main sends no token but the path of an empty folder (`SignIn` in
+`packages/core/src/protocol.ts`), and Claude Code signs in with the login it keeps itself
+([decision 2408](decisions/2408-a-session-can-use-claude-codes-own-login.md)). MoonVane never reads that login.
+`buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
+folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
+host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP
+server of yours (`strictMcpConfig`), so they get no connectors either.
 
 ## Phone
 

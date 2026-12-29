@@ -375,7 +375,7 @@ function createHarness(
     notificationsSupported: () => true,
     log: openLog(logs, "main", 100_000),
     ...(overrides.now ? { now: overrides.now } : {}),
-    loadToken: () => "",
+    signIn: () => ({ token: "" }),
     listHistory: async () => historyList,
     folderHistory: async (dir) => (overrides.kept ?? historyList).filter((s) => s.cwd === dir),
     historySession: async (id) => [...historyList, ...(overrides.kept ?? [])].find((s) => s.sessionId === id) ?? null,

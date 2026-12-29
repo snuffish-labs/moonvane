@@ -848,6 +848,18 @@ describe("the end of a word", () => {
     expect(await tell(by, report, order.word)).toHaveProperty("decision");
   });
 
+  it("comes with the turn it was typed in, also when another says the same", async () => {
+    const { by, report, note, tell, type, process } = await atWork();
+    type(by, "Yes, merge it.");
+    type(by, "Yes, merge it.");
+    const { word } = await note(by, "Yes, merge it");
+    const order = await note(by, ORDER);
+    const left = [GOAL, "Yes, merge it."];
+    process(by).tell({ type: "rewound", left, removed: { said: ["Yes,  merge it."], spans: [{ from: 0, to: 1 }] } });
+    expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
+    expect(await tell(by, report, order.word)).toHaveProperty("decision");
+  });
+
   it("comes when the user takes it back, and no quote brings it back but one they type again", async () => {
     const before = await atWork();
     const { word } = await before.note(before.by, "a new lockfile is fine");
@@ -1511,6 +1523,18 @@ describe("an answer to a question of the coordinator's own", () => {
     expect(await tell(by, report, word)).toHaveProperty("decision");
     // Back to a wake, the answer could be from before it or after.
     rewind(GOAL);
+    expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
+  });
+
+  it("ends when the user removes the turn they gave it in, and not when they remove another", async () => {
+    const { by, report, word, tell, process } = await answered();
+    const at = Date.now();
+    const remove = (from: number, to: number | null) =>
+      process(by).tell({ type: "rewound", left: [GOAL], removed: { said: [], spans: [{ from, to }] } });
+    remove(0, at - 60_000);
+    remove(at + 60_000, null);
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    remove(at - 60_000, null);
     expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
   });
 
