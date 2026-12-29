@@ -7,7 +7,16 @@ import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import { shop } from "../app-data.js";
 import type { BridgeData } from "../bridge.js";
-import { cartChecklist, cartHello, compact, compactedHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
+import {
+  cartChecklist,
+  cartHello,
+  compact,
+  compactedHello,
+  endedHello,
+  mcpServers,
+  SHOP_FILES,
+  scrolledHello,
+} from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -47,10 +56,14 @@ const row = (rest: Partial<SessionInfo> = {}): SessionInfo => ({
   ...{ id: CART, title: "Cart total rounding", cwd: FOLDER, state: "running", startedAt: now - 80 * MIN },
   ...rest,
 });
+/** The boards' cart has its files in another folder than the example's sessions. */
+const here = <T extends object>(boards: T): T =>
+  JSON.parse(JSON.stringify(boards).replaceAll("/Users/me/work/shop-web", FOLDER));
 const withCart = (says: object, info: SessionInfo = row()): BridgeData => ({
   ...three,
+  files: here(SHOP_FILES),
   sessions: [info, ...others],
-  said: { ...three.said, [CART]: [says] },
+  said: { ...three.said, [CART]: [here(says)] },
 });
 
 /** Claude is done with the last turn, or four minutes into it. */

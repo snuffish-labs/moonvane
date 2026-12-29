@@ -597,6 +597,39 @@
   }
 }
 
+/* The files `@` lists: a line each over the whole width, where the folder gives way first. */
+.kd-menu > .kd-menu-files {
+  flex: 1;
+  width: auto;
+}
+.kd-menu-files > .kd-ctx-item {
+  box-sizing: border-box;
+  min-height: 0;
+  justify-content: flex-start;
+  outline: none;
+  cursor: pointer;
+}
+.kd-menu-file,
+.kd-menu-file-at {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-menu-file {
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-menu-file-at {
+  flex-shrink: 9999;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-menu-file-is {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+
 /* The conversation (DESIGN.md "Chat log"). */
 /* The chat column fills the session's rail: the log takes the room the header, subagents and message box leave. */
 .kd-column {

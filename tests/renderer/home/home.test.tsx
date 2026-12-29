@@ -34,6 +34,7 @@ async function home(changes: Partial<HomeProps> = {}) {
     ...{ mac: false, lastFolder: null, recent, now: NOW, defaultModel: "Opus 5.5 · high", covered: false },
     pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
     readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
+    readFiles: vi.fn(async (folder: string) => [{ folder, paths: ["src/total.ts"] }]),
     busy: [],
     onStart: vi.fn(async () => undefined),
     onOpenCloud: vi.fn(async () => undefined),
@@ -114,6 +115,21 @@ describe("home", () => {
     await act(async () => rerender({ lastFolder: DOTFILES }));
     expect(title()).toBe("What’s next in dotfiles?");
     expect(readFolder.mock.calls).toEqual([[KLADLER], [DOTFILES]]);
+  });
+
+  it("lists the picked folder's files for an @", async () => {
+    const { readFiles } = await home();
+    act(() => box().focus());
+    const typed = { value: "Look at @tot", selectionStart: 12, selectionEnd: 12 };
+    await act(async () => void fireEvent.input(box(), { target: typed }));
+    expect(readFiles).toHaveBeenCalledWith(KLADLER);
+    fireEvent.click(await screen.findByRole("option", { name: /total\.ts/ }));
+    expect(box().value).toBe("Look at @src/total.ts ");
+    // The folder's coordinator may run in another of its repositories.
+    fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Coordinate/ }));
+    await act(async () => void fireEvent.input(box(), { target: typed }));
+    fireEvent.click(await screen.findByRole("option", { name: /total\.ts/ }));
+    expect(box().value).toBe(`Look at @${KLADLER}/src/total.ts `);
   });
 
   it("starts with Enter, in the mode and on the model picked, and not before", async () => {
@@ -820,6 +836,7 @@ describe("home", () => {
             covered={false}
             pickFolder={vi.fn(async () => null)}
             readFolder={readFolder}
+            readFiles={async () => []}
             busy={[]}
             onStart={onStart}
             onOpenCloud={onOpenCloud}
@@ -878,6 +895,7 @@ describe("home", () => {
               covered={false}
               pickFolder={vi.fn(async () => null)}
               readFolder={vi.fn(async (cwd) => folderWith(cwd))}
+              readFiles={async () => []}
               busy={[]}
               onStart={vi.fn(async () => undefined)}
               onOpenCloud={vi.fn(async () => undefined)}
