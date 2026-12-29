@@ -171,6 +171,29 @@ it.concurrent("works a table with the keys, the bars and the handles, and keeps 
   expect((await markdown(p)).split("\n")[1]).toBe("| :-- | --: |");
 }, 60_000);
 
+it.concurrent("closes only the menu on an Esc that comes before the menu has the focus", async () => {
+  const { p, field } = await write("| Name | Size |\n| :--- | ---: |\n| a | 1 |\n\nUnder it");
+  // A menu opened by a press takes the focus in the next frame, which is late on a busy machine (#2351).
+  const closes = async (opener: Locator, menu: string) => {
+    await p.evaluate(() => {
+      const frame = window.requestAnimationFrame;
+      window.requestAnimationFrame = () => 0;
+      window.addEventListener("keyup", () => (window.requestAnimationFrame = frame), { once: true });
+    });
+    await opener.click();
+    await p.getByRole("menu", { name: menu }).waitFor();
+    expect(await opener.evaluate((el) => el === document.activeElement)).toBe(true);
+    await p.keyboard.press("Escape");
+    await p.getByRole("menu", { name: menu }).waitFor({ state: "detached" });
+    expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
+  };
+  await field.getByRole("cell", { name: "1", exact: true }).click();
+  await closes(p.getByRole("button", { name: "This row" }), "This row");
+  await closes(p.getByRole("button", { name: "This column" }), "This column");
+  await select(field, "Under it");
+  await closes(p.getByRole("toolbar", { name: "Format" }).getByRole("button", { name: "Text" }), "Turn into");
+}, 60_000);
+
 it.concurrent("adds from the / menu, which only opens where a word starts and closes on Esc", async () => {
   const { p } = await write("Either");
   const menu = p.getByRole("listbox", { name: "Add" });
