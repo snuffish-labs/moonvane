@@ -12,11 +12,20 @@ const STATUSES = [
 
 export const ISSUE = { organization: "harbor/web", id: 187 };
 
+const EVERYONE = [
+  { id: "U_1", login: "sam-l", name: "Sam Lind" },
+  { id: "U_2", login: "mira", name: "Mira K." },
+];
+const MILESTONES = [
+  { id: "M_24", title: "v2.4" },
+  { id: "M_25", title: "v2.5" },
+];
+
 /** Those who can get an issue, on two pages. */
 const assignable = (after: unknown) =>
   after
-    ? { pageInfo: { hasNextPage: false }, ...list([{ id: "U_1", login: "sam-l" }]) }
-    : { pageInfo: { hasNextPage: true, endCursor: "next" }, ...list([{ id: "U_2", login: "mira" }]) };
+    ? { pageInfo: { hasNextPage: false }, ...list(EVERYONE.slice(0, 1)) }
+    : { pageInfo: { hasNextPage: true, endCursor: "next" }, ...list(EVERYONE.slice(1)) };
 
 /** What becomes of the next change: it isn't answered, `made` or not; GitHub refuses it; or there is no network. */
 type Next = "goes through" | "lost, made" | "lost" | "offline" | "cut off" | { type?: string; message: string };
@@ -34,6 +43,8 @@ export function issueOnGitHub({
     ...{ title: "Paste coordinates", body: "One.\r\nTwo.", state: "OPEN", status: statuses ? "Todo" : null },
     stateReason: null as string | null,
     updatedAt: Date.parse("2026-12-21T09:00:00Z"),
+    milestone: "v2.4" as string | null,
+    assignees: [{ id: "U_3", login: "tove", name: "Tove N." }],
     comments: [{ fullDatabaseId: "31", body: "First", author: { login: "tove", name: "Tove N." } }],
   };
   /** Who the CLI is signed in as. */
@@ -49,8 +60,15 @@ export function issueOnGitHub({
   const shown = () => ({
     ...{ id: "I_187", number: 187, title: issue.title, body: issue.body, state: issue.state, issueType: null },
     stateReason: issue.stateReason,
-    ...{ repository, status: STATUSES.find((s) => s.name === issue.status) ?? null, milestone: null, parent: null },
-    ...{ closedByPullRequestsReferences: list([]), assignees: list([]), subIssues: list([]), linkedBranches: list([]) },
+    ...{ repository, status: STATUSES.find((s) => s.name === issue.status) ?? null, parent: null },
+    milestone: issue.milestone === null ? null : { title: issue.milestone },
+    ...{ viewerCanAssign: may, viewerCanSetMilestone: may },
+    ...{
+      closedByPullRequestsReferences: list([]),
+      assignees: list(issue.assignees),
+      subIssues: list([]),
+      linkedBranches: list([]),
+    },
     ...{ pulls: { totalCount: 0, nodes: [] }, url: "https://github.com/harbor/web/issues/187" },
     ...{ createdAt: "2026-12-20T09:00:00Z", updatedAt: new Date(issue.updatedAt).toISOString() },
     author: { login: "tove", name: "Tove N." },
@@ -60,6 +78,15 @@ export function issueOnGitHub({
       nodes: issue.comments.map((c) => ({ ...c, createdAt: "2026-12-21T09:00:00Z", lastEditedAt: null })),
     },
   });
+
+  function update(mutation: string, v: Record<string, unknown>) {
+    if (mutation.includes("assigneeIds"))
+      issue.assignees = [...EVERYONE, ...issue.assignees].filter((one) => (v.people as string[]).includes(one.id));
+    else if (mutation.includes("milestoneId"))
+      issue.milestone = MILESTONES.find((one) => one.id === v.milestone)?.title ?? null;
+    else if (mutation.includes("title: $to")) issue.title = String(v.to);
+    else issue.body = String(v.to);
+  }
 
   function make(mutation: string, v: Record<string, unknown>) {
     issue.updatedAt += 1000;
@@ -80,8 +107,7 @@ export function issueOnGitHub({
     } else if (mutation.includes("closeIssue"))
       Object.assign(issue, { state: "CLOSED", stateReason: String(v.reason) });
     else if (mutation.includes("reopenIssue")) issue.state = "OPEN";
-    else if (mutation.includes("title: $to")) issue.title = String(v.to);
-    else issue.body = String(v.to);
+    else update(mutation, v);
     return Response.json({ data: { done: { issue: { updatedAt: new Date(issue.updatedAt).toISOString() } } } });
   }
 
@@ -109,6 +135,10 @@ export function issueOnGitHub({
       return offline();
     }
     const under = list(subIssues.map((one) => ({ ...one, repository: { nameWithOwner: "harbor/web" } })));
+    if (query.includes("milestones("))
+      return Response.json({
+        data: { repository: { milestones: { pageInfo: { hasNextPage: false }, ...list(MILESTONES) } } },
+      });
     if (query.includes("assignableUsers"))
       return Response.json({
         data: {

@@ -105,6 +105,8 @@ export const DEFAULT_KEYS = {
   "devops.start": "S",
   "devops.reply": "R",
   "devops.move": "M",
+  "devops.people": "A",
+  "devops.milestone": "L",
   "devops.draft": "D",
   "devops.earlier": "P",
   "devops.editDraft": "E",

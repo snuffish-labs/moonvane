@@ -96,6 +96,8 @@ const details = parts<IssueDetails>({
         )(v),
     }),
   ),
+  people: listOf(person),
+  gives: listOf(text),
   readOnly: (v) => v === undefined || v === "changes" || v === "text",
   url: text,
 });

@@ -1,14 +1,23 @@
 // What a comment on an issue can name (plan GH11): people by `@` and their login, and issues and pull requests by `#`.
+// Also who can have an issue, and which milestones it can be in.
 // Read only.
 
 import { ask, type Json } from "../api/ask.js";
 import type { IssueKey, LinkableOnGitHub } from "../protocol.js";
-import { count, inside, listIn, repositoryOf, text, typeOf } from "./issues.js";
+import { count, inside, listIn, personOf, repositoryOf, text, typeOf } from "./issues.js";
 
 const PEOPLE = `query ($owner: String!, $name: String!, $after: String) {
   viewer { login }
   repository(owner: $owner, name: $name) {
-    assignableUsers(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id login } }
+    assignableUsers(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id login name } }
+  }
+}`;
+
+const MILESTONES = `query ($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    milestones(first: 100, after: $after, states: OPEN, orderBy: { field: DUE_DATE, direction: ASC }) {
+      pageInfo { hasNextPage endCursor } nodes { id title }
+    }
   }
 }`;
 
@@ -27,19 +36,42 @@ const ofRepository = ({ organization }: IssueKey) => {
   return { owner, name };
 };
 
-/** Everyone the repository's issues can be given to, and who asks. */
-export async function assignableIn(key: IssueKey, token: string, get: typeof fetch) {
+/** Every page of a list of the repository's, and who asks. `what`: what it is called when GitHub doesn't send it. */
+async function allIn(
+  query: string,
+  list: string,
+  what: string,
+  key: IssueKey,
+  token: string,
+  get: typeof fetch,
+): Promise<{ all: Json[]; me: unknown }> {
   const all: Json[] = [];
   let after: unknown = null;
   for (;;) {
-    const { data, missing } = await ask(PEOPLE, { ...ofRepository(key), after }, token, get);
-    const { assignableUsers } = inside(data.repository);
-    if (!assignableUsers) throw new Error(missing.join(" ") || "GitHub didn't say who is in the repository");
-    all.push(...listIn(assignableUsers));
-    const page = inside(inside(assignableUsers).pageInfo);
+    const { data, missing } = await ask(query, { ...ofRepository(key), after }, token, get);
+    const found = inside(data.repository)[list];
+    if (!found) throw new Error(missing.join(" ") || `GitHub didn't say ${what}`);
+    all.push(...listIn(found));
+    const page = inside(inside(found).pageInfo);
     if (page.hasNextPage !== true) return { all, me: inside(data.viewer).login };
     after = page.endCursor;
   }
+}
+
+/** Everyone the repository's issues can be given to, and who asks. */
+export const assignableIn = (key: IssueKey, token: string, get: typeof fetch) =>
+  allIn(PEOPLE, "assignableUsers", "who is in the repository", key, token, get);
+
+/** By the names people read, with their logins as `id`. */
+export async function teamOf(key: IssueKey, token: string, get: typeof fetch) {
+  const { all, me } = await assignableIn(key, token, get);
+  return all.map((one) => personOf(one, text(me, "who you are")));
+}
+
+/** The repository's open milestones, the one due first on top. */
+export async function milestonesIn(key: IssueKey, token: string, get: typeof fetch) {
+  const { all } = await allIn(MILESTONES, "milestones", "which milestones there are", key, token, get);
+  return all.map((one) => ({ id: text(one.id, "a milestone's id"), title: text(one.title, "a milestone's title") }));
 }
 
 /** By their logins, which is what GitHub reads after an `@`. */

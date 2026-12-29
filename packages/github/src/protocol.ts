@@ -98,6 +98,10 @@ export type IssueDetails = NearIssue & {
   failed: null;
   /** The status it has and those you can give it, in the repository's order (plan GH11). */
   goes: IssueStatus[];
+  /** Everyone who has it, you first. */
+  people: IssuePerson[];
+  /** Which of these you may change: who has it, and its milestone, as a change names them. */
+  gives: ("assigned" | "sprint")[];
   /** You may comment on it, and not change it; `text`: only its title and text are closed to you. */
   readOnly?: "changes" | "text";
   url: string;

@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Edit, Move } from "@moonvane/azure-devops/protocol";
+import type { Edit, Give, Move } from "@moonvane/azure-devops/protocol";
 import { GitHub } from "@moonvane/github";
 import { afterEach, expect, it, vi } from "vitest";
 import { ISSUE, issueOnGitHub } from "../../../packages/github/tests/issue-on-github.js";
@@ -159,4 +159,21 @@ it("sends nothing once you stop using GitHub, and keeps what waits for when you 
   await new Promise((done) => setTimeout(done, 20));
   expect(hub.sent).toEqual([]);
   expect(writes.waiting()).toHaveLength(1);
+});
+
+it("keeps who gets an issue without network, and asks you when someone else changed that meanwhile", async () => {
+  const first = await opened();
+  const give: Give = { what: "assigned", rev: first.rev, from: "tove", to: "sam-l", comment: null, filled: [] };
+  first.hub.next.push("offline");
+  expect(await first.writes.change(ISSUE, give)).toEqual({ state: "waits" });
+  first.hub.issue.assignees = [{ id: "U_2", login: "mira", name: "Mira K." }];
+  first.hub.issue.updatedAt += 1000;
+  const { hub, writes } = await opened(first.hub, first.profile);
+  writes.goOut();
+  await vi.waitFor(() =>
+    expect(writes.waiting()[0]?.held).toMatchObject({
+      ...{ why: "changed", now: "mira", what: ["assignee to Mira K."], fields: ["assigned"] },
+    }),
+  );
+  expect(hub.sent).toEqual([]);
 });

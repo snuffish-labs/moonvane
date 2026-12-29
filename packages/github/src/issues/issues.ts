@@ -94,11 +94,16 @@ export function personOf(person: unknown, me: string): IssuePerson {
   return { id, name: typeof name === "string" && name ? name : id, ...(id === me && { you: true }) };
 }
 
+/** Everyone who has it, you first. */
+export function peopleIn(issue: Json, me: string): IssuePerson[] {
+  const have = listIn(issue.assignees).map((one) => personOf(one, me));
+  return [...have.filter((one) => one.you), ...have.filter((one) => !one.you)];
+}
+
 export function nearOf(issue: Json, me: string): NearIssue {
   const { organization } = repositoryOf(issue);
   const { state, category } = stateOf(issue);
   const closed = issue.state === "CLOSED";
-  const have = listIn(issue.assignees).map((one) => personOf(one, me));
   return {
     organization,
     id: count(issue.number, "its number"),
@@ -107,7 +112,7 @@ export function nearOf(issue: Json, me: string): NearIssue {
     // Without a status it says no more than that it is closed.
     state: closed && issue.status === null ? "Closed" : state,
     category: closed ? "finished" : category,
-    assigned: have.find((one) => one.you) ?? have[0] ?? null,
+    assigned: peopleIn(issue, me)[0] ?? null,
   };
 }
 

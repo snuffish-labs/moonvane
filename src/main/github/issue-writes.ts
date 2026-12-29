@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type Approved, Outbox, seenOf } from "@moonvane/azure-devops";
 import type {
   Edit,
+  Give,
   Move,
   Moved,
   ReplyTo,
@@ -108,7 +109,7 @@ export class IssueWrites {
     return this.sendOrWait(key, { comment: reply }, () => this.commentNow(key, reply));
   }
 
-  change(key: WorkItemKey, change: Move | Edit): Promise<Moved | Waits> {
+  change(key: WorkItemKey, change: Move | Edit | Give): Promise<Moved | Waits> {
     return this.sendOrWait(key, { change }, () => this.changeNow(key, change));
   }
 
@@ -118,7 +119,7 @@ export class IssueWrites {
   }
 
   /** What is left to send of a change that was made without its comment. */
-  private leftOf({ comment }: Move | Edit, sent: Awaited<ReturnType<IssueWrites["changeNow"]>>) {
+  private leftOf({ comment }: Move | Edit | Give, sent: Awaited<ReturnType<IssueWrites["changeNow"]>>) {
     if (!sent.made || !comment) return sent;
     return { ...sent, ...sent.made, left: { comment: { ...comment, draft: randomUUID() } } };
   }
@@ -186,7 +187,7 @@ export class IssueWrites {
   // A write to GitHub: only your Send on the sheet that shows the change leads here (decision 0059).
   private async changeNow(
     key: WorkItemKey,
-    change: Move | Edit,
+    change: Move | Edit | Give,
   ): Promise<Moved & Pick<Changed, "made"> & { rev?: number }> {
     const before = this.tries.get(nameOf(key)) ?? [];
     const { tries, ...sent } = await this.deps.gitHub.change(key, change, before).catch((err: unknown): Changed => {
@@ -195,9 +196,14 @@ export class IssueWrites {
     });
     if (tries.length > 0) this.tries.set(nameOf(key), tries);
     else this.tries.delete(nameOf(key));
-    this.told(key, `change of the ${change.what}`, sent, sent.made !== undefined);
+    this.told(
+      key,
+      change.what === "assigned" ? "change of who has it" : `change of the ${change.what}`,
+      sent,
+      sent.made !== undefined,
+    );
     if (sent.state === "refused") return { ...sent, asks: [] };
-    if (sent.state === "unsure") return { ...sent, tries: [change] };
+    if (sent.state === "unsure") return { ...sent, tries: [] };
     return sent;
   }
 

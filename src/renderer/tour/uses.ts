@@ -408,6 +408,10 @@ export const USES: Record<string, readonly Use[]> = {
   "write-in-the-discussion": [...press("{devops.reply}", { in: WORK }), inside(".kd-write")],
   "name-and-link-in-a-comment": [...press("↵ · ⇥", { in: ".kd-mention" }), inside(".kd-mention")],
   "move-an-item": [...press("{devops.move}", { in: WORK }), ...click("Move", WORK)],
+  "give-an-issue": [
+    ...press("{devops.people} · {devops.milestone}", { in: ITEM }),
+    ...click("Who has it:… · Milestone:…", ITEM),
+  ],
   "edit-an-item": [...press("{devops.edit}", { in: ITEM }), ...click("Edit", ITEM)],
   "format-while-you-write": [
     ...press("{write.markdown} · ⌘I · ⌘E", { in: WRITING }),

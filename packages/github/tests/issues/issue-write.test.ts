@@ -211,3 +211,58 @@ it("may have arrived when GitHub's own servers fail, and hasn't when GitHub answ
 it("changes only a part an issue on GitHub has", async () => {
   await expect(change(issueOnGitHub(), to({ what: "criteria", from: "", to: "x" }))).rejects.toThrow("no criteria");
 });
+
+describe("who has an issue", () => {
+  const give = (from: string, wanted: string) => to({ what: "assigned", from, to: wanted });
+
+  it("is set to those you ticked, and someone who left the repository can stay", async () => {
+    const hub = issueOnGitHub();
+    expect(await change(hub, give("tove", "sam-l, tove"))).toMatchObject({ state: "sent" });
+    expect(hub.sent).toEqual([{ does: "updateIssue", id: "I_187", people: ["U_1", "U_3"] }]);
+    const read = await readIssue(ISSUE, "made-up", hub.get);
+    expect(read.people).toMatchObject([{ id: "sam-l", you: true }, { id: "tove" }]);
+    expect(await change(hub, give("sam-l, tove", ""))).toMatchObject({ state: "sent" });
+    expect(hub.issue.assignees).toEqual([]);
+  });
+
+  it("isn't sent when someone else changed it since, or to one who can't have it", async () => {
+    const hub = issueOnGitHub();
+    expect(await change(hub, give("", "mira"))).toMatchObject({ state: "changed", now: "tove" });
+    expect(await change(hub, give("tove", "jonas"))).toMatchObject({
+      ...{ state: "refused", error: "jonas can't have issues in harbor/web." },
+    });
+    expect(hub.sent).toEqual([]);
+  });
+
+  it("isn't sent again when it had arrived", async () => {
+    const hub = issueOnGitHub();
+    hub.next.push("lost, made");
+    expect(await change(hub, give("tove", "mira"))).toMatchObject({ state: "sent" });
+    expect(hub.sent).toHaveLength(1);
+  });
+});
+
+describe("the milestone of an issue", () => {
+  const put = (from: string, wanted: string) => to({ what: "sprint", from, to: wanted });
+
+  it("is set to an open one, or to none", async () => {
+    const hub = issueOnGitHub();
+    expect(await change(hub, put("web\\v2.4", "web\\v2.5"))).toMatchObject({ state: "sent" });
+    expect(await change(hub, put("web\\v2.5", "web"))).toMatchObject({ state: "sent" });
+    expect(hub.sent.map((s) => s.milestone)).toEqual(["M_25", null]);
+    expect((await readIssue(ISSUE, "made-up", hub.get)).sprint).toBe("web");
+  });
+
+  it("isn't sent to one that was closed or renamed meanwhile", async () => {
+    const hub = issueOnGitHub();
+    expect(await change(hub, put("web\\v2.4", "web\\v9"))).toMatchObject({
+      ...{ state: "refused", error: "harbor/web has no open milestone v9." },
+    });
+    expect(hub.sent).toEqual([]);
+  });
+});
+
+it("says which of the two you may change", async () => {
+  const gives = async (may: boolean) => (await readIssue(ISSUE, "made-up", issueOnGitHub({ may }).get)).gives;
+  expect([await gives(true), await gives(false)]).toEqual([["assigned", "sprint"], []]);
+});

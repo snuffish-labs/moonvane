@@ -307,6 +307,8 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | # | Link a work item, in a comment on one | |
 | ! | Link a pull request, in a comment on a work item | |
 | M | Move the work item to another state or sprint, from its page or the board | `devops.move` |
+| A | Change who has an issue on GitHub, on its page | `devops.people` |
+| L | Change the milestone of an issue on GitHub, on its page | `devops.milestone` |
 | D | Have Claude draft a reply, in Threads | `devops.draft` |
 | P | Show or hide the earlier messages of a long discussion, in Threads | `devops.earlier` |
 | E | Edit Claude's draft, on a work item's page and in Threads | `devops.editDraft` |

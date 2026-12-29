@@ -5,7 +5,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
-import { issuePage } from "../../src/renderer/example/issue-page.js";
+import { CAN_GET_ONE, issuePage, MILESTONES } from "../../src/renderer/example/issue-page.js";
 import { ITEMS, itemData } from "../../src/renderer/example/item-data.js";
 import { gitHubRead } from "./github-data.js";
 import { brokenLabels } from "./labels.js";
@@ -50,6 +50,7 @@ function issueIn(within: string): BridgeData {
     ...{ past: [], sessions: [], waiting: [], diffs: [], inbox: { state: "signed-out" } },
     ...(itemData.work && { work: itemData.work }),
     ...{ gitHub: { ...gitHub, read: { ...gitHub.read, issues } }, items: { 187: issue }, states: issue.goes },
+    ...{ teammates: CAN_GET_ONE, sprints: MILESTONES },
   };
 }
 
@@ -93,6 +94,32 @@ const ATLAS = issueIn("example-labs/atlas");
 type Shot = { board: string; data: BridgeData; width?: number; open: (page: Page) => Promise<void>; sheet?: string };
 const SHOTS: Shot[] = [
   { board: "WH-issue", data: ATLAS, open: openIssue },
+  {
+    ...{ board: "WH-people", data: ATLAS },
+    open: async (page) => {
+      await openIssue(page);
+      await page.keyboard.press("a");
+      await page.getByRole("menuitemcheckbox", { name: "Mira K." }).click();
+    },
+  },
+  {
+    ...{ board: "WH-people-sheet", data: ATLAS, sheet: "Change who has example-labs/atlas #187" },
+    open: async (page) => {
+      await openIssue(page);
+      await page.keyboard.press("a");
+      await page.getByRole("menuitemcheckbox", { name: "Tove N." }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Mira K." }).click();
+      await page.keyboard.press("Enter");
+    },
+  },
+  {
+    ...{ board: "WH-milestone", data: ATLAS },
+    open: async (page) => {
+      await openIssue(page);
+      await page.keyboard.press("l");
+      await page.getByRole("menuitem", { name: "v2.5" }).waitFor();
+    },
+  },
   {
     ...{ board: "WH-comment", data: ATLAS, sheet: "Comment on example-labs/atlas #187" },
     open: async (page) => {

@@ -194,6 +194,7 @@ import {
   type Drop,
   type Dropped,
   type Edit,
+  type Give,
   type Linked,
   type LinkedPull,
   type Made,
@@ -265,6 +266,12 @@ function disambiguatedTeammates(
     const collides = everyone.some((o) => o.id !== person.id && o.name.toLowerCase() === person.name.toLowerCase());
     return collides ? { ...person, email: account } : person;
   });
+}
+
+/** A work item is given to people in Azure DevOps itself. */
+function notGiven(change: Move | Edit | Give): Move | Edit {
+  if (change.what === "assigned") throw new Error("Only an issue on GitHub is given to people from here");
+  return change;
 }
 
 export class AzureDevOps {
@@ -1114,7 +1121,7 @@ export class AzureDevOps {
       ({ organization, id, approved }) =>
         "comment" in approved
           ? this.commentNow({ organization, id }, approved.comment)
-          : this.changeNow({ organization, id }, approved.change),
+          : this.changeNow({ organization, id }, notGiven(approved.change)),
     );
   }
 
@@ -1240,7 +1247,8 @@ export class AzureDevOps {
     return this.withAuth((auth) => sprintsFrom(item, team, auth, this.deps.fetch));
   }
 
-  change(key: WorkItemKey, change: Move | Edit): Promise<Moved | Waits> {
+  async change(key: WorkItemKey, asked: Move | Edit | Give): Promise<Moved | Waits> {
+    const change = notGiven(asked);
     return this.sendOrWait(key, { change }, () => this.changeNow(key, change));
   }
 

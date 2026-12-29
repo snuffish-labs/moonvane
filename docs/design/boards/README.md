@@ -400,6 +400,11 @@ build in Mocha and Latte after direction A that Snuffish picked for
 [#2216](https://github.com/snuffish-labs/moonvane/issues/2216). They win over the DevOps mockups on the head of an item's
 page and the titles of its sheets, and `GH-sub-issues` was drawn again with the same title.
 
+`WH-people` and `WH-milestone` show who has an issue and its milestone, changed on the fact itself, and `WH-people-sheet`
+the sheet that shows it before it is sent. They are drawn over the build in Mocha and Latte on 2026-12-29, after direction
+A that Snuffish picked for [#2133](https://github.com/snuffish-labs/moonvane/issues/2133). The other `WH-*` boards of an
+issue were taken from the build again then, with the two buttons and **Draft with Claude**.
+
 The `GH-*` boards show GitHub beside Azure DevOps ([#2041](https://github.com/snuffish-labs/moonvane/issues/2041)), drawn
 over the build in Mocha and Latte on 2026-12-27 after what Snuffish picked: *One list*, *Name on every row* and *Find and
 tick*. `GH-pulls` is Pull requests with two-line rows, `GH-one-repository` the same

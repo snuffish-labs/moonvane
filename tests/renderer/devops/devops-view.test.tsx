@@ -34,7 +34,7 @@ import { bothWork } from "../../../src/renderer/devops/host.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { gitHubIssues } from "../../../src/renderer/example/github-issues.js";
-import { issuePage } from "../../../src/renderer/example/issue-page.js";
+import { CAN_GET_ONE, issuePage, MILESTONES } from "../../../src/renderer/example/issue-page.js";
 import { narrowTo } from "../../../src/renderer/places/narrowed.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
@@ -1654,6 +1654,83 @@ describe("with issues on GitHub", () => {
     items.sprints.mockResolvedValue([]);
     fireEvent.click(screen.getByRole("button", { name: /^In progress/ }));
     expect(await screen.findByRole("menuitem", { name: /^Duplicate/, hidden: true })).toBeTruthy();
+  });
+
+  it("gives an issue to those you tick with A, once the sheet has shown it", async () => {
+    const { items } = show(both, async () => issuePage(NOW));
+    items.teammates.mockResolvedValue(CAN_GET_ONE);
+    items.move.mockResolvedValue({ state: "sent" });
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    const button = await screen.findByRole("button", { name: "Who has it: You, Tove N." });
+    pressKey("A");
+    const person = (name: string) => screen.findByRole("menuitemcheckbox", { name: new RegExp(name), hidden: true });
+    fireEvent.click(await person("Mira K."));
+    fireEvent.click(await person("Tove N."));
+    expect((await person("Tove N.")).getAttribute("aria-checked")).toBe("false");
+    fireEvent.keyDown(await person("Tove N."), { key: "Enter" });
+    const sheet = await screen.findByRole("dialog", { name: "Change who has example-labs/atlas #187" });
+    expect(sheet.textContent).toContain("AssignedYou, Tove N. to You, Mira K.");
+    expect(items.move).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Send 1 change/ }));
+    await waitFor(() => expect(items.move).toHaveBeenCalledOnce());
+    expect(items.move.mock.calls[0]?.[1]).toMatchObject({
+      ...{ what: "assigned", from: "sam-lind, tove", to: "mira, sam-lind" },
+    });
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("puts an issue in another milestone with L, or in none", async () => {
+    const { items } = show(both, async () => issuePage(NOW));
+    items.sprints.mockResolvedValue(MILESTONES);
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    await screen.findByRole("button", { name: "Milestone: v2.4" });
+    pressKey("L");
+    fireEvent.keyDown(await screen.findByRole("menuitem", { name: /^v2.5/, hidden: true }), { key: "2" });
+    const sheet = await screen.findByRole("dialog", { name: "Move example-labs/atlas #187 to v2.5" });
+    expect(sheet.textContent).toContain("Milestonev2.4 to v2.5");
+    // Its sub-issues have milestones of their own.
+    expect(sheet.textContent).not.toContain("isn't done");
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Cancel/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    pressKey("L");
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^No milestone/, hidden: true }));
+    expect(
+      (await screen.findByRole("dialog", { name: "Take example-labs/atlas #187 out of v2.4" })).textContent,
+    ).toContain("v2.4 to no milestone");
+  });
+
+  it.each([
+    ["devops.people", /^Who has it/],
+    ["devops.milestone", /^Milestone:/],
+  ] as const)("opens %s with the key you gave it, and shows that key", async (id, name) => {
+    bindKeys({ [id]: "Mod+Shift+U" });
+    const { items } = show(both, async () => issuePage(NOW));
+    items.teammates.mockResolvedValue(CAN_GET_ONE);
+    items.sprints.mockResolvedValue(MILESTONES);
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect((await screen.findByRole("button", { name })).textContent).toContain(keyText("Mod+Shift+U", false));
+    pressKey(id === "devops.people" ? "A" : "L");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    pressKey("Mod+Shift+U", document.body, { mac: false });
+    expect(await screen.findByRole("menu", { hidden: true })).toBeTruthy();
+  });
+
+  it("only says who has an issue, and its milestone, where you may change neither", async () => {
+    show(both, async () => ({ ...issuePage(NOW), gives: [] }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    expect(await screen.findByText("Milestone")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(?:Milestone|Who has it):/ })).toBeNull();
+    pressKey("A");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByText("who has it")).toBeNull();
+  });
+
+  it("says why it can't list who can have an issue", async () => {
+    const { items } = show(both, async () => issuePage(NOW));
+    items.teammates.mockRejectedValue(new Error("GitHub answered 502"));
+    fireEvent.click(screen.getByRole("button", { name: "Paste coordinates into search" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Who has it/ }));
+    expect(await screen.findByText("Couldn't read who can have it. GitHub answered 502")).toBeTruthy();
   });
 
   it("takes a reply beside the list, where a comment waits for you", async () => {

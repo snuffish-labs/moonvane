@@ -121,6 +121,8 @@ const details = parts<WorkItemDetails>({
   attachments: list(parts<WorkItemDetails["attachments"][number]>({ name: text, size: orNull(count), url: text })),
   failed: orNull(text),
   readOnly: optional((v) => v === "item" || v === "any"),
+  people: (v) => v === undefined,
+  gives: (v) => v === undefined,
   url: text,
 });
 

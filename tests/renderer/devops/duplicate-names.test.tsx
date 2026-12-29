@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { Draft } from "../../../src/renderer/devops/item/Reply.js";
 import { TasksSheet } from "../../../src/renderer/devops/item/Tasks.js";
+import { Who } from "../../../src/renderer/devops/item/Who.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { ONLINE } from "./no-outbox.js";
@@ -189,4 +190,18 @@ describe("duplicate display names in @ mentions and Split", () => {
       ]);
     });
   });
+});
+
+it("tells people on GitHub with the same name apart by their login", () => {
+  const people = [
+    { id: "alex-s", name: "Alex S." },
+    { id: "asmith", name: "Alex S." },
+  ];
+  const row = { key: 0, on: true, title: "Add tests", hours: "", who: null };
+  render(<Who row={row} people={people} disabled={false} onWho={vi.fn()} />);
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+    "Nobody",
+    "Alex S. (alex-s)",
+    "Alex S. (asmith)",
+  ]);
 });

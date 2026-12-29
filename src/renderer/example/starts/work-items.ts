@@ -37,6 +37,12 @@ import { DRAFT, discussions, SUMMARY, THREADS } from "../thread-data.js";
 const now = Date.now();
 const you = { name: "Sam N.", you: true } as const;
 
+/** The change a demonstration here makes: none of its items is an issue, so none is given to several people. */
+function moveIn(move: Parameters<MoonVaneBridge["items"]["move"]>[1]) {
+  if (move.what === "assigned") throw new Error("The example has no issues on GitHub");
+  return move;
+}
+
 /** Every item a list here has, as its page shows it. */
 const pages = (): Record<number, WorkItemDetails> => {
   const sprints: SprintFound[] = [sprint50(now), sprint51(now), sprint52(now)];
@@ -132,7 +138,8 @@ function takes(data: BridgeData, bridge: MoonVaneBridge) {
     }
     return { state: "sent" };
   };
-  bridge.items.move = async ({ id }, { what, from, to, unassign }) => {
+  bridge.items.move = async ({ id }, move) => {
+    const { what, from, to, unassign } = moveIn(move);
     const state = [...STORY, ...TASK].find((s) => s.name === to);
     const change = what === "state" ? { state: to, category: state?.category ?? null } : { sprint: to };
     saved(

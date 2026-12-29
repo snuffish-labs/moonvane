@@ -31,10 +31,13 @@ type Change = Extract<Unsent["approved"], { change: unknown }>["change"];
 const changeOf = ({ approved }: Unsent): Change | null => ("change" in approved ? approved.change : null);
 /** Whether the item is nobody's afterwards. */
 const unassigns = (change: Change) => "unassign" in change && change.unassign === true;
-const isMove = (change: Change) => change.what === "state" || change.what === "sprint";
+/** Whether it sets one of a few values, and no text of yours. */
+const isMove = (change: Change) => change.what === "state" || change.what === "sprint" || change.what === "assigned";
 /** What a change sets, by the name people read. */
-const named = (change: Change, value: string) =>
-  change.what === "state" || change.what === "sprint" ? calledOf(change.what, value) : value;
+const named = (one: Unsent, change: Change, value: string) =>
+  change.what === "state" || change.what === "sprint" || change.what === "assigned"
+    ? calledOf(one, change, value)
+    : value;
 
 /** Those that you have to say something about. */
 const heldOf = (waiting: readonly Unsent[]) => waiting.filter(({ held }) => held && held.why !== "going");
@@ -47,6 +50,12 @@ function heldTitle(held: readonly Unsent[]): string {
     return held[0]?.held?.why === "arrived" ? "An earlier try arrived." : "A change may have arrived.";
   }
   return `${held.length} changes need a look.`;
+}
+
+function movedWhy(one: Unsent, change: Change, now: string): string {
+  const called = named(one, change, now);
+  if (change.what === "assigned") return `Who has #${one.id} changed since you approved this: ${called}.`;
+  return `#${one.id} was moved to ${called} since you approved this.`;
 }
 
 function changedWhy(one: Unsent, held: Extract<NonNullable<Unsent["held"]>, { why: "changed" }>): string {
@@ -62,7 +71,7 @@ function changedWhy(one: Unsent, held: Extract<NonNullable<Unsent["held"]>, { wh
   if (change && unassigns(change))
     return `#${id} has changed since you approved this, and someone else may have it now. Look at the item.`;
   if (!change || held.now === null) return `#${id} has changed since you approved this.`;
-  if (isMove(change)) return `#${id} was moved to ${named(change, held.now)} since you approved this.`;
+  if (isMove(change)) return movedWhy(one, change, held.now);
   return "The same text has changed since you approved this. Edit shows both.";
 }
 
@@ -265,7 +274,7 @@ function What({
         </>
       ) : change.from === change.to && unassigns(change) ? null : (
         <span className="kd-move-state">
-          , <del>{named(change, change.from)}</del> to <strong>{named(change, change.to)}</strong>
+          , <del>{named(one, change, change.from)}</del> to <strong>{named(one, change, change.to)}</strong>
         </span>
       )}
       {unassigns(change) && ", assigned to nobody"}
@@ -282,6 +291,7 @@ function What({
 const kindOf = (one: Unsent) => {
   const change = changeOf(one);
   if (!change) return "Reply";
+  if (change.what === "assigned") return "Assign";
   return isMove(change) ? "Move" : "Edit";
 };
 

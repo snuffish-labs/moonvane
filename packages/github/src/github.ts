@@ -78,7 +78,7 @@ import { readRepositories } from "./account/repositories.js";
 import { RateLimited } from "./api/ask.js";
 import { readChanged } from "./issues/changed.js";
 import { readIssue } from "./issues/issue.js";
-import { linkablesFor, peopleOf } from "./issues/issue-names.js";
+import { linkablesFor, milestonesIn, peopleOf, teamOf } from "./issues/issue-names.js";
 import { IssueWords } from "./issues/issue-words.js";
 import { type Changed, type Commented, changeIssue, commentOn } from "./issues/issue-write.js";
 import { KeptIssues } from "./issues/kept-issues.js";
@@ -94,6 +94,7 @@ import type {
   IssueChange,
   IssueDetails,
   IssueKey,
+  IssuePerson,
   IssueRow,
   IssueSearch,
   KnownIssue,
@@ -426,6 +427,18 @@ export class GitHub {
   /** The people a comment can name with its `@`: those the repository's issues can be given to. */
   people(key: IssueKey): Promise<{ id: string; name: string; you?: true }[]> {
     return this.whileOn((token) => peopleOf(key, token, this.deps.fetch));
+  }
+
+  /** Those its repository's issues can be given to, by the names people read. */
+  teammates(key: IssueKey): Promise<IssuePerson[]> {
+    return this.whileOn((token) => teamOf(key, token, this.deps.fetch));
+  }
+
+  /** Its repository's open milestones, the one due first on top, with the path an issue in it has. */
+  async milestones(key: IssueKey): Promise<{ kind: "milestone"; name: string; path: string }[]> {
+    const all = await this.whileOn((token) => milestonesIn(key, token, this.deps.fetch));
+    const [, repository] = key.organization.split("/");
+    return all.map(({ title }) => ({ kind: "milestone", name: title, path: `${repository}\\${title}` }));
   }
 
   /** The issues and pull requests of its repository that `#` may mean: by a number, or by words in the title. */

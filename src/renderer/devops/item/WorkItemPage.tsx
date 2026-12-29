@@ -9,7 +9,6 @@ import type {
   Discussion as Thread,
   WorkItemDetails,
   WorkItemKey,
-  WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import { ChevronDown, CircleX, GitBranch, GitPullRequest, Paperclip } from "lucide-react";
@@ -39,7 +38,6 @@ import { Findable } from "../../find/Findable.js";
 import { PullLink } from "../../linked.js";
 import { useRestFocus } from "../../list/rest-focus.js";
 import { usePanelSize } from "../../panel-size.js";
-import { Avatar } from "../../parts/Avatar.js";
 import { fixable, logUrl } from "../../parts/FailedBuild.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { WrittenOn } from "../../written.js";
@@ -65,8 +63,10 @@ import { Conflict } from "./Conflict.js";
 import { canDescribe, EditButton, type Editing, Editor, type Edits, firstPart, type Part, useEdits } from "./Edit.js";
 import { FoldedText } from "./Folded.js";
 import { foldOf } from "./folds.js";
+import { type Gives, useGives } from "./Gives.js";
 import { History } from "./History.js";
 import { MoveMenu, useChangeSheet } from "./Move.js";
+import { haversOf, nameOf, namesOf, Person } from "./people.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Found, TasksSheet } from "./Tasks.js";
@@ -74,20 +74,10 @@ import { type Checked, foundOf, useCheck } from "./use-check.js";
 import { Asked, FailedBuilds, useAsked, waitsWords } from "./WaitsHere.js";
 import "./item.css";
 
-const nameOf = (person: WorkItemPerson) => (person.you ? "You" : person.name);
 /** An item the page shows, with its title until it is read. */
 /** `link`: the address of the link in a text that opened it, which gets the focus on the way back. */
 export type OpenItem = WorkItemKey & { title: string; link?: string };
 const openOf = ({ organization, id, title }: NearItem): OpenItem => ({ organization, id, title });
-
-/** You stand out by the accent; everyone else is neutral. */
-export function Person({ person }: { person: WorkItemPerson }) {
-  return (
-    <span className="kd-item-person" data-you={person.you}>
-      <Avatar name={person.name} avatar={person.avatar} />
-    </span>
-  );
-}
 
 const done = (items: NearItem[]) => items.filter((i) => i.category === "finished").length;
 
@@ -420,14 +410,14 @@ function Sessions({ item }: { item: WorkItemKey }) {
 type Shown = { history: boolean; onHistory: () => void };
 
 /** Its facts by name; one that is null isn't said. */
-function factsOf(item: WorkItemDetails): [string, string | null][] {
+function factsOf(item: WorkItemDetails, gives: Gives): [string, ReactNode, ReactNode?][] {
   const [, ...sprint] = item.sprint.split("\\");
   return [
     ["State", item.state],
-    ["Assigned", item.assigned ? nameOf(item.assigned) : "Nobody"],
+    ["Assigned", namesOf(haversOf(item), "Nobody"), gives.assigned],
     ["Severity", item.severity],
     ["Found in", item.foundIn],
-    [onGitHub(item) ? "Milestone" : "Sprint", sprint.at(-1) ?? "Not in one"],
+    [onGitHub(item) ? "Milestone" : "Sprint", sprint.at(-1) ?? "Not in one", gives.sprint],
     ["Left", item.remaining === null ? null : `${item.remaining} h`],
   ];
 }
@@ -440,6 +430,7 @@ function Details(
     keyed: boolean;
     onOpen: (item: OpenItem) => void;
     linked: number | string | null;
+    gives: Gives;
   } & Shown,
 ) {
   const { item, failed, onOpen } = props;
@@ -449,12 +440,12 @@ function Details(
     <>
       <Section title="Details">
         <dl className="kd-item-facts">
-          {factsOf(item).map(
-            ([name, value]) =>
+          {factsOf(item, props.gives).map(
+            ([name, value, give]) =>
               value && (
-                <div key={name}>
+                <div key={name} data-gives={give ? "" : undefined}>
                   <dt>{name}</dt>
-                  <dd>{value}</dd>
+                  <dd>{give ?? value}</dd>
                 </div>
               ),
           )}
@@ -754,6 +745,7 @@ function ItemBody(
     here?: Here;
     /** The button that adds what goes under it, where that is done here. */
     adds?: ReactNode;
+    gives?: Gives;
     /** A band over it says why the last read failed. */
     said?: boolean;
     /** Whether Azure DevOps is offline. */
@@ -790,7 +782,7 @@ function ItemBody(
               {item && (
                 <p className="kd-item-who">
                   {item.assigned && <Person person={item.assigned} />}
-                  {item.assigned ? nameOf(item.assigned) : "Nobody has it"}
+                  {namesOf(haversOf(item), "Nobody has it")}
                 </p>
               )}
             </header>
@@ -801,7 +793,7 @@ function ItemBody(
                   <div className="kd-item-fold">
                     <First item={item} fix={here?.fix} />
                     <span>{item.state}</span>
-                    <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
+                    <span>{namesOf(haversOf(item), "Nobody")}</span>
                     <InDevOps item={item} />
                     <Button
                       variant="quiet"
@@ -849,6 +841,7 @@ function ItemBody(
                   failed={here?.builds[0]}
                   onOpen={props.onOpen}
                   linked={props.linked ?? null}
+                  gives={props.gives ?? {}}
                 />
               </aside>
             </>
@@ -936,6 +929,8 @@ function Foot({ open, item, edits }: { open: WorkItemKey; item: WorkItemDetails 
       : []),
     ...(!(item && isClosedToYou(item)) ? [[[chips("devops.reply")], "reply"] as KeyHint] : []),
     ...(!(item && isFixedForYou(item)) ? [[[chips("devops.move")], "move"] as KeyHint] : []),
+    ...(item?.gives?.includes("assigned") ? [[[chips("devops.people")], "who has it"] as KeyHint] : []),
+    ...(item?.gives?.includes("sprint") ? [[[chips("devops.milestone")], "milestone"] as KeyHint] : []),
     ...(edits ? [[[chips("devops.edit")], "edit the text"] as KeyHint] : []),
     ...(!hub ? [[[chips("devops.history")], "history"] as KeyHint] : []),
     [["Esc"], "back"],
@@ -1093,8 +1088,16 @@ export function WorkItemPage(
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
   const toMove = useCallback(() => move.current?.focus(), []);
+  /** The button of what the sheet asks about, which has the focus back once that is gone. */
+  const asked = useRef(move);
+  const toAsked = useCallback(() => asked.current.current?.focus(), []);
   const { onLate } = props.drafting;
-  const moving = useChangeSheet({ items, onChanged, onLate, onClosed: toMove });
+  const moving = useChangeSheet({ items, onChanged, onLate, onClosed: toAsked });
+  const askFrom = (button: typeof move) => (asking: Parameters<typeof moving.ask>[0]) => {
+    asked.current = button;
+    moving.ask(asking);
+  };
+  const giving = useGives({ item, items, waiting: itemWaiting, askFrom, onUnfold: () => setDetails(true) });
   const { editing, onEditing } = props;
   const editable = useEdits({ editing, onEditing, item, items, onChanged, onLate });
   // One you began stays when it turns out that you may only read.
@@ -1118,6 +1121,7 @@ export function WorkItemPage(
       "devops.start": () => start(props.item),
       ...hereActs,
       "devops.move": () => move.current?.click(),
+      ...giving.acts,
       ...(under && { "devops.tasks": under.open }),
       "devops.outbox": () => outbox.waiting.length > 0 && outbox.list(),
       "devops.edit": () => {
@@ -1171,7 +1175,7 @@ export function WorkItemPage(
             button={move}
             disabled={isFixedForYou(item)}
             load={async () => item}
-            onPick={moving.ask}
+            onPick={askFrom(move)}
             onClosed={toMove}
           >
             <span>{item.state}</span>
@@ -1209,6 +1213,7 @@ export function WorkItemPage(
           reply={!answers && reply}
           here={here(reply)}
           adds={under?.button}
+          gives={giving.gives}
         />
       </Findable>
       <Foot {...{ item, edits }} open={props.item} />

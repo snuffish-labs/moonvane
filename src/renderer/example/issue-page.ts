@@ -1,6 +1,6 @@
 // The page of an issue on GitHub, atlas 187 of the GH-* boards. All made up.
 
-import type { TaskSuggestion, Teammate } from "@moonvane/azure-devops/protocol";
+import type { SprintChoice, TaskSuggestion, Teammate } from "@moonvane/azure-devops/protocol";
 import type { IssueDetails } from "@moonvane/github/protocol";
 
 const DAY = 24 * 60 * 60_000;
@@ -60,6 +60,7 @@ export const issuePage = (now: number): IssueDetails =>
         asks: [{ field: "GitHub.DuplicateOf", name: "Duplicate of", values: [] }],
       },
     ],
+    ...{ people: [me, tove], gives: ["assigned", "sprint"] },
     ...{ attachments: [], failed: null, url: `${URL}/issues/187` },
   }) satisfies IssueDetails;
 
@@ -75,4 +76,8 @@ export const SUB_ISSUES: TaskSuggestion = {
   ],
   ...{ like: [], discussion: true },
 };
-export const CAN_GET_ONE: Teammate[] = [me, tove, mira];
+export const CAN_GET_ONE: Teammate[] = [me, tove, mira, { id: "jonas", name: "Jonas B." }];
+/** The milestones it can be in. */
+export const MILESTONES: SprintChoice[] = ["v2.4", "v2.5", "v3.0"].map((name) => ({
+  ...{ kind: "milestone", name, path: `atlas\\${name}` },
+}));

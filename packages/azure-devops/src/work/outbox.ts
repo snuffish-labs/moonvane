@@ -3,13 +3,24 @@
 
 import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { loginsOf } from "@moonvane/pulls/protocol";
 import { DevOpsRefused, isMissingItem } from "../api/get.js";
 import { type WorkItemDetails, type WorkItemKey, workItemKeyOf } from "./item.js";
 import { keptText } from "./mentions.js";
-import { type Edit, editOf, type Move, type Moved, moveOf, type ReplyTo, replyToOf, type Sent } from "./write.js";
+import {
+  type Edit,
+  editOf,
+  type Give,
+  type Move,
+  type Moved,
+  moveOf,
+  type ReplyTo,
+  replyToOf,
+  type Sent,
+} from "./write.js";
 
 /** What you approved, as its sheet showed it. */
-export type Approved = { comment: ReplyTo } | { change: Move | Edit };
+export type Approved = { comment: ReplyTo } | { change: Move | Edit | Give };
 
 /** There was no network, so it wasn't sent, and goes out once there is. */
 export type Waits = { state: "waits" };
@@ -25,13 +36,17 @@ export type SeenItem = {
   comments: number;
 };
 
+/** Who has the item, by the names people read; null for nobody. */
+const haveOf = ({ people, assigned }: WorkItemDetails) =>
+  people ? people.map(({ name }) => name).join(", ") || null : (assigned?.name ?? null);
+
 /** Captures the fields of an item needed to explain what changed if someone edits it while your change waits. */
 export function seenOf(item: WorkItemDetails): SeenItem {
   return {
     title: item.title,
     state: item.state,
     sprint: item.sprint,
-    assigned: item.assigned?.name ?? null,
+    assigned: haveOf(item),
     description: keptText(item.description),
     criteria: keptText(item.criteria),
     comments: "error" in item.comments ? 0 : item.comments.length,
@@ -122,7 +137,7 @@ function heldOf(value: unknown): Held | null {
 function approvedOf(value: unknown): Approved {
   if (isObject(value) && isObject(value.comment)) return { comment: replyToOf(value.comment) };
   const change = isObject(value) ? value.change : null;
-  const moves = isObject(change) && (change.what === "state" || change.what === "sprint");
+  const moves = isObject(change) && ["state", "sprint", "assigned"].includes(String(change.what));
   return { change: moves ? moveOf(change) : editOf(change) };
 }
 
@@ -152,14 +167,15 @@ function keptOf(data: unknown): Kept {
 const isSameItem = (a: WorkItemKey, b: WorkItemKey) => a.organization === b.organization && a.id === b.id;
 
 /** What an item has where the change sets it. */
-function hasNow(item: WorkItemDetails, { what }: Move | Edit): string {
+function hasNow(item: WorkItemDetails, { what }: Move | Edit | Give): string {
+  if (what === "assigned") return loginsOf(item.people ?? []);
   if (what === "description" || what === "criteria") return keptText(item[what]);
   return item[what];
 }
 
 function diffSeen(item: WorkItemDetails, seen: SeenItem): { what: string[]; fields: string[] } {
   const sprint = typeof item.sprint === "string" ? item.sprint.split("\\").at(-1) || item.sprint : "";
-  const assigned = item.assigned?.name ?? null;
+  const assigned = haveOf(item);
   const newComments =
     item.comments && !("error" in item.comments) ? Math.max(0, item.comments.length - seen.comments) : 0;
   const checks: [boolean, string, string][] = [
@@ -169,7 +185,11 @@ function diffSeen(item: WorkItemDetails, seen: SeenItem): { what: string[]; fiel
       `the state from ${seen.state} to ${item.state}`,
       "state",
     ],
-    [typeof item.sprint === "string" && item.sprint !== seen.sprint, `the sprint to ${sprint}`, "sprint"],
+    [
+      typeof item.sprint === "string" && item.sprint !== seen.sprint,
+      `the ${item.people ? "milestone" : "sprint"} to ${sprint}`,
+      "sprint",
+    ],
     [assigned !== seen.assigned, `assignee to ${assigned ?? "nobody"}`, "assigned"],
     [keptText(item.description) !== seen.description, "the description", "description"],
     [keptText(item.criteria) !== seen.criteria, "the acceptance criteria", "criteria"],

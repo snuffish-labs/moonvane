@@ -307,6 +307,20 @@ export const WORK_ITEMS: FeatureGroup = {
       },
     },
     {
+      id: "give-an-issue",
+      name: "Who has an issue, and its milestone",
+      does: "Tick everyone who is to have it, or pick another milestone, once you have read what is sent.",
+      wayIn: "Assigned and Milestone, under Details on the issue's page.",
+      keys: "{devops.people} · {devops.milestone}",
+      needs: "Repositories you track on GitHub.",
+      shortcuts: [
+        "Work: Change who has an issue on GitHub, on its page",
+        "Work: Change the milestone of an issue on GitHub, on its page",
+      ],
+      place: "devops",
+      noDemonstration: "The example has no issues on GitHub.",
+    },
+    {
       id: "edit-an-item",
       name: "Edit an item's text",
       does: "Change the title, the description or the criteria, and see the old beside the new before it is sent.",

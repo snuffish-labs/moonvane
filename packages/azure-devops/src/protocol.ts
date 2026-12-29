@@ -60,7 +60,7 @@ export {
 export type { AskedField, StateChoice } from "./work/moves.js";
 export { followsHeld, type Held, type SeenItem, type Unsent, type Waits } from "./work/outbox.js";
 export type { SprintChoice } from "./work/sprint.js";
-export type { Drop, Dropped, Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./work/write.js";
+export type { Drop, Dropped, Edit, Give, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./work/write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** What a read or a send says without network, which is all that is left of its error in a window. */
