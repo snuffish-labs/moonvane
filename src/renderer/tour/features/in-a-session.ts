@@ -631,6 +631,42 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "running-app",
+      name: "The running app",
+      does: "Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Only addresses on this computer open there.",
+      wayIn: "Its key, or Show the running app in the palette.",
+      keys: "{session.app} · {leader} {space.app}",
+      shortcuts: ["Session: Show the running app beside the chat, or put it away", "Space: The running app"],
+      commands: ["app"],
+      line: ["app"],
+      place: "session",
+      demonstration: {
+        from: "a shop you can start",
+        steps: [
+          {
+            says: "{session.app} lists the servers your project names in .claude/launch.json.",
+            does: [{ press: "{session.app}" }],
+            shows: "npm run dev",
+          },
+          {
+            says: "Start runs one of them. Its page opens once it answers.",
+            does: [{ click: "Start: web", in: "Servers" }],
+            shows: "Runs on localhost:5173",
+          },
+          {
+            says: "See the page as on a phone, a tablet or a wide screen.",
+            does: [{ click: "Screen size" }, { click: "Phone", in: "Screen size" }],
+            shows: "Phone",
+          },
+          {
+            says: "Stop ends the server and closes the page.",
+            does: [{ click: "Stop" }],
+            shows: "npm run dev",
+          },
+        ],
+      },
+    },
+    {
       id: "mcp-servers",
       name: "MCP servers",
       does: "Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools.",

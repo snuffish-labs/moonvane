@@ -101,6 +101,7 @@ const bridge: MoonVaneBridge = {
     go: (session, address) => ipcRenderer.invoke("app:go", session, address),
     step: (session, how) => ipcRenderer.invoke("app:step", session, how),
     place: (session, place) => ipcRenderer.invoke("app:place", session, place),
+    focus: (session) => ipcRenderer.invoke("app:focus", session),
     picture: (session) => ipcRenderer.invoke("app:picture", session),
     close: (session) => ipcRenderer.invoke("app:close", session),
   },

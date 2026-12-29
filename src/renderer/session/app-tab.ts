@@ -1,0 +1,80 @@
+// The running app's tab on a session's stage (plan LD3, decision 2384): whether it is there, and whether it stands before
+// the surfaces. What it shows is AppPane's.
+
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import type { AppPlace } from "../../shared/app-pane.js";
+import type { SurfaceCommand } from "../surface/surface-commands.js";
+import { closeUnlessWriting } from "./agents-pane.js";
+
+/** The size the app's page is laid out in; null to follow its place. */
+export type AppScreen = AppPlace["screen"];
+
+/** Calls `leave` at once, or once the user comes back to the window from the app's page, where they may be typing. */
+function whenBack(place: HTMLElement | null, leave: () => void): (() => void) | undefined {
+  if (document.hasFocus()) return closeUnlessWriting(place, leave);
+  let off: (() => void) | undefined;
+  const back = () => {
+    off = closeUnlessWriting(place, leave);
+  };
+  window.addEventListener("focus", back, { once: true });
+  return () => {
+    window.removeEventListener("focus", back);
+    off?.();
+  };
+}
+
+/**
+ * `offered`: not in a pull request's review or a coordinator, which have no app of their own. `surfaces`: the stage has
+ * some to show. `waiting` names those that wait for the user.
+ */
+export function useAppTab(
+  place: RefObject<HTMLElement | null>,
+  offered: boolean,
+  surfaces: boolean,
+  waiting: readonly string[],
+) {
+  const [state, setState] = useState<"closed" | "behind" | "front">("closed");
+  const [screen, setScreen] = useState<AppScreen>(null);
+  const open = state !== "closed";
+  const front = open && (state === "front" || !surfaces);
+  const show = useCallback(() => setState("front"), []);
+  const close = useCallback(() => setState("closed"), []);
+  const behind = useCallback(() => setState((now) => (now === "front" ? "behind" : now)), []);
+  // A surface that starts to wait for an answer comes before the app; those that waited when it was opened don't.
+  const waited = useRef(waiting);
+  // Every change to a surface makes a new list, often of the same ones.
+  const ids = waiting.join("\n");
+  useEffect(() => {
+    const now = ids.split("\n").filter(Boolean);
+    const fresh = now.some((id) => !waited.current.includes(id));
+    if (front && fresh) return whenBack(place.current, behind);
+    waited.current = now;
+    return undefined;
+  }, [front, ids, place, behind]);
+  // Alone again it is in front, so a surface that comes later finds it there.
+  useEffect(() => {
+    if (!surfaces) setState((now) => (now === "behind" ? "front" : now));
+  }, [surfaces]);
+  /** Does what a command asks of the app's tab. False when it is for the rest of the stage, also or only. */
+  const onCommand = useCallback(
+    (cmd: SurfaceCommand, stageShown: boolean, setHidden: (hidden: boolean) => void): boolean => {
+      const shown = front && stageShown;
+      const toggles = cmd.kind === "toggle-app";
+      if (toggles || cmd.kind === "show-app") {
+        if (!offered) return true;
+        if (shown && toggles) close();
+        else {
+          show();
+          setHidden(false);
+        }
+        return true;
+      }
+      const next = cmd.kind === "next-surface";
+      if (next || cmd.kind === "show-surface" || cmd.kind === "pin" || cmd.kind === "unpin") behind();
+      // From the app, the next surface is the one that was shown before it.
+      return next && shown && surfaces;
+    },
+    [offered, front, surfaces, show, close, behind],
+  );
+  return { onCommand, open, front, screen, setScreen, show, close, behind };
+}

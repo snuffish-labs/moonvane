@@ -216,6 +216,8 @@ export interface PaletteContext {
   newSession(): void;
   next(): void;
   review(): void;
+  /** Shows the running app beside the session's chat. */
+  app(): void;
   shortcuts(): void;
   /** Sends feedback, as ⇧⌘F does. */
   feedback(): void;
@@ -358,6 +360,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     sessionId && c.reviewable
       ? [
           command("review", "Show the Review tab", chips("session.review"), c.review),
+          command(
+            "app",
+            "Show the running app",
+            chips("session.app"),
+            c.app,
+            "app preview browser server localhost dev run",
+          ),
           command(
             "surface-stage",
             "Toggle surface stage",

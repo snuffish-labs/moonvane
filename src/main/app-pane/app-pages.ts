@@ -164,6 +164,11 @@ export class AppPages {
     its.view.setVisible(true);
   }
 
+  /** Gives the page the keyboard. The window's own keys go on from it (`windowKey`). */
+  focus(session: string): void {
+    this.open.get(session)?.view.webContents.focus();
+  }
+
   /** A picture of the page as it is, to stand in for the view while something of the window's lies there. */
   async picture(session: string): Promise<string | null> {
     const contents = this.open.get(session)?.view.webContents;

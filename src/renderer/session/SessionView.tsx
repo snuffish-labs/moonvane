@@ -2,7 +2,7 @@
 
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
@@ -18,6 +18,7 @@ import { closesWithWords, isCommand } from "../chat/waiting.js";
 import { errorText } from "../error-text.js";
 import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
+import { lazyView } from "../lazy-view.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
@@ -25,14 +26,17 @@ import { SourceReviewContext } from "../surface/source-review-context.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "../surface/surface-commands.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
 import { useAgentsPane } from "./agents-pane.js";
+import { useAppTab } from "./app-tab.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
-import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
+import { InlineSurfaceList, type StageApp, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { SurfaceStoreSnapshot } from "./surface-store.js";
 import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
 import { useUnsent } from "./unsent.js";
 import "./surface-stage.css";
+
+const AppPane = lazyView(async () => (await import("../app-pane/AppPane.js")).AppPane);
 
 function extractText(m: UIMessage): string {
   return m.parts
@@ -124,14 +128,40 @@ function toggleStageMaximize(
   setMax((prev) => hidden || !prev);
 }
 
+/** The app's tab as the stage draws it; undefined while it isn't there. */
+function appOnStage(
+  tab: ReturnType<typeof useAppTab>,
+  its: { session: string; busy: boolean; live: boolean; send: (text: string, images: [], answered: boolean) => void },
+): StageApp | undefined {
+  if (!tab.open) return undefined;
+  const { front, show, behind, screen, setScreen } = tab;
+  const { session, busy } = its;
+  const ask = its.live ? (text: string) => its.send(text, [], false) : undefined;
+  const draw = (head: HTMLElement | null) => (
+    <Suspense>
+      <AppPane session={session} busy={busy} onAsk={ask} head={head} screen={screen} onScreen={setScreen} />
+    </Suspense>
+  );
+  return { front, onShow: show, onSurface: behind, draw };
+}
+
+const hasSurfaces = (snap: SurfaceStoreSnapshot) =>
+  snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
+
+/** A surface that waits for you, or that Claude draws, brings back a stage you have hidden. */
+function useShowsNew({ waitingCount, streaming }: SurfaceStoreSnapshot, setHidden: (hidden: boolean) => void): void {
+  useEffect(() => {
+    if (waitingCount > 0 || streaming !== null) setHidden(false);
+  }, [waitingCount, streaming, setHidden]);
+}
+
 /** What of the stage shows, given what the user did with it. The subagents, while `agents`, stand in its place. */
 function stageOf(
   stage: StageSlot | undefined,
   snap: SurfaceStoreSnapshot,
-  is: { hidden: boolean; maximized: boolean; agents: boolean },
+  is: { hidden: boolean; maximized: boolean; agents: boolean; app: boolean },
 ) {
-  const hasStageContent =
-    stage !== undefined || snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
+  const hasStageContent = stage !== undefined || hasSurfaces(snap) || is.app;
   const showStage = hasStageContent && !is.hidden && !is.agents;
   // Under the subagents it stays, unseen, with what is half written on it. A drawing with code would start over if its
   // frame left the page, so a hidden stage that has one stays too.
@@ -185,10 +215,12 @@ export function SessionView({
   // The subagents stand where the stage does, which comes back once they close.
   const agents = useAgentsPane(visible, width, surfaceSnap.waiting);
   const stagePaneRef = useRef<HTMLDivElement>(null);
+  const appTab = useAppTab(stagePaneRef, stage === undefined, hasSurfaces(surfaceSnap), surfaceSnap.waiting);
+  const onAppCommand = appTab.onCommand;
   const [finding, setFinding] = useState(false);
 
   const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage, surfaceSnap, {
-    ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open },
+    ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open, app: appTab.open },
   });
   const restoreMaximized = useCallback(() => setStageMaximized(false), []);
   const toggleMaximized = useCallback(
@@ -202,17 +234,16 @@ export function SessionView({
   useEffect(() => {
     if (!showStage) setStageMaximized(false);
   }, [showStage]);
-
-  useEffect(() => {
-    if (surfaceSnap.waitingCount > 0 || surfaceSnap.streaming !== null) setStageHidden(false);
-  }, [surfaceSnap.waitingCount, surfaceSnap.streaming]);
+  useShowsNew(surfaceSnap, setStageHidden);
 
   useEffect(
     () =>
       onSurfaceCommand(sessionId, (cmd) => {
-        handleSessionSurfaceCommand(agents.giveBack(cmd), client, setStageHidden, toggleMaximized);
+        const said = agents.giveBack(cmd);
+        if (onAppCommand(said, showStage, setStageHidden)) return;
+        handleSessionSurfaceCommand(said, client, setStageHidden, toggleMaximized);
       }),
-    [sessionId, client, toggleMaximized, agents.giveBack],
+    [sessionId, client, toggleMaximized, agents.giveBack, showStage, onAppCommand],
   );
 
   // The keys that go to the message box and stop Claude, while this session view is visible.
@@ -473,6 +504,10 @@ export function SessionView({
                       onMaximize={toggleMaximized}
                       onClose={() => setStageHidden(true)}
                       away={!showStage}
+                      app={appOnStage(appTab, {
+                        ...{ session: sessionId, busy: snap.state.busy },
+                        ...{ live, send: sendChat },
+                      })}
                     />
                   )}
                 </div>

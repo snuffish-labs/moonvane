@@ -114,7 +114,7 @@ import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { SetupTool, SetupTools } from "../main/setup/tools.js";
-import type { AppPage, AppPlace, AppServer } from "./app-pane.js";
+import type { AppPage, AppPlace, AppServers } from "./app-pane.js";
 import type { Entry, PastAsk, Sending } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
@@ -545,11 +545,13 @@ export interface SetupBridge {
 
 /** A session's running app (plan LD3): its servers, and its page in a view of its own over the window. */
 export interface AppBridge {
-  /** The servers the session's folder names; rejects with what is wrong in the file. */
-  servers(session: string): Promise<AppServer[]>;
+  servers(session: string): Promise<AppServers>;
   /** Calls `fn` with a session's id after each change of its servers, until the returned function is called. */
   onServers(fn: (session: string) => void): () => void;
-  /** You pressed Start. Resolves once it runs, before its page answers; rejects with why it can't. */
+  /**
+   * You pressed Start. Resolves once it answers, with its page open when the session had none, or once it ended or was
+   * stopped; rejects with why it can't start.
+   */
   start(session: string, name: string): Promise<void>;
   stop(session: string, name: string): Promise<void>;
   /** What a server wrote last. */
@@ -561,6 +563,8 @@ export interface AppBridge {
   step(session: string, how: "back" | "reload"): Promise<void>;
   /** Where the page shows in the window; null takes it out of sight, and it goes on. */
   place(session: string, place: AppPlace | null): Promise<void>;
+  /** Gives the page the keyboard, for someone who came to it by the keyboard. */
+  focus(session: string): Promise<void>;
   /** The page as a picture, to stand in for it while something of the window's lies over it. */
   picture(session: string): Promise<string | null>;
   close(session: string): Promise<void>;

@@ -37,6 +37,7 @@ function paletteCommands(): string[] {
       newSession: act,
       next: act,
       review: act,
+      app: act,
       shortcuts: act,
       feedback: act,
       theme: act,

@@ -58,7 +58,7 @@ const isOpen = (port: number) =>
     }).once("error", () => resolve(false));
   });
 
-const stateOf = async (servers: AppServers, dir: string) => (await servers.list("s1", dir))[0];
+const stateOf = async (servers: AppServers, dir: string) => (await servers.list("s1", dir)).list[0];
 
 it("starts a server, says when its page answers, and stops it with what it started", async () => {
   const [port, child] = [await free(), await free()];
@@ -76,7 +76,7 @@ it("starts a server, says when its page answers, and stops it with what it start
   await expect.poll(() => servers.output("s1", "web")).toBe("ready \n");
   await expect.poll(() => isOpen(child)).toBe(true);
   // Another session's is its own.
-  expect((await servers.list("s2", dir))[0]?.state).toBe("off");
+  expect((await servers.list("s2", dir)).list[0]?.state).toBe("off");
 
   await servers.stop("s1", "web");
   expect(await stateOf(servers, dir)).toMatchObject({ state: "off" });
@@ -103,7 +103,7 @@ it("gives two sessions that start at once a port each", async () => {
   const dir = project([PORT_IN_ARGS(await free())]);
   const servers = appServers();
   await Promise.all([servers.start("s1", dir, "web"), servers.start("s2", dir, "web")]);
-  const [one, two] = await Promise.all(["s1", "s2"].map(async (id) => (await servers.list(id, dir))[0]?.address));
+  const [one, two] = await Promise.all(["s1", "s2"].map(async (id) => (await servers.list(id, dir)).list[0]?.address));
   expect(one).not.toBe(two);
 });
 
@@ -131,7 +131,7 @@ it("starts nothing once its session is archived or MoonVane quits, also when it 
   say(PATH);
   await Promise.all(starting);
   await servers.start("s1", dir, "web");
-  for (const id of ["s1", "s2"]) expect((await servers.list(id, dir))[0]?.state).toBe("off");
+  for (const id of ["s1", "s2"]) expect((await servers.list(id, dir)).list[0]?.state).toBe("off");
 });
 
 it("starts it again after a stop that takes a while", async () => {
@@ -165,7 +165,7 @@ it("says how a server ended by itself, and that a command isn't there", async ()
   await expect.poll(async () => (await stateOf(servers, dir))?.why).toBe("It ended with exit code 3.");
   const gone = project([{ name: "web", runtimeExecutable: "no-such-command", port }]);
   await servers.start("s2", gone, "web");
-  await expect.poll(async () => (await servers.list("s2", gone))[0]?.why).toContain("ENOENT");
+  await expect.poll(async () => (await servers.list("s2", gone)).list[0]?.why).toContain("ENOENT");
 });
 
 it("starts it without your shell's PATH when that can't be read, and says so", async () => {
@@ -176,5 +176,33 @@ it("starts it without your shell's PATH when that can't be read, and says so", a
 });
 
 it("names no servers in a folder without the file", async () => {
-  expect(await appServers().list("s1", mkdtempSync(join(tmpdir(), "app-servers-")))).toEqual([]);
+  expect(await appServers().list("s1", mkdtempSync(join(tmpdir(), "app-servers-")))).toEqual({ list: [], wrong: null });
+});
+
+it("still lists what runs when the file can't be read, or no longer names it", async () => {
+  const dir = project([{ name: "web", program: "server.js", port: await free() }]);
+  const servers = appServers();
+  await servers.start("s1", dir, "web");
+  const file = join(dir, ".claude", "launch.json");
+  writeFileSync(file, "{ half");
+  const broken = await servers.list("s1", dir);
+  expect(broken.wrong).toContain("launch.json");
+  expect(broken.list).toMatchObject([{ name: "web", command: "node server.js" }]);
+  writeFileSync(file, JSON.stringify({ configurations: [] }));
+  expect((await servers.list("s1", dir)).list).toMatchObject([{ name: "web" }]);
+  await servers.stop("s1", "web");
+  expect(await servers.list("s1", dir)).toEqual({ list: [], wrong: null });
+});
+
+it("says where a server answers once it does, and nothing when it is stopped first", async () => {
+  const port = await free();
+  const dir = project([{ name: "web", program: "server.js", port }]);
+  const servers = appServers();
+  await servers.start("s1", dir, "web");
+  expect(await servers.answered("s1", "web")).toBe(`http://localhost:${port}`);
+  await servers.stop("s1", "web");
+  await servers.start("s1", dir, "web");
+  const answer = servers.answered("s1", "web");
+  await servers.stop("s1", "web");
+  expect(await answer).toBeNull();
 });

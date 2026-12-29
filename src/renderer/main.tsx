@@ -3321,6 +3321,10 @@ function App({ views }: { views: SessionViews }) {
           newSession: () => openHome(),
           next,
           review: () => showOver("review"),
+          app: () => {
+            showOver(null);
+            dispatchSurfaceCommand({ kind: "show-app" }, session);
+          },
           shortcuts: () => setOverlay("shortcuts"),
           feedback: () => bridge().feedback.ask(),
           theme: () => switchTheme(setNotice),

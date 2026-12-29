@@ -22,7 +22,7 @@ describe("the key map", () => {
 
   it("takes a key however it is written", () => {
     for (const [written, key] of [
-      ["shift+mod+l", "Mod+Shift+L"],
+      ["shift+mod+u", "Mod+Shift+U"],
       ["Mod+ö", "Mod+Ö"],
       ["Mod++", null],
       ["F9", "F9"],
@@ -120,8 +120,8 @@ describe("the key map", () => {
 
   it("changes one entry, and drops it for the shortcut's own key", () => {
     const other = { "window.history": "F2", "queue.skip": "F3" };
-    const changed = withKey(other, "window.palette", "mod+shift+l", true);
-    expect(changed).toEqual({ ...other, "window.palette": "Mod+Shift+L" });
+    const changed = withKey(other, "window.palette", "mod+shift+u", true);
+    expect(changed).toEqual({ ...other, "window.palette": "Mod+Shift+U" });
     expect(withKey(changed, "window.palette", "Mod+K", true)).toEqual(other);
     expect(() => withKey(other, "window.palette", "F2", true)).toThrow(
       "F2 is taken: “Show History” in Everywhere has it",

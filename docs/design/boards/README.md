@@ -7,6 +7,11 @@ To render a board again after the canvas changes: serve the board's `.dc.html` w
 HTTP, open it in Playwright at 1440×900, screenshot it as `<Board>-<mocha|latte>.png` here, and say in the PR which
 boards changed.
 
+The `AP-*` boards are the running app beside a session (LD3), taken from the build in Mocha and Latte on 2026-12-29, after
+Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)):
+its page, the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
+hasn't said how its app starts.
+
 The `GS-*` boards are the guided start on a new computer, one step or failure each, taken from the build in Mocha and Latte on
 2026-12-29. The build follows direction *A · A guided start* which Snuffish picked from three for
 [#2329](https://github.com/snuffish-labs/moonvane/issues/2329). The accounts and repositories are made up.

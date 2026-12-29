@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import type { AppServer } from "../../shared/app-pane.js";
+import type { AppServer, AppServers as ServersNow } from "../../shared/app-pane.js";
 import { LAUNCH_FILE, type LaunchCommand, type LaunchServer, launchServers } from "./launch-file.js";
 import { shellPath } from "./shell-path.js";
 
@@ -19,6 +19,7 @@ const STOP_MS = 2_000;
 
 interface Running {
   child: ChildProcess;
+  command: string;
   port: number;
   origin: string;
   output: string;
@@ -26,7 +27,11 @@ interface Running {
   why: string | null;
   /** Set once it is told to stop or has ended: resolves when nothing it started is left. */
   gone: Promise<void> | null;
+  /** Resolves once it answers, or has ended before it did. */
+  settled: Promise<void>;
 }
+
+const commandOf = (run: LaunchCommand) => [run.file, ...run.args].join(" ");
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -113,10 +118,16 @@ export class AppServers {
     private readonly readPath: () => Promise<string> = shellPath,
   ) {}
 
-  /** The servers `folder` names, and how each stands in `session`. Rejects with what is wrong in the file. */
-  async list(session: string, folder: string): Promise<AppServer[]> {
-    const servers = await this.read(folder);
-    return Promise.all(
+  /** The servers `folder` names, and how each stands in `session`, then what runs there that it doesn't name. */
+  async list(session: string, folder: string): Promise<ServersNow> {
+    let servers: LaunchServer[] = [];
+    let wrong: string | null = null;
+    try {
+      servers = await this.read(folder);
+    } catch (err) {
+      wrong = (err as Error).message;
+    }
+    const named = await Promise.all<AppServer>(
       servers.map(async ({ name, origin, port, run }) => {
         if (!run) {
           return { name, command: null, address: origin, state: (await answers(port)) ? "running" : "off", why: null };
@@ -124,13 +135,24 @@ export class AppServers {
         const its = this.running.get(session)?.get(name);
         return {
           name,
-          command: [run.file, ...run.args].join(" "),
+          command: commandOf(run),
           address: its?.origin ?? origin,
           state: its?.state ?? "off",
           why: its?.why ?? null,
         };
       }),
     );
+    const others = [...(this.running.get(session) ?? [])].flatMap(([name, { command, origin, state, why }]) =>
+      state === "ended" || servers.some((s) => s.name === name) ? [] : [{ name, command, address: origin, state, why }],
+    );
+    return { list: [...named, ...others], wrong };
+  }
+
+  /** Waits for a server that starts, and gives where it answers; null when it ended or was stopped first. */
+  async answered(session: string, name: string): Promise<string | null> {
+    const its = this.running.get(session)?.get(name);
+    await its?.settled;
+    return its?.state === "running" && !its.gone ? its.origin : null;
   }
 
   /** Starts a server, and resolves once it runs, which is before its page answers. */
@@ -254,12 +276,14 @@ export class AppServers {
     address.port = String(port);
     const its: Running = {
       child,
+      command: commandOf(run),
       port,
       origin: address.origin,
       output: note,
       state: "starting",
       why: null,
       gone: null,
+      settled: Promise.resolve(),
     };
     const servers = this.running.get(session) ?? new Map<string, Running>();
     this.running.set(session, servers.set(server.name, its));
@@ -278,7 +302,7 @@ export class AppServers {
     };
     child.once("error", (err) => end(`It couldn't start. ${err.message}`));
     child.once("exit", (code, by) => end(endOf(code, by)));
-    void this.follow(session, its);
+    its.settled = this.follow(session, its);
     this.onChange(session);
   }
 

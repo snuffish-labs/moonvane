@@ -37,8 +37,23 @@ export function serveApp(deps: {
     if (folder === null) throw new Error("That session has no folder to run an app in.");
     return folder;
   };
+  /** The sessions with a server whose page opens once it answers: the first of those you started. */
+  const waiting = new Set<string>();
+  const showFirst = async (session: string, name: string) => {
+    if (waiting.has(session)) return;
+    waiting.add(session);
+    try {
+      const address = await servers.answered(session, name);
+      if (address !== null && !pages.page(session)) await pages.go(session, address);
+    } finally {
+      waiting.delete(session);
+    }
+  };
   handle("app:servers", (session) => servers.list(String(session), inFolder(session)));
-  handle("app:start", (session, name) => servers.start(String(session), inFolder(session), String(name)));
+  handle("app:start", async (session, name) => {
+    await servers.start(String(session), inFolder(session), String(name));
+    await showFirst(String(session), String(name));
+  });
   handle("app:stop", (session, name) => servers.stop(String(session), String(name)));
   handle("app:output", (session, name) => servers.output(String(session), String(name)));
   handle("app:page", (session) => pages.page(String(session)));
@@ -48,6 +63,7 @@ export function serveApp(deps: {
   });
   handle("app:step", (session, how) => pages.step(String(session), how === "back" ? "back" : "reload"));
   handle("app:place", (session, place) => pages.place(String(session), placeOf(place)));
+  handle("app:focus", (session) => pages.focus(String(session)));
   handle("app:picture", (session) => pages.picture(String(session)));
   handle("app:close", (session) => pages.close(String(session)));
 }

@@ -64,8 +64,8 @@ describe("the list of shortcuts", () => {
 
   it("leaves a key free that only works somewhere else, or only after Space", () => {
     expect(holderOf("review.viewed", "S", DEFAULT_KEYS)).toBeNull();
-    expect(holderOf("space.zen", "V", DEFAULT_KEYS)).toBeNull();
-    expect(holderOf("window.palette", "Mod+Shift+L", DEFAULT_KEYS)).toBeNull();
+    expect(holderOf("space.zen", "X", DEFAULT_KEYS)).toBeNull();
+    expect(holderOf("window.palette", "Mod+Shift+U", DEFAULT_KEYS)).toBeNull();
     // An item that waits for an answer is never one that nobody has touched for a month.
     expect(holderOf("devops.reply", "Y", DEFAULT_KEYS)).toBeNull();
     // Both E and ⇧R stand in two tabs, as one shortcut.

@@ -10,7 +10,7 @@ import type { SubagentSlot } from "./types.js";
 const NARROW = 780;
 
 /** Closes the pane at once, or once the user leaves it when they are writing there: their next letters would be keys. */
-function closeUnlessWriting(place: HTMLElement | null, close: () => void): (() => void) | undefined {
+export function closeUnlessWriting(place: HTMLElement | null, close: () => void): (() => void) | undefined {
   if (!place?.contains(document.activeElement) || !document.activeElement?.matches("textarea, input")) {
     close();
     return;

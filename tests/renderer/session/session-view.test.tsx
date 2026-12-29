@@ -905,6 +905,109 @@ describe("a session view's stage", () => {
     expect(stage()).not.toBeNull();
   });
 
+  describe("with the running app", () => {
+    const nothing = async () => undefined;
+    const app = {
+      ...{ servers: async () => ({ list: [], wrong: null }), output: async () => "", picture: async () => null },
+      ...{ start: nothing, stop: nothing, go: nothing, step: nothing, place: nothing, focus: nothing, close: nothing },
+      onServers: () => () => undefined,
+      page: (_: string, fn: (page: null) => void) => {
+        fn(null);
+        return () => undefined;
+      },
+    };
+    const pane = () => screen.queryByRole("region", { name: "App" });
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    const says = (kind: "toggle-app" | "show-app" | "next-surface") =>
+      act(async () => dispatchSurfaceCommand({ kind }, "s1"));
+    const mountApp = async () => {
+      vi.stubGlobal("moonvane", { app });
+      const mounted = await mount();
+      await says("toggle-app");
+      await screen.findByRole("region", { name: "App" });
+      return mounted;
+    };
+
+    it("opens and closes it beside the chat, with no surface there", async () => {
+      await mountApp();
+      expect(tab("App").getAttribute("aria-selected")).toBe("true");
+      hide();
+      await says("toggle-app");
+      expect(pane()).not.toBeNull();
+      await says("toggle-app");
+      expect(stage()).toBeNull();
+    });
+
+    it("stands first among the surfaces' tabs, and keeps what is half written on one", async () => {
+      const { hub } = await mountApp();
+      open(hub, "notes", false, "stage", 'input name="why" label="Why"');
+      // One that waits for nothing leaves the app where it is.
+      expect(pane()).not.toBeNull();
+      expect(screen.getAllByRole("tab").map((each) => each.textContent)).toEqual(["App", "notes"]);
+      act(() => void fireEvent.click(tab("notes")));
+      expect(pane()).toBeNull();
+      const field = screen.getByLabelText("Why");
+      field.focus();
+      await says("show-app");
+      expect(pane()).not.toBeNull();
+      // The surface is in the page unseen, so the keyboard isn't left in it.
+      expect(document.activeElement).toBe(document.querySelector("main"));
+      await says("next-surface");
+      expect(pane()).toBeNull();
+      expect(screen.getByLabelText("Why")).toBe(field);
+    });
+
+    it("makes way for a surface that waits for you, not for one that already did", async () => {
+      const { hub } = await mountApp();
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      open(hub, "ask", true);
+      expect(pane()).toBeNull();
+      await says("show-app");
+      expect(pane()).not.toBeNull();
+      open(hub, "notes", false);
+      expect(pane()).not.toBeNull();
+    });
+
+    it("lets you type on in the app's page until you come back to the window", async () => {
+      const { hub } = await mountApp();
+      vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      open(hub, "ask", true);
+      expect(pane()).not.toBeNull();
+      act(() => void window.dispatchEvent(new Event("focus")));
+      expect(pane()).toBeNull();
+    });
+
+    it("doesn't take away the address you were typing when you come back to the window", async () => {
+      const page = { url: "http://localhost:5173/", loading: false, back: false, failed: null, refused: null };
+      vi.stubGlobal("moonvane", {
+        app: { ...app, page: (_: string, fn: (now: typeof page) => void) => (fn(page), () => undefined) },
+      });
+      const { hub } = await mount();
+      await says("toggle-app");
+      const address = await screen.findByRole("textbox", { name: "Address" });
+      act(() => address.focus());
+      const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      open(hub, "ask", true);
+      focused.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event("focus")));
+      expect(pane()).not.toBeNull();
+      act(() => address.blur());
+      expect(pane()).toBeNull();
+    });
+
+    it("stays when a surface comes that waits for nothing, also after one that did", async () => {
+      const { hub } = await mountApp();
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      open(hub, "ask", true);
+      expect(pane()).toBeNull();
+      const value = { id: "ask", status: "answered" };
+      act(() => hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value, timestamp: 2 } as never));
+      expect(pane()).not.toBeNull();
+      open(hub, "notes", false);
+      expect(pane()).not.toBeNull();
+    });
+  });
+
   it("answers no surface that isn't seen from the palette", async () => {
     const { hub, sent } = await mount();
     const pick = 'sandbox label="Drawing a" "<p>a</p>"\ndecision "way" { option "x" recommended=true { text "X" } }';

@@ -55,6 +55,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     newSession: vi.fn(),
     next: vi.fn(),
     review: vi.fn(),
+    app: vi.fn(),
     shortcuts: vi.fn(),
     feedback: vi.fn(),
     theme: vi.fn(),
@@ -318,6 +319,7 @@ describe("the palette", () => {
       ["Commands", "Maximize or restore the pane", "", ""],
       ["Commands", "Maximize or restore the stage or the plan", "", "⇧⌘S"],
       ["Commands", "Show the Review tab", "", "⇧⌘R"],
+      ["Commands", "Show the running app", "", "⇧⌘L"],
       ["Commands", "Toggle surface stage", "", ""],
       ["Commands", "Switch to next open surface", "", ""],
       ["Commands", "Pin active surface", "", ""],
@@ -573,6 +575,7 @@ describe("the palette", () => {
       "Show Work",
       "Show History",
       "Show the Review tab",
+      "Show the running app",
       "Show earlier messages",
       "Show keyboard shortcuts",
       // Found by their feature's name, "Show or hide the stage".

@@ -154,7 +154,37 @@
   }
 }
 
+.kd-stage-head {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+}
+.kd-stage-app-head {
+  display: contents;
+}
+/* The app fills the stage, and the surfaces wait under it as they were. */
+.kd-stage[data-app] {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.kd-stage[data-app] > .kd-stage-head {
+  /* Its buttons are their icons where a surface's are. */
+  container: kd-surface / inline-size;
+  align-items: center;
+}
+.kd-stage-head > .kd-stage-strip {
+  flex: 1 1 0;
+}
+.kd-stage[data-app] > .kd-stage-head > .kd-stage-strip {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.kd-stage[data-app] > :is(.kd-stage-primary, .kd-stage-dock, .kd-stage-divider) {
+  display: none;
+}
+
 .kd-stage-strip {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
