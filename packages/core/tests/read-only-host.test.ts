@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SignIn } from "../src/protocol.js";
 import { STOP, STOP_GRACE_MS } from "../src/read-only/host-ask.js";
 import type { ReadOnlyRequest } from "../src/read-only/read-only.js";
 
@@ -21,7 +22,13 @@ const runs = (pid: number) => {
 };
 
 /** The host in a process of its own, with a Claude Code that never answers and doesn't mind losing its input. */
-function start() {
+function start({
+  signIn = { token: "tok" },
+  claude: script = "setInterval(() => {}, 1000);",
+}: {
+  signIn?: SignIn;
+  claude?: string;
+} = {}) {
   const home = mkdtempSync(join(tmpdir(), "read-only-host-"));
   homes.push(home);
   const bin = join(home, ".local", "bin");
@@ -29,7 +36,7 @@ function start() {
   const pidFile = join(home, "pid");
   writeFileSync(
     join(bin, "claude"),
-    `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => {}, 1000);\n`,
+    `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n${script}\n`,
     { mode: 0o755 },
   );
   const host = fork(join(import.meta.dirname, "..", "src", "read-only-host.ts"), [], {
@@ -43,7 +50,7 @@ function start() {
     env: { ...process.env, HOME: home },
     stdio: ["ignore", "inherit", "inherit", "ipc"],
   });
-  const request: ReadOnlyRequest = { cwd: home, prompt: "Read", timeoutMs: 60_000, what: "A read", token: "tok" };
+  const request: ReadOnlyRequest = { cwd: home, prompt: "Read", timeoutMs: 60_000, what: "A read", signIn };
   const ended = new Promise((resolve) => host.once("exit", resolve));
   const claude = async () => {
     await vi.waitFor(() => expect(readFileSync(pidFile, "utf8")).toMatch(/^\d+$/), 20_000);
@@ -72,6 +79,25 @@ describe.skipIf(process.platform === "win32")("the read-only host", () => {
     } finally {
       if (runs(pid)) process.kill(pid, "SIGKILL");
     }
+  });
+
+  it("asks nothing of Claude on its own login when that is signed out", { timeout: 30_000 }, async () => {
+    // Answers what the SDK asks at the start as a signed-out Claude Code does, and notes what else comes in.
+    const signedOut = `
+      const { appendFileSync } = require("node:fs");
+      require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+        const { type, request_id } = JSON.parse(line);
+        if (type !== "control_request") return appendFileSync("asked", line);
+        const account = { tokenSource: "none", apiProvider: "firstParty" };
+        const response = { subtype: "success", request_id, response: { commands: [], models: [], account } };
+        console.log(JSON.stringify({ type: "control_response", response }));
+      });`;
+    const { host, request, ended } = start({ signIn: { noProfiles: join(tmpdir(), "none") }, claude: signedOut });
+    const replied = new Promise((resolve) => host.once("message", resolve));
+    host.send(request);
+    expect(await replied).toMatchObject({ type: "failed", error: expect.stringMatching(/claude auth login/) });
+    await ended;
+    expect(existsSync(join(request.cwd, "asked"))).toBe(false);
   });
 
   it.each([

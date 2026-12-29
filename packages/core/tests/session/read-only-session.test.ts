@@ -74,7 +74,7 @@ function spawn(args: string[]) {
   const posted: HostMsg[] = [];
   const port: HostPort = { postMessage: (msg) => posted.push(msg), on: (e, fn) => main.on(e, fn) };
   const trusted = JSON.stringify({ [project]: trustFingerprint(project) });
-  const spawned = { type: "spawn", id: "1", cwd: project, args, trusted, token: "test-token" };
+  const spawned = { type: "spawn", id: "1", cwd: project, args, trusted, signIn: { token: "test-token" } };
   parent.emit("message", { data: spawned, ports: [port] });
   const tab = new EventEmitter();
   const shown: string[] = [];
