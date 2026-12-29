@@ -70,6 +70,7 @@ import type { Limits } from "../../shared/limits.js";
 import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { OtherAppShown } from "../../shared/other-app.js";
+import type { FilesSince } from "../../shared/rewind-files.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
@@ -242,6 +243,8 @@ export type BridgeData = {
   newer?: number;
   /** Why a past session's worktree is still there, by the session's id. */
   keptWorktrees?: Record<string, string>;
+  /** What changed since a message, which Rewind to here asks about. */
+  sinceMessage?: FilesSince;
   /** Needs you's Earlier list; empty without. */
   earlier?: PastAsk[];
   /** The sidebar's workspaces; without, each session has a row of its own. */
@@ -709,6 +712,8 @@ export function installBridge(data: BridgeData): void {
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
       edit: refused,
+      sinceMessage: async () => data.sinceMessage ?? null,
+      putBack: refused,
       open: refused,
     },
     handoff: {

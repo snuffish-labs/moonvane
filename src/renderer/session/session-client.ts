@@ -107,7 +107,8 @@ export type SessionOutboundMsg =
   | { type: "interrupt" }
   | { type: "read-context" }
   | { type: "bash"; command: string }
-  | { type: "rewind"; messageId: string }
+  /** `files`: what went back in the folder with it, by name, for the line it leaves. */
+  | { type: "rewind"; messageId: string; files?: readonly string[] }
   | { type: "remove-turn"; messageId: string }
   | { type: "put-back" }
   | { type: "stop-subagent"; id: string }

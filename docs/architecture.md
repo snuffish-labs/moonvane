@@ -149,7 +149,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
-- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
+- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -382,7 +382,7 @@ at it.
 
 `WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
 `src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
-shown. `WorkLeft` reads the branch in such a session's folder, and whether a
+shown, and sessions it didn't start go to a row of theirs. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
@@ -884,7 +884,15 @@ Claude; your answer goes as a message. The checkpoints live in memory, so a rewi
 session was resumed opens none. What the surfaces before the cut last showed and your answers on
 them go in the new session's surface log, so a revision still has them after a restart; History doesn't list them again.
 The whole conversation stays in History under the old
-session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
+session's id. A rewind that can't happen says why in the chat.
+
+Before that, the window asks main what changed in the folder since the message (`review:since-message`), and asks you
+which of those files go back too ([decision 2457](decisions/2457-a-rewind-asks-which-files-go-back.md)). The host says
+`begins` with the message's id each time Claude begins on one or goes on with it, and `idle` when it is done; main keeps
+the folder at both, as a git tree, in `src/main/sessions/turn-files.ts`. A file that changed while Claude did nothing
+there, or that another session edited, starts without a tick. `copied` gives the messages' ids in the copy that the
+session goes on in. The files go back first (`review:put-back`), as the window read them or not at all, and then the
+conversation is rewound, and the line it leaves in the chat names them. When nothing changed, or main has no tree from then, it is rewound at once and the files stay.
 
 **Remove a turn.** The window's `remove-turn` takes one turn out of the conversation, and the turns after it stay
 ([decision 2392](decisions/2392-a-turn-is-cut-from-a-copy.md)). `withoutTurn` in core's `without-turn.ts` copies the

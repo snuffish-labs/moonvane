@@ -134,7 +134,8 @@ export type SessionHubOptions = {
   onClientsChanged?: (count: number) => void;
   /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
   askRules?: () => readonly string[] | null;
-  onRewind?: (messageId: string) => Promise<void>;
+  /** `files`: what the user put back in the folder with it, by name. */
+  onRewind?: (messageId: string, files: readonly string[]) => Promise<void>;
   onRemoveTurn?: (messageId: string) => Promise<void>;
   onPutBack?: () => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
@@ -576,6 +577,7 @@ export class SessionHub {
       const resumed = this.transcript.resumeTurn(now);
       if (resumed === null) return false;
       this.openTurns.push(resumed);
+      this.opts.onHostMsg?.({ type: "begins", id: resumed });
       // One sent too late for the turn before it is what Claude goes on with now.
       this.checklist.read(this.transcript.lastFromUser() ?? resumed);
       this.opts.onHostMsg?.({ type: "work" });
@@ -608,6 +610,7 @@ export class SessionHub {
 
   private startTurn(id: string, now: number): void {
     this.transcript.startTurn(id, now, this.status.usage.context?.tokens);
+    this.opts.onHostMsg?.({ type: "begins", id });
   }
 
   /** Claude Code compacts the conversation, as you asked or by itself. How your `/compact` failed is in its own turn. */
@@ -771,7 +774,11 @@ export class SessionHub {
       case "interrupt":
         this.handleInterrupt();
         return true;
-      case "rewind":
+      case "rewind": {
+        const files = Array.isArray(msg.files) ? msg.files.filter((f): f is string => typeof f === "string") : [];
+        this.handleCut(msg.type, msg.messageId, files);
+        return true;
+      }
       case "remove-turn":
       case "put-back":
         this.handleCut(msg.type, msg.messageId);
@@ -807,7 +814,11 @@ export class SessionHub {
   }
 
   /** Cuts the conversation behind the user. Why it couldn't is said in the chat, where they clicked: a tab doesn't show an error message. */
-  private handleCut(cut: "rewind" | "remove-turn" | "put-back", messageId: unknown): void {
+  private handleCut(
+    cut: "rewind" | "remove-turn" | "put-back",
+    messageId: unknown,
+    files: readonly string[] = [],
+  ): void {
     const { onRewind, onRemoveTurn, onPutBack } = this.opts;
     const id = typeof messageId === "string" ? messageId : null;
     const [what, does] = {
@@ -816,7 +827,9 @@ export class SessionHub {
       "put-back": ["put the turn back", onPutBack] as const,
     }[cut];
     if (id === null && cut !== "put-back") return;
-    void does?.(id ?? "").catch((e) => this.notice(`Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`));
+    void does?.(id ?? "", files).catch((e) =>
+      this.notice(`Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`),
+    );
   }
 
   /** Claude Code runs in another mode than `before`, or says for the first time which one it is in. */

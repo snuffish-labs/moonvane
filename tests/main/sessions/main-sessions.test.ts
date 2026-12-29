@@ -229,6 +229,8 @@ function createHarness(
     image: vi.fn(async () => "iVBO"),
     revert: vi.fn(async () => {}),
     edit: vi.fn(async () => {}),
+    sinceMessage: vi.fn(async () => null),
+    putBack: vi.fn(async () => {}),
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
   const looked = { look: vi.fn() };
@@ -1693,6 +1695,17 @@ describe("serveSessions Review channels", () => {
     expect(() => h.invoke("review:revert", "1", ["a.txt"], hunk)).toThrow(/revert request/);
     expect(() => h.invoke("review:revert", "1", "a.txt", { ...hunk, lines: "a" })).toThrow(/hunk it can't read/);
     expect(h.reviews.revert).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts back only a list of paths, and hands on what the window read", async () => {
+    const h = createHarness();
+    expect(await h.invoke("review:since-message", "1", "m1")).toBeNull();
+    expect(h.reviews.sinceMessage).toHaveBeenCalledWith("1", "m1");
+    await h.invoke("review:put-back", "1", "m1", ["a.txt"], "tree");
+    expect(h.reviews.putBack).toHaveBeenCalledExactlyOnceWith("1", "m1", ["a.txt"], "tree");
+    for (const paths of ["a.txt", [1], undefined])
+      expect(() => h.invoke("review:put-back", "1", "m1", paths, "tree")).toThrow(/list of files it can't read/);
+    expect(h.reviews.putBack).toHaveBeenCalledTimes(1);
   });
 
   it("saves only an edit it can read, in a session and at a path that are strings", async () => {

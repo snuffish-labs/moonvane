@@ -133,6 +133,7 @@ import type { ServerScope } from "./pasted-server.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
+import type { FilesSince } from "./rewind-files.js";
 import type { Rules } from "./rules.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -199,6 +200,16 @@ export type ReviewBridge = {
    * Rejects when the file isn't what they read any more.
    */
   edit(sessionId: string, path: string, hunk: Hunk): Promise<void>;
+  /**
+   * The files that changed since the user's message `messageId`, for Rewind; null when MoonVane doesn't have them from
+   * then. Rejects as `diff` does.
+   */
+  sinceMessage(sessionId: string, messageId: string): Promise<FilesSince | null>;
+  /**
+   * Puts `paths` back as they were at that message, a renamed file by both of its names. Rejects, and changes nothing,
+   * when one of them changed since `seen` was read.
+   */
+  putBack(sessionId: string, messageId: string, paths: string[], seen: string): Promise<void>;
   /** Opens `path` in the session's folder in Antigravity, at `line` (null: the top); rejects for a path outside it. */
   open(sessionId: string, path: string, line: number | null): Promise<void>;
 };

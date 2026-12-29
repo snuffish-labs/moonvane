@@ -230,16 +230,50 @@ export function join(rows: readonly Workspace[], session: string, beside: string
   return activate(activate(joined, at.pane.active), at.row.focus);
 }
 
+type Led = { id: string; startedBy?: string; coordinator?: unknown };
+
+/** The layout with ids of its own, for a second row made from the same one. */
+function renewed(layout: Layout, newId: NewId): Layout {
+  if (layout.kind === "pane") return { ...layout, id: newId("p") };
+  return { ...layout, id: newId("s"), a: renewed(layout.a, newId), b: renewed(layout.b, newId) };
+}
+
 /**
- * The rows with each session a coordinator started in its coordinator's row: one that stands elsewhere joins the
- * coordinator's pane as a tab, which leaves what that row shows.
+ * The rows with each that a coordinator shares with sessions it didn't start as two: its own, and right under it one of
+ * the others. Both keep their part of the layout and stay pinned, since either may have been there first. The second has
+ * the next pin, as rows that share one can't be ordered apart.
  */
-export function gather(
-  rows: readonly Workspace[],
-  sessions: readonly { id: string; startedBy?: string }[],
-  newId: NewId,
-): Workspace[] {
+function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
   let next = [...rows];
+  for (const { id } of sessions.filter((s) => s.coordinator !== undefined)) {
+    const its = new Set([id, ...sessions.filter((s) => s.startedBy === id).map((s) => s.id)]);
+    const only = (row: Workspace, keep: (session: string) => boolean) =>
+      sessionsOf(row.root).reduce<Workspace | null>((r, s) => (r && !keep(s) ? rowWithout(r, s) : r), row);
+    const mixed = next.find((row) => {
+      const held = sessionsOf(row.root);
+      return held.includes(id) && !held.every((s) => its.has(s));
+    });
+    if (!mixed) continue;
+    const { pinned = Number.POSITIVE_INFINITY } = mixed;
+    const others = only(mixed, (s) => !its.has(s));
+    const second = others && {
+      ...{ ...others, id: newId("w"), root: renewed(others.root, newId) },
+      ...pinnedAs(mixed.pinned === undefined ? undefined : pinned + 1),
+    };
+    next = next.flatMap((row) => {
+      if (row === mixed) return [only(row, (s) => its.has(s)), second].filter((r) => r !== null);
+      return row.pinned !== undefined && row.pinned > pinned ? { ...row, pinned: row.pinned + 1 } : row;
+    });
+  }
+  return next;
+}
+
+/**
+ * The rows with each coordinator's holding it and the sessions it started, and no other. One it started that stands
+ * elsewhere joins the coordinator's pane as a tab, which leaves what that row shows.
+ */
+export function gather(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
+  let next = apart(rows, sessions, newId);
   for (const { id, startedBy } of sessions) {
     if (startedBy !== undefined && find(next, id)?.row !== find(next, startedBy)?.row)
       next = join(next, id, startedBy, newId);
