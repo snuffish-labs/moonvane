@@ -38,6 +38,8 @@ write one would give itself a run in Auto.
 
 - What 0090 can't see still goes: a script that pushes, or a tool of an MCP server of your own whose name says nothing of GitHub or Azure
   DevOps. In *Ask first* a card stands before both, unless a rule of yours allows them.
+- A run opens another app on the computer only after your yes on a card, or your Always for that app
+  ([decision 2405](2405-you-allow-each-app-claude-uses.md)). What a click there sends, MoonVane can't tell.
 - A session you start again from History is one you started, so it sends as its mode says.
 - A run may work for as long and cost as much as any session. The usage limits and their banner are the same.
 - A held schedule waits for you: go on with the session of its last run, or archive it.

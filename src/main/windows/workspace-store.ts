@@ -359,6 +359,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     checkout,
     pictures,
     pushUntold,
+    trusted,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -411,6 +412,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     ...checkoutIn(checkout, file),
     ...picturesIn(pictures, file),
     ...pushUntoldIn(pushUntold, file),
+    ...trustedIn(trusted, file),
   };
 }
 
@@ -433,6 +435,13 @@ function pushUntoldIn(pushUntold: unknown, file: string): Pick<OpenSession, "pus
   if (pushUntold === undefined) return {};
   if (typeof pushUntold !== "string") throw new Error(`${file}: a session's pushUntold is not a commit`);
   return { pushUntold };
+}
+
+/** The settings you trusted in a session; none for most, and in files from before that was kept. */
+function trustedIn(trusted: unknown, file: string): Pick<OpenSession, "trusted"> {
+  if (trusted === undefined) return {};
+  if (typeof trusted !== "string") throw new Error(`${file}: a session's trusted is not a fingerprint`);
+  return { trusted };
 }
 
 /** The pictures a session's brief comes with; none for most, and in files from before a brief could. */

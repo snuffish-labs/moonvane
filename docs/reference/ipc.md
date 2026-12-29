@@ -121,6 +121,10 @@ sending to the page, which listens with `on`.
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
+| `other-app:shown` | ask | `otherApp.shown(session, fn)` | The app of the computer's that Claude used last in the session: its window as a picture, what Claude does there right now and where, and whether the turn still uses it ([decision 2405](../decisions/2405-you-allow-each-app-claude-uses.md)). Null while there is none. |
+| `other-app:changed` | push | `otherApp.shown(session, fn)` | The same again after each change. |
+| `other-app:stop` | ask | `otherApp.stop(session)` | You pressed Stop beside it: nothing more is done in the app, and Claude's turn ends, as by the stop key. |
+| `other-app:close` | ask | `otherApp.close(session)` | Closes what shows of it. The app itself stays open. Rejects while Claude uses it. |
 | `terminal:list` | ask | `terminal.list(session, fn)` | The session's terminals, each with the command that runs in it and why it is over, once, as `fn` subscribes. |
 | `terminal:changed` | push | `terminal.list(session, fn)` | The same again after each change. |
 | `terminal:start` | ask | `terminal.start(session, size)` | Opens a terminal with your shell in the session's folder, and answers with its id. Main has the folder and the shell. |

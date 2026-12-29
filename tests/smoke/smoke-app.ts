@@ -34,6 +34,7 @@ export function smokeHome(): { home: string; env: Record<string, string>; profil
     // macOS finds the home folder without HOME, so Electron would open the user's real profile.
     CFFIXED_USER_HOME: home,
     XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local", "share"),
     [DISABLE_FEEDBACK_ISSUE_ENV]: "1",
   };
   const profileDir = isMac

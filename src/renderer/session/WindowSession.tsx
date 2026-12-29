@@ -8,6 +8,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { AppPage } from "../../shared/app-pane.js";
 import { cardsOf, pushedSince, type Waiting } from "../../shared/cards.js";
 import type { OpenPull } from "../../shared/landing.js";
+import type { OtherAppShown } from "../../shared/other-app.js";
 import { bridge } from "../bridge.js";
 import { agentsAtWork } from "../chat/agents.js";
 import type { ChatColumnProps } from "../chat/ChatColumn.js";
@@ -119,6 +120,7 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     onReview: (path?: string) => review(path === undefined ? "turn" : { path }),
     onReopenSurface: (message: string) => acts.current.reopenSurface(cwd, message),
     onAppPage: (fn: (page: AppPage | null) => void) => bridge().app.page(id, fn),
+    onOtherApp: (fn: (shown: OtherAppShown | null) => void) => bridge().otherApp.shown(id, fn),
     retry: () => bridge().restart(id),
     onArchive: () => acts.current.archive(id),
     onArchiveNow: () => acts.current.archiveNow(id),
@@ -200,6 +202,7 @@ export const WindowSession = memo(function WindowSession(props: {
       onReview={links.onReview}
       onReopenSurface={links.onReopenSurface}
       onAppPage={links.onAppPage}
+      onOtherApp={links.onOtherApp}
       starting={(slot) => (
         <Queued views={views} id={id} retry={links.retry}>
           <Starting {...slot} name={nameOf(info)} retry={links.retry} />

@@ -30,7 +30,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 import { disallowAdoTools } from "./ado-tools.js";
-import { checkoutOf, onDisk, placeOfFolder } from "./repository.js";
+import { checkoutOf, onDisk, placeOfFolder, repositoryIn } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
@@ -129,6 +129,8 @@ export type OpenSession = {
   pictures?: string[];
   /** The commit you pushed its branch up to from Landing, while Claude Code may not have heard so; absent once it has. */
   pushUntold?: string;
+  /** The fingerprint of its folder's settings that you trusted on its card without *Remember*; absent for none. */
+  trusted?: string;
 };
 
 /**
@@ -340,6 +342,8 @@ export type SessionStart = {
   disallowedTools?: string[];
   /** What the trust in your own pull request's settings is remembered under (`pullTrustKey`). */
   trustFor?: string;
+  /** The fingerprint of the folder's settings you trusted in this session before (`OpenSession.trusted`). */
+  trustedBefore?: string;
   /** The handoff file this session starts from, when any, so main can pass the plan's trusted folders at spawn time. */
   handoffFile?: string;
 };
@@ -441,6 +445,8 @@ type Entry = {
   firstMessage: string | null;
   /** The commit you pushed its branch up to from Landing, until Claude Code says that it has the news. */
   pushUntold: string | null;
+  /** The fingerprint of its folder's settings you trusted in it, until it asks again; null for none. */
+  trusted: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
   /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
@@ -634,7 +640,10 @@ function notReady(id: string, stopped: boolean, stderr: string, code: number): E
 
 const bySchedule = (schedule: string | undefined) => schedule !== undefined && { schedule };
 const scheduledOf = (schedule: string | undefined) => schedule !== undefined && { scheduled: true as const };
-const trustOf = (own: ReviewPull | undefined) => own && { trustFor: pullTrustKey(own) };
+const trustOf = ({ info: { own }, trusted }: Entry): Pick<SessionStart, "trustFor" | "trustedBefore"> => ({
+  ...(own && { trustFor: pullTrustKey(own) }),
+  ...(trusted !== null && { trustedBefore: trusted }),
+});
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Characters of a process's stderr kept to explain why it stopped. */
@@ -894,7 +903,11 @@ export class Sessions {
     const entry = open ?? this.register({ ...start, activeAt: Date.now() }, null);
     const { exitCode: _code, error: _error, stoppedAt: _at, gone: _gone, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
-    if (info.cwd !== cwd) entry.resume = null;
+    // And what you trusted was the other folder.
+    if (info.cwd !== cwd) {
+      entry.resume = null;
+      entry.trusted = null;
+    }
     entry.resume ??= resume;
     entry.info = { ...info, cwd, state: "starting", startedAt: Date.now() };
     entry.stopping = false;
@@ -983,6 +996,7 @@ export class Sessions {
       cutBeside,
       checkout,
       pushUntold = null,
+      trusted = null,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -1037,6 +1051,7 @@ export class Sessions {
       pictures,
       firstMessage,
       pushUntold,
+      trusted,
       lookedAt,
       lastAsked: null,
       passedOn,
@@ -1191,6 +1206,7 @@ export class Sessions {
       ...(e.checkout !== undefined && { checkout: e.checkout }),
       ...(e.pictures.length > 0 && { pictures: e.pictures }),
       ...(e.pushUntold !== null && { pushUntold: e.pushUntold }),
+      ...(e.trusted !== null && { trusted: e.trusted }),
     }));
   }
 
@@ -1826,7 +1842,7 @@ export class Sessions {
           coordinator: entry.info.coordinator !== undefined,
           startedByCoordinator: entry.info.startedBy !== undefined,
           ...scheduledOf(info.schedule),
-          ...trustOf(info.own),
+          ...trustOf(entry),
           ...(blocked?.length && { disallowedTools: disallowAdoTools(blocked) }),
           ...(entry.info.handoff ? { handoffFile: entry.info.handoff.file } : {}),
         },
@@ -1888,6 +1904,33 @@ export class Sessions {
         else if (!entry.stopping) this.events.died({ ...entry.info });
       });
     });
+  }
+
+  /**
+   * Keeps a yes to the session's trust card for its next start. A card that opens ends the yes from before: the settings
+   * changed since, and a "User settings only" on it must hold too. One with Remember is kept by its folder instead.
+   */
+  private onTrust(entry: Entry, msg: HostMsg): void {
+    const asks = msg.type === "card" && msg.card.kind === "trust";
+    const yes = msg.type === "trust" && msg.remember === false && msg.cwd === entry.info.cwd;
+    if (!asks && !yes) return;
+    const trusted = yes ? msg.fingerprint : null;
+    if (trusted === entry.trusted) return;
+    entry.trusted = trusted;
+    this.changed();
+  }
+
+  /** Sessions no longer go by the trust you gave in them in `place`, which you forgot: a folder, or a `pullTrustKey`. */
+  forgetTrust(place: string): void {
+    for (const entry of this.entries.values()) {
+      const { cwd, worktreeOf, own } = entry.info;
+      // A worktree goes by its repository's trust, whichever checkout it was made from, also once it is gone.
+      const checkout = worktreeOf?.checkout ?? entry.checkout;
+      const at = [cwd, ...(worktreeOf ? [worktreeOf.folder] : [])].map(onDisk);
+      if (checkout !== undefined) at.push(repositoryIn(checkout));
+      if (at.includes(onDisk(place)) || (own && pullTrustKey(own) === place)) entry.trusted = null;
+    }
+    this.changed();
   }
 
   /** A turn started or ended. A host also says it is idle when nothing ran, which is no activity. */
@@ -1974,6 +2017,7 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "told") this.onTold(entry, msg.id);
+    this.onTrust(entry, msg);
     // Saved too: a session set to ask first mustn't run things unasked after a restart.
     if (msg.type === "mode" && msg.mode !== entry.mode) {
       entry.mode = msg.mode;

@@ -6,6 +6,7 @@ do.
 
 | Word | Means |
 | --- | --- |
+| Another app | A program on the computer that Claude opens, sees, clicks and types in, once you allow it for the session. Not the running app. |
 | Approval | A card that asks you to allow or deny something Claude wants to do, such as running a command. |
 | Asked in the chat | Needs you's quiet group of questions Claude wrote as plain text at the end of a turn, instead of with a question card ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)). One of a coordinator's session also stands under the coordinator's turn, and says *passed on by the coordinator* once it left the question to you. |
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust or a phase that is done ([decision 0046](decisions/0046-chat-in-two-sides.md)). |

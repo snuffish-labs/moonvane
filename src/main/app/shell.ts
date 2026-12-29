@@ -137,8 +137,7 @@ export function sessionArgs(
   worktreeOf: string | null,
   inWorktree = worktreeOf !== null,
 ): string[] {
-  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, scheduled } = start;
-  const { trustFor, disallowedTools } = start;
+  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator, scheduled, disallowedTools } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
   const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || scheduled || inWorktree;
   const drop = new Set([
@@ -153,11 +152,17 @@ export function sessionArgs(
     ...(startedByCoordinator ? ["--started-by-coordinator"] : []),
     ...(scheduled ? ["--scheduled"] : []),
     ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
-    ...(trustFor ? ["--trust-for", trustFor] : []),
+    ...trustArgs(start),
     ...(disallowedTools ?? []).flatMap((tool) => ["--disallow-tool", tool]),
   ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];
 }
+
+/** What you trusted before: your own pull requests' settings, and the folder's in this session. */
+const trustArgs = ({ trustFor, trustedBefore }: SessionStart): string[] => [
+  ...(trustFor ? ["--trust-for", trustFor] : []),
+  ...(trustedBefore ? ["--trusted-before", trustedBefore] : []),
+];
 
 /** The launch's arguments without the flags in `drop` and their values. */
 function without(extra: readonly string[], drop: ReadonlySet<string>): string[] {
