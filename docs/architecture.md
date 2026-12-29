@@ -2155,8 +2155,9 @@ when it is new, and only the program's name or script is kept.
 **What a session started.** The Agent SDK starts Claude Code and doesn't say so. Core listens to Node's `child_process`
 channel in the session host, and the session that is running at that moment tells main the pid (`started`). So does a
 command you run with `!`. What main itself starts, such as git, is `other`. The system adds what a process used to who
-started it once it ends, so "Ended commands" is a row of its own: main's under `other`, and the session host's under the
-session whose command ended (sessions that each had one share it alike).
+started it once it ends, so "Ended commands" is a row of its own in each part and session, and Claude Code isn't charged
+for the tests it ran. Main's is under `other`, and the session host's under the session whose command ended (sessions
+that each had one share it alike).
 
 **The record.** `Recorder` writes a line every 30 seconds to the profile's `performance` folder, with the slow moments
 since the last one. [Its fields](reference/profile.md#performance) are documented so that a session can read it. A

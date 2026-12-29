@@ -62,6 +62,18 @@ function promised<T>() {
   });
   return { promise, resolve, reject };
 }
+/** The hour as main sends it: once for who listens, then with each reading. */
+function said() {
+  let send: () => void = () => undefined;
+  const hourOf: PerformanceBridge["hour"] = (fn) => {
+    send = () => fn(hour);
+    send();
+    return () => {
+      send = () => undefined;
+    };
+  };
+  return { hour: hourOf, another: () => send() };
+}
 const region = () => screen.getByRole("region", { name: "Performance" });
 const row = (name: string) => screen.getByRole("button", { name }).closest(".kd-list-row") as HTMLElement;
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
@@ -209,15 +221,39 @@ it("keeps the time you picked last when an answer for another comes late", async
 });
 
 it("keeps the row that has the focus as the picked one when another comes over it", async () => {
-  const timeline = vi.fn(async () => ({ ...day, step: 10 }));
-  renderInApp(<View performance={bridge({ timeline })} />);
+  const timeline = vi.fn(async () => day);
+  const readings = said();
+  renderInApp(<View performance={bridge({ timeline, hour: readings.hour })} />);
   (await screen.findByRole("button", { name: /Cart total rounding/ })).focus();
   const cart = day.sessions.cart ?? [];
   const busier = { ...day.sessions, search: cart.map((its) => its && { ...its, cpu: its.cpu * 2 }) };
   timeline.mockImplementation(async () => ({ ...day, sessions: busier }));
+  act(readings.another);
   const names = () => [...region().querySelectorAll(".kd-list-title")].map((title) => title.textContent?.trim());
   await waitFor(() => expect(names()[0]).toBe("Search filters"));
   expect(row("Cart total rounding").closest("li")?.dataset.picked).toBe("true");
+});
+
+it("reads the record again with each reading, but a week only once a step has passed", async () => {
+  const [readings, timeline] = [said(), vi.fn(async () => day)];
+  renderInApp(<View performance={bridge({ timeline, hour: readings.hour })} />);
+  await screen.findByRole("button", { name: "Window" });
+  expect(timeline).toHaveBeenCalledTimes(1);
+  await act(async () => readings.another());
+  expect(timeline).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
+  await waitFor(() => expect(timeline).toHaveBeenLastCalledWith("7 days"));
+  await act(async () => readings.another());
+  expect(timeline).toHaveBeenCalledTimes(3);
+});
+
+it("stays on the row you were on when ⇥ shows another time, and tells steps of half a minute apart", async () => {
+  renderInApp(<View performance={bridge({ timeline: async () => ({ ...day, step: 30_000 }) })} />);
+  (await screen.findByRole("button", { name: "Main" })).focus();
+  press("h");
+  expect(note()).toMatch(/at the line, \d+:\d\d:\d\d/);
+  press("Tab");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Main" })));
 });
 
 it("has the times over the lanes when its rows come after the record", async () => {
@@ -235,6 +271,8 @@ it("draws a lone reading at the end inside its lane", () => {
     <Lane lane={[null, null, { cpu: 1, mb: 5 }]} of="cpu" most={2} steps={3} label="one" />,
   );
   expect(container.querySelector(".kd-lane-line")?.getAttribute("d")).toBe("M1 11.00L2 11.00");
+  // Its base ends where the lane does, at now.
+  expect(container.querySelector(".kd-lane-floor")?.getAttribute("d")).toBe("M0 22H2");
 });
 
 it("says why the record can't be read", async () => {
@@ -262,6 +300,19 @@ it("has everything together at the sidebar's foot, which leads to the view and s
   expect(await screen.findByText("Cart total rounding", undefined, { timeout: 3000 })).toBeTruthy();
   expect(screen.getByText("2 other sessions, 775 MB")).toBeTruthy();
   expect(screen.getByText("The window stood still for 640 ms")).toBeTruthy();
+});
+
+it("keeps its card away when you press before it opens", async () => {
+  renderInApp(<Foot />);
+  const line = screen.getByRole("button", { name: /^Performance: CPU/ });
+  const over = () => fireEvent.pointerEnter(line, { pointerType: "mouse" });
+  over();
+  fireEvent.click(line);
+  await act(() => new Promise((done) => setTimeout(done, 1200)));
+  expect(screen.queryByText("MoonVane itself")).toBeNull();
+  fireEvent.pointerLeave(line, { pointerType: "mouse" });
+  over();
+  expect(await screen.findByText("MoonVane itself", undefined, { timeout: 3000 })).toBeTruthy();
 });
 
 it("has no line before the first reading, and says why there is none", () => {

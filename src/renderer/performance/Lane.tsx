@@ -30,7 +30,7 @@ export function Lane(props: { lane: Steps; of: "cpu" | "mb"; most: number; steps
       role="img"
       aria-label={label}
     >
-      <path className="kd-lane-floor" d={`M0 ${HEIGHT}H${steps}`} />
+      <path className="kd-lane-floor" d={`M0 ${HEIGHT}H${Math.max(steps - 1, 1)}`} />
       {runs.map((points) => (
         <g key={points[0]}>
           <path

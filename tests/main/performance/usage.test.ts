@@ -70,6 +70,18 @@ it("gives what a session's ended commands used to that session, not to the sessi
   expect([cpuOf(reading, "a"), cpuOf(reading, "b")]).toEqual([0.5, 1.5]);
 });
 
+it("gives what a command of Claude's used that ended to a row of its own, not to Claude Code", () => {
+  const [, second] = readings(
+    [...base, made(40, CLAUDE, 6)],
+    base.map((p) => (p.pid === CLAUDE ? made(CLAUDE, HOST, 2.5, undefined, 7) : p)),
+  );
+  const its = second?.sessions[0]?.processes.map(({ name, cpu }) => [name, cpu]);
+  expect(its).toEqual([
+    [`p${CLAUDE}`, 0.25],
+    ["Ended commands", 0.5],
+  ]);
+});
+
 it("counts what an ended process used once, and only what is new of it", () => {
   // It had used 6 seconds when last seen and ended after 7, which the system adds to who started it all at once.
   const [, second] = readings(

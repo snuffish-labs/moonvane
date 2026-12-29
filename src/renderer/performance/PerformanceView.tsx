@@ -67,13 +67,13 @@ const AGAIN_MS = 10_000;
 const MOST_CPU = 2;
 
 /**
- * Reads with `read` until the view closes, each time once the time that `after` says has passed since the last answer. One
- * that failed says so in the view, and is tried again.
+ * Reads with `read` until the view closes, each time once the time that `after` says has passed since the last answer, and
+ * not again by itself when it says null. One that failed says so in the view, and is tried again.
  */
 function useReads<T>(
   read: () => Promise<T>,
   keep: (its: T) => void,
-  after: (last: T | null) => number,
+  after: (last: T | null) => number | null,
   onError: (why: string | null) => void,
 ) {
   useEffect(() => {
@@ -91,7 +91,8 @@ function useReads<T>(
       } catch (err) {
         if (!gone) onError(errorText(err));
       }
-      if (!gone) timer = setTimeout(look, after(last));
+      const wait = after(last);
+      if (!gone && wait !== null) timer = setTimeout(look, wait);
     };
     void look();
     return () => {
@@ -102,7 +103,9 @@ function useReads<T>(
 }
 
 const everyNow = () => EVERY_MS;
+/** A week is read again for each step only: it is much to read. The others are with each new reading. */
 const everyStep = (last: Timeline | null) => last?.step ?? AGAIN_MS;
+const ifFailed = (last: Timeline | null) => (last ? null : AGAIN_MS);
 
 /** The record over `span`, read again as it grows so that the end of each lane stays now, and what is used now. */
 function useUse(performance: PerformanceBridge, span: Span) {
@@ -110,10 +113,26 @@ function useUse(performance: PerformanceBridge, span: Span) {
   const [now, setNow] = useState<UsedBy | null>(null);
   const [recordFails, setRecordFails] = useState<string | null>(null);
   const [nowFails, setNowFails] = useState<string | null>(null);
-  const readRecord = useCallback(() => performance.timeline(span), [performance, span]);
+  const [readings, setReadings] = useState(0);
+  const each = span !== "7 days";
+  useEffect(() => {
+    if (!each) return;
+    let first = true;
+    return performance.hour(
+      () => {
+        // The hour as it is, which the read that opens the view has too.
+        if (!first) setReadings((was) => was + 1);
+        first = false;
+      },
+      // The line at the sidebar's foot says why.
+      () => undefined,
+    );
+  }, [performance, each]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new reading is a reason to read the record again.
+  const readRecord = useCallback(() => performance.timeline(span), [performance, span, readings]);
   const keepRecord = useCallback((timeline: Timeline) => setRead({ span, timeline }), [span]);
   const readNow = useCallback(() => performance.now(), [performance]);
-  useReads(readRecord, keepRecord, everyStep, setRecordFails);
+  useReads(readRecord, keepRecord, each ? ifFailed : everyStep, setRecordFails);
   useReads(readNow, setNow, everyNow, setNowFails);
   const error =
     (recordFails && `Couldn’t read the record: ${recordFails}`) ||
@@ -256,6 +275,9 @@ export function PerformanceView(props: {
   const { failed, improve } = useImprove(performance, props.improving);
   const { timeline, now, error } = useUse(performance, at.span);
   const view = useRef<HTMLElement>(null);
+  const list = () => view.current?.querySelector(".kd-performance-lanes");
+  /** Whether a row had the focus as ⇥ took you to another time. */
+  const fromRow = useRef(false);
 
   // A line that stood at a time the record no longer has goes back to now.
   const cut = timeline && at.at !== null && at.at >= timeline.from ? at.at : null;
@@ -295,8 +317,18 @@ export function PerformanceView(props: {
         ...{ "[": () => goToSlow(-1), "]": () => goToSlow(1) },
       },
     },
-    (e) => stepTabs(e, SPANS, at.span, (span) => change({ span, at: null })),
+    (e) =>
+      stepTabs(e, SPANS, at.span, (span) => {
+        fromRow.current = list()?.contains(document.activeElement) ?? false;
+        change({ span, at: null });
+      }),
   );
+  // The rows go while another time is read, and the focus with them.
+  useEffect(() => {
+    if (!timeline || !fromRow.current) return;
+    fromRow.current = false;
+    view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+  }, [timeline]);
 
   return (
     <section ref={view} className="kd-performance" aria-label="Performance">
@@ -363,6 +395,10 @@ export function PerformanceView(props: {
 
 const mostMb = (rows: readonly Row[]) => Math.max(250, ...rows.flatMap(({ lane }) => lane.map((its) => its?.mb ?? 0)));
 
+/** With seconds where a step is less than a minute, so that each has a time of its own. */
+const timeOfLine = ({ step }: Timeline, cut: number, now: number) =>
+  step < 60_000 ? new Date(cut).toLocaleTimeString([], { timeStyle: "medium" }) : clockTime(cut, now);
+
 /** What the lanes and the numbers are, in words. */
 function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, now: number, memory: boolean): string {
   const used = sum(rows.map((row) => row.used));
@@ -372,7 +408,7 @@ function noteOf(timeline: Timeline, rows: readonly Row[], cut: number | null, no
     memory
       ? `The lanes show memory, up to ${size(mostMb(rows))}.`
       : "The lanes show CPU, up to 200 %, which is two cores.",
-    `The numbers are those ${cut === null ? "now" : `at the line, ${clockTime(cut, now)}`}${total}.`,
+    `The numbers are those ${cut === null ? "now" : `at the line, ${timeOfLine(timeline, cut, now)}`}${total}.`,
     ...(minutes > 1 ? [`Each step has the most of ${minutes} minutes.`] : []),
   ].join(" ");
 }
@@ -483,7 +519,7 @@ function OneRow(props: {
       {...(opens(row) && {
         marked: (
           <>
-            {row.name} <Chevron open={open} />
+            <span className="kd-performance-name">{row.name}</span> <Chevron open={open} />
           </>
         ),
         body: open ? <Processes rows={row.processes} laneOf={laneOf} /> : null,

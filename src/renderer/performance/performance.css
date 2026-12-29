@@ -116,8 +116,19 @@
 .kd-performance .kd-list-row {
   cursor: default;
 }
+/* A long name gives way before the arrow that says the row opens. */
+.kd-performance .kd-list-title:has(> .kd-performance-name) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.kd-performance-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .kd-performance .kd-list-chevron {
-  vertical-align: middle;
+  flex: none;
 }
 .kd-lane {
   display: block;
