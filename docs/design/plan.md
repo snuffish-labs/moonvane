@@ -2525,6 +2525,10 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
+## MB · The menu bar icon
+
+- ✓ **MB1.** The menu bar icon turns into an orange tile while something waits, on the Mac and on Linux ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

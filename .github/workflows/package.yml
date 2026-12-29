@@ -80,7 +80,7 @@ jobs:
         shell: bash
         run: |
           files=$(npx asar list "$ISOLATED_RES/app.asar")
-          for f in icon.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
+          for f in trayTemplate.png trayWaiting.png trayWaiting@2x.png trayLinux.png trayLinuxWaiting.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
             grep -q "/assets/icons/$f\$" <<< "$files" || { echo "missing assets/icons/$f"; exit 1; }
           done
       # electron-builder.yml leaves the workspace packages' sources out of the asar by name, so nothing else would notice

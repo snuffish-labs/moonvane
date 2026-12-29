@@ -15,7 +15,7 @@ export const OUTSIDE: FeatureGroup = {
     {
       id: "status-ring",
       name: "Status ring in the menu bar",
-      does: "A dot shows while something waits, and its menu answers the cards.",
+      does: "It turns into an orange tile while something waits, and its menu answers the cards.",
       wayIn: "The menu bar. Settings › Needs you & alerts turns it on and off.",
       settings: ["statusRing"],
       noDemonstration: "It stands in the system's menu bar, outside MoonVane's window, so the Tour can't play it here.",

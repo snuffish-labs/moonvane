@@ -9,9 +9,8 @@ files:
   - dist/**
   - "!dist/**/*.map"
   - package.json
-  # The menu-bar Spark, which main loads at run time: the template on macOS, the app icon elsewhere.
-  - assets/icons/tray*Template*.png
-  - assets/icons/icon.png
+  # The menu bar's icons and the Dock's, which main loads at run time.
+  - assets/icons/tray*.png
   - assets/icons/dock-*.png
   # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; core ships its copy.
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
