@@ -377,6 +377,7 @@ export type MainMsg =
   | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
+  | StopTurnMsg
   | { type: "tab" }
   | { type: "plan" };
 /** Main's answer to a plan session's `phase_done` call: accepted, or refused with the checkboxes still open in the plan. */
@@ -400,6 +401,8 @@ export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidB
 export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string; images?: ImageInput[] };
 /** A message the user wrote outside the window, on a phone: it goes to Claude as theirs once nothing runs. */
 export type WriteMsg = { type: "write"; id: string; text: string };
+/** The user pressed the key that stops Claude from any program: its turn ends, as by Stop. */
+export type StopTurnMsg = { type: "stop-turn" };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
 export type FollowMsg = { type: "follow"; on: boolean };
 /** Every folder the user trusts for good, and any folders trusted for the current plan run (PL7). */
@@ -1044,6 +1047,13 @@ export function followMsgOf(data: unknown): FollowMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, on } = data as Record<string, unknown>;
   return type === "follow" && typeof on === "boolean" ? { type, on } : null;
+}
+
+/** The stop key's word, checked where it enters the host; null for anything else. */
+export function stopTurnMsgOf(data: unknown): StopTurnMsg | null {
+  return typeof data === "object" && data !== null && "type" in data && data.type === "stop-turn"
+    ? { type: "stop-turn" }
+    : null;
 }
 
 /** The folders the user trusts for good (and for the current plan), checked where it enters the host; null for anything else. */

@@ -15,8 +15,9 @@ can't tell which. Approval cards ask for each tool, so an Always on a click woul
 - **Some apps can't be allowed:** password managers, System Settings, macOS's own password questions, and MoonVane
   itself, where Claude could answer its own cards.
 - **An app that can run commands can be allowed,** and its card says so.
-- **⌃⌥⎋ stops Claude from any program.** Snuffish picked it on 2026-12-29. MoonVane holds the key only while Claude uses
-  an app. When another app holds it, Claude does nothing.
+- **⌃⌥⎋ stops Claude from any program.** Snuffish picked it on 2026-12-29. MoonVane holds
+  the key from the first use of an app in a turn until the turn is over, also while Claude thinks between two clicks, and
+  the key ends the turn. When another app holds it, Claude does nothing.
 - **Everything goes through one guard in main,** so neither a tool nor the helper can go past it.
 
 What we didn't pick:

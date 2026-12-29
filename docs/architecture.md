@@ -1054,6 +1054,15 @@ foot, and `use-place.ts` follows where the page goes and what lies over it. `use
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
 loads with the first App tab, not with the window.
 
+**Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
+([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
+none may. It holds the stop key through Electron's `globalShortcut`, from a turn's first use of an app until the session's
+host says `idle`. The key ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
+The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
+(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. Nothing calls `OtherApps` yet: the helper that
+sees and clicks (CU3) and Claude's tools (CU4) come next.
+
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
 `readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is

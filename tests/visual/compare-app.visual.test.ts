@@ -5,6 +5,7 @@ import type { BridgeData } from "../../src/renderer/example/bridge.js";
 import { cartHello } from "../../src/renderer/example/cart.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import { type AppPage, type AppServer, NEW_PAGE } from "../../src/shared/app-pane.js";
+import type { OtherAppShown } from "../../src/shared/other-app.js";
 import { type Board, builtWindow, writesBesideBoards } from "./compare-boards.js";
 
 /** The running app beside a session, beside its boards, part of `npm run compare`. */
@@ -47,6 +48,27 @@ const page: AppPage = { ...NEW_PAGE, url: "http://localhost:5173/refund/10482", 
 const STARTS =
   "> shop-web@0.4.0 dev\n> vite --port 5173\n\n  VITE v8.0.3  ready in 412 ms\n  Reading the orders at http://localhost:4000";
 const ENDED = "> shop-web@0.4.0 api\n> node api/server.js\n\nError: Cannot find module 'pg'\n    at api/server.js:3:12";
+
+/** Calculator's window, as the helper would picture it, and where its % is. */
+const KEYS = ["AC", "±", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ".", "⌫", "="];
+const PERCENT = { x: 169, y: 147, width: 69, height: 56 };
+const calculatorKey = (name: string, i: number) => {
+  const [x, y] = [13 + (i % 4) * 78, 147 + Math.floor(i / 4) * 64];
+  const fill = i % 4 === 3 ? "#f29a2e" : i < 3 ? "#5b5b60" : "#444448";
+  return `<rect x="${x}" y="${y}" width="69" height="56" rx="28" fill="${fill}"/><text x="${x + 34.5}" y="${y + 36}" font-size="22" text-anchor="middle">${name}</text>`;
+};
+const calculator = `<svg xmlns="http://www.w3.org/2000/svg" width="330" height="471" fill="#fff" font-family="system-ui">
+<rect width="330" height="471" rx="11" fill="#2b2b2e"/><circle cx="19" cy="22" r="6" fill="#ff5f57"/><circle cx="39" cy="22" r="6" fill="#febc2e"/>
+<circle cx="59" cy="22" r="6" fill="#28c840"/><text x="165" y="27" font-size="13" text-anchor="middle" fill="#bbb">Calculator</text>
+<text x="316" y="71" font-size="19" text-anchor="end" fill="#aaa">200 + 10%</text><text x="316" y="124" font-size="48" text-anchor="end">20</text>
+${KEYS.map(calculatorKey).join("")}</svg>`;
+const otherApp: OtherAppShown = {
+  app: { id: "com.apple.calculator", name: "Calculator" },
+  picture: `data:image/svg+xml,${encodeURIComponent(calculator)}`,
+  act: "clicks %",
+  at: { x: PERCENT.x / 330, y: PERCENT.y / 471, width: PERCENT.width / 330, height: PERCENT.height / 471 },
+  using: true,
+};
 
 /** Opens the app by its key, then waits for these words in it. */
 const shows =
@@ -101,4 +123,13 @@ writesBesideBoards([
     shows("Start web"),
   ),
   board("AP-none", { servers: [] }, shows("Claude can find out")),
+  {
+    ...{ board: "CU-app", keys: ["Meta+1"], data: { ...data(shop()), otherApp } },
+    open: (p) => p.getByRole("region", { name: "Calculator", exact: true }).getByText("clicks %").waitFor(),
+  },
+  {
+    ...{ board: "CU-app-done", keys: ["Meta+1"] },
+    data: { ...data(shop()), otherApp: { ...otherApp, act: null, at: null, using: false } },
+    open: (p) => p.getByRole("region", { name: "Calculator", exact: true }).getByText("no longer uses").waitFor(),
+  },
 ]);

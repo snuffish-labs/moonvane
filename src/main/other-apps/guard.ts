@@ -30,12 +30,15 @@ interface SystemKeys {
 export class AppGuard {
   /** The apps each session may use, by id. */
   private readonly allowed = new Map<string, Set<string>>();
-  private readonly going = new Set<{ session: string; stop: AbortController }>();
+  /** The sessions whose turn has used an app: the stop key is held for as long as there is one. */
+  private readonly using = new Map<string, AbortController>();
 
   constructor(
     private readonly keys: SystemKeys,
     /** MoonVane's own id. */
     private readonly own: string,
+    /** The stop key was pressed while this session used an app: its turn ends too, or Claude would just go on. */
+    private readonly onKey: (session: string) => void,
   ) {}
 
   /** Why no session may use `app`; null when the user can allow it. */
@@ -53,41 +56,58 @@ export class AppGuard {
     this.allowed.set(session, apps.add(app.id));
   }
 
-  /** Does `act` in an app the session may use. The stop key is held meanwhile, and `signal` says it was pressed. */
+  /**
+   * Does `act` in an app the session may use. The stop key is held from here until the turn is over (`rest`), also while
+   * Claude thinks between two calls, and `signal` says it was pressed.
+   */
   async use<T>(session: string, app: OtherApp, act: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const refusal = this.refusal(app);
     if (refusal) throw new Error(refusal);
     if (!this.allowed.get(session)?.has(app.id))
       throw new Error(`The user hasn't allowed ${app.name} in this session.`);
-    if (this.going.size === 0 && !this.keys.register(STOP_KEY, () => this.stopAll())) {
+    if (this.using.size === 0 && !this.keys.register(STOP_KEY, () => this.stopAll())) {
       throw new Error("Another app holds ⌃⌥⎋, the key that stops Claude, so nothing was done.");
     }
-    const one = { session, stop: new AbortController() };
-    this.going.add(one);
-    try {
-      const done = await act(one.stop.signal);
-      one.stop.signal.throwIfAborted();
-      return done;
-    } finally {
-      this.going.delete(one);
-      if (this.going.size === 0) this.keys.unregister(STOP_KEY);
+    const { signal } = this.using.get(session) ?? this.begin(session);
+    signal.throwIfAborted();
+    const done = await act(signal);
+    signal.throwIfAborted();
+    return done;
+  }
+
+  /** The user stopped the session's turn: nothing more is done in it. */
+  stop(session: string): void {
+    this.using.get(session)?.abort(stopped());
+  }
+
+  /** The session's turn is over. */
+  rest(session: string): void {
+    // What a subagent still does goes no further either: nothing would hold the key for it.
+    this.stop(session);
+    if (this.using.delete(session) && this.using.size === 0) this.keys.unregister(STOP_KEY);
+  }
+
+  /** Lets go of each session that is closed: what was allowed in it is no longer. */
+  prune(open: ReadonlySet<string>): void {
+    for (const session of [...this.allowed.keys()]) {
+      if (open.has(session)) continue;
+      this.rest(session);
+      this.allowed.delete(session);
     }
   }
 
-  /** The user stopped one session, by its Stop. */
-  stop(session: string): void {
-    for (const one of this.going) if (one.session === session) one.stop.abort(stopped());
-  }
-
-  /** The session is closed: what was allowed in it is no longer. */
-  forget(session: string): void {
-    this.stop(session);
-    this.allowed.delete(session);
+  private begin(session: string): AbortController {
+    const one = new AbortController();
+    this.using.set(session, one);
+    return one;
   }
 
   private stopAll(): void {
-    for (const { stop } of this.going) stop.abort(stopped());
+    for (const session of [...this.using.keys()]) {
+      this.stop(session);
+      this.onKey(session);
+    }
   }
 }
 
-const stopped = () => new Error("The user stopped this. Some of it may have been done.");
+const stopped = () => new Error("This was stopped. Some of it may have been done.");

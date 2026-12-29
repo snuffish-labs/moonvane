@@ -2513,9 +2513,9 @@ Claude opens, sees, clicks and types in another program, not only the app you ar
 for on 2026-12-29. Claude Code's own version isn't there in a session MoonVane starts, so MoonVane brings its own, and
 guards it: you allow each app, and one key stops Claude. The tracking issue is [#2396](https://github.com/snuffish-labs/moonvane/issues/2396).
 
-- **CU1.** Find out what a helper app on the Mac can do, and whether its permissions stay between versions ([#2397](https://github.com/snuffish-labs/moonvane/issues/2397)).
+- ✓ **CU1.** Find out what a helper app on the Mac can do, and whether its permissions stay between versions ([#2397](https://github.com/snuffish-labs/moonvane/issues/2397)).
 
-- **CU2.** You allow each app, and one key stops Claude; its look waits for a pick from three directions ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
+- **CU2.** You allow each app, and one key stops Claude; beside the chat, as Snuffish picked ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
 
 - **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
 

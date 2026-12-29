@@ -908,7 +908,7 @@ export class SessionHub {
   }
 
   /** Ends Claude's turn, and no `! <cmd>` that runs beside it. */
-  private stopTurn(): void {
+  stopTurn(): void {
     this.stopping = this.openTurns[0] ?? null;
     if (this.stopping !== null) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();

@@ -126,6 +126,7 @@ import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { NewerBuild } from "./newer-build.js";
 import type { FolderNotes } from "./notes.js";
+import type { OtherAppShown } from "./other-app.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
@@ -575,6 +576,14 @@ export interface AppBridge {
   close(session: string): Promise<void>;
 }
 
+/** The app of the computer's that Claude uses in a session (plan CU). Stop is the turn's own. */
+export interface OtherAppBridge {
+  /** Calls `fn` with what shows of it, null while there is none, then after each change. */
+  shown(session: string, fn: (shown: OtherAppShown | null) => void): () => void;
+  /** Closes what shows, and not the app; rejects while Claude uses it. */
+  close(session: string): Promise<void>;
+}
+
 interface TourBridge {
   /**
    * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
@@ -829,6 +838,7 @@ export type MoonVaneBridge = {
   cloud: CloudBridge;
   setup: SetupBridge;
   app: AppBridge;
+  otherApp: OtherAppBridge;
   tour: TourBridge;
   newerBuild: NewerBuildBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */

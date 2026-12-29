@@ -114,6 +114,9 @@ sending to the page, which listens with `on`.
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
+| `other-app:shown` | ask | `otherApp.shown(session, fn)` | The app of the computer's that Claude used last in the session: its window as a picture, what Claude does there right now and where, and whether the turn still uses it ([decision 2405](../decisions/2405-you-allow-each-app-claude-uses.md)). Null while there is none. |
+| `other-app:changed` | push | `otherApp.shown(session, fn)` | The same again after each change. |
+| `other-app:close` | ask | `otherApp.close(session)` | Closes what shows of it. The app itself stays open. Rejects while Claude uses it. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |

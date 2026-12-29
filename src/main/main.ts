@@ -129,6 +129,8 @@ import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { AppGuard } from "./other-apps/guard.js";
+import { OtherApps } from "./other-apps/other-apps.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
@@ -229,6 +231,9 @@ const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 const APP_CHANGED = "app:changed";
 const APP_PAGE_CHANGED = "app:page-changed";
+const OTHER_APP_CHANGED = "other-app:changed";
+const OTHER_APP = "other-app:shown";
+const OTHER_APP_CLOSE = "other-app:close";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -801,12 +806,14 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
+        if (msg.type === "interrupted") otherApps.stop(id);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
         if (canSwitch(all, msg)) void workLeft.look();
         tellPhones(id, msg);
         if (msg.type === "idle") {
+          otherApps.rest(id);
           plans.turnEnded(id);
           landings.turnEnded(id);
           doneChecks.turnEnded(id);
@@ -818,6 +825,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
       exited(id, unexpected) {
+        otherApps.rest(id);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
@@ -856,6 +864,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         doneChecks.look();
         looked.track(list);
         leaveApps(activeIds);
+        otherApps.prune(activeIds);
         editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
@@ -1503,6 +1512,14 @@ const appFolderOf = (id: string): string | null => {
   return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
+/** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
+const otherApps = new OtherApps(
+  // Run from the repository, it goes by Electron's own id.
+  new AppGuard(globalShortcut, app.isPackaged ? "com.snuffish.moonvane" : "com.github.electron", (id) =>
+    sessions?.send(id, { type: "stop-turn" }),
+  ),
+  (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown),
+);
 /** Stops and closes the app of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
@@ -2331,6 +2348,8 @@ app.whenReady().then(async () => {
       pages: appPages,
       folderOf: appFolderOf,
     });
+    handle(OTHER_APP, (id) => otherApps.of(String(id)));
+    handle(OTHER_APP_CLOSE, (id) => otherApps.close(String(id)));
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));

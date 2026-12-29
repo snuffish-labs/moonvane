@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppGuard } from "../../../src/main/other-apps/guard.js";
 
 const STOP = "Control+Alt+Escape";
@@ -21,7 +21,8 @@ function systemKeys(taken: string[] = []) {
 
 function guarded(taken?: string[]) {
   const keys = systemKeys(taken);
-  return { keys, guard: new AppGuard(keys, "dev.example.moonvane") };
+  const onKey = vi.fn();
+  return { keys, onKey, guard: new AppGuard(keys, "dev.example.moonvane", onKey) };
 }
 
 /** Takes three steps, each once `next` is called, and stops as the helper does. */
@@ -59,7 +60,7 @@ describe("an app the user didn't allow", () => {
     guard.allow("1", calculator);
     await expect(guard.use("2", calculator, async () => "seen")).rejects.toThrow("hasn't allowed");
     await expect(guard.use("1", calculator, async () => "seen")).resolves.toBe("seen");
-    guard.forget("1");
+    guard.prune(new Set(["2"]));
     await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("hasn't allowed");
   });
 });
@@ -82,8 +83,8 @@ describe("the stop key", () => {
     const [one, two] = [threeSteps(), threeSteps()];
     guard.allow("1", calculator);
     guard.allow("2", notes);
-    const first = expect(guard.use("1", calculator, one.act)).rejects.toThrow("The user stopped this");
-    const second = expect(guard.use("2", notes, two.act)).rejects.toThrow("The user stopped this");
+    const first = expect(guard.use("1", calculator, one.act)).rejects.toThrow("This was stopped");
+    const second = expect(guard.use("2", notes, two.act)).rejects.toThrow("This was stopped");
     await one.next();
     keys.held.get(STOP)?.();
     await one.next();
@@ -96,19 +97,42 @@ describe("the stop key", () => {
     const { guard, keys } = guarded();
     guard.allow("1", calculator);
     const use = guard.use("1", calculator, async () => keys.held.get(STOP)?.());
-    await expect(use).rejects.toThrow("The user stopped this");
+    await expect(use).rejects.toThrow("This was stopped");
   });
 
-  it("is left to other apps while Claude uses none", async () => {
+  it("ends the turn too, also while Claude thinks between two calls", async () => {
+    const { guard, keys, onKey } = guarded();
+    guard.allow("1", calculator);
+    await guard.use("1", calculator, async () => "seen");
+    keys.held.get(STOP)?.();
+    expect(onKey.mock.calls).toEqual([["1"]]);
+    await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("This was stopped");
+    guard.rest("1");
+    await expect(guard.use("1", calculator, async () => "seen")).resolves.toBe("seen");
+  });
+
+  it("is left to other apps once no turn uses one", async () => {
     const { guard, keys } = guarded();
     guard.allow("1", calculator);
-    const { act, next } = threeSteps();
-    const use = guard.use("1", calculator, act);
+    guard.allow("2", notes);
     await guard.use("1", calculator, async () => "seen");
+    await guard.use("2", notes, async () => "seen");
+    guard.rest("1");
     expect(keys.held.has(STOP)).toBe(true);
-    for (const _ of [1, 2, 3]) await next();
-    await use;
+    guard.rest("2");
     expect(keys.held.has(STOP)).toBe(false);
+  });
+
+  it("isn't let go while a subagent goes on: its call ends with the turn", async () => {
+    const { guard } = guarded();
+    guard.allow("1", calculator);
+    const { act, done, next } = threeSteps();
+    const use = expect(guard.use("1", calculator, act)).rejects.toThrow("This was stopped");
+    await next();
+    guard.rest("1");
+    await next();
+    await use;
+    expect(done).toEqual([1]);
   });
 
   it("has to work before Claude does anything", async () => {
@@ -123,7 +147,7 @@ it("a session's own Stop leaves the others going", async () => {
   const [one, two] = [threeSteps(), threeSteps()];
   guard.allow("1", calculator);
   guard.allow("2", notes);
-  const first = expect(guard.use("1", calculator, one.act)).rejects.toThrow("The user stopped this");
+  const first = expect(guard.use("1", calculator, one.act)).rejects.toThrow("This was stopped");
   const second = guard.use("2", notes, two.act);
   guard.stop("1");
   await one.next();

@@ -66,6 +66,7 @@ import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
+import type { OtherAppShown } from "../../shared/other-app.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
@@ -77,6 +78,8 @@ import type { ExampleApp } from "./app-data.js";
  * every session's changes in the Review tab.
  */
 export type BridgeData = {
+  /** Another app on the computer that Claude uses in the first session; without, it uses none. */
+  otherApp?: OtherAppShown;
   /** The running app beside every session; without, no folder names a server. */
   app?: ExampleApp;
   past: PastSession[];
@@ -406,6 +409,13 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     app: appBridge(data.app),
+    otherApp: {
+      shown: (session, fn) => {
+        fn(session === data.sessions[0]?.id ? (data.otherApp ?? null) : null);
+        return off();
+      },
+      close: refused,
+    },
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",

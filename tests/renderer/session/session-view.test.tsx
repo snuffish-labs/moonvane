@@ -21,6 +21,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { type AppPage, NEW_PAGE } from "../../../src/shared/app-pane.js";
 import type { Sending } from "../../../src/shared/cards.js";
 import { keyText } from "../../../src/shared/key-map.js";
+import type { OtherAppShown } from "../../../src/shared/other-app.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { held } from "../../helpers/held.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
@@ -74,6 +75,7 @@ async function mount(
   onReview: (path?: string) => void = () => undefined,
   slot: ChatSlot = chat,
   onAppPage: ComponentProps<typeof SessionView>["onAppPage"] = () => () => undefined,
+  onOtherApp: ComponentProps<typeof SessionView>["onOtherApp"] = () => () => undefined,
 ) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
   const agent = {
@@ -114,7 +116,10 @@ async function mount(
 
   const draw = (visible: boolean) => (
     <main tabIndex={-1} data-session="s1">
-      <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview, onAppPage }} />
+      <SessionView
+        {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }}
+        {...{ onAppPage, onOtherApp }}
+      />
     </main>
   );
   const { rerender } = renderInApp(draw(true), { onDrawingEnded: () => () => undefined });
@@ -1050,6 +1055,82 @@ describe("a session view's stage", () => {
       expect(pane()).not.toBeNull();
       open(hub, "notes", false);
       expect(pane()).not.toBeNull();
+    });
+  });
+
+  describe("with another app that Claude uses", () => {
+    const calculator: OtherAppShown = {
+      ...{ app: { id: "com.apple.calculator", name: "Calculator" }, picture: null },
+      ...{ act: "clicks %", at: null, using: true },
+    };
+    let turnTo: (shown: OtherAppShown | null) => void = () => undefined;
+    const says = (shown: OtherAppShown | null) => act(async () => turnTo(shown));
+    const mountIt = () =>
+      mount({}, undefined, undefined, undefined, (fn) => {
+        turnTo = fn;
+        fn(null);
+        return () => undefined;
+      });
+    const pane = () => screen.queryByRole("region", { name: "Calculator" });
+    const picked = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true");
+
+    it("comes beside the chat by itself, stops the turn and goes once closed", async () => {
+      const { sent } = await mountIt();
+      expect(stage()).toBeNull();
+      await says(calculator);
+      expect(await screen.findByRole("region", { name: "Calculator" })).toBeTruthy();
+      act(() => void fireEvent.click(screen.getByRole("button", { name: /^Stop/ })));
+      expect(sent).toEqual([{ type: "interrupt" }]);
+      await says(null);
+      expect(stage()).toBeNull();
+    });
+
+    it("comes forward once a turn, so a tab you went to stays", async () => {
+      const { hub } = await mountIt();
+      open(hub, "notes", false);
+      await says(calculator);
+      expect(picked()?.textContent).toBe("Calculator");
+      act(() => void fireEvent.click(screen.getByRole("tab", { name: "notes" })));
+      await says({ ...calculator, act: "clicks =" });
+      expect(pane()).toBeNull();
+      await says({ ...calculator, act: null, using: false });
+      await says(calculator);
+      expect(pane()).not.toBeNull();
+    });
+
+    it("stands behind a surface that waits for you, whichever came first", async () => {
+      const { hub } = await mountIt();
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      open(hub, "ask", true);
+      await says(calculator);
+      expect(picked()?.textContent).toBe("ask");
+      act(() => void fireEvent.click(screen.getByRole("tab", { name: "Calculator" })));
+      expect(pane()).not.toBeNull();
+      open(hub, "more", true);
+      expect(pane()).toBeNull();
+    });
+
+    it("has a tab beside the running app's, one of them in front", async () => {
+      const nothing = async () => undefined;
+      vi.stubGlobal("moonvane", {
+        app: {
+          ...{ servers: async () => ({ list: [], wrong: null }), onServers: () => () => undefined, close: nothing },
+          page: (_: string, fn: (page: null) => void) => {
+            fn(null);
+            return () => undefined;
+          },
+        },
+      });
+      await mountIt();
+      const key = () => act(async () => dispatchSurfaceCommand({ kind: "toggle-app" }, "s1"));
+      await key();
+      await says(calculator);
+      expect(picked()?.textContent).toBe("Calculator");
+      await key();
+      expect(picked()?.textContent).toBe("App");
+      act(() => void fireEvent.click(screen.getByRole("tab", { name: "Calculator" })));
+      expect(picked()?.textContent).toBe("Calculator");
+      expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["App", "Calculator"]);
     });
   });
 
