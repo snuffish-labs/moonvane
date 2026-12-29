@@ -10,6 +10,7 @@ import {
   SessionRow,
   SinceLine,
   StatusLine,
+  WorkLeftMarks,
 } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { isKey, useKeys } from "../bound-keys.js";
@@ -20,6 +21,9 @@ import { type Fold, foldAction, type RowActions, RowMenu } from "./row-menu.js";
 import type { Nudge } from "./row-order.js";
 import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
+
+/** Where a session works, as its row says it: "" under headings that say all of it. */
+const whereOf = (s: SessionEntry) => s.where ?? s.path;
 
 /** The order a row's ring picks from: what needs you first, as the status bar says it. */
 const URGENCY: readonly RingState[] = ["waiting", "done", "working", "idle"];
@@ -120,7 +124,7 @@ function places(session: string | null, e: KeyboardEvent, { vimKeys, onPlace }: 
 }
 
 /** Whether the key was ⌥↑ or ⌥↓, which move the row's workspace. At the end of its group it stays, and so does the focus. */
-function nudges(nudge: Nudge | undefined, e: KeyboardEvent): boolean {
+export function nudges(nudge: Nudge | undefined, e: KeyboardEvent): boolean {
   if (!nudge || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return false;
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return false;
   e.preventDefault();
@@ -211,7 +215,7 @@ function PlainRow({ session, kbd, listed, called, pinned, moves, nudge, place, f
         status={session.status}
         age={session.age}
         steps={session.steps}
-        path={session.path}
+        path={whereOf(session)}
         folder={session.folder}
         checked={session.checked}
         since={session.since}
@@ -307,7 +311,7 @@ function CloudRow(
         age={session.age}
         pushed={session.pushed}
         home={session.home}
-        path={session.path}
+        path={whereOf(session)}
         selected={session.id === p.selected}
         {...(kbd ? { kbd } : {})}
         onSelect={() => p.onSelect(session.id)}
@@ -326,9 +330,12 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
         {row.focus.pull && <PullIcon />}
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
-      <span className="kd-session-status">{summaryOf(row.sessions)}</span>
+      <span className="kd-session-status">
+        <span>{summaryOf(row.sessions)}</span>
+        {whereOf(row.focus) === "" && <WorkLeftMarks workLeft={row.focus.workLeft} />}
+      </span>
       <PathLine
-        path={row.focus.path}
+        path={whereOf(row.focus)}
         folder={row.focus.folder}
         workLeft={row.focus.workLeft}
         branch={row.focus.branch}
@@ -488,10 +495,18 @@ export function WorkspaceRow({
                 {s.pull && <PullIcon />}
                 {s.name}
               </span>
-              <StatusLine status={s.status} age={s.age} steps={s.steps} pull={s.pull} own={s.own} checked={s.checked} />
+              <StatusLine
+                status={s.status}
+                age={s.age}
+                steps={s.steps}
+                pull={s.pull}
+                own={s.own}
+                checked={s.checked}
+                workLeft={whereOf(s) === "" ? s.workLeft : undefined}
+              />
               <SinceLine since={s.since} />
               <ClashLines clashes={s.clashes} />
-              <PathLine path={s.path} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />
+              <PathLine path={whereOf(s)} folder={s.folder} workLeft={s.workLeft} branch={s.branch} />
             </span>
             {/* The rail's row has no room for the key, which opens the session the row focuses. */}
             {words && kbd && s.id === row.focus.id && <Kbd keys={kbd} />}

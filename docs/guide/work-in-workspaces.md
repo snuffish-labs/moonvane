@@ -27,10 +27,14 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - A [cloud session](run-work-in-the-cloud.md) has a row of its own before the workspaces. Once you
   [bring it home](run-work-in-the-cloud.md#bring-it-home) its row says **Brought home** and when, and the session that goes
   on with it here stands under it as **On this computer**, and moves with it. It can't be dragged.
-- The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
+- The button beside **WORKSPACES** opens the list's view. **Group by** › **Project** puts the rows under a heading for
+  each repository, and those that share a branch under its name. A session on the default branch, or in a folder outside
+  git, stands right under its project. Click a heading to fold it, or press ← and → on it. Pinned workspaces and those
+  that need you stay over all projects.
+- **Sort**, in the same menu, puts the rows in **Your order**, or by **Recent activity**, the one where Claude last
   started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
-- Drag a row up or down to put it where you want it. The other rows make room, and Esc puts it back. A row moves among
-  the pinned ones, among those that need you or among the rest. In **Recent activity**, a drop switches to **Your order**,
+- Drag a row up or down to put it where you want it, or a project's heading to move all under it. The other rows make room, and Esc puts it back. A row moves among
+  the pinned ones, among those that need you or among the rest, and when they are grouped, within its project. In **Recent activity**, a drop switches to **Your order**,
   starting from the order you see.
 - Without the mouse: with the focus on a row, ⌥↑ and ⌥↓ move it one place. **Move up** and **Move down** in its
   right-click menu do the same.

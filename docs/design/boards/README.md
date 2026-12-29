@@ -386,6 +386,13 @@ and Move down ([#2114](https://github.com/snuffish-labs/moonvane/issues/2114)), 
 direction *A · Keys, and the same in the menu* that Snuffish picked from
 [three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh).
 
+The `WV-*` boards are the sidebar's list grouped by repository ([#2462](https://github.com/snuffish-labs/moonvane/issues/2462)),
+400×900 at twice the pixels, drawn over the build on 2026-12-29 after direction *A · Projects, with branches inside* that
+Snuffish picked from [three](https://claude.ai/artifact/KZKCndgqbnD4rhKSr39Dp4). `WV-list` has two sessions on one branch
+under it, and `WV-no-branch` sessions with no branch to name, right under their project. `WV-menu` is the View menu open,
+560px wide, `WV-place` the list with one place picked in the title bar, `WV-filter` only the sessions that work, and
+`WV-rail` the narrow sidebar.
+
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
 `FN-chat` over a session, `FN-none` with nothing found, and `FN-two` with two panes open. They draw the box and the marks;

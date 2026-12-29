@@ -1672,6 +1672,21 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL6.** Keys to the session above and below, through a coordinator's sessions too
   ([#2316](https://github.com/snuffish-labs/moonvane/issues/2316)).
 
+Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. Tracked in
+[#2462](https://github.com/snuffish-labs/moonvane/issues/2462), which has the picked direction's rules.
+
+- ✓ **WL7.** Group the list by repository, and by a branch that sessions share, boards `WV-list`, `WV-no-branch`, `WV-menu`
+  and `WV-rail` ([#2463](https://github.com/snuffish-labs/moonvane/issues/2463)).
+
+- **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
+  ([#2464](https://github.com/snuffish-labs/moonvane/issues/2464)).
+
+- **WL9.** Show only the sessions that need you, that work or that have unsent changes, board `WV-filter`
+  ([#2465](https://github.com/snuffish-labs/moonvane/issues/2465)).
+
+- **WL10.** Fold away the sessions that have been idle for a day
+  ([#2466](https://github.com/snuffish-labs/moonvane/issues/2466)).
+
 ## AR · After the architecture review
 
 A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.

@@ -20,6 +20,7 @@ interface SessionRowProps {
   age?: string | undefined;
   /** How far Claude's checklist is, "4 of 8", said before Working. */
   steps?: string | undefined;
+  /** "" where something over the row says it: what isn't committed or pushed then ends the status line. */
   path: string;
   /** The whole path, on hover, where `path` is not one. */
   folder?: string | undefined;
@@ -155,6 +156,18 @@ export function ClashLines({ clashes, onPick }: ClashLinesProps) {
   });
 }
 
+/** The files not committed and the commits not pushed, or that they couldn't be read. */
+export function WorkLeftMarks({ workLeft }: { workLeft: WorkLeft | undefined }) {
+  const { files, commits } = workLeft ?? { files: 0, commits: 0 };
+  return (
+    <>
+      {workLeft === null && <LeftMark icon={PENCIL} count="?" words="Couldn't read what isn't committed or pushed" />}
+      {files > 0 && <LeftMark icon={PENCIL} count={files} words={`${counted(files, "file")} not committed`} />}
+      {commits > 0 && <LeftMark icon={ARROW_UP} count={commits} words={`${counted(commits, "commit")} not pushed`} />}
+    </>
+  );
+}
+
 interface PathLineProps {
   path: string;
   /** The whole path, on hover. */
@@ -169,17 +182,16 @@ interface PathLineProps {
  * happens to that folder's branch.
  */
 export function PathLine({ path, folder, workLeft, branch }: PathLineProps) {
-  const { files, commits } = workLeft ?? { files: 0, commits: 0 };
   return (
     <>
-      <span className="kd-session-path">
-        <span className="kd-session-where" title={folder}>
-          {path}
+      {path !== "" && (
+        <span className="kd-session-path">
+          <span className="kd-session-where" title={folder}>
+            {path}
+          </span>
+          <WorkLeftMarks workLeft={workLeft} />
         </span>
-        {workLeft === null && <LeftMark icon={PENCIL} count="?" words="Couldn't read what isn't committed or pushed" />}
-        {files > 0 && <LeftMark icon={PENCIL} count={files} words={`${counted(files, "file")} not committed`} />}
-        {commits > 0 && <LeftMark icon={ARROW_UP} count={commits} words={`${counted(commits, "commit")} not pushed`} />}
-      </span>
+      )}
       {branch?.map((line) => (
         <span key={line} className="kd-session-branch">
           {line}
@@ -209,16 +221,19 @@ interface StatusLineProps {
   pull?: boolean | undefined;
   own?: boolean | undefined;
   checked?: Checked | undefined;
+  /** What isn't committed or pushed, on a row with no path line to end with it. */
+  workLeft?: WorkLeft | undefined;
 }
 
 /** A row's second line: status and age, or how a done session's work was checked, after a tick or a cross. */
-export function StatusLine({ status, age, steps, pull, own, checked }: StatusLineProps) {
+export function StatusLine({ status, age, steps, pull, own, checked, workLeft }: StatusLineProps) {
   if (!checked) {
     // Before any other words, such as a plan's phase or a coordinator's sessions, the count would read as theirs.
     const far = status === "Working" ? steps : undefined;
     return (
       <span className="kd-session-status" data-wrap={pull || own || undefined}>
-        {[far, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}
+        <span>{[far, status, pull ? undefined : age].filter((w) => w !== undefined).join(" · ")}</span>
+        <WorkLeftMarks workLeft={workLeft} />
       </span>
     );
   }
@@ -228,6 +243,7 @@ export function StatusLine({ status, age, steps, pull, own, checked }: StatusLin
         <path d={checked.tests === "passed" || checked.tests === "ran" ? TICK : CROSS} />
       </svg>
       {`${status} · ${checkedWords(checked)}`}
+      <WorkLeftMarks workLeft={workLeft} />
     </span>
   );
 }
@@ -272,7 +288,11 @@ export function SessionRow(props: SessionRowProps) {
           {name}
         </span>
         {kbd && <Kbd keys={kbd} />}
-        <StatusLine status={status} age={age} steps={props.steps} pull={pull} own={own} checked={checked} />
+        <StatusLine
+          {...{ status, age, pull, own, checked }}
+          steps={props.steps}
+          workLeft={path === "" ? workLeft : undefined}
+        />
         <SinceLine since={since} />
         <PushedLine pushed={pushed} />
         {props.home && <span className="kd-session-since">Brought home · {props.home}</span>}

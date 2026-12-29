@@ -1,4 +1,4 @@
-import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
+import type { Inbox, NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import type { CutBy, RunningTask } from "@moonvane/core/protocol";
 import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
@@ -6,6 +6,7 @@ import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
 import { asksYou, cloudEnded, cloudSaid, pushedSince, pushWords } from "../../shared/cards.js";
 import { cloudHost } from "../../shared/cloud-host.js";
+import { onGitHub as gitHubPlace, placeOfPull, repositoryIn, repositoryInCloud } from "../../shared/place.js";
 import { nameOf } from "../../shared/session-name.js";
 import { commandsIn, subagentWords, tasksWords } from "../../shared/still-runs.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
@@ -169,6 +170,28 @@ export function branchLines({ switched, branch }: Pick<SessionInfo, "switched" |
   }
   if (branch?.rebasing) lines.push("Rebase under way");
   return lines;
+}
+
+/** Which repository a session is in, on which of its branches, for the list to group by; undefined until it is known. */
+export function atOf(info: SessionInfo, inbox: Inbox): SessionEntry["at"] {
+  const pull = info.pull ?? info.own;
+  if (!pull) {
+    const { repository, workBranch: branch } = info;
+    return repository && { repository, folder: info.cwd, ...(branch !== undefined && { branch }) };
+  }
+  const { organization, repositoryId, repository: name, source: branch } = pull;
+  const there = { folder: info.cwd, branch };
+  if (onGitHub(pull)) return { repository: gitHubPlace(organization, name), ...there };
+  // A session from before its project was kept has it from any pull request of the repository in the list.
+  const listed =
+    inbox.state === "synced"
+      ? inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId)
+      : undefined;
+  const project = pull.project ?? listed?.project;
+  const repository = project
+    ? repositoryIn(placeOfPull({ organization, project, repository: name }), name)
+    : { id: `dev.azure.com/${organization}/${repositoryId}`, name };
+  return { repository, ...there };
 }
 
 /** Where a session works on its row: its work item, then its folder, or the repository or folder and its branch. */
@@ -357,6 +380,7 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
       ...(s.home && { home: since > 0 ? `${since} pushed since` : clockTime(s.home.at, now) }),
       path: `cloud · ${s.repository.replace(/^.*\//, "")} @ ${s.branch.replace(/^claude\//, "")}`,
       project: "claude.ai",
+      at: { repository: repositoryInCloud(s.repository), folder: s.id, branch: s.branch.replace(/^claude\//, "") },
       activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0, s.pull?.ended?.at ?? 0),
       cloud: true,
       ...(s.pushed && cloudEnded(s)?.how !== "merged" && { bringsHome: true }),

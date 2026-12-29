@@ -1238,6 +1238,7 @@ const workLeft = new WorkLeft({
   note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
   readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
+  noteWorkBranch: (cwd, branch) => sessions?.noteWorkBranch(cwd, branch),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),
   failed: (cwd, err) => log.error(`reading the branch and what isn't committed or pushed in ${cwd}`, err),
   settled: () => {
@@ -2348,8 +2349,8 @@ app.whenReady().then(async () => {
     });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
-      const { organization, repositoryId, id, title, repository, source, me } = pull;
-      return { organization, repositoryId, id, title, repository, source, me };
+      const { organization, project, repositoryId, id, title, repository, source, me } = pull;
+      return { organization, project, repositoryId, id, title, repository, source, me };
     };
     const showStart = ({ id, ready }: { id: string; ready: Promise<void> }, what: string) => {
       const failed = showFailure(`Claude couldn't start ${what}`, `starting session ${id}`);

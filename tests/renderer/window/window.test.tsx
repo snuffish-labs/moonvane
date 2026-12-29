@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { readFileSync } from "node:fs";
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Inbox, NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import {
   act,
@@ -30,6 +30,7 @@ import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import { moved, type Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
+  atOf,
   branchLines,
   folderName,
   movedSince,
@@ -48,6 +49,7 @@ import {
 } from "../../../src/renderer/window/sessions.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { Window as Bare, type SessionEntry, type WorkspaceEntry } from "../../../src/renderer/window/Window.js";
+import { repositoryInCloud } from "../../../src/shared/place.js";
 import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../../src/shared/settings.js";
 import {
   activate,
@@ -252,6 +254,113 @@ function pickMore(name: string) {
   fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
 }
 
+describe("where a session is, for its project's heading", () => {
+  const info = { id: "a", cwd: "/clones/a", state: "running" as const, startedAt: 0 };
+  const pull = {
+    organization: "harbor",
+    repositoryId: "r1",
+    id: 7,
+    title: "Dates",
+    repository: "Tiles",
+    source: "dates",
+  };
+  const none: Inbox = { state: "signed-out" };
+
+  it("is its folder's repository, and its branch when that isn't the default one", () => {
+    const repository = { id: "github.com/harbor/api", name: "api" };
+    expect(atOf(info, none)).toBeUndefined();
+    expect(atOf({ ...info, repository }, none)).toEqual({ repository, folder: "/clones/a" });
+    expect(atOf({ ...info, repository, workBranch: "dates" }, none)).toMatchObject({ branch: "dates" });
+  });
+
+  it("is its pull request's repository, in the project that the list knows", () => {
+    const there = { folder: "/clones/a", branch: "dates" };
+    expect(atOf({ ...info, pull: { ...pull, repositoryId: "812" } }, none)).toEqual({
+      repository: { id: "github.com/harbor/tiles", name: "Tiles" },
+      ...there,
+    });
+    const synced = { state: "synced", pulls: [{ ...pull, id: 3, project: "Map app" }] } as unknown as Inbox;
+    expect(atOf({ ...info, own: pull }, synced)?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
+    expect(atOf({ ...info, pull: { ...pull, project: "Map app" } }, none)?.repository.id).toBe(
+      "dev.azure.com/harbor/map app/tiles",
+    );
+    expect(atOf({ ...info, pull }, none)?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
+  });
+
+  it("is the repository a cloud session works in, on either host", () => {
+    expect(repositoryInCloud("harbor/api").id).toBe("github.com/harbor/api");
+    expect(repositoryInCloud("dev.azure.com/harbor/Map app/Tiles").id).toBe("dev.azure.com/harbor/map app/tiles");
+  });
+});
+
+describe("the workspaces under their projects' headings", () => {
+  const api = { id: "github.com/harbor/api", name: "api" };
+  const notes = { id: "/home/me/notes", name: "notes" };
+  const on = (id: string, repository: typeof api, branch?: string): SessionEntry => ({
+    ...entry(id, id),
+    path: branch ? `api @ ${branch}` : `~/Projects/${repository.name}`,
+    at: { repository, folder: `/code/${repository.name}`, ...(branch !== undefined && { branch }) },
+    workLeft: { files: 3, commits: 0 },
+  });
+  const all = [on("a", api, "dates"), on("b", api, "dates"), on("c", api), on("n", notes)];
+  const heading = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const rows = () =>
+    [...document.querySelectorAll(".kd-sidebar-list :is(.kd-headed-head, .kd-session)")].map((e) => e.textContent);
+  beforeEach(() => localStorage.setItem("moonvane.workspaceGrouping", "project"));
+  afterEach(() => localStorage.clear());
+
+  it("say what their rows then don't: the project, the branch and what isn't committed on it", () => {
+    win(true, all);
+    expect(rows()).toEqual([
+      "api3",
+      "dates3",
+      "a⌘1Idle · now",
+      "b⌘2Idle · now",
+      "c⌘3Idle · now3",
+      "notes1",
+      "n⌘4Idle · now3",
+    ]);
+  });
+
+  it("keep the branch of a session alone on it, and the work item it was started from", () => {
+    const item = { organization: "harbor", id: 4211 };
+    win(true, [on("a", api, "dates"), { ...on("c", api), item }]);
+    expect(rows()).toEqual(["api2", "a⌘1Idle · nowdates3", "c⌘2Idle · now#42113"]);
+  });
+
+  it("fold with a click and stay folded, with a ring for each kind of session, and the keys pass over what they hide", () => {
+    const onPick = win(true, [{ ...on("a", api), ring: "working", status: "Working" }, on("c", api), on("n", notes)]);
+    fireEvent.click(heading("api"));
+    expect(rows()).toEqual(["api11", "notes1", "n⌘1Idle · now3"]);
+    expect(within(heading("api")).getByRole("img", { name: "1 working" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(onPick).toHaveBeenLastCalledWith("n");
+    cleanup();
+    win(true, [on("a", api), on("n", notes)]);
+    expect(heading("api").getAttribute("aria-expanded")).toBe("false");
+    // The session shown is the first, under it.
+    expect(heading("api").hasAttribute("data-holds")).toBe(true);
+  });
+
+  it("step from a session under a folded heading to the one after it", () => {
+    localStorage.setItem("moonvane.workspacesFolded", JSON.stringify([api.id]));
+    const onPick = win(true, [on("a", api), on("c", api), on("n", notes)]);
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true, shiftKey: true });
+    expect(onPick).toHaveBeenLastCalledWith("n");
+  });
+
+  it("fold and open with ← and →, and from the right-click menu", () => {
+    win(true, all);
+    fireEvent.keyDown(heading("dates"), { key: "ArrowLeft" });
+    expect(rows()).toEqual(["api3", "dates23", "c⌘1Idle · now3", "notes1", "n⌘2Idle · now3"]);
+    fireEvent.keyDown(heading("dates"), { key: "ArrowRight" });
+    expect(rows()).toHaveLength(7);
+    fireEvent.contextMenu(heading("notes"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Fold/ }));
+    expect(heading("notes").getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
@@ -260,7 +369,7 @@ describe("the window", () => {
       "Needs you2⌘0",
       "Pull requests3⇧⌘P",
       "Work⇧⌘D",
-      // The list's sort, an icon.
+      // The list's view, an icon.
       "",
       "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
@@ -2053,7 +2162,7 @@ describe("the command line", () => {
     expect(props.onPick).toHaveBeenCalledWith("c");
   });
 
-  it("stays closed on defaultPrevented or when a menu or dialog is open, and SortMenu stops non-modifier keys", async () => {
+  it("stays closed on defaultPrevented or when a menu or dialog is open, and ViewMenu stops non-modifier keys", async () => {
     lineWin();
     const canceled = new KeyboardEvent("keydown", { key: ":", bubbles: true, cancelable: true });
     canceled.preventDefault();
@@ -2072,14 +2181,14 @@ describe("the command line", () => {
     sheet.remove();
     expect(line()).toBeNull();
 
-    // SortMenu stops non-modifier keys while letting modifier shortcuts bubble.
-    fireEvent.click(screen.getByRole("button", { name: "Sort workspaces" }));
-    const sortMenu = await screen.findByRole("menu", { name: "Sort workspaces" });
+    // ViewMenu stops non-modifier keys while letting modifier shortcuts bubble.
+    fireEvent.click(screen.getByRole("button", { name: "List view" }));
+    const viewMenu = await screen.findByRole("menu", { name: "List view" });
     const seen = vi.fn();
     const onSeen = (e: KeyboardEvent) => seen(e.key);
     document.addEventListener("keydown", onSeen);
-    fireEvent.keyDown(sortMenu, { key: "j" });
-    fireEvent.keyDown(sortMenu, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(viewMenu, { key: "j" });
+    fireEvent.keyDown(viewMenu, { key: "k", ctrlKey: true });
     document.removeEventListener("keydown", onSeen);
     expect(seen.mock.calls).toEqual([["k"]]);
   });
