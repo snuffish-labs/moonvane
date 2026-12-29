@@ -785,7 +785,8 @@ clones, a pull request's branch or target as it was fetched. A folder with no re
 and a folder git can't read is logged once and shown as `?`.
 
 The same poll reads the folder's branch, and `Sessions.noteBranch` keeps it as `workBranch`, unless it is the
-repository's default one.
+repository's default one. Where only read-only sessions and coordinators are, it reads nothing but the branch, and
+`Sessions.noteWorkBranch` keeps it for the grouped list alone.
 
 **One folder, several sessions.** `WorkLeft` reads the branch of a folder that sessions share behind other windows too
 while they work side by side. When it changed, `Sessions.noteBranch` puts `switched` on each
