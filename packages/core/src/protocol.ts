@@ -1407,3 +1407,6 @@ export const SEARCH_MIN = 2;
 
 /** What Claude suggests a comment with in a read-only session; the window shows each call as a draft (decision 0052). */
 export const SUGGEST_COMMENT_TOOL = "mcp__moonvane_review__suggest_comment";
+
+/** A question on the side with its answer, sent along with the next one so Claude knows what "it" is. */
+export type Aside = { question: string; response: string };
