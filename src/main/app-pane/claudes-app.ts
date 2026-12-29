@@ -1,5 +1,5 @@
 // What Claude's tools for the app do (plan LD4): it sees and uses the same servers and page as the user, beside the
-// same session. What may run without asking is settled in the session host, by the tool (decision 2387).
+// same session. What may run without asking is settled in the session host, by the tool (decision 2391).
 
 import type { AppCall, AppSight, AppStep } from "@moonvane/core/protocol";
 import type { WebContents } from "electron";

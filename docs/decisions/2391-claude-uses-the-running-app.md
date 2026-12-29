@@ -1,4 +1,4 @@
-# 2387. Claude looks at the running app without asking, and uses it as any tool
+# 2391. Claude looks at the running app without asking, and uses it as any tool
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
