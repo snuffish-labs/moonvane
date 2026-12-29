@@ -76,6 +76,17 @@ describe("turnParts", () => {
     return { steps: steps.map((s) => `${s.kind} ${s.key}`), shown: shown.map((s) => `${s.kind} ${s.key}`) };
   };
 
+  it("has Claude's longer texts between the steps they came between", () => {
+    const messages = [
+      claude("a", [read("a"), said("The first.\n\nPart."), bash("npm test")]),
+      claude("b", [said("Now the rest."), read("b"), said("Done.")]),
+    ];
+    expect(turnParts(messages).inOrder.map((i) => `${i.kind} ${i.key}`)).toEqual([
+      ...["call a:0", "text a:1", "call a:2"],
+      ...["remark b:0", "call b:1", "text b:2"],
+    ]);
+  });
+
   it("lists every call, thought and remark in order, over all of the turn's messages", () => {
     const thought: MessagePart = { type: "thinking", content: "Hm" };
     const first = claude("a", [thought, said("I'll look."), read("x"), { type: "thinking", content: " " }]);
@@ -634,7 +645,7 @@ describe("ClaudeTurn", () => {
     const container = turnOf(message, toolResults([message]));
     expect(rowsOf(container)).toEqual(["vat.ts+2−1done", "✓npm test212 passed"]);
     fireEvent.click(screen.getByRole("button", { name: "All 2 steps, in order" }));
-    expect([...container.querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
+    expect([...screen.getByRole("dialog").querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
       "✓Edited/w/vat.ts+2−1done",
       "✓Rannpm test212 passed",
     ]);
@@ -651,38 +662,6 @@ describe("ClaudeTurn", () => {
     const message = claude("m", [edit, made]);
     expect(rowsOf(turnOf(message, toolResults([message])))).toEqual(["vat.tsstopped"]);
     expect(screen.getByText("Changed nothing")).toBeTruthy();
-  });
-
-  it("opens every step in order, and folds it again", () => {
-    const thinking: MessagePart = { type: "thinking", content: "Weighing it" };
-    const message = claude("m", [thinking, said("I'll check."), read("a"), bash("npm test"), said("Done.")]);
-    const container = turnOf(
-      message,
-      toolResults([claude("r", [result("a", "complete"), result("npm test", "error")])]),
-    );
-    expect(screen.queryByText("Weighing it")).toBeNull();
-    expect(screen.queryByText("I'll check.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "All 4 steps, in order" }));
-    expect([...container.querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
-      "ThoughtWeighing it",
-      "SaidI'll check.",
-      "✓Readsrc/a.tsdone",
-      "✗Rannpm testfailed",
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: "Fold the 4 steps" }));
-    expect(container.querySelector(".kd-step")).toBeNull();
-  });
-
-  it("opens the steps from a group's rest", () => {
-    turnOf(
-      claude(
-        "m",
-        Array.from({ length: 8 }, (_, i) => bash(`c${i}`)),
-      ),
-      new Map(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "2 more" }));
-    expect(screen.getByRole("button", { name: "Fold the 8 steps" })).toBeTruthy();
   });
 
   it("opens a changed file, and says under its group why it couldn't", async () => {

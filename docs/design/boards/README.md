@@ -33,6 +33,10 @@ compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moo
 itself in a turn. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · The same row, right
 away* that Snuffish picked for [#2214](https://github.com/snuffish-labs/moonvane/issues/2214).
 
+`TD-steps` is every step of a turn in the large dialog, and `TD-row` one step in the small popup at its row in the receipt. Both
+are drawn over the build in Mocha and Latte on 2026-12-29, after directions *D · List and step* and *F · Small popup at the row*,
+both of which Snuffish picked for [#2338](https://github.com/snuffish-labs/moonvane/issues/2338). The turn is made up.
+
 The `TL-*` boards come from [Three looks for MoonVane surfaces](https://claude.ai/artifact/E6qBbMJW8jAt91kUWUKG9u),
 direction *Tiles* ([decision 0057](../../decisions/0057-surfaces-in-tiles.md)). Each shows one group of surface
 elements, Mocha beside Latte in one file. `TL-top` and `TL-end` are the top and the end of a whole surface, and

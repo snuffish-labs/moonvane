@@ -670,6 +670,11 @@ export type MoonVaneBridge = {
   restart(id: string): Promise<void>;
   /** What a session that can't start was about, as it was kept: its process, which would tell, never ran. */
   conversationOf(id: string): Promise<PastConversation>;
+  /**
+   * All that the tool call `call` gave back in session `id`, which its message holds only the start and end of when it
+   * is long. Null where Claude Code has no result of it.
+   */
+  outputOf(id: string, call: string): Promise<string | null>;
   /** The messages that session `id` hadn't been sent when MoonVane last closed, or the window's page did. */
   unsentOf(id: string): Promise<UnsentMessage[]>;
   /** Keeps the messages that session `id` hasn't been sent, all of them, so that a quit or a crash can't lose them. */

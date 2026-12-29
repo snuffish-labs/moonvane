@@ -35,6 +35,9 @@ export type Step =
   | { kind: "thinking"; key: string; text: string }
   | { kind: "remark"; key: string; text: string };
 
+/** The turn as it went: its steps, and Claude's other texts where it wrote them. */
+export type Item = Step | { kind: "text"; key: string; text: string };
+
 /**
  * What stands in the open under the receipt: Claude's text, `last` for its newest, your answers, the session's notes,
  * and what it reported to its coordinator.
@@ -167,12 +170,13 @@ export function turnParts(
   messages: readonly UIMessage[],
   error?: string,
   listed = false,
-): { steps: Step[]; shown: Shown[] } {
+): { steps: Step[]; shown: Shown[]; inOrder: Item[] } {
   const newest = newestText(messages, error);
   const outputs = toolOutputs(messages);
   const results = toolResults(messages);
   const steps: Step[] = [];
   const shown: Shown[] = [];
+  const inOrder: Item[] = [];
   for (const m of messages) {
     if (m.role !== "assistant") {
       shown.push({ kind: "note", key: m.id, message: m });
@@ -181,14 +185,17 @@ export function turnParts(
     m.parts.forEach((part, at) => {
       const key = `${m.id}:${at}`;
       const step = stepOf(m.parts, at, key, newest, results, listed);
-      if (step) steps.push(step);
-      else if (part.type === "text" && written(part) && written(part) !== error)
+      if (step) {
+        steps.push(step);
+        inOrder.push(step);
+      } else if (part.type === "text" && written(part) && written(part) !== error) {
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
-      else if (part.type === "tool-call") shown.push(...inOpen(part, key, outputs, results));
+        inOrder.push({ kind: "text", key, text: written(part) });
+      } else if (part.type === "tool-call") shown.push(...inOpen(part, key, outputs, results));
     });
   }
   const isReport = (s: Shown) => s.kind === "report";
-  return { steps, shown: [...shown.filter((s) => !isReport(s)), ...shown.filter(isReport)] };
+  return { inOrder, steps, shown: [...shown.filter((s) => !isReport(s)), ...shown.filter(isReport)] };
 }
 
 export type GroupKind = "changed" | "ran" | "asked" | "read";
@@ -246,6 +253,9 @@ function sorted(name: string): Sorted {
   if (EDITS.has(name) || isSurface(name)) return { kind: "changed", read };
   return { kind: AGENT_TOOLS.has(name) ? "asked" : "ran", read };
 }
+
+/** The group of the receipt a call is in. */
+export const groupOf = (call: ToolCall): GroupKind => sorted(call.name).kind;
 
 /** The calls that asked a subagent, each of which has a row in its turn's receipt. */
 export function subagentCalls(messages: readonly UIMessage[]): ReadonlySet<string> {

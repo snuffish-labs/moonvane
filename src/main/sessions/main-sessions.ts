@@ -9,6 +9,7 @@ import { claudeSources, defaultModel, type ProjectModelSettings } from "@moonvan
 import { blobBase64, blobLines, hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
+  callOutput,
   folderHistory,
   historyMessages,
   historyPreview,
@@ -92,6 +93,7 @@ const ITEM_START = "item:start";
 const SESSION_STOP = "session:stop";
 const SESSION_RESTART = "session:restart";
 const SESSION_CONVERSATION = "session:conversation";
+const SESSION_OUTPUT = "session:output";
 /** What ⌘Q asks while sessions are busy. */
 const QUIT_GET = "quit:get";
 const QUIT_ANSWER = "quit:answer";
@@ -233,6 +235,13 @@ export function parseDoneArg(arg: unknown): { id: string; done: boolean } {
   const { id, done } = recordOf(arg);
   if (typeof done !== "boolean") throw new Error("Mark done takes whether the session is done");
   return { id: idOf(id), done };
+}
+
+/** The session and the call in it whose whole output is asked for. */
+function parseOutputArg(arg: unknown): { id: string; call: string } {
+  const { id, call } = recordOf(arg);
+  if (typeof call !== "string") throw new Error("A tool call's id must be a string");
+  return { id: idOf(id), call };
 }
 
 export function parseLandsOnArg(arg: unknown): { id: string; branch: string; to: string | null } {
@@ -461,6 +470,7 @@ export interface MainSessionsDeps<
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
   historyMessages?: typeof historyMessages;
+  callOutput?: typeof callOutput;
   readChecklist?: typeof readChecklist;
   folderHistory?: typeof folderHistory;
   historySession?: typeof historySession;
@@ -539,6 +549,7 @@ export function serveSessions<
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
   const readPast = deps.historyMessages ?? historyMessages;
+  const readOutput = deps.callOutput ?? callOutput;
   const readNoted = deps.readChecklist ?? readChecklist;
   const readFolder = deps.folderHistory ?? folderHistory;
   const findPast = deps.historySession ?? historySession;
@@ -712,6 +723,11 @@ export function serveSessions<
       const why = err instanceof Error ? err.message : String(err);
       return { messages, checklist: [], problem: `The session's checklist can't be shown: ${why}` };
     }
+  });
+  handle(SESSION_OUTPUT, async (arg): Promise<string | null> => {
+    const { id, call } = parseOutputArg(arg);
+    const claude = sessions.claudeSession(id);
+    return claude === null ? null : readOutput(claude, call);
   });
   const linkOf = (id: string) => sessions.list().find((s) => s.id === id)?.link;
   handle(SESSION_UNSENT, (arg) => {
