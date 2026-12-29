@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { readFileSync } from "node:fs";
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Inbox, NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import {
   act,
@@ -30,6 +30,7 @@ import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import { moved, type Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
+  atOf,
   branchLines,
   folderName,
   movedSince,
@@ -48,6 +49,7 @@ import {
 } from "../../../src/renderer/window/sessions.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { Window as Bare, type SessionEntry, type WorkspaceEntry } from "../../../src/renderer/window/Window.js";
+import { repositoryInCloud } from "../../../src/shared/place.js";
 import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../../src/shared/settings.js";
 import {
   activate,
@@ -251,6 +253,42 @@ function pickMore(name: string) {
   fireEvent.click(more());
   fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
 }
+
+describe("where a session is, for its project's heading", () => {
+  const info = { id: "a", cwd: "/clones/a", state: "running" as const, startedAt: 0 };
+  const pull = {
+    organization: "harbor",
+    repositoryId: "r1",
+    id: 7,
+    title: "Dates",
+    repository: "Tiles",
+    source: "dates",
+  };
+  const none: Inbox = { state: "signed-out" };
+
+  it("is its folder's repository, and its branch when that isn't the default one", () => {
+    const repository = { id: "github.com/harbor/api", name: "api" };
+    expect(atOf(info, none)).toBeUndefined();
+    expect(atOf({ ...info, repository }, none)).toEqual({ repository, folder: "/clones/a" });
+    expect(atOf({ ...info, repository, workBranch: "dates" }, none)).toMatchObject({ branch: "dates" });
+  });
+
+  it("is its pull request's repository, in the project that the list knows", () => {
+    const there = { folder: "/clones/a", branch: "dates" };
+    expect(atOf({ ...info, pull: { ...pull, repositoryId: "812" } }, none)).toEqual({
+      repository: { id: "github.com/harbor/tiles", name: "Tiles" },
+      ...there,
+    });
+    const synced = { state: "synced", pulls: [{ ...pull, id: 3, project: "Map app" }] } as unknown as Inbox;
+    expect(atOf({ ...info, own: pull }, synced)?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
+    expect(atOf({ ...info, pull }, none)?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
+  });
+
+  it("is the repository a cloud session works in, on either host", () => {
+    expect(repositoryInCloud("harbor/api").id).toBe("github.com/harbor/api");
+    expect(repositoryInCloud("dev.azure.com/harbor/Map app/Tiles").id).toBe("dev.azure.com/harbor/map app/tiles");
+  });
+});
 
 describe("the workspaces under their projects' headings", () => {
   const api = { id: "github.com/harbor/api", name: "api" };
