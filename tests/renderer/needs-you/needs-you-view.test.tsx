@@ -1029,7 +1029,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     expect(screen.getByRole("button", { name: /atlas #217 AdminTable\.tsx:48/ })).toBeTruthy();
   });
 
-  it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", () => {
+  it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", async () => {
     const onOpenComment = vi.fn();
     render(<Queue queue={[question, ...commentEntries([comment])]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
@@ -1040,13 +1040,13 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     fireEvent.keyDown(window, { key: "j" });
     within(pulls).getByRole("heading", { name: "Retry status" });
     within(pulls).getByText("Jonas B.");
-    within(pulls).getByText("Chrome, at 1280px.");
+    await within(pulls).findByText("Chrome, at 1280px.");
     fireEvent.keyDown(window, { key: "Enter" });
     fireEvent.click(within(pulls).getByRole("button", { name: /^Open the pull request/ }));
     expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
   });
 
-  it("show a program's comment with its fold and its table, and its row without their signs", () => {
+  it("show a program's comment with its fold and its table, and its row without their signs", async () => {
     const text = [
       "> :heavy_check_mark: Coverage check succeeded.",
       ">&nbsp;&nbsp;118/120 (98.33 %) lines are covered up to [Update 7](https://example.test/7).",
@@ -1067,14 +1067,14 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
       "Jonas B.: ✔️ Coverage check succeeded. 118/120 (98.33 %) lines are covered up to Update 7.",
     );
     fireEvent.click(row);
-    expect(screen.getByText("Details").closest("details")?.open).toBe(false);
+    expect((await screen.findByText("Details")).closest("details")?.open).toBe(false);
     expect(screen.getByRole("cell", { name: "Refund.cs", hidden: true })).toBeTruthy();
     // Enter on the fold is the fold's.
     fireEvent.keyDown(screen.getByText("Details"), { key: "Enter" });
     expect(onOpenComment).not.toHaveBeenCalled();
   });
 
-  it("share one card when they are on the same pull request, which lists them and opens at the first", () => {
+  it("share one card when they are on the same pull request, which lists them and opens at the first", async () => {
     const wide = { ...comment, thread: 5, text: "Cut off at 1280.", line: 72 };
     const whole = { ...comment, thread: 6, author: "Mira K.", text: "Good to go otherwise.", path: null, line: null };
     const other = { ...comment, pull: 1510, title: "Refund mails" };
@@ -1091,9 +1091,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     expect(pulls.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
     within(pulls).getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
     expect(
-      within(pulls)
-        .getAllByRole("listitem")
-        .map((li) => [...li.children].map((c) => c.textContent)),
+      (await within(pulls).findAllByRole("listitem")).map((li) => [...li.children].map((c) => c.textContent)),
     ).toEqual([
       ["AdminTable.tsx:48", "Jonas B.", "Chrome, at 1280px."],
       ["AdminTable.tsx:72", "Jonas B.", "Cut off at 1280."],

@@ -50,11 +50,14 @@ import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
 import { FILTERS, filtered, fits, type Listed, linkIn, listed, type NeedsYouAt, shownCard } from "./place.js";
 import { Quiet } from "./Quiet.js";
-import { Commented, CommentList, Mentioned, SaidView } from "./Said.js";
+import { SaidView } from "./Said.js";
 import { answeredAt } from "./ways.js";
 
 // Few have a cloud session that asks, so its card stays out of the window's first paint.
 const CloudAskView = lazyView(async () => (await import("./Cloud.js")).CloudAskView);
+const Mentioned = lazyView(async () => (await import("./Words.js")).Mentioned);
+const Commented = lazyView(async () => (await import("./Words.js")).Commented);
+const CommentList = lazyView(async () => (await import("./Words.js")).CommentList);
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
