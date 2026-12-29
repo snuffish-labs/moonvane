@@ -122,6 +122,10 @@ export function answerSettings(
       if (!("error" in now.claude))
         inClaude({ rules: { ...now.claude.rules, [list]: now.claude.rules[list].filter((r) => r !== rule) } });
     },
+    removeAlways: async (repository, key) =>
+      save({
+        always: { ...now.always, [repository]: (now.always[repository] ?? []).filter((kind) => kind.key !== key) },
+      }),
     forgetFolder: async (cwd) => save({ trustedFolders: without(now.trustedFolders, cwd) }),
     bindKey: async (id, key) => save({ keyMap: { ...now.keyMap, [id]: key ?? DEFAULT_KEYS[id] } }),
     listenForKey: async () => undefined,

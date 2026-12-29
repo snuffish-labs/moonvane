@@ -96,6 +96,11 @@ trust card again ([decision 0011](../decisions/0011-remembered-trust.md)). A rep
 trusted is listed as **Your pull requests in** it. The same section lists Claude Code's allow,
 ask and deny rules; you can remove a rule here, not add one.
 
+## Take back an Always
+
+**Settings › Permissions** also lists what you pressed **Always** for on approval cards, under the repository it counts
+in. Press **Remove**, and the next such call asks again, in sessions that run too.
+
 ## Sign in to Azure DevOps
 
 Under **Accounts**, as [review a teammate's pull request](review-a-teammates-pr.md#sign-in-once) explains. The same

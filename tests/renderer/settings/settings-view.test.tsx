@@ -19,6 +19,7 @@ const snapshot: SettingsSnapshot = {
   file: "~/.config/moonvane/settings.json",
   launchAtLogin: false,
   keyMap: DEFAULT_KEYS,
+  always: {},
   keysFile: "~/.config/moonvane/keys.json",
 };
 
@@ -63,7 +64,11 @@ function view(
   onAbout = vi.fn(async () => undefined),
   optOut: OptOut = noOptOut,
   onBack = vi.fn(),
-  { effort = null, mac = true }: Partial<Pick<Parameters<typeof SettingsView>[0], "effort" | "mac">> = {},
+  {
+    effort = null,
+    mac = true,
+    onRemoveAlways = vi.fn(),
+  }: Partial<Pick<Parameters<typeof SettingsView>[0], "effort" | "mac" | "onRemoveAlways">> = {},
 ) {
   render(
     <View
@@ -71,6 +76,7 @@ function view(
       effort={effort}
       onChange={onChange}
       onRemoveRule={onRemoveRule}
+      onRemoveAlways={onRemoveAlways}
       onForgetFolder={onForgetFolder}
       onAction={onAction}
       onForgetTour={vi.fn(async () => undefined)}
@@ -123,6 +129,7 @@ describe("Settings", () => {
         effort={null}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
+        onRemoveAlways={vi.fn()}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         onForgetTour={vi.fn(async () => undefined)}
@@ -375,6 +382,45 @@ describe("Settings", () => {
     expect(screen.getByText("No rule asks every time.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove Bash(rm -rf:*)" }));
     await waitFor(() => expect(onRemoveRule).toHaveBeenCalledWith("deny", "Bash(rm -rf:*)"));
+  });
+
+  it("lists what you always allow by repository, removes one, and finds it by its text", async () => {
+    const onRemoveAlways = vi.fn(async () => undefined);
+    const push = { key: "p", text: "pushes of a session's own branch" };
+    const whole = { key: "w", text: `Edit ${"x".repeat(300)}` };
+    const always = { "/work/shop": [push, whole], "/work/api": [push], "pull-requests/harbor/6f1c/web": [whole] };
+    view(
+      vi.fn(),
+      { ...snapshot, always },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { onRemoveAlways },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    const titles = screen.getAllByText(/^Always allowed in/).map((e) => e.textContent);
+    expect(titles).toEqual([
+      "Always allowed in api",
+      "Always allowed in shop",
+      "Always allowed in your pull requests in web (harbor)",
+    ]);
+    expect(screen.getAllByText(/^Edit x+…$/)[0]?.textContent).toHaveLength(201);
+    const [, second] = screen.getAllByRole("button", { name: `Remove ${push.text}` });
+    fireEvent.click(second as HTMLElement);
+    await waitFor(() => expect(onRemoveAlways).toHaveBeenCalledWith("/work/shop", "p"));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "own branch" } });
+    expect(screen.getAllByText(push.text)).toHaveLength(2);
+    expect(screen.queryByText(/^Edit x/)).toBeNull();
+    cleanup();
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    expect(screen.getByText("Nothing yet. Always on an approval card allows that kind of call.")).toBeTruthy();
   });
 
   it("lists the folders the trust card remembered, and forgets one", async () => {
@@ -718,6 +764,7 @@ describe("Settings", () => {
         effort={null}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
+        onRemoveAlways={vi.fn()}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         onForgetTour={vi.fn(async () => undefined)}
@@ -971,6 +1018,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
         settings={{ ...snapshot, tourMarks }}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
+        onRemoveAlways={vi.fn()}
         onForgetFolder={vi.fn(async () => undefined)}
         onAction={vi.fn(async () => undefined)}
         onForgetTour={onForgetTour}

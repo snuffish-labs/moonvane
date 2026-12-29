@@ -884,6 +884,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
+    always: (msg) => hub.cards.allow(msg),
     plan: () => {
       compact.plan();
       phaseDone.plan();

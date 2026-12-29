@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import type {
+  AlwaysMsg,
   ApprovalAnswer,
   ApprovalCard,
   Card,
@@ -8,14 +9,14 @@ import type {
   CardOutcome,
   CompactCard,
   FolderSettings,
+  Kind,
   ProposalCard,
   Question,
   QuestionCard,
   TrustCard,
 } from "../protocol.js";
 import { changeOf } from "./card-change.js";
-import { kindsOf } from "./kinds.js";
-import type { Kind } from "./push-kinds.js";
+import { isItself, kindsOf } from "./kinds.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -35,7 +36,12 @@ type Pending = {
   cancel: (reason: string) => void;
 };
 
-export type CardEvents = { onCard: (card: Card) => void; onClosed: (id: string, outcome: CardOutcome) => void };
+export type CardEvents = {
+  onCard: (card: Card) => void;
+  onClosed: (id: string, outcome: CardOutcome) => void;
+  /** The user pressed Always for these. */
+  onAlways: (kinds: Kind[]) => void;
+};
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -75,7 +81,9 @@ export class CardBroker {
   /** What was let through before Claude Code asked (`askFirst`), by tool call, and whether an Always did that. */
   private allowed = new Map<string, { input: string; always: boolean }>();
   /** The kinds of call the user pressed Always for, by key. */
-  private always = new Map<string, Kind>();
+  private always = new Set<string>();
+  /** How long and where an Always holds. */
+  private holds: Pick<ApprovalCard, "untilQuit" | "inFolder"> = {};
   private seen = new Map<string, Seen>();
 
   constructor(
@@ -130,11 +138,13 @@ export class CardBroker {
     const took = p?.settle(answer);
     if (!took) return false;
     this.pending.delete(id);
-    this.events.onClosed(id, { answer: took });
     if (p?.kinds && "decision" in took && took.decision === "always") {
       // Cards that wait already stay: what they are about can have changed since, and the user may be denying one.
-      for (const kind of p.kinds) this.always.set(kind.key, kind);
+      for (const kind of p.kinds) this.always.add(kind.key);
+      // Before the card closes: quitting waits for the card, then for the write this starts in main.
+      this.events.onAlways(p.kinds);
     }
+    this.events.onClosed(id, { answer: took });
     return true;
   }
 
@@ -240,6 +250,12 @@ export class CardBroker {
     return null;
   }
 
+  /** What the user allowed for good, in place of what counted before: they can have taken one back. */
+  allow({ kinds, untilQuit, inFolder }: Omit<AlwaysMsg, "type">): void {
+    this.holds = { ...(untilQuit && { untilQuit }), ...(inFolder && { inFolder }) };
+    this.always = new Set(kinds.map((kind) => kind.key));
+  }
+
   private covers(kinds: readonly Kind[]): boolean {
     return kinds.length > 0 && kinds.every((kind) => this.always.has(kind.key));
   }
@@ -276,6 +292,8 @@ export class CardBroker {
       detail: approvalDetail(input),
       ...(change && { change }),
       rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
+      ...(kinds?.every(isItself) && { exact: true }),
+      ...(kinds && this.holds),
       ...more,
     };
     return new Promise((resolve) => {

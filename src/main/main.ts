@@ -165,6 +165,8 @@ import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
 import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
+import { allowedIn } from "./settings/allowed-in.js";
+import { Always, byKeychain } from "./settings/always.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
@@ -610,6 +612,12 @@ function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type:
   });
 }
 
+/** Sends session `to` what you allowed for good where it works. */
+function sendAlways(all: Sessions, to: string): void {
+  const session = all.list().find((s) => s.id === to);
+  if (session) all.send(to, always.msgFor(allowedIn(session.cwd, session.own)));
+}
+
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "turn") void reviews.turnStarted(id);
@@ -617,9 +625,14 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   tellAlerts(id, msg);
   // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
   if (msg.type === "trust") handleTrustMsg(all, id, msg);
+  if (msg.type === "always") {
+    const session = all.list().find((s) => s.id === id);
+    if (session) void always.add(allowedIn(session.cwd, session.own).place, msg.kinds);
+  }
   // It may have been starting as you trusted one, with the folders from before, or as you changed a setting.
   if (msg.type === "ready") {
     sendTrusted(all, id);
+    sendAlways(all, id);
     all.send(id, { type: "code-drawings", on: settingsStore.current.codeDrawings });
   }
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
@@ -1483,12 +1496,12 @@ const quitAsk = new QuitAsk({
 const quitSequence = new QuitSequence({
   mayQuit: () => quitAsk.mayQuit(),
   hasPendingAnswers: () => needsYou.sending.length > 0 || needsYou.flushing,
-  // A trust answer's "Remember" comes back as a settings write: the quit waits for it, or it is lost.
+  // A trust answer's "Remember" and an approval's Always come back as a write: the quit waits for it, or it is lost.
   // Quits anyway once it has said so: a failed send must not keep the app from quitting.
   flushAnswers: () =>
     needsYou
       .flush(QUIT_FLUSH_MS)
-      .then(() => settingsStore.flushed())
+      .then(() => Promise.all([settingsStore.flushed(), always.flushed()]))
       .catch(showFailure("Some answers may not have reached their sessions", "sending held answers on quit"))
       .then(() => undefined),
   beginShutdown: () => {
@@ -1513,6 +1526,7 @@ const quitSequence = new QuitSequence({
       workspaceStore.flushed(),
       waitingMessages.flushed(),
       settingsStore.flushed(),
+      always.flushed(),
       phoneLink.quit(),
     ]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
@@ -1582,6 +1596,7 @@ const settingsStore = new MainSettings({
   // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
   linuxExecPath: process.env.APPIMAGE ?? process.execPath,
   log,
+  always: { all: () => always.all(), remove: (repository, key) => always.remove(repository, key) },
   onError: (title, detail) => reportError(title, detail),
   onErrorGone: (title) => errorBanners.dismissAll(title),
   setThemeSource: (source) => {
@@ -1727,6 +1742,19 @@ const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json
 
 let pushSetupChecks = (): void => undefined;
 let invalidateModelLabel = (): void => undefined;
+
+/** What you pressed Always for, by repository. */
+const always = new Always({
+  file: join(app.getPath("userData"), "always.json"),
+  crypt: safeStorage,
+  canKeep: () => safeStorage.isAsyncEncryptionAvailable(),
+  isSafe: (encrypted) => byKeychain(encrypted, process.platform),
+  onChange: () => {
+    if (sessions) for (const { id } of sessions.list()) sendAlways(sessions, id);
+    settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
+  },
+  onError: (what, detail, err) => reportError(what, withErrorId(detail, log.error(what, err))),
+});
 
 /** The Claude subscription token, kept encrypted in the profile with fallback to `~/.claude/settings.api-key.json`. */
 const claudeAccount = new ClaudeAccountStore({
@@ -1995,6 +2023,7 @@ app.whenReady().then(async () => {
         );
       }),
       claudeAccount.load(),
+      always.load(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
         reportError(
@@ -2308,11 +2337,12 @@ app.whenReady().then(async () => {
       gitHub,
       comments: hosts.comments,
       startReview: (found) => startReview(found, null),
-      startOwn: (found) =>
-        showStart(
-          all.own(found.cwd, reviewPullOf(found), found.checkout),
-          `on your pull request ${numberOf(found.pull)}`,
-        ),
+      startOwn: (found) => {
+        const started = all.own(found.cwd, reviewPullOf(found), found.checkout);
+        // One that runs there already becomes the pull request's, where other calls can be allowed.
+        sendAlways(all, started.id);
+        return showStart(started, `on your pull request ${numberOf(found.pull)}`);
+      },
       reviewSent: (pull) => all.reviewSent(pull),
       leftPull: (pull) => all.leftPull(pull),
       keepPageStorage: () => session.defaultSession.flushStorageData(),

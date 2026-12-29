@@ -330,6 +330,7 @@ describe("a surface with feeds in a session", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const asks = () => asked.filter((m) => m.type === "feed");

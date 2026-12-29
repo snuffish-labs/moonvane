@@ -22,8 +22,14 @@ export type ApprovalCard = {
   detail: string;
   /** What it would change, for a tool that edits a file; absent for any other. */
   change?: ApprovalChange;
-  /** Rule "Always" would add for this session, e.g. `Bash(npm test)`; null when the CLI offered none. */
+  /** What "Always" would allow in this repository, e.g. `Bash(npm test)`; null when it can't be offered. */
   rule: string | null;
+  /** Always would allow only this call as it stands, not a kind of call. */
+  exact?: true;
+  /** Always holds only until MoonVane quits: this computer has nowhere safe to keep it. */
+  untilQuit?: true;
+  /** Always holds in the session's folder, which is no whole repository. */
+  inFolder?: true;
   /** The subagent that asked (its task id, as `SubagentInfo.id`); absent when the main thread did. */
   agent?: string;
 };
@@ -158,6 +164,8 @@ export type HostMsg =
   /** The shells, subagents and workflows that run beside the turns, whenever they change: one can outlive its turn. */
   | { type: "background"; tasks: RunningTask[] }
   | { type: "trust"; cwd: string; fingerprint: string; remember?: boolean }
+  /** The user pressed Always for these kinds of call: main keeps them for the repository. */
+  | AlwaysMsg
   /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
@@ -319,6 +327,7 @@ export type MainMsg =
   | WriteMsg
   | FollowMsg
   | TrustedMsg
+  | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
   | { type: "tab" }
@@ -352,6 +361,10 @@ export type TrustedMsg = {
   folders: Record<string, string>;
   planFolders?: Record<string, string>;
 };
+/** A kind of call that Always on an approval card covers: what tells it from others, and what the user reads of it. */
+export type Kind = { key: string; text: string };
+/** From main it is every kind the user allowed for good in the session's repository, in place of what it said before; `untilQuit` when none is kept longer, `inFolder` when they count in its folder alone. */
+export type AlwaysMsg = { type: "always"; kinds: Kind[]; untilQuit?: true; inFolder?: true };
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
@@ -722,6 +735,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["rate-limits", (m) => rateLimitsOf(m.rateLimits)],
   ["trust", trustOf],
+  ["always", alwaysMsgOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.tasks)],
   ["doing", (m) => doingOf(m.call)],
@@ -939,6 +953,22 @@ export function trustedMsgOf(data: unknown): TrustedMsg | null {
   const planEntries = Object.entries(planFolders);
   if (!planEntries.every((one): one is [string, string] => isText(one[1]))) return null;
   return { type, folders: Object.fromEntries(all), planFolders: Object.fromEntries(planEntries) };
+}
+
+const isKind = (v: unknown): v is Kind =>
+  typeof v === "object" && v !== null && "key" in v && "text" in v && isText(v.key) && typeof v.text === "string";
+
+/** Kinds of call, checked where they enter a process; null when one isn't. */
+export const kindsIn = (v: unknown): Kind[] | null =>
+  Array.isArray(v) && v.every(isKind) ? v.map(({ key, text }) => ({ key, text })) : null;
+
+/** What the user allowed for good, checked where it enters the host or main; null for anything else. */
+export function alwaysMsgOf(data: unknown): AlwaysMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, kinds: said, untilQuit, inFolder } = data as Record<string, unknown>;
+  const kinds = type === "always" ? kindsIn(said) : null;
+  if (!kinds) return null;
+  return { type: "always", kinds, ...(untilQuit === true && { untilQuit }), ...(inFolder === true && { inFolder }) };
 }
 
 /** Whether drawings with code are on, checked where it enters the host; null for anything else. */

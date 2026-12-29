@@ -84,7 +84,7 @@ const push: Card = {
   kind: "approval",
   tool: "Bash",
   detail: "git push -u origin cart-rounding",
-  rule: null,
+  rule: "pushes of a session's own branch to github.com/acme/shop-web",
 };
 
 const agent = (id: string, description: string, rest: Partial<SubagentInfo>): SubagentInfo => ({
