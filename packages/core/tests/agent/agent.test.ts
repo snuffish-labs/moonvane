@@ -882,6 +882,15 @@ describe("agent.ts session controls", () => {
     ).toEqual(["high"]);
   });
 
+  it("says which models Claude Code keeps out of its short list", () => {
+    const model = (value: string, more = {}) => ({ value, displayName: value, description: "", ...more });
+    const models = modelOptions([model("opus"), model("claude-opus-4-8", { overflow: true })]);
+    expect(models.map((m) => [m.value, m.older])).toEqual([
+      ["opus", undefined],
+      ["claude-opus-4-8", true],
+    ]);
+  });
+
   it("setModel(null) clears the model; effort goes through applyFlagSettings; setMode reports the mode in effect", async () => {
     const { agent, calls } = await started({ modeInEffect: "default" });
     await agent.control.setModel("sonnet");

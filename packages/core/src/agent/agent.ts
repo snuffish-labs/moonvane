@@ -147,6 +147,8 @@ export function modelOptions(models: Awaited<ReturnType<Query["supportedModels"]
         : (m.supportedEffortLevels ?? []).filter((e): e is EffortLevel =>
             (EFFORT_LEVELS as readonly string[]).includes(e),
           ),
+    // Claude Code 2.1.358 sends `overflow`, which the SDK's types leave out. Without it every model is in the short list.
+    ...((m as { overflow?: unknown }).overflow === true && { older: true as const }),
   }));
 }
 
