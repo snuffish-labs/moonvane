@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Always, byKeychain } from "../../../src/main/settings/always.js";
 
 const push = { key: "push", text: "pushes of a session's own branch" };
-const edit = { key: "edit", text: "edits in the session's folder" };
+const edit = { key: "edit", text: "file edits" };
 
 let file = "";
 beforeEach(() => {

@@ -360,7 +360,7 @@ describe("the outbox", () => {
     q.hold("s1", msg("x"));
     q.hold("s1", deny("y"));
     q.hold("s2", { type: "answer", id: "z", answer: { decision: "always" } });
-    expect(q.allowed("s2")).toEqual({ runs: "npm run migrate" });
+    expect(q.allowed("s2")).toEqual({ runs: "npm run migrate", always: true });
     expect(q.allowed("s3")).toBeUndefined();
     q.takeBackAllowed();
     expect(queue()).toEqual(["s1/x", "s2/z"]);

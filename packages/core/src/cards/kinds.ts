@@ -88,7 +88,7 @@ function editKind(asked: Asked): Kind {
   const names = [outside ? file : inside, relative(folder, resolve(cwd, given))];
   if (names.some((name) => GUARDED.test(name)) || (odd && !outside)) return itself(asked, false);
   if (outside) return { key: JSON.stringify(["edit", file]), text: `edits of ${file}` };
-  return { key: JSON.stringify(["edit"]), text: "edits in the session's folder" };
+  return { key: JSON.stringify(["edit"]), text: "file edits" };
 }
 
 type Rule = { toolName: string; ruleContent?: string | undefined };

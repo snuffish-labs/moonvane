@@ -15,7 +15,7 @@ your home folder, MoonVane's profile included, and nobody sees a card.
 
 - **It counts in the repository you pressed it in,** in all its worktrees, until you remove it. A push you allowed in
   one repository says nothing of another. In a session that works in a folder of a repository, it counts in that folder:
-  "edits in the session's folder" would be all files at the root. The card then says "in this folder". Your own pull
+  "file edits" would be all files at the root. The card then says "in this folder". Your own pull
   requests in a repository are one place, apart from your checkout of it.
 - **A worktree counts as its repository's only when the repository has it too.** A folder's `.git` can name any
   repository, and a session can write one.

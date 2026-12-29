@@ -27,7 +27,7 @@ export function cutWords({ allowed, asks }: Omit<QuitSession, "id">, snap: Sessi
   };
   const words = () => {
     if (allowed && "runs" in allowed)
-      return `You just allowed ${allowed.runs}. It runs to its end if you wait, and not at all if you quit now.`;
+      return `You just allowed ${allowed.runs}. It runs to its end if you wait, and not at all if you quit now.${allowed.always ? " Your Always isn't kept then either." : ""}`;
     if (allowed)
       return `You just let it start ${counted(allowed.starts, "session")}. ${allowed.starts === 1 ? "It starts" : "They start"} if you wait, and not at all if you quit now.`;
     if (asks) return "Waits for your answer. If you quit now, the question is gone and Claude has to ask again.";

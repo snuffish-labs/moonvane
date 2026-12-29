@@ -219,10 +219,10 @@ describe("the kind of an edit", () => {
     kindsOf({ tool: "Edit", input: { file_path, old_string: "a", new_string: "b" }, cwd: folder, folder })[0]?.text;
 
   it("is any file in the folder, also in a worktree that stands under .claude", () => {
-    expect(edit("src/a.ts")).toBe("edits in the session's folder");
+    expect(edit("src/a.ts")).toBe("file edits");
     const worktree = join(repo, ".claude/worktrees/vat");
     mkdirSync(worktree, { recursive: true });
-    expect(edit(join(worktree, "a.ts"), worktree)).toBe("edits in the session's folder");
+    expect(edit(join(worktree, "a.ts"), worktree)).toBe("file edits");
     expect(edit(join(worktree, ".claude/settings.json"), worktree)).toMatch(/^Edit \{/);
   });
 
@@ -234,7 +234,7 @@ describe("the kind of an edit", () => {
     execFileSync("ln", ["-s", join(outside, "new"), join(repo, "dangling")]);
     expect(edit("dangling")).toBe(`edits of ${join(outside, "new")}`);
     execFileSync("ln", ["-s", "loop", join(repo, "loop")]);
-    expect(edit("loop")).toBe("edits in the session's folder");
+    expect(edit("loop")).toBe("file edits");
   });
 
   it.each([".bashrc", ".envrc", ".claude.json"])("is itself alone for %s, which decides what runs", (file) => {

@@ -25,7 +25,7 @@ export const settings: SettingsSnapshot = {
   always: {
     "/home/me/Projects/shop-api": [
       { key: "push", text: "pushes of a session's own branch to github.com/acme/shop-api" },
-      { key: "edit", text: "edits in the session's folder" },
+      { key: "edit", text: "file edits" },
     ],
   },
   claude: {
