@@ -4356,7 +4356,9 @@ describe("the builds of every pipeline", () => {
     const waiting: ((res: Response) => void)[] = [];
     const { site } = withBuilds();
     const slow = ((url: string, init?: RequestInit) =>
-      url.includes("/timeline") ? new Promise<Response>((done) => waiting.push(done)) : site(url, init)) as typeof fetch;
+      url.includes("/timeline")
+        ? new Promise<Response>((done) => waiting.push(done))
+        : site(url, init)) as typeof fetch;
     const { d } = devOps(slow);
     await d.signIn({ kind: "token", token: "good" });
     await d.runs();
