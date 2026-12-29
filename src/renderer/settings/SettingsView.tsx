@@ -600,7 +600,7 @@ export function SettingsView({
 
 /**
  * A part that asks something outside the window as it is drawn, such as whether Claude Code is signed in. It waits until
- * you come near it, so opening Settings asks nothing you don't look at, and then stays (decision NNNN).
+ * you come near it, so opening Settings asks nothing you don't look at, and then stays (decision 2478).
  */
 function WhenNear({ hidden, children }: { hidden: boolean; children: ReactNode }) {
   const part = useRef<HTMLDivElement>(null);

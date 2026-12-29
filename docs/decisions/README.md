@@ -198,6 +198,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2409. The menu bar icon is an orange tile while something waits](2409-an-orange-tile-while-something-waits.md) | Accepted | 2026-12-29 |
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
 | [2428. You untick on Landing what stays out of a push](2428-you-untick-what-stays-out-of-landing.md) | Accepted | 2026-12-29 |
+| [2478. Settings is one page, and what asks outside the window waits until you come near it](2478-settings-loads-as-you-come-near.md) | Accepted | 2026-12-29 |
 | [2452. MoonVane keeps what it and its sessions use, on this computer](2452-moonvane-keeps-what-it-uses.md) | Accepted | 2026-12-29 |
 | [2431. MoonVane writes its own desktop entry on Linux](2431-moonvane-writes-its-own-desktop-entry.md) | Accepted | 2026-12-29 |
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
