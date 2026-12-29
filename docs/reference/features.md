@@ -45,6 +45,7 @@ claims.
 | Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it. | Send a message during a turn. | | |
 | Stop Claude | Ends the turn where it is. What Claude did so far stays. | Stop, under your words while Claude works. | ⌘. | |
 | Rewind to here | Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it. | Point at one of your messages, or right-click it. | | |
+| Remove a turn | Takes one turn out of the conversation and out of what Claude knows, and keeps those after it. Files it changed stay as they are. | Right-click a turn's row, or your message in it. | | |
 | Note on selected text | Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves. | Select text in a turn, then Note. | Q · ↵ adds it · ⌘↵ sends it now | |
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
 | What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question. | Shows by itself when Claude asks. | | |
@@ -324,7 +325,8 @@ claims.
 | Alerts and quiet hours | Hear when a session finishes too, and set the hours when only the badge changes. | Settings › Needs you & alerts. | | |
 | Permission rules | What Claude may run without asking, always asks for or never does, and the folders you trust. Remove any of them here. | Settings › Permissions. | | |
 | Projects | The folders Claude Code worked in, each with a model and a mode of its own if you want. | Settings › Projects. | | |
-| Your Claude sign-in | The subscription token your sessions run on, checked with Claude Code and kept encrypted. | Settings › Accounts. | | |
+| Your Claude sign-in | The subscription token your sessions run on, checked with Claude Code and kept encrypted, or Claude Code's own login. | Settings › Accounts. | | |
+| Your claude.ai connectors | Sessions sign in with Claude Code's own login, and the connectors you have on claude.ai come with it. | Settings › Accounts › Sessions sign in with. | | Claude Code signed in with your subscription. |
 | What Claude can read | Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository. | Settings › Accounts. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Usage meters | How much of your plan's 5-hour and weekly windows is used, and by which session. | The foot of the sidebar; click for the details. | | |
 | A banner at the limit | Says when your sessions go on. You can read, review and answer meanwhile. | Shows by itself. | | |
@@ -340,7 +342,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Dock menu | Right-click MoonVane's icon in the Dock to start a session in a folder you used recently. | Right-click the Dock icon. | | A Mac. |
-| Status ring in the menu bar | A dot shows while something waits, and its menu answers the cards. | The menu bar. Settings › Needs you & alerts turns it on and off. | | |
+| Status ring in the menu bar | It turns into an orange tile while something waits, and its menu answers the cards. | The menu bar. Settings › Needs you & alerts turns it on and off. | | |
 | Answer in a panel | A small window with the oldest card, to answer it while MoonVane is minimised. | The status ring's menu. | | |
 | A notification that answers | Its buttons are the card's answers, so you can answer without opening MoonVane. | Comes when a card opens while MoonVane is out of sight. Settings › Needs you & alerts turns it on and off. | | |
 | Badge, bounce and chime | The app icon counts what waits. On a Mac it can bounce, and a chime can tell you too. | Comes when a card opens while MoonVane is out of sight. Settings › Needs you & alerts has each. | | |

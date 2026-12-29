@@ -363,7 +363,7 @@ export const THE_APP: FeatureGroup = {
     {
       id: "subscription-token",
       name: "Your Claude sign-in",
-      does: "The subscription token your sessions run on, checked with Claude Code and kept encrypted.",
+      does: "The subscription token your sessions run on, checked with Claude Code and kept encrypted, or Claude Code's own login.",
       wayIn: "Settings › Accounts.",
       place: "settings:accounts",
       demonstration: {
@@ -382,6 +382,33 @@ export const THE_APP: FeatureGroup = {
             says: "Paste the token and save it. The answer here is made up: the example checks nothing with Claude.",
             does: [{ click: "Subscription token" }, { write: "a-made-up-token" }, { click: "Save token" }],
             shows: "sam@example.com",
+          },
+        ],
+      },
+    },
+    {
+      id: "claude-ai-connectors",
+      name: "Your claude.ai connectors",
+      does: "Sessions sign in with Claude Code's own login, and the connectors you have on claude.ai come with it.",
+      wayIn: "Settings › Accounts › Sessions sign in with.",
+      needs: "Claude Code signed in with your subscription.",
+      place: "settings:accounts",
+      demonstration: {
+        from: "your settings",
+        steps: [
+          {
+            says: "Sessions sign in with MoonVane's token, which claude.ai's connectors don't come with.",
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Accounts", in: "Settings sections" },
+            ],
+            shows: "Your claude.ai connectors come only with Claude Code's login.",
+          },
+          {
+            says: "Pick Claude Code's login. The answer here is made up: the example asks nothing of Claude Code.",
+            does: [{ click: "Claude Code's login" }],
+            shows: "5 connectors",
           },
         ],
       },

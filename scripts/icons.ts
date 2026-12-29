@@ -1,4 +1,4 @@
-// Renders the Crescent Vane app icon, its Dock states and the menu-bar template to assets/icons (DESIGN.md,
+// Renders the Crescent Vane app icon, its Dock states and the menu bar's icons to assets/icons (DESIGN.md,
 // "App icon and Dock"). Run with `npm run icons` after a change to the icon or its colours, and commit the output.
 // The colours are Catppuccin values, as in tokens.css: an icon is an image, not a rule, so it can't use roles.
 
@@ -12,6 +12,7 @@ const out = new URL("../assets/icons/", import.meta.url);
 const mocha = { base: "#1e1e2e", mantle: "#181825", edge: "#45475a", crescent: "#cba6f7", vane: "#89dceb" };
 const latte = { base: "#eff1f5", mantle: "#e6e9ef", edge: "#bcc0cc", crescent: "#8839ef", vane: "#04a5e5" };
 const peach = "#fab387";
+const lattePeach = "#fe640b";
 
 interface Look {
   base: string;
@@ -40,17 +41,26 @@ function appIcon(look: Look): string {
 </svg>`;
 }
 
-/** One colour, alpha only: macOS tints a template image to fit the menu bar. Uses the optical 16-grid cut. `waiting`
- *  puts a dot at the lower right, with a gap cut out of the crescent so that it reads as its own mark. */
-function template(waiting: boolean): string {
-  const dot = { cx: 13, cy: 13, r: 2.5 };
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <mask id="m"><rect width="16" height="16" fill="#fff"/>
-    ${waiting ? `<circle cx="${dot.cx}" cy="${dot.cy}" r="${dot.r + 1.25}" fill="#000"/>` : ""}</mask>
-  <g mask="url(#m)"><path d="${SMALL_CRESCENT_PATH}" fill="#000"/><path d="${SMALL_VANE_PATH}" fill="#000"/></g>
-  ${waiting ? `<circle cx="${dot.cx}" cy="${dot.cy}" r="${dot.r}" fill="#000"/>` : ""}
+/** One colour, alpha only: macOS tints a template image to fit the menu bar. Uses the optical 16-grid cut. */
+const template = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path d="${SMALL_CRESCENT_PATH}" fill="#000"/><path d="${SMALL_VANE_PATH}" fill="#000"/>
 </svg>`;
-}
+
+/** The Mac's menu bar while something waits: a tile as wide as the template, in Latte's peach, which reads on a light
+ *  bar and a dark one alike. */
+const waitingTile = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <rect width="16" height="16" rx="4" fill="${lattePeach}"/>
+  <g transform="translate(2 1.9) scale(.76)" fill="${mocha.base}"><path d="${SMALL_CRESCENT_PATH}"/><path d="${SMALL_VANE_PATH}"/></g>
+</svg>`;
+
+/** The same on a Linux panel, which shows the app icon. */
+const linuxWaiting: Look = {
+  base: lattePeach,
+  mantle: lattePeach,
+  edge: lattePeach,
+  crescent: mocha.base,
+  vane: mocha.base,
+};
 
 // Settings › Appearance › Dock icon picks Mocha or Latte, or follows the theme, so each state comes in both.
 const states: Record<string, Look> = {
@@ -59,7 +69,7 @@ const states: Record<string, Look> = {
   "dock-working": { ...mocha, vane: "#89b4fa" },
   "dock-done": { ...mocha, vane: "#a6e3a1" },
   "dock-idle-latte": latte,
-  "dock-waiting-latte": { ...latte, crescent: "#fe640b", vane: "#fe640b" },
+  "dock-waiting-latte": { ...latte, crescent: lattePeach, vane: lattePeach },
   "dock-working-latte": { ...latte, vane: "#1e66f5" },
   "dock-done-latte": { ...latte, vane: "#40a02b" },
 };
@@ -90,13 +100,15 @@ try {
   for (const [name, look] of Object.entries(states)) {
     writeFileSync(new URL(`${name}.png`, out), await render(appIcon(look), 512));
   }
-  for (const [name, waiting] of [
-    ["trayTemplate", false],
-    ["trayWaitingTemplate", true],
+  for (const [name, svg] of [
+    ["trayTemplate", template],
+    ["trayWaiting", waitingTile],
   ] as const) {
-    writeFileSync(new URL(`${name}.png`, out), await render(template(waiting), 16));
-    writeFileSync(new URL(`${name}@2x.png`, out), await render(template(waiting), 32));
+    writeFileSync(new URL(`${name}.png`, out), await render(svg, 16));
+    writeFileSync(new URL(`${name}@2x.png`, out), await render(svg, 32));
   }
+  writeFileSync(new URL("trayLinux.png", out), await render(appIcon(mocha), 22));
+  writeFileSync(new URL("trayLinuxWaiting.png", out), await render(appIcon(linuxWaiting), 22));
 } finally {
   await browser.close();
 }

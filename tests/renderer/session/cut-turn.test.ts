@@ -1,4 +1,4 @@
-import { COMPACT_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import { COMPACT_FLAG, REMOVED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { expect, it } from "vitest";
 import { gotToItsEnd } from "../../../src/renderer/session/cut-turn.js";
@@ -23,4 +23,12 @@ it("takes a turn that was compacted once it was over as one that got to its end"
   };
   expect(gotToItsEnd([...turn, compact])).toBe(true);
   expect(gotToItsEnd([turn[0] as UIMessage, compact])).toBe(false);
+});
+
+it("takes a turn as one that got to its end when the turn after it was removed", () => {
+  const removed: UIMessage = {
+    ...{ id: "r", role: "system", parts: text("Turn removed") },
+    metadata: { [REMOVED_FLAG]: true },
+  };
+  expect(gotToItsEnd([...turn, removed])).toBe(true);
 });

@@ -416,7 +416,7 @@ export type PhoneBridge = {
   openTailscale(): Promise<void>;
 };
 
-/** Settings › Accounts' Claude subscription token; main answers only the main window's page and never returns the token. */
+/** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */
 export type ClaudeAccountBridge = {
   /** Who the active subscription token (keychain or fallback file) signs in as, asked of Claude Code. */
   account(): Promise<ClaudeAccountState>;
@@ -424,6 +424,10 @@ export type ClaudeAccountBridge = {
   setToken(token: string): Promise<ClaudeAccountState>;
   /** Removes the kept keychain token, falling back to `~/.claude/settings.api-key.json` if present. */
   clearToken(): Promise<ClaudeAccountState>;
+  /** Asks Claude Code whether its own login pays for a session; rejects with why not. */
+  checkLogin(): Promise<void>;
+  /** How many claude.ai connectors come with that login. */
+  connectors(): Promise<number>;
 };
 
 /** Settings › Accounts' Azure DevOps sign-in; main answers only the main window's page. */

@@ -53,6 +53,8 @@ export function SettingsPage(props: {
       accounts={
         <Accounts
           claude={bridge().settings.claude}
+          claudeLogin={settings.claudeLogin}
+          onClaudeLogin={(on) => bridge().settings.set("claudeLogin", on ? "on" : "off")}
           devOps={bridge().settings.devOps}
           gitHub={bridge().settings.gitHub}
           tracked={settings.trackedRepositories}

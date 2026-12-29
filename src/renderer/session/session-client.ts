@@ -97,6 +97,8 @@ export type SessionOutboundMsg =
   | { type: "read-context" }
   | { type: "bash"; command: string }
   | { type: "rewind"; messageId: string }
+  | { type: "remove-turn"; messageId: string }
+  | { type: "put-back" }
   | { type: "stop-subagent"; id: string }
   | { type: "subagent-note"; id: string; text: string; pins: number[] }
   | { type: "queued"; count: number }

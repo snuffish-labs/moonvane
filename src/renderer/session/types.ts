@@ -66,6 +66,9 @@ export interface ChatSlotProps {
   sendBeside: (text: string, answered?: boolean) => void;
   stop: () => void;
   rewind: ((message: UIMessage) => void) | undefined;
+  /** Removes the turn a message of yours began. */
+  remove?: ((message: UIMessage) => void) | undefined;
+  putBack?: (() => void) | undefined;
   commands: { name: string; description: string; argumentHint: string }[];
   history: string[];
   queued: readonly { id: string; text: string; held?: true | undefined }[];

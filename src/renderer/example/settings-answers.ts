@@ -159,6 +159,8 @@ export function answerSettings(
         account = { state: "signed-out" };
         return account;
       },
+      checkLogin: async () => undefined,
+      connectors: async () => 5,
     },
     devOps: {
       ...bridge.settings.devOps,

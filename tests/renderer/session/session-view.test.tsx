@@ -454,6 +454,24 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("Fix the toolbar");
   });
 
+  it("removes a turn once you said so, leaves the message box alone, and puts the turn back", async () => {
+    const { hub, agent, sent } = await mount();
+    send("Fix the toolbar");
+    const id = agent.send.mock.calls[0]?.[3];
+    act(() => hub.setBusy(false));
+    type("My own words");
+    fireEvent.contextMenu(screen.getByText("Fix the toolbar"), { button: 2, clientX: 1, clientY: 1 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove this turn" }));
+    expect(sent).not.toContainEqual(expect.objectContaining({ type: "remove-turn" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remove/ }));
+    expect(sent.at(-1)).toEqual({ type: "remove-turn", messageId: id });
+    expect(box().value).toBe("My own words");
+    const chat = hub.turnToRemove(String(id)).without([]);
+    act(() => hub.reset({ cwd: "/work", sessionId: null, forkOf: null }, chat));
+    click("Put back");
+    expect(sent.at(-1)).toEqual({ type: "put-back" });
+  });
+
   it("rewinds to a message with its pasted images back in the box", async () => {
     const { hub, sent } = await mount({ onRewind: async () => undefined });
     const files = [new File(["png"], "shot.png", { type: "image/png" })];

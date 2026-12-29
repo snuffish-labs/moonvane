@@ -44,7 +44,7 @@ import { InlineSurfaceList, type StageApp, StageTools, SurfaceStage } from "./Su
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { SurfaceStoreSnapshot } from "./surface-store.js";
-import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
+import type { ChatSlot, ChatSlotProps, StageSlot, StartingSlot } from "./types.js";
 import { useUnsent } from "./unsent.js";
 import "./surface-stage.css";
 
@@ -231,6 +231,15 @@ function stageOf(
 /** The surfaces Claude itself waits for: one left open after its turn has nothing that waits. */
 const surfacesWaitedFor = (client: SessionClient): readonly string[] =>
   client.getSnapshot().state.busy ? client.surfaces.getSnapshot().waitingOwn : [];
+
+/** Removes a turn, and puts it back; nothing while the session can't. */
+const takingOut = (client: SessionClient, live: boolean, busy: boolean): Pick<ChatSlotProps, "remove" | "putBack"> =>
+  live && !busy
+    ? {
+        remove: (m) => client.send({ type: "remove-turn", messageId: m.id }),
+        putBack: () => client.send({ type: "put-back" }),
+      }
+    : {};
 
 export function SessionView({
   sessionId,
@@ -494,6 +503,7 @@ export function SessionView({
                             attachments.restore(imagesOf(m));
                           }
                         : undefined,
+                    ...takingOut(client, live, snap.state.busy),
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
                     commands: snap.state.commands,
                     history,

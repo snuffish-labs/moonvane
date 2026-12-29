@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { DRAWING_CSP, EXAMPLE_CSP, PAGE_CSP, PAGE_ORIGIN, PAGE_URL, PANEL_URL } from "../../../src/main/app/shell.js";
@@ -17,8 +17,7 @@ import {
   serveExampleRequest,
   servePageRequest,
   type TrayHandle,
-  type TrayIconSpec,
-  trayIconSpec,
+  trayIcon,
   trayMenuTemplate,
   type WebContentsHandle,
   type WindowCreationOptions,
@@ -299,7 +298,6 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
 }
 
 interface FakeTray extends TrayHandle<FakeMenu> {
-  readonly icon: TrayIconSpec;
   image: string;
   toolTip: string;
   contextMenu: FakeMenu | null;
@@ -309,11 +307,10 @@ interface FakeTray extends TrayHandle<FakeMenu> {
   emit(event: "click" | "right-click"): void;
 }
 
-function createFakeTray(icon: TrayIconSpec): FakeTray {
+function createFakeTray(icon: string): FakeTray {
   const listeners = new Map<string, (() => void)[]>();
   const tray: FakeTray = {
-    icon,
-    image: "",
+    image: icon,
     toolTip: "",
     contextMenu: null,
     poppedMenus: [],
@@ -997,9 +994,35 @@ describe("openLinksOnPress and context menus", () => {
 });
 
 describe("tray, status ring, answer panel, and jump shortcut", () => {
-  it("picks template icon on macOS and 22px app icon on Linux", () => {
-    expect(trayIconSpec("/icons", "darwin")).toEqual({ path: "/icons/trayTemplate.png", resizeHeight: null });
-    expect(trayIconSpec("/icons", "linux")).toEqual({ path: "/icons/icon.png", resizeHeight: 22 });
+  it.each([
+    ["darwin", "trayTemplate.png", "trayWaiting.png"],
+    ["linux", "trayLinux.png", "trayLinuxWaiting.png"],
+  ] as const)(
+    "shows another icon on %s from the first thing that waits until the last is answered",
+    (platform, rest, waiting) => {
+      const h = createHarness({ platform, statusRing: true });
+      h.windows.applyStatusRing();
+      const shown = () => basename(h.createdTrays[0]?.image ?? "");
+      expect(shown()).toBe(rest);
+
+      h.windows.showTray(1, [{ id: "c1", label: "Allow bash?" }]);
+      expect(shown()).toBe(waiting);
+      h.windows.showTray(0, []);
+      expect(shown()).toBe(rest);
+    },
+  );
+
+  it("has a file for every menu bar icon, and as wide while something waits, so macOS never hides it for growing", () => {
+    const icons = join(import.meta.dirname, "..", "..", "..", "assets", "icons");
+    // A PNG's header holds its width in the four bytes from 16.
+    const width = (path: string) => readFileSync(path).readUInt32BE(16);
+    for (const [platform, px] of [
+      ["darwin", 16],
+      ["linux", 22],
+    ] as const)
+      for (const waiting of [false, true]) expect(width(trayIcon(icons, platform, waiting))).toBe(px);
+    for (const waiting of [false, true])
+      expect(width(trayIcon(icons, "darwin", waiting).replace(".png", "@2x.png"))).toBe(32);
   });
 
   it("closes to the Spark: out of the Dock, back with the window or when the Spark is turned off, and Quit in its menu", () => {
@@ -1051,7 +1074,6 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     // Idempotent second call
     mac.windows.applyStatusRing();
     expect(mac.createdTrays).toHaveLength(1);
-    expect(mac.createdTrays[0]?.icon.resizeHeight).toBeNull();
     expect(mac.refreshTray).toHaveBeenCalledTimes(1);
 
     const entries: TrayEntry[] = [
@@ -1064,7 +1086,6 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     ];
     mac.windows.showTray(2, entries);
     const macTray = mac.createdTrays[0];
-    expect(macTray?.image).toMatch(/trayWaitingTemplate\.png$/);
     expect(macTray?.toolTip).toBe("MoonVane · 2 waiting");
     // macOS does not call setContextMenu; right-click pops the menu instead
     expect(macTray?.contextMenu).toBeNull();
@@ -1106,8 +1127,6 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     linux.windows.applyStatusRing();
     linux.windows.showTray(0, []);
     const linuxTray = linux.createdTrays[0];
-    expect(linuxTray?.icon.resizeHeight).toBe(22);
-    expect(linuxTray?.image).toBe("");
     expect(linuxTray?.toolTip).toBe("MoonVane · nothing waits");
     expect(linuxTray?.contextMenu?.template[0]).toEqual({ label: "Nothing needs you", enabled: false });
 

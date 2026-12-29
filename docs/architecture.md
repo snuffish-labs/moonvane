@@ -1323,7 +1323,7 @@ from main:
   working, which also counts what a session started and goes on after once its turn is over. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
   builds waited before: those can wait for days.
 
-- **Menu bar.** The Spark shows a dot while something waits, the count in its tooltip, and a menu that answers a card as its notification would, or opens
+- **Menu bar.** The Spark turns into an orange tile while something waits, on macOS and on Linux (`trayIcon`, [decision 2409](decisions/2409-an-orange-tile-while-something-waits.md)), with the count in its tooltip, and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the list, answering and the sessions' names, and main pre-creates it at load only when Status ring
   is on.
 
@@ -1514,7 +1514,9 @@ environment variables or arguments.
 `buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
 folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
 host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP
-server of yours (`strictMcpConfig`), so they get no connectors either.
+server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
+(`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
+nothing.
 
 ## Phone
 

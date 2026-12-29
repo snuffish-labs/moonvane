@@ -503,11 +503,15 @@ export interface ServeClaudeAccountDeps<HandleEvent> {
   };
   fromSettings: (e: HandleEvent) => boolean;
   claudeAccount: Pick<ClaudeAccountStore, "account" | "setToken" | "clearToken">;
+  /** Whether Claude Code's own login pays for a session; rejects with why not. */
+  checkLogin: () => Promise<unknown>;
+  /** How many claude.ai connectors come with that login. */
+  connectors: () => Promise<number>;
 }
 
 /** Settings › Accounts: only MoonVane's page reads or sets the Claude subscription token, never seeing it again. */
 export function serveClaudeAccount<HandleEvent>(deps: ServeClaudeAccountDeps<HandleEvent>): void {
-  const { ipcMain, fromSettings, claudeAccount } = deps;
+  const { ipcMain, fromSettings, claudeAccount, checkLogin, connectors } = deps;
 
   ipcMain.handle("claude:account", (e) => {
     if (!fromSettings(e)) throw new Error("claude:account is only for MoonVane's page");
@@ -520,6 +524,15 @@ export function serveClaudeAccount<HandleEvent>(deps: ServeClaudeAccountDeps<Han
   ipcMain.handle("claude:clear-token", (e) => {
     if (!fromSettings(e)) throw new Error("claude:clear-token is only for MoonVane's page");
     return claudeAccount.clearToken();
+  });
+  ipcMain.handle("claude:check-login", async (e) => {
+    if (!fromSettings(e)) throw new Error("claude:check-login is only for MoonVane's page");
+    // Who the login is stays in main: the page only says that it works.
+    await checkLogin();
+  });
+  ipcMain.handle("claude:connectors", (e) => {
+    if (!fromSettings(e)) throw new Error("claude:connectors is only for MoonVane's page");
+    return connectors();
   });
 }
 

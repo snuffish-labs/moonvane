@@ -17,10 +17,15 @@ import { pickMore } from "./more.js";
 import { windowReady } from "./window-ready.js";
 
 /** Main's side of `window.moonvane.settings`, over the window's own: these answers, and nothing changes. */
-export const settingsStubWith = (phone: PhoneState, phoneOn: boolean, keys: Partial<KeyMap> = {}) => `(() => {
+export const settingsStubWith = (
+  phone: PhoneState,
+  phoneOn: boolean,
+  keys: Partial<KeyMap> = {},
+  claudeLogin = false,
+) => `(() => {
   const phone = ${JSON.stringify(phone)};
   if (phone.code) phone.code.until = Date.now() + 112000;
-  const settings = ${JSON.stringify({ ...settings, phone: phoneOn, keyMap: { ...settings.keyMap, ...keys } })};
+  const settings = ${JSON.stringify({ ...settings, claudeLogin, phone: phoneOn, keyMap: { ...settings.keyMap, ...keys } })};
   const teams = ${JSON.stringify(teams)};
   const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
   Object.assign(window.moonvane, {
@@ -40,6 +45,8 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean, keys: Part
         account: async () => (${JSON.stringify(claudeAccount)}),
         setToken: async () => ({ state: "signed-out" }),
         clearToken: async () => ({ state: "signed-out" }),
+        checkLogin: async () => {},
+        connectors: async () => 5,
       },
       devOps: {
         account: async () => (${JSON.stringify(devOpsAccount)}),
@@ -70,6 +77,13 @@ export const settingsStubWith = (phone: PhoneState, phoneOn: boolean, keys: Part
 export const settingsStubFor = (keys: Partial<KeyMap> = {}) =>
   settingsStubWith({ tailscale: "off", address: { state: "waiting" }, code: null, phones: [] }, false, keys);
 export const settingsStub = settingsStubFor();
+/** Settings with Claude Code's own login picked. */
+export const settingsStubOnLogin = settingsStubWith(
+  { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] },
+  false,
+  {},
+  true,
+);
 
 /** Opens Settings in the built main window at `url`, on the section named, with `stubs` over its bridge. */
 export async function showSettings(
