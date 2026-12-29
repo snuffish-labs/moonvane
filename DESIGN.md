@@ -625,6 +625,10 @@ Lists that share a view with what is picked in them, in percent of that view, wh
 - **Screen.** A `--rule` `--line` edge (`--focus` while the keyboard is in it), `--radius-1`, inset `--space-3`. Text is mono `--text-base` in rows of 1.2 of its own height. A program's sixteen colours are roles: red `--error`, green `--done`, yellow `--waiting`, blue `--working`, magenta `--primary-mauve`, cyan `--info`, white `--fg-2`, bright white `--fg`, black `--line-control` and bright black `--fg-3`. A colour that would be under 4.5:1 is moved until it isn't.
 - Something that went wrong stands between the two, as the stage's alerts do.
 
+### On the side
+
+- A question on the side (boards `CT-aside*`, `src/renderer/session/aside.tsx`, `aside.css`). Over the message box a card as wide as the box, `--space-2` over the band: `--surface-raised`, 1px `--line-pop`, `--radius-2`, padded `--space-3` `--space-4`, at most 60% of the chat's height, then its answer scrolls. The question `--text-base` 600, *Outside the conversation* `--text-sm` `--fg-2`, quiet buttons at the right, the answer as in the chat, then a field with a secondary Ask. On the stage the tab *On the side*, with a quiet button back and a secondary Close in place of the stage's own; each question on `--pick-surface` with `--radius-2`, its answer under it, and the field at the foot.
+
 ### Surfaces
 
 - The DSL surfaces Claude draws ([DSL surfaces](docs/reference/dsl-surfaces.md)), as `SurfaceStage` (`src/renderer/session/SurfaceStage.tsx`, `surface-stage.css`) and `SurfaceRenderer` (`src/renderer/surface/`, `surface.css`) build them. What Claude puts inside a surface is drawn from the same tokens; this section covers the frame around it.

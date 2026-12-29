@@ -39,6 +39,10 @@ where the menu is under 560px. Both are drawn over the build in Mocha and Latte 
 the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
 are made up.
 
+`CT-aside` is the answer to a question on the side in a card over the message box, and `CT-aside-beside` the same in a tab beside the
+chat. Both are taken from the build in Mocha and Latte on 2026-12-29, after directions *A · Over the message box* and *B · Beside the
+chat*, which Snuffish picked together for [#2380](https://github.com/snuffish-labs/moonvane/issues/2380).
+
 `CT-files` is the `@` menu in the message box, taken from the build in Mocha and Latte on 2026-12-29, after direction *A · One line for
 each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moonvane/issues/2374). The files are made up.
 

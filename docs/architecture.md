@@ -1095,6 +1095,13 @@ in main knows which there are and keeps the last 200,000 characters each wrote, 
 window's page names a session or a terminal, never a folder or a program. Claude has no way to open one or to read it.
 Archiving the session or quitting MoonVane ends them, with all that runs in them, in the background too.
 
+**Questions on the side.** The window sends a session `aside` with the question and the ones answered before it, and
+`Asides` (`packages/core/src/session/aside-controller.ts`) asks Claude Code with the Agent SDK's `askSideQuestion`, which
+reads the conversation and adds nothing to it. The SDK has that call in its code but not in its published types, so
+`agent.ts` names its shape and says so when it is gone. Only the window that asked gets the answer, and `aside-stop` ends
+one that is on its way. `SessionClient` holds what was asked until the user closes it, and `useAside`
+(`src/renderer/session/aside.tsx`) says where it stands. Nothing of it is saved.
+
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
 `readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is

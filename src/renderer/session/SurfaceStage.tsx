@@ -4,6 +4,7 @@ import type { SurfaceSnapshotItem } from "@moonvane/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
 import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
 import {
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
   useEffect,
@@ -45,18 +46,21 @@ export type SurfaceCallbacks = {
   hostActions?: Omit<HostActionHandlers, "onError">;
 };
 
-export interface StageApp {
-  /** It stands before the surfaces, which stay in the page. */
+/** What stands on the stage beside its surfaces, with a tab of its own: the running app, or questions on the side. */
+export interface StageView {
+  /** With a space in it, which the ids Claude gives surfaces never have. */
+  id: string;
+  name: string;
+  /** It stands before the surfaces, which stay in the page. One view at most. */
   front: boolean;
   onShow: () => void;
-  /** A surface's tab was picked. */
-  onSurface: () => void;
-  /** Draws it. `head` is where its own button goes, beside the tabs. */
+  /** Another tab was picked. */
+  onOther: () => void;
+  /** It has a Close of its own, so Hide stage isn't beside it. */
+  closes?: true;
+  /** Draws it. `head` is where its own buttons go, beside the tabs. */
   draw: (head: HTMLElement | null) => ReactNode;
 }
-
-/** The app's tab among the surfaces', whose ids Claude gives without a space. */
-const APP_TAB_ID = "the app";
 
 export type SurfaceStageProps = SurfaceCallbacks & {
   store: SurfaceStore;
@@ -73,32 +77,37 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   onClose?: () => void;
   /** The user has hidden the stage, which is in the page only for the drawings it holds. */
   away?: boolean;
-  /** The running app's tab, while it is there (plan LD3). */
-  app?: StageApp | undefined;
+  /** What else has a tab here, first to last: the running app (plan LD3), questions on the side (LD13). */
+  views?: readonly StageView[];
 };
 
 function formatAsker(item: SurfaceSnapshotItem): string {
   return item.asker.kind === "subagent" ? `Subagent ${item.asker.label ?? item.asker.id ?? "worker"}` : "Main session";
 }
 
-function AppTab({ app }: { app: StageApp }) {
+function ViewTab({ view, onSelect }: { view: StageView; onSelect: (id: string) => void }) {
   return (
     <button
       type="button"
       role="tab"
-      aria-selected={app.front}
-      tabIndex={app.front ? 0 : -1}
+      aria-selected={view.front}
+      tabIndex={view.front ? 0 : -1}
       className="kd-stage-tab"
-      onClick={app.onShow}
+      onClick={() => onSelect(view.id)}
     >
-      <span className="kd-stage-tab-name">App</span>
+      <span className="kd-stage-tab-name">{view.name}</span>
     </button>
   );
 }
 
-/** Which tab is picked: the app's, or the surface `active` names, the first one when that is gone. */
-function pickedTab(app: StageApp | undefined, surfaces: readonly string[], active: string | null): string | undefined {
-  if (app?.front) return APP_TAB_ID;
+/** Which tab is picked: a view's, or the surface `active` names, the first one when that is gone. */
+function pickedTab(
+  views: readonly StageView[],
+  surfaces: readonly string[],
+  active: string | null,
+): string | undefined {
+  const front = views.find((v) => v.front);
+  if (front) return front.id;
   return active !== null && surfaces.includes(active) ? active : surfaces[0];
 }
 
@@ -107,31 +116,38 @@ function StageSwitcher({
   streaming,
   activeId,
   onSelect,
-  app,
+  views,
   children,
 }: {
   surfaces: readonly SurfaceSnapshotItem[];
   streaming: StreamingSurfacePreview | null;
   activeId: string | null;
   onSelect: (id: string) => void;
-  app: StageApp | undefined;
+  views: readonly StageView[];
   /** What stands beside the tabs. */
   children: ReactNode;
 }) {
   const showStreamingTab = streaming !== null && streaming.slot !== "inline";
   const shown = [...surfaces.map((s) => s.id), ...(showStreamingTab ? [STREAMING_TAB_ID] : [])];
-  const ids = app ? [APP_TAB_ID, ...shown] : shown;
-  if (!app && ids.length <= 1) return null;
-  const selectedId = pickedTab(app, shown, activeId);
-  const select = (id: string) => (id === APP_TAB_ID ? app?.onShow() : onSelect(id));
+  const ids = [...views.map((v) => v.id), ...shown];
+  if (views.length === 0 && ids.length <= 1) return null;
+  const selectedId = pickedTab(views, shown, activeId);
+  const select = (id: string) => {
+    for (const v of views) if (v.id !== id) v.onOther();
+    const view = views.find((v) => v.id === id);
+    if (view) view.onShow();
+    else onSelect(id);
+  };
   const strip = (
     <div
       className="kd-stage-strip"
       role="tablist"
-      aria-label={app ? "The app and open surfaces" : "Open surfaces"}
+      aria-label={views.length > 0 ? "Beside the chat" : "Open surfaces"}
       onKeyDown={(e) => onTabKeyDown(e, ids, selectedId ?? null, select)}
     >
-      {app && <AppTab app={app} />}
+      {views.map((v) => (
+        <ViewTab key={v.id} view={v} onSelect={select} />
+      ))}
       {surfaces.map((s) => (
         <button
           key={s.id}
@@ -140,7 +156,7 @@ function StageSwitcher({
           aria-selected={s.id === selectedId}
           tabIndex={s.id === selectedId ? 0 : -1}
           className="kd-stage-tab"
-          onClick={() => onSelect(s.id)}
+          onClick={() => select(s.id)}
         >
           <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
             {s.summary.title || s.id}
@@ -156,7 +172,7 @@ function StageSwitcher({
           aria-selected={selectedId === STREAMING_TAB_ID}
           tabIndex={selectedId === STREAMING_TAB_ID ? 0 : -1}
           className="kd-stage-tab kd-stage-tab-streaming"
-          onClick={() => onSelect(STREAMING_TAB_ID)}
+          onClick={() => select(STREAMING_TAB_ID)}
         >
           <span className="kd-stage-tab-name">{streaming.title || streaming.surfaceId || "Streaming…"}</span>
           <span className="kd-surf-badge">{streaming.committing ? "saving" : "live"}</span>
@@ -224,6 +240,12 @@ export function StageTools({
         ))}
     </>
   );
+}
+
+/** The stage's own buttons beside a view's. One that has a Close keeps to it, with the way back once it covers the chat. */
+function ViewTools({ closes, ...tools }: ComponentProps<typeof StageTools> & { closes: true | undefined }) {
+  if (!closes) return <StageTools {...tools} />;
+  return tools.maximized && <StageTools maximized onMaximize={tools.onMaximize} />;
 }
 
 /** One of the surfaces that are in the page, seen or not. */
@@ -563,7 +585,7 @@ export function SurfaceStage({
   onMaximize,
   onClose,
   away = false,
-  app,
+  views = [],
 }: SurfaceStageProps) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -579,10 +601,11 @@ export function SurfaceStage({
   const stageRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
-  const [appHead, setAppHead] = useState<HTMLElement | null>(null);
-  const appShown = app?.front === true && !away;
-  useLeavesFocus(primaryRef, appShown);
-  useLeavesFocus(dockRef, appShown);
+  const [viewHead, setViewHead] = useState<HTMLElement | null>(null);
+  const front = views.find((v) => v.front);
+  const viewShown = away ? undefined : front;
+  useLeavesFocus(primaryRef, viewShown !== undefined);
+  useLeavesFocus(dockRef, viewShown !== undefined);
 
   const onHostAction = (verb: HostActionVerb, args: JsonValue[]) => {
     setActionError(null);
@@ -608,7 +631,7 @@ export function SurfaceStage({
       ref={stageRef}
       className="kd-stage"
       aria-label="Surface stage"
-      data-app={app?.front || undefined}
+      data-view={front !== undefined || undefined}
       data-docked={docked}
       data-split={splitWithDock || undefined}
       style={{ "--kd-split": split.value / 100 } as CSSProperties}
@@ -617,20 +640,17 @@ export function SurfaceStage({
         surfaces={tabs.surfaces}
         streaming={stageStreaming}
         activeId={tabs.active}
-        onSelect={(id) => {
-          tabs.select(store, id);
-          app?.onSurface();
-        }}
-        app={app}
+        onSelect={(id) => tabs.select(store, id)}
+        views={views}
       >
-        {appShown && (
+        {viewShown && (
           <>
-            <span ref={setAppHead} className="kd-stage-app-head" />
-            <StageTools maximized={maximized} onMaximize={onMaximize} onClose={onClose} />
+            <span ref={setViewHead} className="kd-stage-view-head" />
+            <ViewTools closes={viewShown.closes} {...{ maximized, onMaximize, onClose }} />
           </>
         )}
       </StageSwitcher>
-      {appShown && app.draw(appHead)}
+      {viewShown?.draw(viewHead)}
 
       {actionError && (
         <p className="kd-stage-alert" role="alert">
@@ -646,7 +666,7 @@ export function SurfaceStage({
           <Held key={item.id} shown={item === showing}>
             <ActiveStageSurface
               active={item}
-              shown={item === showing && !away && !appShown}
+              shown={item === showing && !away && !viewShown}
               drafts={store.drafts}
               patching={snap.patchingIds.has(item.id)}
               pendingAction={snap.pendingActions.get(item.id)}
@@ -664,7 +684,7 @@ export function SurfaceStage({
             />
           </Held>
         ))}
-        {!hasPrimary && !activePinned && !app?.front && <EmptyStage last={snap.history[0]} onClose={onClose} />}
+        {!hasPrimary && !activePinned && !front && <EmptyStage last={snap.history[0]} onClose={onClose} />}
       </div>
 
       {splitWithDock && (

@@ -183,6 +183,8 @@ more than one press.
 | E | Archive or go to a terminal once the turn ends, when asked | `session.archiveLater` |
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
+| ⌥↵ | Ask on the side, outside the conversation | |
+| Esc | Close what you asked on the side | |
 | ↑ ↓ | Step through messages you sent | |
 | ⌘L | Focus the message box | `session.message` |
 | Q | Write a note on the text selected in the chat | `session.note` |

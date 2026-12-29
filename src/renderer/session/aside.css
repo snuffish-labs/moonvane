@@ -1,0 +1,125 @@
+/* A question on the side (boards CT-aside*, plan LD13): a card over the message box, and a tab beside the chat. */
+
+/* Takes no room, so the conversation stays where it is under the card. */
+.kd-aside-place {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 0;
+}
+.kd-aside-card {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-2);
+  left: var(--space-6);
+  display: flex;
+  box-sizing: border-box;
+  /* The head of the conversation stays in sight. */
+  max-height: 60cqh;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  /* In a low window, where its parts alone are taller. */
+  overflow-y: auto;
+}
+.kd-aside-card:focus,
+.kd-aside-pane:focus {
+  outline: none;
+}
+.kd-aside-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+.kd-aside-head > h3,
+.kd-aside-turns h3 {
+  margin: 0;
+  color: var(--fg);
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.kd-aside-note {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+}
+.kd-aside-acts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.kd-aside-said {
+  flex: 0 1 auto;
+  /* Three lines. */
+  min-height: calc-size(max-content, min(size, 3 * var(--text-md) * var(--leading-base)));
+  overflow-y: auto;
+}
+:is(.kd-aside-said, .kd-aside-turns) p[role] {
+  margin: 0;
+}
+.kd-aside-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.kd-aside-failed > p {
+  color: var(--error);
+}
+.kd-aside-ask {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.kd-aside-ask > input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--control-md);
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-aside-ask > input::placeholder {
+  color: var(--fg-3);
+}
+
+.kd-aside-pane {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.kd-aside-turns {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.kd-aside-turns > li {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* Your side of the chat has this ground too. */
+.kd-aside-turns h3 {
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--pick-surface);
+}

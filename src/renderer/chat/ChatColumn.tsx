@@ -12,6 +12,7 @@ import { HandoffBanner, StoppedFilesBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import { PlanPausedCard } from "../handoff/PlanPausedCard.js";
 import type { AskedAt } from "../review/find-asked.js";
+import { btwOf } from "../session/aside.js";
 import { bashCommand } from "../session/session-client.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { uncoverChat } from "../window/maximize.js";
@@ -236,6 +237,25 @@ function useArrivals({ land, onLanded, live, starting }: ChatColumnProps): numbe
   return arrivals;
 }
 
+/** The questions on the side as the chat has them. What goes with a message, as its images do, stays in the box. */
+function asksOnTheSide({ aside, setDraft }: ChatColumnProps) {
+  if (!aside) return { card: null, box: undefined, took: () => false, close: () => false };
+  const ask = (question: string) => {
+    if (aside.ask(question.trim())) setDraft("");
+  };
+  return {
+    card: aside.card && <div className="kd-aside-place">{aside.card}</div>,
+    box: { ask, waits: aside.waits },
+    /** Whether what was sent was `/btw`, which is asked here. */
+    took: (words: string) => {
+      const question = btwOf(words);
+      if (question !== null) ask(question);
+      return question !== null;
+    },
+    close: aside.close,
+  };
+}
+
 /** What the subagents pane puts in the message box, for the user to go on from. */
 const USE_SUBAGENTS = "Use subagents for this: ";
 
@@ -312,6 +332,8 @@ export function ChatColumn(props: ChatColumnProps) {
     () => (resolvedSession ? (call: string) => bridge().outputOf(resolvedSession, call) : null),
     [resolvedSession],
   );
+
+  const aside = asksOnTheSide(props);
 
   const holdingPhase = props.plan?.holdingHandoff === "queued" ? props.plan.current : null;
 
@@ -395,6 +417,7 @@ export function ChatColumn(props: ChatColumnProps) {
           </SurfaceTitles.Provider>
         </FileLinkContext.Provider>
       </OutputsContext.Provider>
+      {aside.card}
       <WaitingBand
         cards={props.cards}
         since={since}
@@ -436,8 +459,13 @@ export function ChatColumn(props: ChatColumnProps) {
         oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
         onChange={props.setDraft}
-        onSend={(words) => noted.sendWith(withFiles(words, files.take()))}
+        onSend={(words) => {
+          if (!aside.took(words)) noted.sendWith(withFiles(words, files.take()));
+        }}
+        aside={aside.box}
         onEscape={() => {
+          // It says Esc on its Close, and Claude goes on with its work.
+          if (aside.close()) return true;
           if (props.onKeep) props.onKeep();
           else if (busy) stop();
           return busy || props.onKeep !== undefined;

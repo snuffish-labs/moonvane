@@ -723,6 +723,40 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "aside",
+      name: "Ask on the side",
+      does: "Ask about the session without a turn in it: the answer stays out of the conversation, and Claude goes on with its work. Ask more about it there, put it in your message, or move it beside the chat, where all you asked on the side stands.",
+      wayIn: "Ask on the side in the message box, or /btw and your question.",
+      keys: "⌥↵",
+      shortcuts: ["Session: Ask on the side, outside the conversation", "Session: Close what you asked on the side"],
+      place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          {
+            says: "Claude works, and you wonder about something. Write it, and press ⌥↵ instead of ↵.",
+            does: [{ press: "{session.message}" }, { write: "Which files round money today?" }, { press: "⌥↵" }],
+            shows: "Claude is answering",
+          },
+          {
+            says: "The answer opens over the message box. Neither goes into the conversation.",
+            does: [{ happens: "Claude answers it on the side" }],
+            shows: "Only total.ts should after this change.",
+          },
+          {
+            says: "Beside the chat gives it more room. The button there brings it back.",
+            does: [{ click: "Beside the chat" }],
+            shows: "On the side",
+          },
+          {
+            says: "Esc closes it, and Claude forgets that you asked.",
+            does: [{ press: "Esc" }],
+            shows: { gone: "On the side" },
+          },
+        ],
+      },
+    },
+    {
       id: "terminal",
       name: "The terminal",
       does: "Your own shell in the session's folder, under the conversation, for what asks you for something: a sign-in, git add -p, a new project's questions. It goes on while it is folded. Claude can't type in it, and reads it only when you give it what it shows.",

@@ -295,6 +295,8 @@ const session: Row[] = [
   change("session.archiveLater", "Archive or go to a terminal once the turn ends, when asked", ["archive"]),
   fixed("app", "Esc", "Keep the session, when Archive asks", ["archive"]),
   fixed("go", "↵", "Send the message", ["session"]),
+  fixed("go", "⌥↵", "Ask on the side, outside the conversation", ["session"]),
+  fixed("app", "Esc", "Close what you asked on the side", ["session"]),
   fixed("app", "↑ ↓", "Step through messages you sent", ["session"]),
   change("session.message", "Focus the message box", [...SESSION, "home"]),
   change("session.note", "Write a note on the text selected in the chat", SESSION),
