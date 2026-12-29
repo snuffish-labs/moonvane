@@ -378,3 +378,15 @@ it.each(NEW_KEYS)("shows a refresh key changed to %s while you are offline", asy
   show([], { opened: true });
   expect((await screen.findByRole("button", { name: /^Try again/ })).textContent).toContain(keyText(key, false));
 });
+
+it("says who gets an issue that waits, and who has it by now, by their logins", async () => {
+  const change = { ...nothing, what: "assigned" as const, from: "sam-l", to: "mira, sam-l" };
+  const held = { why: "changed", rev: 2, now: "" } as const;
+  show([{ ...unsent("a", { change }, held), organization: "example-labs/atlas" }], { offline: false });
+  expect(screen.getByText("Who has #9012 changed since you approved this: nobody.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^Look at it/ }));
+  const sheet = await screen.findByRole("dialog");
+  expect(sheet.textContent).toContain("sam-l to mira, sam-l");
+  expect(sheet.textContent).toContain("Assign");
+  expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
+});

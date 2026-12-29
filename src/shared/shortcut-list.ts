@@ -467,6 +467,8 @@ const devops: Row[] = [
     "old item",
     "work item",
   ]),
+  change("devops.people", "Change who has an issue on GitHub, on its page", ["work item"]),
+  change("devops.milestone", "Change the milestone of an issue on GitHub, on its page", ["work item"]),
   change("devops.draft", "Have Claude draft a reply, in Threads", [...ITEMS, "discussions"]),
   change("devops.earlier", "Show or hide the earlier messages of a long discussion, in Threads", ["discussions"]),
   change("devops.editDraft", "Edit Claude's draft, on a work item's page and in Threads", ANSWERS),

@@ -448,6 +448,26 @@
   grid-template-columns: var(--space-16) minmax(0, 1fr);
   gap: var(--space-4);
 }
+.kd-item-facts > div[data-gives] {
+  align-items: center;
+}
+.kd-item-give {
+  width: 100%;
+  justify-content: space-between;
+}
+.kd-item-give > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-item-gives {
+  min-width: var(--menu);
+}
+.kd-item-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .kd-item-facts dt {
   color: var(--fg-2);
 }

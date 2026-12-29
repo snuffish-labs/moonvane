@@ -4,11 +4,13 @@
 import type {
   AskedField,
   Edit,
+  Give,
   Move,
   Moved,
   SprintChoice,
   StateChoice,
   WorkItemDetails,
+  WorkItemKey,
 } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -25,6 +27,7 @@ import { childrenOf, hostOf, isFixedForYou, onGitHub, whereOf } from "../host.js
 import { richOf } from "./editable.js";
 import { Linked, marksFor, UnreadLinks, useLinkSearch, useLinks } from "./Links.js";
 import { Named, namedIn, signsOf, usePeople } from "./Mention.js";
+import { namesOf } from "./people.js";
 import { RichText } from "./RichText.js";
 import "./move.css";
 
@@ -34,7 +37,7 @@ type Choices =
   | { error: string };
 
 /** A move to ask about: from and to as Azure DevOps has them, and by the names people read. */
-type Target = Pick<Move, "what" | "from" | "to"> & {
+type Target = Pick<Move | Give, "what" | "from" | "to"> & {
   name: string;
   /** Whether its tasks should be done by then. */
   finishes: boolean;
@@ -51,9 +54,13 @@ export type Asking = { item: WorkItemDetails; to: Target | Edited; onMoved?: () 
 const isEdit = (to: Target | Edited): to is Edited => "markdown" in to;
 const unassigns = (to: Target | Edited) => !isEdit(to) && to.unassign === true;
 
-/** What people call a state, or a sprint by its path. */
-export const calledOf = (what: Move["what"], value: string) =>
-  what === "state" ? value : (sprintOf({ sprint: value }) ?? "no sprint");
+/** What people call a state, a sprint by its path, or those who have an issue. */
+export function calledOf(item: WorkItemKey & Pick<WorkItemDetails, "people">, what: Target["what"], value: string) {
+  if (what === "state") return value;
+  if (what === "sprint") return sprintOf({ sprint: value }) ?? (onGitHub(item) ? "no milestone" : "no sprint");
+  const people = item.people ?? [];
+  return namesOf(value.split(", ").flatMap((id) => (id ? (people.find((p) => p.id === id) ?? { id, name: id }) : [])));
+}
 
 /** Where someone can let go of an item: the backlog of the team you follow, or the first state that finishes it. */
 export type Way = "backlog" | "finished";
@@ -91,7 +98,7 @@ export async function lettingGo(
   return { item, to: { what: "state", from: item.state, to: to.name, name: to.name, finishes: true } };
 }
 
-const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B" };
+const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B", milestone: "" };
 
 const MAY_NOT_MOVE = (item: WorkItemDetails) =>
   onGitHub(item)
@@ -123,9 +130,10 @@ export function MoveMenu(props: {
   const read = async (show: (found: Choices) => void) => {
     const item = await load();
     if (isFixedForYou(item)) return show({ error: MAY_NOT_MOVE(item) });
-    const reading = items
-      .sprints(item)
-      .catch((err: unknown) => ({ error: `Couldn't read the sprints. ${errorText(err)}` }));
+    // An issue's milestone changes on its page.
+    const reading = (onGitHub(item) ? Promise.resolve([]) : items.sprints(item)).catch((err: unknown) => ({
+      error: `Couldn't read the sprints. ${errorText(err)}`,
+    }));
     const states = await items.states(item);
     show({ item, states, sprints: null });
     show({ item, states, sprints: await reading });
@@ -168,7 +176,7 @@ export function MoveMenu(props: {
   const pick = (to: Omit<Target, "from">) => {
     picked.current = true;
     close();
-    const from = found?.item[to.what];
+    const from = to.what === "assigned" ? undefined : found?.item[to.what];
     if (!found || from === undefined || to.to === from) return;
     onPick({ item: found.item, to: { ...to, from } });
   };
@@ -305,12 +313,20 @@ const COMMENT = "System.History";
 
 type Answer = Exclude<Moved, { state: "sent" }> | { state: "failed"; error: string };
 
+/** What the sheet calls what it does: a text is saved, an item moved, and who has an issue changed. */
+const SAYS = {
+  edit: { did: "saved", may: "be saved", does: "save", again: "saves it only when it isn't" },
+  move: { did: "moved", may: "have moved", does: "move", again: "moves it only when it hasn't" },
+  give: { did: "changed", may: "have changed", does: "change", again: "changes it only when it hasn't" },
+};
+const saysOf = (to: Asking["to"]) => SAYS[isEdit(to) ? "edit" : to.what === "assigned" ? "give" : "move"];
+
 /** What the sheet says when the change didn't just arrive. */
 function saidOf(answer: Answer, { item, to }: Asking): { head: string; why: string } {
-  const edit = isEdit(to);
+  const { did, may, again } = saysOf(to);
   switch (answer.state) {
     case "failed":
-      return { head: `It wasn't ${edit ? "saved" : "moved"}`, why: answer.error };
+      return { head: `It wasn't ${did}`, why: answer.error };
     case "refused":
       return {
         head: `${hostOf(item)} didn't take it`,
@@ -319,31 +335,31 @@ function saidOf(answer: Answer, { item, to }: Asking): { head: string; why: stri
           : answer.error,
       };
     case "changed":
-      return {
-        head: "It changed since you opened this",
-        why: sinceOf(answer.now, to),
-      };
+      return { head: "It changed since you opened this", why: sinceOf(item, answer.now, to) };
     case "arrived":
       return { head: "An earlier try had arrived after all", why: "This one wasn't sent. Close this to see the item." };
     case "unsure":
       return {
-        head: `No answer came, so it may ${edit ? "be saved" : "have moved"}`,
-        why: `${answer.error}. Try again looks first, and ${edit ? "saves it only when it isn't" : "moves it only when it hasn't"}.`,
+        head: `No answer came, so it may ${may}`,
+        why: `${answer.error}. Try again looks first, and ${again}.`,
       };
   }
 }
 
 /** What someone else did to the item, now that what you change is `now`. */
-function sinceOf(now: string, to: Asking["to"]): string {
-  if (now === to.from)
-    return `Nothing was sent. Close this and look at it before you ${isEdit(to) ? "save" : "move"} it.`;
+function sinceOf(item: WorkItemDetails, now: string, to: Asking["to"]): string {
+  if (now === to.from) return `Nothing was sent. Close this and look at it before you ${saysOf(to).does} it.`;
   if (isEdit(to)) return `Someone changed the ${to.name}. Nothing was sent, and what you wrote is still on the page.`;
-  return `Someone moved it to ${calledOf(to.what, now)}. Nothing was sent.`;
+  const called = calledOf(item, to.what, now);
+  if (to.what === "assigned") return `Someone changed who has it: ${called}. Nothing was sent.`;
+  return `Someone moved it to ${called}. Nothing was sent.`;
 }
 
 /** Which of its tasks stay as they are when the item is resolved or finished, or goes to another sprint. */
 function openTasks(item: WorkItemDetails, { what, finishes }: Target): string | null {
   if ((what === "state" && !finishes) || "error" in item.related) return null;
+  // A sub-issue has people and a milestone of its own.
+  if (what === "assigned" || (what === "sprint" && onGitHub(item))) return null;
   // One whose state couldn't be told may well be done.
   const open = item.related.children.filter((c) => c.category !== null && c.category !== "finished");
   if (open.length === 0) return null;
@@ -377,12 +393,15 @@ type Sends = Pick<ItemsBridge, "move" | "edit" | "people" | "linkables">;
 const unassignOnly = (to: Asking["to"]) => !isEdit(to) && unassigns(to) && to.from === to.to;
 
 /** What the sheet is about. */
-const titleOf = ({ item, to }: Asking): PlacedTitle =>
-  isEdit(to)
-    ? { before: "Edit", place: whereOf(item), after: `#${item.id}'s ${to.name}` }
-    : unassignOnly(to)
-      ? { before: "Take you off", place: whereOf(item), after: `#${item.id}` }
-      : { before: "Move", place: whereOf(item), after: `#${item.id} to ${to.name}` };
+function titleOf({ item, to }: Asking): PlacedTitle {
+  const titled = (before: string, after = "") => ({ before, place: whereOf(item), after: `#${item.id}${after}` });
+  if (isEdit(to)) return titled("Edit", `'s ${to.name}`);
+  if (unassignOnly(to)) return titled("Take you off");
+  if (to.what === "assigned") return titled("Change who has");
+  if (onGitHub(item) && sprintOf({ sprint: to.to }) === null && to.what === "sprint")
+    return titled("Take", ` out of ${calledOf(item, "sprint", to.from)}`);
+  return titled("Move", ` to ${to.name}`);
+}
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
 function useSending(props: SheetProps, comment: Move["comment"]) {
@@ -476,9 +495,9 @@ function sends(changes: number, busy: boolean, answer: Answer | null): string {
 function Becomes({ item, to }: Asking) {
   if (unassignOnly(to)) return null;
   if (!isEdit(to) || to.what === "title") {
-    const [name, was] = isEdit(to)
-      ? ["Title", to.from]
-      : [to.what === "sprint" ? "Sprint" : onGitHub(item) ? "Status" : "State", calledOf(to.what, to.from)];
+    const hub = onGitHub(item);
+    const names = { assigned: "Assigned", sprint: hub ? "Milestone" : "Sprint", state: hub ? "Status" : "State" };
+    const [name, was] = isEdit(to) ? ["Title", to.from] : [names[to.what], calledOf(item, to.what, to.from)];
     return (
       <>
         <dt>{name}</dt>

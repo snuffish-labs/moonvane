@@ -78,6 +78,10 @@ export type WorkItemDetails = NearItem & {
    * issue on GitHub that you may comment on, but not change, says `changes`.
    */
   readOnly?: "item" | "any" | "changes" | "text";
+  /** Everyone who has an issue on GitHub, you first. A work item has one person, so it has none of these. */
+  people?: WorkItemPerson[];
+  /** What you may change of an issue's: who has it, and its milestone, which is its `sprint`. */
+  gives?: ("assigned" | "sprint")[];
   /** The item's page in Azure DevOps. */
   url: string;
 };

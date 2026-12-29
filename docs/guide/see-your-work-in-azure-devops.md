@@ -329,7 +329,11 @@ there stand in **My work** too, in the same groups. Under the title a row names 
 - **Write, move and edit** as on a work item: R comments, M moves the issue to another status, and I edits its text. A
   sheet or the box you write in shows all that is sent, and the sheet's title names the repository, and nothing goes before you press Send or Post. Where a
   repository has no statuses, you can close an issue as done or not planned, or open it again. **Duplicate** asks for
-  the issue it repeats. Milestones and who is assigned are changed on GitHub.
+  the issue it repeats.
+- **Who has it, and its milestone.** Under **Details**, press **Assigned** (A) and tick everyone who is to have the
+  issue, with Space or a click, then **Review the change** (↵). Press **Milestone** (L) and pick another, or **No
+  milestone**. A sheet shows the change, and nothing goes before you press **Send**. Where you may change neither, both
+  are only text.
 - **Draft with Claude**, on the page and in **Threads** (D), writes your answer as on a work item. It goes by the issue,
   and by the code of the open pull request that closes it when that one is in your list. A long discussion in
   **Threads** is summed up too.

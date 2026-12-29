@@ -608,8 +608,11 @@ export async function readTeams(
   return { teams: (await Promise.all(read)).flat(), failures };
 }
 
-/** Where an item can go among the followed team's sprints: `path` is what Azure DevOps calls it. */
-export type SprintChoice = { kind: "sprint" | "backlog"; name: string; path: string };
+/**
+ * Where an item can go among the followed team's sprints: `path` is what Azure DevOps calls it. For an issue on GitHub,
+ * a milestone of its repository.
+ */
+export type SprintChoice = { kind: "sprint" | "backlog" | "milestone"; name: string; path: string };
 
 /**
  * The sprint after the current one for an item in that, else the current one; and the team's backlog. Only the ones the

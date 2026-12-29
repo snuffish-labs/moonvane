@@ -3,7 +3,7 @@
 import { ask, type Json } from "../api/ask.js";
 import type { IssueDetails, IssueKey, IssueText } from "../protocol.js";
 import { CAN, goesOf, STATUSES } from "./issue-statuses.js";
-import { count, inside, listIn, NEAR, nearOf, personOf, repositoryOf, sprintOf, text } from "./issues.js";
+import { count, inside, listIn, NEAR, nearOf, peopleIn, personOf, repositoryOf, sprintOf, text } from "./issues.js";
 
 /** The most pull requests that show, those linked last. */
 const PULLS = 10;
@@ -17,7 +17,7 @@ const READ = `query ($owner: String!, $name: String!, $number: Int!) {
     ${NEAR} ${CAN}
     body url createdAt updatedAt
     author { login ... on User { name } }
-    milestone { title }
+    milestone { title } viewerCanAssign viewerCanSetMilestone
     parent { ${NEAR} }
     subIssues(first: 100) { nodes { ${NEAR} } }
     comments(first: 100) { ${COMMENTS} }
@@ -127,6 +127,11 @@ export async function readIssue(
     attachments: [],
     failed: null,
     goes,
+    people: peopleIn(its, me),
+    gives: [
+      ...(its.viewerCanAssign === true ? (["assigned"] as const) : []),
+      ...(its.viewerCanSetMilestone === true ? (["sprint"] as const) : []),
+    ],
     // Someone who sorts issues can close one they may not edit.
     ...(its.viewerCanUpdate !== true && { readOnly: goes.length > 1 ? "text" : "changes" }),
     url: text(its.url, "an address"),

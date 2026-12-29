@@ -18,6 +18,7 @@ function places() {
   const gitHub = {
     ...{ knownIssue: vi.fn(() => null), issue: asked("github"), people: asked("github"), linkables: asked("github") },
     ...{ draftReply: asked("github"), sumUp: asked("github") },
+    ...{ teammates: asked("github"), milestones: asked("github") },
     suggestSubIssues: vi.fn(async () => [{ title: "Take a comma", text: "As in 59,33." }]),
     createSubIssues: vi.fn(async () => ({ state: "sent" as const, made: [188] })),
   };
@@ -80,7 +81,7 @@ it("sends each change to the place its item is in, and lists what waits for both
     await expect(both.linkables(key, { sign: "#", query: "12" })).rejects.toThrow(place);
   }
   expect(both.states(issue)).toEqual([]);
-  expect(both.sprints(issue)).toEqual([]);
+  await expect(both.sprints(issue)).rejects.toThrow("github");
   expect(both.linkables(issue, { sign: "!", query: "12" })).toEqual([]);
   expect(both.waiting().waits.map((w) => w.key)).toEqual(["a", "g"]);
   await expect(both.drop("g")).rejects.toThrow("github");

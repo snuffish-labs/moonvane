@@ -49,8 +49,8 @@ only what is there, also after a restart. **Everywhere**, in the same menu, brin
   [what differs on GitHub](work-through-comments-on-your-pr.md#your-pull-requests-on-github).
 - **Merge your own.** Press M. The button says how it merges, and the arrow beside it has the other ways the repository
   allows. With a merge queue, it [puts the pull request in the queue](review-a-teammates-pr.md#merge-your-own).
-- **Answer, move or edit an issue.** Press R, M or I on it in Work, or T to
-  break it down into sub-issues. [Its section](see-your-work-in-azure-devops.md#issues-on-github) says how.
+- **Answer, move or edit an issue.** Press R, M or I on it in Work, A or L for who
+  has it and its milestone, or T to break it down into sub-issues. [Its section](see-your-work-in-azure-devops.md#issues-on-github) says how.
 - **Start a session from an issue.** Press S on it in Work.
 
 ![The merge dialog for a pull request on GitHub: who approved, that the checks passed, what will happen, and the button that says Squash and merge with the other ways to merge open beside it](images/github-merge.png#gh-dark-mode-only)
@@ -71,7 +71,7 @@ its number, its build and **Go to PR**. The sessions of a coordinator have their
 
 - GitHub Enterprise Server. MoonVane reads github.com only.
 - Sprints. An issue has its milestone instead, and with GitHub alone Work has no **Sprint** tab.
-- Changing an issue's milestone or who is assigned, its history, and the pictures in it.
+- An issue's history, and the pictures in it.
 - Projects on GitHub, and checking acceptance criteria.
 
 ## When it can't be read

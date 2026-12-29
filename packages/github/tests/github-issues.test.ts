@@ -197,6 +197,14 @@ it("suggests sub-issues, and makes them only under an issue you have open, then 
   expect(await hub.suggestSubIssues(KEY, true)).toEqual([{ title: "Take a comma", text: "As in 59,33." }]);
   expect(site.sent).toEqual([]);
   expect((await hub.people(KEY)).map((p) => p.id)).toEqual(["mira", "sam-l"]);
+  expect(await hub.teammates(KEY)).toEqual([
+    { id: "mira", name: "Mira K." },
+    { id: "sam-l", name: "Sam Lind", you: true },
+  ]);
+  expect(await hub.milestones(KEY)).toEqual([
+    { kind: "milestone", name: "v2.4", path: "web\\v2.4" },
+    { kind: "milestone", name: "v2.5", path: "web\\v2.5" },
+  ]);
   expect(await hub.createSubIssues(KEY, [], wanted)).toEqual({ state: "sent", made: [188] });
   expect(said.at(-1)).toMatch(/^github: sub-issues of .+#187 are sent, 1 made$/);
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(2));

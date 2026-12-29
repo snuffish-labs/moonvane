@@ -39,7 +39,16 @@ export function bothItems(
   devOps: DevOps,
   gitHub: Pick<
     GitHub,
-    "createSubIssues" | "draftReply" | "issue" | "knownIssue" | "linkables" | "people" | "suggestSubIssues" | "sumUp"
+    | "createSubIssues"
+    | "draftReply"
+    | "issue"
+    | "knownIssue"
+    | "linkables"
+    | "milestones"
+    | "people"
+    | "suggestSubIssues"
+    | "sumUp"
+    | "teammates"
   >,
   writes: Pick<IssueWrites, "change" | "comment" | "drop" | "has" | "sendHeld" | "states" | "waiting">,
 ) {
@@ -48,8 +57,8 @@ export function bothItems(
       isIssue(key) ? writes.comment(key, comment) : devOps.comment(key, comment),
     change: (key: Key, change: Change) => (isIssue(key) ? writes.change(key, change) : devOps.change(key, change)),
     states: (key: Key) => (isIssue(key) ? writes.states(key) : devOps.itemStates(key)),
-    // An issue is in no sprint, and its milestone stays as it is.
-    sprints: (key: Key) => (isIssue(key) ? [] : devOps.itemSprints(key)),
+    // An issue's milestone is its sprint (decision 2110).
+    sprints: (key: Key) => (isIssue(key) ? gitHub.milestones(key) : devOps.itemSprints(key)),
     people: (key: Key) => (isIssue(key) ? gitHub.people(key) : devOps.people(key)),
     // On GitHub a pull request has a number among the issues', and `!` means nothing.
     linkables: (key: Key, ask: LinkAsk) => {
@@ -66,7 +75,7 @@ export function bothItems(
       isIssue(key) ? gitHub.draftReply(key, anyway) : devOps.draftReply(key, anyway),
     sumUp: (key: Key, upTo: number): Promise<Summary | null> =>
       isIssue(key) ? gitHub.sumUp(key, upTo) : devOps.sumUp(key, upTo),
-    teammates: (key: Key) => (isIssue(key) ? gitHub.people(key) : devOps.teammates(key)),
+    teammates: (key: Key) => (isIssue(key) ? gitHub.teammates(key) : devOps.teammates(key)),
     createTasks: (key: Key, asked: NewTasks) => {
       if (!isIssue(key)) return devOps.createTasks(key, asked);
       const wanted = asked.tasks.map(({ title, text = "", who }) => ({ title, text, who }));

@@ -1,10 +1,12 @@
-// Writing to issues (plan GH11, decision 0059): a comment, a status, the title and the text. The only module that does,
-// and only for what you approved on the sheet that shows it. No Electron import: callers pass `fetch` in.
+// Writing to issues (plan GH11, decision 0059): a comment, a status, the title, the text, who has it and its milestone.
+// The only module that does, and only for what you approved on the sheet that shows it. No Electron import: callers pass `fetch` in.
 
+import { loginsOf } from "@moonvane/pulls/protocol";
 import { answerOf, ask, type Json, Offline, post, RateLimited, reasonsOf } from "../api/ask.js";
 import type { ChangeTry, CommentTries, IssueChange, IssueKey, IssueSent } from "../protocol.js";
+import { assignableIn, milestonesIn } from "./issue-names.js";
 import { CAN, DUPLICATE_OF, goesOf, STATUSES, type Status } from "./issue-statuses.js";
-import { inside, listIn, NEAR, nearOf, text } from "./issues.js";
+import { inside, listIn, NEAR, nearOf, peopleIn, sprintOf, text } from "./issues.js";
 
 const COMMENTS = "comments(last: 100) { nodes { fullDatabaseId body author { login } } }";
 
@@ -15,7 +17,9 @@ const DISCUSSION = `query ($owner: String!, $name: String!, $number: Int!) {
 
 const TO_CHANGE = `query ($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { ${STATUSES} issue(number: $number) { id ${NEAR} ${CAN} stateReason body ${COMMENTS} } }
+  repository(owner: $owner, name: $name) { ${STATUSES} issue(number: $number) {
+    id ${NEAR} ${CAN} stateReason body milestone { title } assignees(first: 20) { nodes { id } } ${COMMENTS}
+  } }
 }`;
 
 const ISSUE_ID = `query ($owner: String!, $name: String!, $number: Int!) {
@@ -35,6 +39,14 @@ const CLOSE = `mutation ($id: ID!, $reason: IssueClosedStateReason!, $of: ID) {
 const REOPEN = `mutation ($id: ID!) { done: reopenIssue(input: { issueId: $id }) { ${NOW} } }`;
 const SET_TITLE = `mutation ($id: ID!, $to: String!) { done: updateIssue(input: { id: $id, title: $to }) { ${NOW} } }`;
 const SET_BODY = `mutation ($id: ID!, $to: String!) { done: updateIssue(input: { id: $id, body: $to }) { ${NOW} } }`;
+
+const SET_PEOPLE = `mutation ($id: ID!, $people: [ID!]!) {
+  done: updateIssue(input: { id: $id, assigneeIds: $people }) { ${NOW} }
+}`;
+// Without one, null takes it out of the one it is in.
+const SET_MILESTONE = `mutation ($id: ID!, $milestone: ID) {
+  done: updateIssue(input: { id: $id, milestoneId: $milestone }) { ${NOW} }
+}`;
 
 type Refused = Extract<IssueSent, { state: "refused" }>;
 /** No answer came, so it may have arrived. */
@@ -143,6 +155,8 @@ export async function commentOn(
 function hasNow(issue: Json, what: string, me: string): string {
   if (what === "state") return nearOf(issue, me).state;
   if (what === "title") return text(issue.title, "a title");
+  if (what === "sprint") return sprintOf(issue);
+  if (what === "assigned") return loginsOf(peopleIn(issue, me));
   if (what !== "description") throw new Error(`An issue on GitHub has no ${what} to change`);
   const body = lines(issue.body);
   return body.trim() === "" ? "" : body;
@@ -192,6 +206,63 @@ async function toStatus(
   return "status" in send ? [SET_STATUS, { status: send.status, of }] : [CLOSE, { reason: send.close, of }];
 }
 
+/** What is sent so that those with the logins in `to` have the issue, and nobody else. */
+async function toPeople(
+  { to }: IssueChange,
+  issue: Json,
+  key: IssueKey,
+  token: string,
+  get: typeof fetch,
+): Promise<Request | Refused> {
+  const wanted = to.split(", ").filter(Boolean);
+  const has = listIn(issue.assignees);
+  // Someone who has it already may have left the repository, and stays.
+  const others = wanted.some((login) => !has.some((one) => one.login === login));
+  const { all } = others ? await assignableIn(key, token, get) : { all: [] };
+  const ids = new Map([...all, ...has].map((one) => [one.login, one.id]));
+  const gone = wanted.filter((login) => !ids.has(login));
+  if (gone.length > 0) return refused(`${gone.join(" and ")} can't have issues in ${key.organization}.`);
+  return [SET_PEOPLE, { people: wanted.map((login) => ids.get(login)) }];
+}
+
+/** What is sent to put the issue in the milestone whose path is `to`, or in none for the repository's name alone. */
+async function toMilestone(
+  { to }: IssueChange,
+  key: IssueKey,
+  token: string,
+  get: typeof fetch,
+): Promise<Request | Refused> {
+  const title = to.split("\\").slice(1).join("\\");
+  if (title === "") return [SET_MILESTONE, { milestone: null }];
+  const found = (await milestonesIn(key, token, get)).find((one) => one.title === title);
+  return found
+    ? [SET_MILESTONE, { milestone: found.id }]
+    : refused(`${key.organization} has no open milestone ${title}.`);
+}
+
+/** The request that makes the change. */
+function requestFor(
+  key: IssueKey,
+  wanted: IssueChange,
+  { repository, issue, me }: Awaited<ReturnType<typeof readFor>>,
+  token: string,
+  get: typeof fetch,
+): Request | Promise<Request | Refused> {
+  const { what, to } = wanted;
+  switch (what) {
+    case "state": {
+      const status = goesOf(repository, issue, me).find((s) => s.name === to);
+      return toStatus(status, wanted, key, token, get);
+    }
+    case "assigned":
+      return toPeople(wanted, issue, key, token, get);
+    case "sprint":
+      return toMilestone(wanted, key, token, get);
+    default:
+      return [what === "title" ? SET_TITLE : SET_BODY, { to }];
+  }
+}
+
 const isSame = (a: IssueChange, b: IssueChange) =>
   a.what === b.what &&
   a.to === b.to &&
@@ -210,7 +281,12 @@ export type Changed = { tries: ChangeTry[]; made?: { rev?: number } } & (
   | { state: "changed"; now: string }
 );
 
-const CALLED: Record<string, string> = { state: "status", title: "title", description: "description" };
+const CALLED: Record<string, string> = {
+  state: "status",
+  title: "title",
+  description: "description",
+  sprint: "milestone",
+};
 
 /** Adds the comment that goes with a change that is made, unless a try of it is there. */
 async function commentWith(
@@ -224,7 +300,7 @@ async function commentWith(
 ): Promise<Changed | null> {
   if (!comment) return null;
   const { text: words } = comment;
-  const done = `The ${CALLED[what]} is changed`;
+  const done = what === "assigned" ? "Who has it is changed" : `The ${CALLED[what]} is changed`;
   const said = await commentOn(key, words, { tries: [{ html: words, you }], after }, token, get).catch((err: unknown) =>
     refused(reason(err)),
   );
@@ -239,28 +315,18 @@ async function commentWith(
 async function makeChange(
   key: IssueKey,
   wanted: IssueChange,
-  { repository, issue, me, id }: Awaited<ReturnType<typeof readFor>>,
+  read: Awaited<ReturnType<typeof readFor>>,
   token: string,
   get: typeof fetch,
 ): Promise<IssueSent | Unsure> {
-  const { what, to } = wanted;
-  const request =
-    what === "state"
-      ? await toStatus(
-          goesOf(repository, issue, me).find((s) => s.name === to),
-          wanted,
-          key,
-          token,
-          get,
-        )
-      : ([what === "title" ? SET_TITLE : SET_BODY, { to }] satisfies Request);
+  const request = await requestFor(key, wanted, read, token, get);
   if ("state" in request) return request;
-  const sent = await sendChange(request[0], { id, ...request[1] }, token, get);
+  const sent = await sendChange(request[0], { id: read.id, ...request[1] }, token, get);
   return sent.state === "unsure" && (await isMade(key, wanted, token, get)) ? { state: "sent" } : sent;
 }
 
 /**
- * Gives an issue another status, title or text, and then the comment that goes with it, as you. GitHub takes a change
+ * Gives an issue another status, title, text, milestone or other people, and then the comment that goes with it, as you. GitHub takes a change
  * whatever the issue is by then, so it is read again right before, and nothing is sent when what you change is another
  * than you saw. `before`: the tries that may have arrived. Throws when it can't be read first; then nothing was sent.
  */

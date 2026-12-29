@@ -234,6 +234,8 @@ type Change = { rev: number; from: string; to: string; comment: Said | null; fil
 export type Move = Change & { what: "state" | "sprint"; unassign?: true };
 /** To another title or text. One that isn't there, or is cleared, is "". `markdown`: the item has the text as that. */
 export type Edit = Change & { what: "title" | "description" | "criteria"; markdown: boolean };
+/** To other people, by their logins (`loginsOf`); nobody when "". Only an issue on GitHub, which several can have. */
+export type Give = Change & { what: "assigned" };
 type Filled = { field: string; value: string };
 
 export type Moved =
@@ -283,7 +285,12 @@ const oneOf = <T extends string>(value: unknown, key: string, all: readonly T[])
   isObject(value) ? all.find((one) => one === value[key]) : undefined;
 
 /** A move from the window, checked where it enters main. */
-export function moveOf(value: unknown): Move {
+export function moveOf(value: unknown): Move | Give {
+  if (oneOf(value, "what", ["assigned"])) {
+    const given = changeOf(value);
+    if (!given) throw new Error("Giving an issue is a revision, who has it and who gets it");
+    return { what: "assigned", ...given };
+  }
   const what = oneOf(value, "what", ["state", "sprint"]);
   const unassign = isObject(value) && value.unassign === true;
   const change = changeOf(value, what === "sprint" && unassign);

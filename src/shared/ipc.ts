@@ -14,6 +14,7 @@ import type {
   FixState,
   Follow,
   FoundItem,
+  Give,
   Inbox,
   InboxRepo,
   ItemHistory,
@@ -950,11 +951,20 @@ export type ItemsBridge = {
   comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent | Waits>;
   /** The states an item read before can go to, and the one it is in, in the process's order. */
   states(item: WorkItemKey): Promise<StateChoice[]>;
-  /** The sprint after the current one, or the current one, and the backlog, for an item of the followed team's project. */
+  /**
+   * The sprint after the current one, or the current one, and the backlog, for an item of the followed team's project.
+   * For an issue, the open milestones of its repository.
+   */
   sprints(item: WorkItemKey): Promise<SprintChoice[]>;
-  /** Moves an item read before to another state or sprint, as you: only Send on the sheet that shows it may. */
-  move(item: WorkItemKey, move: Move): Promise<Moved | Waits>;
-  /** The people in the team you follow, who can get an item's tasks; none for an item of another project. */
+  /**
+   * Moves an item read before to another state or sprint, or gives an issue to other people, as you: only Send on the
+   * sheet that shows it may.
+   */
+  move(item: WorkItemKey, move: Move | Give): Promise<Moved | Waits>;
+  /**
+   * The people in the team you follow, who can get an item's tasks; none for an item of another project. For an issue,
+   * all who can have one in its repository.
+   */
   teammates(item: WorkItemKey): Promise<Teammate[]>;
   /** The people a comment on an item can name: the team you follow, or its project's own team in another project. */
   people(item: WorkItemKey): Promise<Teammate[]>;
