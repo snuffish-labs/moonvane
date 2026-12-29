@@ -1541,6 +1541,14 @@ server of yours (`strictMcpConfig`), so they get no connectors either. Settings 
 (`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
 nothing.
 
+**Servers and plugins.** Claude Code keeps the MCP servers and plugins, and its own command changes them
+([decision 2430](decisions/2430-claude-code-adds-its-servers-and-plugins.md)). `ClaudeServers`
+(`src/main/settings/claude-servers.ts`) reads the servers from `~/.claude.json` and each project's `.mcp.json`, and gives
+the window what each runs without its keys. It adds and removes one with `claude mcp`. `pastedServer`
+(`src/shared/pasted-server.ts`) reads the text you paste: the window to say what it would add, and main once more before
+it does. `ClaudePlugins` (`claude-plugins.ts`) lists, installs, turns and removes plugins with `claude plugin`. The
+marketplaces offer thousands, so main keeps that list and searches it for the window. Both go through `run-claude.ts`.
+
 ## Phone
 
 With Settings › Phone on, main serves a page to phones you paired
