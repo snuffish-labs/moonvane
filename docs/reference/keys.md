@@ -326,7 +326,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | O | Open the log of the failed build, in My work and on a work item's page | `devops.log` |
 | L / H | Open a row in place, or close it, in My work | |
 | Y | Keep the open item that nobody has touched for over a month, in My work | `devops.keep` |
-| B / X | Move that item to the backlog, or close it, on a sheet you send | |
+| B / X | Move that item to the backlog, or take you off an issue, or close either, on a sheet you send | |
 | W | Open the waiting changes sheet (Outbox), when changes wait to go out | `devops.outbox` |
 | T | Have Claude suggest the tasks of an item that has none, in Sprint, or the sub-issues of an issue, on its page | `devops.tasks` |
 | B | Show the sprint as a board, or as a list, in Sprint | `devops.board` |

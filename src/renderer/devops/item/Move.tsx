@@ -1,17 +1,19 @@
 // Moving an item to another state or sprint (plan DO12, decision 0059): the menu, and the sheet that shows all that is
 // sent, also of an edited title or text (DO13). Only the sheet's Send sends it.
 
-import type {
-  AskedField,
-  Edit,
-  Give,
-  Move,
-  Moved,
-  SprintChoice,
-  StateChoice,
-  WorkItemDetails,
-  WorkItemKey,
-  WorkItemPerson,
+import {
+  type AskedField,
+  type Edit,
+  type Give,
+  loginsOf,
+  type Move,
+  type Moved,
+  type SprintChoice,
+  type StateChoice,
+  type Unsent,
+  type WorkItemDetails,
+  type WorkItemKey,
+  type WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -68,16 +70,63 @@ export function calledOf(
   return namesOf(peopleWith(value, among), "nobody", among);
 }
 
-/** Where someone can let go of an item: the backlog of the team you follow, or the first state that finishes it. */
+/** What the fact is once your changes that wait are out; `now` when none sets it, or they are held. */
+export function valueAfter(waiting: readonly Unsent[], what: "assigned" | "sprint", now: string): string {
+  const held = waiting[0]?.held;
+  if (held && held.why !== "going") return now;
+  const set = waiting.flatMap(({ approved }) =>
+    "change" in approved && approved.change.what === what ? [approved.change.to] : [],
+  );
+  return set.at(-1) ?? now;
+}
+
+/**
+ * Where someone can let go of an item: the backlog of the team you follow, or the first state that finishes it. An issue
+ * has no backlog, so it only loses you, and it is closed as not planned.
+ */
 export type Way = "backlog" | "finished";
+
+/** Takes only you off an issue: the others who have it keep it. */
+function takingOff(item: WorkItemDetails, unsent: readonly Unsent[]): Asking {
+  if (!item.gives?.includes("assigned"))
+    throw new Error("Your access to its repository doesn't let you change who has it.");
+  const among = item.people ?? [];
+  const waiting = unsent.filter(({ organization, id }) => organization === item.organization && id === item.id);
+  const from = valueAfter(waiting, "assigned", loginsOf(among));
+  const having = peopleWith(from, among);
+  const others = having.filter(({ you }) => !you);
+  if (others.length === having.length) throw new Error("You don't have it any more.");
+  const to = { from, to: loginsOf(others), name: namesOf(others, "nobody", among), among };
+  return { item, to: { what: "assigned", ...to, finishes: false } };
+}
+
+/** Closes an issue as not planned, by the name its repository has for that. */
+function closing(item: WorkItemDetails, states: readonly StateChoice[]): Asking {
+  if (isFixedForYou(item)) throw new Error(MAY_NOT_MOVE(item));
+  const to = states.find((s) => s.removes);
+  if (!to) throw new Error("Its repository has no status for what isn't planned. Move has those it has.");
+  if (to.name === item.state) throw new Error(`It is ${item.state} already.`);
+  return { item, to: { what: "state", from: item.state, to: to.name, name: to.name, finishes: true } };
+}
 
 /** The move that lets go of an item, for the sheet to show, from the item as it is now. Throws why there is none. */
 export async function lettingGo(
   items: Pick<ItemsBridge, "read" | "states" | "sprints">,
   key: { organization: string; id: number },
   way: Way,
+  /** Your changes that wait to go out. */
+  unsent: readonly Unsent[],
 ): Promise<Asking> {
   const item = await items.read(key);
+  if (onGitHub(item)) return way === "backlog" ? takingOff(item, unsent) : closing(item, await items.states(item));
+  return lettingGoOfWork(items, item, way);
+}
+
+async function lettingGoOfWork(
+  items: Pick<ItemsBridge, "states" | "sprints">,
+  item: WorkItemDetails,
+  way: Way,
+): Promise<Asking> {
   if (item.readOnly === "any") throw new Error("This sign-in may not change work items here.");
   if (way === "backlog") {
     const sprints = await items.sprints(item);
@@ -398,11 +447,18 @@ type Sends = Pick<ItemsBridge, "move" | "edit" | "people" | "linkables">;
 
 const unassignOnly = (to: Asking["to"]) => !isEdit(to) && unassigns(to) && to.from === to.to;
 
+/** Whether it changes nothing about who has an issue but that you don't. */
+function takesYouOff({ item, to }: Asking): boolean {
+  if (isEdit(to) || to.what !== "assigned") return false;
+  const others = peopleWith(to.from, to.among ?? item.people ?? []).filter(({ you }) => !you);
+  return to.to !== to.from && loginsOf(others) === to.to;
+}
+
 /** What the sheet is about. */
 function titleOf({ item, to }: Asking): PlacedTitle {
   const titled = (before: string, after = "") => ({ before, place: whereOf(item), after: `#${item.id}${after}` });
   if (isEdit(to)) return titled("Edit", `'s ${to.name}`);
-  if (unassignOnly(to)) return titled("Take you off");
+  if (unassignOnly(to) || takesYouOff({ item, to })) return titled("Take you off");
   if (to.what === "assigned") return titled("Change who has");
   if (onGitHub(item) && sprintOf({ sprint: to.to }) === null && to.what === "sprint")
     return titled("Take", ` out of ${calledOf(item, to, to.from)}`);

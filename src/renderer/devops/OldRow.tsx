@@ -1,7 +1,7 @@
 // A row of My work that nobody has touched for over a month (plan DO21, board my-untouched). It opens in place to ask
 // whether it is still yours to do, and to let go of it.
 
-import { UNREACHABLE, type WorkItemRow } from "@moonvane/azure-devops/protocol";
+import { UNREACHABLE, type Unsent, type WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -9,6 +9,7 @@ import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
 import { TypeIcon } from "../parts/TypeIcon.js";
+import { onGitHub } from "./host.js";
 import { lettingGo, useChangeSheet, type Way } from "./item/Move.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
@@ -35,8 +36,10 @@ export function useLetGo(props: {
   onClosed: () => void;
   /** Whether you are still in the list, and not in something that opened over it. */
   here: () => boolean;
+  /** Your changes that wait to go out. */
+  unsent: readonly Unsent[];
 }) {
-  const { items, onLate, onClosed, here } = props;
+  const { items, onLate, onClosed, here, unsent } = props;
   const [asked, setAsked] = useState<Asked | null>(null);
   // Only what was asked last, of a row that is still open, brings the sheet.
   const turn = useRef(0);
@@ -61,7 +64,7 @@ export function useLetGo(props: {
     forget();
     const mine = turn.current;
     setAsked({ key, way, error: null });
-    lettingGo(items, { organization, id }, way).then(
+    lettingGo(items, { organization, id }, way, unsent).then(
       (asking) => {
         if (mine !== turn.current) return;
         setAsked(null);
@@ -79,8 +82,6 @@ export function OldRow(props: {
   columns: readonly Column[];
   /** What its second line says after its number. */
   note: ReactNode;
-  /** Whether it can be let go of from here. */
-  letsGo: boolean;
   picked: boolean;
   /** Whether the picked row's item shows beside the list, so one click only picks. */
   beside: boolean;
@@ -93,7 +94,7 @@ export function OldRow(props: {
   onOpen: () => void;
   /** It is still yours: it goes back among the others until it changes. */
   onKeep: () => void;
-  /** Asks on a sheet before it goes to the backlog or is finished. */
+  /** Asks on a sheet before it goes to the backlog, or loses you on GitHub, or is finished. */
   onLetGo: (way: Way) => void;
   /** What was asked of this row and hasn't come to a sheet. */
   asked: Asked | null;
@@ -105,7 +106,6 @@ export function OldRow(props: {
     now,
     columns,
     note,
-    letsGo,
     picked,
     beside,
     named,
@@ -126,7 +126,7 @@ export function OldRow(props: {
       e.preventDefault();
       if (toggle === "close") e.currentTarget.querySelector<HTMLElement>(".kd-list-title")?.focus();
       onToggle(toggle === "open");
-    } else if (open && ((way && letsGo) || isKey(e.nativeEvent, "devops.keep")) && !e.repeat) {
+    } else if (open && (way || isKey(e.nativeEvent, "devops.keep")) && !e.repeat) {
       e.preventDefault();
       if (way) onLetGo(way);
       else onKeep();
@@ -155,23 +155,23 @@ export function OldRow(props: {
           <div className="kd-work-old">
             <p>Is this still yours to do? Nothing has happened since {dayOf(item.changed, now)}.</p>
             <div className="kd-work-ways">
-              {letsGo && (
-                <>
-                  <Button variant="secondary" kbd="B" onClick={() => onLetGo("backlog")}>
-                    Move to the backlog…
-                  </Button>
-                  <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
-                    Close it…
-                  </Button>
-                </>
-              )}
+              <Button variant="secondary" kbd="B" onClick={() => onLetGo("backlog")}>
+                {onGitHub(item) ? "Take me off…" : "Move to the backlog…"}
+              </Button>
+              <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
+                {onGitHub(item) ? "Close as not planned…" : "Close it…"}
+              </Button>
               <Button variant="quiet" kbd={chips("devops.keep")} onClick={onKeep}>
                 Keep it
               </Button>
             </div>
             {asked && (
               <p role={asked.error === null ? "status" : "alert"}>
-                {asked.error === null ? "Reading where it can go…" : `Nothing was sent. ${asked.error}`}
+                {asked.error === null
+                  ? onGitHub(item)
+                    ? "Reading the issue…"
+                    : "Reading where it can go…"
+                  : `Nothing was sent. ${asked.error}`}
               </p>
             )}
           </div>

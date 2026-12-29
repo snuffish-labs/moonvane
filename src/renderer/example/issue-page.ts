@@ -54,7 +54,7 @@ export const issuePage = (now: number): IssueDetails =>
       { name: "In progress", category: "inProgress" },
       { name: "In review", category: "resolved" },
       { name: "Done", category: "finished" },
-      { name: "Not planned", category: "finished" },
+      { name: "Not planned", category: "finished", removes: true },
       {
         ...{ name: "Duplicate", category: "finished" },
         asks: [{ field: "GitHub.DuplicateOf", name: "Duplicate of", values: [] }],
