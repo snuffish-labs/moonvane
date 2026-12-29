@@ -308,6 +308,7 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   landing: [...press("J · K", { in: '[aria-label="Landing"]' }), ...click("Landing", SESSION)],
   "push-in-this-order": [...press("⌘↵", { in: '[aria-label="Landing"]' }), ...click("Push", '[aria-label="Landing"]')],
+  "leave-one-out": click("Send …", '[aria-label="Landing"]'),
   "several-repositories": [
     ...press("{coordinator.addFolder}", { in: COORDINATOR }),
     ...click("Add a folder", COORDINATOR),

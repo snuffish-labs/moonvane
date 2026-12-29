@@ -7,7 +7,8 @@ import type { OpenPull, WayOut } from "../../shared/landing.js";
 import { counted } from "../window/sessions.js";
 
 /** What stands after its pull request, if that is open; null for nothing. */
-function outWords({ next, failed, signIn }: WayOut, commits: number): string | null {
+function outWords({ next, failed, signIn, leftOut }: WayOut, commits: number, isPushed: boolean): string | null {
+  if (leftOut) return isPushed ? null : "stays here";
   const why = failed === undefined ? "" : ` · ${failed.replace(/\.$/, "")}`;
   if (next === "push")
     return failed === undefined && commits > 0 ? `↑ ${counted(commits, "commit")}` : `not pushed${why}`;
@@ -25,7 +26,8 @@ export function WayOutLine({
 }) {
   const { wayOut } = info;
   const { pull } = wayOut;
-  const words = outWords(wayOut, info.workLeft?.commits ?? 0);
+  const commits = info.workLeft?.commits ?? 0;
+  const words = outWords(wayOut, commits, commits === 0 && info.branch?.pushed === true);
   if (!pull) return words ?? "pushed";
   return (
     <>

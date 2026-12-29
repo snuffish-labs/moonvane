@@ -149,10 +149,13 @@ class Order {
   #answers: Answers;
   #signal: AbortSignal;
   #unread: Map<string, string>;
+  /** Those you left out: they keep their places, and none of the others is held against them. */
+  #out: ReadonlySet<string>;
 
-  constructor(home: string, read: Read, answers: Answers, signal: AbortSignal) {
+  constructor(home: string, read: Read, out: ReadonlySet<string>, answers: Answers, signal: AbortSignal) {
     this.#home = home;
     this.#read = read;
+    this.#out = out;
     this.#answers = answers;
     this.#signal = signal;
     this.#unread = new Map(read.unread);
@@ -254,22 +257,24 @@ class Order {
         whys.set(id, await this.#conflict(work, merged.conflicts, changed, whys));
         continue;
       }
-      on = await this.#landed(on, work, merged);
       if (!whys.has(id)) whys.set(id, placeOf(work, ids.slice(i + 1), before, changed));
+      if (this.#out.has(id)) continue;
+      on = await this.#landed(on, work, merged);
       before.push(id);
     }
     return whys;
   }
 
-  /** What `work` clashes with; each session it clashes with says so too, wherever it stands. */
+  /** What `work` clashes with of what goes out; each session it clashes with says so too, unless `work` stays. */
   async #conflict(work: Changed, files: string[], changed: readonly Changed[], whys: Map<string, Why>): Promise<Why> {
     const target = (await this.#merge(this.#read.onto.commit, work.commit)).conflicts.length > 0;
     const clashes: string[] = [];
     for (const other of changed) {
-      if (other === work) continue;
+      if (other === work || this.#out.has(other.id)) continue;
       const { conflicts } = await this.#merge(work.commit, other.commit);
       if (conflicts.length === 0) continue;
       clashes.push(other.id);
+      if (this.#out.has(work.id)) continue;
       const said = whys.get(other.id);
       if (said?.is === "conflict") {
         if (!said.with.includes(work.id)) said.with.push(work.id);
@@ -351,11 +356,12 @@ export function arranged(own: readonly string[], kept: readonly string[]): strin
   return [...known, ...own.filter((id) => !known.includes(id))];
 }
 
-/** Works out the order of what was `read` in `home`'s repository. */
+/** Works out the order of what was `read` in `home`'s repository, of which you left out those in `out`. */
 export const orderOf = (
   home: string,
   read: Read,
   kept: readonly string[],
+  out: ReadonlySet<string>,
   answers: Answers,
   signal: AbortSignal,
-): Promise<{ own: string[]; rows: LandingRow[] }> => new Order(home, read, answers, signal).rows(kept);
+): Promise<{ own: string[]; rows: LandingRow[] }> => new Order(home, read, out, answers, signal).rows(kept);

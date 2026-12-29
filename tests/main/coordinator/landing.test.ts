@@ -165,6 +165,7 @@ async function setup(...names: string[]) {
   const open = () =>
     new Landings({
       ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed, committed },
+      leftOut: join(root, "left-out.json"),
       ...{
         pulls: landingPulls(
           () => devOps,
@@ -211,6 +212,7 @@ async function setup(...names: string[]) {
     await Promise.all(sessions.bringBack(saved).map((s) => s.ready));
     landings = open();
     landings.load();
+    landings.loadLeftOut();
     landings.landed.load();
     for (const s of sessions.list()) if (s.title) ids[s.title] = s.id;
   };
@@ -620,7 +622,7 @@ describe("an order you set", () => {
     const s = await three();
     await s.move("filter", 1);
     writeFileSync(s.file, "[1]");
-    expect(() => s.landings().load()).toThrow(/holds no orders/);
+    expect(() => s.landings().load()).toThrow(/landing.json doesn't name sessions/);
     await s.move("filter", 1);
     expect(Object.values(JSON.parse(readFileSync(s.file, "utf8")))).toHaveLength(1);
     expect(existsSync(`${s.file}.tmp`)).toBe(false);
@@ -926,6 +928,19 @@ describe("a push in that order", () => {
           .find((one) => one.id === s.ids[name])?.wayOut;
       return { ...s, synced, pullsOf, outOf };
     }
+
+    it("opens none for a session you left out, which then waits for nothing", async () => {
+      const s = await inAzure("filter", "export");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.export ?? "", true);
+      expect(s.outOf("filter")).toEqual({ next: "push", others: 0, opens: true });
+      await s.push();
+      expect(s.devOps.openDraft.mock.calls.map(([ask]) => ask.source)).toEqual(["filter"]);
+      expect(s.outOf("export")).toEqual({ leftOut: true, next: null, others: 0, opens: true });
+      await s.landings().leaveOut(s.coordinator, s.ids.export ?? "", false);
+      expect(s.outOf("export")).toMatchObject({ next: "push" });
+      expect(s.outOf("export")).not.toHaveProperty("leftOut");
+    });
 
     it("opens a draft from each branch right after its push, with the session's name and brief", async () => {
       const s = await inAzure("filter", "export");
@@ -1244,6 +1259,83 @@ describe("a push in that order", () => {
     change(s.at("export"), { "scratch.ts": "x\n" }, false);
     await s.landings().push(s.coordinator, shownIn(await s.order(), [s.ids.export ?? ""]));
     expect(remote(s.origin)).toHaveLength(2);
+  });
+
+  describe("with a session you left out", () => {
+    const files = ["src/filter.ts"];
+
+    it("sends the others, also when that one isn't done, has files that aren't committed and would conflict", async () => {
+      const s = await ready("filter", "export");
+      change(s.at("export"), { "src/filter.ts": "export's\n" });
+      const export_ = s.ids.export ?? "";
+      expect(await s.says()).toMatchObject([
+        ["filter", { is: "conflict" }],
+        ["export", { is: "conflict" }],
+      ]);
+      await s.landings().leaveOut(s.coordinator, export_, true);
+      s.sessions().markDone(export_, false);
+      change(s.at("export"), { "scratch.ts": "x\n" }, false);
+      // What it would run into if it went still stands on its own row.
+      expect(await s.says()).toEqual([
+        ["filter", { is: "clean", after: [] }],
+        ["export", { is: "conflict", with: ["filter"], target: false, files }],
+      ]);
+      await s.push();
+      expect(remote(s.origin)).toEqual([`refs/heads/filter ${tip(s.at("filter"))}`]);
+      expect((await s.order()).rows[1]).toMatchObject({ leftOut: true, tip: tip(s.at("export")) });
+    });
+
+    it("keeps that over a quit, and sends it alone once you put it back", async () => {
+      const s = await ready("filter", "export");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.export ?? "", true);
+      await s.push();
+      s.pushed.mockClear();
+      await s.relaunch();
+      expect((await s.order()).rows.map((row) => row.leftOut)).toEqual([undefined, true]);
+      for (const one of s.sessions().list()) if (!one.coordinator) s.sessions().markDone(one.id, true);
+      const [coordinator] = s.sessions().list();
+      const id = coordinator?.id ?? "";
+      await s.landings().push(id, shownIn(await s.order()));
+      expect(remote(s.origin)).toHaveLength(1);
+      await s.landings().leaveOut(id, s.ids.export ?? "", false);
+      await s.landings().push(id, shownIn(await s.order()));
+      expect(s.pushed.mock.calls).toEqual([[s.ids.export, id, { tip: tip(s.at("export")) }]]);
+      await s.relaunch();
+      expect((await s.order()).rows.map((row) => row.leftOut)).toEqual([undefined, undefined]);
+    });
+
+    it("refuses one that is built on it, until that one is pushed", async () => {
+      const s = await ready("filter", "export");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      expect(await s.says()).toMatchObject([
+        ["filter", {}],
+        ["export", { is: "built-on", on: ["filter"] }],
+      ]);
+      await expect(s.push()).rejects.toThrow("export is built on filter, which isn't pushed.");
+      expect(remote(s.origin)).toEqual([]);
+      git(s.at("filter"), "push", "-q", "origin", "filter");
+      await s.push();
+      expect(remote(s.origin)).toHaveLength(2);
+    });
+
+    it("pushes nothing for a page from before you left it out", async () => {
+      const s = await ready("filter", "export");
+      const shown = await s.page();
+      await s.landings().leaveOut(s.coordinator, s.ids.export ?? "", true);
+      await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow("Something moved since");
+      expect(remote(s.origin)).toEqual([]);
+    });
+
+    it("says why when that can't be kept, and then doesn't show it as left out", async () => {
+      const s = await ready("filter", "export");
+      await s.order();
+      mkdirSync(join(root, "left-out.json"));
+      await expect(s.landings().leaveOut(s.coordinator, s.ids.export ?? "", true)).rejects.toThrow("left-out.json");
+      expect((await s.order()).rows.some((row) => row.leftOut)).toBe(false);
+    });
   });
 
   describe("is refused, with nothing pushed,", () => {

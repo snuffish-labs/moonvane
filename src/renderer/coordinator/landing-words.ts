@@ -37,7 +37,11 @@ function filesWords([first = "", ...more]: readonly string[]): string {
   return `${first} and ${more.length} more ${more.length === 1 ? "file" : "files"}`;
 }
 
-function whyWords({ why }: LandingRow, places: Places): string | null {
+/** `stay`: the sessions you left out whose branch no remote has. */
+function whyWords({ why }: LandingRow, places: Places, stay: ReadonlySet<string>): string | null {
+  const out = namedIn(why).filter((id) => stay.has(id));
+  if (out.length > 0 && (why?.is === "built-on" || why?.is === "before-base"))
+    return `built on ${places(out)}, which ${out.length === 1 ? "stays" : "stay"} here`;
   switch (why?.is) {
     case "clean":
       return why.after.length === 0 ? "merges cleanly on the main branch" : `merges cleanly after ${places(why.after)}`;
@@ -137,10 +141,14 @@ export type LandingLine = {
   files: number;
   /**
    * Something keeps it from being pushed. `files`: only that its work isn't committed, or, with `base`, that it is
-   * built on such work, and the others can go without it. `done`: its session isn't, and that keeps them all, as
-   * `other` does.
+   * built on such work, and the others can go without it, as with `left-out`: that it is built on one you left out.
+   * `done`: its session isn't, and that keeps them all, as `other` does.
    */
-  held: "files" | "base" | "done" | "other" | null;
+  held: "files" | "base" | "left-out" | "done" | "other" | null;
+  /** You left it out, so it keeps none of the others. */
+  leftOut: boolean;
+  /** You left it out, and no remote has its branch. */
+  stays: boolean;
   /** The button pushes its branch. */
   toPush: boolean;
   /** The button opens its pull request. */
@@ -158,6 +166,18 @@ export type LandingLine = {
   noDrafts: boolean;
 };
 
+/** What differs in the line of one you left out: nothing is in its way, and nothing of it is there to do. */
+function leftOutAs(
+  row: LandingRow,
+  landing: Landing,
+): Pick<LandingLine, "leftOut" | "held" | "files" | "failed" | "badges"> {
+  const pushed: RowBadge = row.pull?.open ? pullBadge(row, landing) : { text: "pushed, no pull request" };
+  return {
+    ...{ leftOut: true, held: null, files: 0, failed: undefined },
+    badges: [row.pushed ? pushed : { text: "stays here" }],
+  };
+}
+
 /** The other sessions `why` names. */
 const namedIn = (why: Why | null): readonly string[] => {
   if (why?.is === "clean") return why.after;
@@ -173,26 +193,44 @@ export function linesOf(landing: Landing, sessions: readonly SessionSnapshot[]):
   });
   const here = new Set(there.map(({ row }) => row.session));
   const places = placesIn(there.map(({ row }) => row));
+  const stay = new Set(there.flatMap(({ row }) => (row.leftOut && !row.pushed ? [row.session] : [])));
   // Until main has the order without one that closed, what a row says of it no longer holds.
   const lasting = (row: LandingRow) => (namedIn(row.why).every((id) => here.has(id)) ? row : { ...row, why: null });
   const lines = there.map(({ row, own, session }) => ({
-    ...lineOf(lasting(row), session, landing, places),
+    ...lineOf(lasting(row), session, landing, places, stay),
+    ...(row.leftOut && leftOutAs(row, landing)),
     session: own,
   }));
   return waitingOnBase(
     lines,
     there.map(({ row }) => row),
     places,
+    stay,
   );
 }
 
-/** The lines, where one whose branch holds work of a session that can't go yet waits for that, unless that work is pushed. */
-function waitingOnBase(lines: LandingLine[], rows: readonly LandingRow[], places: Places): LandingLine[] {
+/**
+ * The lines, where one whose branch holds work of a session that can't go yet, or that you left out, waits for that,
+ * unless that work is pushed. The button sends nothing of one that waits for what you left out.
+ */
+function waitingOnBase(
+  lines: LandingLine[],
+  rows: readonly LandingRow[],
+  places: Places,
+  stay: ReadonlySet<string>,
+): LandingLine[] {
   const left = new Set(lines.flatMap((l, i) => (l.held === "files" && !rows[i]?.pushed ? [l.session.info.id] : [])));
   return lines.map((line, i) => {
+    const waits = (on: string[]): RowBadge => ({ tone: "warn", text: `waits for ${places(on)}` });
+    const out = (rows[i]?.holds ?? []).filter((id) => stay.has(id));
+    if (out.length > 0 && !line.leftOut && (line.toPush || line.toOpen || line.lacksPull))
+      return {
+        ...{ ...line, held: "left-out", toPush: false, toOpen: false, lacksPull: false, failed: undefined },
+        badges: [...(line.held === null ? [] : line.badges), waits(out)],
+      };
     const on = (rows[i]?.holds ?? []).filter((id) => left.has(id));
     if (line.held !== null || on.length === 0 || !(line.toPush || line.toOpen)) return line;
-    return { ...line, held: "base", badges: [{ tone: "warn", text: `waits for ${places(on)}` }] };
+    return { ...line, held: "base", badges: [waits(on)] };
   });
 }
 
@@ -201,12 +239,13 @@ function lineOf(
   session: SessionSnapshot,
   landing: Landing,
   places: Places,
+  stay: ReadonlySet<string>,
 ): Omit<LandingLine, "session"> {
   const blocks = blocksOf(row, session, landing, places);
   const done = isThrough(session);
   const files = toCommit(row, session);
   const left = leftOf(row.why?.is === "nothing" && (!done || files > 0) ? { ...row, why: null } : row, landing);
-  const why = row.why?.is === "nothing" && files > 0 ? null : whyWords(row, places);
+  const why = row.why?.is === "nothing" && files > 0 ? null : whyWords(row, places, stay);
   const clear = files > 0 ? "files" : null;
   const held = blocks.length > 0 || row.why === null ? "other" : clear;
   return {
@@ -217,6 +256,7 @@ function lineOf(
     badges: files > 0 ? blocks : badgesOf(row, blocks, landing),
     files,
     held: done ? held : "done",
+    ...{ leftOut: false, stays: stay.has(row.session) },
     ...{ toPush: left.push, toOpen: left.open },
     ...{ pushedAt: row.pushed?.at ?? null, openedAt: row.pull?.at ?? null },
     pull: row.pull?.open ? { key: row.pull.key, draft: row.pull.draft } : null,
@@ -225,6 +265,10 @@ function lineOf(
     noDrafts: row.noDrafts === true,
   };
 }
+
+/** Whether nothing of it is left to send, so there is nothing to leave out either. */
+export const isSent = ({ leftOut, held, toPush, toOpen, lacksPull }: LandingLine) =>
+  !leftOut && held === null && !toPush && !toOpen && !lacksPull;
 
 /** The sessions a push leaves out, and how many it sends; null while something keeps all of them. */
 export function readyIn(lines: readonly LandingLine[]): { leaves: string[]; ready: number } | null {
@@ -236,10 +280,12 @@ export function readyIn(lines: readonly LandingLine[]): { leaves: string[]; read
 /** Whose work isn't committed, and what you can do about it; null when all of it is, or something else is in the way. */
 function uncommittedWords(lines: readonly LandingLine[], { host }: Landing): string | null {
   const now = readyIn(lines);
-  const n = lines.filter((l) => l.files > 0).length;
+  const n = lines.filter((l) => l.held === "files").length;
+  const all = lines.filter((l) => !l.leftOut).length;
   if (!now || n === 0) return null;
-  const all = lines.length === 1 ? "It has" : n === lines.length ? `All ${n} have` : null;
-  const has = all ?? `${n} of ${lines.length} ${n === 1 ? "has" : "have"}`;
+  const one = lines.length === 1 ? "It has" : "The one that goes has";
+  const every = n === 1 ? one : `All ${n} have`;
+  const has = n === all ? every : `${n} of ${all} ${n === 1 ? "has" : "have"}`;
   if (now.ready === 0) return `${has} work that isn't committed. Commit it here to push it.`;
   const opens = lines.filter((l) => l.held === null && l.toOpen).length;
   const ready = `the ${now.ready} that ${now.ready === 1 ? "is" : "are"} ready`;
@@ -275,7 +321,7 @@ export function buttonWords(landing: Landing, lines: readonly LandingLine[]): st
   if (press === "show") return "Go to Pull requests";
   if (press === "track") return `Track ${landing.untracked}`;
   if (press === "sign-in") return signInWords(landing);
-  if (press !== null && now && now.leaves.length > 0 && now.ready > 0)
+  if (press !== null && lines.some((l) => l.held === "files") && now && now.ready > 0)
     return `${press === "push" ? "Push" : "Open"} the ${now.ready} ready`;
   const draftsOf = `${toOpen} ${toOpen === 1 ? "draft" : "drafts"}`;
   if (press === "open") return lines.some((l) => l.pull) ? `Open the ${toOpen} left` : `Open ${draftsOf}`;
@@ -354,6 +400,15 @@ function toOpenWords(lines: readonly LandingLine[]): string {
   return `${open.length} of ${all} ${what} ${open.length === 1 ? "is" : "are"} open. Next: the ${toOpen} that ${toOpen === 1 ? "is" : "are"} left.`;
 }
 
+/** What you left out stays, and what is built on it waits; empty for neither. */
+function stayWords(lines: readonly LandingLine[]): string {
+  const stay = lines.filter((l) => l.stays).length;
+  const wait = lines.filter((l) => l.held === "left-out").length;
+  if (stay === 0) return "";
+  const waits = `, and ${wait} ${wait === 1 ? "waits" : "wait"} for ${stay === 1 ? "it" : "them"}`;
+  return ` ${stay} ${stay === 1 ? "stays" : "stay"} here${wait > 0 ? waits : ""}.`;
+}
+
 /** What the button will do or has done, and what is next; `now` is the time, for when that was. */
 export function pushWords(landing: Landing, lines: readonly LandingLine[], now: number): string {
   const { to, host, pushing, problem } = landing;
@@ -362,14 +417,17 @@ export function pushWords(landing: Landing, lines: readonly LandingLine[], now: 
   if (problem !== undefined) return "Nothing can be pushed until git can tell the order.";
   if (to === null) return "There is nowhere to push to: the repository has no remote named origin.";
   const uncommitted = uncommittedWords(lines, landing);
-  if (uncommitted) return uncommitted;
+  const stay = stayWords(lines);
+  if (uncommitted) return `${uncommitted}${stay}`;
   if (press !== "push" && press !== "open") {
-    const said = [doneWords(lines, host, now) ?? "Nothing is left to push.", nextWords(landing, lines)];
+    const did = doneWords(lines, host, now);
+    const said = [did ?? `Nothing is left to push.${stay}`, nextWords(landing, lines)];
     return said.filter(Boolean).join(" ");
   }
   const words = press === "open" ? toOpenWords(lines) : willPush(landing, lines);
-  if (lines.some((l) => l.held === "done")) return `${words} It waits until every session is done.`;
-  return lines.some((l) => l.held) ? `${words} It waits until nothing is in the way of any session.` : words;
+  const other = lines.some((l) => l.held === "other") ? " It waits until nothing is in the way of any session." : "";
+  const waits = lines.some((l) => l.held === "done") ? " It waits until every session is done." : other;
+  return `${words}${waits}${stay}`;
 }
 
 function willPush({ host, pulls }: Landing, lines: readonly LandingLine[]): string {

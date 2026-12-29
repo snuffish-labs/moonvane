@@ -158,6 +158,7 @@ function createHarness(
     ]),
     move: vi.fn(async () => undefined),
     push: vi.fn(async () => undefined),
+    leaveOut: vi.fn(async () => undefined),
     commit: vi.fn(async () => undefined),
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
@@ -1395,11 +1396,21 @@ describe("what coordinators decided", () => {
     expect(() => h.invoke("coordinator:move", { id: "1", session: "2", by: 2 })).toThrow("by 1 or -1");
   });
 
+  it("leaves a session out and puts it back", async () => {
+    const h = createHarness();
+    await h.invoke("coordinator:leave-out", { id: "1", session: "2", out: true });
+    expect(h.landings.leaveOut).toHaveBeenCalledExactlyOnceWith("1", "2", true);
+    expect(() => h.invoke("coordinator:leave-out", { id: "1", session: "2" })).toThrow("true or false");
+  });
+
   it("pushes the order the page had, as the page's button asks", async () => {
     const h = createHarness();
     const shown = {
       ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false, leaves: ["3"] },
-      rows: [{ session: "2", branch: "lanes/a", tip: "c0ffee", opens: false }],
+      rows: [
+        { session: "2", branch: "lanes/a", tip: "c0ffee", opens: false },
+        { session: "3", branch: "lanes/b", tip: "c0ffef", leftOut: true, opens: false },
+      ],
     };
     await h.invoke("coordinator:push", { id: "1", shown });
     expect(h.landings.push).toHaveBeenCalledExactlyOnceWith("1", shown);

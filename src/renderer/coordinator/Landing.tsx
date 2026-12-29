@@ -33,6 +33,7 @@ import { Card } from "./Card.js";
 import {
   buttonWords,
   footWords,
+  isSent,
   type LandingLine,
   linesOf,
   pressOf,
@@ -92,12 +93,17 @@ function Row(props: {
   keyed: boolean;
   /** It is being committed, or the order is being pushed. */
   busy: boolean;
+  /** It goes with the others, as you ticked it, also before main has that. */
+  goes: boolean;
+  /** The order is being pushed, or nothing of this one is left to send. */
+  isTickOff: boolean;
+  onTick: (goes: boolean) => void;
   onPick: (id: string) => void;
   onOpen: (id: string) => void;
   onPull: (pull: PullKey) => void;
   onCommit: () => void;
 }) {
-  const { line, place, picked, keyed, busy, onPick, onOpen, onPull, onCommit } = props;
+  const { line, place, picked, keyed, busy, goes, isTickOff, onTick, onPick, onOpen, onPull, onCommit } = props;
   const { pull } = line;
   const chips = useKeys();
   const { id } = line.session.info;
@@ -106,7 +112,22 @@ function Row(props: {
     else onOpen(line.now.info.id);
   };
   return (
-    <div className="kd-surf-row" data-clicks data-tone={picked ? "accent" : undefined}>
+    <div
+      className="kd-surf-row"
+      data-clicks
+      data-tone={picked ? "accent" : undefined}
+      data-left-out={line.leftOut || undefined}
+    >
+      <input
+        type="checkbox"
+        className="kd-landing-tick"
+        aria-label={`Send ${nameOf(line.session.info)}`}
+        title={isTickOff ? undefined : goes ? "Untick it to keep it here" : "Tick it to send it with the others"}
+        checked={goes}
+        disabled={isTickOff}
+        onFocus={() => onPick(id)}
+        onChange={(e) => onTick(e.target.checked)}
+      />
       <button
         type="button"
         className="kd-surf-row-main"
@@ -157,11 +178,13 @@ function Push(props: {
   lines: readonly LandingLine[];
   /** `⌘↵` presses it. */
   keys: boolean;
+  /** A tick you changed isn't kept yet, so the lines don't have it. */
+  isTicking: boolean;
   onPush: (landing: Landing, leaves: readonly string[]) => Promise<void>;
   links: LandingLinks;
   children: ReactNode;
 }) {
-  const { landing, lines, keys, onPush, links, children } = props;
+  const { landing, lines, keys, isTicking, onPush, links, children } = props;
   const { host } = landing;
   const [problem, setProblem] = useState<{ title: string; why: string } | null>(null);
   /** From your press until main is done with it. */
@@ -176,7 +199,7 @@ function Push(props: {
     lines.length === landing.rows.length &&
     now !== null &&
     now.ready > 0;
-  const can = !pressed && (canSend || !sends);
+  const can = !pressed && !isTicking && (canSend || !sends);
   const attempt = (what: Promise<void>, title: string) => {
     setProblem(null);
     setPressed(true);
@@ -259,9 +282,10 @@ function Order(props: {
   onPush: (landing: Landing, leaves: readonly string[], ready?: true) => Promise<void>;
   onCommit: (session: string, files: number) => Promise<void>;
   onMove: (session: string, by: 1 | -1) => Promise<void>;
+  onLeaveOut: (session: string, out: boolean) => Promise<void>;
   links: LandingLinks;
 }) {
-  const { title, note, landing, lines, keys, onPush, onCommit, onMove, links } = props;
+  const { title, note, landing, lines, keys, onPush, onCommit, onMove, onLeaveOut, links } = props;
   const { untracked } = landing;
   // No list here has one of a repository you don't track.
   const onPull = (pull: PullKey) =>
@@ -323,6 +347,17 @@ function Order(props: {
       .catch((err: unknown) => setUncommitted({ name: nameOf(session.info), why: errorText(err) }))
       .finally(() => setCommitting(null));
   };
+  /** What you ticked (true) or unticked, by session, until main has kept it. */
+  const [ticking, setTicking] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [unkept, setUnkept] = useState<{ name: string; why: string } | null>(null);
+  const tick = ({ session }: LandingLine, goes: boolean) => {
+    const { id } = session.info;
+    setUnkept(null);
+    setTicking((now) => new Map(now).set(id, goes));
+    onLeaveOut(id, !goes)
+      .catch((err: unknown) => setUnkept({ name: nameOf(session.info), why: errorText(err) }))
+      .finally(() => setTicking((now) => new Map([...now].filter(([one, last]) => one !== id || last !== goes))));
+  };
   useShortcut(keys && next !== undefined && !busy, "landing.commit", () => next && commit(next));
   return (
     <>
@@ -339,6 +374,9 @@ function Order(props: {
                   place={i + 1}
                   picked={id === picked}
                   keyed={keys && line === next}
+                  goes={ticking.get(id) ?? !line.leftOut}
+                  isTickOff={landing.pushing !== undefined || isSent(line)}
+                  onTick={(goes) => tick(line, goes)}
                   onPick={setPicked}
                   onCommit={() => commit(line)}
                 />
@@ -356,12 +394,13 @@ function Order(props: {
         </Card>
       </div>
       {problem && <Problem title="Couldn't move a session.">{problem}</Problem>}
+      {unkept && <Problem title={`Couldn't keep your choice for ${unkept.name}.`}>{unkept.why}</Problem>}
       {uncommitted && (
         <Problem title={`Couldn't commit ${uncommitted.name}.`}>
           <div className="kd-landing-said">{uncommitted.why}</div>
         </Problem>
       )}
-      <Push {...{ landing, lines, keys, onPush, links }}>
+      <Push {...{ landing, lines, keys, onPush, links }} isTicking={ticking.size > 0}>
         <Button variant="secondary" {...(keys ? { kbd: "J" } : {})} disabled={!can(1)} onClick={down}>
           Move down
         </Button>
@@ -406,6 +445,7 @@ function Repository(props: {
           }
           onCommit={(session, files) => source.commit(coordinator.id, session, files)}
           onMove={(session, by) => source.move(coordinator.id, session, by)}
+          onLeaveOut={(session, out) => source.leaveOut(coordinator.id, session, out)}
         />
       ) : (
         !unread && <p role="status">Working out the order {name === null ? "" : `for ${name} `}from git.</p>

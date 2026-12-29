@@ -71,7 +71,10 @@ export function coordinatorStatus({
 }
 
 /** What of its sessions' work no remote has, once all are done, else what lacks a pull request, else how many are open. */
-function pushedWords(its: CoordinatorNow["its"]): string | false {
+function pushedWords(all: CoordinatorNow["its"]): string | false {
+  // What you left out on Landing doesn't wait to go.
+  const its = all.filter((s) => !s.out?.leftOut);
+  if (its.length === 0) return false;
   if (its.every((s) => s.pushed === false)) return "nothing pushed";
   const left = its.filter((s) => s.toPush).length;
   if (left > 0) return `${left} not pushed`;

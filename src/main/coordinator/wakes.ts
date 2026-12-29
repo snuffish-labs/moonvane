@@ -471,12 +471,17 @@ export class Wakes {
     return `${link(s)} would conflict with ${link(other)}, a session of the person's own`;
   }
 
-  /** Whether coordinator `id` has sessions, and each is done and at rest with all its work committed. */
+  /**
+   * Whether coordinator `id` has sessions, and each is done and at rest with all its work committed. Of one you left out
+   * nothing has to be committed, since nothing of it goes out.
+   */
   #allDone(id: string): boolean {
     const its = this.#its(id);
     const rests = (s: SessionInfo) =>
       s.state === "running" && s.stoppedAt === undefined && this.#sessions()?.working(s.id) === false;
-    return its.length > 0 && its.every((s) => s.done && isCommitted(s) && rests(s) && !this.#deps.cardWaits(s.id));
+    const isThrough = (s: SessionInfo) =>
+      s.wayOut?.leftOut ? s.done === true || s.finished === true : s.done && isCommitted(s);
+    return its.length > 0 && its.every((s) => isThrough(s) && rests(s) && !this.#deps.cardWaits(s.id));
   }
 
   /** The sessions its own go on in. */
@@ -498,12 +503,20 @@ export class Wakes {
 
   /** Branches, since the same commit can be on more than one. */
   #allDoneWords(id: string): string {
-    const branches = this.#its(id).filter((s) => s.workLeft?.commits).length;
+    const its = this.#its(id);
+    const goes = its.filter((s) => !s.wayOut?.leftOut);
+    const branches = goes.filter((s) => s.workLeft?.commits).length;
+    const stay = its.length - goes.length;
     const waits =
       branches === 0
         ? "Nothing waits"
         : `${counted(branches, "branch", "branches")} ${branches === 1 ? "waits" : "wait"}`;
-    return `Every session you started is done, with all of its work committed. ${waits} to be pushed, which is the person's to do or to ask for.`;
+    const done = `Every session you started is done, with all of ${stay > 0 ? "the work that goes out" : "its work"} committed.`;
+    const left =
+      stay > 0
+        ? ` The person left ${counted(stay, "session")} out, so nothing of ${stay === 1 ? "it" : "them"} waits.`
+        : "";
+    return `${done} ${waits} to be pushed, which is the person's to do or to ask for.${left}`;
   }
 
   /** A session that waited in the queue started at its turn, or couldn't and why. */

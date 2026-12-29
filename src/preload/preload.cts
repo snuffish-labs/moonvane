@@ -209,6 +209,7 @@ const bridge: MoonVaneBridge = {
         onError,
       }),
     move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
+    leaveOut: (id, session, out) => ipcRenderer.invoke("coordinator:leave-out", { id, session, out }),
     push: (id, shown) => ipcRenderer.invoke("coordinator:push", { id, shown }),
     commit: (id, session, files) => ipcRenderer.invoke("coordinator:commit", { id, session, files }),
   },

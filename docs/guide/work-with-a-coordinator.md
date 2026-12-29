@@ -183,9 +183,10 @@ coordinator's turn, or **Landing** at the top right at any time.
 
 1. Read the order. MoonVane works it out from which branches would conflict, and each row says why it stands there.
 2. To change it, move to a session with Tab and press **Move down** (J) or **Move up** (K).
-3. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
-4. Press **Push and open 4 drafts** (⌘↵). It is on once every session is done and nothing is in the way.
-5. Check the drafts. Each row has the number of its own, as under the coordinator's turn and over the session's chat, and **Go to Pull requests** (⇧⌘P) lists them. A draft asks nobody for a
+3. Every session is ticked, so all of them go. Untick one to leave it out.
+4. Read the line over the buttons. It says how many branches are pushed and how many pull requests are opened.
+5. Press **Push and open 4 drafts** (⌘↵). It is on once every session you ticked is done and nothing is in the way.
+6. Check the drafts. Each row has the number of its own, as under the coordinator's turn and over the session's chat, and **Go to Pull requests** (⇧⌘P) lists them. A draft asks nobody for a
    review until you publish it.
 
 Wherever you are, MoonVane says what is left and leads you there: the coordinator's turn has a line per session, and the strip
@@ -197,6 +198,13 @@ opened its row says why and the button is **Open the 2 left**. Nothing is pushed
 A row that says "3 files not committed" has a **Commit** button (C). It commits all of them on the session's branch, under
 the session's name, and pushes nothing. Open the row first to see what they are. If you leave them, the button says
 **Push the 2 ready** and sends only the others.
+
+To leave a session out, such as one that only made something to try, untick it. It then says `stays here`: its work stays
+on your computer, unpushed and without a pull request, until you tick it again. MoonVane remembers that, and no longer says
+that its work waits to go. A session built on it waits for it, and its row says so.
+
+![The Landing page with #4211 unticked: it stays here, #4215 waits for it, and the button is Push and open 2 drafts](images/coordinator-left-out.png#gh-dark-mode-only)
+![The Landing page with #4211 unticked: it stays here, #4215 waits for it, and the button is Push and open 2 drafts](images/coordinator-left-out-latte.png#gh-light-mode-only)
 
 You can also ask for it. Type "open PR" or "push #4215" to the coordinator, and it tells that session, also one that is
 done. When you don't say which and it could be several, it asks. The session then shows you a card with the command, and

@@ -176,6 +176,10 @@ direction *A · Landing opens them* that Snuffish picked from three for
 [#2254](https://github.com/snuffish-labs/moonvane/issues/2254). `CO-pushed` and `CO-landing-failed` are on GitHub, and the
 others in Azure DevOps.
 
+On 2026-12-29 `CO-left-out` was drawn over the build, and the tick was drawn on the rows of those five, after direction
+*A · Tick what goes* that Snuffish picked from three for
+[#2424](https://github.com/snuffish-labs/moonvane/issues/2424).
+
 `CO-done`, `CO-done-pushed`, `CO-done-opened` and `CO-done-failed`, and `CO-out`, `CO-out-pushed`, `CO-out-opened` and
 `CO-out-failed`, were drawn the same day after the same direction: what the coordinator's turn and the strip over one of its
 sessions say, from "all are done" to its open pull request.

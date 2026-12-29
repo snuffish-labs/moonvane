@@ -773,6 +773,20 @@ describe("waking a coordinator", () => {
       expect((await s.lines(2)).at(-1)).toContain(`${DONE} Nothing waits to be pushed`);
     });
 
+    it("waits for no commit or push of one you left out, and says that it stays", async () => {
+      const s = await finishing();
+      const stays = { leftOut: true, next: null, others: 0, opens: true } as const;
+      s.sessions.noteWayOut(s.filter, stays);
+      s.sessions.noteWayOut(s.upgrade, stays);
+      s.finish(s.filter);
+      s.finish(s.upgrade);
+      s.settle({ commits: 1, files: 2 });
+      await s.wait(WAKE_MS);
+      expect((await s.lines(1)).at(-1)).toBe(
+        "08:58 Every session you started is done, with all of the work that goes out committed. Nothing waits to be pushed, which is the person's to do or to ask for. The person left 2 sessions out, so nothing of them waits.",
+      );
+    });
+
     it("tells it once in a wake, as it is then, when one worked again before that went", async () => {
       const s = await finishing();
       s.finish(s.filter);

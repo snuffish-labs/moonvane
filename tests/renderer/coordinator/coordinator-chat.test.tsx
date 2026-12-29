@@ -497,6 +497,21 @@ describe("a coordinator whose sessions are all done", () => {
     expect(next()).toBe("You push the 1 left on Landing.");
   });
 
+  it("doesn't wait for one you left out on Landing, whatever its folder holds", () => {
+    const stays = done("2", false, 0, {
+      ...{ link: "11nk0002", workLeft: { commits: 0, files: 2 }, finished: true },
+      wayOut: { leftOut: true, next: null, others: 1, opens: true },
+    });
+    const { move } = chat([woken(0), claude("a", text(answer))], { sessions: [out("1", { next: "push" }), stays] });
+    expect(lines()).toEqual(["↑ 2 commits", "stays here"]);
+    expect(next()).toBe("You push it and open its pull request on Landing.");
+    move([out("1", { pull: pull(518) }), stays]);
+    expect(state()).toBe("Done1 pull request open");
+    move([stays]);
+    expect(state()).toBe("Donenothing goes out");
+    expect(open()).toBeNull();
+  });
+
   it("says only that it is pushed while you aren't signed in, since you can have opened one yourself", () => {
     const its = { next: "open", opens: false, signIn: "GitHub" } as const;
     chat([woken(0), claude("a", text(answer))], { sessions: [out("1", its), out("2", its)] });

@@ -77,6 +77,11 @@ describe("a coordinator's words", () => {
     const lacks: WayOut = { ...way, next: "open" };
     expect(say([{ out: lacks }, { out: lacks }])).toBe("2 done · no pull request yet");
     expect(say([{ out: open }, { out: lacks }])).toBe("2 done · 1 draft to open");
+    // What you left out on Landing doesn't wait to go.
+    const out: WayOut = { ...way, next: null, leftOut: true };
+    expect(say([{ out: open }, { out }])).toBe("2 done · 1 pull request open");
+    expect(say([{ out: lacks }, { out }])).toBe("2 done · no pull request yet");
+    expect(say([{ out }, { out }])).toBe("2 done");
   });
 
   it("says its proposal before how its sessions do", () => {

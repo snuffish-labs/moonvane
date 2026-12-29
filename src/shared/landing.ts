@@ -42,8 +42,10 @@ export type LandingRow = {
   strayed?: true;
   /** The sessions whose commits its branch holds too, wherever they stand; absent for none. */
   holds?: string[];
-  /** Null when git couldn't say (`Landing.problem`). */
+  /** Null when git couldn't say (`Landing.problem`). For one you left out: how it would stand there if it went. */
   why: Why | null;
+  /** You left it out, so nothing of it is sent or waits to be, until you put it back. */
+  leftOut?: true;
   /** `origin` has `tip` on the branch, as last fetched or pushed; `at` when MoonVane pushed it, else null. */
   pushed?: { at: number | null };
   /**
@@ -82,26 +84,27 @@ export type Landing = {
 
 /** What stands on the page as you press Push in this order: main pushes nothing when any of it is no longer so. */
 export type Shown = Pick<Landing, "folder" | "onto" | "to" | "pulls"> & {
-  /** The sessions this push leaves out: their work isn't committed, or their branch holds commits of one whose isn't. */
+  /** The sessions this push leaves out: you left them out, or they or one they are built on can't go yet. */
   leaves: string[];
   /** You pressed the button that opens them ready for review, where the repository allows no drafts. */
   ready?: true;
   /** `opens`: a pull request is opened for it. */
-  rows: (Pick<LandingRow, "session" | "branch" | "tip"> & { opens: boolean })[];
+  rows: (Pick<LandingRow, "session" | "branch" | "tip" | "leftOut"> & { opens: boolean })[];
 };
 
 export const shownIn = ({ folder, onto, to, pulls, rows }: Landing, leaves: readonly string[] = []): Shown => ({
-  ...{ folder, onto, to, pulls, leaves: [...leaves] },
+  ...{ folder, onto, to, pulls },
+  leaves: [...new Set([...leaves, ...rows.flatMap((row) => (row.leftOut ? [row.session] : []))])],
   rows: rows.map((row) => ({
-    ...{ session: row.session, branch: row.branch, tip: row.tip },
+    ...{ session: row.session, branch: row.branch, tip: row.tip, ...(row.leftOut && { leftOut: true }) },
     opens: leftOf(row, { pulls }).open,
   })),
 });
 
 /** What a press still sends of a row: its branch, and its pull request where `pulls` says that they are opened. */
-export const leftOf = ({ pushed, pull, why }: LandingRow, { pulls }: Pick<Landing, "pulls">) => ({
-  push: !pushed && why?.is !== "nothing",
-  open: pulls && !pull && why?.is !== "nothing",
+export const leftOf = ({ pushed, pull, why, leftOut }: LandingRow, { pulls }: Pick<Landing, "pulls">) => ({
+  push: !leftOut && !pushed && why?.is !== "nothing",
+  open: !leftOut && pulls && !pull && why?.is !== "nothing",
 });
 
 /** Its branch is pushed and has had no pull request, also where MoonVane can't open one. */
@@ -112,6 +115,8 @@ export type OpenPull = { key: NonNullable<LandingRow["pull"]>["key"]; draft: boo
 
 /** Where a session's work is on its way out from its coordinator's Landing. */
 export type WayOut = {
+  /** You left it out there, so what it holds doesn't wait to go. */
+  leftOut?: true;
   /** What the button there does next for it: push its branch, or only open its pull request; null for neither. */
   next: "push" | "open" | null;
   /** How many others that button sends. */
@@ -134,11 +139,12 @@ function nextOf(row: LandingRow, { host }: Landing): WayOut["next"] {
 
 /** That of a row; undefined while there is nothing of it to send and never was. */
 export function wayOutOf(row: LandingRow, landing: Landing): WayOut | undefined {
-  const { pushed, pull, failed } = row;
+  const { pushed, pull, failed, leftOut } = row;
   const { host, pulls, rows, untracked } = landing;
   const next = nextOf(row, landing);
-  if (next === null && !pushed && !pull?.open) return undefined;
+  if (next === null && !pushed && !pull?.open && !leftOut) return undefined;
   return {
+    ...(leftOut && { leftOut }),
     ...{ next, opens: host !== null && pulls, ...(host !== null && !pulls && { signIn: HOSTS[host].name }) },
     others: rows.filter((one) => one !== row && nextOf(one, landing) !== null).length,
     ...(failed !== undefined && { failed }),
@@ -146,14 +152,14 @@ export function wayOutOf(row: LandingRow, landing: Landing): WayOut | undefined 
   };
 }
 
-/** Whether some of a session's work is still to be pushed: a branch isn't out when another one has its commits. */
+/** Whether some of a session's work is still to be pushed: a branch isn't out when another one has its commits. One you left out has none. */
 export const isToPush = ({
   wayOut,
   workLeft,
 }: {
   wayOut?: WayOut | undefined;
   workLeft?: { commits: number } | null;
-}): boolean => wayOut?.next === "push" || (workLeft?.commits ?? 0) > 0;
+}): boolean => !wayOut?.leftOut && (wayOut?.next === "push" || (workLeft?.commits ?? 0) > 0);
 
 /** The session that goes on with the work of `s` in its worktree: the one the newest handoff there started, else itself. */
 export function goesOnIn<T extends { cwd: string; state: string; handoff?: { at: number } }>(

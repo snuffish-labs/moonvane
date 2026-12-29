@@ -164,6 +164,8 @@ type SessionNow = {
   left: string | null;
   /** The open pull request from its branch, absent when MoonVane knows of none. */
   pull?: string;
+  /** The user left it out on Landing, so what it holds stays here. */
+  leftOut?: true;
 };
 
 /** `08:58`, with the day when that isn't `now`'s. */
@@ -1196,6 +1198,7 @@ export class Coordinators {
           ? null
           : leftWords(s.workLeft ?? { commits: 0, files: 0 }),
       ...pullOf(s.wayOut),
+      ...(s.wayOut?.leftOut && { leftOut: true }),
     };
   }
 

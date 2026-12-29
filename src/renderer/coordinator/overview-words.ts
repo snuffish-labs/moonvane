@@ -53,15 +53,21 @@ const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped"
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
   (status === "Stopped" && !byYou(info)) || cannotStart(info) ? "error" : ring;
 
-/** Whether a session is done and nothing of its is only in its folder. */
-const isDone = ({ ring, status, info }: SessionSnapshot) =>
-  ring === "done" && status !== "Stopped" && isCommitted(info);
+const isLeftOut = ({ info }: SessionSnapshot) => info.wayOut?.leftOut === true;
+
+/** Whether a session is done and nothing of its is only in its folder, which is no matter for one you left out. */
+const isDone = (session: SessionSnapshot) => {
+  const { ring, status, info } = session;
+  if (status === "Stopped") return false;
+  return isLeftOut(session) ? ring === "done" || info.finished === true : ring === "done" && isCommitted(info);
+};
 
 /** What a press on Landing, or in Pull requests once nothing is left there, does next, in a sentence where that isn't plain. */
 export type NextOut = { on: "landing" | "pulls"; says: string | null };
 
-/** What of the sessions `its`, all done, is pushed and has a pull request. */
+/** What of the sessions `its`, all done and none left out, is pushed and has a pull request. */
 function outWords(its: readonly SessionSnapshot[], left: number): string {
+  if (its.length === 0) return "nothing goes out";
   if (its.every(({ info }) => info.branch?.pushed === false)) return "nothing is pushed";
   if (left > 0) return "not all of it is pushed";
   const { toOpen, open } = pullsOf(its);
@@ -106,8 +112,10 @@ export function allDone(
   // The one that goes on with its work has its state, and main has said to both where that is on its way out.
   const now = its.map((s) => nowIn(s, sessions));
   if (its.length === 0 || !now.every(isDone)) return null;
-  const left = now.filter(({ info }) => isToPush(info)).length;
-  return { words: outWords(now, left), next: nextOut(now, left) };
+  // What you left out on Landing doesn't wait to go.
+  const goes = now.filter((s) => !isLeftOut(s));
+  const left = goes.filter(({ info }) => isToPush(info)).length;
+  return { words: outWords(goes, left), next: nextOut(goes, left) };
 }
 
 function cut(text: string): string {
