@@ -1,4 +1,4 @@
-# NNNN. Remember in a worktree holds for its whole repository
+# 2450. Remember in a worktree holds for its whole repository
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

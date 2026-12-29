@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
-- **Amended by:** [NNNN. Remember in a worktree holds for its whole repository](NNNN-a-worktrees-remember-holds-for-its-repository.md)
+- **Amended by:** [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md)
 
 ## Context
 
