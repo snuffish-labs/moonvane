@@ -2,7 +2,16 @@
 
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { AppPage } from "../../shared/app-pane.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
@@ -20,7 +29,7 @@ import { errorText } from "../error-text.js";
 import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
 import { lazyView } from "../lazy-view.js";
-import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
+import { type PanelRange, shareOfParent, useHeight, usePanelSize, useWidth } from "../panel-size.js";
 import { questionOf } from "../review/question.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
@@ -33,6 +42,7 @@ import { InlineSurfaceList, type StageApp, StageTools, SurfaceStage } from "./Su
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import type { SurfaceStoreSnapshot } from "./surface-store.js";
+import { useTerminalPane, withBlock } from "./terminal-pane.js";
 import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
 import { useUnsent } from "./unsent.js";
 import "./surface-stage.css";
@@ -228,6 +238,24 @@ export function SessionView({
     setStageHidden,
   );
   const onAppCommand = appTab.onCommand;
+  const viewRef = useRef<HTMLDivElement>(null);
+  const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
+  const toMessage = useCallback(() => {
+    uncoverChat();
+    setFocusSignal((n) => n + 1);
+  }, []);
+  const giveClaude = useCallback(
+    (block: string) => {
+      setDraft((now) => withBlock(now, block));
+      toMessage();
+    },
+    [toMessage],
+  );
+  const terminals = useTerminalPane({
+    ...{ session: sessionId, offered: stage === undefined, height: useHeight(viewRef) },
+    ...{ inert: showStarting, onGive: giveClaude, onMessage: toMessage },
+  });
+  const onTerminalCommand = useEffectEvent(terminals.onCommand);
   const [finding, setFinding] = useState(false);
 
   const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage, surfaceSnap, {
@@ -250,6 +278,7 @@ export function SessionView({
   useEffect(
     () =>
       onSessionCommand(sessionId, (cmd) => {
+        if (onTerminalCommand(cmd)) return;
         const said = agents.giveBack(cmd);
         if (onAppCommand(said, showStage, setStageHidden)) return;
         handleSessionSurfaceCommand(said, client, setStageHidden, toggleMaximized);
@@ -377,12 +406,11 @@ export function SessionView({
     onReview,
   );
 
-  const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
-
   return (
     <SourceReviewContext.Provider value={sourceReview}>
       <SurfaceWorkersContext.Provider value={subagents}>
         <div
+          ref={viewRef}
           className="kd-session-view"
           data-has-stage={hasStageContent || undefined}
           style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}
@@ -527,6 +555,7 @@ export function SessionView({
             </Finding.Provider>
             <FindInPage pane={containerRef} open={finding} onOpen={setFinding} />
           </div>
+          {terminals.place}
 
           {showStarting && (
             <div className="kd-session-starting">

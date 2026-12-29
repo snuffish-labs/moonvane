@@ -1604,7 +1604,7 @@ describe("the Space leader", () => {
       .getAllByRole("listitem")
       .filter((r) => r.getAttribute("aria-disabled") === "true")
       .map((r) => r.textContent?.slice(0, 1));
-    expect(off).toEqual(["r", "a", "v", "m", "w", "z"]);
+    expect(off).toEqual(["r", "a", "v", "c", "m", "w", "z"]);
   });
 
   it("asks the open pull request's review for zen mode, which hides the sidebar, and does nothing while none is open", () => {

@@ -1,4 +1,5 @@
 import type { Mark, Point } from "../../shared/marks.js";
+import { role } from "../role-colour.js";
 
 /** Length of each of the arrowhead's two lines, in CSS pixels. */
 const ARROW_HEAD = 10;
@@ -19,16 +20,6 @@ export function anchorOf(m: Mark): Point {
   if (m.kind === "box") return [m.x + m.w, m.y];
   if (m.kind === "arrow") return m.from;
   return m.points[0] ?? [0, 0];
-}
-
-/** A role token's colour as the page shows it now (tokens are light-dark() pairs, which a canvas can't read). */
-function role(name: string): string {
-  const probe = document.createElement("span");
-  probe.style.color = `var(${name})`;
-  document.body.append(probe);
-  const color = getComputedStyle(probe).color;
-  probe.remove();
-  return color;
 }
 
 /** Each box's edge, pen stroke and arrow on `g` in the pick colour, as the marks show; `k` scales CSS pixels. */

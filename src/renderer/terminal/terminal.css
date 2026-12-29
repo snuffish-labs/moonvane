@@ -1,0 +1,39 @@
+/* The terminals under a session's conversation (board TE-terminal). Their place and height are surface-stage.css's. */
+.kd-terminals-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-terminals-tabs {
+  display: flex;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.kd-terminals-tabs > .kd-stage-tab {
+  min-width: 0;
+  max-width: var(--tab-max);
+  white-space: nowrap;
+}
+.kd-terminals-acts {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.kd-terminal-area {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+}
+.kd-terminal-area:focus-within {
+  border-color: var(--focus);
+}
+.kd-terminal {
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+}

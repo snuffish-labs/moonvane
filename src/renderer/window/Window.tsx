@@ -339,6 +339,7 @@ type KeyProps = OnShown &
 const SESSION_KEYS = [
   "session.review",
   "session.app",
+  "session.shell",
   "session.maximize",
   "session.rename",
   "session.done",
@@ -347,9 +348,14 @@ const SESSION_KEYS = [
 ] as const satisfies readonly ShortcutId[];
 type SessionKey = (typeof SESSION_KEYS)[number];
 
+/** What a coordinator has none of. */
+const NOT_A_COORDINATORS: readonly SessionKey[] = ["session.review", "session.app", "session.shell", "session.handoff"];
+/** Held down, they would go on to archive the session shown next, or do and undo what they do in turn. */
+const NOT_HELD: readonly SessionKey[] = ["session.archive", "session.maximize", "session.app", "session.shell"];
+
 const blockedSessionKey = (id: SessionKey, p: KeyProps) =>
   (p.pull && id !== "session.done" && id !== "session.archive") ||
-  (p.coordinator && (id === "session.review" || id === "session.app" || id === "session.handoff")) ||
+  (p.coordinator && NOT_A_COORDINATORS.includes(id)) ||
   (p.queued && id === "session.done") ||
   (p.over !== null && id === "session.maximize");
 
@@ -365,6 +371,10 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
       // Review stands in the session's place.
       if (p.over) p.onOver(null);
       dispatchSurfaceCommand({ kind: p.over ? "show-app" : "toggle-app" }, session);
+    },
+    "session.shell": () => {
+      if (p.over) p.onOver(null);
+      dispatchSurfaceCommand({ kind: p.over ? "show-terminal" : "toggle-terminal" }, session);
     },
     "session.maximize": () => p.onPanes({ maximize: "beside" }),
     "session.rename": p.onRename,
@@ -428,8 +438,7 @@ function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | 
   if (id) return () => WINDOW_ACTS[id](p);
   const own = SESSION_KEYS.find((one) => isKey(e, one, mac));
   if (!own) return workspaceAct(windowKey(e, mac), p);
-  // Held down, it would go on to archive the session shown next, or maximize and restore in turn.
-  if (e.repeat && (own === "session.archive" || own === "session.maximize" || own === "session.app")) return undefined;
+  if (e.repeat && NOT_HELD.includes(own)) return undefined;
   // An open menu or list keeps its place over what it was opened from.
   if (own === "session.maximize" && layerOpen()) return undefined;
   return sessionAct(own, p);
@@ -455,6 +464,7 @@ const SPACE_ACTS = {
     if (p.session !== null && !p.pull && !p.coordinator) window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   },
   "space.app": (p) => sessionAct("session.app", p)?.(),
+  "space.shell": (p) => sessionAct("session.shell", p)?.(),
   "space.message": (_, main) => {
     uncoverChat();
     focusMessageBox(main);
@@ -609,6 +619,12 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
             "Show the running app, or put it away",
             () => sessionAct("session.app", p)?.(),
             chips("session.app"),
+          ),
+          cmd(
+            "terminal",
+            "Open the terminal under the conversation, or fold it",
+            () => sessionAct("session.shell", p)?.(),
+            chips("session.shell"),
           ),
           cmd("stage", "Show or hide the surface stage", () =>
             dispatchSurfaceCommand({ kind: "toggle-stage" }, sessionId),

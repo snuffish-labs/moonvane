@@ -23,7 +23,12 @@ export function initialPaintAssets(html: string): string[] {
  * renderer's total JS, which has no budget.
  */
 export function bundleCheck(root: string): { report: string; problems: string[]; totalJsBytes: number } {
-  const budget = budgetsOf(root, "bundle", ["largestChunkBytes", "highlightJsBytes", "initialPaintJsBytes"]);
+  const budget = budgetsOf(root, "bundle", [
+    "largestChunkBytes",
+    "highlightJsBytes",
+    "terminalJsBytes",
+    "initialPaintJsBytes",
+  ]);
   const chunksIn = (dir: string) =>
     readdirSync(dir)
       .filter((file) => file.endsWith(".js"))
@@ -36,6 +41,8 @@ export function bundleCheck(root: string): { report: string; problems: string[];
   const initialPaint = initialFiles.map((file) => ({ bytes: statSync(join(renderer, file)).size }));
   // Shiki and its grammars (decision 0024) load only when code is first coloured, so they have a budget of their own.
   const highlight = chunksIn(join(assets, "highlight"));
+  // xterm.js comes as one file, larger than any other, and loads with the first terminal you open (decision 2393).
+  const terminal = chunksIn(join(assets, "terminal"));
   const largest = [...chunks, ...highlight].reduce((a, b) => (b.bytes > a.bytes ? b : a), { file: "none", bytes: 0 });
   const rows = [
     {
@@ -45,6 +52,7 @@ export function bundleCheck(root: string): { report: string; problems: string[];
     },
     { name: `Largest chunk (${largest.file})`, value: largest.bytes, limit: budget.largestChunkBytes },
     { name: `Syntax colours (${highlight.length} files)`, value: sum(highlight), limit: budget.highlightJsBytes },
+    { name: `Terminal (${terminal.length} files)`, value: sum(terminal), limit: budget.terminalJsBytes },
   ];
   const show = (bytes: number) => `${(bytes / 1000).toFixed(1)} kB`;
   const { report, problems } = budgetCheck("Renderer bundle", "bytes", rows, show);

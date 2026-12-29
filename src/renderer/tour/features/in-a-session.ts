@@ -691,6 +691,45 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "terminal",
+      name: "The terminal",
+      does: "Your own shell in the session's folder, under the conversation, for what asks you for something: a sign-in, git add -p, a new project's questions. It goes on while it is folded. Claude can't type in it, and reads it only when you give it what it shows.",
+      wayIn: "Its key, or Open the terminal in the palette.",
+      keys: "{session.shell} · {leader} {space.shell}",
+      shortcuts: [
+        "Session: Open the terminal under the conversation or go to it, or fold it from inside",
+        "Space: The terminal",
+      ],
+      commands: ["terminal"],
+      line: ["terminal"],
+      place: "session",
+      demonstration: {
+        from: "a shell",
+        steps: [
+          {
+            says: "{session.shell} opens your shell under the conversation, in the session's folder.",
+            does: [{ press: "{session.shell}" }],
+            shows: "fix/cart-rounding $",
+          },
+          {
+            says: "A command can ask you something, as in any terminal.",
+            does: [{ write: "git add -p" }, { press: "↵" }],
+            shows: "Stage this hunk",
+          },
+          {
+            says: "Give to Claude puts what it shows, or what you selected in it, in your message.",
+            does: [{ click: "Give to Claude", in: "Terminal" }],
+            shows: "```",
+          },
+          {
+            says: "The same key folds it from inside, or goes back to it. What runs in it goes on.",
+            does: [{ press: "{session.shell}" }, { press: "{session.shell}" }],
+            shows: { gone: "Give to Claude" },
+          },
+        ],
+      },
+    },
+    {
       id: "mcp-servers",
       name: "MCP servers",
       does: "Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools.",

@@ -218,6 +218,8 @@ export interface PaletteContext {
   review(): void;
   /** Shows the running app beside the session's chat. */
   app(): void;
+  /** Opens the terminal under the session's conversation. */
+  shell(): void;
   shortcuts(): void;
   /** Sends feedback, as ⇧⌘F does. */
   feedback(): void;
@@ -366,6 +368,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
             chips("session.app"),
             c.app,
             "app preview browser server localhost dev run",
+          ),
+          command(
+            "terminal",
+            "Open the terminal",
+            chips("session.shell"),
+            c.shell,
+            "terminal shell console command prompt",
           ),
           command(
             "surface-stage",
