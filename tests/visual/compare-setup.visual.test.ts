@@ -97,6 +97,11 @@ writesBesideBoards([
   ),
   board("GS-azure", setUp({ claude: CLAUDE, gitHub: readGitHub }), through("Connect Azure DevOps", "Set up MoonVane")),
   board(
+    "GS-azure-no-cli",
+    setUp({ claude: CLAUDE, gitHub: readGitHub, tools: { ...FOUND, az: null } }),
+    through("Connect Azure DevOps", "Set up MoonVane"),
+  ),
+  board(
     "GS-end",
     setUp({ claude: CLAUDE, gitHub: readGitHub }),
     through("You're ready", "Set up MoonVane", "Skip Azure DevOps"),

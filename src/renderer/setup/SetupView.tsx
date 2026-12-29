@@ -5,7 +5,7 @@
 import type { DevOpsState } from "@moonvane/azure-devops/protocol";
 import type { GitHubState } from "@moonvane/github/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { SetupTools } from "../../main/setup/tools.js";
 import type { SettingsSnapshot } from "../../shared/ipc.js";
@@ -16,7 +16,7 @@ import { errorText } from "../error-text.js";
 import { DevOpsAccount } from "../settings/Accounts.js";
 import { ClaudeStep, claudeWho } from "./ClaudeStep.js";
 import { GitHubStep, gitHubWho } from "./GitHubStep.js";
-import { type How, Mark, Row, SignInCommand } from "./parts.js";
+import { type How, Mark, OutLink, Row, SignInCommand } from "./parts.js";
 import "../settings/settings.css";
 import "./setup.css";
 
@@ -60,8 +60,8 @@ function useTools(onError: (error: string) => void) {
   return { tools, look };
 }
 
-/** The three sign-ins, asked once each, and what follows them. */
-function useSignIns() {
+/** The three sign-ins and the settings beside them. Claude's needs Claude Code, so it is asked once `claudeCode` is there. */
+function useSignIns(claudeCode: string | null) {
   const accounts = bridge().settings;
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
   const [claude, setClaude] = useState<ClaudeAccountState | null>(null);
@@ -69,19 +69,31 @@ function useSignIns() {
   const [azure, setAzure] = useState<DevOpsState | null>(null);
   useEffect(() => accounts.onChange(setSettings), [accounts]);
   useEffect(() => accounts.gitHub.onChange(setGitHub), [accounts]);
+  /** Counts the answers asked for, so a slow check can't take the place of a token saved since. */
+  const asked = useRef(0);
+  const onClaude = useCallback((account: ClaudeAccountState | null) => {
+    asked.current += 1;
+    setClaude(account);
+  }, []);
   const askClaude = useCallback(() => {
-    setClaude(null);
-    accounts.claude
+    onClaude(null);
+    const mine = asked.current;
+    void accounts.claude
       .account()
-      .then(setClaude, (err: unknown) => setClaude({ state: "error", via: null, error: errorText(err) }));
-  }, [accounts]);
-  useEffect(askClaude, [askClaude]);
+      .catch((err: unknown): ClaudeAccountState => ({ state: "error", via: null, error: errorText(err) }))
+      .then((account) => mine === asked.current && setClaude(account));
+  }, [accounts, onClaude]);
+  useEffect(() => {
+    if (claudeCode !== null) askClaude();
+  }, [claudeCode, askClaude]);
+  // The step for it asks again each time it opens: what is known stands until that is answered.
+  const onAzure = useCallback((state: DevOpsState | null) => state && setAzure(state), []);
   useEffect(() => {
     accounts.devOps
       .account()
       .then(setAzure, (err: unknown) => setAzure({ state: "error", via: null, error: errorText(err) }));
   }, [accounts]);
-  return { accounts, settings, standing: { claude, github, azure }, askClaude, setClaude, setAzure };
+  return { accounts, settings, standing: { claude, github, azure }, askClaude, onClaude, onAzure };
 }
 
 type SignIns = ReturnType<typeof useSignIns>;
@@ -119,22 +131,31 @@ export function SetupView({
   onDone,
 }: {
   mac: boolean;
-  /** Finished or skipped; `tour` when the user goes on to the Tour. */
-  onDone: (to: "home" | "tour") => void;
+  /** Finished, on to a first session or the Tour, or skipped, back to what was open. */
+  onDone: (to: "home" | "tour" | "back") => void;
 }) {
   const [at, setAt] = useState<At>("welcome");
+  const early = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const { tools, look } = useTools(setError);
   useWindowBehind();
-  const signIns = useSignIns();
+  const signIns = useSignIns(tools && tools.claude);
   const who = whoIn(signIns.standing, Object.keys(signIns.settings?.trackedRepositories ?? {}).length);
   const failed = failedIn(signIns.standing);
   const how = (step: Step) => howOf(step, at, who, failed);
   /** The first step after `from` that still has something to do. */
   const goOn = (from: At) => {
+    const next = STEPS.slice(STEPS.indexOf(from as Step) + 1).find((step) => !who[step]);
+    early.current = next !== undefined && signIns.standing[next] === null;
     setError(null);
-    setAt(STEPS.slice(STEPS.indexOf(from as Step) + 1).find((step) => !who[step]) ?? "end");
+    setAt(next ?? "end");
   };
+  // A step reached before its sign-in was answered is passed over all the same, if that turns out to work.
+  useEffect(() => {
+    if (!early.current || !isStep(at) || signIns.standing[at] === null) return;
+    early.current = false;
+    if (who[at]) goOn(at);
+  });
 
   return (
     // Not dismissible: Esc in a field would lose a half-pasted token with the whole setup. Skip setup leaves it.
@@ -171,7 +192,7 @@ export function SetupView({
               claudeCode={tools && tools.claude !== null}
               how={how}
               who={who}
-              onSkip={() => onDone("home")}
+              onSkip={() => onDone("back")}
               onStart={() => goOn("welcome")}
             />
           )}
@@ -183,11 +204,11 @@ export function SetupView({
                 done={who[at] !== null}
                 onBack={() => setAt(STEPS[STEPS.indexOf(at) - 1] ?? "welcome")}
                 onNext={() => goOn(at)}
-                onSkipAll={() => onDone("home")}
+                onSkipAll={() => onDone("back")}
               />
             </>
           )}
-          {at === "end" && <End who={who} onDone={onDone} />}
+          {at === "end" && <End who={who} failed={failed} onDone={onDone} />}
         </div>
       </DialogContent>
     </Dialog>
@@ -247,7 +268,7 @@ function StepBody(props: {
   who: Who;
 }) {
   const { tools, look, who } = props;
-  const { accounts, settings, standing, askClaude, setClaude, setAzure } = props.signIns;
+  const { accounts, settings, standing, askClaude, onClaude, onAzure } = props.signIns;
   if (props.step === "claude")
     return (
       <>
@@ -259,7 +280,7 @@ function StepBody(props: {
             path={tools.claude}
             onLook={look}
             onAsk={askClaude}
-            onAccount={setClaude}
+            onAccount={onClaude}
           />
         )}
       </>
@@ -289,7 +310,15 @@ function StepBody(props: {
       <h1 tabIndex={-1}>Connect Azure DevOps</h1>
       <p>See the pull requests that wait for you and the work items that are yours.</p>
       {settings && (
-        <DevOpsAccount devOps={accounts.devOps} team={settings.team} follow={accounts.follow} onState={setAzure}>
+        <DevOpsAccount devOps={accounts.devOps} team={settings.team} follow={accounts.follow} onState={onAzure}>
+          {tools && !tools.az && !who.azure && (
+            <div className="kd-setup-pair kd-settings-rows">
+              <Row how="later" name="No Azure CLI on this computer">
+                A token works without it. Once it is installed, MoonVane can use its sign-in.
+              </Row>
+              <OutLink href="https://learn.microsoft.com/cli/azure/install-azure-cli">How to install it</OutLink>
+            </div>
+          )}
           {tools?.az && !who.azure && (
             <div className="kd-settings-rows">
               <SignInCommand tool="az" command="az login" title="Signed out of the Azure CLI?">
@@ -325,15 +354,17 @@ function StepFoot(props: { step: Step; done: boolean; onBack: () => void; onNext
   );
 }
 
-function End({ who, onDone }: { who: Who; onDone: (to: "home" | "tour") => void }) {
+function End(props: { who: Who; failed: Record<Step, boolean>; onDone: (to: "home" | "tour") => void }) {
+  const { who, failed, onDone } = props;
   return (
     <>
       <h1 tabIndex={-1}>You're ready</h1>
       <p>Pick a folder and tell Claude what to work on.</p>
       <div className="kd-settings-rows">
         {STEPS.map((step) => (
-          <Row key={step} how={who[step] ? "done" : "skipped"} name={NAMES[step]}>
-            {who[step] ?? "Skipped. Connect it any time in Settings › Accounts."}
+          <Row key={step} how={who[step] ? "done" : failed[step] ? "failed" : "skipped"} name={NAMES[step]}>
+            {who[step] ??
+              `${failed[step] ? "Doesn't work yet" : "Skipped"}. Connect it any time in Settings › Accounts.`}
           </Row>
         ))}
       </div>

@@ -36,17 +36,24 @@ export function Row({ how, name, children }: { how: How; name: string; children:
   );
 }
 
+/** A button to a page in the browser. */
+export const OutLink = ({ href, children }: { href: string; children: string }) => (
+  <a className="kd-button" data-variant="secondary" href={href} target="_blank" rel="noreferrer">
+    {children} ↗
+  </a>
+);
+
 /** A command the user runs, with Copy and what else `children` holds. */
 export function Command(props: {
   title: string;
   note: ReactNode;
   command: string;
-  /** What another button said of its press; Copy's own takes its place. */
-  said?: Report | null;
+  /** What another button said of its press, and what takes that away when Copy has its own to say. */
+  other?: { said: Report | null; onCopy: () => void };
   children?: ReactNode;
 }) {
   const [copied, setCopied] = useState<Report | null>(null);
-  const said = props.said ?? copied;
+  const said = props.other?.said ?? copied;
   return (
     <div className="kd-setup-block">
       <span className="kd-settings-label">{props.title}</span>
@@ -55,7 +62,10 @@ export function Command(props: {
         <code className="kd-setup-command">{props.command}</code>
         <Button
           variant="secondary"
-          onClick={() => void copyText(props.command, "Copied. Paste it in a terminal.", "the command").then(setCopied)}
+          onClick={() => {
+            props.other?.onCopy();
+            void copyText(props.command, "Copied. Paste it in a terminal.", "the command").then(setCopied);
+          }}
         >
           Copy
         </Button>
@@ -78,7 +88,12 @@ export function SignInCommand(props: { tool: SetupTool; title: string; command: 
       .catch((err: unknown) => setFailed({ text: errorText(err), failed: true }));
   };
   return (
-    <Command title={props.title} note={props.children} command={props.command} said={failed}>
+    <Command
+      title={props.title}
+      note={props.children}
+      command={props.command}
+      other={{ said: failed, onCopy: () => setFailed(null) }}
+    >
       <Button variant="secondary" onClick={open}>
         Open in Terminal
       </Button>

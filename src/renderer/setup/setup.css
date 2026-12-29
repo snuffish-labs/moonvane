@@ -122,7 +122,7 @@
 }
 .kd-settings-rows > * + .kd-setup-block,
 .kd-setup-block + .kd-settings-row,
-.kd-setup-pair {
+.kd-settings-rows > .kd-setup-pair {
   border-top: var(--rule) solid var(--line);
 }
 .kd-setup-pair {

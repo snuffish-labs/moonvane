@@ -662,7 +662,7 @@ function Setup(props: { guide: ReturnType<typeof useSetup>; mac: boolean; onTour
             // Gone at once, so the Tour doesn't find it in its way.
             flushSync(guide.done);
             if (to === "tour") onTour();
-            else onHome();
+            else if (to === "home") onHome();
           }}
         />
       </Suspense>

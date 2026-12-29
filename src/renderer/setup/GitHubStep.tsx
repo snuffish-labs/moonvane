@@ -6,20 +6,13 @@ import type { GitHubBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import { TrackedRepositories } from "../settings/TrackedRepositories.js";
-import { Command, Row, SignInCommand } from "./parts.js";
+import { Command, OutLink, Row, SignInCommand } from "./parts.js";
 
 /** "sam-l · 3 repositories tracked"; null while the sign-in doesn't work. */
 export function gitHubWho(state: GitHubState | null, tracked: number): string | null {
   if (state?.state !== "on" || !state.read || state.error) return null;
   return `${state.read.account.login} · ${tracked === 1 ? "1 repository" : `${tracked} repositories`} tracked`;
 }
-
-/** GitHub's own page on installing the CLI. */
-const Install = () => (
-  <a className="kd-button" data-variant="secondary" href="https://cli.github.com" target="_blank" rel="noreferrer">
-    Other ways to install it ↗
-  </a>
-);
 
 export function GitHubStep(props: {
   gitHub: GitHubBridge;
@@ -60,7 +53,7 @@ export function GitHubStep(props: {
           </div>
         )}
         <div className="kd-settings-row">
-          <Install />
+          <OutLink href="https://cli.github.com">Other ways to install it</OutLink>
         </div>
       </div>
     );

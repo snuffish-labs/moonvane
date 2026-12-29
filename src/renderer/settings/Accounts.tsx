@@ -407,7 +407,9 @@ export function DevOpsAccount({
     void account().then(setState);
   }, [account]);
   useEffect(ask, [ask]);
-  useEffect(() => onState?.(state), [onState, state]);
+  useEffect(() => {
+    onState?.(state);
+  }, [onState, state]);
   const signedIn = state?.state === "signed-in";
   // DevOps' Sign in brings an open Settings forward: a sign-in that ran out since then shows, with what to do.
   useEffect(() => {

@@ -33,6 +33,7 @@ const ALL: SetupTools = { claude: "/home/sam/.local/bin/claude", gh: "gh", az: "
 
 let toolsNow: SetupTools;
 let tellGitHub: (state: GitHubState) => void;
+const account = vi.fn<() => Promise<ClaudeAccountState>>();
 const setToken = vi.fn<(token: string) => Promise<ClaudeAccountState>>();
 const signIn = vi.fn<(tool: string) => Promise<void>>();
 const use = vi.fn<() => Promise<void>>();
@@ -43,6 +44,7 @@ async function open(
   now: { tools?: SetupTools; claude?: ClaudeAccountState; azure?: DevOpsState; github?: GitHubState } = {},
 ) {
   toolsNow = now.tools ?? ALL;
+  if (!account.getMockImplementation()) account.mockResolvedValue(now.claude ?? { state: "signed-out" });
   const refused = () => Promise.reject(new Error("not asked here"));
   vi.stubGlobal("moonvane", {
     setup: { tools: async () => toolsNow, signIn },
@@ -51,7 +53,7 @@ async function open(
         fn({ trackedRepositories: {}, team: null });
         return () => undefined;
       },
-      claude: { account: async () => now.claude ?? { state: "signed-out" }, setToken },
+      claude: { account: () => account(), setToken },
       devOps: { account: async () => now.azure ?? { state: "signed-out" }, signIn: refused, teams: refused },
       gitHub: {
         onChange: (fn: typeof tellGitHub) => {
@@ -73,7 +75,7 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 const heading = (name: string) => screen.findByRole("heading", { name });
 
 beforeEach(() => {
-  for (const fn of [setToken, signIn, use, onDone]) fn.mockReset();
+  for (const fn of [account, setToken, signIn, use, onDone]) fn.mockReset();
   signIn.mockResolvedValue();
   use.mockResolvedValue();
 });
@@ -151,7 +153,7 @@ describe("the guided start", () => {
     press("Skip setup");
     press(/Set up MoonVane/);
     press("Skip setup");
-    expect(onDone.mock.calls).toEqual([["home"], ["home"]]);
+    expect(onDone.mock.calls).toEqual([["back"], ["back"]]);
   });
 
   it("asks before it uses the GitHub CLI, shows why GitHub can't be read, and then who is signed in", async () => {
@@ -169,5 +171,64 @@ describe("the guided start", () => {
     expect(screen.getByText("Signed in with the GitHub CLI")).toBeTruthy();
     press(/Next/);
     await heading("Connect Azure DevOps");
+  });
+
+  it("checks a token that was there only once Claude Code is", async () => {
+    await open({ tools: { ...ALL, claude: null }, claude: CLAUDE });
+    press(/Set up MoonVane/);
+    await screen.findByText("MoonVane can't find Claude Code on this computer.");
+    expect(account).not.toHaveBeenCalled();
+    toolsNow = ALL;
+    press("Check again");
+    // It works, so there is nothing left to do in the step.
+    await heading("Connect GitHub");
+  });
+
+  it("passes over a step whose sign-in is answered after it opened", async () => {
+    let answer: (now: ClaudeAccountState) => void = () => undefined;
+    account.mockReturnValue(new Promise((done) => (answer = done)));
+    await open();
+    press(/Set up MoonVane/);
+    await heading("Sign in to Claude");
+    act(() => answer(CLAUDE));
+    await heading("Connect GitHub");
+  });
+
+  it("keeps a new token's sign-in when the check of the old one fails later", async () => {
+    let fail: (why: Error) => void = () => undefined;
+    account.mockReturnValue(new Promise((_, no) => (fail = no)));
+    setToken.mockResolvedValue(CLAUDE);
+    await open();
+    press(/Set up MoonVane/);
+    fireEvent.change(await screen.findByLabelText("2. Paste it here"), { target: { value: "sk-ant-oat01-new" } });
+    press(/Sign in/);
+    await heading("Connect GitHub");
+    await act(async () => fail(new Error("expired")));
+    press("Back");
+    expect(screen.getByText("sam@claude.example · Max")).toBeTruthy();
+  });
+
+  it("says what Copy did after no terminal could be opened", async () => {
+    signIn.mockRejectedValue(new Error("MoonVane can't find a terminal to open."));
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => undefined } });
+    await open();
+    press(/Set up MoonVane/);
+    press("Open in Terminal");
+    await screen.findByText("MoonVane can't find a terminal to open.");
+    press("Copy");
+    expect(await screen.findByText("Copied. Paste it in a terminal.")).toBeTruthy();
+    expect(screen.queryByText("MoonVane can't find a terminal to open.")).toBeNull();
+  });
+
+  it("says that a token works where there is no Azure CLI, and what doesn't work yet at the end", async () => {
+    await open({
+      ...{ tools: { ...ALL, az: null }, claude: CLAUDE, github: GITHUB },
+      azure: { state: "error", via: "token", error: "Azure DevOps refused the token." },
+    });
+    await screen.findByText("sam@claude.example · Max");
+    press(/Set up MoonVane/);
+    expect(await screen.findByText("No Azure CLI on this computer")).toBeTruthy();
+    press("Skip Azure DevOps");
+    expect(screen.getByText("Doesn't work yet. Connect it any time in Settings › Accounts.")).toBeTruthy();
   });
 });
