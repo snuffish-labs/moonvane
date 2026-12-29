@@ -4,14 +4,18 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-/** The autostart entry that opens `exec` at login, with `exec` quoted as the Desktop Entry spec asks. */
+/** One argument of an `Exec` line, quoted as the Desktop Entry spec asks. */
+export function quotedExec(arg: string): string {
+  return `"${arg.replace(/["`$\\]/g, (c) => `\\${c}`)}"`;
+}
+
+/** The autostart entry that opens `exec` at login. */
 export function autostartEntry(exec: string): string {
-  const quoted = `"${exec.replace(/["`$\\]/g, (c) => `\\${c}`)}"`;
   return [
     "[Desktop Entry]",
     "Type=Application",
     "Name=MoonVane",
-    `Exec=${quoted}`,
+    `Exec=${quotedExec(exec)}`,
     "X-GNOME-Autostart-enabled=true",
     "",
   ].join("\n");

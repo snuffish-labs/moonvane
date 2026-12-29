@@ -78,6 +78,14 @@ describe("the built app", () => {
       .toBe(true);
   }, 30_000);
 
+  it.skipIf(isMac)("gives a Linux dock the icon of its window", () => {
+    const share = join(home, ".local", "share");
+    const entry = readFileSync(join(share, "applications", "moonvane.desktop"), "utf8");
+    const icon = /^Icon=(.+)$/m.exec(entry)?.[1] ?? "";
+    expect(icon).toMatch(/\/moonvane\/dock-idle(-latte)?\.png$/);
+    expect(existsSync(icon)).toBe(true);
+  });
+
   it("runs sessions in a utility process of its own", async () => {
     const utilities = await app.evaluate(({ app }) =>
       app

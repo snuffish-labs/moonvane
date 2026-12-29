@@ -27,6 +27,17 @@ Home lists three checks at the foot of the sidebar (`src/main/sessions/setup-che
 | Alerts: Dock badge (unsigned build) | Nothing to fix. macOS shows no notifications from an unsigned build; the Dock badge and a bounce stand in. |
 | Alerts: no notifications | Turn **Notifications** on in Settings › Needs you & alerts, or the system can't show them. |
 
+## No tray icon on GNOME
+
+GNOME shows the icons of apps like MoonVane only through an extension. Install **AppIndicator and KStatusNotifierItem
+Support** (`gnome-shell-extension-appindicator` on Arch) and turn it on, then start MoonVane again:
+
+```sh
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
+GNOME's own **Status Icons** extension isn't enough: it shows only the older icons of X11 apps.
+
 ## The token file is refused
 
 Sessions sign in with the `claude setup-token` subscription token kept encrypted in `claude-token.json` (set in

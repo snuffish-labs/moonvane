@@ -127,7 +127,7 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { IssueWrites } from "./github/issue-writes.js";
 import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
-import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
+import { Alerts, dockIconFile, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
@@ -190,6 +190,7 @@ import {
   folderFromSecondInstance,
 } from "./windows/dock.js";
 import { launchBanner } from "./windows/launch-failures.js";
+import { writeLauncher } from "./windows/linux-launcher.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
 
@@ -1659,6 +1660,28 @@ async function copyDiagnostics(): Promise<void> {
   }
 }
 
+// An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
+const linuxExecPath = process.env.APPIMAGE ?? process.execPath;
+
+let launcherWrites: Promise<void> = Promise.resolve();
+/** Gives MoonVane its icon in a Linux dock, in the look Settings picks. An isolated launch leaves your desktop alone. */
+function applyLauncher(): Promise<void> {
+  if (process.platform !== "linux" || explicitProfile) return Promise.resolve();
+  const iconName = dockIconFile("idle", settingsStore.current.dockIcon, nativeTheme.shouldUseDarkColors);
+  // One at a time: two quick picks would otherwise write the same file at once.
+  launcherWrites = launcherWrites
+    .then(() =>
+      writeLauncher({
+        dataHome: process.env.XDG_DATA_HOME || join(app.getPath("home"), ".local", "share"),
+        command: app.isPackaged ? [linuxExecPath] : [linuxExecPath, root],
+        icon: join(root, "assets", "icons", iconName),
+        iconName,
+      }),
+    )
+    .catch(showFailure("MoonVane couldn't set its Dock icon", "writing the desktop entry"));
+  return launcherWrites;
+}
+
 /** MoonVane's settings, key map, Claude Code defaults and window look (src/main/settings/main-settings.ts). */
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
@@ -1667,8 +1690,7 @@ const settingsStore = new MainSettings({
   appData: app.getPath("appData"),
   platform: process.platform,
   isPackaged: app.isPackaged,
-  // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
-  linuxExecPath: process.env.APPIMAGE ?? process.execPath,
+  linuxExecPath,
   log,
   always: { all: () => always.all(), remove: (repository, key) => always.remove(repository, key) },
   onError: (title, detail) => reportError(title, detail),
@@ -1706,6 +1728,7 @@ const settingsStore = new MainSettings({
   onSettingsChanged: () => {
     tourMarks.look();
     alerts.onSettingsChanged();
+    void applyLauncher();
     keepAwake.look();
     pushSetupChecks();
   },
@@ -2472,11 +2495,16 @@ app.whenReady().then(async () => {
       },
       openExternal: (url) => shell.openExternal(url),
     });
+    // Before the window: a desktop looks its entry up when the window opens.
+    await applyLauncher();
     win = createWindow(PAGE_URL);
     applyJump();
     alerts.onSettingsChanged();
     // Auto follows the system's appearance while the theme is System.
-    nativeTheme.on("updated", () => alerts.onThemeUpdated());
+    nativeTheme.on("updated", () => {
+      alerts.onThemeUpdated();
+      void applyLauncher();
+    });
     applyStatusRing();
     void refreshDockMenu();
     // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.

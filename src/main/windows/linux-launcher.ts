@@ -1,0 +1,61 @@
+// MoonVane's place in a Linux desktop. A dock or taskbar finds a window's icon in the .desktop entry that carries the
+// window's app id (`desktopName` in package.json); without that entry it shows a generic icon.
+
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { quotedExec } from "../settings/login-item.js";
+
+/** Says that MoonVane wrote the entry, so one you wrote yourself is left alone. */
+const OURS = "X-MoonVane-Launcher=true";
+
+export interface Launcher {
+  /** `$XDG_DATA_HOME`, or ~/.local/share. */
+  dataHome: string;
+  /** The command that starts this MoonVane: the program and its arguments. */
+  command: readonly string[];
+  /** The icon to show, an absolute path. An AppImage's own files are gone once it quits, so it is copied. */
+  icon: string;
+  /** The copy's name. A name for each look, since a desktop keeps showing a file it has read. */
+  iconName: string;
+}
+
+function launcherEntry(command: readonly string[], icon: string): string {
+  return [
+    "[Desktop Entry]",
+    "Type=Application",
+    "Name=MoonVane",
+    "Comment=A desktop workspace for Claude Code",
+    `Exec=${command.map(quotedExec).join(" ")}`,
+    `Icon=${icon}`,
+    "StartupWMClass=moonvane",
+    "Categories=Development;",
+    OURS,
+    "",
+  ].join("\n");
+}
+
+async function readIfThere(file: string): Promise<string | null> {
+  try {
+    return await readFile(file, "utf8");
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+/** Writes the entry and its icon, unless the entry is there already or is one you wrote yourself. */
+export async function writeLauncher({ dataHome, command, icon, iconName }: Launcher): Promise<void> {
+  const file = join(dataHome, "applications", "moonvane.desktop");
+  const now = await readIfThere(file);
+  if (now !== null && !now.includes(OURS)) return;
+  const icons = join(dataHome, "moonvane");
+  const copy = join(icons, iconName);
+  await mkdir(icons, { recursive: true });
+  // Read and written, not copied: a build keeps the icon inside its asar, which only reads go through.
+  await writeFile(copy, await readFile(icon));
+  const entry = launcherEntry(command, copy);
+  // The desktop reads all its entries again when one is written.
+  if (now === entry) return;
+  await mkdir(join(dataHome, "applications"), { recursive: true });
+  await writeFile(file, entry);
+}
