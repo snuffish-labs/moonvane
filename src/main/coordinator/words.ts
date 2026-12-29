@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
-import { RULE_CHARS } from "@moonvane/core/protocol";
+import { type RemovedSpan, RULE_CHARS } from "@moonvane/core/protocol";
 import { FILES, itemNamed, ownPart } from "../../shared/copied.js";
 import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 import type { Rules } from "../../shared/rules.js";
@@ -224,8 +224,11 @@ export class Words {
     });
   }
 
-  /** The user rewound a coordinator's chat, and `left` is what they typed that is still in it. */
-  rewound(coordinator: string, left: readonly string[]): void {
+  /**
+   * The user rewound a coordinator's chat, or took a turn out of it, and `left` is what they typed that is still in it.
+   * `removed`: when that turn was.
+   */
+  rewound(coordinator: string, left: readonly string[], removed?: readonly RemovedSpan[]): void {
     const still = new Set(left.map((text) => oneLine(ownPart(text))));
     const kept = this.#of(coordinator);
     const typed = kept.typed.filter((t) => still.has(oneLine(t.text)));
@@ -233,10 +236,12 @@ export class Words {
     // surely stands, or before the first that reads the same.
     const last = [...still].findLast((text) => typed.some((t) => oneLine(t.text) === text));
     const until = typed.find((t) => oneLine(t.text) === last)?.at ?? 0;
+    const answerStands = (at: number) =>
+      removed ? !removed.some(({ from, to }) => from <= at && (to === null || at < to)) : at < until;
     const stands = (w: Word) =>
       w.question === undefined
         ? typed.some((t) => t.at === w.saidAt && t.text.match(finderOf(w.quote)))
-        : w.saidAt < until;
+        : answerStands(w.saidAt);
     const words = ending(kept.words, "rewound", (w) => !stands(w));
     this.#note({ ...this.#kept, [coordinator]: { ...kept, typed, words } });
   }

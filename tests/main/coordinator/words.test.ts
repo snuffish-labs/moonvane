@@ -1513,6 +1513,18 @@ describe("an answer to a question of the coordinator's own", () => {
     expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
   });
 
+  it("ends when the user removes the turn they gave it in, and not when they remove another", async () => {
+    const { by, report, word, tell, process } = await answered();
+    const at = Date.now();
+    const remove = (from: number, to: number | null) =>
+      process(by).tell({ type: "rewound", left: [GOAL], removed: [{ from, to }] });
+    remove(0, at - 60_000);
+    remove(at + 60_000, null);
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    remove(at - 60_000, null);
+    expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
+  });
+
   it("holds after a relaunch, though its sessions get other ids", async () => {
     const { by, report, word, tell, sessions, got } = await answered();
     await tell(by, report, word);

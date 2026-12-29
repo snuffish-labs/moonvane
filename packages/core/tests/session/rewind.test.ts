@@ -48,7 +48,7 @@ const from = value("--resume");
 const id = argv.includes("--fork-session") || !from ? randomUUID() : from;
 let mode = value("--permission-mode");
 appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model: value("--model") }) + "\\n");
-const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
+const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").filter((l) => l.endsWith("}")).map((l) => JSON.parse(l)) : [];
 let cost = entries.findLast((e) => e.type === "cost-state")?.totalCostUSD ?? 0;
 const say = (m) => console.log(JSON.stringify(m));
 const keep = (type, uuid, message) => {
@@ -80,7 +80,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     if (m.message.content === "die") process.exit(1);
     if (m.message.content.startsWith("close ")) await useTool("surface_close", { id: m.message.content.slice(6) });
     const tool = /^(surface|patch) "/.exec(m.message.content)?.[1];
-    if (tool) await useTool(tool === "surface" ? "surface_open" : "surface_patch", { dsl: m.message.content });
+    if (tool) {
+      const call = { id: randomUUID(), name: tool === "surface" ? "surface_open" : "surface_patch", input: { dsl: m.message.content } };
+      await useTool(call.name, call.input);
+      keep("assistant", randomUUID(), { id: randomUUID(), role: "assistant", model: "opus", content: [{ ...call, type: "tool_use", name: "mcp__kladler_ui__" + call.name }] });
+      keep("user", randomUUID(), { role: "user", content: [{ type: "tool_result", tool_use_id: call.id, content: "ok" }] });
+    }
     const [, own, input] = /^(checklist|note_choice) (.*)$/.exec(m.message.content) ?? [];
     if (own) await useTool(own, JSON.parse(input), "moonvane-checklist");
     const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
@@ -151,6 +156,9 @@ function session(argv: string[] = []) {
     messages()
       .map((m) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join(""))
       .filter(Boolean);
+  /** The user's newest message that says `text`. */
+  const idOf = (text: string) =>
+    messages().findLast((m) => m.role === "user" && m.parts.some((p) => "content" in p && p.content === text))?.id;
   /** The `$data` of each open surface, as a tab that started over at the last hello has it. */
   const surfaces = () => {
     const open: Record<string, unknown> = {};
@@ -207,12 +215,9 @@ function session(argv: string[] = []) {
     wait,
     ids: () => posted.flatMap((m) => (m.type === "session" ? [m.id] : [])),
     turn: (text: string) => turnOf(() => send({ type: "send", text })),
-    rewind: (text: string) => {
-      const target = messages().findLast(
-        (m) => m.role === "user" && m.parts.some((p) => "content" in p && p.content === text),
-      );
-      send({ type: "rewind", messageId: target?.id });
-    },
+    rewind: (text: string) => send({ type: "rewind", messageId: idOf(text) }),
+    remove: (text: string) => send({ type: "remove-turn", messageId: idOf(text) }),
+    putBack: () => send({ type: "put-back" }),
     /** Waits until Claude Code has started `times` times and is ready. */
     started: (times: number) =>
       wait(() => {
@@ -516,6 +521,177 @@ describe("a coordinator's rewind", () => {
   }, 30_000);
 });
 
+describe("removing a turn", () => {
+  const LINE = "Turn removed";
+  const savedOf = (id: string | null | undefined) =>
+    readFileSync(join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"), `${id}.jsonl`), "utf8");
+  const three = async (argv: string[] = []) => {
+    const s = session(argv);
+    for (const text of ["one", "two", "three"]) await s.turn(text);
+    return s;
+  };
+
+  it("takes it from the chat and from Claude, and keeps what came after, also after a restart", async () => {
+    const s = await three();
+    const [first] = s.ids();
+    const original = savedOf(first);
+    s.remove("two");
+    // The second click of a double click.
+    s.remove("two");
+    await s.started(2);
+    expect(s.words()).toEqual(["one", "Answer to one", LINE, "three", "Answer to three"]);
+    const now = s.ids().at(-1);
+    expect(now).not.toBe(first);
+    expect(starts()[1]?.from).toBe(now);
+    expect(savedOf(now)).not.toContain("two");
+    expect(savedOf(first)).toBe(original);
+
+    await s.turn("four");
+    const words = ["one", "Answer to one", "three", "Answer to three", "four", "Answer to four"];
+    expect(s.words()).toEqual(words);
+    await s.stop();
+    const again = session(["--resume", String(now)]);
+    await again.wait(() => expect(again.words()).toEqual(words));
+    // Its messages are found by the ids the copy gave them.
+    await again.started(3);
+    again.remove("three");
+    await again.started(4);
+    expect(again.words()).toEqual(["one", "Answer to one", LINE, "four", "Answer to four"]);
+    await again.stop();
+  }, 30_000);
+
+  it("puts it back in the chat and for Claude, one after the other, until the conversation goes on", async () => {
+    const s = await three();
+    const [first] = s.ids();
+    const all = s.words();
+    s.remove("two");
+    await s.started(2);
+    s.remove("three");
+    await s.started(3);
+    expect(s.words()).toEqual(["one", "Answer to one", LINE]);
+    s.putBack();
+    await s.started(4);
+    expect(s.words()).toEqual(["one", "Answer to one", LINE, "three", "Answer to three"]);
+    s.putBack();
+    await s.started(5);
+    expect(s.words()).toEqual(all);
+    expect(s.ids().at(-1)).toBe(first);
+    expect(starts()[4]?.from).toBe(first);
+
+    s.remove("one");
+    await s.started(6);
+    await s.turn("four");
+    s.putBack();
+    await s.wait(() => expect(s.words().at(-1)).toMatch(/^Couldn't put the turn back: The conversation has gone on/));
+    expect(starts()).toHaveLength(6);
+    await s.stop();
+  }, 30_000);
+
+  it("starts over when it was the only turn, and puts that back too", async () => {
+    const s = session();
+    await s.turn("one");
+    s.remove("one");
+    await s.started(2);
+    expect(s.words()).toEqual([LINE]);
+    expect(s.ids().at(-1)).toBeNull();
+    expect(starts()[1]?.from).toBeUndefined();
+    s.putBack();
+    await s.started(3);
+    expect(s.words()).toEqual(["one", "Answer to one"]);
+    expect(starts()[2]?.from).toBe(s.ids()[0]);
+    await s.stop();
+  }, 30_000);
+
+  it("puts a turn back into a copy that had no turn of its own yet", async () => {
+    const first = await three();
+    const id = String(first.ids().at(-1));
+    await first.stop();
+    const copy = session(["--fork", id]);
+    await copy.started(2);
+    copy.remove("two");
+    await copy.started(3);
+    copy.putBack();
+    await copy.started(4);
+    expect(copy.words()).toEqual(["one", "Answer to one", "two", "Answer to two", "three", "Answer to three"]);
+    // Not the session it copied, which stays as it is.
+    expect(copy.ids().at(-1)).not.toBe(id);
+    copy.remove("two");
+    await copy.started(5);
+    expect(copy.words()).toEqual(["one", "Answer to one", LINE, "three", "Answer to three"]);
+    await copy.stop();
+  }, 30_000);
+
+  it("says why it can't, and leaves the session as it runs", async () => {
+    const t = new TranscriptFile(project);
+    t.you("one");
+    t.claude("Answer to one");
+    t.compact("What came before");
+    t.you("two");
+    t.claude("Answer to two");
+    const s = session(["--resume", t.save(home)]);
+    await s.started(1);
+    s.remove("one");
+    await s.wait(() => expect(s.words().at(-1)).toMatch(/^Couldn't remove the turn: Claude goes on from a summary/));
+    s.send({ type: "send", text: "hang" });
+    await s.wait(() => expect(s.words()).toContain("hang"));
+    s.remove("two");
+    await s.wait(() => expect(s.words().at(-1)).toMatch(/^Couldn't remove the turn: Claude is still working/));
+    expect(s.words().slice(0, 5)).toEqual(["one", "Answer to one", "What came before", "two", "Answer to two"]);
+    expect(starts()).toHaveLength(1);
+    await s.stop();
+  }, 30_000);
+
+  it("closes the surfaces the turn opened and keeps the others, also over a later rewind", async () => {
+    const s = session();
+    const late = 'surface "late" wait=false { text "Late" }';
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    await s.turn(late);
+    await s.turn('patch "plan" { data /step = 1 }');
+    await s.turn("last");
+    s.remove(late);
+    await s.started(2);
+    expect(s.surfaces()).toEqual({ plan: { step: 1 } });
+    s.putBack();
+    await s.started(3);
+    expect(s.surfaces()).toEqual({ plan: { step: 1 }, late: {} });
+    s.remove(late);
+    await s.started(4);
+    s.rewind("last");
+    await s.started(5);
+    expect(s.surfaces()).toEqual({ plan: { step: 1 } });
+    expect(s.words()).not.toContain(LINE);
+    await s.stop();
+  }, 30_000);
+
+  it("takes what Claude noted in it from the checklist, and brings that back with it", async () => {
+    const s = session();
+    const note = (choice: string) => `note_choice ${JSON.stringify({ choice, over: "x", why: "y" })}`;
+    await s.turn(note("First"));
+    await s.turn(note("Second"));
+    await s.turn(note("Third"));
+    s.remove(note("Second"));
+    await s.started(2);
+    const choices = () => s.checklist().flatMap((n) => n.choices);
+    expect(choices()).toEqual(["First", "Third"]);
+    expect(s.checklist().map((n) => n.after)).toEqual(["note_choice", "note_choice"]);
+    s.putBack();
+    await s.started(3);
+    expect(choices()).toEqual(["First", "Second", "Third"]);
+    await s.stop();
+  }, 30_000);
+
+  it("tells main of a coordinator's which messages are left, and when the turn was", async () => {
+    const s = await three(["--coordinator"]);
+    s.remove("two");
+    await s.started(2);
+    const [told] = s.posted.flatMap((m) => (m.type === "rewound" ? [m] : []));
+    expect(told?.left).toEqual(["one", "three"]);
+    const [span] = told?.removed ?? [];
+    expect(span?.from).toBeLessThanOrEqual(span?.to ?? 0);
+    await s.stop();
+  }, 30_000);
+});
+
 describe("what MoonVane said to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" };
   const ORDER = { who: "coordinator", label: "decided without you", word: "#4211 goes first" };
@@ -757,6 +933,21 @@ describe("a resumed session", () => {
     await s.stop();
   }, 30_000);
 
+  it("keeps the subagents of the turns that stay when one is removed", async () => {
+    const s = session(["--resume", withSubagents()]);
+    await s.started(1);
+    await s.turn("two");
+    s.remove("two");
+    await s.started(2);
+    expect(s.agents().size).toBe(8);
+    s.putBack();
+    await s.started(3);
+    s.remove("Look around");
+    await s.started(4);
+    expect(s.agents().size).toBe(0);
+    await s.stop();
+  }, 30_000);
+
   it("shows a subagent whose last words nothing calls its answer as stopped, and counts only the time it worked", async () => {
     const s = session(["--resume", withSubagents()]);
     await s.started(1);
@@ -901,6 +1092,18 @@ describe("what main hears that a session spent", () => {
     },
     30_000,
   );
+
+  it("is only what a turn costs once a removed turn is put back", async () => {
+    const s = session();
+    for (const text of ["one", "two"]) await s.turn(text);
+    s.remove("one");
+    await s.started(2);
+    s.putBack();
+    await s.started(3);
+    await s.turn("three");
+    expect(spent(s)).toEqual([TURN, TURN, TURN]);
+    await s.stop();
+  }, 30_000);
 
   it("is a whole turn's cost when a rewind right after a restart leaves the old totals behind", async () => {
     const first = session();
