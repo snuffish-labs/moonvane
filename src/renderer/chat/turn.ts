@@ -34,8 +34,12 @@ const UNANSWERED = JSON.stringify({ status: "interrupted" });
 const CUT =
   /^(Exit code \d+\n)?\[Request interrupted by user|^The user doesn't want to .*STOP what you are doing and wait for the user|<error>Command was aborted before completion<\/error>\s*$/;
 
-/** What a card that you closed without an answer gives its call. */
-const CLOSED = new Set([STOPPED_WAITING, WROTE_INSTEAD]);
+/** What a card that you closed without an answer gives its call, in the words of 2026-12-28 too: a session keeps them. */
+const CLOSED = new Set([
+  STOPPED_WAITING,
+  WROTE_INSTEAD,
+  "The user closed this question without answering it and wrote a message instead. Go by that message.",
+]);
 
 function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
   const content = typeof p.content === "string" ? p.content : "";

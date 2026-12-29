@@ -411,5 +411,9 @@
     .kd-composer-lead {
       display: none;
     }
+    .kd-composer-instead {
+      position: absolute;
+      clip-path: inset(50%);
+    }
   }
 }

@@ -582,7 +582,7 @@ describe("agent.ts turns (AG-UI runs)", () => {
     const agent = new Agent(config(), ev, q.fn);
     await agent.start();
     agent.send("a");
-    agent.steer("also b");
+    void agent.steer("also b", [], "b");
     await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(1));
     expect(runIds(ev.chunks, "RUN_STARTED")).toHaveLength(1);
     expect(q.calls.inputs.map((m) => [m.message.content, m.priority])).toEqual([
@@ -590,6 +590,27 @@ describe("agent.ts turns (AG-UI runs)", () => {
       ["also b", "next"],
     ]);
     expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
+  });
+
+  it("says when Claude Code has a steered message, and doesn't wait for one that never says so", async () => {
+    const took = (id: string) =>
+      ({ type: "command_lifecycle", command_uuid: id, state: "queued" }) as unknown as SDKMessage;
+    const q = scriptedQuery([[init("none")], [took("another"), took("b")], []]);
+    const agent = new Agent(config(), events(), q.fn);
+    await agent.start();
+    vi.useFakeTimers();
+    try {
+      agent.send("a");
+      const heard: string[] = [];
+      void agent.steer("also b", [], "b").then(() => heard.push("b"));
+      void agent.steer("also c", [], "c").then(() => heard.push("c"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(heard).toEqual(["b"]);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(heard).toEqual(["b", "c"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a message steered in too late for the turn gets the next one, before what is sent after it", async () => {
@@ -604,7 +625,7 @@ describe("agent.ts turns (AG-UI runs)", () => {
     const agent = new Agent(config(), ev, q.fn);
     await agent.start();
     agent.send("a", "run-a", [], "a");
-    agent.steer("too late", [], "late");
+    void agent.steer("too late", [], "late");
     await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a"]));
     // Still busy, so nothing takes the next turn for its own.
     expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true"]);

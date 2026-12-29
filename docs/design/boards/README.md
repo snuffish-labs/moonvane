@@ -21,6 +21,10 @@ are made up.
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
 [#2300](https://github.com/snuffish-labs/moonvane/issues/2300).
 
+`CT-approval` is an approval and `CT-surface` a surface Claude waits for, both with what you want instead in the message box. They
+are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
+[#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
+
 `CT-compact` is a session opened again after Claude Code compacted its conversation, and `CT-compact-open` the same with
 the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
 compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.

@@ -77,6 +77,11 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
   return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: chips("briefs.edit") } : {})} />;
 }
 
+function deniedBy({ change, tool }: ApprovalCard): string {
+  if (change) return "the change";
+  return tool === "Bash" ? "the command" : "it";
+}
+
 /**
  * A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
@@ -88,6 +93,8 @@ export function Approval(props: {
   /** Needs you's ⌘↵, which allows from anywhere in the window. */
   keys?: boolean;
   band?: Band | undefined;
+  /** The chat's: what you write in the message box denies it. */
+  closes?: boolean | undefined;
   mac?: boolean;
 }) {
   const { card, onAnswer, onReview, keys = false, band, mac = isMac() } = props;
@@ -104,6 +111,9 @@ export function Approval(props: {
         <p className="kd-card-note">
           Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.
         </p>
+      )}
+      {props.closes && !denying && (
+        <p className="kd-card-note">Or write what you want instead. That denies {deniedBy(card)}.</p>
       )}
       {denying && (
         <input
@@ -356,6 +366,7 @@ function OpenCard(props: CardViewProps) {
         onAnswer={(a) => answer(card.id, a)}
         onReview={props.onReview}
         band={band}
+        closes={props.closes}
         {...(mac !== undefined ? { mac } : {})}
       />
     );
