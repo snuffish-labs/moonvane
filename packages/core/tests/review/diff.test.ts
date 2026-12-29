@@ -333,7 +333,7 @@ describe("editLines", () => {
     const cwd = repo({ "a.txt": `${lines(5)}\n` });
     writeFileSync(join(cwd, "a.txt"), `${lines(5).replace("line 3", "Claude's")}\n`);
     await expect(editLines(cwd, "a.txt", edit(3, ["line 3"], ["mine"]))).rejects.toThrow(
-      /no longer matches a\.txt, so it wasn't saved/,
+      /^That change no longer matches a\.txt, so it wasn't saved\.$/,
     );
     expect(read(cwd, "a.txt")).toContain("Claude's");
   });

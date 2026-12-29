@@ -195,6 +195,23 @@ describe("changing lines in a session's review", () => {
     expect(save().disabled).toBe(false);
   });
 
+  it("reads the file again as you leave a field it refused", async () => {
+    const { edit, diff } = await open();
+    edit.mockRejectedValue(new Error("no"));
+    clickInLine(6);
+    press("e");
+    press("Escape");
+    expect(diff).toHaveBeenCalledTimes(1);
+    press("e");
+    type("mine");
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    await screen.findByRole("alert");
+    expect(diff).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(written(), { key: "Escape" });
+    await waitFor(() => expect(diff).toHaveBeenCalledTimes(2));
+  });
+
   it("goes back to words you haven't saved rather than drop them for a review, a scope, a revert or a comment", async () => {
     const { send } = await open();
     clickInLine(5);

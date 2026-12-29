@@ -613,7 +613,10 @@ async function applyHunk(top: string, path: string, hunk: Hunk, how: string[], d
   try {
     await writeFile(patch, hunkPatch(path, hunk));
     await git(top, ["apply", ...how, "--whitespace=nowarn", patch]).catch((err: unknown) => {
-      throw new Error(`That change no longer matches ${path}, so it wasn't ${done}: ${(err as Error).message}`);
+      const why = (err as Error).message;
+      // Its own words for a file that moved on say nothing more.
+      const says = /patch does not apply|already exists in working directory/.test(why) ? "." : `: ${why}`;
+      throw new Error(`That change no longer matches ${path}, so it wasn't ${done}${says}`);
     });
   } finally {
     await rm(dirname(patch), { recursive: true, force: true });

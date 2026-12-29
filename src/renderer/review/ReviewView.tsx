@@ -446,7 +446,7 @@ export function ReviewView(props: ReviewProps) {
   const { pane, refocus } = diffs;
   const editing = useEditing({
     ...{ sessionId, files, pane, refocus, edit, mac },
-    onSaved: showNewest,
+    onRead: showNewest,
   });
   /** Whether lines you have changed stand unsaved, which then take the focus; ones you haven't go. */
   const holdsEdit = () => {

@@ -19,14 +19,16 @@ export function useEditing(p: {
   pane: RefObject<HTMLElement | null>;
   /** Writes your lines; none where they can't be changed. */
   edit: ((sessionId: string, path: string, hunk: Hunk) => Promise<void>) | undefined;
-  /** Reads the diff again, with the lines as saved. */
-  onSaved: () => void;
+  /** Reads the diff again: with the lines as saved, or as they are on disk when they couldn't be. */
+  onRead: () => void;
   refocus: () => void;
   mac: boolean;
 }) {
-  const { sessionId, files, pane, edit, onSaved, refocus, mac } = p;
+  const { sessionId, files, pane, edit, onRead, refocus, mac } = p;
   const [at, setAt] = useState<Editing | null>(null);
   const saved = useRef<{ files: SessionDiff[]; caret: Caret } | null>(null);
+  /** The field was told that the file isn't what the diff shows. */
+  const refused = useRef(false);
   /** Where the cursor goes once the lines are drawn again. */
   const back = useRef<{ path: string; caret: Caret } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another session's files are other files.
@@ -75,12 +77,16 @@ export function useEditing(p: {
     onLeave: () => {
       if (at) back.current = { path: at.path, caret: at.caret };
       setAt(null);
+      if (refused.current) onRead();
+      refused.current = false;
     },
     onSave: async (hunk: Hunk, caret: Caret) => {
       if (!at || !edit) return;
+      refused.current = true;
       await edit(sessionId, at.path, hunk);
+      refused.current = false;
       saved.current = { files, caret };
-      onSaved();
+      onRead();
     },
   };
 }
