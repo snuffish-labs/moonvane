@@ -7,8 +7,9 @@ import type { OpenPull, WayOut } from "../../shared/landing.js";
 import { counted } from "../window/sessions.js";
 
 /** What stands after its pull request, if that is open; null for nothing. */
-function outWords({ next, failed, signIn, leftOut }: WayOut, commits: number, isPushed: boolean): string | null {
-  if (leftOut) return isPushed ? null : "stays here";
+function outWords({ next, failed, signIn, stays }: WayOut, commits: number, isPushed: boolean): string | null {
+  if (stays === "built-on") return "waits for one that stays here";
+  if (stays) return isPushed ? null : "stays here";
   const why = failed === undefined ? "" : ` · ${failed.replace(/\.$/, "")}`;
   if (next === "push")
     return failed === undefined && commits > 0 ? `↑ ${counted(commits, "commit")}` : `not pushed${why}`;

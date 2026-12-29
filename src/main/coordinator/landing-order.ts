@@ -149,13 +149,16 @@ class Order {
   #answers: Answers;
   #signal: AbortSignal;
   #unread: Map<string, string>;
-  /** Those you left out: they keep their places, and none of the others is held against them. */
-  #out: ReadonlySet<string>;
+  /**
+   * Those that don't go: you left them out, and once `rows` has read them also what is built on one of those. They keep
+   * their places, and none of the others is held against them.
+   */
+  #stay: ReadonlySet<string>;
 
   constructor(home: string, read: Read, out: ReadonlySet<string>, answers: Answers, signal: AbortSignal) {
     this.#home = home;
     this.#read = read;
-    this.#out = out;
+    this.#stay = out;
     this.#answers = answers;
     this.#signal = signal;
     this.#unread = new Map(read.unread);
@@ -258,7 +261,7 @@ class Order {
         continue;
       }
       if (!whys.has(id)) whys.set(id, placeOf(work, ids.slice(i + 1), before, changed));
-      if (this.#out.has(id)) continue;
+      if (this.#stay.has(id)) continue;
       on = await this.#landed(on, work, merged);
       before.push(id);
     }
@@ -270,11 +273,11 @@ class Order {
     const target = (await this.#merge(this.#read.onto.commit, work.commit)).conflicts.length > 0;
     const clashes: string[] = [];
     for (const other of changed) {
-      if (other === work || this.#out.has(other.id)) continue;
+      if (other === work || this.#stay.has(other.id)) continue;
       const { conflicts } = await this.#merge(work.commit, other.commit);
       if (conflicts.length === 0) continue;
       clashes.push(other.id);
-      if (this.#out.has(work.id)) continue;
+      if (this.#stay.has(work.id)) continue;
       const said = whys.get(other.id);
       if (said?.is === "conflict") {
         if (!said.with.includes(work.id)) said.with.push(work.id);
@@ -285,9 +288,18 @@ class Order {
     return { is: "conflict", with: [...others, ...clashes], target, files };
   }
 
+  /** Those you left out, and each whose branch would take the commits of one along that `origin` doesn't have. */
+  async #withBuiltOn(changed: readonly Changed[]): Promise<Set<string>> {
+    const only = new Set<string>();
+    for (const work of changed) if (this.#stay.has(work.id) && !(await this.#isPushed(work))) only.add(work.id);
+    const on = changed.filter(({ holds }) => holds.some((id) => only.has(id)));
+    return new Set([...this.#stay, ...on.map((work) => work.id)]);
+  }
+
   /** The rows in your order `kept`, with those it doesn't have after them, or in MoonVane's own; and that one's ids. */
   async rows(kept: readonly string[]): Promise<{ own: string[]; rows: LandingRow[] }> {
     const changed = await this.#changed();
+    this.#stay = await this.#withBuiltOn(changed);
     const own = await this.#own(changed);
     const ids = arranged(own, kept);
     const whys = await this.#whys(ids, changed);

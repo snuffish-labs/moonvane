@@ -2,7 +2,7 @@
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
 import { summaryOf } from "../../shared/cards.js";
-import { goesOnIn, isCommitted, isToPush } from "../../shared/landing.js";
+import { goesOnIn, isCommitted, isCounted, isToPush } from "../../shared/landing.js";
 import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
@@ -53,13 +53,10 @@ const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped"
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
   (status === "Stopped" && !byYou(info)) || cannotStart(info) ? "error" : ring;
 
-const isLeftOut = ({ info }: SessionSnapshot) => info.wayOut?.leftOut === true;
-
-/** Whether a session is done and nothing of its is only in its folder, which is no matter for one you left out. */
-const isDone = (session: SessionSnapshot) => {
-  const { ring, status, info } = session;
+/** Whether a session is done and nothing of its is only in its folder, which is no matter for one that stays. */
+const isDone = ({ ring, status, info }: SessionSnapshot) => {
   if (status === "Stopped") return false;
-  return isLeftOut(session) ? ring === "done" || info.finished === true : ring === "done" && isCommitted(info);
+  return info.wayOut?.stays ? ring === "done" || info.finished === true : ring === "done" && isCommitted(info);
 };
 
 /** What a press on Landing, or in Pull requests once nothing is left there, does next, in a sentence where that isn't plain. */
@@ -112,8 +109,7 @@ export function allDone(
   // The one that goes on with its work has its state, and main has said to both where that is on its way out.
   const now = its.map((s) => nowIn(s, sessions));
   if (its.length === 0 || !now.every(isDone)) return null;
-  // What you left out on Landing doesn't wait to go.
-  const goes = now.filter((s) => !isLeftOut(s));
+  const goes = now.filter(({ info }) => isCounted(info.wayOut));
   const left = goes.filter(({ info }) => isToPush(info)).length;
   return { words: outWords(goes, left), next: nextOut(goes, left) };
 }

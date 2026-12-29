@@ -1,5 +1,5 @@
 import { startedInOf } from "../../shared/folders.js";
-import { goesOnIn, isToPush, type WayOut } from "../../shared/landing.js";
+import { goesOnIn, isCounted, isToPush, type WayOut } from "../../shared/landing.js";
 import { heldByWindow, type Limits, spentUpBy, waitsFor } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -72,8 +72,7 @@ export function coordinatorStatus({
 
 /** What of its sessions' work no remote has, once all are done, else what lacks a pull request, else how many are open. */
 function pushedWords(all: CoordinatorNow["its"]): string | false {
-  // What you left out on Landing doesn't wait to go.
-  const its = all.filter((s) => !s.out?.leftOut);
+  const its = all.filter((s) => isCounted(s.out));
   if (its.length === 0) return false;
   if (its.every((s) => s.pushed === false)) return "nothing pushed";
   const left = its.filter((s) => s.toPush).length;
@@ -193,10 +192,13 @@ export function coordinatorRows(
       const phases = [id, ...earlierPhases.map((e) => e.id)].map((phase) => byId.get(phase)?.info);
       const started = phases.find((s) => s?.startedBy === row.id);
       const stopped = status === "Stopped";
+      const now = byId.get(id)?.info ?? started;
+      // What keeps it from being done, such as a file that isn't committed, is no matter for one that stays.
+      const isOver = now?.finished && started?.wayOut?.stays;
       return started
         ? [
             {
-              ring: ringIn(other, byId.get(id)?.info ?? started),
+              ring: isOver && !stopped ? "done" : ringIn(other, byId.get(id)?.info ?? started),
               ...{
                 stopped,
                 queued: started.state === "queued",

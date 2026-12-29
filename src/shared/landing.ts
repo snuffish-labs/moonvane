@@ -115,8 +115,8 @@ export type OpenPull = { key: NonNullable<LandingRow["pull"]>["key"]; draft: boo
 
 /** Where a session's work is on its way out from its coordinator's Landing. */
 export type WayOut = {
-  /** You left it out there, so what it holds doesn't wait to go. */
-  leftOut?: true;
+  /** What it holds doesn't wait to go: you left it out there, or its branch is built on one you left out. */
+  stays?: "left-out" | "built-on";
   /** What the button there does next for it: push its branch, or only open its pull request; null for neither. */
   next: "push" | "open" | null;
   /** How many others that button sends. */
@@ -131,7 +131,12 @@ export type WayOut = {
   pull?: OpenPull;
 };
 
-function nextOf(row: LandingRow, { host }: Landing): WayOut["next"] {
+/** The sessions you left out whose commits the branch of `row` holds and no remote has, so that it can't go either. */
+export const waitsOn = ({ holds = [] }: LandingRow, rows: readonly LandingRow[]): string[] =>
+  holds.filter((id) => rows.some((one) => one.session === id && one.leftOut && !one.pushed));
+
+function nextOf(row: LandingRow, { host, rows }: Landing): WayOut["next"] {
+  if (waitsOn(row, rows).length > 0) return null;
   if (row.why === null || row.why.is === "gone" || row.why.is === "unread") return null;
   if (leftOf(row, { pulls: false }).push) return "push";
   return host !== null && lacksPull(row) ? "open" : null;
@@ -142,9 +147,11 @@ export function wayOutOf(row: LandingRow, landing: Landing): WayOut | undefined 
   const { pushed, pull, failed, leftOut } = row;
   const { host, pulls, rows, untracked } = landing;
   const next = nextOf(row, landing);
-  if (next === null && !pushed && !pull?.open && !leftOut) return undefined;
+  const builtOn = waitsOn(row, rows).length > 0 && "built-on";
+  const stays = leftOut ? "left-out" : builtOn;
+  if (next === null && !pushed && !pull?.open && !stays) return undefined;
   return {
-    ...(leftOut && { leftOut }),
+    ...(stays && { stays }),
     ...{ next, opens: host !== null && pulls, ...(host !== null && !pulls && { signIn: HOSTS[host].name }) },
     others: rows.filter((one) => one !== row && nextOf(one, landing) !== null).length,
     ...(failed !== undefined && { failed }),
@@ -152,14 +159,17 @@ export function wayOutOf(row: LandingRow, landing: Landing): WayOut | undefined 
   };
 }
 
-/** Whether some of a session's work is still to be pushed: a branch isn't out when another one has its commits. One you left out has none. */
+/** Whether some of a session's work is still to be pushed: a branch isn't out when another one has its commits. One that stays has none. */
 export const isToPush = ({
   wayOut,
   workLeft,
 }: {
   wayOut?: WayOut | undefined;
   workLeft?: { commits: number } | null;
-}): boolean => !wayOut?.leftOut && (wayOut?.next === "push" || (workLeft?.commits ?? 0) > 0);
+}): boolean => !wayOut?.stays && (wayOut?.next === "push" || (workLeft?.commits ?? 0) > 0);
+
+/** Whether it counts among what goes out: one that stays doesn't, unless its pull request is open already. */
+export const isCounted = (wayOut: WayOut | undefined): boolean => !wayOut?.stays || wayOut.pull !== undefined;
 
 /** The session that goes on with the work of `s` in its worktree: the one the newest handoff there started, else itself. */
 export function goesOnIn<T extends { cwd: string; state: string; handoff?: { at: number } }>(

@@ -1064,7 +1064,7 @@ describe("a coordinator's tools", () => {
     const report = await sessions.start(web, null);
     const listed = async () => JSON.stringify(await ask(id, { tool: "list_sessions" }));
     expect(await listed()).not.toContain("leftOut");
-    sessions.noteWayOut(report, { leftOut: true, next: null, others: 0, opens: true });
+    sessions.noteWayOut(report, { stays: "left-out", next: null, others: 0, opens: true });
     expect(await listed()).toContain('"leftOut":true');
   });
 

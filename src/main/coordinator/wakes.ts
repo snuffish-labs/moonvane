@@ -145,6 +145,10 @@ type Seen = {
   open: Set<string>;
 };
 
+/** Its work is over: it is done, or only what isn't committed keeps it from that and it stays, so that is no matter. */
+const isThrough = ({ done, finished, wayOut }: SessionInfo): boolean =>
+  done === true || (finished === true && wayOut?.stays !== undefined);
+
 const KINDS: Record<Ask["kind"], string> = {
   approval: "an approval card",
   question: "a question card",
@@ -396,7 +400,8 @@ export class Wakes {
    */
   settled(): void {
     const list = this.#sessions()?.list() ?? [];
-    for (const s of list) if (s.startedBy !== undefined && !goesOnIn(s, list).done) this.#unfinished.add(s.startedBy);
+    for (const s of list)
+      if (s.startedBy !== undefined && !isThrough(goesOnIn(s, list))) this.#unfinished.add(s.startedBy);
     for (const id of this.#unfinished) {
       if (!list.some((s) => s.id === id)) this.#unfinished.delete(id);
       else if (this.#allDone(id)) this.#tellAllDone(id);
@@ -472,16 +477,15 @@ export class Wakes {
   }
 
   /**
-   * Whether coordinator `id` has sessions, and each is done and at rest with all its work committed. Of one you left out
-   * nothing has to be committed, since nothing of it goes out.
+   * Whether coordinator `id` has sessions, and each is done and at rest with all its work committed. Of one that
+   * stays, as you left it out on Landing, nothing has to be committed.
    */
   #allDone(id: string): boolean {
     const its = this.#its(id);
     const rests = (s: SessionInfo) =>
       s.state === "running" && s.stoppedAt === undefined && this.#sessions()?.working(s.id) === false;
-    const isThrough = (s: SessionInfo) =>
-      s.wayOut?.leftOut ? s.done === true || s.finished === true : s.done && isCommitted(s);
-    return its.length > 0 && its.every((s) => isThrough(s) && rests(s) && !this.#deps.cardWaits(s.id));
+    const isOver = (s: SessionInfo) => isThrough(s) && (s.wayOut?.stays !== undefined || isCommitted(s));
+    return its.length > 0 && its.every((s) => isOver(s) && rests(s) && !this.#deps.cardWaits(s.id));
   }
 
   /** The sessions its own go on in. */
@@ -504,19 +508,22 @@ export class Wakes {
   /** Branches, since the same commit can be on more than one. */
   #allDoneWords(id: string): string {
     const its = this.#its(id);
-    const goes = its.filter((s) => !s.wayOut?.leftOut);
+    const goes = its.filter((s) => !s.wayOut?.stays);
     const branches = goes.filter((s) => s.workLeft?.commits).length;
-    const stay = its.length - goes.length;
+    const stay = its.filter((s) => s.wayOut?.stays === "left-out").length;
+    const builtOn = its.length - goes.length - stay;
     const waits =
       branches === 0
         ? "Nothing waits"
         : `${counted(branches, "branch", "branches")} ${branches === 1 ? "waits" : "wait"}`;
-    const done = `Every session you started is done, with all of ${stay > 0 ? "the work that goes out" : "its work"} committed.`;
+    const done = `Every session you started is done, with all of ${goes.length < its.length ? "the work that goes out" : "its work"} committed.`;
     const left =
       stay > 0
         ? ` The person left ${counted(stay, "session")} out, so nothing of ${stay === 1 ? "it" : "them"} waits.`
         : "";
-    return `${done} ${waits} to be pushed, which is the person's to do or to ask for.${left}`;
+    const on =
+      builtOn > 0 ? ` ${counted(builtOn, "session")} built on that ${builtOn === 1 ? "stays" : "stay"} too.` : "";
+    return `${done} ${waits} to be pushed, which is the person's to do or to ask for.${left}${on}`;
   }
 
   /** A session that waited in the queue started at its turn, or couldn't and why. */

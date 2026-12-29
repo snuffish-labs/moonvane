@@ -936,10 +936,10 @@ describe("a push in that order", () => {
       expect(s.outOf("filter")).toEqual({ next: "push", others: 0, opens: true });
       await s.push();
       expect(s.devOps.openDraft.mock.calls.map(([ask]) => ask.source)).toEqual(["filter"]);
-      expect(s.outOf("export")).toEqual({ leftOut: true, next: null, others: 0, opens: true });
+      expect(s.outOf("export")).toEqual({ stays: "left-out", next: null, others: 0, opens: true });
       await s.landings().leaveOut(s.coordinator, s.ids.export ?? "", false);
       expect(s.outOf("export")).toMatchObject({ next: "push" });
-      expect(s.outOf("export")).not.toHaveProperty("leftOut");
+      expect(s.outOf("export")).not.toHaveProperty("stays");
     });
 
     it("opens a draft from each branch right after its push, with the session's name and brief", async () => {
@@ -1319,6 +1319,27 @@ describe("a push in that order", () => {
       git(s.at("filter"), "push", "-q", "origin", "filter");
       await s.push();
       expect(remote(s.origin)).toHaveLength(2);
+    });
+
+    it("holds what is built on it against none of the others either, and says that it stays too", async () => {
+      const s = await ready("filter", "export", "upgrade");
+      git(s.at("export"), "merge", "-q", "--no-edit", "filter");
+      change(s.at("upgrade"), { "src/filter.ts": "upgrade's\n" });
+      await s.order();
+      await s.landings().leaveOut(s.coordinator, s.ids.filter ?? "", true);
+      expect(Object.fromEntries(await s.says())).toMatchObject({
+        export: { is: "built-on" },
+        upgrade: { is: "clean", after: [] },
+      });
+      const wayOut = (name: string) =>
+        s
+          .sessions()
+          .list()
+          .find((one) => one.id === s.ids[name])?.wayOut;
+      expect(wayOut("export")).toMatchObject({ stays: "built-on", next: null });
+      expect(wayOut("upgrade")).toMatchObject({ next: "push", others: 0 });
+      await s.landings().push(s.coordinator, shownIn(await s.order(), [s.ids.export ?? ""]));
+      expect(remote(s.origin)).toEqual([`refs/heads/upgrade ${tip(s.at("upgrade"))}`]);
     });
 
     it("pushes nothing for a page from before you left it out", async () => {

@@ -532,7 +532,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 
 - `left-out.json` holds the sessions you unticked there, by the same links, which the window changes over
   `coordinator:leave-out` ([decision 2428](decisions/2428-you-untick-what-stays-out-of-landing.md)). Such a row has `leftOut`,
-  keeps its place and is compared with those that go, but none of those with it. `leftOf` and `wayOutOf` in
+  keeps its place and is compared with those that go, but none of those with it, nor with what is built on it. `leftOf` and `wayOutOf` in
   `src/shared/landing.ts` say that nothing of it is to be sent, so no other place counts it as waiting.
 
 - `Landings.push` is the only way to a push ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and only the

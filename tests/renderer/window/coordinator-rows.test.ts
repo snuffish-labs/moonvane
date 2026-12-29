@@ -78,10 +78,11 @@ describe("a coordinator's words", () => {
     expect(say([{ out: lacks }, { out: lacks }])).toBe("2 done · no pull request yet");
     expect(say([{ out: open }, { out: lacks }])).toBe("2 done · 1 draft to open");
     // What you left out on Landing doesn't wait to go.
-    const out: WayOut = { ...way, next: null, leftOut: true };
+    const out: WayOut = { ...way, next: null, stays: "left-out" };
     expect(say([{ out: open }, { out }])).toBe("2 done · 1 pull request open");
     expect(say([{ out: lacks }, { out }])).toBe("2 done · no pull request yet");
     expect(say([{ out }, { out }])).toBe("2 done");
+    expect(say([{ out: { ...open, next: null, stays: "left-out" } }, { out }])).toBe("2 done · 1 pull request open");
   });
 
   it("says its proposal before how its sessions do", () => {
@@ -142,6 +143,14 @@ describe("the rows of a coordinator and its sessions", () => {
       ...{ status: "Working", age: "2m" },
       ...{ path: "shop-web @ lanes/4211-date-filter", project: "~/code/shop-web" },
     });
+    // Files that aren't committed keep it from being done, which is no matter for one that stays.
+    const stays: WayOut = { ...way, next: null, stays: "left-out" };
+    const out = info("b", { startedBy: "c", branch, finished: true, wayOut: stays });
+    const [over] = coordinatorRows(
+      [own, row("a", { ring: "done", status: "Done" }), row("b")],
+      [coordinator, info("a", { startedBy: "c", branch }), out],
+    );
+    expect(over).toMatchObject({ ring: "done", status: "2 done · nothing pushed" });
     const landed = info("a", { startedBy: "c", branch: { ...branch, pushed: true }, wayOut: open });
     const [says] = coordinatorRows([own, row("a", { ring: "done", status: "Done" })], [coordinator, landed]);
     expect(says?.status).toBe("1 done · 1 pull request open");

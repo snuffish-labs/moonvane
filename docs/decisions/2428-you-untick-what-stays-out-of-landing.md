@@ -17,7 +17,7 @@ be pushed. Three ways were drawn, and Snuffish picked *A · Tick what goes*, wit
   same choice, so nothing asks which it is. It is kept in `left-out.json`, by the links of the coordinator and the session.
 - **Nothing about it counts for the others.** It may still work, have files that aren't committed or conflict, and they go all the
   same. A session built on it waits, since its branch would send the first one's commits too
-  ([1817](1817-landing-commits-and-a-gone-folder-comes-back.md)).
+  ([1817](1817-landing-commits-and-a-gone-folder-comes-back.md)), and counts for the others no more than the first.
 - **It no longer waits to go,** so the sidebar, the coordinator's turn and what MoonVane tells the coordinator leave it out of what
   is left to push. The coordinator sees that you left it out.
 - **Only you choose.** The coordinator has no tool for it. The press sends what the page showed, and main checks that as before

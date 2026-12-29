@@ -10,6 +10,7 @@ import {
   lacksPull,
   leftOf,
   type Why,
+  waitsOn,
 } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
 import { clockTime } from "../clock.js";
@@ -205,7 +206,6 @@ export function linesOf(landing: Landing, sessions: readonly SessionSnapshot[]):
     lines,
     there.map(({ row }) => row),
     places,
-    stay,
   );
 }
 
@@ -213,16 +213,12 @@ export function linesOf(landing: Landing, sessions: readonly SessionSnapshot[]):
  * The lines, where one whose branch holds work of a session that can't go yet, or that you left out, waits for that,
  * unless that work is pushed. The button sends nothing of one that waits for what you left out.
  */
-function waitingOnBase(
-  lines: LandingLine[],
-  rows: readonly LandingRow[],
-  places: Places,
-  stay: ReadonlySet<string>,
-): LandingLine[] {
+function waitingOnBase(lines: LandingLine[], rows: readonly LandingRow[], places: Places): LandingLine[] {
   const left = new Set(lines.flatMap((l, i) => (l.held === "files" && !rows[i]?.pushed ? [l.session.info.id] : [])));
   return lines.map((line, i) => {
     const waits = (on: string[]): RowBadge => ({ tone: "warn", text: `waits for ${places(on)}` });
-    const out = (rows[i]?.holds ?? []).filter((id) => stay.has(id));
+    const row = rows[i];
+    const out = row ? waitsOn(row, rows) : [];
     if (out.length > 0 && !line.leftOut && (line.toPush || line.toOpen || line.lacksPull))
       return {
         ...{ ...line, held: "left-out", toPush: false, toOpen: false, lacksPull: false, failed: undefined },
