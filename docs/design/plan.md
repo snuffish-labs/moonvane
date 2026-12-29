@@ -2515,7 +2515,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - ✓ **CU1.** Find out what a helper app on the Mac can do, and whether its permissions stay between versions ([#2397](https://github.com/snuffish-labs/moonvane/issues/2397)).
 
-- **CU2.** You allow each app, and one key stops Claude; beside the chat, as Snuffish picked ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
+- ✓ **CU2.** You allow each app, and one key stops Claude; beside the chat, as Snuffish picked ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
 
 - **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
 
