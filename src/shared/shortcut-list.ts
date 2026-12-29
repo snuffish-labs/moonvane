@@ -19,6 +19,7 @@ type Place =
   | "code"
   | "home"
   | "tour"
+  | "performance"
   | "steps"
   | "history"
   | "queue"
@@ -127,7 +128,7 @@ const SESSION = ["session", "review", "sidebar", ...COORDINATOR] as const;
 const OVER_SESSION = [...SESSION, "own pull"] as const;
 const DIFFS = ["review", "cloud review", "files", "own pull"] as const;
 const PULL = ["files", "overview", "threads", "iterations"] as const;
-const LISTS = ["sidebar", "history", "pulls", ...DEVOPS, "pipelines"] as const;
+const LISTS = ["sidebar", "history", "performance", "pulls", ...DEVOPS, "pipelines"] as const;
 /** Where a discussion of an item can be answered. */
 const ANSWERS = [...ITEMS, "discussions", "work item"] as const;
 /** The box under a line in Files, where the review's motions go on. */
@@ -176,12 +177,23 @@ const everywhere: Row[] = [
   fixed("app", "← / →", "Go to a demonstration's step before or the next one, in the Tour", ["tour"]),
   fixed("go", "↵", "Play a demonstration again, in the Tour", ["tour"]),
   change("tour.open", "Open the place where the feature is, in the Tour", ["tour"]),
+  fixed(
+    "together",
+    "H / L",
+    "Go to a time before or after, in Performance; ← and → too",
+    ["performance"],
+    [...["H", "L", "ArrowLeft", "ArrowRight"]],
+  ),
+  fixed("together", "[ / ]", "Go to the slow moment before or after, in Performance", ["performance"]),
+  change("performance.now", "Go back to now, in Performance", ["performance"]),
+  change("performance.memory", "Show memory or CPU over time, in Performance", ["performance"]),
+  change("performance.open", "Open a row to its processes, in Performance", ["performance"]),
   change("window.feedback", "Send feedback", EVERYWHERE),
   change("window.shortcuts", "Show keyboard shortcuts", EVERYWHERE),
   fixed(
     "app",
     "⇥ / ⇧⇥",
-    "Step through the tabs or filters: the palette, the shortcuts sheet, History, Work, the pull requests and a pull request's review",
+    "Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review",
     EVERYWHERE,
   ),
   fixed("app", "⇧F10 / Menu", "Open the right-click menu for the focused row", EVERYWHERE),
@@ -190,11 +202,12 @@ const everywhere: Row[] = [
   fixed("typed", "⌘B / ⌘I / ⌘E", "Make the selected words bold, italic or code, while you write", WRITES),
   fixed("typed", "⌘K", "Link the selected words, while you write", WRITES),
   fixed("typed", "/", "Add a table, a list, code or another block, while you write", WRITES),
-  fixed("together", "J / K", "Move through the list: the sidebar, History, pull requests, Work, a turn's steps", [
-    ...LISTS,
-    "tour",
-    "steps",
-  ]),
+  fixed(
+    "together",
+    "J / K",
+    "Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps",
+    [...LISTS, "tour", "steps"],
+  ),
   fixed(
     "two",
     "gg / G",

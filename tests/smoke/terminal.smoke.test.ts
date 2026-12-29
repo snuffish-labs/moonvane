@@ -74,7 +74,8 @@ it("opens under the conversation with one key, keeps the program's keys, and giv
   await page.keyboard.press("Control+g");
   await page.keyboard.type('read -p "Which one? " n; echo "It is $n"');
   await page.keyboard.press("Enter");
-  await rows.getByText("Which one? ").last().waitFor();
+  // A row of its own: the command has these words too, and a ↵ typed before `read` runs doesn't end its line.
+  await rows.getByText("Which one?", { exact: true }).waitFor();
   await page.keyboard.type("seven x");
   await page.keyboard.press("Control+w");
   await page.keyboard.press("Enter");

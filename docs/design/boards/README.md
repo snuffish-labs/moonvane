@@ -538,3 +538,9 @@ name rather than *You*.
 `PI-short` is the short list of the pipelines under the title bar, over My work, with a run that failed picked. It is panel 1
 that Snuffish picked for the same issue on 2026-12-29, drawn over the build in Mocha and Latte. In the build a failed run
 names the step alone, since the hosts give no more without its log, and a run that waits says *waits to start*.
+
+`PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
+from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
+[#2446](https://github.com/snuffish-labs/moonvane/issues/2446). In the drawing the view also has *Improve MoonVane with
+Claude* in its head and *Improve this with Claude* in the box, which come with
+[#2447](https://github.com/snuffish-labs/moonvane/issues/2447).

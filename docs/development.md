@@ -185,6 +185,21 @@ one is over its budget. Why budgets fail the build and trends don't is in
   last 10 finished runs (the MoonVane job reads Actions for this). It writes each startup and memory number and the total JS, its median
   over those runs and this run's change in per cent to the job summary. The step can't fail the job.
 
+**One run to compare with.** `npm run perf` starts the built app in a throwaway home, with a stand-in for Claude Code, and
+prints what [its own record](reference/profile.md#performance) says while four sessions are idle and while four more
+answer at once, one of them with a command that keeps half a core busy:
+
+```text
+0.1.0 3e92b82
+                         CPU, idle        Memory, idle      CPU, answering   Memory, answering
+main                         0.7 %               53 MB               0.6 %               56 MB
+window                       0.4 %               72 MB              36.5 %              208 MB
+```
+
+Run `npm run build` first, and the run before and after your change on the same computer with nothing else busy. It takes
+two and a half minutes. Two runs of the same build differ by about 2 % of a core and 10 MB. It isn't a check: the numbers
+depend on the computer. In Claude Code's cloud, put `xvfb-run -a` before it.
+
 CI uploads `dist/perf` as the `perf` artifact, so each run keeps its numbers. To check the bundle locally after
 `npm run build`:
 
@@ -349,7 +364,7 @@ The Package workflow (`.github/workflows/package.yml`) builds the macOS app and 
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
-After `npm run package` (which runs `npm run build`, `npm run core:deps` and `electron-builder`), it copies the unpacked
+After `npm run package` (which runs `npm run build`, `npm run core:deps`, `scripts/app-control.mjs` and `electron-builder`), it copies the unpacked
 app to a temporary directory outside the checkout so Node can't resolve the workspace's own `node_modules` above
 `release/`. Against that isolated copy, it checks that `app.asar` holds every icon main loads, and of the workspace
 packages only their `package.json` and `dist`: they are linked folders, which electron-builder packs whole, so
@@ -366,6 +381,8 @@ then verifies the packaged modules with `node` against the isolated copy:
   one that the workflow's list leaves out.
 - The terminals' native module lies outside the asar, with its helper executable on macOS: a shell started with the
   package's own copy has to print something.
+- On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in of the
+  MoonVane it is packed in, and refuses the same ask from anywhere else (`scripts/try-app-control.mjs`).
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step

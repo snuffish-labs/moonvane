@@ -284,7 +284,7 @@ const BOARDS: Board[] = [
   {
     board: "GH-needs-you",
     keys: ["Meta+0"],
-    open: (p) => p.getByRole("heading", { name: /^Should the email/ }).waitFor(),
+    open: (p) => p.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor(),
     data: withEntries(needsBoth),
   },
   ...([false, true] as const).map((hasQueue) => ({

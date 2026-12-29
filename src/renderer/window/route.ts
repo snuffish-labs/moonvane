@@ -6,6 +6,7 @@ import { CONVERSATION, type Page } from "../coordinator/place.js";
 import { DEVOPS_START, type DevOpsAt } from "../devops/place.js";
 import { HISTORY_START, type HistoryAt } from "../history/place.js";
 import { NEEDS_YOU_START, type NeedsYouAt } from "../needs-you/place.js";
+import { PERFORMANCE_START, type PerformanceAt } from "../performance/place.js";
 import type { Asked } from "../pulls/asked.js";
 import { type OpenAt, PULLS_START, type PullsAt } from "../pulls/place.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
@@ -40,6 +41,7 @@ type Places = {
   pulls: PullsAt;
   devops: DevOpsAt;
   history: HistoryAt;
+  performance: PerformanceAt;
   /** The cloud session you went to last. */
   cloud: { id: string | null };
   settings: SettingsAt & Back;
@@ -95,6 +97,7 @@ export const START: Route = {
   pulls: PULLS_START,
   devops: DEVOPS_START,
   history: HISTORY_START,
+  performance: PERFORMANCE_START,
   cloud: { id: null },
   settings: { ...SETTINGS_START, back: "session" },
   tour: { ...TOUR_START, back: "session" },
@@ -147,6 +150,13 @@ export function moved(from: Route, { returned, ...to }: To): Route {
   return { ...placed(from, to), returned };
 }
 
+/** What a view knows of a link you followed or came back to, which any other way there forgets. */
+const LINKED: { [V in View]?: Partial<Places[V]> } = {
+  "needs-you": { linked: null },
+  pulls: { from: null, place: null },
+  devops: { from: null, linked: null },
+};
+
 function placed(from: Route, to: Place): Route {
   if (to.view === "session") {
     const session = inSession(from, to);
@@ -162,7 +172,7 @@ function placed(from: Route, to: Place): Route {
   }
   const { view, ...open } = to;
   // Esc goes back over a link only while you are where it took you.
-  const linked = view === "pulls" ? { from: null, place: null } : view === "devops" ? { from: null, linked: null } : {};
+  const linked = LINKED[view] ?? {};
   return { ...from, session: left(from.session), view, [view]: { ...from[view], ...linked, ...open } };
 }
 
@@ -236,6 +246,7 @@ export function useRoute() {
     return {
       ...{ needsYou: within("needs-you"), pulls: within("pulls") },
       ...{ devops: within("devops"), history: within("history") },
+      performance: within("performance"),
     };
   }, []);
   const covers = useMemo(() => {

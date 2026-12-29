@@ -10,11 +10,19 @@ import {
   numberOfKey,
   type ReviewPush,
 } from "@moonvane/azure-devops/protocol";
-import type { ApprovalCard, Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
+import {
+  type ApprovalCard,
+  type Card,
+  type ChatQuestion,
+  type ProposalCard,
+  START_APP_TOOL,
+  USE_APP_TOOL,
+  type WaitingSurface,
+} from "@moonvane/core/protocol";
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
 import type { CloudRow, CloudSession } from "../main/cloud/cloud-sessions.js";
 import { firstWords } from "./cloud-words.js";
-import { plainText } from "./plain-text.js";
+import { commentWords, plainText } from "./plain-text.js";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
 export type SurfaceAsk = WaitingSurface & { kind: "surface" };
@@ -146,18 +154,42 @@ type Words = {
 /** `s`, or its first `n` characters with an ellipsis for the rest. */
 export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** The comment that a mention stands in, as it was written; undefined when the list came without it. */
+export const saidIn = ({ comments, comment: { id } }: Discussion) => comments.find((c) => c.id === id)?.text;
+
+/** A mention's words on one line. */
+function mentionWords(mention: Discussion): string {
+  const said = saidIn(mention);
+  return said?.format === "markdown" ? commentWords(said.text) : mention.comment.text;
+}
+
 /** `s` on one line: a command of several lines reads as one. */
 export const oneLine = (s: string) => s.replace(/\s+/g, " ");
 
 /** `s` as one short line, for a menu. */
 const line = (s: string) => cut(oneLine(s), 60);
 
+/** What Claude asks to do with one of MoonVane's own tools, whose name you never gave it; undefined for any other. */
+const OWN_ASKS: Partial<Record<string, string>> = {
+  [USE_APP_TOOL]: "use the running app",
+  [START_APP_TOOL]: "start a server",
+};
+
+/** What Claude asks to do with a tool, after "wants to". `name`: the tool's, as the place shows it. */
+export const wantsTo = (tool: string, name = tool): string => OWN_ASKS[tool] ?? `use ${name}`;
+
 /** What an approval asks: another app by its name, an edit by its file, so that two that wait differ, and anything else by its tool. */
 export function approvalAsks({ tool, change, app }: Pick<ApprovalCard, "tool" | "change" | "app">): string {
   if (app) return `Let Claude use ${app.name}?`;
+  const own = OWN_ASKS[tool];
+  if (own) return `${own.charAt(0).toUpperCase()}${own.slice(1)}?`;
   if (!change) return `Approve ${tool}?`;
   return `${tool === "Write" ? "Write" : "Edit"} ${change.path.split(/[/\\]/).at(-1)}?`;
 }
+
+/** Its title while you write why not. */
+export const denyAsks = ({ tool, app }: ApprovalCard): string =>
+  OWN_ASKS[tool] ? `Don't ${OWN_ASKS[tool]}` : `Deny ${app?.name ?? tool}`;
 
 /** The command an approval would run, which stands where its question would, or null when it runs none. */
 export const commandOf = (card: Ask): string | null =>
@@ -194,8 +226,8 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     kind: "Approve",
     // Without the command, so a token in it never reaches the file that keeps the Earlier list (`commandOf` has it).
     row: approvalAsks({ tool, ...(change && { change }), ...(app && { app }) }),
-    menu: app ? `Let Claude use ${line(app.name)}?` : `${tool}: ${line(detail)}`,
-    title: `Claude wants to use ${app?.name ?? tool}`,
+    menu: app ? `Let Claude use ${line(app.name)}?` : `${OWN_ASKS[tool] ? "App" : tool}: ${line(detail)}`,
+    title: `Claude wants to ${wantsTo(tool, app?.name ?? tool)}`,
     // On one line, as the system shows only the first few of them.
     body: cut(oneLine(detail), 200),
   }),
@@ -254,13 +286,17 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       body: cut(message, 200),
     };
   },
-  mention: ({ id, comment: { author, text } }) => ({
-    kind: "Mention",
-    row: `${author.name}: ${text}`,
-    menu: `${author.name}: ${line(text)}`,
-    title: `${author.name} mentioned you on #${id}`,
-    body: cut(text, 200),
-  }),
+  mention: (mention) => {
+    const { author } = mention.comment;
+    const words = mentionWords(mention);
+    return {
+      kind: "Mention",
+      row: `${author.name}: ${words}`,
+      menu: `${author.name}: ${line(words)}`,
+      title: `${author.name} mentioned you on #${mention.id}`,
+      body: cut(words, 200),
+    };
+  },
   build: (build) => ({
     kind: build.elsewhere ? "Check" : "Build",
     row: buildWords(build),
@@ -283,12 +319,13 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       const row = `${all.length} new from ${from}`;
       return { kind: "Comments", row, menu: says, title: says, body: cut(commentedOn(all), 200) };
     }
+    const words = commentWords(text);
     return {
       kind: "Comment",
-      row: `${author}: ${text}`,
-      menu: `${author}: ${line(text)}`,
+      row: `${author}: ${words}`,
+      menu: `${author}: ${line(words)}`,
       title: `${author} commented on ${numbered(all[0])}`,
-      body: cut(text, 200),
+      body: cut(words, 200),
     };
   },
   cloud: (ask) => ({

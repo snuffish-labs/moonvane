@@ -99,4 +99,20 @@ describe("a pull request's comment threads", () => {
     const missing = (async () => json({}, 404)) as typeof fetch;
     await expect(pullThreads(REF, "Basic x", missing)).rejects.toThrow(/answered 404/);
   });
+
+  it("says which comments a program wrote", async () => {
+    const avatar = (descriptor: string) => ({
+      _links: { avatar: { href: `https://dev.azure.com/contoso/_apis/GraphProfile/MemberAvatars/${descriptor}` } },
+    });
+    const by = (id: number, author: object) => person(id, "Hi", { author: { displayName: "Someone", ...author } });
+    const comments = [
+      ...[by(1, { descriptor: "svc.QnVpbGQ" }), by(2, { descriptor: "s2s.Q292" }), by(3, avatar("aadsp.QXBw"))],
+      ...[by(4, { descriptor: "aad.QW5uYQ" }), by(5, avatar("msa.QmVu")), by(6, {})],
+    ];
+    const [thread] = await pullThreads(REF, "Basic x", (async (url: string | URL | Request) =>
+      json({
+        value: String(url).includes("/iterations?") ? [{ id: 1 }] : [{ id: 1, status: "active", comments }],
+      })) as typeof fetch);
+    expect(thread?.comments.filter((c) => c.bot).map((c) => c.id)).toEqual([1, 2, 3]);
+  });
 });

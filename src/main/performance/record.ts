@@ -3,7 +3,8 @@
 
 import { appendFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { Reading, SlowMoment, Use } from "../../shared/performance.js";
+import { setImmediate } from "node:timers/promises";
+import type { Reading, SlowMoment, Use, Used, UsedBy } from "../../shared/performance.js";
 import { dayOf } from "../sessions/spend.js";
 
 const DAYS = 7;
@@ -16,22 +17,13 @@ const SOME_MB = 100;
 /** Of the slow moments between two readings, the longest. */
 const MOST_MOMENTS = 5;
 
-interface Used {
-  /** How much of one core, 1 for a whole one. */
-  cpu: number;
-  mb: number;
-}
-
-export interface RecordLine {
+/** Its sessions are by their links. */
+export interface RecordLine extends UsedBy {
   at: string;
   /** MoonVane's version, and its commit where that is known. */
   build: string;
   /** How long the line covers, without the time the computer slept. */
   seconds: number;
-  parts: Record<string, Used>;
-  /** By the session's link. */
-  sessions: Record<string, Used>;
-  processes: (Used & { of: string; name: string })[];
   slow: { times: number; longest: (Omit<SlowMoment, "at"> & { at: string })[] };
 }
 
@@ -40,26 +32,32 @@ const used = ({ cpu, memory }: Pick<Use, "cpu" | "memory">): Used => ({
   mb: Math.round(memory / 1_000_000),
 });
 
+/** Every part, session and process of `reading`, the busiest process first. */
+export function usedBy(reading: Reading): UsedBy {
+  const all = [
+    ...reading.parts.map((its) => ({ of: its.part as string, processes: its.processes })),
+    ...reading.sessions.map((its) => ({ of: its.session, processes: its.processes })),
+  ].flatMap(({ of, processes }) => processes.map((process) => ({ of, name: process.name, ...used(process) })));
+  return {
+    parts: Object.fromEntries(reading.parts.map((its) => [its.part, used(its)])),
+    sessions: Object.fromEntries(reading.sessions.map((its) => [its.session, used(its)])),
+    processes: all.sort((a, b) => b.cpu - a.cpu || b.mb - a.mb),
+  };
+}
+
 /** The line for `reading`, with the slow moments since the one before. */
 export function lineOf(
   reading: Reading & { seconds: number },
   moments: readonly SlowMoment[],
   build: string,
 ): RecordLine {
-  const all = [
-    ...reading.parts.map((its) => ({ of: its.part as string, processes: its.processes })),
-    ...reading.sessions.map((its) => ({ of: its.session, processes: its.processes })),
-  ].flatMap(({ of, processes }) => processes.map((process) => ({ of, name: process.name, ...used(process) })));
+  const { processes, ...rest } = usedBy(reading);
   return {
     at: new Date(reading.at).toISOString(),
     build,
     seconds: Math.round(reading.seconds),
-    parts: Object.fromEntries(reading.parts.map((its) => [its.part, used(its)])),
-    sessions: Object.fromEntries(reading.sessions.map((its) => [its.session, used(its)])),
-    processes: all
-      .filter(({ cpu, mb }) => cpu >= SOME_CPU || mb >= SOME_MB)
-      .sort((a, b) => b.cpu - a.cpu || b.mb - a.mb)
-      .slice(0, MOST_PROCESSES),
+    ...rest,
+    processes: processes.filter(({ cpu, mb }) => cpu >= SOME_CPU || mb >= SOME_MB).slice(0, MOST_PROCESSES),
     slow: {
       times: moments.length,
       longest: moments
@@ -70,6 +68,7 @@ export function lineOf(
   };
 }
 
+const LINES_AT_ONCE = 500;
 const LINE_BREAK = 10;
 function noFile(err: NodeJS.ErrnoException): Buffer {
   if (err.code === "ENOENT") return Buffer.alloc(0);
@@ -111,10 +110,14 @@ export class PerformanceRecord {
         .filter((day) => day >= dayOf(from))
         .map((day) => readFile(join(this.folder, `${day}.jsonl`), "utf8")),
     );
-    return texts
-      .flatMap((text) => text.split("\n"))
-      .flatMap((text) => lineIn(text) ?? [])
-      .filter(({ at }) => Date.parse(at) >= from);
+    const lines: RecordLine[] = [];
+    for (const [i, text] of texts.flatMap((day) => day.split("\n")).entries()) {
+      // A week takes a quarter of a second, and main has the window to answer meanwhile.
+      if (i % LINES_AT_ONCE === LINES_AT_ONCE - 1) await setImmediate();
+      const line = lineIn(text);
+      if (line && Date.parse(line.at) >= from) lines.push(line);
+    }
+    return lines;
   }
 
   /** The days there is a file for, oldest first. */

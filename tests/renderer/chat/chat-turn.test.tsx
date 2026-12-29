@@ -2,9 +2,12 @@
 import {
   CHECKLIST_TOOL,
   CHOICE_TOOL,
+  LOOK_AT_APP_TOOL,
   REPORT_TOOL,
+  START_APP_TOOL,
   STEERED_FLAG,
   TURN_FLAG,
+  USE_APP_TOOL,
   WROTE_INSTEAD,
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
@@ -26,6 +29,7 @@ import {
   turnResult,
 } from "../../../src/renderer/chat/turn.js";
 import { receiptGroups, turnParts } from "../../../src/renderer/chat/turn-steps.js";
+import { waitsFor } from "../../../src/renderer/chat/waiting.js";
 
 afterEach(cleanup);
 
@@ -390,6 +394,15 @@ describe("nowDoing", () => {
   it("says that Claude keeps its checklist and notes a choice", () => {
     expect(nowDoing(call("l", CHECKLIST_TOOL, {}))).toBe("Updating the checklist");
     expect(nowDoing(call("c", CHOICE_TOOL, {}))).toBe("Noting a choice");
+  });
+
+  it("says in words what Claude does with the running app, and what it waits for you to allow there", () => {
+    expect(nowDoing(call("a", USE_APP_TOOL, { steps: [] }))).toBe("Using the running app");
+    expect(nowDoing(call("a", LOOK_AT_APP_TOOL, {}))).toBe("Looking at the running app");
+    const asks = (tool: string) => ({ id: "c", kind: "approval", tool, detail: "", rule: null }) as const;
+    expect(waitsFor(asks(USE_APP_TOOL))).toBe("to use the running app");
+    expect(waitsFor(asks(START_APP_TOOL))).toBe("to start a server");
+    expect(waitsFor(asks("mcp__tracker__add"))).toBe("to use add");
   });
 
   it("says that a coordinator or its session reads the notes", () => {

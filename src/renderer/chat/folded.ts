@@ -51,7 +51,9 @@ export function wordsOf(message: UIMessage, surface: string | undefined, now: nu
   if (by?.again) return `${signature(by)}: ${againWords(by.again, now)}.`;
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
-  const [lead] = splitFences(gistOf((by ? null : taskIn(text)?.task) ?? text));
+  const pieces = splitFences(gistOf((by ? null : taskIn(text)?.task) ?? text));
+  // What you gave from a terminal stands over your own words.
+  const lead = pieces.find((p) => p.kind !== "code" && p.text.trim() !== "") ?? pieces[0];
   if (!lead) return "";
   const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
   if (by) return cut(`${signature(by)}: ${words.trim()}`);
