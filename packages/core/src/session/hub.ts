@@ -124,6 +124,8 @@ export type SessionHubOptions = {
   shell?: ShellFn;
   onHostMsg?: (msg: HostMsg) => void;
   onClientsChanged?: (count: number) => void;
+  /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
+  askRules?: () => readonly string[] | null;
   onRewind?: (messageId: string) => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
@@ -265,6 +267,7 @@ export class SessionHub {
       },
       MOONVANE_AUTO_ALLOWED_TOOLS,
       this.opts.context.cwd,
+      this.opts.askRules ?? (() => []),
     );
     const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
       opts: this.opts,

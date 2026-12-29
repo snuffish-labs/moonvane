@@ -14,6 +14,7 @@ import { splitNotes } from "../chat/notes.js";
 import { saidBy } from "../chat/said.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
+import { closesWithWords, isCommand } from "../chat/waiting.js";
 import { errorText } from "../error-text.js";
 import { FindInPage } from "../find/FindInPage.js";
 import { Finding } from "../find/unfold.js";
@@ -249,7 +250,12 @@ export function SessionView({
       setAttachError(null);
       // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped. The same for
       // a coordinator's own question, which holds its turn open, unless your answer to it is on its way.
-      const [card] = client.getSnapshot().state.cards;
+      const { cards, commands } = client.getSnapshot().state;
+      const [card] = cards;
+      if (closesWithWords(card) && !answered && !isCommand(text, commands)) {
+        client.sendInstead(text, images);
+        return;
+      }
       const instead =
         card?.kind === "proposal"
           ? !card.starting

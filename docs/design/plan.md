@@ -1669,6 +1669,9 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL5.** Drag a workspace up or down to order the list, boards `WO-move` and `WO-join`
   ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)).
 
+- ✓ **WL6.** Keys to the session above and below, through a coordinator's sessions too
+  ([#2316](https://github.com/snuffish-labs/moonvane/issues/2316)).
+
 ## AR · After the architecture review
 
 A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.
@@ -2428,6 +2431,18 @@ Snuffish asked for it on 2026-12-28. The tracking issue is
 
 - ✓ **BR5.** The review's foot says how many files Claude read, and opens what it read of them
   ([#2293](https://github.com/snuffish-labs/moonvane/issues/2293)).
+
+## AL · Always on every approval card
+
+A coordinator's session asked before every push, and its card offered no Always. Snuffish asked on 2026-12-28 for one on
+every approval card that counts in future sessions too. The tracking issue is
+[#2264](https://github.com/snuffish-labs/moonvane/issues/2264).
+
+- ✓ **AL1.** The kinds of calls that Always covers, for the session.
+
+- **AL2.** What is allowed for good is kept by repository, and reaches running sessions.
+
+- **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
 
 ## Docs
 

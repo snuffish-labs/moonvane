@@ -370,7 +370,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "waiting-band",
       name: "What waits on you, in the session",
-      does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll.",
+      does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead closes a question.",
       wayIn: "Shows by itself when Claude asks.",
       place: "session",
       demonstration: {

@@ -119,7 +119,7 @@ interface ComposerProps {
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */
   tools?: ReactNode;
-  /** What Send is called where it does something else, as home's Open on claude.ai. */
+  /** What Send is called where it does something else, as home's Open on claude.ai and Send instead over a question. */
   send?: string | undefined;
   /** Under the tools and Send: what home says of where the session goes. */
   note?: ReactNode;

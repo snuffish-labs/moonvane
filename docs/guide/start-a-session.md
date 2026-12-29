@@ -61,8 +61,10 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   While Claude works a command can't run: MoonVane says so and keeps it in the box.
 - Press ↑ in an empty box to bring back what you sent before.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
-  running turn instead, and **Delete** drops it. While Claude waits for your answer to a question, **Send now** closes
-  the question, and Claude goes by what you wrote.
+  running turn instead, and **Delete** drops it.
+- When Claude asks you a question, you don't have to answer it. Write what you want instead and press **Send instead**:
+  that closes the question, with all its parts, and Claude goes by what you wrote. A `/` command leaves the question
+  open and goes in when Claude finishes.
 
 ## Quote part of the conversation
 
@@ -131,6 +133,9 @@ The mode decides which tools ask you first. You can change it later from the ses
 | Accept edits | File edits run without a card. Other tools still ask. |
 | Plan | Claude plans and does not change files. |
 | Auto | A classifier approves most tools. Only risky ones still ask. |
+
+**Always** on an approval card lets later calls of the same kind go without one, in that session. The card says what it
+covers.
 
 `bypassPermissions` is never offered.
 

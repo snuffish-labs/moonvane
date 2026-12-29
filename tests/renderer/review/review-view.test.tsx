@@ -235,8 +235,9 @@ describe("commenting on several lines (RX12)", () => {
     await start(send, apart, () => Promise.resolve(source));
     drag("old top", ["old foot"]);
     fireEvent.mouseUp(window);
-    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     await vi.waitFor(() => expect(picked()).toEqual(["old top", "hidden one", "hidden two", "old foot"]));
+    // Looked up after the wait: once the editor has loaded, it puts another field in this one's place.
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts lines 19–22" });
     // Its message quotes the removed lines and those the diff hid, by the old side's numbers.
     writeIn(box, "Keep these");
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });

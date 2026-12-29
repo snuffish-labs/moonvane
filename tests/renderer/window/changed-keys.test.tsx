@@ -20,13 +20,16 @@ const heard: string[] = [];
 const hears = (name: string) => (what?: unknown) =>
   void heard.push(typeof what === "object" && what && "view" in what ? `${name} ${what.view}` : name);
 
+const row = (id: string, name = id): SessionEntry => ({
+  ...{ id, name, ring: "idle", status: "Idle", age: "now", path: "~/kladler" },
+});
 const session: SessionEntry = {
-  ...{ id: "a", name: "kladler", ring: "idle", status: "Idle", age: "now", path: "~/kladler" },
+  ...row("a", "kladler"),
   since: { added: 4, removed: 2, turns: 1, at: 0 },
 };
 
 function Shown() {
-  const rows = oneRowEach([session]);
+  const rows = oneRowEach([row("above"), session, row("below")]);
   const [drag, order] = [
     useSessionDrag(vi.fn()),
     useRowOrder(
@@ -51,7 +54,11 @@ function Shown() {
       onFeedback={hears("feedback")}
       onShortcuts={hears("shortcuts")}
       rowActions={rowActions({ newIn: hears("new here"), diffSince: hears("diff"), backToCli: hears("terminal") })}
-      {...{ onPick: vi.fn(), onRename: hears("rename"), onHandOff: hears("hand off") }}
+      {...{
+        onPick: (id: string) => void heard.push(`pick ${id}`),
+        onRename: hears("rename"),
+        onHandOff: hears("hand off"),
+      }}
       {...{ onMarkDone: hears("done"), onArchive: hears("archive") }}
       {...{ onPanes: hears("panes"), onZoom: vi.fn(), onDropFolder: vi.fn(), onNotice: vi.fn() }}
     >
@@ -85,6 +92,8 @@ const WINDOW: Partial<Record<ShortcutId, string>> = {
   "window.devops": "go devops",
   "window.history": "go history",
   "window.nextCard": "next",
+  "window.sessionBelow": "pick below",
+  "window.sessionAbove": "pick above",
   "window.sidebar": "rail",
   "window.shortcuts": "shortcuts",
   "session.review": "go session",

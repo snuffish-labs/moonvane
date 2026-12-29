@@ -227,16 +227,34 @@ describe("a session view's message box", () => {
     expect(nonQueued().at(-1)).toEqual({ type: "send", text: "Make it two" });
   });
 
-  it("stops a question of a coordinator's own with what you write instead, but not one of Claude's", async () => {
-    const { hub, sent } = await mount();
-    const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };
+  it("closes a question of Claude's with what you write instead, but not once you answered it", async () => {
+    const { hub, agent, sent } = await mount();
+    const question = { question: "Which first?", header: "Tests", multiSelect: true, options: [] };
     const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
-    act(() => hub.setBusy(true));
+    send("Fix the cart");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
     act(() => void hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, opts));
     await screen.findByRole("group", { name: "Which first?" });
-    await act(async () => send("Neither"));
+    act(() => hold(new Set(hub.cards.cards().map((c) => c.id))));
+    await act(async () => send("And the changelog"));
+    expect(agent.steer).not.toHaveBeenCalled();
+    act(() => hold(new Set()));
+    act(() => hub.setCommands([{ name: "compact", description: "", argumentHint: "" }]));
+    await act(async () => send("/compact"));
+    expect(agent.steer).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Which first?" })).toBeTruthy();
+    await act(async () => send("None of these"));
+    expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
     expect(sent).not.toContainEqual({ type: "interrupt" });
-    act(() => void hub.cards.cancelAll("Stopped"));
+    expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();
+    // What you wrote before still waits for the turn to end.
+    expect(screen.getByText("And the changelog")).toBeTruthy();
+  });
+
+  it("stops a question of a coordinator's own with what you write instead", async () => {
+    const { hub, sent } = await mount();
+    const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };
+    act(() => hub.setBusy(true));
     act(() => void hub.cards.ask(question));
     await screen.findByText("The coordinator has a question");
     // Your answer in Needs you is on its way, so it isn't stopped then.
@@ -443,14 +461,13 @@ describe("a session view's message box", () => {
     send("first");
     act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
     const questions = [{ question: "Which tests?", header: "Tests", multiSelect: true, options: [] }];
+    send("None of these");
     act(() => {
       void hub.cards.canUseTool("AskUserQuestion", { questions }, {
         signal: new AbortController().signal,
         toolUseID: "ask",
       } as never);
     });
-    expect(screen.getByText("Which tests?")).toBeTruthy();
-    send("None of these");
     expect(screen.getByText("Which tests?")).toBeTruthy();
     click("Send now");
     expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));

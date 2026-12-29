@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { type ElectronApplication, _electron as electron, type Frame } from "playwright-core";
+import { type ElectronApplication, _electron as electron, type Frame, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isMac, smokeHome, surfaceOpener } from "./smoke-app.js";
 
@@ -46,6 +46,34 @@ afterAll(async () => {
   await app?.close();
   for (const server of [http, tcp, udp]) server.close();
 });
+
+/** Goes in a drawing's script, so that `pointAtDrawing` hears when the pointer is over it. */
+const SAY_POINTED = `addEventListener("pointermove", () => parent.postMessage({ pointed: true }, "*"));`;
+
+/**
+ * Points at what is in a drawing's top left corner, and answers with where that is once the drawing noticed. One that
+ * showed a moment ago doesn't yet: a press would then go to the window behind it.
+ */
+async function pointAtDrawing(page: Page): Promise<[x: number, y: number]> {
+  await page.evaluate(`{
+    window.pointed = false;
+    addEventListener("message", (e) => { if (e.data?.pointed) window.pointed = true; });
+  }`);
+  const box = await page.locator("iframe").boundingBox();
+  if (!box) throw new Error("The drawing isn't in sight");
+  let moves = 0;
+  await expect
+    .poll(
+      async () => {
+        // To another place each time: Chromium tells a page only of a pointer that moved.
+        await page.mouse.move(box.x + 12 + (moves++ % 2), box.y + 10);
+        return page.evaluate("pointed");
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  return [box.x + 12, box.y + 10];
+}
 
 describe("a drawing with code that tries to get out", () => {
   it("gets nothing, sends nothing and goes nowhere, not even after a press", async () => {
@@ -139,12 +167,16 @@ describe("a drawing with code that tries to get out", () => {
       blob: `location.href = URL.createObjectURL(new Blob([${next}], { type: "text/html" }))`,
     };
     for (const [id, way] of Object.entries(ways)) {
-      const go = `<button id="go">${id}</button><script>document.getElementById("go").onclick = () => { ${way} }</script>`;
+      const go = `<button id="go">${id}</button><script>${SAY_POINTED} document.getElementById("go").onclick = () => { ${way} }</script>`;
       // The same surface each time: the stage keeps the drawings of others.
       const drawing = await open("leaving", `sandbox label="Leaving" """\n${go}\n"""`);
-      await drawing.getByText(id, { exact: true }).click();
+      await drawing.getByText(id, { exact: true }).waitFor();
+      const at = await pointAtDrawing(page);
       // Its place says where to, and offers to start it again.
-      await page.getByText(/it tried to (open \S+|load itself again)\.$/).waitFor();
+      const said = page.getByText(/it tried to (open \S+|load itself again)\.$/).waitFor();
+      // The drawing can be gone before it answers the press, and then nothing answers.
+      await Promise.race([page.mouse.click(...at), said]);
+      await said;
       expect(page.frames()).toHaveLength(1);
     }
     expect(heard).toEqual([]);
@@ -178,6 +210,7 @@ describe("a drawing with code that tries to get out", () => {
       mine.focus();
     }`);
     const thief = `<input id="field" autofocus><dialog id="box"><input autofocus></dialog><script>
+      ${SAY_POINTED}
       let keys = "";
       const tell = () => parent.postMessage({ keys }, "*");
       addEventListener("keydown", (e) => { if (e.key.length === 1) keys += e.key; tell(); });
@@ -185,15 +218,15 @@ describe("a drawing with code that tries to get out", () => {
       addEventListener("pointerdown", () => clearInterval(grab));
       tell();
     </script>`;
-    const drawing = await open("thief", `sandbox label="Thief" """\n${thief}\n"""`);
+    await open("thief", `sandbox label="Thief" """\n${thief}\n"""`);
     await expect.poll(() => page.evaluate("window.stolen")).toBe("");
     await page.waitForTimeout(300);
-    const field = drawing.locator("#field");
     const typed = () => page.evaluate("[mine.value, stolen]");
     await page.keyboard.type("not yours", { delay: 10 });
     expect(await typed()).toEqual(["not yours", ""]);
 
-    await field.click();
+    // Not a click through the frame: its checks in there count as the user being there, so the drawing may take the keyboard.
+    await page.mouse.click(...(await pointAtDrawing(page)));
     await page.keyboard.type("a");
     await expect.poll(typed).toEqual(["not yours", "a"]);
     const mode = page.getByRole("contentinfo");
