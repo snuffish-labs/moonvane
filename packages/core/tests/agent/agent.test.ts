@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Options, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { StreamChunk } from "@tanstack/ai";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Agent,
   type AgentConfig,
@@ -15,6 +18,14 @@ import {
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../../src/claude-code/env.js";
 import { sumModelUsage } from "../../src/conversation/stored-usage.js";
 import type { Feature } from "../../src/feature.js";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "agent-"));
+
+// The settings of whoever runs the tests stay out of them.
+beforeEach(() => {
+  vi.stubEnv("CLAUDE_CONFIG_DIR", tmp());
+  return () => vi.unstubAllEnvs();
+});
 
 function config(over: Partial<AgentConfig> = {}): AgentConfig {
   return {
@@ -905,6 +916,25 @@ describe("agent.ts session controls", () => {
       ["applyFlagSettings", { effortLevel: null }],
       ["setPermissionMode", "acceptEdits"],
     ]);
+  });
+
+  it("setModel(null) goes back to the model of the settings the session loaded", async () => {
+    const [user, project] = [tmp(), tmp()];
+    vi.stubEnv("CLAUDE_CONFIG_DIR", user);
+    writeFileSync(join(user, "settings.json"), JSON.stringify({ model: "sonnet" }));
+    mkdirSync(join(project, ".claude"));
+    writeFileSync(join(project, ".claude", "settings.json"), JSON.stringify({ model: "haiku" }));
+    const reset = async (over: Partial<AgentConfig>) => {
+      const { fn, calls } = fakeQuery({});
+      const agent = new Agent(config({ cwd: project, ...over }), events(), fn);
+      await agent.start();
+      await agent.control.setModel(null);
+      return calls.control;
+    };
+    expect(await reset({ trusted: true })).toEqual([["setModel", "haiku"]]);
+    expect(await reset({ trusted: false })).toEqual([["setModel", "sonnet"]]);
+    expect(await reset({ coordinator: true })).toEqual([["setModel", undefined]]);
+    expect(await reset({ env: { ...config().env, ANTHROPIC_MODEL: "opus" } })).toEqual([["setModel", "opus"]]);
   });
 
   it("reads which model runs after a switch, as for the default only Claude Code knows", async () => {

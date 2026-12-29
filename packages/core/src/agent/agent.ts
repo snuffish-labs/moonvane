@@ -12,6 +12,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
+import { modelFromSettings } from "../claude-code/default-model.js";
 import { assertAccount, assertSubscription } from "../claude-code/env.js";
 import { compactMessage } from "../conversation/history.js";
 import { sumModelUsage } from "../conversation/stored-usage.js";
@@ -729,9 +730,10 @@ export class Agent {
 
   /** The switcher's controls over the running query. Each rejects when the SDK refuses. */
   readonly control = {
-    /** null goes back to the default model. */
+    /** null goes back to the model of the settings the session loaded, else to Claude Code's default. */
     setModel: async (model: string | null): Promise<void> => {
-      await this.live().setModel(model ?? undefined);
+      const named = model ?? (await modelFromSettings(buildOptions(this.cfg)));
+      await this.live().setModel(named);
       // Its reading names the model that runs now, which for null only Claude Code knows.
       void this.refreshContext();
     },

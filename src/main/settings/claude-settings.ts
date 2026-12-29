@@ -161,10 +161,12 @@ function ruleOf(value: unknown): { list: RuleList; rule: string } {
 
 /**
  * The mode Claude Code starts a session in `cwd` with when given none: `permissions.defaultMode` from the project's
- * local settings, then its shared settings, then the user's (`userFile`); null when none sets it.
+ * local settings, then its shared settings, then the user's (`userFile`); null when none sets it. Without `cwd`, only the
+ * user's: a session doesn't load the settings of a folder the user didn't trust.
  */
-export async function readDefaultMode(userFile: string, cwd: string): Promise<string | null> {
-  const files = [join(cwd, ".claude", "settings.local.json"), join(cwd, ".claude", "settings.json"), userFile];
+export async function readDefaultMode(userFile: string, cwd?: string): Promise<string | null> {
+  const own = cwd === undefined ? [] : PROJECT_FILES.map((file) => join(cwd, ".claude", file));
+  const files = [...own, userFile];
   for (const file of files) {
     const { defaultMode } = await readClaudeDefaults(file);
     if (defaultMode !== null) return defaultMode;

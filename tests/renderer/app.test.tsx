@@ -2215,6 +2215,8 @@ describe("the session menu", () => {
   it("resets the session to the user's own settings, one after the other", async () => {
     const claudeDefaultMode = vi.fn(async () => "acceptEdits");
     const w = await open({ sessions: two }, { claudeDefaultMode });
+    await screen.findByRole("button", { name: /Model, effort and mode/ });
+    await w.say("a", { type: "project-settings", loaded: true });
     await click("Reset to my settings", await menu());
     expect(claudeDefaultMode).toHaveBeenCalledWith("/work/a");
     await waitFor(() =>
@@ -2224,6 +2226,15 @@ describe("the session menu", () => {
         ["a", { type: "set-mode", mode: "acceptEdits" }],
       ]),
     );
+  });
+
+  it("resets to the user's own mode in a folder whose settings weren't trusted", async () => {
+    const w = await open(
+      { sessions: two },
+      { claudeDefaultMode: async (cwd?: string) => (cwd === undefined ? "plan" : "acceptEdits") },
+    );
+    await click("Reset to my settings", await menu());
+    await waitFor(() => expect(w.heard.at(-1)).toEqual(["a", { type: "set-mode", mode: "plan" }]));
   });
 
   it("keeps the mode when the user's default is one MoonVane doesn't set, and says so", async () => {
