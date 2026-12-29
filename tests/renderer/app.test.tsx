@@ -2234,7 +2234,7 @@ describe("the session menu", () => {
       { claudeDefaultMode: async (cwd?: string) => (cwd === undefined ? "plan" : "acceptEdits") },
     );
     await click("Reset to my settings", await menu());
-    await waitFor(() => expect(w.heard.at(-1)).toEqual(["a", { type: "set-mode", mode: "plan" }]));
+    await waitFor(() => expect(w.heard.at(-1)).toEqual(["a", { type: "set-mode", mode: "plan", own: true }]));
   });
 
   it("keeps the mode when the user's default is one MoonVane doesn't set, and says so", async () => {
