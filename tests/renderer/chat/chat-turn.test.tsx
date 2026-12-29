@@ -9,10 +9,9 @@ import {
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { ClaudeTurn } from "../../../src/renderer/chat/ClaudeTurn.js";
-import { FileLinkContext } from "../../../src/renderer/chat/Markdown.js";
 import { outcomeOf } from "../../../src/renderer/chat/outcome.js";
 import {
   groupTurns,
@@ -178,10 +177,10 @@ describe("receiptGroups", () => {
     ];
     const [changed] = groups(calls, done);
     expect(changed?.head).toBe("Changed 3 files");
-    expect(changed?.rows.map((r) => [r.label, r.path])).toEqual([
-      ["a/index.ts", "/w/a/index.ts"],
-      ["b/index.ts", "/w/b/index.ts"],
-      ["vat.ts", "/w/a/vat.ts"],
+    expect(changed?.rows.map((r) => [r.label, r.calls.map((c) => c.id)])).toEqual([
+      ["a/index.ts", ["1"]],
+      ["b/index.ts", ["2"]],
+      ["vat.ts", ["3", "4"]],
     ]);
   });
 
@@ -662,19 +661,6 @@ describe("ClaudeTurn", () => {
     const message = claude("m", [edit, made]);
     expect(rowsOf(turnOf(message, toolResults([message])))).toEqual(["vat.tsstopped"]);
     expect(screen.getByText("Changed nothing")).toBeTruthy();
-  });
-
-  it("opens a changed file, and says under its group why it couldn't", async () => {
-    const open = vi.fn(() => Promise.reject(new Error("it isn't a file")));
-    const message = claude("m", [call("e", "Edit", { file_path: "/w/src/vat.ts" })]);
-    render(
-      <FileLinkContext.Provider value={open}>
-        <ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />
-      </FileLinkContext.Provider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Open /w/src/vat.ts in Antigravity" }));
-    expect(open).toHaveBeenCalledWith("/w/src/vat.ts", null);
-    expect((await screen.findByRole("alert")).textContent).toContain("it isn't a file");
   });
 
   it("gives the final reply a Preview of its Markdown", async () => {

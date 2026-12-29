@@ -1,14 +1,16 @@
-import { Fragment, useContext, useState } from "react";
+import { Fragment, useContext, useRef, useState } from "react";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
 import { AskedRows } from "./AskedRows.js";
-import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
+import { LinkErrors, ReplyMarkdown, useOpenFile } from "./Markdown.js";
 import { useArrival } from "./motion.js";
 import type { Lines, Outcome } from "./outcome.js";
+import { PeekedContext } from "./peeked.js";
 import { SurfaceLinksContext } from "./surface-links.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
-import { type Group, type GroupKind, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
+import { type Group, type GroupKind, inputPath, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
 
 const STATUS_WORD: Record<ToolStatus, string> = {
   running: "running",
@@ -70,36 +72,68 @@ export function Result({ status, word, lines, failed }: Outcome & { failed: numb
   );
 }
 
-/** What a row is about: a button where it opens a file, or shows a surface that is still open. */
-function RowLabel({ row }: { row: Row }) {
-  const links = useContext(SurfaceLinksContext);
-  const { path, surface, label } = row;
-  if (path) return <FileRefButton path={path}>{label}</FileRefButton>;
-  if (!links || !surface || !links.open.has(surface)) return label;
+/** A row's name as its button. `open`: whether the row's popup is; null where it shows a surface instead. */
+function RowName({ label, open, press }: { label: string; open: boolean | null; press: () => void }) {
+  const says =
+    open === null ? { "aria-label": `Show ${label}` } : ({ "aria-haspopup": "dialog", "aria-expanded": open } as const);
   return (
-    <button type="button" className="kd-file-link" aria-label={`Show ${label}`} onClick={() => links.show(surface)}>
+    <button type="button" className="kd-file-link" {...says} onClick={press}>
       {label}
     </button>
   );
 }
 
-/** A row's mark, name and result. */
+/**
+ * A row's mark, name and result. Its name is a button, which shows a surface that is still open and opens any other
+ * row's step at the row; its right-click menu has the same, the step among all of them, and its file.
+ */
 export function RowCells({ row, marked }: { row: Row; marked: boolean }) {
-  return (
+  const at = useRef<HTMLDivElement>(null);
+  const links = useContext(SurfaceLinksContext);
+  const peeked = useContext(PeekedContext);
+  const openFile = useOpenFile();
+  const { surface, label } = row;
+  const shows = links && surface && links.open.has(surface) ? () => links.show(surface) : null;
+  const opens = peeked && (() => at.current && peeked.open(row, at.current));
+  const press = shows ?? opens;
+  const cells = (
     <>
       {marked && <Mark status={row.status} />}
-      <span className="kd-receipt-label" title={row.label}>
-        <RowLabel row={row} />
+      <span className="kd-receipt-label" title={label}>
+        {press ? <RowName {...{ label, press }} open={shows ? null : peeked?.key === row.key} /> : label}
       </span>
       <Result status={row.status} word={row.word} lines={row.lines} failed={row.failed} />
     </>
+  );
+  if (!press || !peeked) return <div className="kd-receipt-row">{cells}</div>;
+  // The focus goes to the row first: out of a menu that is gone it falls to the view, which closes what just opened.
+  const fromMenu = (act: () => void) => () => {
+    at.current?.querySelector("button")?.focus({ preventScroll: true });
+    act();
+  };
+  const path = row.calls[0] && inputPath(row.calls[0]);
+  return (
+    <ContextMenu
+      ref={at}
+      className="kd-receipt-row"
+      top={{ kind: "none", label }}
+      groups={[
+        [
+          { label: shows ? "Show" : "Open", onSelect: fromMenu(press) },
+          { label: "All steps", onSelect: fromMenu(() => peeked.openAll(row)) },
+        ],
+        ...(path && openFile ? [[{ label: "Open file", onSelect: () => openFile(path, null) }]] : []),
+      ]}
+    >
+      {cells}
+    </ContextMenu>
   );
 }
 
 function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
   const ref = useArrival<HTMLLIElement>("step");
   return (
-    <li ref={ref} className="kd-receipt-row">
+    <li ref={ref}>
       <RowCells row={row} marked={marked} />
     </li>
   );

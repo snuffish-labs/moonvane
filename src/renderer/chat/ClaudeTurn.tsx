@@ -5,11 +5,13 @@ import { Button } from "../../ui/components/Button.js";
 import { Answered } from "./Answered.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
+import { PeekedContext } from "./peeked.js";
 import { Receipt, Steps } from "./Receipt.js";
+import { type PeekAt, StepPeek } from "./StepPeek.js";
 import { type StepsAt, StepsDialog } from "./StepsDialog.js";
 import { SessionLinksContext } from "./session-links.js";
 import { type ToolCall, type ToolResults, toolOutputs, toolStatus } from "./turn.js";
-import { receiptGroups, turnParts } from "./turn-steps.js";
+import { type Row, receiptGroups, turnParts } from "./turn-steps.js";
 import { SessionNote } from "./UserMessage.js";
 
 /**
@@ -122,7 +124,9 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
   // The steps last opened stay after close, so the dialog can finish closing and give focus back.
   const [opened, setOpened] = useState<{ at: StepsAt; n: number } | null>(null);
   const [open, setOpen] = useState(false);
+  const [peek, setPeek] = useState<PeekAt | null>(null);
   const show = (at: StepsAt) => {
+    setPeek(null);
     setOpened({ at, n: (opened?.n ?? 0) + 1 });
     setOpen(true);
   };
@@ -134,12 +138,26 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
   };
   const outcome = (call: ToolCall) => outcomeOf(call, status(call), outputs.get(call.id) ?? "");
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
+  const stepsOf = (row: Row) => steps.flatMap((s) => (s.kind === "call" && row.calls.includes(s.call) ? [s.key] : []));
+  const peeked = {
+    key: peek?.row ?? null,
+    open: (row: Row, at: Element) => setPeek({ row: row.key, steps: stepsOf(row), at }),
+    openAll: (row: Row) => show({ kind: null, key: stepsOf(row)[0] ?? null }),
+  };
   return (
     <>
       {calls.length > 0 && !props.folderGone && (
-        <Receipt groups={receiptGroups(calls, outcome)} live={live} onMore={(kind) => show({ kind })} />
+        <PeekedContext.Provider value={peeked}>
+          <Receipt groups={receiptGroups(calls, outcome)} live={live} onMore={(kind) => show({ kind, key: null })} />
+        </PeekedContext.Provider>
       )}
-      {steps.length > 0 && <Steps steps={steps} outcome={outcome} onOpen={() => show({ kind: null })} />}
+      {steps.length > 0 && <Steps steps={steps} outcome={outcome} onOpen={() => show({ kind: null, key: null })} />}
+      <StepPeek
+        {...{ steps, outcome, outputs, peek }}
+        onStep={(key) => setPeek((was) => was && { ...was, steps: [key] })}
+        onAll={(key) => show({ kind: null, key })}
+        onClose={() => setPeek(null)}
+      />
       {opened && (
         <StepsDialog
           key={opened.n}

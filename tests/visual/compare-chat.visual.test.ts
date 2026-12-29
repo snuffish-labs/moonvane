@@ -575,6 +575,22 @@ const BOARDS: Board[] = [
     },
   },
   {
+    board: "TD-row",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "npm test -- refund" }).click();
+      await p.getByText("Step 21 of 52").waitFor();
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [longHello(now)] },
+    },
+  },
+  {
     board: "CT-question",
     keys: ["Meta+1"],
     open: async (p) => {

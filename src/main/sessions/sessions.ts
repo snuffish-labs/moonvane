@@ -1161,6 +1161,12 @@ export class Sessions {
     return this.entry(id).resume;
   }
 
+  /** The Claude Code session that holds what a session's chat shows: until its first turn, the one it is a copy of. */
+  storedSession(id: string): string | null {
+    const { resume, from } = this.entry(id);
+    return resume ?? from;
+  }
+
   /**
    * What a coordinator's tools, facts and links name session `id` by. Ids start again at 1 each launch, and what a
    * coordinator wrote stays in its conversation, so an old link holding an id could open another session.

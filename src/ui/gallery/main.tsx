@@ -430,7 +430,7 @@ const askedRow = ({ id, description }: SubagentInfo): Row => ({
   key: id,
   label: description,
   status: "done",
-  path: null,
+  calls: [],
   surface: null,
   word: "",
   lines: null,
