@@ -184,6 +184,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2353. Your pick stays beside what Claude Code runs](2353-your-pick-stays-beside-what-runs.md) | Accepted | 2026-12-29 |
 | [2384. The running app shows in a sealed view with a proxy of its own](2384-the-running-app-shows-in-a-sealed-view.md) | Accepted | 2026-12-29 |
 | [2391. Claude looks at the running app without asking, and uses it as any tool](2391-claude-uses-the-running-app.md) | Accepted | 2026-12-29 |
+| [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
 

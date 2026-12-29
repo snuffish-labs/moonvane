@@ -2291,7 +2291,7 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
 
 - **What issues still lack beside work items** ([#2133](https://github.com/snuffish-labs/moonvane/issues/2133)): ✓ Draft
-  with Claude and the summary of a long discussion; ✓ the milestone and who has it; letting go of old issues.
+  with Claude and the summary of a long discussion; ✓ the milestone and who has it; ✓ letting go of old issues.
 
 ## RP · One repository or project in every list
 
@@ -2506,6 +2506,24 @@ Each view waits for a pick from three directions.
 - **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
 - **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+
+## CU · Claude tests any app on your computer
+
+Claude opens, sees, clicks and types in another program, not only the app you are building, on the Mac and on Linux. Asked
+for on 2026-12-29. Claude Code's own version isn't there in a session MoonVane starts, so MoonVane brings its own, and
+guards it: you allow each app, and one key stops Claude. The tracking issue is [#2396](https://github.com/snuffish-labs/moonvane/issues/2396).
+
+- **CU1.** Find out what a helper app on the Mac can do, and whether its permissions stay between versions ([#2397](https://github.com/snuffish-labs/moonvane/issues/2397)).
+
+- **CU2.** You allow each app, and one key stops Claude; its look waits for a pick from three directions ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
+
+- **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
+
+- **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
+
+- **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
+
+- **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
 ## Docs
 

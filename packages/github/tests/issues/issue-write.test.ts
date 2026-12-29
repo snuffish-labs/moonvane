@@ -24,14 +24,18 @@ describe("the statuses an issue can go to", () => {
       ["Todo", "proposed"],
       ["In progress", "inProgress"],
       ["Done", "finished"],
+      ["Won't do", "finished"],
       ["Duplicate", "finished"],
     ]);
+    expect(found.filter((s) => s.removes).map((s) => s.name)).toEqual(["Won't do"]);
     expect(found.flatMap((s) => (s.asks ? [[s.name, s.asks[0]?.name]] : []))).toEqual([["Duplicate", "Duplicate of"]]);
   });
 
   it("are open and the reasons to close where there are none", async () => {
     const hub = issueOnGitHub({ statuses: false });
-    expect((await goes(hub)).map((s) => s.name)).toEqual(["Open", "Completed", "Not planned", "Duplicate"]);
+    const reasons = await goes(hub);
+    expect(reasons.map((s) => s.name)).toEqual(["Open", "Completed", "Not planned", "Duplicate"]);
+    expect(reasons.filter((s) => s.removes).map((s) => s.name)).toEqual(["Not planned"]);
     hub.issue.state = "CLOSED";
     expect((await goes(hub)).map((s) => s.name)).toEqual(["Closed", "Open"]);
   });

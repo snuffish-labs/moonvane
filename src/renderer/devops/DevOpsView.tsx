@@ -8,6 +8,7 @@ import type {
   FailedStep,
   StandUp,
   Team,
+  Unsent,
   Work,
   WorkItemKey,
   WorkItemRow,
@@ -217,6 +218,8 @@ type Rows = {
   onLate: (why: string) => void;
   /** Opens the Move picker for a row from its context menu. */
   onMove: (key: WorkItemKey, anchor?: Element | null) => void;
+  /** Your changes that wait to go out. */
+  unsent: readonly Unsent[];
 };
 /** Prepares a session that fixes the build, for the item it is for. */
 type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
@@ -316,7 +319,7 @@ function MyList(
     [],
   );
   const { asked, letGo, forget, sheet } = useLetGo({
-    ...{ items, onLate, onClosed: toPicked },
+    ...{ items, onLate, onClosed: toPicked, unsent: props.unsent },
     here: () => document.activeElement === document.body || !!split.current?.contains(document.activeElement),
   });
   const { lead, rest } = headline(groups);
@@ -370,7 +373,6 @@ function MyList(
       now={now}
       columns={COLUMNS}
       note={<Standing item={i}>{i.state}</Standing>}
-      letsGo={!onGitHub(i)}
       {...unfolds(keyOf(i))}
       onOpen={() => openItem(i)}
       onKeep={() => {
@@ -1221,6 +1223,7 @@ export function DevOpsView(
             onFix: props.onFix,
             onLate: onError,
             onMove: moves.moveNow,
+            unsent: outbox.waiting,
           }}
           draftingTo={draftingTo}
           onOpen={(...next) => onOpen(next)}

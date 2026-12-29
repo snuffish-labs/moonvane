@@ -158,10 +158,9 @@ describe("an empty session", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(fn: () => void) {
-          resizes.add(fn);
-        }
-        observe() {}
+        constructor(private fn: () => void) {}
+        // The log's own height, not what is drawn in it.
+        observe = (el: Element) => el.classList.contains("kd-chat") && resizes.add(this.fn);
         disconnect() {}
       },
     );
@@ -178,9 +177,10 @@ describe("an empty session", () => {
     resize();
     expect(scrolled).not.toHaveBeenCalled();
     start();
-    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled).toHaveBeenCalled();
+    scrolled.mockClear();
     resize();
-    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
   it("names the folder and branch, the last session's result and the files not committed", async () => {

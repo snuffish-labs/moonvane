@@ -85,6 +85,7 @@ const details = parts<IssueDetails>({
     parts<IssueDetails["goes"][number]>({
       name: text,
       category: text,
+      removes: (v) => v === undefined || v === true,
       asks: (v) =>
         v === undefined ||
         listOf(

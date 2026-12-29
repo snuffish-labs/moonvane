@@ -7,6 +7,7 @@ const STATUSES = [
   ["s-todo", "Todo", "planned", "OPEN"],
   ["s-doing", "In progress", "started", "OPEN"],
   ["s-done", "Done", "completed", "CLOSED"],
+  ["s-dropped", "Won't do", "not_planned", "CLOSED"],
   ["s-duplicate", "Duplicate", "duplicate", "CLOSED"],
 ].map(([id, name, key, state]) => ({ id, name, category: { key, state } }));
 

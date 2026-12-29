@@ -5,6 +5,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { gitHubIssues } from "../../src/renderer/example/github-issues.js";
 import { CAN_GET_ONE, issuePage, MILESTONES } from "../../src/renderer/example/issue-page.js";
 import { ITEMS, itemData } from "../../src/renderer/example/item-data.js";
 import { gitHubRead } from "./github-data.js";
@@ -54,6 +55,26 @@ function issueIn(within: string): BridgeData {
   };
 }
 
+/** Issue #96 of yours, which nobody has touched for 47 days and Tove has too. */
+function withOld(): BridgeData {
+  const [row] = gitHubIssues(now);
+  const { gitHub, ...data } = issueIn("example-labs/atlas");
+  if (!row || gitHub?.state !== "on" || !gitHub.read) throw new Error("the example's GitHub isn't read");
+  const its = { id: 96, title: "Remember the zoom level per map", type: "Task", state: "Todo", sprint: "atlas\\v2.1" };
+  const changed = new Date(now - 47 * 24 * 60 * 60_000).toISOString();
+  const issues = [...gitHub.read.issues, { ...row, ...its, category: "proposed" as const, changed }];
+  const page = { ...issuePage(now), ...its, category: "proposed" as const, related: { parent: null, children: [] } };
+  return { ...data, gitHub: { ...gitHub, read: { ...gitHub.read, issues } }, items: { 96: page } };
+}
+
+async function openOld(page: Page) {
+  const row = page.locator(".kd-list").getByRole("button", { name: "Remember the zoom level per map", exact: true });
+  await row.focus();
+  await page.keyboard.press("l");
+  await page.getByRole("button", { name: /^Take me off/ }).waitFor();
+  await page.getByText("in any common format").waitFor();
+}
+
 async function show(mode: "mocha" | "latte", data: BridgeData, width = 1440): Promise<Page> {
   const page = await browser.newPage({
     ...{ viewport: { width, height: 900 }, locale: "en-GB", reducedMotion: "reduce" },
@@ -91,7 +112,14 @@ async function retitle(page: Page) {
 }
 
 const ATLAS = issueIn("example-labs/atlas");
-type Shot = { board: string; data: BridgeData; width?: number; open: (page: Page) => Promise<void>; sheet?: string };
+type Shot = {
+  board: string;
+  data: BridgeData;
+  width?: number;
+  open: (page: Page) => Promise<void>;
+  sheet?: string;
+  part?: string;
+};
 const SHOTS: Shot[] = [
   { board: "WH-issue", data: ATLAS, open: openIssue },
   {
@@ -118,6 +146,14 @@ const SHOTS: Shot[] = [
       await openIssue(page);
       await page.keyboard.press("l");
       await page.getByRole("menuitem", { name: "v2.5" }).waitFor();
+    },
+  },
+  { board: "WH-untouched", data: withOld(), part: ".kd-work-old", open: openOld },
+  {
+    ...{ board: "WH-untouched-sheet", data: withOld(), sheet: "Take you off example-labs/atlas #96" },
+    open: async (page) => {
+      await openOld(page);
+      await page.keyboard.press("b");
     },
   },
   {
@@ -162,7 +198,7 @@ const SHOTS: Shot[] = [
 
 it.each(SHOTS.flatMap((shot) => (["mocha", "latte"] as const).map((mode) => [shot.board, mode, shot] as const)))(
   "writes %s in %s beside its board",
-  async (board, mode, { data, width, open, sheet }) => {
+  async (board, mode, { data, width, open, sheet, part = ".kd-item-head" }) => {
     const page = await show(mode, data, width);
     await open(page);
     if (sheet) await page.getByRole("dialog", { name: sheet, exact: true }).waitFor();
@@ -170,9 +206,7 @@ it.each(SHOTS.flatMap((shot) => (["mocha", "latte"] as const).map((mode) => [sho
     expect(await brokenLabels(page)).toEqual([]);
     const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
     await page.addScriptTag({ content: axe.source });
-    const { violations } = (await page.evaluate(
-      `axe.run('${sheet ? ".kd-send" : ".kd-item-head"}')`,
-    )) as axe.AxeResults;
+    const { violations } = (await page.evaluate(`axe.run('${sheet ? ".kd-send" : part}')`)) as axe.AxeResults;
     expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
     const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
     await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`), width);

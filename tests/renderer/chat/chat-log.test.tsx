@@ -14,6 +14,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AgentsContext } from "../../../src/renderer/chat/agents.js";
 import { ChatLog, phaseOf } from "../../../src/renderer/chat/ChatLog.js";
+import { InViewContext } from "../../../src/renderer/chat/session-in-view.js";
 import { elapsed } from "../../../src/renderer/chat/turn.js";
 import * as receiptMod from "../../../src/renderer/chat/turn-steps.js";
 import { clockTime } from "../../../src/renderer/clock.js";
@@ -485,17 +486,24 @@ describe("older turns", () => {
   const folds = () => [...document.querySelectorAll<HTMLElement>(".kd-fold")];
   const names = () => folds().map((f) => f.textContent?.replace(/\s[AP]M/, "").trim());
 
-  /** Where the turns lie in a log 600px tall, whose place and height a test sets; `resize` is its observer's word. */
+  /** Where the turns lie in a log 600px tall, whose place and height a test sets; `resize` and `grow` are its observers' word. */
   function layout(tops: Record<string, [number, number]>) {
     const box = { top: 0, scrollHeight: 2000, clientHeight: 600 };
     const resizes = new Set<() => void>();
+    const grows = new Set<() => void>();
     const landings: string[] = [];
     vi.stubGlobal(
       "ResizeObserver",
       class {
         constructor(private fn: () => void) {}
-        observe = (el: Element) => el.classList.contains("kd-chat") && resizes.add(this.fn);
-        disconnect = () => resizes.delete(this.fn);
+        observe = (el: Element) => {
+          if (el.classList.contains("kd-chat")) resizes.add(this.fn);
+          if (el.classList.contains("kd-turn")) grows.add(this.fn);
+        };
+        disconnect = () => {
+          resizes.delete(this.fn);
+          grows.delete(this.fn);
+        };
       },
     );
     vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => box.clientHeight);
@@ -520,7 +528,13 @@ describe("older turns", () => {
         for (const fn of resizes) fn();
       });
     };
-    return { scrollTo, resize, landings, tops };
+    const grow = () => {
+      box.scrollHeight += 100;
+      act(() => {
+        for (const fn of grows) fn();
+      });
+    };
+    return { scrollTo, resize, grow, landings, tops };
   }
   beforeEach(() => vi.setSystemTime(at(10, 0)));
   afterEach(() => {
@@ -791,27 +805,65 @@ describe("older turns", () => {
     expect(screen.getByText("Fix it", { selector: ".kd-said *" })).toBeTruthy();
   });
 
-  it("let you land on the newest turn's start when you open the session and come back to it", () => {
+  it("leave the log at its end when you open the session, and each time you come back to it", () => {
+    const { scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const messages = [first, answer, second, answer2];
+    const at = (inView: boolean) => (
+      <InViewContext.Provider value={inView}>
+        <ChatLog {...base} messages={messages} />
+      </InViewContext.Provider>
+    );
+    const { rerender } = render(at(true));
+    expect(new Set(landings)).toEqual(new Set(["end"]));
+    // Also when you had scrolled up, with nothing new since.
+    scrollTo(200);
+    rerender(at(false));
+    landings.length = 0;
+    rerender(at(true));
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("keep your place behind one of the session's own tabs, unless something has happened since", () => {
     const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
     const again = chat({ messages: [first, answer, second, answer2] });
-    expect(landings).toEqual(["u2"]);
+    scrollTo(200);
+    landings.length = 0;
+    resize(0);
+    resize(600);
+    expect(landings).toEqual([]);
     resize(0);
     again({ messages: [first, answer, second, claude("a2", [said("Fixed.")])] });
     resize(600);
-    expect(landings).toEqual(["u2", "u2"]);
-    // Scrolled up, with nothing new since, you go on where you were.
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("stay at the end as more is drawn under the newest once you have opened it, until you press something", () => {
+    const { grow, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    chat({ messages: [first, answer, second, answer2] });
+    landings.length = 0;
+    grow();
+    expect(landings).toEqual(["end"]);
+    fireEvent.pointerDown(document.body);
+    grow();
+    expect(landings).toEqual(["end"]);
+  });
+
+  it("stay where you scroll to without a press, as a screen reader does, while more is drawn", () => {
+    const { grow, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    chat({ messages: [first, answer, second, answer2] });
     scrollTo(200);
-    resize(0);
-    resize(600);
-    expect(landings).toHaveLength(2);
+    landings.length = 0;
+    grow();
+    expect(landings).toEqual([]);
   });
 
   it("follow on at the bottom when you come back while Claude works", () => {
     const { resize, landings } = layout({ u1: [0, 1400] });
     chat({ messages: [asked("u1", "Go")], busy: true, working: true });
+    landings.length = 0;
     resize(0);
     resize(600);
-    expect(landings).toEqual(["end", "end"]);
+    expect(landings).toEqual(["end"]);
   });
 
   it("keep your place when the newest turn ends or waits, and say so in a strip with the way there", () => {
@@ -860,7 +912,7 @@ describe("older turns", () => {
     const { resize, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
     const waiting = { since: undefined, what: "to pick" };
     const again = chat({ messages: [first, answer, asked("u2", "Fix it")], busy: true, waiting });
-    expect(landings).toEqual(["end"]);
+    expect(landings.at(-1)).toBe("end");
     resize(0);
     again({ messages: [first, answer, asked("u2", "Fix it"), answer2] });
     landings.length = 0;

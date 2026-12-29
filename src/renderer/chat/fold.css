@@ -116,12 +116,9 @@
   left: 0;
 }
 
+/* Focus lands here so the arrow keys scroll; a ring round the whole conversation would mark no control. */
 .kd-chat:focus {
   outline: none;
-}
-.kd-chat:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(-1 * var(--focus-width));
 }
 /* What ended or waits under what you read, over the message box. */
 .kd-missed-slot {

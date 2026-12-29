@@ -502,7 +502,12 @@ const devops: Row[] = [
   ]),
   fixed("together", "L / H", "Open a row in place, or close it, in My work", ["my work", "old item"]),
   change("devops.keep", "Keep the open item that nobody has touched for over a month, in My work", ["old item"]),
-  fixed("together", "B / X", "Move that item to the backlog, or close it, on a sheet you send", ["old item"]),
+  fixed(
+    "together",
+    "B / X",
+    "Move that item to the backlog, or take you off an issue, or close either, on a sheet you send",
+    ["old item"],
+  ),
   change("devops.outbox", "Open the waiting changes sheet (Outbox), when changes wait to go out", DEVOPS),
   change(
     "devops.tasks",

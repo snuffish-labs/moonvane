@@ -66,10 +66,13 @@ builds, and says what the token needs for them.
 
 Move to a row under **Untouched for over a month** and press L, or click its chevron. The row asks whether the item is
 still yours to do. Press Y, or **Keep it**, and it goes back to the group of its state. It asks again only when the item
-has changed and then stood for another month. MoonVane remembers this itself and writes nothing to Azure DevOps.
+has changed and then stood for another month. MoonVane remembers this itself and writes nothing to Azure DevOps or GitHub.
 
 If it isn't yours to do any more, press B to move it to the backlog of the team you follow, with nobody assigned, or X
 to close it. A sheet shows what changes, with room for a comment, and nothing is sent until you press **Send**.
+
+An issue on GitHub has no backlog, so B takes you off it instead. The others who have it keep it. X closes it as not
+planned. To close one that is done, open it and press M.
 
 ## Write your stand-up
 

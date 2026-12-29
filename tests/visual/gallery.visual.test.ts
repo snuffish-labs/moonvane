@@ -171,6 +171,8 @@ describe("the component gallery", () => {
       if (!at || !under) throw new Error("no menu over the box");
       return { height: Math.round(at.height), over: Math.round(under.y - at.y - at.height) };
     };
+    // Low in the window, wherever the page's chats left it: with no room over the box the whole list opens under it.
+    await box.evaluate((el) => el.scrollIntoView({ block: "end" }));
     await box.fill("/");
     const all = await place();
     expect(all.height).toBe(260);

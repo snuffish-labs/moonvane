@@ -20,7 +20,7 @@ const NAMES_OTHER = { asks: [{ field: DUPLICATE_OF, name: "Duplicate of", values
 
 const REASONS: Status[] = [
   { name: "Completed", category: "finished", send: { close: "COMPLETED" } },
-  { name: "Not planned", category: "finished", send: { close: "NOT_PLANNED" } },
+  { name: "Not planned", category: "finished", removes: true, send: { close: "NOT_PLANNED" } },
   { name: "Duplicate", category: "finished", ...NAMES_OTHER, send: { close: "DUPLICATE" } },
 ];
 
@@ -39,6 +39,7 @@ function statusOf(status: Json): Status {
             ? "resolved"
             : "inProgress",
     ...(key === "duplicate" && NAMES_OTHER),
+    ...(key === "not_planned" && { removes: true as const }),
     send: { status: text(status.id, "a status's id") },
   };
 }

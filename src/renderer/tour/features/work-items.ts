@@ -892,13 +892,13 @@ export const WORK_ITEMS: FeatureGroup = {
     {
       id: "untouched-for-a-month",
       name: "Untouched for over a month",
-      does: "Asks whether an old item is still yours: keep it, move it to the backlog or close it.",
+      does: "Asks whether an old item is still yours: keep it, move it to the backlog (on GitHub: take you off it) or close it.",
       wayIn: "The last group on My work; open a row.",
       keys: "L, then {devops.keep} · B · X",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Keep the open item that nobody has touched for over a month, in My work",
-        "Work: Move that item to the backlog, or close it, on a sheet you send",
+        "Work: Move that item to the backlog, or take you off an issue, or close either, on a sheet you send",
       ],
       place: "devops",
       demonstration: {
