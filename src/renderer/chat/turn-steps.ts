@@ -273,6 +273,13 @@ export function filesChanged(calls: readonly ToolCall[], results: ToolResults): 
   return new Set(edits.flatMap((c) => inputPath(c) ?? [])).size;
 }
 
+/** The whole paths of the files Claude changed in these messages. */
+export function changedPaths(messages: readonly UIMessage[]): ReadonlySet<string> {
+  const results = toolResults(messages);
+  const calls = messages.flatMap((m) => m.parts).filter((p) => p.type === "tool-call" && EDITS.has(p.name));
+  return new Set((calls as ToolCall[]).flatMap((c) => (results.get(c.id) === "done" ? (inputPath(c) ?? []) : [])));
+}
+
 /** The surface a call opened or patched, its title where the call names one. */
 export function surfaceOf(call: ToolCall): { id: string | null; title: string | null } {
   const dsl = extractPartialDslArg(call.arguments) ?? "";

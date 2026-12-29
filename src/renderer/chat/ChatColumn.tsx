@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { PlanView } from "../../main/plans/plans.js";
+import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { Sending } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
@@ -25,8 +26,9 @@ import { NoteLayer } from "./NoteLayer.js";
 import { gistOf } from "./notes.js";
 import { OutputsContext } from "./outputs.js";
 import { Subagents } from "./Subagents.js";
-import { subagentCalls } from "./turn-steps.js";
+import { changedPaths, subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
+import { answerOf } from "./use-file-names.js";
 import { useFiles } from "./use-files.js";
 import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
@@ -159,6 +161,8 @@ export type ChatColumnProps = ChatSlotProps &
     "rest" | "stillRuns" | "did" | "lookAt" | "land" | "onLanded" | "under" | "archiving" | "onKeep" | "asks" | "ended"
   > & {
     onReview: () => void;
+    /** The files `@` finds in the message box. */
+    readFiles?: () => Promise<FolderFiles[]>;
     /** What stands over the message box. */
     above?: ReactNode;
     /** What the chat shows and offers while it has no messages. */
@@ -250,6 +254,15 @@ export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
+  const { readFiles } = props;
+  // Read as an `@` is typed, not for each word Claude writes.
+  const latest = useRef(messages);
+  latest.current = messages;
+  const { cwd } = props.empty;
+  const listFiles = useMemo(
+    () => readFiles && (async () => answerOf(await readFiles(), cwd, changedPaths(latest.current))),
+    [readFiles, cwd],
+  );
   const [waits, setWaits] = useState(NO_WAITS);
   useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
@@ -443,6 +456,7 @@ export function ChatColumn(props: ChatColumnProps) {
         onReplaceAttachment={props.replaceAttachment}
         notes={noted}
         files={files}
+        readFiles={listFiles}
         focusSignal={props.focusSignal + startersUsed + noted.done + arrivals}
       />
       {isEmpty && (

@@ -16,6 +16,7 @@ import {
   emailHello,
   endedHello,
   mcpServers,
+  SHOP_FILES,
   scrolledHello,
   yoursHello,
 } from "../../src/renderer/example/cart.js";
@@ -680,6 +681,19 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [cartHello(now, true), receipts] },
+    },
+  },
+  {
+    board: "CT-files",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      await p.getByRole("textbox", { name: "Message Claude" }).pressSequentially("Does @tot");
+      await p.getByRole("option", { name: /RefundTotals/ }).waitFor();
+    },
+    data: {
+      ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" }, diffs: [], files: SHOP_FILES },
+      said: { "1": [cartHello(now, false), receipts] },
     },
   },
   {

@@ -118,6 +118,8 @@ const PRIVILEGED_TOP_KEYS = [
   "markDone",
   "folderOf",
   "folderAt",
+  "filesOf",
+  "filesAt",
   "cloud",
   "pathOf",
   "workspaces",

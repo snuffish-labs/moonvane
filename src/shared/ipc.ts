@@ -107,6 +107,7 @@ import type { OpenPlan, PastPlan, PlanView, StopPhaseResult } from "../main/plan
 import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { SessionPull, SessionPullOpened } from "../main/pulls/session-pull.js";
+import type { FolderFiles } from "../main/sessions/folder-files.js";
 import type { AskedScope, ChangedFile } from "../main/sessions/review.js";
 import type { SessionFolder, WorksIn } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -820,6 +821,10 @@ export type MoonVaneBridge = {
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */
   folderAt(cwd: string): Promise<SessionFolder>;
+  /** The files `@` finds in a session's folder, then in each other folder it works in; rejects with why. */
+  filesOf(id: string): Promise<FolderFiles[]>;
+  /** The same of `cwd`, a folder main handed out, for home. */
+  filesAt(cwd: string): Promise<FolderFiles[]>;
   /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
   cloud: CloudBridge;
   setup: SetupBridge;
