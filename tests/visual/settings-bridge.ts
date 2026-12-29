@@ -7,7 +7,9 @@ import {
   effort,
   gitHubRepositories,
   gitHubState,
+  plugins,
   projects,
+  servers,
   settings,
   teams,
 } from "../../src/renderer/example/settings-data.js";
@@ -41,6 +43,8 @@ export const settingsStubWith = (
       clearRepoCheckout: async () => {},
       projects: async () => projects,
       setProject: async () => projects,
+      servers: { list: async () => (${JSON.stringify(servers)}) },
+      plugins: { list: async () => (${JSON.stringify(plugins)}) },
       claude: {
         account: async () => (${JSON.stringify(claudeAccount)}),
         setToken: async () => ({ state: "signed-out" }),

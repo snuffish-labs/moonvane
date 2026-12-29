@@ -59,16 +59,16 @@ export function useNewer(
 
 export function Newer(props: {
   since: Since | null;
-  /** A comment under way keeps the diff it is on. */
-  writing: boolean;
+  /** What to finish first: a comment or an edit under way keeps the diff it is on. */
+  first: string | undefined;
   onShow: () => void;
   /** Takes the focus back from the button, which goes once it is pressed. */
   refocus: () => void;
 }) {
-  const { since, writing, onShow, refocus } = props;
+  const { since, first, onShow, refocus } = props;
   const isNewer = since !== null && "files" in since && since.files > 0;
   const chips = useKeys();
-  useShortcut(isNewer && !writing, "review.newest", onShow);
+  useShortcut(isNewer && first === undefined, "review.newest", onShow);
   if (since && "error" in since)
     return (
       <p className="kd-review-error" role="alert">
@@ -86,7 +86,7 @@ export function Newer(props: {
       <Button
         variant="primary"
         kbd={chips("review.newest")}
-        disabled={writing}
+        disabled={first !== undefined}
         onClick={() => {
           onShow();
           refocus();
@@ -94,7 +94,7 @@ export function Newer(props: {
       >
         Show the newest
       </Button>
-      {writing && <p className="kd-review-newer-why">Add or drop your comment first.</p>}
+      {first !== undefined && <p className="kd-review-newer-why">{first}</p>}
     </div>
   );
 }

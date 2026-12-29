@@ -414,6 +414,38 @@ export const THE_APP: FeatureGroup = {
       },
     },
     {
+      id: "add-servers-and-plugins",
+      name: "Add MCP servers and plugins",
+      does: "Paste a server's address, command or claude mcp add line, or find a plugin. See each you have, turn a plugin off or remove one.",
+      wayIn: "Settings › Servers and plugins.",
+      settings: ["servers"],
+      place: "settings:servers",
+      demonstration: {
+        from: "your settings",
+        steps: [
+          {
+            says: "Settings lists the MCP servers and plugins Claude Code has, in a terminal too.",
+            does: [
+              { click: "More" },
+              { click: "Settings", in: "More" },
+              { click: "Servers and plugins", in: "Settings sections" },
+            ],
+            shows: "playwright",
+          },
+          {
+            says: "Paste a server's address. It says what that is before you add it.",
+            does: [{ click: "Add an MCP server" }, { write: "https://mcp.linear.app/mcp" }],
+            shows: "It gets what Claude sends it.",
+          },
+          {
+            says: "Find a plugin by what it does.",
+            does: [{ click: "Find a plugin or add a marketplace" }, { write: "review" }],
+            shows: "code-review",
+          },
+        ],
+      },
+    },
+    {
       id: "what-claude-can-read",
       name: "What Claude can read",
       does: "Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository.",

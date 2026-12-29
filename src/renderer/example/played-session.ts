@@ -38,9 +38,16 @@ export const writes = (id: string, text: string): Chunk[] =>
 const GAP_MS = 60;
 
 /** What the window said to each session, by its id, as the example's bridge keeps it. */
-const told = window as unknown as { heard: [string, { type: string; text?: string }][] };
+const told = window as unknown as { heard: [string, { type: string; text?: string; id?: string }][] };
 const messagesTo = (session: string) =>
   told.heard.flatMap(([to, { type, text }]) => (to === session && type === "send" && text !== undefined ? [text] : []));
+
+/** Claude answers what the user asked on the side last, once the window has sent it. */
+export function answersAside(session: string, text: string): void {
+  const last = told.heard.findLast(([to, { type }]) => to === session && type === "aside")?.[1];
+  if (last) say(session, { type: "aside-answer", id: last.id, text, unfinished: false });
+  else setTimeout(() => answersAside(session, text), GAP_MS);
+}
 
 /** The host of `session`, whose conversation so far is `messages`. */
 export function playedSession(session: string, messages: readonly UIMessage[] = []) {

@@ -469,6 +469,7 @@ const bridge: MoonVaneBridge = {
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     image: (sessionId, blob) => ipcRenderer.invoke("review:image", sessionId, blob),
     revert: (sessionId, path, hunk) => ipcRenderer.invoke("review:revert", sessionId, path, hunk),
+    edit: (sessionId, path, hunk) => ipcRenderer.invoke("review:edit", sessionId, path, hunk),
     open: (sessionId, path, line) => ipcRenderer.invoke("review:open", sessionId, path, line),
   },
   handoff: {
@@ -569,6 +570,19 @@ const bridge: MoonVaneBridge = {
     copyDiagnostics: () => ipcRenderer.invoke("settings:copy-diagnostics"),
     projects: () => ipcRenderer.invoke("settings:projects"),
     setProject: (path, key, value) => ipcRenderer.invoke("settings:set-project", { path, key, value }),
+    servers: {
+      list: () => ipcRenderer.invoke("servers:list"),
+      add: (server) => ipcRenderer.invoke("servers:add", server),
+      remove: (server) => ipcRenderer.invoke("servers:remove", server),
+    },
+    plugins: {
+      list: () => ipcRenderer.invoke("plugins:list"),
+      find: (words) => ipcRenderer.invoke("plugins:find", words),
+      add: (id) => ipcRenderer.invoke("plugins:add", id),
+      turn: (plugin, on) => ipcRenderer.invoke("plugins:turn", plugin, on),
+      remove: (plugin) => ipcRenderer.invoke("plugins:remove", plugin),
+      addMarketplace: (source) => ipcRenderer.invoke("plugins:add-marketplace", source),
+    },
     claude: {
       account: () => ipcRenderer.invoke("claude:account"),
       setToken: (token) => ipcRenderer.invoke("claude:set-token", token),
@@ -631,6 +645,30 @@ ipcRenderer.on("drawing:ask-frames", () => {
   let next = requestAnimationFrame(count);
   const late = setTimeout(done, 1500);
 });
+// A frame of the window that took so long that you feel it (plan PM2), with what took most of it. Those of its first
+// seconds are the page being drawn for the first time.
+const FELT_MS = 250;
+const DRAWN_MS = 3000;
+/** Chromium's `PerformanceLongAnimationFrameTiming`, which TypeScript doesn't know yet. */
+type LongFrame = PerformanceEntry & {
+  blockingDuration: number;
+  styleAndLayoutStart: number;
+  /** When you pressed what the frame answers; 0 when it doesn't. */
+  firstUIEventTimestamp: number;
+};
+new PerformanceObserver((seen) => {
+  for (const frame of seen.getEntries() as LongFrame[]) {
+    if (frame.duration < FELT_MS || frame.startTime < DRAWN_MS) continue;
+    // Chromium names the scripts only of pages from http, so it says where the window was and what kind of work it was.
+    const styleMs = frame.styleAndLayoutStart ? frame.startTime + frame.duration - frame.styleAndLayoutStart : 0;
+    const doing = [
+      `view ${document.documentElement.dataset.view ?? "unknown"}`,
+      ...(frame.firstUIEventTimestamp > 0 ? ["after a key or a press"] : []),
+      `style and layout ${Math.round(styleMs)} ms`,
+    ];
+    ipcRenderer.send("performance:slow", frame.duration, frame.blockingDuration, doing.join(", "));
+  }
+}).observe({ type: "long-animation-frame" });
 // Settings asked for before the page listens waits for it.
 let openSettings: (() => void) | null = null;
 let settingsAsked = false;

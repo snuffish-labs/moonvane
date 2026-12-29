@@ -180,9 +180,11 @@ more than one press.
 | N | Go to the next step that failed, in a turn's steps | `steps.nextFailure` |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
-| E | Archive once the turn ends, when Archive asks | `session.archiveLater` |
+| E | Archive or go to a terminal once the turn ends, when asked | `session.archiveLater` |
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
+| ⌥↵ | Ask on the side, outside the conversation | |
+| Esc | Close what you asked on the side | |
 | ↑ ↓ | Step through messages you sent | |
 | ⌘L | Focus the message box | `session.message` |
 | Q | Write a note on the text selected in the chat | `session.note` |
@@ -242,6 +244,7 @@ Shared diff, file-tree and navigation shortcuts across the Review tab, Cloud rev
 | ⌘P | Filter the files too, in a session's Review, Cloud review and your own pull request | `review.filterToo` |
 | ⌘B | Hide or show the file tree | `review.tree` |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step | `review.comment` |
+| E | Change the code selected in the diff yourself, or the lines the cursor is in | `review.edit` |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select | |
 | ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one | |
 | ⌘G | Suggest a change to the new lines, in a comment box | `review.suggest` |

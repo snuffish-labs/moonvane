@@ -230,3 +230,14 @@ it("says where a server answers once it does, and nothing when it is stopped fir
   await servers.stop("s1", "web");
   expect(await answer).toBeNull();
 });
+
+it("knows the process of each server while it runs, and whose session it is", async () => {
+  const dir = project([{ name: "web", program: "server.js", port: await free() }]);
+  const servers = appServers();
+  await servers.start("s1", dir, "web");
+  const [its] = servers.processes();
+  expect(its).toMatchObject({ session: "s1" });
+  expect(() => process.kill(its?.pid ?? 0, 0)).not.toThrow();
+  await servers.stop("s1", "web");
+  expect(servers.processes()).toEqual([]);
+});

@@ -19,7 +19,7 @@ import {
   scrolledHello,
 } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
-import { type Chunk, came, playedSession, writes } from "../played-session.js";
+import { answersAside, type Chunk, came, playedSession, writes } from "../played-session.js";
 import { shell } from "../shell-data.js";
 import { list, queue, type Start, say } from "../start.js";
 
@@ -252,6 +252,11 @@ export const starts: Record<string, () => Start> = {
       happens: {
         "Claude reads it": () =>
           session.hears(writes("m9", "I'll keep the refund test as it is and add one for discounts beside it.")),
+        "Claude answers it on the side": () =>
+          answersAside(
+            CART,
+            "Four: `vat.ts`, `total.ts`, `email.tsx` and `RefundSummary.tsx`. Only `total.ts` should after this change.",
+          ),
         "The turn ends": () => session.ends("stopped"),
         "Claude asks": () => {
           say(CART, { type: "card", card: push });

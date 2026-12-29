@@ -50,6 +50,7 @@ import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { StageSurface, SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
 import { AppCalls } from "./app-tools.js";
+import { type AsideReplyMsg, Asides, asideMsgOf } from "./aside-controller.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { Checklist } from "./checklist.js";
@@ -107,6 +108,7 @@ export type SessionServerMsg =
   | { type: "mcp-servers"; servers: McpServerInfo[] }
   | { type: "mcp-sign-in-page"; name: string; url: string }
   | { type: "mcp-refused"; name: string; message: string }
+  | AsideReplyMsg
   | { type: "subagent"; subagent: SubagentInfo }
   | { type: "subagent-note-sent"; id: string }
   | { type: "busy"; busy: boolean }
@@ -727,6 +729,8 @@ export class SessionHub {
     this.tellLatest();
   }
 
+  private readonly asides = new Asides();
+
   /** Handles an inbound client or host message. */
   handle(client: SessionClient<SessionServerMsg>, raw: unknown): void {
     if (!isObject(raw) || typeof raw.type !== "string") {
@@ -743,6 +747,11 @@ export class SessionHub {
     const mcp = mcpMsgOf(raw);
     if (mcp) {
       void handleMcp(client, mcp, { agent: () => this.agent, servers: () => this.status.mcpServers ?? [] });
+      return;
+    }
+    const aside = asideMsgOf(raw);
+    if (aside) {
+      void this.asides.handle(client, aside, this.agent);
       return;
     }
     client.send({ type: "error", message: `Unknown message type '${raw.type}'` });

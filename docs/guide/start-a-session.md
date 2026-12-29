@@ -152,8 +152,9 @@ On a computer without a keychain it counts until you quit MoonVane, and the card
 The first session in a folder that has its own hooks, MCP servers or project settings shows what trusting it would
 load, with each hook's command. Press **Trust and load** (⌘↵) to load them, or **User settings only** to start
 without them. Tick **Remember for this folder** to skip the card next time; it asks again once the folder's
-settings change ([decision 0011](../decisions/0011-remembered-trust.md)). Do that in the repository's own
-folder, and a card for the same settings that is up in a worktree MoonVane made of it closes too. Settings › Permissions lists the folders
+settings change ([decision 0011](../decisions/0011-remembered-trust.md)). In a worktree MoonVane made, the box says
+**Remember for shop-web and its worktrees**: it holds for the repository's own folder and every worktree of it with the
+same settings, and a card that is up in one of those closes. Settings › Permissions lists the folders
 you trust, with Forget. Reopening or continuing a session from History asks the same way.
 
 A session you trusted a folder in keeps that answer without the box too: when MoonVane or the session restarts, it asks

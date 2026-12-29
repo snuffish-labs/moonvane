@@ -18,6 +18,8 @@ on:
       - assets/icons/**
       - scripts/core-deps.mjs
       - scripts/pty-helper.mjs
+      - scripts/mac-processes.ts
+      - src/native/**
       - src/main/terminal/**
       - packages/dsl/package.json
       - packages/dsl/src/**

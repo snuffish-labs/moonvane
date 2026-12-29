@@ -704,6 +704,7 @@ export function installBridge(data: BridgeData): void {
       lines: async (_session, blob) => linesOf(diffs, blob),
       image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
+      edit: refused,
       open: refused,
     },
     handoff: {
@@ -816,6 +817,8 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
+      servers: { list: refused, add: refused, remove: refused },
+      plugins: { list: refused, find: refused, add: refused, turn: refused, remove: refused, addMarketplace: refused },
       claude: {
         account: async () => data.setup?.claude ?? refused(),
         ...{ setToken: refused, clearToken: refused, checkLogin: refused, connectors: refused },

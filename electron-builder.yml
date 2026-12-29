@@ -28,6 +28,8 @@ asar: true
 # A shell can't be started by a program that lies inside the asar.
 asarUnpack:
   - node_modules/node-pty/**
+  # A program can't be run from inside it either.
+  - dist/native/**
 # npm has it built, or brought it built, against Node's stable interface, which Electron has too.
 npmRebuild: false
 # Session and read-only hosts run from outside the asar, in a utilityProcess that main forks (plan 0d1).

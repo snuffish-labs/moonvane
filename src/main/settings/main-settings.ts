@@ -8,7 +8,7 @@ import type { NamedRepo, Team } from "@moonvane/azure-devops/protocol";
 import { type ModelInfo, modelKey, resolveModel } from "@moonvane/core/default-model";
 import { recentFolders } from "@moonvane/core/history";
 import { isObject } from "@moonvane/core/json-file";
-import type { StoredSession } from "@moonvane/core/protocol";
+import { type StoredSession, worktreesOf } from "@moonvane/core/protocol";
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { type KeyMap, keyText, type VimKeys } from "../../shared/key-map.js";
@@ -31,7 +31,7 @@ import {
 } from "../../shared/settings.js";
 import { type Log, withErrorId } from "../app/log.js";
 import type { Worktrees } from "../coordinator/worktrees.js";
-import { repositoryIn } from "../sessions/repository.js";
+import { onDisk, repositoryIn } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionItem } from "../sessions/sessions.js";
 import type { Always } from "./always.js";
@@ -781,7 +781,10 @@ export class MainSettings {
     const change = changeOf(key, value, this.settings);
     // A zoom key held down goes on at the end of the range, where there is nothing to save.
     if (key === "zoom" && change.textSize === this.settings.textSize) return;
-    await this.saveSettings(change);
-    if (key === "forgetFolder") this.deps.onForgotFolder(String(value));
+    if (key !== "forgetFolder") return this.saveSettings(change);
+    // What a worktree's card remembered covers the folder too, so it goes along. It is kept by the folder's real path.
+    const { [worktreesOf(onDisk(String(value)))]: _trees, ...trustedFolders } = change.trustedFolders ?? {};
+    await this.saveSettings({ trustedFolders });
+    this.deps.onForgotFolder(String(value));
   }
 }

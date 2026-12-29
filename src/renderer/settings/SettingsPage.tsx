@@ -5,7 +5,9 @@ import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
 import { Accounts } from "./Accounts.js";
+import { Plugins } from "./Plugins.js";
 import type { SettingsAt } from "./place.js";
+import { Servers } from "./Servers.js";
 import { SettingsView } from "./SettingsView.js";
 
 export function SettingsPage(props: {
@@ -61,6 +63,12 @@ export function SettingsPage(props: {
           team={settings.team}
           follow={bridge().settings.follow}
         />
+      }
+      servers={
+        <>
+          <Servers bridge={bridge().settings.servers} />
+          <Plugins bridge={bridge().settings.plugins} />
+        </>
       }
       keyBridge={bridge().settings}
       phone={bridge().settings.phone}
