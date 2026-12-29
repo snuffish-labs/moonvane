@@ -6,6 +6,7 @@ import { sessionItemOf } from "@moonvane/azure-devops";
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { allTokens, storedUsage } from "@moonvane/core/stored-usage";
 import type { PassedOn } from "../../shared/cards.js";
 import {
   activate,
@@ -32,9 +33,15 @@ import type { LaunchFailure } from "./launch-failures.js";
 
 /**
  * The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026).
- * `quitAt` is when MoonVane quit; null while it runs, so also after a crash.
+ * `quitAt` is when MoonVane quit; null while it runs, so also after a crash. `countedOnce` isn't in files from when each
+ * restart of a session counted all its tokens again.
  */
-type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[]; quitAt: number | null };
+type OpenSessions = {
+  sessions: OpenSession[];
+  workspaces: SavedWorkspace[];
+  quitAt: number | null;
+  countedOnce: boolean;
+};
 
 /** What a launch reads: the file, and why its workspaces were left out, when they were. */
 type ReadOpenSessions = OpenSessions & { layoutError: Error | null };
@@ -153,10 +160,11 @@ export class WorkspaceStore {
     };
     const saved = await readOpenSessions(this.deps.file).catch((err: unknown) => {
       fail("Reading the open sessions", err);
-      return { sessions: [], workspaces: [], quitAt: null, layoutError: null };
+      return { sessions: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
     });
     const { quitAt } = saved;
     if (saved.layoutError) fail("Reading the workspaces", saved.layoutError);
+    if (!saved.countedOnce) saved.sessions = await Promise.all(saved.sessions.map((s) => this.countedOnce(s)));
     this.restoring = true;
     let started: { id: string; cwd: string; ready: Promise<string> }[];
     try {
@@ -211,6 +219,18 @@ export class WorkspaceStore {
     }
   }
 
+  /** A session with no more tokens than Claude Code itself counted in it, where that is known. */
+  private async countedOnce(session: OpenSession): Promise<OpenSession> {
+    if (session.resume === null || session.tokens === 0) return session;
+    try {
+      const usage = await storedUsage(session.resume);
+      return usage ? { ...session, tokens: Math.min(session.tokens, allTokens(usage.tokens)) } : session;
+    } catch (err) {
+      this.deps.onError(`Counting the tokens of the session in ${session.cwd} again`, err);
+      return session;
+    }
+  }
+
   private update(sessions: Sessions, next: Workspace[]): void {
     this.sessions = sessions;
     this.mutate(next);
@@ -224,7 +244,7 @@ export class WorkspaceStore {
 
   private save(sessions: Sessions, quitAt: number | null = null): void {
     const workspaces = toSaved(this.workspaces, sessions.openIds());
-    const open: OpenSessions = { sessions: sessions.open(), workspaces, quitAt };
+    const open: OpenSessions = { sessions: sessions.open(), workspaces, quitAt, countedOnce: true };
     this.saving = this.saving
       .then(() => writeOpenSessions(this.deps.file, open))
       .catch((err: unknown) => {
@@ -242,12 +262,13 @@ export class WorkspaceStore {
  */
 async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   const data = await readJsonFile(file);
-  if (data === undefined) return { sessions: [], workspaces: [], quitAt: null, layoutError: null };
+  if (data === undefined) return { sessions: [], workspaces: [], quitAt: null, countedOnce: true, layoutError: null };
   // Files written before workspaces (plan M8) are the list alone; each session comes back in a row of its own.
   const {
     sessions,
     workspaces = [],
     quitAt = null,
+    countedOnce = false,
   } = Array.isArray(data)
     ? { sessions: data }
     : typeof data === "object" && data !== null
@@ -260,11 +281,13 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
   if (list.some((s) => s.queued !== null && (s.startedBy === null || s.brief === null)))
     throw new Error(`${file}: a queued session has no coordinator or no brief`);
   if (quitAt !== null && typeof quitAt !== "number") throw new Error(`${file}: quitAt is not a time`);
+  if (typeof countedOnce !== "boolean") throw new Error(`${file}: countedOnce is not true or false`);
   try {
-    return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), quitAt, layoutError: null };
+    const saved = savedWorkspacesOf(workspaces, list.length, file);
+    return { sessions: list, workspaces: saved, quitAt, countedOnce, layoutError: null };
   } catch (err) {
     const layoutError = err instanceof Error ? err : new Error(String(err));
-    return { sessions: list, workspaces: [], quitAt, layoutError };
+    return { sessions: list, workspaces: [], quitAt, countedOnce, layoutError };
   }
 }
 

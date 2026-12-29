@@ -12,6 +12,7 @@ import {
   type TurnEnd,
   type TurnInfo,
   tellsOutcome,
+  WROTE_INSTEAD,
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { clockTime } from "../clock.js";
@@ -33,9 +34,12 @@ const UNANSWERED = JSON.stringify({ status: "interrupted" });
 const CUT =
   /^(Exit code \d+\n)?\[Request interrupted by user|^The user doesn't want to .*STOP what you are doing and wait for the user|<error>Command was aborted before completion<\/error>\s*$/;
 
+/** What a card that you closed without an answer gives its call. */
+const CLOSED = new Set([STOPPED_WAITING, WROTE_INSTEAD]);
+
 function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
   const content = typeof p.content === "string" ? p.content : "";
-  if (p.state === "error") return content === STOPPED_WAITING || CUT.test(content) ? "idle" : "error";
+  if (p.state === "error") return CLOSED.has(content) || CUT.test(content) ? "idle" : "error";
   return content === UNANSWERED ? "idle" : "done";
 }
 

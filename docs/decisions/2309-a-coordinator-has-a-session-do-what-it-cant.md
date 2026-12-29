@@ -20,8 +20,8 @@ passing on "merge it" too.
   proposes a new one when none fits, and says which has it.
 - **What is sent or merged goes by the rules of 2260.** Your own typed words have to ask for it. A standing rule, an answer
   to its own question, a report, a file or a work item never counts, and it doesn't bring it up itself.
-- **The session's card stays,** each time and in every permission mode
-  ([0090](0090-a-coordinators-session-asks-before-it-sends.md)). It covers `gh pr merge`, with and without `--auto`, and
+- **The session's card stays,** in every permission mode ([0090](0090-a-coordinators-session-asks-before-it-sends.md)), until
+  you press Always on one of its kind ([2301](2301-always-covers-one-kind-of-call.md)). It covers `gh pr merge`, with and without `--auto`, and
   Azure DevOps' auto-complete already.
 - **Merging and auto-merge are two things.** The session does the one you asked for. It reads the pull request's state
   first, and stops and asks you when a check still runs or has failed and the command would merge at once all the same. It

@@ -17,6 +17,7 @@ import {
 import type { JsonObject, JsonValue } from "@moonvane/dsl";
 import type { MessagePart, StreamChunk, UIMessage } from "@tanstack/ai";
 import type { PastConversation, UnsentMessage } from "../../shared/ipc.js";
+import type { WatchWaits } from "../chat/ChatColumn.js";
 import { splitFiles } from "../chat/files.js";
 import { attachmentProblem } from "../chat/images.js";
 import { splitNotes } from "../chat/notes.js";
@@ -24,6 +25,7 @@ import { applyChatChunk } from "./chat-chunks.js";
 import { gotToItsEnd, newestTurn, withCut } from "./cut-turn.js";
 import { SurfaceStore } from "./surface-store.js";
 import type { McpAsk, McpState, SessionSettings, SettingMsg } from "./types.js";
+import { waitsOf } from "./waits-of.js";
 
 export type SessionAuthState = "starting" | "subscription" | "failed" | "api-key" | "unauthenticated";
 
@@ -402,7 +404,14 @@ export class SessionClient {
   /** Claude's last message when this run started, so the run's own words don't join it. */
   private beforeRun: string | null = null;
 
-  constructor(private dial: () => SessionSocket = dialSessionPort) {
+  /** The cards whose answers Needs you still holds, while they can be undone there. */
+  private held: ReadonlySet<string> = new Set();
+  private unwatch: (() => void) | null = null;
+
+  constructor(
+    private dial: () => SessionSocket = dialSessionPort,
+    private watchWaits: WatchWaits = () => () => undefined,
+  ) {
     this.surfaces.subscribe(() => {
       const waitingSurfaces = this.surfaces.getSnapshot().waitingCount;
       if (waitingSurfaces !== this.snap.state.waitingSurfaces) {
@@ -421,6 +430,9 @@ export class SessionClient {
   open(): void {
     this.teardown();
     this.closed = false;
+    this.unwatch ??= this.watchWaits((_since, held) => {
+      this.held = held;
+    });
     // Its process may be a new one, with a thread of its own that what is sent from now on is meant for.
     this.thread = null;
     this.delay = MIN_RECONNECT_MS;
@@ -430,6 +442,8 @@ export class SessionClient {
   close(): void {
     this.closed = true;
     this.teardown();
+    this.unwatch?.();
+    this.unwatch = null;
     // Its process ended with whatever turn it ran, whose end nobody tells any more.
     this.running = false;
     const { connected, busy } = this.snap.state;
@@ -528,7 +542,10 @@ export class SessionClient {
     this.dispatchChat(text, images);
   }
 
-  /** Sends a queued message into the running turn now, instead of after it; with no turn running, sends it as usual. */
+  /**
+   * Sends a queued message into the running turn now, instead of after it; with no turn running, sends it as usual. It
+   * closes a question of Claude's that waits, unless your answer to it is on its way.
+   */
   sendQueuedNow(id: string): void {
     const queued = this.snap.queue.find((q) => q.id === id);
     if (!queued) return;
@@ -765,7 +782,12 @@ export class SessionClient {
     this.snap = { ...this.snap, messages: [...this.snap.messages, msg] };
     this.emit();
     // Not `send`: a queued message goes out by itself when a turn ends, and may do so before an error is read.
-    this.post({ type: "send", text, ...(images.length > 0 ? { images } : {}), ...(now ? { now: true } : {}) });
+    this.post({
+      type: "send",
+      text,
+      ...(images.length > 0 ? { images } : {}),
+      ...(now ? { now: true, answered: [...this.held] } : {}),
+    });
   }
 
   private patchState(patch: Partial<SessionClientState>): void {
@@ -780,5 +802,5 @@ export class SessionClient {
 
 /** Creates a native MoonVane session client wired to main's `moonvane:session-port` bridge. */
 export function createSession(id?: string): SessionClient {
-  return new SessionClient(() => dialSessionPort(id));
+  return new SessionClient(() => dialSessionPort(id), waitsOf(id ?? ""));
 }

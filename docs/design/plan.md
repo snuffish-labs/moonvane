@@ -2431,6 +2431,18 @@ Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **BR5.** The review's foot says how many files Claude read, and opens what it read of them
   ([#2293](https://github.com/snuffish-labs/moonvane/issues/2293)).
 
+## AL · Always on every approval card
+
+A coordinator's session asked before every push, and its card offered no Always. Snuffish asked on 2026-12-28 for one on
+every approval card that counts in future sessions too. The tracking issue is
+[#2264](https://github.com/snuffish-labs/moonvane/issues/2264).
+
+- ✓ **AL1.** The kinds of calls that Always covers, for the session.
+
+- **AL2.** What is allowed for good is kept by repository, and reaches running sessions.
+
+- **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2553,6 +2565,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
+
+- **How a coordinator's sessions stand, only when it changed.** Each message to it carries that, up to 9,000 characters
+  that stay in its conversation, also when nothing is new since the last one.
 
 - **Tokens per folded turn of a coordinator**, such as "woken once, 2k tokens" ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)).
 

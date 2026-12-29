@@ -105,6 +105,10 @@
       "@moonvane/source": "./src/runtime/session-store.ts",
       "default": "./dist/runtime/session-store.js"
     },
+    "./stored-usage": {
+      "@moonvane/source": "./src/conversation/stored-usage.ts",
+      "default": "./dist/conversation/stored-usage.js"
+    },
     "./surface-history": {
       "@moonvane/source": "./src/surfaces/history-store.ts",
       "default": "./dist/surfaces/history-store.js"
