@@ -974,10 +974,17 @@ opened over another keeps the address of the link that opened it (`link`), which
 A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
 (`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
 organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path, or
-`https://github.com` with a pull request's path, which opens when the inbox has it by its owner, repository and number. Any other
+`https://github.com` with a pull request's path, which opens when the inbox has it by its owner, repository and number. An issue's path there opens when Work has the issue,
+or as the pull request with that number. Any other
 address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
 (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
+
+A bare number in such a text (`#12`, `!12`) becomes an address first, and then goes the same way (`WrittenNumber`,
+`addressOf` in `src/renderer/window/came-from.ts`). `referencesIn` finds it, in Markdown through
+`src/renderer/chat/number-refs.ts`. In a text on GitHub it is of that repository; in Azure DevOps `#` is an item of the
+organization, and `!` a pull request of it only when the inbox has that one, since its address names a repository. A
+number whose place can't be told stays text, as every number in Claude's own chat does.
 
 An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`; on GitHub only a
 comment's, which can be a reply's) carries that as a
