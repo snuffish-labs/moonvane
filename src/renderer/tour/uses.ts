@@ -285,6 +285,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Move up · Move down", '.kd-ctx:not([aria-label="This row"])'),
   ],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
+  "fold-its-sessions": [
+    ...click("Fold its sessions · Show its sessions"),
+    ...press("← · →", { at: ".kd-workspace-led" }),
+  ],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
   "merge-forecast": [...click("Would conflict with…")],
   "lands-on": [...click("Lands on")],

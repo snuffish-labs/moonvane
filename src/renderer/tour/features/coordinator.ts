@@ -151,6 +151,31 @@ export const COORDINATOR: FeatureGroup = {
       },
     },
     {
+      id: "fold-its-sessions",
+      name: "Fold its sessions",
+      does: "Folds the sessions under a coordinator to its one row in the sidebar, which still counts how they do and says when one needs you. It stays so when you start MoonVane again.",
+      wayIn: "The arrow on the coordinator's row in the sidebar.",
+      keys: "← · →",
+      needs: "A coordinator with sessions.",
+      shortcuts: ["Everywhere: Fold a coordinator's sessions under its row in the sidebar, or show them"],
+      place: "home",
+      demonstration: {
+        from: "three at work",
+        steps: [
+          {
+            says: "The arrow folds them to the coordinator's row, which goes on counting them.",
+            does: [{ click: "Fold its sessions", in: "Sessions" }],
+            shows: "Show its sessions",
+          },
+          {
+            says: "The arrow shows them again.",
+            does: [{ click: "Show its sessions", in: "Sessions" }],
+            shows: "Fold its sessions",
+          },
+        ],
+      },
+    },
+    {
       id: "its-overview",
       name: "Overview",
       does: "Its sessions by what they need, and what they cost today. It uses no tokens.",

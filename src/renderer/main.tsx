@@ -1149,6 +1149,7 @@ function useRows(
         starting: s.starting,
         readOnly: s.info.readOnly === true,
         coordinator: s.info.coordinator !== undefined,
+        ...(s.info.coordinator && s.info.link !== undefined && { link: s.info.link }),
         ...(s.info.startedBy !== undefined && { startedBy: s.info.startedBy }),
         queued: s.info.state === "queued",
         ...(s.info.item && { item: s.info.item }),

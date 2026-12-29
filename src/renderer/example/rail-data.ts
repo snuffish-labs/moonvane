@@ -121,6 +121,7 @@ export function railData(count: number): BridgeData {
       cwd: "/Users/me/code/shop-web",
       state: "running",
       startedAt: now - 3 * HOUR,
+      link: "a7d20c4e",
       coordinator: { mode: null, model: null },
     });
   }

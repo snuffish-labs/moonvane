@@ -15,11 +15,13 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   `3 panes`. Both are named after the session they focus, with `+n` for the others.
 - Hover over a group or split, or reach it with J and K, and its sessions slide out to the right. L steps into them,
   H or Esc back out, and ↵ or a click opens one.
-- A coordinator's row has the sessions it started under it. ⌘1–9 counts them all as one row.
+- A coordinator's row has the sessions it started under it. ⌘1–9 counts them all as one row. The arrow on the row, or ←
+  and → on it, folds them away and shows them again. Folded, the row still counts how they do and says when one needs
+  you, and MoonVane remembers it the next time you start it.
   [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
 - ⌘1–9 opens the session a row focuses.
 - ⇧⌘J shows the session below and ⇧⌘K the one above. They stop at every session in the order you
-  see: a coordinator, then each one under it, and those in a group or split one by one. They work from any view and
+  see: a coordinator, then each one under it unless you folded them, and those in a group or split one by one. They work from any view and
   while you write. From a view without a session, down goes to the
   first and up to the last.
 - A [cloud session](run-work-in-the-cloud.md) has a row of its own before the workspaces. Once you
