@@ -77,6 +77,7 @@ function made(box: HTMLElement): Xterm {
 }
 
 /** What a terminal answers a program that asks what it is, where its cursor is or which colours it has. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: an answer starts with Escape.
 const ANSWER = /^\x1b(?:[\]P]|\[[?>]?[\d;]*\$?[cnRy])/;
 
 /** The keys of `box`: the program's stay in it, and the window's go on to the window. */
