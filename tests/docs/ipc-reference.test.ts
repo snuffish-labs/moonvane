@@ -42,5 +42,6 @@ it("lists every channel main answers, and main answers every channel the page ha
     ...channels(preload, /\.(?:invoke|send)\(\s*"([a-z-]+:[a-z-]+)"/g),
     ...subscribed.map(({ get }) => get),
   ]);
-  expect([...new Set(answered)].sort()).toEqual([...page].filter((c) => asked.has(c)).sort());
+  const schedules = channels(read("src/main/schedule/serve-schedules.ts"), /(?<!\w)handle\(\s*"([a-z-]+:[a-z-]+)"/g);
+  expect([...new Set([...answered, ...schedules])].sort()).toEqual([...page].filter((c) => asked.has(c)).sort());
 });

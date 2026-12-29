@@ -1,5 +1,5 @@
 // Whether a tool call pushes, merges, or sends something to Azure DevOps or GitHub (decision 0090), and the hooks that put
-// up a card for it in a session a coordinator started, whatever its permission mode. A command that is plainly something
+// up a card for it in a session a coordinator or a schedule started, whatever its permission mode. A command that is plainly something
 // else goes on; one that can't be read plainly and names a push, `gh`, `az` or a write to one of their hosts counts as
 // sending. What a script does that a command starts can't be seen here.
 
@@ -214,12 +214,17 @@ const plainName = (name: string): string =>
 /** Whether an MCP tool's own name points to GitHub or Azure DevOps. */
 export const toolNamesHost = (tool: string): boolean => TOOL_NAMES.test(plainName(tool));
 
+/** Whether an MCP tool's own name says that it reads and does nothing more. */
+function toolReads(tool: string): boolean {
+  const own = plainName(tool.split("__").slice(2).join("__"));
+  return TOOL_READS.test(own) && !TOOL_WRITES.test(own);
+}
+
 /** A tool of an MCP server: only its name and what it is given say where it sends. */
 function toolSends(tool: string, input: unknown): boolean {
   const given = JSON.stringify(input) ?? "";
   if (!toolNamesHost(tool) && !HOSTS.test(given)) return false;
-  const own = plainName(tool.split("__").slice(2).join("__"));
-  return !TOOL_READS.test(own) || TOOL_WRITES.test(own) || /"method":"(?!get"|head")/i.test(given);
+  return !toolReads(tool) || /"method":"(?!get"|head")/i.test(given);
 }
 
 /** The command line a tool is given: a text, or a list of words, with those in `args` after it. */
@@ -288,15 +293,19 @@ export function askBeforeOpening(cards: Pick<CardBroker, "askFirst">): HookCallb
 }
 
 /**
- * The hooks of a session a coordinator started. MoonVane opens the card itself rather than answer "ask", since a
+ * The hooks of a session a coordinator or a schedule started. MoonVane opens the card itself rather than answer "ask", since a
  * `PermissionRequest` hook in the user's or the folder's settings may answer that in their place.
  */
 export function askBeforeSending(cards: Pick<CardBroker, "askFirst" | "note">): NonNullable<Options["hooks"]> {
   const beforeTool: HookCallback = async (input, _id, { signal }) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     noteCall(cards, input);
+    const { tool_name: tool, tool_input: given } = input;
+    const from = input.mcp_server?.source;
+    // A connector reaches your mail, calendar and the like, which name no host.
+    const connected = from === "claudeai" && !toolReads(tool);
     // MoonVane's own tools, which only this process can serve.
-    if (input.mcp_server?.source === "sdk" || !callSends(input.tool_name, input.tool_input)) return {};
+    if (from === "sdk" || !(connected || callSends(tool, given))) return {};
     return askedFirst(cards, input, signal, SENDS_REASON);
   };
   // A command that runs while a skill loads is no tool call, and Claude Code lets a hook only refuse it.

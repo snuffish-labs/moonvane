@@ -19,7 +19,7 @@ import {
   SESSION_ID,
   searchHistory,
 } from "@moonvane/core/history";
-import type { SignIn, StoredSession } from "@moonvane/core/protocol";
+import { PERMISSION_MODES, type PermissionMode, type SignIn, type StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
@@ -36,6 +36,7 @@ import type {
 } from "../../shared/ipc.js";
 import type { Shown } from "../../shared/landing.js";
 import { QUIT_ANSWERS } from "../../shared/quitting.js";
+import type { Schedule, ScheduleAsk } from "../../shared/schedule.js";
 import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
@@ -521,6 +522,8 @@ export function serveSessions<
   currentSetupChecks: () => ReturnType<typeof setupChecks>;
   invalidateModelLabel: () => void;
   workedInSince: (since: Date) => Promise<{ title: string; folder: string }[]>;
+  checkSchedule: (ask: ScheduleAsk) => Promise<ScheduleAsk & { mode: PermissionMode }>;
+  startScheduled: (schedule: Schedule) => Promise<{ id: string; ready: Promise<void> }>;
 } {
   const {
     ipcMain,
@@ -1344,6 +1347,27 @@ export function serveSessions<
         )
       ).map((s) => ({ title: s.title, folder: basename(s.cwd) })),
     currentSetupChecks,
+    /** What the page asks to schedule, with its folders checked and its mode named, as they are for a session. */
+    checkSchedule: async (ask) => {
+      await worktrees.bringBack(ask.folder);
+      const folder = knownFolders.check(ask.folder, home);
+      if (isTeammates(folder))
+        throw new Error(`${folder} holds a teammate's pull request, so nothing is scheduled there.`);
+      const folders = besides(ask.folders, folder);
+      // Kept from now on: a run could otherwise change the settings the next one takes its mode from.
+      const own = ask.mode ?? (await settings.defaultMode(folder));
+      // The user's own can be one that MoonVane doesn't offer, such as bypassPermissions.
+      return { ...ask, folder, folders, mode: PERMISSION_MODES.find((mode) => mode === own) ?? "default" };
+    },
+    startScheduled: async (schedule) => {
+      await worktrees.bringBack(schedule.folder);
+      // The user handed them out when they scheduled it, which may be some launches ago.
+      knownFolders.hand([schedule.folder, ...schedule.folders]);
+      const folder = knownFolders.check(schedule.folder, home);
+      const others = besides(schedule.folders, folder);
+      const at = schedule.worktree ? await worktrees.makeFor(folder, schedule.message, promised) : folder;
+      return sessions.startScheduled(at, schedule, others);
+    },
     invalidateModelLabel: () => {
       modelLabel = null;
       folderModelLabels.clear();

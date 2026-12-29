@@ -1,0 +1,205 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { askOf, Scheduler } from "../../../src/main/schedule/schedules.js";
+import { nextOf, type Schedule, type When } from "../../../src/shared/schedule.js";
+
+const at = (day: number, hours: number, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
+/** 2026-12-28 is a Monday. */
+const MONDAY = 28;
+const WEEKDAYS = { days: [1, 2, 3, 4, 5], time: "08:00" };
+
+let file = "";
+beforeEach(() => {
+  file = join(mkdtempSync(join(tmpdir(), "schedules-")), "schedules.json");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(at(MONDAY, 7));
+});
+afterEach(() => void vi.useRealTimers());
+
+const ask = (when: When) => ({
+  ...{ message: "Read new crash reports", folder: "/work/shop", folders: [], mode: "default" as const },
+  ...{ model: null, worktree: false, when },
+});
+
+/** MoonVane started on the same profile. `goes` has the ids of those whose last run still works. */
+async function opened({ keychain = true, start = async (_schedule: Schedule): Promise<unknown> => "1" } = {}) {
+  const ran: string[] = [];
+  const errors: string[] = [];
+  const goes = new Set<string>();
+  const scheduler = new Scheduler({
+    file,
+    crypt: {
+      encryptStringAsync: async (text) => Buffer.from(text).reverse(),
+      decryptStringAsync: async (data) => ({ shouldReEncrypt: false, result: Buffer.from(data).reverse().toString() }),
+    },
+    canKeep: async () => keychain,
+    isSafe: (encrypted) => encrypted.toString() !== "forged",
+    start: (schedule) => {
+      ran.push(schedule.message);
+      return start(schedule);
+    },
+    goes: (id) => goes.has(id),
+    onChange: () => undefined,
+    onError: (what) => errors.push(what),
+  });
+  await scheduler.load();
+  return { scheduler, ran, errors, goes, first: () => scheduler.all().list[0] };
+}
+
+describe("when a schedule is next", () => {
+  it("is the next of its days, later today or up to a week on", () => {
+    expect(nextOf(WEEKDAYS, at(MONDAY, 7))).toBe(at(MONDAY, 8));
+    expect(nextOf(WEEKDAYS, at(MONDAY, 8))).toBe(at(MONDAY + 1, 8));
+    // After Friday, 2027-01-01.
+    expect(nextOf(WEEKDAYS, at(MONDAY + 4, 9))).toBe(at(MONDAY + 7, 8));
+    expect(nextOf({ days: [1], time: "08:00" }, at(MONDAY, 9))).toBe(at(MONDAY + 7, 8));
+  });
+
+  it("is a single time only until that has passed", () => {
+    expect(nextOf({ at: at(MONDAY, 9) }, at(MONDAY, 8))).toBe(at(MONDAY, 9));
+    expect(nextOf({ at: at(MONDAY, 9) }, at(MONDAY, 9))).toBeNull();
+  });
+});
+
+describe("sessions on a schedule", () => {
+  it("start when their time comes, and again the next time", async () => {
+    const { scheduler, ran, first } = await opened();
+    await scheduler.add(ask(WEEKDAYS));
+    await scheduler.look();
+    expect(ran).toEqual([]);
+    vi.setSystemTime(at(MONDAY, 8));
+    await scheduler.look();
+    await scheduler.look();
+    expect(ran).toEqual(["Read new crash reports"]);
+    expect(first()?.next).toBe(at(MONDAY + 1, 8));
+  });
+
+  it("run once after a launch, however many times were missed", async () => {
+    await (await opened()).scheduler.add(ask(WEEKDAYS));
+    vi.setSystemTime(at(MONDAY + 3, 10));
+    const { scheduler, ran, first } = await opened();
+    await scheduler.look();
+    await scheduler.look();
+    expect(ran).toHaveLength(1);
+    expect(first()?.next).toBe(at(MONDAY + 4, 8));
+    expect(readFileSync(file, "utf8")).not.toContain("crash");
+  });
+
+  it("wait for the run before, which may be stuck on a card, and then run once", async () => {
+    const { scheduler, ran, goes, first } = await opened();
+    await scheduler.add(ask(WEEKDAYS));
+    const id = first()?.id ?? "";
+    goes.add(id);
+    vi.setSystemTime(at(MONDAY + 1, 9));
+    await scheduler.look();
+    await expect(scheduler.run(id)).rejects.toThrow("last run isn't over");
+    expect(ran).toEqual([]);
+    goes.clear();
+    await scheduler.look();
+    expect(ran).toHaveLength(1);
+  });
+
+  it("aren't started twice while a start takes long", async () => {
+    let ready = (_: string) => {};
+    const { scheduler, ran } = await opened({ start: () => new Promise((resolve) => (ready = resolve)) });
+    await scheduler.add(ask({ at: at(MONDAY, 8) }));
+    vi.setSystemTime(at(MONDAY, 8));
+    const looked = scheduler.look();
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+    await scheduler.look();
+    expect(ran).toHaveLength(1);
+    ready("1");
+    await looked;
+    expect(scheduler.all().list).toEqual([]);
+  });
+
+  it("aren't run again after a crash while they started", async () => {
+    const { scheduler, ran } = await opened({ start: () => new Promise(() => undefined) });
+    await scheduler.add(ask(WEEKDAYS));
+    vi.setSystemTime(at(MONDAY, 8));
+    void scheduler.look();
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+    const after = await opened();
+    await after.scheduler.look();
+    expect(after.ran).toEqual([]);
+  });
+
+  it("say why they couldn't start: one for a single time stays, and can be run again", async () => {
+    let broken = true;
+    const { scheduler, errors, first } = await opened({
+      start: async () => {
+        if (broken) throw new Error("/work/shop isn't there");
+      },
+    });
+    await scheduler.add(ask({ at: at(MONDAY, 8) }));
+    vi.setSystemTime(at(MONDAY, 9));
+    await scheduler.look();
+    expect(first()).toMatchObject({ next: null, error: "/work/shop isn't there" });
+    expect(errors).toEqual(["A scheduled session couldn't start"]);
+    broken = false;
+    await scheduler.look();
+    expect(scheduler.all().list).toHaveLength(1);
+    await scheduler.run(first()?.id ?? "");
+    expect(scheduler.all().list).toEqual([]);
+  });
+
+  it("stay removed, also when that is while they start", async () => {
+    let ready = (_: string) => {};
+    const { scheduler, ran, first } = await opened({ start: () => new Promise((resolve) => (ready = resolve)) });
+    await scheduler.add(ask(WEEKDAYS));
+    const running = scheduler.run(first()?.id ?? "");
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+    await scheduler.remove(first()?.id ?? "");
+    ready("1");
+    await running;
+    expect((await opened()).scheduler.all()).toEqual({ list: [] });
+  });
+
+  it("refuse a time that has passed", async () => {
+    const { scheduler } = await opened();
+    await expect(scheduler.add(ask({ at: at(MONDAY, 6) }))).rejects.toThrow("That time has passed");
+  });
+});
+
+describe("the file with the schedules", () => {
+  it("isn't written without a keychain, where a session could give itself a run", async () => {
+    const { scheduler, ran } = await opened({ keychain: false });
+    await scheduler.add(ask(WEEKDAYS));
+    expect(scheduler.all().untilQuit).toBe(true);
+    expect(existsSync(file)).toBe(false);
+    vi.setSystemTime(at(MONDAY, 8));
+    await scheduler.look();
+    expect(ran).toHaveLength(1);
+  });
+
+  it("says that nothing runs when the keychain is closed at a launch, and keeps what it holds", async () => {
+    await (await opened()).scheduler.add(ask(WEEKDAYS));
+    const { scheduler, errors } = await opened({ keychain: false });
+    expect(errors).toEqual(["MoonVane can't read your scheduled sessions"]);
+    await scheduler.add(ask({ at: at(MONDAY, 9) }));
+    expect((await opened()).scheduler.all().list).toMatchObject([{ when: WEEKDAYS }]);
+  });
+
+  it("runs nothing that something else wrote, and is left as it is", async () => {
+    const forged = JSON.stringify({ schedules: Buffer.from("forged").toString("base64") });
+    writeFileSync(file, forged);
+    const { scheduler, errors } = await opened();
+    expect(errors).toEqual(["MoonVane can't read your scheduled sessions"]);
+    await scheduler.add(ask(WEEKDAYS));
+    expect(readFileSync(file, "utf8")).toBe(forged);
+  });
+});
+
+describe("what the window asks to schedule", () => {
+  it("takes only a mode MoonVane offers, so never bypassPermissions", () => {
+    expect(() => askOf({ ...ask(WEEKDAYS), mode: "bypassPermissions" })).toThrow();
+    expect(askOf(ask(WEEKDAYS))).toEqual(ask(WEEKDAYS));
+  });
+
+  it("refuses a time or a day there isn't", () => {
+    for (const when of [{ days: [1], time: "24:00" }, { days: [7], time: "08:00" }, { days: [], time: "08:00" }, null])
+      expect(() => askOf({ ...ask(WEEKDAYS), when })).toThrow("A schedule");
+  });
+});

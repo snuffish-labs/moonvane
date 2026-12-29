@@ -77,6 +77,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **More folders in a session.** `src/renderer/home/FolderMenu.tsx`, `src/renderer/session-menu/FoldersMenu.tsx`; `workIn` in `packages/core/src/session/session-host.ts`. The page sends the folders with `session:start` or `session:folders`, and main checks that it handed each one out. The session keeps them in `open-sessions.json` and tells its host once that is ready, before the first message, and at each change (`FoldersMsg`). The host gives them to Claude Code as the flag settings' `additionalDirectories`, which it can take back and which loads nothing of theirs ([decision 2412](decisions/2412-another-folder-gives-its-files-not-its-settings.md)).
 
+- **Sessions on a schedule.** `src/main/schedule/schedules.ts` (`Scheduler`), `serve-schedules.ts`, `src/shared/schedule.ts` (`nextOf`). Keep what you scheduled in the encrypted `schedules.json`, look every 20 s whether one is due, and start it. [Sessions on a schedule](#sessions-on-a-schedule)
+
 - **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
 
 - **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
@@ -906,6 +908,24 @@ Where the turn was stands a message with `REMOVED_FLAG`, until something is said
 `put-back` has the session go on with the conversation it had, from the host's memory: a restart takes that away, and the
 whole conversation is then in History only. A session that was a copy without a turn of its own gets another copy, since
 main would start it afresh otherwise.
+
+### Sessions on a schedule
+
+What you schedule is in `schedules.json`, encrypted, and `Scheduler` (`src/main/schedule/schedules.ts`) starts it
+([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). The page sends the message, the folders, the mode, the model and the time
+with `schedules:add`. `checkSchedule` in `main-sessions.ts` checks the folders as for any start, and names the mode that
+counts now. Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
+MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.
+
+`startScheduled` makes a new worktree when you asked for one and calls `Sessions.startScheduled`. That is a session like any
+other, with the message as its `firstMessage` and the schedule's id as `schedule`. Each start of it passes `--scheduled`, with which
+the host asks before the session sends something, as for a coordinator's. `Sessions.scheduleGoes` says whether a run
+isn't over: Claude works in it or waits on a card, something it started still runs (but for a server), a quit cut it off,
+or Claude hasn't got its message. The next one is held until then.
+
+A run whose folder is gone, or whose worktree can't be made, has no session. A banner says why, the schedule keeps it as `error`, and one
+for a single time stays, so you can run it again. Once the session is listed it is the run, also when its process fails:
+its row says why, and it gets its message with a Restart or at the next launch.
 
 ### The session port
 

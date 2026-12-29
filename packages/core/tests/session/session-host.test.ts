@@ -581,6 +581,19 @@ describe("a push", () => {
     await s.stop();
   }, 20_000);
 
+  it("waits for you in a session that started on a schedule too, which has nobody to report to", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--scheduled", "--permission-mode", "auto"]);
+    const told = s.turn("run git push");
+    await vi.waitFor(() => expect(cards(s)).toHaveLength(1), { timeout: 10_000 });
+    expect(cards(s)[0]).toMatchObject({ kind: "approval", detail: "git push" });
+    s.fromMain({ type: "answer", id: cards(s)[0]?.id, answer: { decision: "deny" } });
+    expect(await told).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    await s.stop();
+    const other = sessionOn(OBEDIENT_CLI, {}, ["--scheduled"]);
+    expect(JSON.stringify(await other.turn('report {"done":"All of it"}'))).toContain("report not found");
+    await other.stop();
+  }, 20_000);
+
   it("goes as its mode says in any other session", async () => {
     const s = sessionOn(OBEDIENT_CLI, {}, ["--permission-mode", "auto"]);
     expect(await s.turn("run git push")).toEqual({});
