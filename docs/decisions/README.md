@@ -186,6 +186,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2392. A turn is removed by cutting a copy of the transcript](2392-a-turn-is-cut-from-a-copy.md) | Accepted | 2026-12-29 |
 | [2391. Claude looks at the running app without asking, and uses it as any tool](2391-claude-uses-the-running-app.md) | Accepted | 2026-12-29 |
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
+| [2405. You allow each app Claude uses, and one key stops it](2405-you-allow-each-app-claude-uses.md) | Accepted | 2026-12-29 |
 | [2412. Another folder gives a session its files, not its settings](2412-another-folder-gives-its-files-not-its-settings.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
