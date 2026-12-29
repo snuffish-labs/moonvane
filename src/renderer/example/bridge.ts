@@ -403,6 +403,15 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     app: appBridge(data.app),
+    terminal: {
+      list: (_session, fn) => {
+        fn([]);
+        return () => undefined;
+      },
+      start: () => Promise.reject(new Error("The example has no shell.")),
+      show: () => () => undefined,
+      ...{ write: async () => {}, read: async () => {}, resize: async () => {}, end: async () => {} },
+    },
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",

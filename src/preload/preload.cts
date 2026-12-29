@@ -8,6 +8,7 @@ import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
 import type { Rules } from "../shared/rules.js";
+import type { Terminal } from "../shared/terminal.js";
 
 const { ipcRenderer, webUtils } = electron;
 
@@ -105,6 +106,34 @@ const bridge: MoonVaneBridge = {
     focus: (session) => ipcRenderer.invoke("app:focus", session),
     picture: (session) => ipcRenderer.invoke("app:picture", session),
     close: (session) => ipcRenderer.invoke("app:close", session),
+  },
+  terminal: {
+    list: (session, fn) =>
+      subscribe("terminal:changed", "terminal:list", {
+        args: [session],
+        filter: (id: string) => id === session,
+        onPush: (_id: string, list: Terminal[]) => fn(list),
+        onInitial: fn,
+      }),
+    start: (session, size) => ipcRenderer.invoke("terminal:start", session, size),
+    show: (id, fn, onError) => {
+      let shown = false;
+      // Until it is shown here, what comes is for a page before this one, and in what `terminal:show` answers.
+      const listener = (_e: unknown, its: string, text: string) => shown && its === id && fn(text, text.length);
+      ipcRenderer.on("terminal:wrote", listener);
+      ipcRenderer.invoke("terminal:show", id).then((text: string) => {
+        shown = true;
+        fn(text, 0);
+      }, onError);
+      return () => {
+        ipcRenderer.removeListener("terminal:wrote", listener);
+        void ipcRenderer.invoke("terminal:leave", id);
+      };
+    },
+    write: (id, text) => ipcRenderer.invoke("terminal:write", id, text),
+    read: (id, chars) => ipcRenderer.invoke("terminal:read", id, chars),
+    resize: (id, size) => ipcRenderer.invoke("terminal:resize", id, size),
+    end: (id) => ipcRenderer.invoke("terminal:end", id),
   },
   tour: {
     marks: (fn, onError) => subscribe("tour:marks-changed", "tour:marks", fn, onError),

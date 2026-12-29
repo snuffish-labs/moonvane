@@ -131,6 +131,7 @@ import type { QuitBridge } from "./quitting.js";
 import type { Rules } from "./rules.js";
 import type { CodeLook, OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner, Zoom } from "./settings.js";
 import type { Switch } from "./switches.js";
+import type { Terminal, TerminalSize } from "./terminal.js";
 import type { TourMarks } from "./tour-marks.js";
 import type { Target, Workspace } from "./workspaces.js";
 
@@ -574,6 +575,25 @@ export interface AppBridge {
   close(session: string): Promise<void>;
 }
 
+/** The terminals of a session (plan LD6). Each is the user's own shell, in the session's folder. */
+export interface TerminalBridge {
+  /** Calls `fn` with the session's terminals now, then after each change, until the returned function is called. */
+  list(session: string, fn: (list: Terminal[]) => void): () => void;
+  /** Opens one, and resolves with its id. */
+  start(session: string, size: TerminalSize): Promise<string>;
+  /**
+   * Calls `fn` with what a terminal wrote last, then with each piece it writes, until the returned function is called.
+   * `owed` is what to give `read` once the piece is drawn: a terminal waits for a window that can't keep up.
+   */
+  show(id: string, fn: (text: string, owed: number) => void, onError: (err: Error) => void): () => void;
+  /** You typed or pasted this. */
+  write(id: string, text: string): Promise<void>;
+  read(id: string, chars: number): Promise<void>;
+  resize(id: string, size: TerminalSize): Promise<void>;
+  /** Ends it with what runs in it. */
+  end(id: string): Promise<void>;
+}
+
 interface TourBridge {
   /**
    * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
@@ -824,6 +844,7 @@ export type MoonVaneBridge = {
   cloud: CloudBridge;
   setup: SetupBridge;
   app: AppBridge;
+  terminal: TerminalBridge;
   tour: TourBridge;
   newerBuild: NewerBuildBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
