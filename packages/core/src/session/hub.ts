@@ -299,7 +299,7 @@ export class SessionHub {
       (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
       this.clock,
     );
-    this.appCalls = new AppCalls((ask, call) => this.opts.onHostMsg?.({ type: "app", ask, call }));
+    this.appCalls = new AppCalls((msg) => this.opts.onHostMsg?.(msg));
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),
@@ -912,6 +912,7 @@ export class SessionHub {
     this.stopping = this.openTurns[0] ?? null;
     if (this.stopping !== null) this.opts.onHostMsg?.({ type: "interrupted" });
     this.coordinatorCalls.stop();
+    this.appCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
   }

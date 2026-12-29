@@ -87,3 +87,19 @@ it("asks main, and gives each call its own answer", async () => {
   for (const { ask, call } of asked.toReversed()) hub.appCalls.answer({ type: "app-answered", ask, text: call.tool });
   expect(await Promise.all(answers)).toMatchObject([{ text: "look_at_app" }, { text: "stop_app" }]);
 });
+
+it("tells main to go no further when you press Stop, and Claude that it was stopped", async () => {
+  const posted: HostMsg[] = [];
+  const hub = new SessionHub({
+    context: { cwd: "/work/shop", sessionId: null, forkOf: null },
+    onHostMsg: (msg) => posted.push(msg),
+  });
+  const tab = { send: () => undefined };
+  hub.connect(tab);
+  hub.handle(tab, { type: "interrupt" });
+  expect(posted).not.toContainEqual({ type: "app-stop" });
+  const answer = hub.appCalls.ask({ tool: "use_app", steps: [{ do: "back" }] });
+  hub.handle(tab, { type: "interrupt" });
+  expect(posted.at(-1)).toEqual({ type: "app-stop" });
+  expect(await answer).toMatchObject({ error: expect.stringContaining("The user stopped this") });
+});

@@ -215,7 +215,9 @@ export type HostMsg =
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall }
   /** Claude called one of its tools for the running app; main answers with an `AppAnsweredMsg` that has the same `ask`. */
-  | { type: "app"; ask: string; call: AppCall };
+  | { type: "app"; ask: string; call: AppCall }
+  /** The user stopped Claude: main does no more of what these calls asked for, and answers nobody. */
+  | { type: "app-stop" };
 
 /** A tool call as a phone's list says it: its tool, and for a command or a subagent what Claude said it does. */
 export type Doing = { name: string; description?: string };
@@ -769,12 +771,13 @@ function doingOf(call: unknown): HostMsg | null {
   return { type: "doing", call: { name, ...(isText(description) && { description }) } };
 }
 
-type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done";
+type SimpleHostType = "ready" | "turn" | "idle" | "interrupted" | "work" | "work-done" | "app-stop";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
   "turn",
   "idle",
   "interrupted",
+  "app-stop",
   "work",
   "work-done",
 ] satisfies SimpleHostType[]);

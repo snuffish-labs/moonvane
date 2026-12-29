@@ -24,8 +24,10 @@ const SCREENS: readonly { name: string; size: AppSize }[] = [
   { name: "Tablet", size: "tablet" },
   { name: "Desktop", size: "desktop" },
 ];
-const screenName = (screen: AppScreen) =>
-  SCREENS.find((s) => APP_SCREENS[s.size]?.width === screen?.width)?.name ?? "Fit";
+const sizeOf = (screen: AppScreen) => SCREENS.find((s) => APP_SCREENS[s.size]?.width === screen?.width);
+const screenName = (screen: AppScreen) => sizeOf(screen)?.name ?? "Fit";
+/** The same object each time: main sends a new one with every change, and the page would lose its place for it. */
+const sameScreen = (screen: AppScreen): AppScreen => APP_SCREENS[sizeOf(screen)?.size ?? "fit"];
 
 const RINGS: Record<AppServer["state"], RingState> = {
   off: "idle",
@@ -450,7 +452,7 @@ export function AppPane(props: {
       )}
       {page?.refused && <Refused address={page.refused} />}
       {shown?.failed && <Failed page={shown} line={shown.failed} servers={list} runs={runs} />}
-      {shown && !shown.failed && <Page session={session} screen={shown.screen} onError={fail} />}
+      {shown && !shown.failed && <Page session={session} screen={sameScreen(shown.screen)} onError={fail} />}
       {page !== undefined && !shown && servers && (
         <ServerList session={session} servers={servers} runs={runs} onAsk={props.onAsk} onError={fail} />
       )}

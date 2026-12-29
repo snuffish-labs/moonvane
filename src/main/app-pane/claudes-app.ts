@@ -7,7 +7,7 @@ import type { AppPage, AppServer } from "../../shared/app-pane.js";
 import { APP_SCREENS } from "../../shared/app-pane.js";
 import type { AppPages } from "./app-pages.js";
 import type { AppServers } from "./app-servers.js";
-import { click, fill, look, press, readPage, settled } from "./page-hands.js";
+import { click, fill, look, NoAnswer, press, readPage, settled } from "./page-hands.js";
 
 type Answer = { text: string; picture?: string } | { error: string };
 
@@ -15,7 +15,8 @@ type Answer = { text: string; picture?: string } | { error: string };
 const START_MS = 60_000;
 /** The widest picture Claude gets: what it sees of a wider one is no better. */
 const PICTURE_PX = 1_280;
-const OUTPUT_CHARS = 8_000;
+/** The most of the console, the requests or what a server wrote that Claude gets at once: the newest. */
+const LIST_CHARS = 8_000;
 
 const wait = (ms: number) => new Promise<"late">((resolve) => setTimeout(() => resolve("late"), ms));
 
@@ -31,6 +32,16 @@ function standing(list: AppServer[], wrong: string | null): string {
   if (list.length > 0) said.push("Servers:", ...list.map(serverLine));
   else said.push("No server is named in .claude/launch.json.");
   return said.join("\n");
+}
+
+/** Lines of the page's, a line each, without the oldest when they are too many. */
+function newest(lines: string[]): string {
+  let from = lines.length;
+  for (let chars = 0; from > 0; from -= 1) {
+    chars += (lines[from - 1]?.length ?? 0) + 1;
+    if (chars > LIST_CHARS && from < lines.length) break;
+  }
+  return [...(from > 0 ? [`(${from} before these aren't shown)`] : []), ...lines.slice(from)].join("\n");
 }
 
 const errorsIn = (count: number) => (count === 1 ? "1 error" : `${count} errors`);
@@ -61,14 +72,32 @@ function doing(step: AppStep): string {
   }
 }
 
+const whyOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** A step that the page stopped answering in the middle of. */
+class Unsure extends Error {}
+
+async function onPage(contents: WebContents, step: Extract<AppStep, { do: "click" | "fill" | "press" }>) {
+  try {
+    if (step.do === "click") await click(contents, step.on);
+    else if (step.do === "fill") await fill(contents, step.on, step.text);
+    else await press(contents, step.key);
+  } catch (err) {
+    throw err instanceof NoAnswer ? new Unsure(err.message) : err;
+  }
+}
+
 /** The page can have changed since Claude read it, and the user allowed what the card named. */
 async function stillThere(contents: WebContents, { on, name }: { on: number; name: string }): Promise<void> {
   const now = (await readPage(contents)).names.get(on);
-  if (now === undefined) throw new Error(`[${on}] is no longer on the page`);
-  if (now !== name) throw new Error(`[${on}] is "${now}"`);
+  if (now === undefined) throw new Error(`[${on}] is no longer on the page.`);
+  if (now !== name) throw new Error(`[${on}] is "${now}" now.`);
 }
 
 export class ClaudesApp {
+  /** What each session's calls go on by, until the user stops them. */
+  private readonly going = new Map<string, AbortController>();
+
   constructor(
     private readonly servers: AppServers,
     /** Null until MoonVane is ready for a page. */
@@ -76,6 +105,12 @@ export class ClaudesApp {
     /** The folder of a session that runs on this computer; null for any other. */
     private readonly folderOf: (session: string) => string | null,
   ) {}
+
+  /** The user stopped Claude: no step of a call that runs is begun after this. */
+  stop(session: string): void {
+    this.going.get(session)?.abort();
+    this.going.delete(session);
+  }
 
   /** Does what a tool asked for. Never rejects: Claude reads why it couldn't. */
   async answer(session: string, call: AppCall): Promise<Answer> {
@@ -87,16 +122,24 @@ export class ClaudesApp {
         case "look_at_app":
           return await this.look(session, folder, pages, call);
         case "use_app":
-          return { text: await this.use(session, pages, call.steps) };
+          return { text: await this.use(session, pages, call.steps, this.goingIn(session)) };
         case "start_app":
           return { text: await this.start(session, folder, pages, call) };
         case "stop_app":
-          await this.servers.stop(session, call.server);
+          if (!(await this.servers.stop(session, call.server))) {
+            throw new Error(`MoonVane runs no server "${call.server}" for this session, so nothing was stopped.`);
+          }
           return { text: `${call.server} is stopped.` };
       }
     } catch (err) {
-      return { error: err instanceof Error ? err.message : String(err) };
+      return { error: whyOf(err) };
     }
+  }
+
+  private goingIn(session: string): AbortSignal {
+    const going = this.going.get(session) ?? new AbortController();
+    this.going.set(session, going);
+    return going.signal;
   }
 
   private async look(
@@ -129,8 +172,8 @@ export class ClaudesApp {
     if (!contents || pages.page(session)?.failed) return { parts };
     const wants = (one: AppSight) => show.includes(one);
     if (wants("page") || wants("picture")) pages.setAct(session, "looks at the page");
-    if (wants("console")) parts.push(`Console:\n${pages.console(session).join("\n") || "(empty)"}`);
-    if (wants("requests")) parts.push(`Requests:\n${pages.requests(session).join("\n") || "(none)"}`);
+    if (wants("console")) parts.push(`Console:\n${newest(pages.console(session)) || "(empty)"}`);
+    if (wants("requests")) parts.push(`Requests:\n${newest(pages.requests(session)) || "(none)"}`);
     if (wants("page")) parts.push(`On the page:\n${(await readPage(contents)).text}`);
     return wants("picture") ? { parts, picture: await look(contents, PICTURE_PX) } : { parts };
   }
@@ -138,36 +181,47 @@ export class ClaudesApp {
   private outputs(session: string, names: string[]): string[] {
     return names.flatMap((name) => {
       const said = this.servers.output(session, name).trim();
-      return said ? [`What ${name} wrote last:\n${said.slice(-OUTPUT_CHARS)}`] : [];
+      return said ? [`What ${name} wrote last:\n${said.slice(-LIST_CHARS)}`] : [];
     });
   }
 
-  private async use(session: string, pages: AppPages, steps: AppStep[]): Promise<string> {
-    const errors = () => pages.console(session, "error");
-    const before = errors().length;
-    const wrong = await this.inOrder(session, pages, steps);
-    // Another page starts its console over.
-    const now = errors();
-    const fresh = now.slice(now.length < before ? 0 : before);
+  private async use(session: string, pages: AppPages, steps: AppStep[], going: AbortSignal): Promise<string> {
+    const before = pages.newest(session);
+    const wrong = await this.inOrder(session, pages, steps, going);
+    const errors = pages.errorsSince(session, before);
     const page = pages.page(session);
     const contents = pages.contents(session);
     const said = [wrong ?? "Done.", pageLine(page)];
-    if (fresh.length > 0) said.push(`New errors in the console:\n${fresh.join("\n")}`);
-    if (contents && !page?.failed) said.push(`On the page now:\n${(await readPage(contents)).text}`);
+    if (errors.length > 0) said.push(`New errors in the console:\n${newest(errors)}`);
+    if (contents && !page?.failed) {
+      // What was done is said also when the page can't be read after it, or Claude would do it again.
+      said.push(
+        await readPage(contents).then(
+          ({ text }) => `On the page now:\n${text}`,
+          (err: unknown) => `The page can't be read now. ${whyOf(err)}`,
+        ),
+      );
+    }
     if (wrong) throw new Error(said.join("\n\n"));
     return said.join("\n\n");
   }
 
   /** Does the steps up to the first that can't be done, and says why that one couldn't. */
-  private async inOrder(session: string, pages: AppPages, steps: AppStep[]): Promise<string | null> {
+  private async inOrder(
+    session: string,
+    pages: AppPages,
+    steps: AppStep[],
+    going: AbortSignal,
+  ): Promise<string | null> {
     for (const [done, step] of steps.entries()) {
+      if (going.aborted) return `The user stopped this after ${done} of ${steps.length} steps.`;
       try {
         await this.step(session, pages, step);
       } catch (err) {
         const named = "name" in step ? `${step.do} "${step.name}"` : step.do;
-        const why = err instanceof Error ? err.message : String(err);
-        const rest = done === 0 ? "Nothing was done." : `The ${done} before it were.`;
-        return `Step ${done + 1} (${named}) wasn't done: ${why}. ${rest}`;
+        const rest = done === 0 ? "" : " What came before it was done.";
+        const how = err instanceof Unsure ? "may have been done, so look before you do it again" : "wasn't done";
+        return `Step ${done + 1} (${named}) ${how}: ${whyOf(err)}${rest}`;
       }
     }
     return null;
@@ -179,14 +233,12 @@ export class ClaudesApp {
       pages.setAct(session, doing(step));
     } else {
       const contents = pages.contents(session);
-      if (!contents) throw new Error("no page is open");
+      if (!contents) throw new Error("No page is open.");
       pages.setAct(session, doing(step));
       if (step.do === "back" || step.do === "reload") pages.step(session, step.do);
-      else if (step.do === "press") await press(contents, step.key);
       else {
-        await stillThere(contents, step);
-        if (step.do === "click") await click(contents, step.on);
-        else await fill(contents, step.on, step.text);
+        if (step.do !== "press") await stillThere(contents, step);
+        await onPage(contents, step);
       }
     }
     const contents = pages.contents(session);
@@ -199,14 +251,17 @@ export class ClaudesApp {
     pages: AppPages,
     { server: name, command }: Extract<AppCall, { tool: "start_app" }>,
   ): Promise<string> {
-    await this.servers.start(session, folder, name, command);
+    const isNew = await this.servers.start(session, folder, name, command);
     const address = await Promise.race([this.servers.answered(session, name), wait(START_MS)]);
     const output = this.outputs(session, [name]);
     if (address === "late") {
       return [`${name} still starts: nothing answers yet after ${START_MS / 1000} s.`, ...output].join("\n\n");
     }
     if (address === null) throw new Error([`${name} ended before it answered.`, ...output].join("\n\n"));
-    if (URL.parse(pages.page(session)?.url ?? "")?.origin !== address) await pages.go(session, address, "claude");
+    const page = pages.page(session);
+    if (URL.parse(page?.url ?? "")?.origin !== address) await pages.go(session, address, "claude");
+    // What it shows is from before the server started.
+    else if (isNew || page?.failed) pages.step(session, "reload");
     const contents = pages.contents(session);
     if (contents) await settled(contents);
     return [`${name} runs at ${address}.`, pageLine(pages.page(session))].join("\n\n");

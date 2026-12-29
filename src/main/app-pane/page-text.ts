@@ -42,6 +42,8 @@ const wordOf = (said: { value?: unknown } | undefined) =>
     .replace(/\s+/g, " ")
     .trim();
 
+const unspaced = (words: string) => words.replace(/\s/g, "");
+
 interface Line {
   depth: number;
   role: string;
@@ -73,11 +75,12 @@ function linesOf(node: AxNode, depth: number, byId: Map<string, AxNode>, names: 
     });
   if (isFrame(node, role)) return inside(depth);
   const within = isText(role) ? [] : inside(depth + 1);
-  // Words alone are said once: as the name of what holds them, or as what a field holds.
   const holds = wordOf(node.value) !== "";
   const alone = !holds && within.every((line) => isText(line.role));
   const words = alone ? within.map((line) => line.name).join(" ") : "";
   const name = wordOf(node.name) || words;
+  // Words are said once: as the name of what holds them, or as what a field holds.
+  const isSaid = holds || (alone && unspaced(words) === unspaced(name));
   const number = node.backendDOMNodeId;
   if (number !== undefined) names.set(number, name);
   const said = [
@@ -87,7 +90,7 @@ function linesOf(node: AxNode, depth: number, byId: Map<string, AxNode>, names: 
     ...detailsOf(node, name),
   ];
   const own = { depth, role, name, text: said.join(" ") };
-  return [own, ...within.filter((line) => !(holds || alone) || !isText(line.role))];
+  return [own, ...(isSaid ? within.filter((line) => !isText(line.role)) : within)];
 }
 
 /** The page's text, top to bottom, cut when it is long. */

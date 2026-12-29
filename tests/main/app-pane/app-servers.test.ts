@@ -171,6 +171,16 @@ it("starts only the command that was allowed, with its folder and what it is giv
   expect(await servers.answered("s1", "web")).toBe(`http://localhost:${port}`);
 });
 
+it("has a second start wait for the first, and says whether it started anything", async () => {
+  const dir = project([{ name: "web", program: "server.js", port: await free() }]);
+  const servers = appServers();
+  expect(await servers.stop("s1", "web")).toBe(false);
+  await Promise.all([servers.start("s1", dir, "web"), servers.start("s1", dir, "web")]);
+  expect(await servers.answered("s1", "web")).not.toBeNull();
+  expect(await servers.start("s1", dir, "web")).toBe(false);
+  expect(await servers.stop("s1", "web")).toBe(true);
+});
+
 it("says how a server ended by itself, and that a command isn't there", async () => {
   const port = await free();
   const dir = project([{ name: "web", runtimeExecutable: "node", runtimeArgs: ["-e", "process.exit(3)"], port }]);

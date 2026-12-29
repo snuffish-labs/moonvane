@@ -51,6 +51,15 @@ it("names a field without a label by nothing, and not by what it holds", () => {
   expect(names.get(2)).toBe("");
 });
 
+it("says the words in something that has a name of its own", () => {
+  const { text } = pageText([
+    node("1", "RootWebArea", { in: ["2"] }),
+    node("2", "alertdialog", { name: "Error", in: ["3"] }),
+    node("3", "StaticText", { name: "The card has expired" }),
+  ]);
+  expect(text).toBe('alertdialog "Error" [2]\n  text "The card has expired" [3]');
+});
+
 it("cuts a long page at a whole line and says how much is left", () => {
   const items = Array.from({ length: 2_000 }, (_, i) => String(i + 2));
   const { text } = pageText([

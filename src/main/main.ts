@@ -793,6 +793,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           const { ask, call } = msg;
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
+        if (msg.type === "app-stop") claudesApp.stop(id);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);

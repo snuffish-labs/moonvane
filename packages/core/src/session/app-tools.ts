@@ -12,6 +12,7 @@ import {
   type AppAnsweredMsg,
   type AppCall,
   type AppStep,
+  type HostMsg,
 } from "../protocol.js";
 
 export const APP_PROMPT = `## The app beside the chat
@@ -26,19 +27,27 @@ When no server is named and you need one, write .claude/launch.json: {"version":
 export class AppCalls {
   private waiting = new Map<string, (answer: AppAnsweredMsg) => void>();
 
-  constructor(private post: (ask: string, call: AppCall) => void) {}
+  constructor(private post: (msg: HostMsg) => void) {}
 
   ask(call: AppCall): Promise<AppAnsweredMsg> {
     const ask = randomUUID();
     return new Promise((resolve) => {
       this.waiting.set(ask, resolve);
-      this.post(ask, call);
+      this.post({ type: "app", ask, call });
     });
   }
 
   answer(msg: AppAnsweredMsg): void {
     this.waiting.get(msg.ask)?.(msg);
     this.waiting.delete(msg.ask);
+  }
+
+  /** The user pressed Stop: the steps that are left aren't done. */
+  stop(): void {
+    if (this.waiting.size === 0) return;
+    this.post({ type: "app-stop" });
+    const error = "The user stopped this. Some of it may have been done.";
+    for (const ask of [...this.waiting.keys()]) this.answer({ type: "app-answered", ask, error });
   }
 }
 

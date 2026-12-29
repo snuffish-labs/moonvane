@@ -46,14 +46,17 @@ const SHOP = `<!doctype html><title>Shop</title><h1>Refund</h1>
 <form><label>Why <input id="why"></label>
 <label>How <select><option value="c">Card</option><option value="b">Bank</option></select></label>
 <label>When <input type="date"></label>
-<button>Refund 228.97</button></form><a href="/done">Receipt</a><p id="said"></p>
+<button>Refund 228.97</button></form><a href="/done">Receipt</a><p id="said"></p><input aria-label="Behind">
 <script>
 const said = document.querySelector("#said");
 document.querySelector("form").addEventListener("submit", (e) => {
   e.preventDefault();
-  said.textContent = [...document.querySelectorAll("input, select")].map((el) => el.value).join(", ");
+  said.textContent = [...document.querySelectorAll("form input, form select")].map((el) => el.value).join(", ");
   console.error("No till is open");
 });
+// As a dialog that keeps the keyboard does.
+document.querySelector("[aria-label=Behind]").addEventListener("focus", () => document.querySelector("#why").focus());
+console.error("Loaded without a till");
 </script>`;
 const SERVER = `require("node:http").createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/html" }).end(req.url === "/done" ? "<title>Receipt</title><h1>Receipt</h1>" : ${JSON.stringify(SHOP)});
@@ -131,7 +134,7 @@ it("reads, fills in and clicks a page no one looks at, and leaves the keyboard w
     ],
   });
   expect(used.text).toContain("Broken, b, 2026-12-29");
-  expect(used.text).toMatch(/New errors in the console:\n.*No till is open/);
+  expect(used.text).toMatch(/New errors in the console:\nNo till is open/);
   await page.keyboard.type(" still");
   expect(await box.inputValue()).toBe("I am typing still");
   // Keys reach the page as well.
@@ -148,18 +151,42 @@ it("follows a link, and stops at the first step it can't do", async () => {
   const seen = await claude("look_at_app", { show: ["page"] });
   const receipt = { on: numberOf(seen.text, "Receipt"), name: "Receipt" };
   const renamed = await claude("use_app", { steps: [{ do: "click", ...receipt, name: "Refund" }, { do: "reload" }] });
-  expect(renamed).toMatchObject({ isError: true, text: expect.stringContaining(`is "Receipt". Nothing was done.`) });
+  expect(renamed).toMatchObject({
+    isError: true,
+    text: expect.stringContaining(`wasn't done: [${receipt.on}] is "Receipt" now.`),
+  });
   const gone = await claude("use_app", {
     steps: [
       { do: "click", ...receipt },
       { do: "click", ...receipt },
     ],
   });
-  expect(gone.text).toContain(`[${receipt.on}] is no longer on the page. The 1 before it were.`);
+  expect(gone.text).toContain(`[${receipt.on}] is no longer on the page. What came before it was done.`);
   expect(gone.text).toContain(`The page is http://localhost:${port}/done`);
   const away = await claude("use_app", { steps: [{ do: "open", address: "https://example.com" }] });
   expect(away).toMatchObject({ isError: true, text: expect.stringContaining("only addresses") });
 });
+
+it("types into nothing but the field the user allowed, and tells the errors of a page it loaded again", async () => {
+  await claude("use_app", { steps: [{ do: "open", address: `localhost:${port}` }] });
+  const seen = await claude("look_at_app", { show: ["page"] });
+  expect(seen.text).toContain("1 error in its console");
+  const behind = { do: "fill", on: numberOf(seen.text, "Behind"), name: "Behind", text: "Broken" };
+  const typed = await claude("use_app", { steps: [behind] });
+  expect(typed).toMatchObject({ isError: true, text: expect.stringContaining("keeps the keyboard somewhere else") });
+  expect(typed.text).not.toContain("Broken");
+  const again = await claude("use_app", { steps: [{ do: "reload" }] });
+  expect(again.text).toMatch(/New errors in the console:\nLoaded without a till/);
+});
+
+it("loads the page again once its server has started again, and says when there is nothing to stop", async () => {
+  await claude("stop_app", { server: "web" });
+  await claude("use_app", { steps: [{ do: "reload" }] });
+  expect((await claude("look_at_app", { show: [] })).text).toContain("Nothing answers there.");
+  const started = await claude("start_app", { server: "web", command: "node server.js" });
+  expect(started.text).not.toContain("Nothing answers there.");
+  expect(await claude("stop_app", { server: "wbe" })).toMatchObject({ isError: true });
+}, 60_000);
 
 it("stops the server", async () => {
   expect((await claude("stop_app", { server: "web" })).text).toBe("web is stopped.");

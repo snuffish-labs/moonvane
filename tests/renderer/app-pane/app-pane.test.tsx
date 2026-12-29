@@ -211,7 +211,12 @@ it("says what Claude does with the page while it does, and what is wrong in its 
 });
 
 it("shows the size main lays the page out in, and asks it for another", async () => {
-  await mount({ ...page, screen: APP_SCREENS.phone });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+  await mount({ ...page, screen: { ...APP_SCREENS.phone } });
+  // Each change comes with a new copy of the size, which must not take the page away.
+  app.place.mockClear();
+  await act(async () => said.page({ ...page, screen: { ...APP_SCREENS.phone }, errors: 1 }));
+  expect(app.place).not.toHaveBeenCalled();
   await click("Screen size: Phone");
   await act(async () => void fireEvent.click(screen.getByRole("menuitemradio", { name: /^Tablet/ })));
   expect(app.screen).toHaveBeenCalledWith("s1", "tablet");

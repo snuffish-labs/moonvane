@@ -99,6 +99,13 @@ export interface AppPagesDeps {
   log: { warn: (text: string) => void };
 }
 
+/** A message in the console, or a request, with its number in the order they came. */
+interface Said {
+  number: number;
+  level: string;
+  text: string;
+}
+
 interface Open {
   view: WebContentsView;
   page: AppPage;
@@ -106,9 +113,16 @@ interface Open {
   width: number | null;
   /** The size it is laid out in now, to tell it only what changed. */
   laidOut: string;
-  console: { level: string; text: string }[];
-  requests: string[];
+  console: Said[];
+  requests: Said[];
+  /** The number of the newest of both. */
+  newest: number;
   acted: NodeJS.Timeout | undefined;
+}
+
+function keep(its: Open, list: Said[], level: string, text: string): Said[] {
+  its.newest += 1;
+  return [...list, { number: its.newest, level, text }].slice(-MOST_KEPT);
 }
 
 export class AppPages {
@@ -145,15 +159,24 @@ export class AppPages {
     return this.open.get(session)?.view.webContents ?? null;
   }
 
-  /** What the page's console said since it was loaded, a message a line; only its errors with `level`. */
-  console(session: string, level?: "error"): string[] {
+  /** What the page's console said since it was loaded, a message a line. */
+  console(session: string): string[] {
+    return (this.open.get(session)?.console ?? []).map(({ level, text }) => `${level}: ${text}`);
+  }
+
+  /** The number of the newest thing the page said, to ask `errorsSince` with. */
+  newest(session: string): number {
+    return this.open.get(session)?.newest ?? 0;
+  }
+
+  errorsSince(session: string, number: number): string[] {
     const said = this.open.get(session)?.console ?? [];
-    return said.filter((m) => !level || m.level === level).map((m) => `${m.level}: ${m.text}`);
+    return said.filter((m) => m.level === "error" && m.number > number).map(({ text }) => text);
   }
 
   /** What the page asked for since it was loaded, a request a line. */
   requests(session: string): string[] {
-    return this.open.get(session)?.requests ?? [];
+    return (this.open.get(session)?.requests ?? []).map(({ text }) => text);
   }
 
   /** Says in the pane what Claude does, for a moment. */
@@ -267,7 +290,7 @@ export class AppPages {
 
   private asked(contents: number | undefined, line: string): void {
     const its = [...this.open.values()].find(({ view }) => view.webContents.id === contents);
-    if (its) its.requests = [...its.requests, line.slice(0, MOST_CHARS)].slice(-MOST_KEPT);
+    if (its) its.requests = keep(its, its.requests, "request", line.slice(0, MOST_CHARS));
   }
 
   private create(session: string, by: AppPage["by"]): Open {
@@ -285,7 +308,7 @@ export class AppPages {
     const its: Open = {
       view,
       page: { ...NEW_PAGE, by },
-      ...{ width: null, laidOut: "", console: [], requests: [], acted: undefined },
+      ...{ width: null, laidOut: "", console: [], requests: [], newest: 0, acted: undefined },
     };
     this.open.set(session, its);
     this.deps.window()?.contentView.addChildView(view);
@@ -348,15 +371,20 @@ export class AppPages {
   /** Keeps what the page says and asks for, from each load on. */
   private listen(session: string, its: Open): void {
     const { webContents: contents } = its.view;
+    let before = 0;
     contents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-      if (!isMainFrame || isSameDocument) return;
-      its.console = [];
-      its.requests = [];
-      this.set(session, { errors: 0 });
+      if (isMainFrame && !isSameDocument) before = its.newest;
+    });
+    // Only once there is another page: a download leaves the one before, with all it said.
+    contents.on("did-navigate", () => {
+      const isNew = (said: Said) => said.number > before;
+      its.console = its.console.filter(isNew);
+      its.requests = its.requests.filter(isNew);
+      this.set(session, { errors: its.console.filter(({ level }) => level === "error").length });
     });
     contents.on("console-message", ({ level, message, sourceId, lineNumber }) => {
       const at = sourceId ? ` (${sourceId}:${lineNumber})` : "";
-      its.console = [...its.console, { level, text: message.slice(0, MOST_CHARS) + at }].slice(-MOST_KEPT);
+      its.console = keep(its, its.console, level, message.slice(0, MOST_CHARS) + at);
       if (level === "error") this.set(session, { errors: its.page.errors + 1 });
     });
   }

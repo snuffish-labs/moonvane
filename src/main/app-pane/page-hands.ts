@@ -12,12 +12,15 @@ const QUIET_MS = 150;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The page didn't answer in time: what it was asked may still have been done. */
+export class NoAnswer extends Error {}
+
 async function inTime<T>(doing: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(
       () =>
-        reject(new Error("The page doesn't answer. A dialog of its own may be open, which the user has to answer.")),
+        reject(new NoAnswer("The page doesn't answer. A dialog of its own may be open, which the user has to answer.")),
       ANSWER_MS,
     );
   });
@@ -42,19 +45,19 @@ export async function readPage(contents: WebContents): Promise<PageText> {
 /** Clicks the element, as a mouse would where it shows. Returns why it can't, or where it was. Runs in the page. */
 function clickHere(this: Node): string | { x: number; y: number; width: number; height: number } {
   const el = this instanceof Element ? this : this.parentElement;
-  if (!el) return "it is no longer on the page";
+  if (!el) return "It is no longer on the page.";
   el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
   // A link over two lines has a box for each, and nothing of it in the middle of both.
   const box = [...el.getClientRects()].find(({ width, height }) => width > 0 && height > 0);
-  if (!box) return "it doesn't show";
-  if (el.matches(":disabled")) return "it is disabled";
+  if (!box) return "It doesn't show.";
+  if (el.matches(":disabled")) return "It is disabled.";
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
   const root = el.getRootNode() as Document | ShadowRoot;
   const top = root.elementFromPoint(at.clientX, at.clientY);
   const reaches = !top || el.contains(top) || top.contains(el) || top.closest("label")?.control === el;
   if (!reaches) {
     const words = (top.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
-    return `something else lies over it: <${top.localName}>${words && ` "${words}"`}`;
+    return `Something else lies over it: <${top.localName}>${words && ` "${words}"`}.`;
   }
   const target = top && el.contains(top) ? top : el;
   const mouse = { ...at, bubbles: true, cancelable: true, composed: true, view: window, detail: 1 };
@@ -77,17 +80,21 @@ function clickHere(this: Node): string | { x: number; y: number; width: number; 
 /** Gives the field the keyboard with what it holds selected, to type over. Returns how to go on, or why it can't. */
 function selectHere(this: Node): { next: "type" | "choose" | "set" } | string {
   const el = this instanceof HTMLElement ? this : this.parentElement;
-  if (!el) return "it is no longer on the page";
+  if (!el) return "It is no longer on the page.";
   el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-  if (el.matches(":disabled, [readonly]")) return "it can't be changed";
+  if (el.matches(":disabled, [readonly]")) return "It can't be changed.";
   if (el instanceof HTMLSelectElement) return { next: "choose" };
   el.focus({ preventScroll: true });
   if (el.matches("[type=date], [type=time], [type=month], [type=week], [type^=datetime], [type=color], [type=range]"))
     return { next: "set" };
+  // What is typed goes to whatever has the keyboard, and a dialog can take it back.
+  const active = (el.getRootNode() as Document | ShadowRoot).activeElement;
+  if (active !== el && !(el.isContentEditable && active?.contains(el)))
+    return "The page keeps the keyboard somewhere else.";
   const none = "[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=file], [type=image]";
   if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !el.matches(none))) el.select();
   else if (el.isContentEditable) getSelection()?.selectAllChildren(el);
-  else return "it takes no text";
+  else return "It takes no text.";
   return { next: "type" };
 }
 
@@ -95,7 +102,7 @@ function selectHere(this: Node): { next: "type" | "choose" | "set" } | string {
 function chooseHere(this: HTMLSelectElement, text: string): string | null {
   const options = [...this.options];
   const option = options.find((o) => o.label.trim() === text.trim() || o.value === text);
-  if (!option) return `it has no option "${text}", only ${options.map((o) => `"${o.label}"`).join(", ")}`;
+  if (!option) return `It has no option "${text}", only ${options.map((o) => `"${o.label}"`).join(", ")}.`;
   this.value = option.value;
   for (const type of ["input", "change"]) this.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   return null;
@@ -105,7 +112,7 @@ function chooseHere(this: HTMLSelectElement, text: string): string | null {
 function setHere(this: HTMLInputElement, text: string): string | null {
   // Past React, which keeps the field's own setter to itself.
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(this, text);
-  if (this.value !== text) return `it doesn't take "${text}"`;
+  if (this.value !== text) return `It doesn't take "${text}".`;
   for (const type of ["input", "change"]) this.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   return null;
 }
@@ -115,7 +122,7 @@ async function onNode<T>(contents: WebContents, number: number, fn: (...args: ne
   const { object } = (await command(contents, "DOM.resolveNode", { backendNodeId: number }).catch(() => ({}))) as {
     object?: { objectId?: string };
   };
-  if (!object?.objectId) throw new Error("it is no longer on the page");
+  if (!object?.objectId) throw new Error("It is no longer on the page.");
   const said = (await command(contents, "Runtime.callFunctionOn", {
     functionDeclaration: fn.toString(),
     objectId: object.objectId,
@@ -123,7 +130,7 @@ async function onNode<T>(contents: WebContents, number: number, fn: (...args: ne
     returnByValue: true,
     userGesture: true,
   })) as { result: { value: T }; exceptionDetails?: { exception?: { description?: string } } };
-  if (said.exceptionDetails) throw new Error(said.exceptionDetails.exception?.description ?? "the page stopped it");
+  if (said.exceptionDetails) throw new Error(said.exceptionDetails.exception?.description ?? "The page stopped it.");
   return said.result.value;
 }
 
@@ -152,7 +159,8 @@ async function ring(contents: WebContents, { x, y, width, height }: DOMRectInit)
 export async function click(contents: WebContents, number: number): Promise<void> {
   const said = await onNode(contents, number, clickHere);
   if (typeof said === "string") throw new Error(said);
-  await ring(contents, said);
+  // The click is done, also when it took the page away before the ring was drawn.
+  await ring(contents, said).catch(() => undefined);
 }
 
 export async function fill(contents: WebContents, number: number, text: string): Promise<void> {
@@ -177,7 +185,7 @@ const KEYS: Record<string, { code: number; text?: string; key?: string }> = {
 export async function press(contents: WebContents, said: string): Promise<void> {
   const name = said.replace(/^Shift\+/, "");
   const its = KEYS[name];
-  if (!its) throw new Error(`there is no key "${said}" to press`);
+  if (!its) throw new Error(`There is no key "${said}" to press.`);
   const { code, text, key = name } = its;
   const event = { key, code: name, windowsVirtualKeyCode: code, modifiers: said === name ? 0 : 8 };
   await command(contents, "Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...event, text });
@@ -193,12 +201,15 @@ export async function settled(contents: WebContents): Promise<void> {
 
 /** The page's look at its own size, however small the pane shows it, and no wider than `width`: a PNG in base64. */
 export async function look(contents: WebContents, width: number): Promise<string> {
-  const { cssLayoutViewport: view } = (await command(contents, "Page.getLayoutMetrics")) as {
+  const { cssLayoutViewport: view, layoutViewport: drawn } = (await command(contents, "Page.getLayoutMetrics")) as {
     cssLayoutViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number };
+    layoutViewport: { clientWidth: number };
   };
+  // The picture is in the screen's own pixels, two or more for each of the page's on many.
+  const pixels = drawn.clientWidth / view.clientWidth;
   const clip = {
     ...{ x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight },
-    scale: Math.min(1, width / view.clientWidth),
+    scale: Math.min(1, width / view.clientWidth) / pixels,
   };
   // A page out of sight draws nothing unless something follows what it draws.
   contents.beginFrameSubscription(() => undefined);
