@@ -1,4 +1,4 @@
-import { Fragment, useContext } from "react";
+import { Fragment, useContext, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Folded } from "../find/unfold.js";
@@ -8,7 +8,7 @@ import { useArrival } from "./motion.js";
 import type { Lines, Outcome } from "./outcome.js";
 import { SurfaceLinksContext } from "./surface-links.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
-import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
+import { type Group, type GroupKind, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
 
 const STATUS_WORD: Record<ToolStatus, string> = {
   running: "running",
@@ -52,7 +52,7 @@ export function LineCounts({ lines }: { lines: Lines }) {
  * What a call came to: a file's lines, a test run's count, an exit code; else in words where it didn't end well. A
  * screen reader hears the rest too.
  */
-function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
+export function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
   const wentWell = status === "done" || status === "running";
   const shown = word || (wentWell ? "" : STATUS_WORD[status]);
   return (
@@ -146,12 +146,20 @@ function GroupBox({ group: g, onMore }: { group: Group; onMore: () => void }) {
 }
 
 /** What the turn did, on top of Claude's answer: what it changed, ran, asked and read. */
-export function Receipt({ groups, live, onMore }: { groups: Group[]; live: boolean; onMore: () => void }) {
+export function Receipt({
+  groups,
+  live,
+  onMore,
+}: {
+  groups: Group[];
+  live: boolean;
+  onMore: (kind: GroupKind) => void;
+}) {
   return (
     <div className="kd-receipt" data-live={live || undefined}>
       <div className="kd-receipt-groups">
         {groups.map((g) => (
-          <GroupBox key={g.kind} group={g} onMore={onMore} />
+          <GroupBox key={g.kind} group={g} onMore={() => onMore(g.kind)} />
         ))}
       </div>
     </div>
@@ -179,23 +187,29 @@ function StepRow({ step, outcome }: { step: Step; outcome: (call: ToolCall) => O
   );
 }
 
-/** Opens and folds every step of the turn: each call, thought and remark, in the order they happened. */
-export function Steps(props: {
+/**
+ * Opens every step of the turn: each call, thought and remark, in the order they happened. ⌘F in the chat finds in them
+ * too, and lists them here at a match, where they stay until they are folded.
+ */
+export function Steps({
+  steps,
+  outcome,
+  onOpen,
+}: {
   steps: Step[];
   outcome: (call: ToolCall) => Outcome;
-  open: boolean;
-  onOpen: (open: boolean) => void;
+  onOpen: () => void;
 }) {
-  const { steps, outcome, open, onOpen } = props;
+  const [listed, setListed] = useState(false);
   const n = steps.length;
   const label = n === 1 ? "Show the step" : `All ${n} steps, in order`;
   const fold = n === 1 ? "Fold the step" : `Fold the ${n} steps`;
   return (
     <Fragment>
-      <button type="button" className="kd-steps-toggle" aria-expanded={open} onClick={() => onOpen(!open)}>
-        {open ? fold : label}
+      <button type="button" className="kd-steps-toggle" onClick={() => (listed ? setListed(false) : onOpen())}>
+        {listed ? fold : label}
       </button>
-      <Folded open={open} onUnfold={() => onOpen(true)}>
+      <Folded open={listed} onUnfold={() => setListed(true)}>
         {() => (
           <ol className="kd-steps">
             {steps.map((step) => (

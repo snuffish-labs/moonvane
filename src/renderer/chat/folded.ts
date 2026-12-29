@@ -44,7 +44,7 @@ const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
  * The turn's message in a line or two: its first paragraph, after who wrote it when that isn't you, what you did on a
  * surface, or how many images it is. One of notes alone opens with what you wrote in the first.
  */
-function wordsOf(message: UIMessage, surface: string | undefined, now: number): string {
+export function wordsOf(message: UIMessage, surface: string | undefined, now: number): string {
   const text = textOf(message).trim();
   const by = saidBy(message);
   if (by?.wake) return [`${signature(by)}: ${wakeWords(by.wake, now)}`, moreWords(by.wake)].filter(Boolean).join(" ");

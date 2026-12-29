@@ -20,6 +20,7 @@ import {
   yoursHello,
 } from "../../src/renderer/example/cart.js";
 import { contextOf } from "../../src/renderer/example/context-data.js";
+import { longHello } from "../../src/renderer/example/long-turn.js";
 import {
   emailPlan,
   handoff,
@@ -562,6 +563,23 @@ const BOARDS: Board[] = [
       inbox: { state: "signed-out" },
       diffs: [],
       said: { "1": [cartHello(now, false), receipts] },
+    },
+  },
+  {
+    board: "TD-steps",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^All 52 steps/ }).click();
+      await p.keyboard.press("n");
+      await p.getByText("Step 21 of 52").waitFor();
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [longHello(now)] },
     },
   },
   {

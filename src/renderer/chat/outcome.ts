@@ -32,6 +32,33 @@ function changedLines(before: string, after: string): Lines | null {
   return { added: b.length - keptB.size, removed: a.length - keptA.size };
 }
 
+/**
+ * An edit's lines as a diff: ` ` before one that stays, `-` one that went and `+` one that came. Texts too long to
+ * compare are all gone and all new.
+ */
+export function lineChanges(before: string, after: string): string[] {
+  const a = before === "" ? [] : before.split("\n");
+  const b = after === "" ? [] : after.split("\n");
+  const { keptA, keptB } =
+    a.length * b.length > MOST_PAIRS ? { keptA: new Set(), keptB: new Set() } : commonWords(a, b);
+  const out: string[] = [];
+  let j = 0;
+  const came = () => {
+    for (; j < b.length && !keptB.has(j); j++) out.push(`+${b[j]}`);
+  };
+  a.forEach((line, i) => {
+    if (!keptA.has(i)) {
+      out.push(`-${line}`);
+      return;
+    }
+    came();
+    out.push(` ${line}`);
+    j++;
+  });
+  came();
+  return out;
+}
+
 /** The sum; null when any of them isn't known, or there are none. */
 export function allLines(all: readonly (Lines | null)[]): Lines | null {
   if (all.length === 0) return null;

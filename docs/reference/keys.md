@@ -105,7 +105,7 @@ more than one press.
 | ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
 | ⌘K | Link the selected words, while you write | |
 | / | Add a table, a list, code or another block, while you write | |
-| J / K | Move through the list: the sidebar, History, pull requests, Work | |
+| J / K | Move through the list: the sidebar, History, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |
@@ -173,6 +173,7 @@ more than one press.
 | Esc | Close the subagents pane | |
 | / | Find a tool, in an MCP server's menu | `mcp.find` |
 | ⌫ | Go back to every MCP server, in an MCP server's menu | |
+| N | Go to the next step that failed, in a turn's steps | `steps.nextFailure` |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
 | E | Archive once the turn ends, when Archive asks | `session.archiveLater` |

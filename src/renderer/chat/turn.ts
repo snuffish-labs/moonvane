@@ -28,7 +28,7 @@ export const AGENT_TOOLS = new Set(["Agent", "Task"]);
 const MAX_DETAIL = 120;
 
 /** What the Claude Code adapter answers for a tool that hadn't when its run ended. */
-const UNANSWERED = JSON.stringify({ status: "interrupted" });
+export const UNANSWERED = JSON.stringify({ status: "interrupted" });
 
 /** What Claude Code answers for a call that a stop cut, only where it writes that: a command can print the same words. */
 const CUT =
@@ -115,16 +115,21 @@ export function nowDoing(call: ToolCall): string {
  * What a call was on, cut at 120 characters: its command, path, pattern or question, what a subagent was asked, else
  * its input. Its tool's name while the input is still coming in.
  */
-export function toolDetail(call: ToolCall): string {
+export const toolDetail = (call: ToolCall): string => detailOf(call).text;
+
+/** The same with the `key` of the input it is from; null where it is from no one of them. */
+export function detailOf(call: ToolCall): { key: string | null; text: string } {
   // Half an input says nothing yet.
-  if (isWriting(call)) return shortName(call.name);
+  if (isWriting(call)) return { key: null, text: shortName(call.name) };
   const input = toolInput(call);
   const keys = AGENT_TOOLS.has(call.name)
     ? ["description"]
     : ["command", "file_path", "notebook_path", "url", "pattern", "query"];
-  const found = keys.map((k) => text(input[k])).find(Boolean);
-  if (found) return cut(found);
-  return Object.keys(input).length > 0 ? cut(JSON.stringify(input)) : shortName(call.name);
+  for (const key of keys) {
+    const found = text(input[key]);
+    if (found) return { key, text: cut(found) };
+  }
+  return { key: null, text: Object.keys(input).length > 0 ? cut(JSON.stringify(input)) : shortName(call.name) };
 }
 
 /** `mcp__server__tool` → `tool`. */

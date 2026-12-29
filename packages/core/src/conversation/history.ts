@@ -36,7 +36,7 @@ const LIST_LIMIT = 300;
 const MESSAGE_LIMIT = 300;
 /** Longest title and search query; the page's label cap. */
 const TITLE_LIMIT = 200;
-/** Longest tool output a stored message keeps, cut like live tool output (the page's value cap). */
+/** Longest tool output a stored message keeps. A live one keeps more, but here all of a session's come at once. */
 const OUTPUT_LIMIT = 2000;
 /** How many messages after the first History's preview shows, and the longest text of each. */
 const PREVIEW_RECENT = 6;
@@ -481,6 +481,18 @@ export async function lastCalls(id: string, read?: MessagesFn): Promise<TurnCall
         )
       : [],
   );
+}
+
+/**
+ * All that the call `call` gave back in the stored session `id`, which a message in the chat holds only the start and
+ * end of when it is long. Null while the call has no result there.
+ */
+export async function callOutput(id: string, call: string, read?: MessagesFn): Promise<string | null> {
+  const stored = await storedMessages(id, read);
+  const result = stored
+    .flatMap((m) => blocksOf((m.message as { content?: unknown } | undefined)?.content))
+    .find((b) => b.type === "tool_result" && b.tool_use_id === call);
+  return result ? resultText(result.content) : null;
 }
 
 /** The full id of the model Claude answered with last in these stored messages; null when it never did. */

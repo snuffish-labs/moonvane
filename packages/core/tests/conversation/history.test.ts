@@ -5,6 +5,7 @@ import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-
 import { describe, expect, it, vi } from "vitest";
 import { JUST_ASKING } from "../../src/conversation/asked-lines.js";
 import {
+  callOutput,
   findInTranscript,
   folderHistory,
   historyMessages,
@@ -407,6 +408,24 @@ describe("history.ts", () => {
     // Sent while Claude worked, it is in the same turn.
     const steered = Object.assign(msg("user", "u4", "Look at the footer too"), { isQueuedCommand: true });
     expect(await calls(...turn, steered)).toEqual(["Read", "Edit open"]);
+  });
+
+  it("callOutput gives all that a call gave back, which its message in the chat holds only a part of", async () => {
+    const long = `Exit code 1\n${"x".repeat(50_000)}\nTests  1 failed`;
+    const entries = [
+      msg("user", "u1", "Fix it"),
+      msg("assistant", "a1", [
+        { type: "tool_use", id: "t1", name: "Bash", input: {} },
+        { type: "tool_use", id: "t2", name: "Bash", input: {} },
+      ]),
+      msg("user", "r1", [{ type: "tool_result", tool_use_id: "t1", content: [{ type: "text", text: long }] }]),
+    ];
+    const kept = toUIMessages(entries)[1]?.parts.find((p) => p.type === "tool-result");
+    expect(kept?.content.length).toBeLessThan(long.length);
+    expect(await callOutput(ID, "t1", async () => entries)).toBe(long);
+    // One that still runs, and one the session doesn't have.
+    expect(await callOutput(ID, "t2", async () => entries)).toBeNull();
+    expect(await callOutput(ID, "t3", async () => entries)).toBeNull();
   });
 
   it("lastModel gives the model Claude itself answered with last, not a subagent's or an error's", () => {

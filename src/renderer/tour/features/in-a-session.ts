@@ -30,8 +30,10 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "receipt",
       name: "What a turn did",
-      does: "Each turn says what it changed, ran, asked and read, with every step in order behind a click.",
+      does: "Each turn says what it changed, ran, asked and read. Every step, with all that came back, is a click away.",
       wayIn: "Under each turn.",
+      keys: "J / K next or previous step · {steps.nextFailure} next failure",
+      shortcuts: ["Session: Go to the next step that failed, in a turn's steps"],
       place: "session",
       demonstration: {
         from: "Claude is done",
@@ -42,9 +44,9 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Changed 5 files",
           },
           {
-            says: "All 18 steps opens every one, in the order they happened.",
+            says: "All 18 steps opens every one in the order they happened, with all that the picked one did beside it.",
             does: [{ click: "All 18 steps" }],
-            shows: "VAT is rounded in vat.ts and again in total.ts.",
+            shows: "What this turn did",
           },
         ],
       },
