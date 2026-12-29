@@ -5,6 +5,7 @@ import { connectTab, SessionHub } from "@moonvane/core";
 import type { Aside } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
 import { btwOf } from "../../../src/renderer/session/aside.js";
@@ -13,6 +14,7 @@ import { SessionClient, type SessionSocket } from "../../../src/renderer/session
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
 import type { ChatSlot } from "../../../src/renderer/session/types.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
+import type { OtherAppShown } from "../../../src/shared/other-app.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -57,7 +59,7 @@ interface Asked {
   fail: (why: string) => Promise<void>;
 }
 
-async function mount(stage?: () => string) {
+async function mount(stage?: () => string, onOtherApp?: ComponentProps<typeof SessionView>["onOtherApp"]) {
   const hub = new SessionHub({ context: { cwd: "/work/shop", sessionId: null, forkOf: null } });
   const asked: Asked[] = [];
   const agent = {
@@ -92,6 +94,7 @@ async function mount(stage?: () => string) {
     <main tabIndex={-1} data-session="s1">
       <SessionView
         {...{ sessionId: "s1", client: own, chat, starting: () => null, visible: true, onReview: nothing, stage }}
+        {...(onOtherApp && { onOtherApp })}
       />
     </main>,
     { onDrawingEnded: () => nothing },
@@ -252,6 +255,31 @@ describe("a question on the side", () => {
     await act(async () => dispatchSurfaceCommand({ kind: "next-surface" }, "s1"));
     expect(pane()).toBeNull();
     expect(screen.getByRole("tab", { name: "ask" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("stays in front of an app that Claude starts to use, which has its tab before this one", async () => {
+    let turnTo: (shown: OtherAppShown | null) => void = nothing;
+    const { asked } = await mount(undefined, (fn) => {
+      turnTo = fn;
+      return nothing;
+    });
+    await askOnTheSide("Which?");
+    await newest(asked).answer("vat.ts");
+    await click("Beside the chat");
+    const app = { id: "com.apple.calculator", name: "Calculator" };
+    await act(async () => turnTo({ app, picture: null, act: "clicks %", at: null, using: true }));
+    expect(pane()).not.toBeNull();
+    const picked = () => screen.getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")]);
+    expect(picked()).toEqual([
+      ["Calculator", "false"],
+      ["On the side", "true"],
+    ]);
+    await act(async () => void fireEvent.click(screen.getByRole("tab", { name: "Calculator" })));
+    expect(pane()).toBeNull();
+    expect(await screen.findByRole("region", { name: "Calculator" })).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByRole("tab", { name: "On the side" })));
+    await press(field(), "Escape");
+    expect(screen.getByRole("region", { name: "Calculator" })).toBeTruthy();
   });
 
   it("isn't offered where the stage is another view's", async () => {

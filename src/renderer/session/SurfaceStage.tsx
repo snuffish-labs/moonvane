@@ -46,7 +46,7 @@ export type SurfaceCallbacks = {
   hostActions?: Omit<HostActionHandlers, "onError">;
 };
 
-/** What stands on the stage beside its surfaces, with a tab of its own: the running app, or questions on the side. */
+/** What stands on the stage beside its surfaces, with a tab of its own: an app, or questions on the side. */
 export interface StageView {
   /** With a space in it, which the ids Claude gives surfaces never have. */
   id: string;
@@ -77,7 +77,7 @@ export type SurfaceStageProps = SurfaceCallbacks & {
   onClose?: () => void;
   /** The user has hidden the stage, which is in the page only for the drawings it holds. */
   away?: boolean;
-  /** What else has a tab here, first to last: the running app (plan LD3), questions on the side (LD13). */
+  /** What else has a tab here, first to last: the running app (plan LD3), another one that Claude uses (CU2), questions on the side (LD13). */
   views?: readonly StageView[];
 };
 

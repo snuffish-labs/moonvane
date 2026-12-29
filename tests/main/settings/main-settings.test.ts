@@ -113,6 +113,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const onReadSettingsChanged = vi.fn();
   const onGitHubChanged = vi.fn();
   const onClaudeDefaultsChanged = vi.fn();
+  const onForgotFolder = vi.fn();
   /** The key held for the whole system, and those another app has. */
   const held = new Set<string>();
   const onKeysChanged = vi.fn();
@@ -165,6 +166,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onReadSettingsChanged,
     onGitHubChanged,
     onClaudeDefaultsChanged,
+    onForgotFolder,
     env: {},
     always: { all: () => ({ "/work/shop": [{ key: "p", text: "pushes" }] }), remove: vi.fn(async () => undefined) },
     claudeModels: async () => [
@@ -219,6 +221,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     onReadSettingsChanged,
     onGitHubChanged,
     onClaudeDefaultsChanged,
+    onForgotFolder,
     held,
     onKeysChanged,
     applyStatusRing,
@@ -334,6 +337,15 @@ describe("MainSettings", () => {
     await h.store.flushed();
     expect(saved).toHaveBeenCalledOnce();
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
+  });
+
+  it("says which folder you forgot, once it is off the list, so a session's own trust there goes too", async () => {
+    const h = harness();
+    h.store.rememberTrust("/tmp/repo", "one", () => undefined);
+    await expect(h.store.set("forgetFolder", "/tmp/other")).rejects.toThrow("not a remembered folder");
+    expect(h.onForgotFolder).not.toHaveBeenCalled();
+    await h.store.set("forgetFolder", "/tmp/repo");
+    expect(h.onForgotFolder).toHaveBeenCalledExactlyOnceWith("/tmp/repo");
   });
 
   it("keeps each settings you trusted in your pull requests, and only a folder's last", async () => {

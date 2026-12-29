@@ -166,7 +166,6 @@ export const SECTIONS: Section[] = [
         rows: [
           {
             key: "dockIcon",
-            mac: true,
             label: "Dock icon",
             note: "Auto matches the theme.",
             options: [

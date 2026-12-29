@@ -7,7 +7,7 @@ import type { SurfaceCommand } from "../surface/surface-commands.js";
 import { closeUnlessWriting } from "./agents-pane.js";
 
 /** Calls `leave` at once, or once the user comes back to the window from the app's page, where they may be typing. */
-function whenBack(place: HTMLElement | null, leave: () => void): (() => void) | undefined {
+export function whenBack(place: HTMLElement | null, leave: () => void): (() => void) | undefined {
   if (document.hasFocus()) return closeUnlessWriting(place, leave);
   let off: (() => void) | undefined;
   const back = () => {

@@ -3,6 +3,7 @@
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
+  type RefObject,
   Suspense,
   useCallback,
   useEffect,
@@ -13,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AppPage } from "../../shared/app-pane.js";
+import type { OtherAppShown } from "../../shared/other-app.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { sheetOpen } from "../../ui/sheet-open.js";
@@ -39,6 +41,7 @@ import { useAgentsPane } from "./agents-pane.js";
 import { useAppTab } from "./app-tab.js";
 import { BTW, useAside } from "./aside.js";
 import { holdsCode, useLeavesFocus } from "./held-surfaces.js";
+import { useOtherApp, useOtherAppTab } from "./other-app-tab.js";
 import { InlineSurfaceList, StageTools, type StageView, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient, type SessionClientState } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
@@ -49,6 +52,7 @@ import { useUnsent } from "./unsent.js";
 import "./surface-stage.css";
 
 const AppPane = lazyView(async () => (await import("../app-pane/AppPane.js")).AppPane);
+const OtherAppPane = lazyView(async () => (await import("../app-pane/OtherAppPane.js")).OtherAppPane);
 
 function extractText(m: UIMessage): string {
   return m.parts
@@ -159,9 +163,22 @@ function appOnStage(
   return { id: "the app", name: "App", front: front && !covered, onShow: show, onOther: behind, draw };
 }
 
-/** What has a tab before the surfaces'. */
-const viewsOf = (aside: StageView | null, app: (covered: boolean) => StageView | null): readonly StageView[] =>
-  [app(aside?.front === true), aside].filter((v) => v !== null);
+/** The tab of another app that Claude uses, as the stage draws it; null while it uses none. */
+function otherOnStage(
+  tab: ReturnType<typeof useOtherAppTab>,
+  covered: boolean,
+  session: string,
+  shown: OtherAppShown | null,
+): StageView | null {
+  if (!shown) return null;
+  const draw = (head: HTMLElement | null) => (
+    <Suspense>
+      <OtherAppPane key={shown.app.id} {...{ session, shown, head }} />
+    </Suspense>
+  );
+  const { front, show, behind } = tab;
+  return { id: "the other app", name: shown.app.name, front: front && !covered, onShow: show, onOther: behind, draw };
+}
 
 /** The session's commands, with the one that asks on the side where that can be done. */
 const withBtw = (commands: SessionClientState["commands"], offered: AsideSlot | undefined) =>
@@ -169,6 +186,34 @@ const withBtw = (commands: SessionClientState["commands"], offered: AsideSlot | 
 
 const hasSurfaces = (snap: SurfaceStoreSnapshot) =>
   snap.stage.length > 0 || snap.pinned.length > 0 || snap.streaming !== null;
+
+/** The apps on the stage: the project's own, and another on the computer that Claude uses. */
+function useApps(
+  place: RefObject<HTMLElement | null>,
+  offered: boolean,
+  snap: SurfaceStoreSnapshot,
+  hears: {
+    onAppPage: ((fn: (page: AppPage | null) => void) => () => void) | undefined;
+    onOtherApp: ((fn: (shown: OtherAppShown | null) => void) => () => void) | undefined;
+  },
+  setHidden: (hidden: boolean) => void,
+) {
+  const other = useOtherApp(hears.onOtherApp);
+  const surfaces = hasSurfaces(snap);
+  const { waiting } = snap;
+  const own = useAppTab(place, offered, surfaces || other !== null, waiting, hears.onAppPage, setHidden);
+  const otherTab = useOtherAppTab(place, other, own, surfaces, waiting, setHidden);
+  const [onOwn, onOther] = [own.onCommand, otherTab.onCommand];
+  /** False when the command is for the rest of the stage, also or only. */
+  const onCommand = useCallback(
+    (cmd: SurfaceCommand, stageShown: boolean): boolean => {
+      const wasOther = onOther(cmd, stageShown);
+      return onOwn(cmd, stageShown, setHidden) || wasOther;
+    },
+    [onOwn, onOther, setHidden],
+  );
+  return { own, other, otherTab, onCommand, open: own.open || other !== null };
+}
 
 /** A surface that waits for you, or that Claude draws, brings back a stage you have hidden. */
 function useShowsNew({ waitingCount, streaming }: SurfaceStoreSnapshot, setHidden: (hidden: boolean) => void): void {
@@ -216,6 +261,7 @@ export function SessionView({
   cwd,
   onReopenSurface,
   onAppPage,
+  onOtherApp,
   stage,
 }: {
   sessionId: string;
@@ -230,6 +276,8 @@ export function SessionView({
   onReopenSurface?: (message: string) => Promise<void>;
   /** Tells of the page of the session's app, now and after each change. */
   onAppPage?: (fn: (page: AppPage | null) => void) => () => void;
+  /** Tells what shows of another app that Claude uses, now and after each change. */
+  onOtherApp?: (fn: (shown: OtherAppShown | null) => void) => () => void;
   /** What the stage shows instead of surfaces, for a session that has none. */
   stage?: StageSlot | undefined;
 }) {
@@ -249,15 +297,8 @@ export function SessionView({
   // The subagents stand where the stage does, which comes back once they close.
   const agents = useAgentsPane(visible, width, surfaceSnap.waiting);
   const stagePaneRef = useRef<HTMLDivElement>(null);
-  const appTab = useAppTab(
-    stagePaneRef,
-    stage === undefined,
-    hasSurfaces(surfaceSnap),
-    surfaceSnap.waiting,
-    onAppPage,
-    setStageHidden,
-  );
-  const onAppCommand = appTab.onCommand;
+  const apps = useApps(stagePaneRef, stage === undefined, surfaceSnap, { onAppPage, onOtherApp }, setStageHidden);
+  const onAppsCommand = apps.onCommand;
   const viewRef = useRef<HTMLDivElement>(null);
   const showStarting = !snap.state.started && snap.state.cards.length === 0 && !snap.state.stopped;
   const toMessage = useCallback(() => {
@@ -278,7 +319,7 @@ export function SessionView({
   const live = snap.state.connected && !snap.state.stopped;
   const aside = useAside({
     ...{ client, turns: snap.asides, live, offered: stage === undefined },
-    ...{ surfaces: hasSurfaces(surfaceSnap), app: appTab.open },
+    ...{ surfaces: hasSurfaces(surfaceSnap), app: apps.open },
     ...{ waiting: surfaceSnap.waiting, stage: stagePaneRef, onPut: giveClaude, onMessage: toMessage },
     onStage: () => {
       agents.close();
@@ -290,7 +331,7 @@ export function SessionView({
 
   const { hasStageContent, showStage, stageInPage, maximized, beside } = stageOf(stage, surfaceSnap, {
     ...{ hidden: stageHidden, maximized: stageMaximized, agents: agents.open },
-    ...{ app: appTab.open, aside: aside.beside },
+    ...{ app: apps.open, aside: aside.beside },
   });
   const restoreMaximized = useCallback(() => setStageMaximized(false), []);
   const toggleMaximized = useCallback(
@@ -313,10 +354,10 @@ export function SessionView({
         if (onTerminalCommand(cmd)) return;
         const said = agents.giveBack(cmd);
         if (onAsideCommand(said)) return;
-        if (onAppCommand(said, showStage && !aside.front, setStageHidden)) return;
+        if (onAppsCommand(said, showStage && !aside.front)) return;
         handleSessionSurfaceCommand(said, client, setStageHidden, toggleMaximized);
       }),
-    [sessionId, client, toggleMaximized, agents.giveBack, showStage, aside.front, onAppCommand],
+    [sessionId, client, toggleMaximized, agents.giveBack, showStage, aside.front, onAppsCommand],
   );
 
   // The keys that go to the message box and stop Claude, while this session view is visible.
@@ -577,12 +618,14 @@ export function SessionView({
                       onMaximize={toggleMaximized}
                       onClose={() => setStageHidden(true)}
                       away={!showStage}
-                      views={viewsOf(aside.view, (covered) =>
-                        appOnStage(appTab, covered, {
+                      views={[
+                        appOnStage(apps.own, aside.front, {
                           ...{ session: sessionId, busy: snap.state.busy },
                           ...{ live, send: sendChat },
                         }),
-                      )}
+                        otherOnStage(apps.otherTab, aside.front, sessionId, apps.other),
+                        aside.view,
+                      ].filter((view) => view !== null)}
                     />
                   )}
                 </div>
