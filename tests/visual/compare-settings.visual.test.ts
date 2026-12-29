@@ -78,9 +78,11 @@ describe("the Settings boards beside the build", () => {
       await arrange(page, board);
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
       if (board === "GH-track") {
-        await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");
-        const account = page.getByRole("heading", { name: "GitHub", exact: true });
-        await account.evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+        const find = page.getByRole("combobox", { name: "Find a repository to track" });
+        await find.waitFor();
+        const groups = page.getByRole("group", { name: "Accounts" });
+        await groups.getByRole("button", { name: "GitHub", exact: true }).click();
+        await find.fill("map");
       }
       expect(await brokenLabels(page)).toEqual([]);
       // The guide pictures the build alone (scripts/docs-screenshots.ts).

@@ -2613,7 +2613,7 @@ search that filters both. The tracking issue is [#2476](https://github.com/snuff
 
 - ✓ **SF3.** The search filters the page and the list in place, with counts ([#2474](https://github.com/snuffish-labs/moonvane/issues/2474)).
 
-- **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
+- ✓ **SF4.** The guide, its pictures and the Tour, and how fast it is now ([#2475](https://github.com/snuffish-labs/moonvane/issues/2475)).
 
 ## Docs
 
