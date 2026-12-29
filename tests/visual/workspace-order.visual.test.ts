@@ -116,6 +116,7 @@ it.each([
       "Fall back to the built-in browser",
       "Quieter status bar",
     ]);
+  await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
   await page.mouse.move(900, 500);
   await page.screenshot({ path: resolve(shots, `workspace-sorted-${mode}.png`) });

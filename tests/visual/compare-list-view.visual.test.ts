@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
@@ -114,31 +114,36 @@ const NO_BRANCH = ["p", "q", "b", "co", "m1", "m2", "c", "n"];
 const BOARDS = ["WV-list", "WV-no-branch", "WV-menu", "WV-rail"] as const;
 const MODES = ["mocha", "latte"] as const;
 
+async function open(mode: "mocha" | "latte", { plain = false, rail = false }): Promise<Page> {
+  const page = await browser.newPage({
+    ...{ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" },
+    colorScheme: mode === "mocha" ? "dark" : "light",
+    // The boards are drawn on a Mac.
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  });
+  await page.addInitScript(
+    installBridge,
+    dataOf((id) => !plain || NO_BRANCH.includes(id)),
+  );
+  await page.addInitScript(
+    ([rail, folded]) => {
+      localStorage.setItem("moonvane.size.sidebar", "320");
+      localStorage.setItem("moonvane.workspaceGrouping", "project");
+      localStorage.setItem("moonvane.workspacesFolded", JSON.stringify(folded ? ["/Users/me/code/shop-web"] : []));
+      if (rail) localStorage.setItem("moonvane.sidebar.rail", "true");
+    },
+    [rail, !plain],
+  );
+  await page.goto(url);
+  await windowReady(page);
+  return page;
+}
+
 it.each(MODES.flatMap((mode) => BOARDS.map((board) => [board, mode] as const)))(
   "looks as %s in %s",
   async (board, mode) => {
-    const page = await browser.newPage({
-      ...{ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" },
-      colorScheme: mode === "mocha" ? "dark" : "light",
-      // The boards are drawn on a Mac.
-      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-    });
     const plain = board === "WV-no-branch";
-    await page.addInitScript(
-      installBridge,
-      dataOf((id) => !plain || NO_BRANCH.includes(id)),
-    );
-    await page.addInitScript(
-      ([rail, folded]) => {
-        localStorage.setItem("moonvane.size.sidebar", "320");
-        localStorage.setItem("moonvane.workspaceGrouping", "project");
-        localStorage.setItem("moonvane.workspacesFolded", JSON.stringify(folded ? ["/Users/me/code/shop-web"] : []));
-        if (rail) localStorage.setItem("moonvane.sidebar.rail", "true");
-      },
-      [board === "WV-rail", !plain],
-    );
-    await page.goto(url);
-    await windowReady(page);
+    const page = await open(mode, { plain, rail: board === "WV-rail" });
     await page.locator(`[data-row="${plain ? "w-c" : "w-a3"}"] .kd-session`).click();
     await page.mouse.move(1270, 5);
     if (board === "WV-menu") {
@@ -158,3 +163,38 @@ it.each(MODES.flatMap((mode) => BOARDS.map((board) => [board, mode] as const)))(
     await page.close();
   },
 );
+
+it("moves a project by its heading, and a session among those on its branch, with a real drag", async () => {
+  const page = await open("mocha", {});
+  const at = (row: string) => page.locator(`[data-row="${row}"]`);
+  const names = () =>
+    page
+      .locator(".kd-sidebar-list :is(.kd-headed-name, .kd-session-name)")
+      .evaluateAll((els) => els.map((e) => e.textContent?.replace("4211 · ", "").split(" ")[0]).join(" "));
+  const drag = async (from: Locator, to: Locator, y: number) => {
+    const [a, b] = [await from.boundingBox(), await to.boundingBox()];
+    if (!a || !b) throw new Error("Not drawn");
+    await page.mouse.move(a.x + 60, a.y + 12);
+    await page.mouse.down();
+    // A held pointer sends no dragover here, as it does on a real screen, so it moves a little there.
+    await page.mouse.move(b.x + 60, b.y + y, { steps: 8 });
+    await page.mouse.move(b.x + 61, b.y + y);
+    await page.mouse.move(b.x + 60, b.y + y);
+  };
+  expect(await names()).toBe(
+    "Release Refund shop-api feature/4211_date-filter show try list Receipt Rate shop-web notes Plan",
+  );
+  await drag(at("/Users/me/code/notes"), at("/Users/me/code/shop-api"), 4);
+  await expect.poll(names).toMatch(/^Release Refund notes Plan shop-api /);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-dragged]").waitFor({ state: "detached" });
+  await page.mouse.up();
+  expect(await names()).toMatch(/shop-web notes Plan$/);
+  await drag(at("w-a4"), at("w-a1"), 4);
+  await expect.poll(names).toContain("feature/4211_date-filter list show try Receipt");
+  await page.mouse.up();
+  await page.locator("[data-dragged]").waitFor({ state: "detached" });
+  const moves = () => page.evaluate(() => (window as unknown as { moves: unknown[] }).moves);
+  expect(await moves()).toEqual([["w-a4", "w-a1", "w-a3"]]);
+  await page.close();
+});

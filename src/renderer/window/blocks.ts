@@ -64,9 +64,11 @@ function onBranches(blocks: readonly Block[]): Block[] {
     const on = id === null ? undefined : shared.get(id);
     if (id === null || !on || on.length < 2) return [block];
     if (on[0] !== block) return [];
-    const session = block.rows[0]?.sessions[0];
-    const name = session?.at?.branch ?? "";
-    return [{ id, rows: rowsOf(on), parts: on, heading: { kind: "branch", name, workLeft: session?.workLeft } }];
+    const rows = rowsOf(on);
+    const there = rows.flatMap((r) => r.sessions).filter(({ at }) => at && id === `${at.folder}#${at.branch}`);
+    // One that only reads, first in the folder, has no count.
+    const workLeft = there.map((s) => s.workLeft).find((left) => left !== undefined);
+    return [{ id, rows, parts: on, heading: { kind: "branch", name: there[0]?.at?.branch ?? "", workLeft } }];
   });
 }
 

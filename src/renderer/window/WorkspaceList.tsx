@@ -129,10 +129,11 @@ export function WorkspaceList({ order, shown, rail, vimKeys, mac, drag, draw }: 
   const holds = (row: WorkspaceEntry) =>
     row.sessions.some((s) => s.id === shown || s.earlierPhases?.some((e) => e.id === shown));
   const blocks = (all: readonly Block[], over: readonly Block[]): ReactNode =>
-    all.map((block) => {
+    // One list by their ids: a row drawn anew while it is dragged would lose the end of its drag.
+    all.flatMap((block): ReactNode[] => {
       if (!block.heading)
         return block.rows.map((row) => draw(rail ? row : said(row, over), numbers.get(row.id) ?? numbers.size));
-      return (
+      return [
         <Headed
           key={block.id}
           {...{ block, heading: block.heading, vimKeys, mac, drag }}
@@ -143,8 +144,8 @@ export function WorkspaceList({ order, shown, rail, vimKeys, mac, drag, draw }: 
           onFold={(folded) => order.onFold(block.id, folded)}
         >
           {blocks(block.parts ?? [], [...over, block])}
-        </Headed>
-      );
+        </Headed>,
+      ];
     });
   return blocks(order.blocks, []);
 }

@@ -96,7 +96,7 @@ it.each(["mocha", "latte"] as const)("LO-menu matches its board in %s, and lists
     await page.getByRole("menuitem", { name: "Pin workspace" }).evaluate(look),
   );
   expect(await lands.evaluate((el) => getComputedStyle(el, "::after").content)).toBe("none");
-  const top = (await page.locator(".kd-sidebar-sort").boundingBox())?.y ?? 0;
+  const top = (await page.locator(".kd-sidebar-view").boundingBox())?.y ?? 0;
   const shot = await page.screenshot({
     path: resolve(out, "build", `LO-menu-${mode}.png`),
     clip: { x: 0, y: top + 1, ...SIZE },
