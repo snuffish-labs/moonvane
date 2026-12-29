@@ -5,7 +5,7 @@ change reviewed. It takes about ten minutes. Keys are written for the Mac; on Li
 
 ## What you need
 
-- macOS or Linux, Node 22 (the version in `.nvmrc`) and git.
+- macOS or Linux, Node 22 (the version in `.nvmrc`) and git. Linux also needs Python 3 and a C++ compiler (`build-essential` on Debian and Ubuntu), which `npm ci` builds the terminal with.
 - A clone of this repository: `git clone https://github.com/snuffish-labs/moonvane`.
 - A Claude subscription. Claude Code too, but the welcome shows how to install it if you don't have it.
 - A folder to try it on: a small git repository you don't mind Claude editing.

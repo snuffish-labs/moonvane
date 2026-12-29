@@ -417,6 +417,20 @@ export function installBridge(data: BridgeData): void {
       stop: refused,
       close: refused,
     },
+    terminal: {
+      list: (_session, fn) => {
+        fn([]);
+        return () => undefined;
+      },
+      start: () => Promise.reject(new Error("The example has no shell.")),
+      show: () => () => undefined,
+      ...{
+        write: async () => undefined,
+        read: async () => undefined,
+        resize: async () => undefined,
+        end: async () => undefined,
+      },
+    },
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",

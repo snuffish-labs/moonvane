@@ -98,6 +98,9 @@ type Checkpoint = {
   lastReplies: ReadonlyMap<string, SurfaceReply>;
 };
 
+/** All the surfaces of a session, to go back to. */
+export type KeptSurfaces = Checkpoint & { checkpoints: ReadonlyMap<string, Checkpoint> };
+
 /** The chat keeps no more messages than this, so no rewind asks for an older one. */
 const CHECKPOINT_LIMIT = 500;
 
@@ -246,14 +249,8 @@ export class SurfaceBroker {
     // Taken again, it leaves out replies sent as messages since: those come after this message, or are it.
     const before = this.checkpoints.get(messageId)?.lastReplies;
     const answers = [...this.lastReplies].filter(([, reply]) => !before || !this.sentAsMessage.has(reply));
-    const open = [...this.live.values()].map((entry) => {
-      // No tool call waits for a surface brought back, so its answer goes to Claude as a message.
-      const copy = { ...entry, waiting: false, summary: { ...entry.summary, wait: false } };
-      delete copy.resolve;
-      return copy;
-    });
     this.checkpoints.set(messageId, {
-      open,
+      open: this.openNow(),
       history: new Map(this.history),
       lastReplies: new Map([...(before ?? []), ...answers]),
     });
@@ -261,6 +258,60 @@ export class SurfaceBroker {
       const oldest = this.checkpoints.keys().next().value;
       if (oldest !== undefined) this.checkpoints.delete(oldest);
     }
+  }
+
+  private openNow(): LiveEntry[] {
+    return [...this.live.values()].map((entry) => {
+      // No tool call waits for a surface brought back, so its answer goes to Claude as a message.
+      const copy = { ...entry, waiting: false, summary: { ...entry.summary, wait: false } };
+      delete copy.resolve;
+      return copy;
+    });
+  }
+
+  /** The surfaces as they are now, with what a rewind needs of them, for `goOnWith`. */
+  keep(): KeptSurfaces {
+    return {
+      open: this.openNow(),
+      history: new Map(this.history),
+      lastReplies: new Map(this.lastReplies),
+      checkpoints: new Map(this.checkpoints),
+    };
+  }
+
+  /**
+   * Goes on with what was kept; `idNow` gives each message's id in the conversation, if it has it still. Without the turn
+   * `cut.message` began, the surfaces in `cut.opened` are again as they were before it, or gone when they weren't there.
+   */
+  goOnWith(
+    kept: KeptSurfaces,
+    idNow: (id: string) => string | undefined,
+    cut?: { message: string; opened: ReadonlySet<string> },
+  ): void {
+    const ids = [...kept.checkpoints.keys()];
+    const at = cut ? ids.indexOf(cut.message) : -1;
+    const before = cut && kept.checkpoints.get(cut.message);
+    const back = <T>(now: ReadonlyMap<string, T>, then: ReadonlyMap<string, T> | undefined) =>
+      new Map([
+        ...[...now].filter(([id]) => !cut?.opened.has(id)),
+        ...[...(then ?? [])].filter(([id]) => cut?.opened.has(id)),
+      ]);
+    const without = (c: Checkpoint): Checkpoint => ({
+      open: c.open.flatMap((e) => (cut?.opened.has(e.id) ? (before?.open.filter((b) => b.id === e.id) ?? []) : [e])),
+      history: back(c.history, before?.history),
+      lastReplies: back(c.lastReplies, before?.lastReplies),
+    });
+    const { open, history, lastReplies } = without(kept);
+    this.checkpoints = new Map(
+      ids.flatMap((id, i): [string, Checkpoint][] => {
+        const now = idNow(id);
+        const c = kept.checkpoints.get(id);
+        return now === undefined || !c ? [] : [[now, i > at ? without(c) : c]];
+      }),
+    );
+    this.history = new Map(history);
+    this.lastReplies = new Map(lastReplies);
+    this.openAgain(open);
   }
 
   /**
@@ -276,7 +327,11 @@ export class SurfaceBroker {
     this.checkpoints = new Map(earlier.map(([id, checkpoint]) => [idOf.get(id) ?? id, checkpoint]));
     this.history = new Map(at?.history);
     this.lastReplies = new Map(at?.lastReplies);
-    for (const entry of at?.open ?? []) {
+    this.openAgain(at?.open ?? []);
+  }
+
+  private openAgain(entries: readonly LiveEntry[]): void {
+    for (const entry of entries) {
       this.live.set(entry.id, entry);
       this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), this.now()));
       this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));

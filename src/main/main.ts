@@ -180,6 +180,8 @@ import { MainSettings } from "./settings/main-settings.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { serveTerminal } from "./terminal/serve-terminal.js";
+import { Terminals } from "./terminal/terminals.js";
 import { builtFrom, NewerBuilds } from "./updates/newer-build.js";
 import {
   createOpenFileQueue,
@@ -235,6 +237,8 @@ const OTHER_APP_CHANGED = "other-app:changed";
 const OTHER_APP = "other-app:shown";
 const OTHER_APP_CLOSE = "other-app:close";
 const OTHER_APP_STOP = "other-app:stop";
+const TERMINALS_CHANGED = "terminal:changed";
+const TERMINAL_WROTE = "terminal:wrote";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -1039,7 +1043,9 @@ const createWindow = (url: string): BrowserWindow => {
   });
   // The page starts over, and says anew where an app shows.
   w.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) appPages?.hideAll();
+    if (!isMainFrame || isSameDocument) return;
+    appPages?.hideAll();
+    terminals.leaveAll();
   });
   return w;
 };
@@ -1520,11 +1526,20 @@ const otherApps = new OtherApps(
   new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" })),
   (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown),
 );
-/** Stops and closes the app of each session that is gone. */
+/** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
+  for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
   for (const id of appPages?.sessions() ?? []) if (!sessions.has(id)) appPages?.close(id);
 }
+
+const TERMINAL_HOST = join(import.meta.dirname, "terminal", "terminal-host.js");
+const terminals: Terminals = new Terminals({
+  fork: () => utilityProcess.fork(TERMINAL_HOST, [], { serviceName: "MoonVane terminals" }),
+  shell: process.env.SHELL || "/bin/sh",
+  onChange: (session) => win?.webContents.send(TERMINALS_CHANGED, session, terminals.list(session)),
+  onWrote: (id, text) => win?.webContents.send(TERMINAL_WROTE, id, text),
+});
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
@@ -1586,9 +1601,8 @@ const quitSequence = new QuitSequence({
     const active = sessions;
     const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll()]).then(
-      () => undefined,
-    );
+    const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
+    return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () =>
@@ -2362,6 +2376,7 @@ app.whenReady().then(async () => {
     handle(OTHER_APP, (id) => otherApps.of(String(id)));
     handle(OTHER_APP_STOP, (id) => otherApps.end(String(id)));
     handle(OTHER_APP_CLOSE, (id) => otherApps.close(String(id)));
+    serveTerminal({ handle, terminals, folderOf: appFolderOf });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));

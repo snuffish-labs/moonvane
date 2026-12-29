@@ -185,6 +185,14 @@ describe("protocol edge parsers", () => {
     const rewound = { type: "rewound", left: ["Do #4211."] };
     expect(hostMsgOf({ ...rewound, extra: 1 })).toEqual(rewound);
     for (const left of [undefined, "Do #4211.", [1]]) expect(hostMsgOf({ ...rewound, left })).toBeNull();
+    const spans = [
+      { from: 1, to: 2 },
+      { from: 3, to: null },
+    ];
+    const removed = { said: ["Do #4212."], spans };
+    expect(hostMsgOf({ ...rewound, removed })).toEqual({ ...rewound, removed });
+    for (const wrong of [spans, { spans }, { said: [1], spans }, { said: [], spans: [{ from: 1 }] }])
+      expect(hostMsgOf({ ...rewound, removed: wrong })).toBeNull();
   });
 
   it("parses what is asked of the notes", () => {
