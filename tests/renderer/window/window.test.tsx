@@ -512,13 +512,13 @@ describe("the window", () => {
     win(true, []);
     fireEvent.click(more());
     const items = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,", "Fold sidebar⇧⌘B"]);
+    expect(items()).toEqual(["History⌘Y", "Performance", "TourF1", "Settings⌘,", "Fold sidebar⇧⌘B"]);
     cleanup();
     vi.stubGlobal("innerWidth", 900);
     onTestFinished(() => void vi.unstubAllGlobals());
     win(true, []);
     fireEvent.click(more());
-    expect(items()).toEqual(["History⌘Y", "TourF1", "Settings⌘,"]);
+    expect(items()).toEqual(["History⌘Y", "Performance", "TourF1", "Settings⌘,"]);
   });
 
   it("opens Work with ⇧⌘D or its entry", () => {

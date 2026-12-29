@@ -467,6 +467,17 @@ describe("agent.ts context reading", () => {
     expect(last()?.parts).toHaveProperty("conversation");
   });
 
+  it("says which readings came before the first answer", async () => {
+    const usage: UsageUpdate[] = [];
+    const answer = { type: "assistant", parent_tool_use_id: null, message: { id: "m1", model: "m", content: [] } };
+    const { fn } = fakeQuery({ context: reading, messages: [answer as unknown as SDKMessage] });
+    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
+    await agent.start();
+    await vi.waitFor(() => expect(usage.at(-1)).toMatchObject({ early: true, fields: { context: {} } }));
+    agent.send("hello");
+    await vi.waitFor(() => expect(usage.at(-1)?.fields?.context && !usage.at(-1)?.early).toBe(true));
+  });
+
   it("has no tick when auto-compact is off", async () => {
     const context = await contextAfterStart({ ...reading, isAutoCompactEnabled: false, autoCompactThreshold: 800_000 });
     expect(context?.autoCompact).toBeNull();

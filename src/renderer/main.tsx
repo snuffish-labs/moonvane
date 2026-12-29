@@ -238,6 +238,8 @@ const RunningHandoffDialog = lazyView(
 );
 const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
 const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlanDialog.js")).RunPlanDialog);
+const PerformanceView = lazyView(async () => (await import("./performance/PerformanceView.js")).PerformanceView);
+const PerformanceFoot = lazyView(async () => (await import("./performance/PerformanceFoot.js")).PerformanceFoot);
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
@@ -2384,6 +2386,32 @@ function contextActions(views: SessionViews, shown: SessionSnapshot | undefined,
   };
 }
 
+/** The sessions as the record knows them, by the links they keep across launches. */
+function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSnapshot[]) {
+  return useMemo(() => {
+    const links = new Map(sessions.map(({ info }) => [info.id, info.link]));
+    // An earlier phase of a plan that still runs has no row of its own in the sidebar, and it uses something too.
+    return allSessions(entries).flatMap(({ id, name, ring, path }) => {
+      const link = links.get(id);
+      return link === undefined ? [] : [{ id, link, name, ring, path }];
+    });
+  }, [entries, sessions]);
+}
+
+function PerformancePage({
+  shown,
+  ...props
+}: Omit<ComponentProps<typeof PerformanceView>, "performance"> & { shown: boolean }) {
+  if (!shown) return null;
+  return (
+    <ErrorBoundary view="Performance">
+      <Suspense fallback={null}>
+        <PerformanceView performance={bridge().performance} {...props} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -2505,6 +2533,7 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
   useEffect(() => bridge().onOpenTour(() => queueMicrotask(openTour)), [openTour]);
   const newerBuild = useNewerBuild(now, setNotice);
+  const runs = useRuns(entries, sessions);
   const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const readDiscussions = useReadDiscussions();
   const sessionName = (id: string) => nameIn(sessions, id);
@@ -3079,6 +3108,16 @@ function App({ views }: { views: SessionViews }) {
       }
       setup={setup}
       newerBuild={newerBuild}
+      performance={
+        <Suspense fallback={null}>
+          <PerformanceFoot
+            performance={bridge().performance}
+            sessions={runs}
+            onOpen={() => go({ view: "performance" })}
+            onError={setNotice}
+          />
+        </Suspense>
+      }
       meters={
         <UsageMeters
           sessions={sessions.map((s) => ({ id: s.info.id, name: nameOf(s.info), usage: s.usage }))}
@@ -3201,6 +3240,14 @@ function App({ views }: { views: SessionViews }) {
             </Suspense>
           </ErrorBoundary>
         )}
+        <PerformancePage
+          shown={behind.view === "performance"}
+          sessions={runs}
+          now={now}
+          at={route.performance}
+          onAt={change.performance}
+          onSession={goToSession}
+        />
         {behind.view === "needs-you" && (
           <ErrorBoundary view="Needs you">
             <Findable>

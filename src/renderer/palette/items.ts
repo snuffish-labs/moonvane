@@ -449,6 +449,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       "azure work items sprint board",
     ),
     command("history", "Show History", chips("window.history"), () => c.go({ view: "history" })),
+    command(
+      "performance",
+      "Show Performance",
+      undefined,
+      () => c.go({ view: "performance" }),
+      "cpu memory slow usage monitor",
+    ),
     ...maximizeCommands,
     ...sessionCommands,
     command(

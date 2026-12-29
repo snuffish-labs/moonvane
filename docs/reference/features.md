@@ -300,7 +300,7 @@ claims.
 | Hints | Puts a letter on everything you can click. Type it to click. | The key outside a text field. | F | Vim keys on. They are at first. |
 | Command line | Run a command by a part of its name, or go to a session with “session” and its name. | The key outside a text field. | : · Space : | Vim keys on. They are at first. |
 | Mode chip | Says whether your keys type or act: INSERT, NORMAL, VISUAL, SPACE, HINTS or COMMAND. | The left end of the status bar. | | Vim keys on. They are at first. |
-| List keys | Go through any list without the mouse: the sidebar, History, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
+| List keys | Go through any list without the mouse: the sidebar, History, Performance, pull requests and Work. | The keys in a list. | J K · gg G · ↵ | Vim keys on. They are at first. |
 | What the status bar said | Lists the messages that went by, the newest first. | Click the words in the status bar. | Space E | |
 | Change the Vim keys | Bind the leader, the hints and the command line to other keys, add a way out of text fields, or turn them all off. | Settings › Vim. | | |
 
@@ -338,6 +338,7 @@ claims.
 | What Claude can read | Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository. | Settings › Accounts. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Usage meters | How much of your plan's 5-hour and weekly windows is used, and by which session. | The foot of the sidebar; click for the details. | | |
 | A banner at the limit | Says when your sessions go on. You can read, review and answer meanwhile. | Shows by itself. | | |
+| Performance | How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still. | The CPU line at the foot of the sidebar; point at it for the busiest sessions. Also in More. | H L earlier, later · [ ] slow moments · O processes · M memory · N now | |
 | A newer build | Says when there is a newer MoonVane, what is new in it and where to download it. | Shows by itself at the foot of the sidebar. | | A MoonVane you downloaded, not one you started from its code. |
 | Send feedback | Mark what is wrong on a picture of the window, and file it as an issue. | Help › Send feedback…. | ⇧⌘F · Space F | |
 | Logs and diagnostics | Shows the log files, or copies versions and the end of the log for a bug report. | Settings › Advanced, or the Help menu. | | |

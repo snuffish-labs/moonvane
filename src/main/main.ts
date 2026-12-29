@@ -136,6 +136,7 @@ import { Performance } from "./performance/performance.js";
 import { processTable } from "./performance/process-table.js";
 import { PerformanceRecord } from "./performance/record.js";
 import { Recorder } from "./performance/recorder.js";
+import { servePerformance } from "./performance/serve-performance.js";
 import { MainWatch, slowMomentOf } from "./performance/slow-moments.js";
 import { SUMMARY_MS, summary } from "./performance/summary.js";
 import { KeepAwake } from "./phone/keep-awake.js";
@@ -322,6 +323,7 @@ const DRAWING_ENDED = "drawing:ended";
 const DRAWING_ASK_FRAMES = "drawing:ask-frames";
 const DRAWING_FRAMES = "drawing:frames";
 const PERFORMANCE_SLOW = "performance:slow";
+const PERFORMANCE_HOUR_CHANGED = "performance:hour-changed";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -1595,7 +1597,15 @@ const recorder = new Recorder({
     build ??= Promise.resolve(mine?.slice(0, 7) ?? checkoutCommit()).then((commit) => `${app.getVersion()} ${commit}`);
     return build;
   },
+  recorded: (line) => performanceShown.recorded(line),
   failed: (err) => log.error("recording what MoonVane uses", err),
+});
+const performanceShown = servePerformance({
+  handle,
+  changed: (hour) => win?.webContents.send(PERFORMANCE_HOUR_CHANGED, hour),
+  // One of its own, so what the view asks takes nothing from the record.
+  read: usage.reader(),
+  record: performanceRecord,
 });
 const mainWatch = new MainWatch({
   onSlow: (moment) => recorder.slow(moment),

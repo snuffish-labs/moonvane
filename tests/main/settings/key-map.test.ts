@@ -99,7 +99,9 @@ describe("the key map", () => {
     const older = { hints: "n" };
     expect(keysIn(older, true).keys.hints).toBe("N");
     expect(withKey(older, "leader", ",", true)).toEqual({ hints: "n", leader: "," });
-    expect(() => withKey({}, "hints", "n", true)).toThrow("N is taken: “Go to the next one to review” in PRs has it");
+    expect(() => withKey({}, "hints", "n", true)).toThrow(
+      "N is taken: “Go back to now, in Performance” in Everywhere has it",
+    );
   });
 
   it("moves a shortcut that came later off a key the file already gave to another, and never the other way", () => {
