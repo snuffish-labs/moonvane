@@ -2568,7 +2568,7 @@ better. It only shows, and nothing leaves the computer. The tracking issue is
 
 - ✓ **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
 
-- **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
+- ✓ **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
 
 ## Docs
 
