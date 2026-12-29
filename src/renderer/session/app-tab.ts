@@ -12,8 +12,15 @@ export type AppScreen = AppPlace["screen"];
 /** Calls `leave` at once, or once the user comes back to the window from the app's page, where they may be typing. */
 function whenBack(place: HTMLElement | null, leave: () => void): (() => void) | undefined {
   if (document.hasFocus()) return closeUnlessWriting(place, leave);
-  window.addEventListener("focus", leave, { once: true });
-  return () => window.removeEventListener("focus", leave);
+  let off: (() => void) | undefined;
+  const back = () => {
+    off = closeUnlessWriting(place, leave);
+  };
+  window.addEventListener("focus", back, { once: true });
+  return () => {
+    window.removeEventListener("focus", back);
+    off?.();
+  };
 }
 
 /**
@@ -44,6 +51,10 @@ export function useAppTab(
     waited.current = now;
     return undefined;
   }, [front, ids, place, behind]);
+  // Alone again it is in front, so a surface that comes later finds it there.
+  useEffect(() => {
+    if (!surfaces) setState((now) => (now === "behind" ? "front" : now));
+  }, [surfaces]);
   /** Does what a command asks of the app's tab. False when it is for the rest of the stage, also or only. */
   const onCommand = useCallback(
     (cmd: SurfaceCommand, stageShown: boolean, setHidden: (hidden: boolean) => void): boolean => {

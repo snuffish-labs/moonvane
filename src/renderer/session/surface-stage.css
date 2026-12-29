@@ -172,6 +172,9 @@
   container: kd-surface / inline-size;
   align-items: center;
 }
+.kd-stage-head > .kd-stage-strip {
+  flex: 1 1 0;
+}
 .kd-stage[data-app] > .kd-stage-head > .kd-stage-strip {
   padding-bottom: 0;
   border-bottom: none;
@@ -181,7 +184,6 @@
 }
 
 .kd-stage-strip {
-  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;

@@ -77,11 +77,12 @@ const isOpen = () =>
   });
 
 it("starts the project's server and shows its page, which gets nothing of MoonVane's", async () => {
-  const servers = () => page.evaluate(`moonvane.app.servers("${session}")`);
+  const servers = () => page.evaluate(`moonvane.app.servers("${session}").then(({ list }) => list)`);
   expect(await servers()).toMatchObject([{ name: "web", command: "node server.js", state: "off" }]);
   await page.evaluate(`moonvane.app.start("${session}", "web")`);
-  await expect.poll(servers, { timeout: 15_000 }).toMatchObject([{ state: "running" }]);
-  await page.evaluate(`moonvane.app.go("${session}", "localhost:${port}")`);
+  // Its page opened by itself.
+  expect(await servers()).toMatchObject([{ state: "running" }]);
+  await expect.poll(appPage).toMatchObject({ url: `http://localhost:${port}/` });
   await page.evaluate(
     `moonvane.app.place("${session}", { x: 600, y: 100, width: 400, height: 500, screen: { width: 1200, height: 1500 } })`,
   );

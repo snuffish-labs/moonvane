@@ -267,6 +267,10 @@ export function installBridge(data: BridgeData): void {
       page = to;
       for (const fn of paged) fn(page);
     };
+    const go = async (address: string) => {
+      const url = new URL(/^https?:/.test(address) ? address : `http://${address}`).href;
+      turnTo({ url, loading: false, back: false, failed: null, refused: null });
+    };
     const place = async (at: AppPlace | null) => {
       shown?.remove();
       shown = null;
@@ -288,12 +292,15 @@ export function installBridge(data: BridgeData): void {
       shown = el;
     };
     return {
-      servers: async () => servers,
+      servers: async () => ({ list: servers, wrong: null }),
       onServers: (fn) => {
         changed.add(fn);
         return () => changed.delete(fn);
       },
-      start: async (session, name) => put(session, name, "running"),
+      start: async (session, name) => {
+        put(session, name, "running");
+        if (!page) await go(servers.find((s) => s.name === name)?.address ?? "");
+      },
       stop: async (session, name) => put(session, name, "off"),
       output: async () => app.output ?? "",
       page: (_session, fn) => {
@@ -301,10 +308,7 @@ export function installBridge(data: BridgeData): void {
         fn(page);
         return () => paged.delete(fn);
       },
-      go: async (_session, address) => {
-        const url = new URL(/^https?:/.test(address) ? address : `http://${address}`).href;
-        turnTo({ url, loading: false, back: false, failed: null, refused: null });
-      },
+      go: (_session, address) => go(address),
       place: (_session, at) => place(at),
       ...{ step: async () => undefined, focus: async () => undefined, picture: async () => null },
       close: async () => {

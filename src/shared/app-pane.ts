@@ -13,6 +13,13 @@ export interface AppServer {
   why: string | null;
 }
 
+/** A session's servers: those its file names, and any that still run though the file no longer does. */
+export interface AppServers {
+  list: AppServer[];
+  /** What is wrong in the file, which then names none; null while it can be read. */
+  wrong: string | null;
+}
+
 /** Where the pane's page is, as its address line and buttons need it. */
 export interface AppPage {
   /** Its whole address. */

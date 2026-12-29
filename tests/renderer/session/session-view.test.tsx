@@ -908,7 +908,7 @@ describe("a session view's stage", () => {
   describe("with the running app", () => {
     const nothing = async () => undefined;
     const app = {
-      ...{ servers: async () => [], output: async () => "", picture: async () => null },
+      ...{ servers: async () => ({ list: [], wrong: null }), output: async () => "", picture: async () => null },
       ...{ start: nothing, stop: nothing, go: nothing, step: nothing, place: nothing, focus: nothing, close: nothing },
       onServers: () => () => undefined,
       page: (_: string, fn: (page: null) => void) => {
@@ -975,6 +975,36 @@ describe("a session view's stage", () => {
       expect(pane()).not.toBeNull();
       act(() => void window.dispatchEvent(new Event("focus")));
       expect(pane()).toBeNull();
+    });
+
+    it("doesn't take away the address you were typing when you come back to the window", async () => {
+      const page = { url: "http://localhost:5173/", loading: false, back: false, failed: null, refused: null };
+      vi.stubGlobal("moonvane", {
+        app: { ...app, page: (_: string, fn: (now: typeof page) => void) => (fn(page), () => undefined) },
+      });
+      const { hub } = await mount();
+      await says("toggle-app");
+      const address = await screen.findByRole("textbox", { name: "Address" });
+      act(() => address.focus());
+      const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      open(hub, "ask", true);
+      focused.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event("focus")));
+      expect(pane()).not.toBeNull();
+      act(() => address.blur());
+      expect(pane()).toBeNull();
+    });
+
+    it("stays when a surface comes that waits for nothing, also after one that did", async () => {
+      const { hub } = await mountApp();
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      open(hub, "ask", true);
+      expect(pane()).toBeNull();
+      const value = { id: "ask", status: "answered" };
+      act(() => hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value, timestamp: 2 } as never));
+      expect(pane()).not.toBeNull();
+      open(hub, "notes", false);
+      expect(pane()).not.toBeNull();
     });
   });
 

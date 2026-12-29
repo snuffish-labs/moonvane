@@ -51,7 +51,7 @@ export function usePlace(
       const now = JSON.stringify(at);
       if (now === said) return;
       said = now;
-      app.place(session, at).catch(onError);
+      app.place(session, at).then(() => !over && setPicture(null), onError);
     };
     const look = () => {
       frame = 0;

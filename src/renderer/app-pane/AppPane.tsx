@@ -5,7 +5,7 @@ import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@
 import { ChevronLeft, MonitorSmartphone, RotateCw, Square } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AppPage, AppServer } from "../../shared/app-pane.js";
+import type { AppPage, AppServer, AppServers } from "../../shared/app-pane.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -170,20 +170,13 @@ function ScreenMenu({ screen, onScreen }: { screen: AppScreen; onScreen: (screen
 }
 
 /** Back, reload and where the page is. */
-function Bar(props: {
-  session: string;
-  page: AppPage;
-  screen: AppScreen;
-  onScreen: (s: AppScreen) => void;
-  onError: Fail;
-}) {
-  const { session, page, onError } = props;
+function Bar(props: { page: AppPage; screen: AppScreen; onScreen: (s: AppScreen) => void; runs: Runs }) {
+  const { page, runs } = props;
   const [typed, setTyped] = useState<string | null>(null);
-  const { app } = bridge();
   const go = (e: FormEvent) => {
     e.preventDefault();
-    if (typed === null) return void app.step(session, "reload").catch(onError);
-    app.go(session, typed).then(() => setTyped(null), onError);
+    if (typed === null) runs.step("reload");
+    else runs.go(typed, () => setTyped(null));
   };
   return (
     <form className="kd-app-bar" onSubmit={go}>
@@ -192,16 +185,11 @@ function Bar(props: {
         aria-label="Back"
         title="Back"
         disabled={!page.back}
-        onClick={() => app.step(session, "back").catch(onError)}
+        onClick={() => runs.step("back")}
       >
         <ChevronLeft className="kd-surf-icon" aria-hidden="true" />
       </Button>
-      <Button
-        variant="secondary"
-        aria-label="Reload"
-        title="Reload"
-        onClick={() => app.step(session, "reload").catch(onError)}
-      >
+      <Button variant="secondary" aria-label="Reload" title="Reload" onClick={() => runs.step("reload")}>
         <RotateCw className="kd-surf-icon" aria-hidden="true" />
       </Button>
       <input
@@ -247,23 +235,12 @@ function Page({ session, screen, onError }: { session: string; screen: AppScreen
   );
 }
 
-type Servers = { list: AppServer[] } | { error: string };
-
 /** The session's servers and its page, as main last said; undefined until it has. `turns` changes as a turn starts or ends. */
-function useApp(session: string, turns: boolean) {
-  const [servers, setServers] = useState<Servers>();
+function useApp(session: string, turns: boolean, onError: Fail) {
+  const [servers, setServers] = useState<AppServers>();
   const [page, setPage] = useState<AppPage | null>();
   useEffect(() => bridge().app.page(session, setPage), [session]);
-  const read = useCallback(
-    () =>
-      bridge()
-        .app.servers(session)
-        .then(
-          (list) => setServers({ list }),
-          (err: unknown) => setServers({ error: errorText(err) }),
-        ),
-    [session],
-  );
+  const read = useCallback(() => bridge().app.servers(session).then(setServers, onError), [session, onError]);
   useEffect(() => {
     const again = () => void read();
     const off = bridge().app.onServers((changed) => changed === session && again());
@@ -279,59 +256,45 @@ function useApp(session: string, turns: boolean) {
   return { servers, page };
 }
 
-/** What your presses do, and which page comes by itself. */
-function useRuns(session: string, servers: readonly AppServer[], page: AppPage | null | undefined) {
+/** What your presses do. `fail` is told of what went wrong, null as another starts. */
+function useRuns(session: string, servers: readonly AppServer[], page: AppPage | null | undefined, fail: Fail) {
   const { app } = bridge();
-  const [error, setError] = useState<string | null>(null);
-  const fail = useCallback((err: unknown) => setError(errorText(err)), []);
-  /** The server you started, whose page opens once it answers. */
-  const [wanted, setWanted] = useState<string | null>(null);
   /** The servers stand where the page was. */
   const [listing, setListing] = useState(false);
-
-  const open = (s: AppServer) => {
-    setError(null);
-    setWanted(null);
-    app.go(session, s.address).then(() => setListing(false), fail);
+  const go = (address: string, then?: () => void) => {
+    fail(null);
+    app.go(session, address).then(() => {
+      setListing(false);
+      then?.();
+    }, fail);
+  };
+  const step = (how: "back" | "reload") => {
+    fail(null);
+    setListing(false);
+    app.step(session, how).catch(fail);
   };
   const start = (s: AppServer) => {
-    setError(null);
-    setWanted(s.name);
-    app.start(session, s.name).catch((err: unknown) => {
-      setWanted(null);
-      fail(err);
-    });
+    fail(null);
+    app.start(session, s.name).catch(fail);
   };
-  const stop = (s: AppServer) => {
-    if (wanted === s.name) setWanted(null);
-    app.stop(session, s.name).catch(fail);
-  };
-  const runs = servers.filter((s) => s.command !== null && isUp(s));
+  const stop = (s: AppServer) => void app.stop(session, s.name).catch(fail);
+  const running = servers.filter((s) => s.command !== null && isUp(s));
   const stopAll = () => {
-    setError(null);
+    fail(null);
     setListing(false);
-    for (const s of runs) stop(s);
+    for (const s of running) stop(s);
     app.close(session).catch(fail);
   };
-  const reload = () => void app.step(session, "reload").catch(fail);
 
-  const answers = servers.find((s) => s.name === wanted)?.state === "running";
-  const onAnswer = useEffectEvent(() => {
-    const its = servers.find((s) => s.name === wanted);
-    if (its) open(its);
-  });
-  useEffect(() => {
-    if (answers) onAnswer();
-  }, [answers]);
   // A page that nothing answered for comes by itself once its server does.
   const up = page ? serverOf(servers, page)?.state === "running" : false;
   const onUp = useEffectEvent(() => {
-    if (page?.failed != null) reload();
+    if (page?.failed != null) app.step(session, "reload").catch(fail);
   });
   useEffect(() => {
     if (up) onUp();
   }, [up]);
-  return { ...{ error, fail, listing, setListing, runs }, ...{ open, start, stop, stopAll, reload } };
+  return { ...{ listing, setListing, running }, ...{ go, step, start, stop, stopAll } };
 }
 
 type Runs = ReturnType<typeof useRuns>;
@@ -340,45 +303,45 @@ type Ask = ((text: string) => void) | undefined;
 const serverOf = (servers: readonly AppServer[], page: AppPage) => servers.find((s) => isAt(s.address, page.url));
 
 /** The servers to start, or what to do when the folder names none. */
-function ServerList(props: { session: string; servers: Servers; runs: Runs; onAsk: Ask }) {
-  const { session, servers, runs, onAsk } = props;
+function ServerList(props: { session: string; servers: AppServers; runs: Runs; onAsk: Ask; onError: Fail }) {
+  const { session, runs, onAsk } = props;
+  const { list, wrong } = props.servers;
   const askTo = (label: string, text: string) =>
     onAsk && (
       <Button variant="secondary" onClick={() => onAsk(text)}>
         {label}
       </Button>
     );
-  if ("error" in servers) {
-    return (
-      <EmptyState scene="failed" line={servers.error}>
-        {askTo("Ask Claude to fix it", `Fix .claude/launch.json. MoonVane says: ${servers.error}`)}
-      </EmptyState>
-    );
-  }
-  if (servers.list.length === 0) {
-    return (
-      <EmptyState
-        scene="same"
-        line="This project hasn't said how its app starts. Claude can find out and write it down."
-      >
-        {askTo("Ask Claude to set it up", SET_UP)}
-      </EmptyState>
-    );
-  }
-  return (
+  const rows = list.length > 0 && (
     <ul className="kd-app-servers" aria-label="Servers">
-      {servers.list.map((s) => (
+      {list.map((s) => (
         <ServerRow
           key={s.name}
           session={session}
           server={s}
           onStart={() => runs.start(s)}
           onStop={() => runs.stop(s)}
-          onOpen={() => runs.open(s)}
-          onError={runs.fail}
+          onOpen={() => runs.go(s.address)}
+          onError={props.onError}
         />
       ))}
     </ul>
+  );
+  if (wrong !== null) {
+    return (
+      <>
+        {rows}
+        <EmptyState scene="failed" line={wrong}>
+          {askTo("Ask Claude to fix it", `Fix .claude/launch.json. MoonVane says: ${wrong}`)}
+        </EmptyState>
+      </>
+    );
+  }
+  if (rows) return rows;
+  return (
+    <EmptyState scene="same" line="This project hasn't said how its app starts. Claude can find out and write it down.">
+      {askTo("Ask Claude to set it up", SET_UP)}
+    </EmptyState>
   );
 }
 
@@ -422,7 +385,7 @@ function Failed(props: { page: AppPage; line: string; servers: readonly AppServe
   return (
     <div className="kd-app-page">
       <EmptyState scene="failed" line={props.line}>
-        <Button variant="secondary" onClick={() => (down ? runs.start(down) : runs.reload())}>
+        <Button variant="secondary" onClick={() => (down ? runs.start(down) : runs.step("reload"))}>
           {down ? `Start ${down.name}` : "Try again"}
         </Button>
       </EmptyState>
@@ -442,12 +405,13 @@ export function AppPane(props: {
   onAsk: Ask;
 }) {
   const { session, head, screen } = props;
-  const { servers, page } = useApp(session, props.busy);
-  const list = servers && "list" in servers ? servers.list : [];
-  const runs = useRuns(session, list, page);
-  const { error, fail } = runs;
+  const [error, setError] = useState<string | null>(null);
+  const fail = useCallback((err: unknown) => setError(err === null ? null : errorText(err)), []);
+  const { servers, page } = useApp(session, props.busy, fail);
+  const list = servers?.list ?? [];
+  const runs = useRuns(session, list, page, fail);
   const shown = page && !runs.listing ? page : null;
-  const stops = runs.runs.length > 0;
+  const stops = runs.running.length > 0;
   return (
     <section className="kd-app" aria-label="App">
       {head &&
@@ -459,7 +423,7 @@ export function AppPane(props: {
           </Button>,
           head,
         )}
-      {page && <Bar session={session} page={page} screen={screen} onScreen={props.onScreen} onError={fail} />}
+      {page && <Bar page={page} screen={screen} onScreen={props.onScreen} runs={runs} />}
       {error && (
         <p className="kd-stage-alert" role="alert">
           {error}
@@ -469,7 +433,7 @@ export function AppPane(props: {
       {shown?.failed && <Failed page={shown} line={shown.failed} servers={list} runs={runs} />}
       {shown && !shown.failed && <Page session={session} screen={screen} onError={fail} />}
       {page !== undefined && !shown && servers && (
-        <ServerList session={session} servers={servers} runs={runs} onAsk={props.onAsk} />
+        <ServerList session={session} servers={servers} runs={runs} onAsk={props.onAsk} onError={fail} />
       )}
       {page && <Foot page={page} servers={list} runs={runs} />}
     </section>

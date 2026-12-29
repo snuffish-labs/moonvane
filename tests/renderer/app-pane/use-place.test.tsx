@@ -68,6 +68,8 @@ it("takes the page away under a menu, with a picture in its place, and brings it
   over = null;
   await frame();
   expect(last()).toMatchObject({ x: 600 });
+  // It would show around a page that has got smaller.
+  expect(container.querySelector("img")).toBeNull();
 });
 
 it("clears the way for a menu also when it gets no picture", async () => {
