@@ -72,6 +72,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
+- **Files for `@`.** `src/main/sessions/folder-files.ts` (`folderFiles`), `src/renderer/chat/file-names.ts`, `use-file-names.ts`. The message box asks main for the files of every folder the session works in each time you type an `@` (`session:files`, or `folders:files` on New session), and matches what you type on the page. Main runs `git ls-files` in a repository and walks a folder outside one. Claude Code reads a file that a message names with `@`; MoonVane only writes the path.
+
 - **Example data.** `src/renderer/example`: `installBridge` in `bridge.ts` gives a page with no bridge one that only answers from made-up data, and the files beside it are that data. The Tour's example, the visual tests and `npm run demo` use this one copy. The window itself never loads it.
 
 - **The Tour's example.** `src/renderer/example.html` and `src/renderer/example/main.ts`, `src/shared/example.ts`, `src/main/windows/main-windows.ts` (`serveExampleRequest`), `src/main/app/shell.ts` (`EXAMPLE_CSP`). The app on that data, in a frame that is sealed off from the window, and the one message each way between the two. [The window](#the-window)

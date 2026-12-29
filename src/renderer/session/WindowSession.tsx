@@ -83,6 +83,7 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
   };
   const chat = {
     onReview: () => review("turn"),
+    readFiles: () => bridge().filesOf(id),
     onReviewPlan: () => {
       acts.current.acknowledgePlan(id);
       review("branch");

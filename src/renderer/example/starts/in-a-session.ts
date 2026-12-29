@@ -7,7 +7,16 @@ import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
 import { shop } from "../app-data.js";
 import type { BridgeData } from "../bridge.js";
-import { cartChecklist, cartHello, compact, compactedHello, endedHello, mcpServers, scrolledHello } from "../cart.js";
+import {
+  cartChecklist,
+  cartHello,
+  compact,
+  compactedHello,
+  endedHello,
+  mcpServers,
+  SHOP_FILES,
+  scrolledHello,
+} from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
 import { list, queue, type Start, say } from "../start.js";
@@ -49,6 +58,7 @@ const row = (rest: Partial<SessionInfo> = {}): SessionInfo => ({
 });
 const withCart = (says: object, info: SessionInfo = row()): BridgeData => ({
   ...three,
+  files: SHOP_FILES,
   sessions: [info, ...others],
   said: { ...three.said, [CART]: [says] },
 });

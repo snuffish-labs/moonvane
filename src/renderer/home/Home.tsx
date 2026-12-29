@@ -3,9 +3,10 @@
 
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
+import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
@@ -15,6 +16,7 @@ import { isKey, useKeys } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
+import { namedFiles } from "../chat/file-names.js";
 import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { useFiles } from "../chat/use-files.js";
@@ -45,6 +47,8 @@ const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNot
 const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
 // Only a message for a coordinator that is there needs it.
 const CoordinatorNote = lazyView(async () => (await import("./CoordinatorNote.js")).CoordinatorNote);
+
+const NONE_CHANGED: ReadonlySet<string> = new Set();
 
 const pathOnDisk = (file: File) => bridge().filePath(file);
 
@@ -134,6 +138,8 @@ export type HomeProps = {
   pickFolder: () => Promise<string | null>;
   /** What the sky shows of a folder (`moonvane.folderAt()`). */
   readFolder: (cwd: string) => Promise<SessionFolder>;
+  /** The files `@` finds in a folder (`moonvane.filesAt()`). */
+  readFiles: (cwd: string) => Promise<FolderFiles[]>;
   /**
    * Starts a session with its first message, from the draft's work item if it has one; a rejection is shown over the
    * box, which keeps the message. With `coordinate` the message goes to the folder's coordinator, the one its repository
@@ -379,13 +385,17 @@ function Said(props: {
 
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
-  const { mac, draft, recent, covered, readFolder } = props;
+  const { mac, draft, recent, covered, readFolder, readFiles } = props;
   const { images, files, setError, setStarting } = draft;
   // A work item's project says where its code is, so an unknown one asks instead of guessing.
   const folder = draft.folder ?? (draft.from ? null : (props.lastFolder ?? recent[0]?.path ?? null));
   const read = useCallback(
     () => (folder === null ? Promise.reject(new Error("No folder is picked")) : readFolder(folder)),
     [folder, readFolder],
+  );
+  const listFiles = useMemo(
+    () => (folder === null ? undefined : async () => namedFiles(await readFiles(folder), NONE_CHANGED)),
+    [folder, readFiles],
   );
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
@@ -519,6 +529,7 @@ export function Home(props: HomeProps) {
           onRemoveAttachment={images.remove}
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           files={files}
+          readFiles={listFiles}
           focusSignal={draft.focusSignal}
           mac={mac}
           send={place.cloud?.send}

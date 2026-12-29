@@ -153,6 +153,30 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "name-a-file",
+      name: "Name a file with @",
+      does: "Finds a file or folder in the session's folder by a few letters, the ones Claude changed first. Claude reads what you name.",
+      wayIn: "@ in the message box, in a session and on New session.",
+      keys: "@",
+      place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          { says: "The message box stands at the foot of the session.", does: [], shows: "Message Claude" },
+          {
+            says: "@ and a few letters list the files they could mean. Those Claude changed here come first.",
+            does: [{ press: "{session.message}" }, { write: "Does @tot" }],
+            shows: "RefundTotals.tsx",
+          },
+          {
+            says: "Tab writes the first one's path in the box. Go on with your message.",
+            does: [{ press: "Tab" }],
+            shows: "Does @src/cart/total.ts",
+          },
+        ],
+      },
+    },
+    {
       id: "shell-command",
       name: "Run a command in your own shell",
       does: "Runs in the session's folder and shows what it printed. Claude can read it too.",

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { Composer, matchCommands } from "../../../src/renderer/chat/Composer.js";
 import { insideOpenFence } from "../../../src/renderer/chat/fences.js";
+import { type NamedFile, namedFiles } from "../../../src/renderer/chat/file-names.js";
 import { attachmentProblem, useAttachments } from "../../../src/renderer/chat/images.js";
 
 afterEach(cleanup);
@@ -19,8 +20,10 @@ interface BoxProps {
   focus?: number;
   queued?: { id: string; text: string }[];
   holdingPhase?: number | null;
+  readFiles?: () => Promise<NamedFile[]>;
 }
-function Box({ history = [], start = "", focus = 0, queued = [], holdingPhase = null }: BoxProps) {
+function Box(props: BoxProps) {
+  const { history = [], start = "", focus = 0, queued = [], holdingPhase = null } = props;
   const [value, setValue] = useState(start);
   const images = useAttachments(problem);
   return (
@@ -43,6 +46,7 @@ function Box({ history = [], start = "", focus = 0, queued = [], holdingPhase = 
       onDelete={deleted}
       commands={commands}
       history={history}
+      readFiles={props.readFiles}
     />
   );
 }
@@ -202,6 +206,62 @@ describe("Composer", () => {
 
 const png = (name = "shot.png", type = "image/png") => new File([new Uint8Array([137, 80, 78, 71])], name, { type });
 const paste = (files: File[], text = "") => fireEvent.paste(box(), { clipboardData: { files, getData: () => text } });
+
+describe("@ in the message box", () => {
+  const SHOP = { folder: "/work/shop", paths: ["README.md", "src/total.ts", "src/total.test.ts", "docs/my notes.md"] };
+  const readFiles = vi.fn(async () => namedFiles([SHOP], new Set(["/work/shop/src/total.test.ts"])));
+  afterEach(() => readFiles.mockClear());
+  /** Typed in the box, where the caret then stands. */
+  const write = (text: string) => {
+    act(() => box().focus());
+    fireEvent.input(box(), { target: { value: text, selectionStart: text.length, selectionEnd: text.length } });
+  };
+  const rows = () => screen.queryAllByRole("option").map((row) => row.textContent);
+
+  it("reads the files once an @ starts a word, and lists those it could mean, the changed ones first", async () => {
+    render(<Box readFiles={readFiles} />);
+    write("me@shop");
+    expect(readFiles).not.toHaveBeenCalled();
+    write("Does @t");
+    await waitFor(() => expect(rows()).toEqual(["total.test.tssrcchanged here", "total.tssrc"]));
+    write("Does @to");
+    expect(readFiles).toHaveBeenCalledOnce();
+    write("Does @doc");
+    await waitFor(() => expect(rows()).toEqual(["docs/folder", "my notes.mddocs"]));
+    write("Does @zzz");
+    await waitFor(() => expect(rows()).toEqual([]));
+    key("Enter");
+    expect(sent).toHaveBeenCalledWith("Does @zzz");
+  });
+
+  it("writes the picked one's path, in quotes when it has a space", async () => {
+    render(<Box readFiles={readFiles} />);
+    write("Read @not");
+    fireEvent.click(await screen.findByRole("option", { name: /my notes/ }));
+    expect(box().value).toBe('Read @"docs/my notes.md" ');
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("lists none in a shell line or a code block, where an @ is something else", async () => {
+    render(<Box readFiles={readFiles} />);
+    write("!npm i @t");
+    write("```ts\n@t");
+    await act(async () => undefined);
+    expect(rows()).toEqual([]);
+    expect(readFiles).not.toHaveBeenCalled();
+  });
+
+  it("says why the files can't be listed, until the next @ lists them", async () => {
+    readFiles.mockRejectedValueOnce(new Error("git ls-files failed"));
+    render(<Box readFiles={readFiles} />);
+    write("@t");
+    expect((await screen.findByRole("alert")).textContent).toBe("Can't list the files for @: git ls-files failed");
+    write("@t ");
+    write("@t @");
+    await waitFor(() => expect(rows()).not.toEqual([]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
 
 describe("pasted images", () => {
   it("attaches a pasted image as a thumbnail, sends it without text, and can remove it", async () => {

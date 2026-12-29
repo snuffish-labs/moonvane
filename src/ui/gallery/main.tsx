@@ -411,6 +411,7 @@ function GalleryHome() {
       ]}
       pickFolder={async () => null}
       readFolder={readGalleryFolder}
+      readFiles={async () => []}
       busy={[]}
       onStart={async () => undefined}
       onOpenCloud={async () => undefined}

@@ -97,6 +97,10 @@ export const USES: Record<string, readonly Use[]> = {
     ...press("⇥ · ↵", { at: COMPOSER, typed: "/" }),
     ...press("⇥ · ↵", { at: COMPOSER, in: '[aria-label="Slash commands"]' }),
   ],
+  "name-a-file": [
+    inside(`${COMPOSER} [aria-label="Files"]`),
+    ...press("⇥ · ↵", { at: COMPOSER, in: '[aria-label="Files"]' }),
+  ],
   "shell-command": [...press("↵", { at: COMPOSER, typed: "!" })],
   "attach-files": [...click("Attach files"), drop(COMPOSER)],
   "draw-on-an-image": [...press("⌘↵ · ⌘Z", { in: ".kd-image-draw" }), inside(".kd-image-draw, .kd-image-draw *")],

@@ -4,6 +4,7 @@ import {
   type TriggerDefinition,
   TriggerMenu,
   TriggerMenuContent,
+  type TriggerMenuController,
   TriggerMenuInput,
   TriggerMenuItem,
   TriggerMenuList,
@@ -27,11 +28,13 @@ import { ranked } from "../fuzzy.js";
 import { isMac } from "../keys.js";
 import { FileChip } from "./FileChip.js";
 import { insideOpenFence } from "./fences.js";
+import { mentionOf, type NamedFile } from "./file-names.js";
 import { type Attachment, dataUrl, isImage } from "./images.js";
 import { slideOut } from "./motion.js";
 import { NoteCard } from "./NoteCard.js";
 import type { AttachedNote } from "./notes.js";
 import { PastedImage } from "./PastedImage.js";
+import { type ReadFiles, useFileNames } from "./use-file-names.js";
 import type { FilesInBox } from "./use-files.js";
 
 /**
@@ -51,13 +54,26 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
  */
 const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "word", pattern: /\S/, maxLength: 200, filter: false }];
 
+/** The `@` trigger, for the session's files, which the menu draws itself as it does the commands. */
+const AT: TriggerDefinition[] = [
+  {
+    char: "@",
+    boundary: "word",
+    pattern: /\S/,
+    maxLength: 200,
+    filter: false,
+    insert: ({ value }) => `${mentionOf(value)} `,
+  },
+];
+/** What is typed after an `@` that starts a word: Claude Code takes no other for a file's name. */
+const NAMING = /(?:^|\s)@(\S*)$/;
+
 /** A menu with nothing in it would keep Enter from sending, and one that lists nothing would keep Escape. */
 const NO_TRIGGERS: TriggerDefinition[] = [];
 /** `before` is the text up to the caret. In a shell line and in an open ``` block, `/` starts a path. */
-function triggersFor(before: string, commands: readonly SlashCommandInfo[], shell: boolean): TriggerDefinition[] {
+function triggersFor(before: string, commands: readonly SlashCommandInfo[]): TriggerDefinition[] {
   const word = /\/\S*$/.exec(before)?.[0];
-  const isCommand = word !== undefined && matchCommands(word, commands).length > 0;
-  return isCommand && !shell && !insideOpenFence(before) ? SLASH : NO_TRIGGERS;
+  return word !== undefined && matchCommands(word, commands).length > 0 ? SLASH : NO_TRIGGERS;
 }
 
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
@@ -151,6 +167,8 @@ interface ComposerProps {
   notes?: WaitingNotes | undefined;
   /** Files waiting to go with the next message, by their paths (`useFiles`); without it, the box takes only images. */
   files?: FilesInBox | undefined;
+  /** The files `@` finds, read each time one is typed; without it, `@` lists nothing. The same function while the folder is. */
+  readFiles?: ReadFiles | undefined;
   /** Changes when the box should take focus with the caret at the end (⌘L); 0 never focuses. */
   focusSignal: number;
   mac?: boolean;
@@ -207,6 +225,23 @@ function SlashMenu(props: { query: string; commands: readonly SlashCommandInfo[]
         ))}
       </div>
     </>
+  );
+}
+
+/** The `@` menu: a line for each file, with the folder it is in (board `CT-files`). */
+function FileMenu({ files }: { files: readonly NamedFile[] }) {
+  return (
+    <TriggerMenuList className="kd-menu-list kd-menu-files" aria-label="Files">
+      {files.map((f) => (
+        <TriggerMenuItem key={f.path} value={f.path} label={f.path} className="kd-ctx-item" title={f.path}>
+          <span className="kd-menu-file">{f.name}</span>
+          <span className="kd-menu-file-at">{f.at}</span>
+          {(f.changed || f.isFolder) && (
+            <span className="kd-menu-file-is">{f.changed ? "changed here" : "folder"}</span>
+          )}
+        </TriggerMenuItem>
+      ))}
+    </TriggerMenuList>
   );
 }
 
@@ -389,9 +424,27 @@ function Queued(props: {
   );
 }
 
+/** What the box lists for the word before the caret: files after an `@`, commands after a `/`. */
+function useLists(
+  { value, commands, readFiles }: ComposerProps,
+  menu: TriggerMenuController,
+  caret: number,
+  shell: boolean,
+) {
+  const before = value.slice(0, caret);
+  const words = !shell && !insideOpenFence(before);
+  const { found, isRead, problem } = useFileNames(words ? NAMING.exec(before)?.[1] : undefined, readFiles);
+  // The menu looks for its trigger as you type, so it is opened once the first files come, after that.
+  useEffect(() => {
+    if (isRead) menu.setOpen(true);
+  }, [menu, isRead]);
+  const triggers = found.length > 0 ? AT : words ? triggersFor(before, commands) : NO_TRIGGERS;
+  return { triggers, named: found, problems: problem === null ? [] : [problem] };
+}
+
 /**
  * The message box, in a band on your colour under the chat. Enter and Send send, Shift+Enter or ⌘/Ctrl+Enter adds a line, and so does Enter inside an open ```
- * block. `/` at the start of a word opens the command menu; `!` at the start runs the line in the session's shell,
+ * block. `/` at the start of a word opens the command menu and `@` the files'; `!` at the start runs the line in the session's shell,
  * unless an image or a note is attached.
  */
 export function Composer(props: ComposerProps) {
@@ -429,6 +482,7 @@ export function Composer(props: ComposerProps) {
   const bare = !carries(props);
   const shell = bare && /^\s*!/.test(value);
   const sendable = canSend(props);
+  const { triggers, named, problems } = useLists(props, menu, caret, shell);
 
   useEffect(() => {
     const el = box.current;
@@ -499,7 +553,7 @@ export function Composer(props: ComposerProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping files is a pointer shortcut; pasting and Attach files do the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {props.errors.map((error) => (
+      {[...props.errors, ...problems].map((error) => (
         <p key={error} className="kd-stage-alert" role="alert">
           {error}
         </p>
@@ -525,7 +579,7 @@ export function Composer(props: ComposerProps) {
       >
         <TriggerMenu
           controller={menu}
-          triggers={triggersFor(value.slice(0, caret), commands, shell)}
+          triggers={triggers}
           onSelect={onSelect}
           onHighlight={setHighlighted}
           onOpenChange={(open) => {
@@ -559,7 +613,13 @@ export function Composer(props: ComposerProps) {
             <TriggerMenuStatus />
           </div>
           <TriggerMenuContent className="kd-menu" anchor={frame} side="top" align="start" sideOffset={8}>
-            {(state) => <SlashMenu query={state.query} commands={commands} highlighted={highlighted} />}
+            {(state) =>
+              state.trigger === "@" ? (
+                <FileMenu files={named} />
+              ) : (
+                <SlashMenu query={state.query} commands={commands} highlighted={highlighted} />
+              )
+            }
           </TriggerMenuContent>
         </TriggerMenu>
         {!bare && <Attachments {...props} />}
