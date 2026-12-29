@@ -72,6 +72,11 @@ export type McpServerInfo = {
   /** Empty until it is connected. */
   tools: McpToolInfo[];
 };
+/**
+ * What Remember on the card of a worktree MoonVane made is kept under, beside the folders: `repository`'s own answer
+ * stays apart, so neither replaces the other where the two load other settings.
+ */
+export const worktreesOf = (repository: string) => `worktrees-of/${repository}`;
 export type TrustCard = {
   id: string;
   kind: "trust";
@@ -79,6 +84,8 @@ export type TrustCard = {
   settings: FolderSettings;
   /** The repository whose pull requests of yours a remembered answer holds for; absent when it holds for the folder. */
   repository?: string;
+  /** The repository MoonVane made the folder as a worktree of: a remembered answer holds for it and all its worktrees. */
+  worktreeOf?: string;
 };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };

@@ -23,7 +23,7 @@ import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import { foldersOf } from "../../shared/folders.js";
 import { isCommitted, type WayOut } from "../../shared/landing.js";
 import type { Place } from "../../shared/place.js";
-import { pullTrustKey } from "../../shared/pull-trust.js";
+import { pullTrustKey, repositoryOfTrust } from "../../shared/pull-trust.js";
 import { givenName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { readPicture } from "../coordinator/pictures.js";
@@ -1876,8 +1876,9 @@ export class Sessions {
     this.changed();
   }
 
-  /** Sessions no longer go by the trust you gave in them in `place`, which you forgot: a folder, or a `pullTrustKey`. */
-  forgetTrust(place: string): void {
+  /** Sessions no longer go by the trust you gave in them where `key` says, which you forgot: a key of `trustedFolders`. */
+  forgetTrust(key: string): void {
+    const place = repositoryOfTrust(key);
     for (const entry of this.entries.values()) {
       const { cwd, worktreeOf, own } = entry.info;
       // A worktree goes by its repository's trust, whichever checkout it was made from, also once it is gone.
