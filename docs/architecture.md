@@ -901,7 +901,7 @@ main would start it afresh otherwise.
 ### Sessions on a schedule
 
 What you schedule is in `schedules.json`, encrypted, and `Scheduler` (`src/main/schedule/schedules.ts`) starts it
-([decision NNNN](decisions/NNNN-a-scheduled-run-asks-before-it-sends.md)). The page sends the message, the folders, the mode, the model and the time
+([decision 2434](decisions/2434-a-scheduled-run-asks-before-it-sends.md)). The page sends the message, the folders, the mode, the model and the time
 with `schedules:add`. `checkSchedule` in `main-sessions.ts` checks the folders as for any start, and names the mode that
 counts now. Once the sessions are back after a launch, main looks every 20 s which ones are due. A time that passed while
 MoonVane was closed or the computer slept is due as well, and `nextOf` then counts from now, so it runs once.

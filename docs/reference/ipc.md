@@ -80,7 +80,7 @@ sending to the page, which listens with `on`.
 | `newer-build:not-this` | ask | `newerBuild.notThis(commit)` | Not this one: nothing is said until there is a build after it. Rejects a commit that isn't the one it told of. |
 | `schedules:list` | ask | `schedules.on(fn, onError)` | The sessions on a schedule, once, as `fn` subscribes: for each what it starts with, when it runs next and why its last run couldn't start. `untilQuit` when this computer can't keep them safely. |
 | `schedules:changed` | push | `schedules.on(fn, onError)` | The same again after each change and each run. |
-| `schedules:add` | ask | `schedules.add(ask)` | Schedules a session. Main checks each folder as `session:start` does, and keeps the mode that counts now ([decision NNNN](../decisions/NNNN-a-scheduled-run-asks-before-it-sends.md)). Rejects a time that has passed. |
+| `schedules:add` | ask | `schedules.add(ask)` | Schedules a session. Main checks each folder as `session:start` does, and keeps the mode that counts now ([decision 2434](../decisions/2434-a-scheduled-run-asks-before-it-sends.md)). Rejects a time that has passed. |
 | `schedules:remove` | ask | `schedules.remove(id)` | Takes one off the schedule. A session it started stays. |
 | `schedules:run` | ask | `schedules.run(id)` | Starts it now. Rejects while its last run is at work or waits for you. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |

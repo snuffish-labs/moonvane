@@ -1,4 +1,4 @@
-// The sessions that start on a schedule (decision NNNN): kept in the profile, encrypted, so that a session can't give
+// The sessions that start on a schedule (decision 2434): kept in the profile, encrypted, so that a session can't give
 // itself a run nobody asked for, and started here when their time comes. No Electron import.
 
 import { randomUUID } from "node:crypto";

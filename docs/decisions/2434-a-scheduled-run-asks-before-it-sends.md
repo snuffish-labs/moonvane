@@ -1,4 +1,4 @@
-# NNNN. A scheduled run asks before it sends, and only you can schedule one
+# 2434. A scheduled run asks before it sends, and only you can schedule one
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

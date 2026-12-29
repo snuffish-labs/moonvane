@@ -187,7 +187,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2391. Claude looks at the running app without asking, and uses it as any tool](2391-claude-uses-the-running-app.md) | Accepted | 2026-12-29 |
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
 | [2412. Another folder gives a session its files, not its settings](2412-another-folder-gives-its-files-not-its-settings.md) | Accepted | 2026-12-29 |
-| [NNNN. A scheduled run asks before it sends, and only you can schedule one](NNNN-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
+| [2434. A scheduled run asks before it sends, and only you can schedule one](2434-a-scheduled-run-asks-before-it-sends.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
 | [2427. The terminal is xterm.js under the conversation, and most keys are its program's](2427-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
