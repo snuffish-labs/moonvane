@@ -3,7 +3,7 @@
 
 import { isTestCommand, testCounts } from "../../shared/test-runs.js";
 import { commonWords } from "../review/word-diff.js";
-import { type ToolCall, type ToolStatus, toolInput } from "./turn.js";
+import { isDenied, type ToolCall, type ToolStatus, toolInput } from "./turn.js";
 
 export type Lines = { added: number; removed: number };
 
@@ -13,6 +13,8 @@ export interface Outcome {
   word: string;
   /** What an edit added to its file and took out of it. */
   lines: Lines | null;
+  /** You denied the call, so it never ran. */
+  denied?: true;
 }
 
 /** Past this many pairs of lines an edit isn't compared while the chat draws, and has no count. */
@@ -109,6 +111,8 @@ function commandOutcome(call: ToolCall, status: "done" | "error", output: string
 }
 
 export function outcomeOf(call: ToolCall, status: ToolStatus, output: string): Outcome {
+  if ((status === "error" || status === "idle") && isDenied(output))
+    return { status, word: "", lines: null, denied: true };
   if (call.name === "Bash" && (status === "done" || status === "error")) return commandOutcome(call, status, output);
   return { status, word: "", lines: status === "done" ? linesIn(call, output) : null };
 }

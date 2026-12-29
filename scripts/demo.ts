@@ -23,7 +23,7 @@ import {
   TASK,
   waiting,
 } from "../src/renderer/example/demo-data.ts";
-import type { Waiting } from "../src/shared/cards.ts";
+import type { Sending, Waiting } from "../src/shared/cards.ts";
 import type { MoonVaneBridge } from "../src/shared/ipc.ts";
 import type { Workspace } from "../src/shared/workspaces.ts";
 import { windowReady } from "../tests/visual/window-ready.ts";
@@ -40,7 +40,7 @@ function liveBridge([first, started]: [SessionInfo[], SessionInfo]): void {
   let list = first;
   let waiting: Waiting[] = [];
   const onList = new Set<(l: SessionInfo[]) => void>();
-  const onQueue = new Set<(w: Waiting[], s: Waiting[]) => void>();
+  const onQueue = new Set<(w: Waiting[], s: Sending[]) => void>();
   const onWorkspaces = new Set<(w: Workspace[]) => void>();
   // One sidebar row per session, as a launch with no saved workspaces gives.
   const rows = (): Workspace[] =>

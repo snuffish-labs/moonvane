@@ -236,8 +236,7 @@ describe("a review session's view", () => {
       openFiles();
       await waitFor(() => expect(codeLine(1)).toBeTruthy());
       commentOnLine(1);
-      const box = await screen.findByRole("textbox", { name: /^Comment on/ });
-      writeIn(box, "Why a brace?");
+      const box = writeIn(await screen.findByRole("textbox", { name: /^Comment on/ }), "Why a brace?");
       view.rerender(<ReviewSession {...props} asked={{ part: "new" }} />);
       expect((await screen.findByText(/once you are done with your comment/)).getAttribute("role")).toBe("status");
       expect((box as HTMLTextAreaElement).value).toBe("Why a brace?");

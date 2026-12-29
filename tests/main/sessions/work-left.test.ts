@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { keptBy } from "../../../src/main/coordinator/keeps.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { branchIn, rebasedIn, WORK_LEFT_MS, WorkLeft, workLeftIn } from "../../../src/main/sessions/work-left.js";
@@ -151,7 +151,7 @@ describe("WorkLeft", () => {
     });
     await left.look();
     expect(read.mock.calls).toEqual([["/a"]]);
-    expect(note.mock.calls).toEqual([["/a", { files: 1, commits: 0 }]]);
+    expect(note.mock.calls).toEqual([["/a", { files: 1, commits: 0 }, expect.any(Number)]]);
     front = false;
     await vi.advanceTimersByTimeAsync(WORK_LEFT_MS);
     expect(read).toHaveBeenCalledTimes(2);
@@ -244,6 +244,26 @@ describe("WorkLeft", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it("says when the read began, not when git was done", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1000 });
+    onTestFinished(() => void vi.useRealTimers());
+    const note = vi.fn();
+    const left = new WorkLeft({
+      sessions: () => [session("1", "/a")],
+      read: async () => {
+        vi.setSystemTime(4000);
+        return { files: 0, commits: 1 };
+      },
+      note,
+      ...noBranches,
+      failed: vi.fn(),
+      settled: vi.fn(),
+      inFront: () => false,
+    });
+    await left.look();
+    expect(note).toHaveBeenCalledExactlyOnceWith("/a", { files: 0, commits: 1 }, 1000);
+  });
+
   it("notes a folder it can't read, and says why once until it can be read again", async () => {
     const read = vi.fn(async () => ({ files: 0, commits: 0 }));
     const [note, failed] = [vi.fn(), vi.fn()];
@@ -260,7 +280,7 @@ describe("WorkLeft", () => {
     read.mockRejectedValueOnce(err).mockRejectedValueOnce(err);
     await left.look();
     await left.look();
-    expect(note).toHaveBeenLastCalledWith("/a", null);
+    expect(note).toHaveBeenLastCalledWith("/a", null, expect.any(Number));
     expect(failed.mock.calls).toEqual([["/a", err]]);
     await left.look();
     read.mockRejectedValueOnce(err);

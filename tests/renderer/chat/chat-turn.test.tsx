@@ -634,6 +634,19 @@ describe("ClaudeTurn", () => {
     expect(rowsOf(turnOf(message, results))[2]).toBe("cstopped");
   });
 
+  it("doesn't count a command you denied as run, but counts one you stopped", () => {
+    const said = (id: string, content: string) => ({ ...result(id, "error"), content }) as MessagePart;
+    const calls = [bash("a"), bash("b"), bash("c")];
+    const denied = [said("a", WROTE_INSTEAD), said("b", "The user denied this: keep it")];
+    const message = claude("m", [...calls, ...denied, said("c", "Exit code 1\n[Request interrupted by user]")]);
+    turnOf(message, toolResults([message]));
+    expect(screen.getByText("Ran 1 command")).toBeTruthy();
+    cleanup();
+    const none = claude("m", [...calls.slice(0, 2), ...denied]);
+    turnOf(none, toolResults([none]));
+    expect(screen.getByText("Ran nothing")).toBeTruthy();
+  });
+
   it("shows a file's lines and a test run's count in the receipt and beside the step", () => {
     const edit = call("e", "Edit", { file_path: "/w/vat.ts", old_string: "a", new_string: "b\nc" });
     const printed: MessagePart = {

@@ -2417,6 +2417,12 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP7.** The coordinator hands what it can't do to a session
   ([#2305](https://github.com/snuffish-labs/moonvane/issues/2305)).
 
+- ✓ **OP8.** They say the right thing about a merge
+  ([#2328](https://github.com/snuffish-labs/moonvane/issues/2328)).
+
+- ✓ **OP9.** What you type after a push stays, though MoonVane sees the push later
+  ([#2341](https://github.com/snuffish-labs/moonvane/issues/2341)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
@@ -2547,6 +2553,9 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Claude's choices in History's Decisions**, after CK: beside what you decided on surfaces, and for a coordinator to
   read.
+
+- **An approval card says what its command does**, after OP: the words Claude gives with the command, such as "Merge #12
+  into main now", which show only among the session's steps today.
 
 - **Show me where**, after the Tour (TR): when a feature's button has taken you from the Tour to the real view, a ring
   points at the real control once. It was part of a direction Snuffish didn't pick, *Pointers on your own window*.

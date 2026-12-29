@@ -43,7 +43,8 @@ does not open the card.
 
 An answer waits a few seconds before it goes, folded with **Undo**. Press U to take the last one back. How long it
 waits is **Undo window** in Settings › Needs you & alerts: off, 5, 8 or 15 seconds. Right-click the folded row for
-**Undo** (U on the newest) or **Show session**.
+**Undo** (U on the newest) or **Show session**. The card in the session's own chat folds too, and shows what you
+answered, when it goes and **Undo**.
 
 ## See what you answered before
 

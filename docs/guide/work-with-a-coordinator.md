@@ -207,7 +207,7 @@ Once the pull requests are open, type "set auto-merge" to have each merge by its
 have passed. Each session shows its card first, and one more to mark a draft ready for review, since a draft isn't
 merged. When nothing required holds a pull request back while a check still runs or has failed, auto-merge would merge it
 at once. The session then stops and tells you. To merge right away, type "merge #4215". The session looks at the checks
-first and shows its card too.
+first and shows its card too. When it stops, it says why. If only a check that isn't required is in the way, type "merge it anyway".
 
 Some repositories need a step more:
 

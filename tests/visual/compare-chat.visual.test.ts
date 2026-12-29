@@ -297,6 +297,14 @@ const testsQuestion: Card = {
   ],
 };
 
+/** What Needs you holds for `CT-held`, in the board's words. */
+const HELD_ANSWERS = {
+  start: "The totals first, then what reads them.",
+  tests: "Rounding on gift cards, Discount codes",
+  order: "Leave them as they are",
+  release: "All shops at once",
+};
+
 const buildApproval: Card = {
   id: "c",
   kind: "approval",
@@ -601,6 +609,26 @@ const BOARDS: Board[] = [
       await p.getByRole("button", { name: /^Answer/ }).click();
       await p.getByText("Which of these tests should I fix along the way?").waitFor();
       await p.getByRole("textbox", { name: "Message Claude" }).fill("None of these. Show me the failing tests first.");
+    },
+    data: {
+      past,
+      sessions: cartSessions,
+      waiting: [{ sessionId: "1", since: now - 2 * 60_000, card: testsQuestion }],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [{ ...cartHello(now, true), cards: [testsQuestion] }] },
+    },
+  },
+  {
+    board: "CT-held",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("The totals first, then what reads them.").waitFor();
+      await p.evaluate(
+        ({ id, answers }) => window.moonvane.needsYou.hold("1", { type: "answer", id, answer: { answers } }),
+        { id: testsQuestion.id, answers: HELD_ANSWERS },
+      );
+      await p.getByText("You answered 4 questions in Needs you").waitFor();
     },
     data: {
       past,

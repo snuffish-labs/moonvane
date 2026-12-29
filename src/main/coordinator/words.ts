@@ -242,32 +242,35 @@ export class Words {
   }
 
   /**
-   * Which coordinators there are, by link, with how many sessions each has open. One whose last session closed starts
-   * over: its words end, and what the user typed before can't be quoted again. One that is gone is forgotten, but for
-   * what one of `sessions`, the links of all that are open, is still to be told no longer stands.
+   * Which coordinators there are, by link: null while a session of its is open, else since when none may have been. One
+   * whose last session closed starts over: its words from until then end, and what the user typed until then can't be
+   * quoted again. One that is gone is forgotten, but for what one of `sessions`, the links of all that are open, is
+   * still to be told no longer stands.
    */
-  follow(open: ReadonlyMap<string, number>, sessions: ReadonlySet<string>): void {
+  follow(open: ReadonlyMap<string, number | null>, sessions: ReadonlySet<string>): void {
     const links = Object.keys(this.#kept);
     const owed = (kept: Kept) => kept.decisions.filter((d) => d.back?.told === "waits" && sessions.has(d.session));
     this.#seen ||= Object.entries(this.#kept).some(([link, kept]) => open.has(link) || owed(kept).length > 0);
     if (!this.#seen) return;
     const next = Object.fromEntries(
       Object.entries(this.#kept).flatMap(([link, kept]): [string, Kept][] => {
-        const count = open.get(link);
-        if (count === undefined) {
+        const over = open.get(link);
+        if (over === undefined) {
           const decisions = owed(kept);
           if (decisions.length === 0) return [];
           const others = kept.typed.length + kept.words.length + kept.decisions.length - decisions.length;
           return [[link, others === 0 ? kept : { ...NOTHING, decisions }]];
         }
-        const working = count > 0;
+        const working = over === null;
         if (working === kept.working) return [[link, kept]];
         if (working) return [[link, { ...kept, working }]];
         // `typed` tells `rules` which taken back quotes are from this work. An answer is in no message, so its end does.
+        const isPast = (w: Word) => w.saidAt <= over;
         const words = kept.words.map((w) =>
-          w.question !== undefined && w.ended?.why === "taken back" ? { ...w, ended: null } : w,
+          w.question !== undefined && w.ended?.why === "taken back" && isPast(w) ? { ...w, ended: null } : w,
         );
-        return [[link, { ...kept, working, typed: [], words: ending(words, "work over", () => true) }]];
+        const typed = kept.typed.filter((t) => t.at > over);
+        return [[link, { ...kept, working, typed, words: ending(words, "work over", isPast) }]];
       }),
     );
     if (links.some((link) => next[link] !== this.#kept[link])) this.#note(next);

@@ -379,8 +379,8 @@ function changed(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcom
 function ran(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const noun = calls.every((c) => c.name === "Bash") ? "command" : "tool";
   const running = calls.filter((c) => outcome(c).status === "running").length;
-  const ended = calls.length - running;
-  let head = `Ran ${count(ended, noun)}`;
+  const ended = calls.filter((c) => outcome(c).status !== "running" && !outcome(c).denied).length;
+  let head = ended ? `Ran ${count(ended, noun)}` : "Ran nothing";
   if (running) head = ended ? `Ran ${ended}, running ${running}` : `Running ${count(running, noun)}`;
   return { kind: "ran", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }

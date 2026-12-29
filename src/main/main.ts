@@ -1170,7 +1170,7 @@ const workLeft = new WorkLeft({
   before: () => sessions?.stopGone(),
   sessions: () => sessions?.list() ?? [],
   read: workLeftIn,
-  note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
+  note: (cwd, left, at) => sessions?.noteWorkLeft(cwd, left, at),
   readBranch: branchIn,
   noteBranch: (cwd, branch, shared) => sessions?.noteBranch(cwd, branch, shared),
   switchedBy: (cwd, since, branch) => editors.switchedBy(cwd, since, branch),

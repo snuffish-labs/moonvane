@@ -425,7 +425,7 @@ describe("a link on a pull request", () => {
     expect(await follow("an item")).toBe(true);
     await page(9012);
     esc();
-    expect(await screen.findByDisplayValue("It is")).toBeTruthy();
+    expect(heldBy(await screen.findByRole("textbox"))).toBe("It is");
     expect(screen.getByRole("button", { name: /^Reply and resolve/ })).toBeTruthy();
   });
 
