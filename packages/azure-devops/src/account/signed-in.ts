@@ -2,11 +2,10 @@
 // gets one of their own and the one before is dropped whole. A read that is on its way then still holds the one it was
 // asked for, so what it brings lands where nobody looks.
 
-import type { GroupedPull, ViewedFile } from "@moonvane/pulls";
+import type { GroupedPull, Summary, ViewedFile } from "@moonvane/pulls";
 import type { Builds, DevOpsSyncNote, Discussions, Inbox, KnownSprint, NewComment, Work } from "../protocol.js";
 import type { CriteriaCheck } from "../work/criteria.js";
 import type { KnownToItems, WorkItemDetails, WorkItemKey } from "../work/item.js";
-import type { Summary } from "../work/item-words.js";
 import type { KnownItem } from "../work/known-items.js";
 import type { TypeStates } from "../work/moves.js";
 import type { WorkCopy } from "../work/work-copy.js";

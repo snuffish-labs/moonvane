@@ -66,7 +66,7 @@ function made(
   const failedMerges: string[] = [];
   const added: (readonly Discussion[])[] = [];
   const hosts: FakeHost[] = [];
-  const reading: { readCode: boolean; neverRead: Record<string, string> } = { readCode: false, neverRead: {} };
+  const reading = { readCode: false, readDiscussions: false, neverRead: {} as Record<string, string> };
   const asked = vi.fn(token);
   const fetched = vi.fn(async (url: string, _init?: RequestInit) =>
     Response.json(url.endsWith("/user") ? account : []),
@@ -328,7 +328,7 @@ it("tries to start the process again when you do, after it couldn't", () => {
   const settings = { gitHub: true, tracked: web };
   const gitHub = new GitHub({
     ...{ profile: "/nowhere", log: { info: () => undefined, warn: () => undefined, error: String } },
-    ...{ readSettings: () => ({ readCode: false, neverRead: {} }), reviewFolders: () => [] },
+    ...{ readSettings: () => ({ readCode: false, readDiscussions: false, neverRead: {} }), reviewFolders: () => [] },
     forkHost: () => new FakeHost("") as unknown as HostProcess,
     ...{ settings: () => settings, token: async () => "made-up", fetch, onChange: () => undefined },
     onComments: () => undefined,

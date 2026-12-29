@@ -668,7 +668,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Claude writes an answer from the item and its code. Only you see it until you send it.",
       wayIn: "Draft with Claude, in Threads or on an item's page.",
       keys: "{devops.draft} · {devops.editDraft} edits",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: [
         "Work: Have Claude draft a reply, in Threads",
         "Work: Edit Claude's draft, on a work item's page and in Threads",
@@ -706,7 +706,7 @@ export const WORK_ITEMS: FeatureGroup = {
       does: "Claude puts the earlier comments in a few sentences. You can still read them all.",
       wayIn: "On top of a discussion with more than ten comments, in Threads.",
       keys: "{devops.earlier} shows them all",
-      needs: DEVOPS,
+      needs: EITHER,
       shortcuts: ["Work: Show or hide the earlier messages of a long discussion, in Threads"],
       place: "devops:threads",
       demonstration: {

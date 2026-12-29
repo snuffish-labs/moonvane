@@ -1598,7 +1598,7 @@ asked for the pull request first, as it may be in nobody's inbox. For each crite
 by: *met* without a file that is there counts as unclear. What it found is kept with the item, with the commit, so a
 later push shows that it is old. Settings › Accounts' *Code in PRs and branches* and *Per-repo opt out* stop it.
 
-**Drafts and summaries.** `item-words.ts` in main has Claude draft your reply to an opened item's discussion when you ask, and
+**Drafts and summaries.** `discussion-words.ts` in `packages/pulls`, run in main, has Claude draft your reply to an opened item's discussion when you ask, and
 sum up the older comments of a long one as you stop on it in *Threads*, and keeps it until they change or you sign out. A draft goes by the item and, when it links an open pull request that Claude may read, by
 its branch, read as for the criteria; without one, and for a summary, Claude gets no tools and an empty folder. What
 others wrote stands in the prompt as escaped JSON, so no comment can end the block it is quoted in. Neither is sent
@@ -1954,6 +1954,11 @@ CLI is signed in as someone else, or you don't use GitHub, it stays and nothing 
 an empty folder and without tools (`sub-issues.ts`). What you approve is made one after the other, as
 [tasks](#azure-devops) are: main stops at the first that isn't made, says which are, and looks for one of yours with the
 same title before it makes any again. They don't wait for a connection.
+
+**Claude's words on an issue.** `issue-words.ts` in `packages/github` has Claude draft your reply and sum up a long
+discussion with the requests that [work items](#azure-devops) use. A draft goes by the code of the open pull
+request that was linked to the issue last, of those in your list that Claude may read; else by the issue alone, without
+tools. Of a very long discussion Claude gets the newest part. What Claude wrote is dropped when you stop using GitHub or sign in as someone else.
 
 ## Logs and feedback
 

@@ -40,6 +40,7 @@ export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./
 export { WAITING_FOR_REVIEWER } from "./review/reviewer-tag.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./review/threads.js";
 export type { ViewedFile } from "./review/viewed.js";
+export type { ReplyDraft, Summary } from "./waits/discussion-words.js";
 export type {
   BuildCause,
   CauseState,

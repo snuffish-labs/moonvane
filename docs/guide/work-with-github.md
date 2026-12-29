@@ -72,7 +72,6 @@ its number, its build and **Go to PR**. The sessions of a coordinator have their
 - GitHub Enterprise Server. MoonVane reads github.com only.
 - Sprints. An issue has its milestone instead, and with GitHub alone Work has no **Sprint** tab.
 - Changing an issue's milestone or who is assigned, its history, and the pictures in it.
-- Claude's drafts of answers on an issue, and its summary of a long discussion.
 - Projects on GitHub, and checking acceptance criteria.
 
 ## When it can't be read

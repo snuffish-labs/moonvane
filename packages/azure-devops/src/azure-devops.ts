@@ -20,8 +20,11 @@ import {
   causeRequest,
   checkoutFix,
   checkoutPull,
+  commentsIn,
   commentsKey,
   type DefinitionAsk,
+  draftOf,
+  draftRequest,
   type Ended,
   endKey,
   type FirstRead,
@@ -49,6 +52,7 @@ import {
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
+  type ReplyDraft,
   readSeen,
   readSeenComments,
   readyToSolve,
@@ -57,6 +61,9 @@ import {
   reviewedHead,
   type SeenComments,
   type SentReview,
+  type Summary,
+  summaryOf,
+  summaryRequest,
   type ThreadSuggestion,
   toWorkThrough,
   type Unpushed,
@@ -156,15 +163,6 @@ import {
   type WorkItemKey,
   yourId,
 } from "./work/item.js";
-import {
-  commentsIn,
-  draftOf,
-  draftRequest,
-  type ReplyDraft,
-  type Summary,
-  summaryOf,
-  summaryRequest,
-} from "./work/item-words.js";
 import { KEPT_ITEMS, type KnownItem } from "./work/known-items.js";
 import { type LinkAsk, type Linkable, linkables } from "./work/links.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./work/moves.js";
@@ -929,7 +927,9 @@ export class AzureDevOps {
           (p) => !("error" in p) && p.status === "active" && this.mayRead({ ...p, organization: key.organization }),
         );
       const draft = (cwd: string, source: string | null) =>
-        this.reads.ask(draftRequest(cwd, item, source, anyway), (output) => draftOf(output, cwd, item, anyway));
+        this.reads.ask(draftRequest(cwd, item, source, { anyway, markdown: false }), (output) =>
+          draftOf(output, cwd, item, anyway),
+        );
       const alone = () => this.askAlone("reply", (cwd) => draft(cwd, null));
       if (!pull) return alone();
       return this.askLinked(key, pull.id, ({ cwd, pull: { source } }) => draft(cwd, source)).catch((err: unknown) => {

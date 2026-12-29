@@ -12,7 +12,6 @@ export { postLeftOf, postOf } from "./pulls/post.js";
 export { criteriaToCheck } from "./work/criteria.js";
 export { beforeOf } from "./work/history.js";
 export { pictureOf, sessionItemOf, setAsideOf, workItemKeyOf } from "./work/item.js";
-export { upToOf } from "./work/item-words.js";
 export { linkAskOf } from "./work/links.js";
 export { type Approved, Outbox, seenOf } from "./work/outbox.js";
 export { moreOf, searchOf } from "./work/search.js";
