@@ -241,7 +241,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "queue-a-message",
       name: "Queue a message",
-      does: "What you send while Claude works waits over the message box. Send now puts it in the running turn and closes a question that waits, Delete drops it.",
+      does: "What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it.",
       wayIn: "Send a message during a turn.",
       place: "session",
       demonstration: {
@@ -370,7 +370,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "waiting-band",
       name: "What waits on you, in the session",
-      does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead closes a question.",
+      does: "An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question.",
       wayIn: "Shows by itself when Claude asks.",
       place: "session",
       demonstration: {
@@ -402,7 +402,7 @@ export const IN_A_SESSION: FeatureGroup = {
           {
             says: "The right end of the status bar says which model the session runs, and opens its menu.",
             does: [{ click: "Model, effort and mode" }],
-            shows: "This session",
+            shows: "Reset to my settings",
           },
           {
             says: "Pick Sonnet 5 for this session only.",

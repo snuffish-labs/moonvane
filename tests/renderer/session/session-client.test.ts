@@ -126,7 +126,7 @@ function fakeAgent() {
       send: (text: string) => {
         sent.push(text);
       },
-      steer: (text: string) => {
+      steer: async (text: string) => {
         steered.push(text);
       },
       interrupt: async () => undefined,

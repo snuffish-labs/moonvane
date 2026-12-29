@@ -25,6 +25,10 @@ are made up.
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
 [#2300](https://github.com/snuffish-labs/moonvane/issues/2300).
 
+`CT-approval` is an approval and `CT-surface` a surface Claude waits for, both with what you want instead in the message box. They
+are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
+[#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
+
 `CT-compact` is a session opened again after Claude Code compacted its conversation, and `CT-compact-open` the same with
 the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
 compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.
@@ -280,6 +284,11 @@ The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the 
 drawn over the build on 2026-12-26 after direction *2 · A menu at the foot* that Snuffish picked from three. `SM-menu` has
 the menu open and `SM-rail` is the rail. They win over every older board on the entries above and below the workspaces,
 `SE-entry`, `TR-entry` and `SR-rail-*` too. The counts beside Pull requests and DevOps are made up.
+
+The `ST-*` boards are the session menu ([#2323](https://github.com/snuffish-labs/moonvane/issues/2323)), at 1440×900 in both
+themes, taken from the build on 2026-12-29 after direction *A · Everything in one menu* that Snuffish picked from
+[three](https://claude.ai/artifact/E9Yyfmz3kVefUpvquX3hUv). `ST-older` has the older models open, and `CO-menu` is a
+coordinator's. They replace the canvas's `V-Menu`.
 
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),
 800px tall at twice the pixels, drawn over the build on 2026-12-27 after direction *B · The rows make room* that Snuffish

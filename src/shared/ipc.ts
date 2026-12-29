@@ -793,9 +793,9 @@ export type MoonVaneBridge = {
   controlWindow(action: WindowControlAction): Promise<void>;
   /**
    * The mode Claude Code starts a session in `cwd` with (its project's settings, then the user's), or null when none
-   * sets one: what the session menu's Reset goes back to.
+   * sets one; without `cwd`, only the user's: what the session menu's Reset goes back to.
    */
-  claudeDefaultMode(cwd: string): Promise<string | null>;
+  claudeDefaultMode(cwd?: string): Promise<string | null>;
   /**
    * The model and effort a session started without either runs on, from the folder's and user's Claude Code settings,
    * in words (`Opus 5.5 · high`); null when Claude Code couldn't say (main logs why).

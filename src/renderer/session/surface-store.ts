@@ -65,6 +65,8 @@ export type SurfaceStoreSnapshot = {
   history: readonly ClosedSurfaceRecord[];
   /** Number of open blocking surfaces waiting on the user. */
   waitingCount: number;
+  /** Those of them that Claude itself waits for, not a subagent. */
+  waitingOwn: readonly string[];
   /** Which those are, by id. */
   waiting: readonly string[];
 };
@@ -311,6 +313,7 @@ function buildSnapshot(
     pendingActions,
     history,
     waitingCount: waiting.length,
+    waitingOwn: ordered.filter((s) => s.summary.wait && s.asker.kind === "main").map((s) => s.id),
     waiting,
   };
 }

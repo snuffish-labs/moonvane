@@ -34,7 +34,7 @@ function running() {
   const agent = {
     sessionId: "s-1",
     send: (text, _run, _images, id) => keep(text, id),
-    steer: (text, _images, id) => keep(text, id),
+    steer: async (text, _images, id) => keep(text, id),
     interrupt: async () => undefined,
     close: () => undefined,
   } satisfies Partial<SessionAgentLike>;

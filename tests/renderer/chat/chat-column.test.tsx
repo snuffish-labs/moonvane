@@ -348,6 +348,36 @@ describe("ChatColumn", () => {
     expect(send(/^Send instead/)).toBeNull();
   });
 
+  it("says that what you write instead denies an approval, and closes a surface Claude waits for", () => {
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (held) => fn(new Map(), held);
+      return () => {};
+    };
+    const says = (what: string) => screen.queryByText(`Or write what you want instead. That denies ${what}.`);
+    const send = () => screen.queryByRole("button", { name: /^Send instead/ });
+    column({ cards: [{ ...approval, tool: "Bash" }], watchWaits });
+    expect(says("the command")).toBeTruthy();
+    expect(send()).toBeTruthy();
+    // Deny… has a place of its own for what to do instead.
+    fireEvent.click(screen.getByRole("button", { name: "Deny…" }));
+    expect(says("the command")).toBeNull();
+    act(() => hold(new Set([approval.id])));
+    expect(send()).toBeNull();
+    cleanup();
+    column({ cards: [{ ...approval, tool: "WebFetch", agent: "a1" }] });
+    expect(says("it")).toBeNull();
+    expect(send()).toBeNull();
+    cleanup();
+    const closes = () => screen.queryByText("Send closes the surface without an answer.");
+    column({ cards: [], waitingSurfaces: ["receipt"], watchWaits });
+    expect(closes()).toBeTruthy();
+    expect(send()).toBeTruthy();
+    act(() => hold(new Set(["receipt"])));
+    expect(closes()).toBeNull();
+    expect(send()).toBeNull();
+  });
+
   it("says with what you send that Needs you holds your answer to the card", () => {
     let hold: (held: ReadonlySet<string>) => void = () => {};
     const watchWaits: WatchWaits = (fn) => {

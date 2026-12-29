@@ -101,7 +101,7 @@ sending to the page, which listens with `on`.
 | `look:code-changed` | push | `onCodeLook(fn, onError)` | Those again after each change. |
 | `keys:vim` | ask | `onVimKeys(fn, onError)` | Settings › Vim's settings and the key of every shortcut (`keys.json`), once. A new window's first keys come with it, as `window.moonvaneKeys`. |
 | `keys:vim-changed` | push | `onVimKeys(fn, onError)` | Those again after a Vim setting changes or `keys.json` is saved. |
-| `claude:default-mode` | ask | `claudeDefaultMode(cwd)` | The mode a folder's Claude Code settings start in; only a folder main handed out. |
+| `claude:default-mode` | ask | `claudeDefaultMode(cwd?)` | The mode a folder's Claude Code settings start in, or only the user's own without `cwd`; only a folder main handed out. |
 | `claude:default-model` | ask | `claudeDefaultModel(cwd?)` | The model Claude Code's settings pick (respecting `cwd`'s project settings when given). |
 
 ## Needs you

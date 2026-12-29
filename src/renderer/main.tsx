@@ -318,6 +318,9 @@ function droppedPath(folder: File, notice: (message: string) => void): string | 
   return path || null;
 }
 
+/** The folder whose own settings the session loaded; undefined when it runs on the user's alone. */
+const settingsFolder = (shown: SessionSnapshot) => (shown.projectSettings ? shown.info.cwd : undefined);
+
 /** The status bar's word for a shown session main can't reach yet; its process may be gone, as its row also says. */
 function connection(shown: SessionSnapshot | undefined): string | null {
   // A review goes on without its session, and says itself when that has stopped.
@@ -2715,7 +2718,7 @@ function App({ views }: { views: SessionViews }) {
     }
   };
   // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
-  const reset = async (id: string, cwd: string, readOnly: boolean) => {
+  const reset = async (id: string, cwd: string | undefined, readOnly: boolean) => {
     try {
       const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd), readOnly);
       await views.configureInTurn(id, msgs);
@@ -2991,6 +2994,7 @@ function App({ views }: { views: SessionViews }) {
               <McpMenu key={shown.info.id} mac={mac} session={shown} ask={(msg) => configure(shown.info.id, msg)} />
             </Suspense>
             <SessionMenu
+              key={`menu ${shown.info.id}`}
               mac={mac}
               settings={shown.settings}
               review={pullShown}
@@ -2998,9 +3002,9 @@ function App({ views }: { views: SessionViews }) {
               context={shown.usage.context}
               live={isLive(shown)}
               change={(msg) => configure(shown.info.id, msg)}
+              askDefault={() => bridge().claudeDefaultModel(settingsFolder(shown))}
               onReset={() => {
-                const { id, cwd } = shown.info;
-                void reset(id, cwd, shown.settings?.readOnly ?? false);
+                void reset(shown.info.id, settingsFolder(shown), shown.settings?.readOnly ?? false);
               }}
               onCompact={contextActions(views, shown, setNotice).onCompact}
               onRename={onRename}
