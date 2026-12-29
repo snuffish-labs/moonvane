@@ -93,8 +93,8 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | The queue | Every question, approval and screen from every session waits in one list, least sure first. | Needs you in the sidebar. | ⌘0 · Space N | |
-| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the cards. | / | |
-| Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the cards. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
+| Filter what waits | Show only questions, approvals, surfaces, plans, or what comes from Work or the cloud. | The chips over the list. | / | |
+| Answer a card with keys | Go through the cards, pick an answer and send it without the mouse. | The keys stand under the list. | J K · 1–9 · ⇧R · ⌘↵ · S skips | |
 | Undo an answer | An answer from Needs you waits 8 seconds before it is sent. U takes it back. | Undo on the answered card, there and in its session's chat. Settings › Needs you & alerts sets how long it waits. | U | |
 | Go to the next card that waits | Takes you from any view to what waits, one card after the other. | “next” in ⌘K, or the key from any view. | ⌘J · Space J | |
 | Asked in the chat | Questions Claude wrote as plain text stand as quiet rows. They aren't counted and never alert you. | After the cards in Needs you. | ↵ answers | |
@@ -104,7 +104,7 @@ claims.
 | New comments on your pull requests | What reviewers wrote on a pull request of yours, gathered in one card. | Under Your pull requests in Needs you. | ↵ opens it | An Azure DevOps sign-in. |
 | A cloud session that asks you | Shows what Claude asked on its pull request. You answer on claude.ai. | Under the Cloud chip in Needs you. | ↵ opens claude.ai | A cloud session. |
 | A coordinator's proposal | Read and change the briefs of the sessions a coordinator wants to start, and start them from here. | Under the Approvals chip in Needs you. | E edits a brief · P goes to the next picture · ⌘↵ starts them | A coordinator. |
-| Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you, then Look. | | A coordinator. |
+| Decided without you | A quiet row says how often a coordinator wrote to its sessions since you last looked. | Under Quiet · not counted in Needs you. | | A coordinator. |
 | Hand off or compact? | When a plan's session is about to compact by itself, Claude pauses until you pick a handoff or compact. | A card under the Approvals chip in Needs you. | | A plan run as phases. |
 | Earlier: what left the queue | What was asked, how it ended and what you answered, for the last 30 days. A row opens its session. | Below everything that waits in Needs you. | | |
 

@@ -1,9 +1,10 @@
 import { PREVIEW_SANDBOX, previewDoc } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { isKey, useKeys } from "../../renderer/bound-keys.js";
+import { isKey } from "../../renderer/bound-keys.js";
 import { layerOpen } from "../sheet-open.js";
 import { Button } from "./Button.js";
 import { type Band, BandHead } from "./Card.js";
+import { CardActions } from "./CardActions.js";
 import { Kbd } from "./Kbd.js";
 import { StatusRing } from "./StatusRing.js";
 
@@ -26,10 +27,6 @@ interface QuestionCardProps {
   answered?: string;
   /** The chosen labels, or the Other text alone. */
   onAnswer: (labels: string[]) => void;
-  /** Needs you moves on to the next card; without it there is no Skip. */
-  onSkip?: () => void;
-  /** Needs you opens the card's session (↵); without it there is no Open. */
-  onOpen?: () => void;
   /**
    * Needs you's keys, from anywhere in the window: 1–9 pick an option (each shows its number), a key of the key map the
    * recommended one, ⌘↵ answers. Off in the chat, where the message box takes the keys.
@@ -97,8 +94,6 @@ export function QuestionCard({
   other,
   answered,
   onAnswer,
-  onSkip,
-  onOpen,
   keys = false,
   band,
   closes,
@@ -108,7 +103,6 @@ export function QuestionCard({
   const [own, setOwn] = useState("");
   const name = useId();
   const box = useRef<HTMLFieldSetElement>(null);
-  const chips = useKeys(mac);
   // The window's keys read the latest picks without listening again on each one.
   const latest = useRef({ options, multiSelect, onAnswer, answer: [] as string[] });
 
@@ -207,20 +201,15 @@ export function QuestionCard({
         ))}
         {band && ownWords}
       </div>
-      {/* One row, as board C-queue has it: the user's own words, then the ways on. */}
-      <footer className="kd-question-foot">
-        {!band && ownWords}
-        <Instead closes={closes} />
-        {onOpen && (
-          <Button variant="quiet" kbd="↵" onClick={onOpen}>
-            Open
-          </Button>
-        )}
-        {onSkip && (
-          <Button variant="secondary" {...(keys ? { kbd: chips("queue.skip") } : {})} onClick={onSkip}>
-            Skip
-          </Button>
-        )}
+      <CardActions
+        className="kd-question-foot"
+        words={
+          <>
+            {!band && ownWords}
+            <Instead closes={closes} />
+          </>
+        }
+      >
         <Button
           variant="primary"
           kbd={
@@ -233,7 +222,7 @@ export function QuestionCard({
         >
           Answer
         </Button>
-      </footer>
+      </CardActions>
     </fieldset>
   );
 }

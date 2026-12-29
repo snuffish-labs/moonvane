@@ -54,6 +54,23 @@ export const fits = (card: { kind: Kind }, filter: Filter) => filter === "all" |
 export const filtered = (queue: readonly Listed[], filter: Filter): readonly Listed[] =>
   filter === "all" ? queue : queue.filter((w) => fits(w.card, filter));
 
+/** The list's groups, in the order main lists what is in them, so J and K go down the rows as they stand. */
+const GROUPS: readonly [title: string, kinds: readonly Kind[]][] = [
+  ["Your sessions", ["question", "approval", "trust", "compact", "proposal", "surface", "plan"]],
+  ["Mentions", ["mention"]],
+  ["Failed builds", ["build"]],
+  ["In the cloud", ["cloud"]],
+  ["Asked in the chat", ["asked"]],
+  ["Your reviews", ["push"]],
+  ["Your pull requests", ["comments"]],
+];
+
+/** The groups that hold any of `shown`, each with what it holds. */
+export const groupsOf = (shown: readonly Listed[]) =>
+  GROUPS.map(([title, kinds]) => ({ title, items: shown.filter(({ card }) => kinds.includes(card.kind)) })).filter(
+    ({ items }) => items.length > 0,
+  );
+
 /** The entry Needs you shows open: the picked one while it waits, else the first. */
 export const shownCard = (queue: readonly Listed[], open: string | null): Listed | undefined =>
   queue.find((w) => w.card.id === open) ?? queue[0];

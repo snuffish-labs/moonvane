@@ -260,7 +260,7 @@ export const THE_APP: FeatureGroup = {
             does: [{ click: "Failed builds" }],
             shows: "waiting 1",
           },
-          { says: "Back in Needs you, only the mention is left.", does: [{ press: "Esc" }], shows: "least sure first" },
+          { says: "Back in Needs you, only the mention is left.", does: [{ press: "Esc" }], shows: "Open the item" },
         ],
       },
     },

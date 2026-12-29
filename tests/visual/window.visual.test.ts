@@ -2065,8 +2065,8 @@ describe("a review session", () => {
       .getByRole("button", { name: /^Needs you/ })
       .first()
       .click();
-    const card = page.getByRole("region", { name: "Your reviews" });
-    await card.getByText("Pushed by Anna L.").waitFor();
+    await page.getByRole("region", { name: "Your reviews" }).getByText("Anna L.: push 3 answers").waitFor();
+    await page.getByText("Pushed by Anna L.").waitFor();
     await page.screenshot({ path: resolve(shots, `review-push-needs-you-${theme}.png`) });
     const looked = () => page.evaluate(() => (window as unknown as { looked: (string | null)[] }).looked);
     expect(await looked()).not.toContain("2");

@@ -23,7 +23,7 @@ const newerWaits = async (p: Page) => {
   await p.getByRole("button", { name: "Show the newest" }).waitFor({ timeout: 15_000 });
 };
 
-const changes = (p: Page) => p.locator(".kd-needs-page .kd-change").waitFor();
+const changes = (p: Page) => p.locator(".kd-needs-open .kd-change").waitFor();
 
 /** The C-queue board's Needs you, which the Space leader's board opens over too. */
 const queue: BridgeData = {

@@ -156,6 +156,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2242. A push after the approval is yours to see first](2242-a-push-after-the-approval-is-yours-to-see.md) | Accepted; what counts as seen amended by 2352 | 2026-12-28 |
 | [2352. A push after the approval counts as seen wherever you read it](2352-reading-a-late-push-anywhere-counts.md) | Accepted | 2026-12-29 |
 | [2218. One pick narrows every list to a repository or project](2218-one-place-for-the-whole-window.md) | Accepted | 2026-12-28 |
+| [2491. Needs you is a list with the open entry beside it](2491-needs-you-is-a-list-with-the-open-entry-beside-it.md) | Accepted | 2026-12-29 |
 | [2243. Only the title bar picks the place](2243-only-the-title-bar-picks-the-place.md) | Accepted | 2026-12-28 |
 | [2453. What a program wrote doesn't need you](2453-programs-dont-need-you.md) | Accepted | 2026-12-29 |
 | [2118. The merge button says how it merges on GitHub](2118-the-merge-button-says-how-it-merges-on-github.md) | Accepted | 2026-12-27 |

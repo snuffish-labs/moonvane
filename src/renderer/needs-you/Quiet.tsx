@@ -1,9 +1,7 @@
 import { type DecidedEntry, wordsOf } from "../../shared/cards.js";
-import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
-import "./quiet.css";
+import { RowLines } from "./RowLines.js";
 
 /**
  * The last group (board CO-needs-quiet, plan CO6): what coordinators decided without you. It counts nowhere, and a row
@@ -19,8 +17,8 @@ export function Quiet(props: {
   const { rows, sessionName, now, onLook } = props;
   if (rows.length === 0) return null;
   return (
-    <section className="kd-needs-pulls" aria-label="Quiet, not counted">
-      <h2 className="kd-needs-pulls-title">Quiet · not counted</h2>
+    <section className="kd-needs-group" aria-label="Quiet, not counted">
+      <h2 className="kd-needs-group-title">Quiet · not counted</h2>
       {rows.map((entry) => {
         const { sessionId, at } = entry.decided;
         const words = wordsOf(entry);
@@ -33,16 +31,14 @@ export function Quiet(props: {
             top={{ kind: "none", label: `${words.kind} · ${name}` }}
             groups={[[{ label: "Look", onSelect: look }]]}
           >
-            <div className="kd-needs-row kd-needs-quiet">
-              <StatusRing state="done" size={12} />
-              <span className="kd-needs-kind">{words.row}</span>
-              <span className="kd-needs-row-session">
-                {name} · the last one at {clockTime(at, now)}
-              </span>
-              <Button variant="quiet" aria-label={`Look at what ${name} decided`} onClick={look}>
-                Look
-              </Button>
-            </div>
+            <button
+              type="button"
+              className="kd-needs-row kd-needs-quiet"
+              aria-label={`Look at what ${name} decided: ${words.row}`}
+              onClick={look}
+            >
+              <RowLines title={words.row} words={`${name} · the last one at ${clockTime(at, now)}`} />
+            </button>
           </ContextMenu>
         );
       })}
