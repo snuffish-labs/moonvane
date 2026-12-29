@@ -168,7 +168,8 @@ Click a server to see its tools, and which of them only read or can change thing
 
 To add a server, press **Add a server** under the list. Paste its address, its command, or the `claude mcp add` line from
 its page, pick where it holds and press **Add**. It starts in this session at once, and new sessions have it too. To
-remove one, or to add plugins, open **Settings › Servers and plugins**.
+remove one, or to add plugins, open **Settings › Servers and plugins**: [add MCP servers and
+plugins](add-servers-and-plugins.md).
 
 ## Modes
 

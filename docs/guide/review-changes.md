@@ -89,8 +89,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 9. Click in the code to put a cursor there. It moves and selects as in an editor: the arrows, a word at a time with
    ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Linux), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
    with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
-   type changes the code until you [open a field for it](#change-lines-yourself) with E; Tab goes on to the next button. In Split the cursor is in one side at a time, and a selection
-   stays in the side it started on. Click in the other side to go there, or press Tab, and ⇧Tab to go back.
+   type changes the code until you [open a field for it](#change-lines-yourself) with E; Tab goes on to the next button.
+   In Split the cursor is in one side at a time, and a selection stays in the side it started on. Click in the other side to go there, or press Tab, and ⇧Tab to go back.
 10. Put the cursor on a name, or double-click it, to see where else the file says it: the lines shown get a grey ground
     behind each use, a comment's too.
 
