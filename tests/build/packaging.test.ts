@@ -88,6 +88,7 @@ describe("packaging configuration and release gate", () => {
       "@moonvane/dsl",
       "@moonvane/github",
       "@moonvane/pulls",
+      "node-pty",
     ]);
   });
 

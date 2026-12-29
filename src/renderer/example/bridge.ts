@@ -410,7 +410,12 @@ export function installBridge(data: BridgeData): void {
       },
       start: () => Promise.reject(new Error("The example has no shell.")),
       show: () => () => undefined,
-      ...{ write: async () => {}, read: async () => {}, resize: async () => {}, end: async () => {} },
+      ...{
+        write: async () => undefined,
+        read: async () => undefined,
+        resize: async () => undefined,
+        end: async () => undefined,
+      },
     },
     toggleTheme: refused,
     controlWindow: refused,

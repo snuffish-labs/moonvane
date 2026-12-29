@@ -83,7 +83,7 @@ it.each(["/bin/bash", "/bin/sh"])(
     shells.write("a", "sleep 300 & echo pid=$! ; seq 1 400000\r");
     await expect.poll(() => text().length).toBeGreaterThan(200_000);
     const pid = Number(/pid=(\d+)/.exec(text())?.[1]);
-    shells.end("a");
+    void shells.end("a");
     await expect.poll(ended, { timeout: 5_000 }).toEqual({ type: "ended", id: "a", why: null });
     // One that has ended can stay in the list for a while, as Z, until the system clears it.
     const state = () => spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
