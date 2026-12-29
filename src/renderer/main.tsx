@@ -794,6 +794,7 @@ function HomeView(
         recent={recent}
         pickFolder={bridge().pickFolder}
         readFolder={bridge().folderAt}
+        readFiles={bridge().filesAt}
         busy={busy}
         onStart={async (at, { text, images }, where) => {
           const from = home.draft.from;
