@@ -43,9 +43,9 @@ export class Recorder {
       if (seconds !== null) {
         const moments = this.moments.splice(0);
         const line = lineOf({ ...reading, seconds }, moments, await this.deps.build());
-        // Also when it can't be written, or the window would go on showing the one before as now.
-        this.deps.recorded(line);
-        await this.deps.record.add(line);
+        // Once it is written, as the view then reads the record again. Also when it can't be, or the window would go on
+        // showing the one before as now.
+        await this.deps.record.add(line).finally(() => this.deps.recorded(line));
       }
       this.failure = null;
     } catch (err) {

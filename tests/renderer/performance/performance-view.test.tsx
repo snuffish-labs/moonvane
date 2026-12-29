@@ -147,7 +147,6 @@ it("starts one session at a time, and leaves you where you went meanwhile", asyn
   await screen.findByText("Starting a session in your checkout of MoonVane…");
   rerender(view(true));
   rerender(view(false));
-  await waitFor(() => expect(performance.timeline).toHaveBeenCalledTimes(2));
   expect((await improveButton()).disabled).toBe(true);
   press("i");
   await act(async () => started.resolve("9"));
@@ -238,13 +237,13 @@ it("reads the record again with each reading, but a week only once a step has pa
   const [readings, timeline] = [said(), vi.fn(async () => day)];
   renderInApp(<View performance={bridge({ timeline, hour: readings.hour })} />);
   await screen.findByRole("button", { name: "Window" });
-  expect(timeline).toHaveBeenCalledTimes(1);
+  const before = timeline.mock.calls.length;
   await act(async () => readings.another());
-  expect(timeline).toHaveBeenCalledTimes(2);
+  expect(timeline).toHaveBeenCalledTimes(before + 1);
   fireEvent.click(screen.getByRole("radio", { name: "7 days" }));
   await waitFor(() => expect(timeline).toHaveBeenLastCalledWith("7 days"));
   await act(async () => readings.another());
-  expect(timeline).toHaveBeenCalledTimes(3);
+  expect(timeline).toHaveBeenCalledTimes(before + 2);
 });
 
 it("stays on the row you were on when ⇥ shows another time, and tells steps of half a minute apart", async () => {
@@ -254,6 +253,33 @@ it("stays on the row you were on when ⇥ shows another time, and tells steps of
   expect(note()).toMatch(/at the line, \d+:\d\d:\d\d/);
   press("Tab");
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Main" })));
+});
+
+it("finds the row again after two ⇥ in a row, and leaves you where you went before the record came", async () => {
+  const week = promised<Timeline>();
+  const never = new Promise<Timeline>(() => undefined);
+  const timeline = (span: string) => ({ Today: never, "7 days": week.promise })[span] ?? Promise.resolve(day);
+  const { unmount } = renderInApp(<View performance={bridge({ timeline })} />);
+  (await screen.findByRole("button", { name: "Main" })).focus();
+  press("Tab");
+  press("Tab");
+  await act(async () => week.resolve(day));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Main" }));
+  unmount();
+
+  const today = promised<Timeline>();
+  const slow = (span: string) => (span === "Today" ? today.promise : Promise.resolve(day));
+  renderInApp(
+    <>
+      <View performance={bridge({ timeline: slow })} />
+      <input aria-label="Elsewhere" />
+    </>,
+  );
+  (await screen.findByRole("button", { name: "Main" })).focus();
+  press("Tab");
+  screen.getByLabelText("Elsewhere").focus();
+  await act(async () => today.resolve(day));
+  expect(document.activeElement).toBe(screen.getByLabelText("Elsewhere"));
 });
 
 it("has the times over the lanes when its rows come after the record", async () => {
@@ -310,7 +336,7 @@ it("keeps its card away when you press before it opens", async () => {
   fireEvent.click(line);
   await act(() => new Promise((done) => setTimeout(done, 1200)));
   expect(screen.queryByText("MoonVane itself")).toBeNull();
-  fireEvent.pointerLeave(line, { pointerType: "mouse" });
+  // As after ↵ on it, which has no pointer to leave.
   over();
   expect(await screen.findByText("MoonVane itself", undefined, { timeout: 3000 })).toBeTruthy();
 });

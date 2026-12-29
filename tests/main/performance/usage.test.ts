@@ -82,6 +82,14 @@ it("gives what a command of Claude's used that ended to a row of its own, not to
   ]);
 });
 
+it("counts what one process's commands used, also when another didn't ask how its own ended", () => {
+  const [, second] = readings(
+    [...base, made(40, CLAUDE, 1), made(41, 40, 6)],
+    [...base.map((p) => (p.pid === CLAUDE ? made(CLAUDE, HOST, 2, undefined, 5) : p)), made(40, CLAUDE, 1)],
+  );
+  expect(cpuOf(second, "a")).toBe(2.5);
+});
+
 it("counts what an ended process used once, and only what is new of it", () => {
   // It had used 6 seconds when last seen and ended after 7, which the system adds to who started it all at once.
   const [, second] = readings(

@@ -49,7 +49,7 @@ it("says what stood still and what is known of why", () => {
   });
   expect(slowWords(moment({ where: "window", doing: null })).why).toBe("");
   expect(slowWords(moment({ where: "window", busyMs: 0, doing: "view performance, style and layout 0 ms" })).why).toBe(
-    "while it showed Performance; it mostly waited for something else",
+    "while it showed Performance",
   );
 });
 

@@ -47,6 +47,7 @@ export function PerformanceFoot(props: {
         render={<button type="button" />}
         className="kd-performance-foot"
         aria-label={`Performance: CPU ${percent(last.cpu)}, ${size(last.mb)}`}
+        onPointerEnter={again}
         onPointerLeave={again}
         onFocus={again}
         onClick={() => {

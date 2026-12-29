@@ -118,12 +118,14 @@ const VIEWS: Record<string, string> = {
 
 /** What stood still, for how long, and what is known of why. */
 export function slowWords({ where, ms, busyMs, doing }: SlowMoment): { what: string; why: string } {
-  const waited = busyMs < ms / 2 ? "it mostly waited for something else" : "";
-  const words = (what: string, while_: string) => ({ what, why: [while_, waited].filter(Boolean).join("; ") });
-  if (where === "main") return words(`MoonVane stood still for ${ms} ms`, doing ? `while it answered ${doing}` : "");
+  if (where === "main") {
+    const what = `MoonVane stood still for ${ms} ms`;
+    const waited = busyMs < ms / 2 ? "it mostly waited for something else" : "";
+    return { what, why: [doing ? `while it answered ${doing}` : "", waited].filter(Boolean).join("; ") };
+  }
   const view = VIEWS[/^view ([\w-]+)/.exec(doing ?? "")?.[1] ?? ""];
   const press = doing?.includes("after a key or a press") ? ", after a key or a press" : "";
-  return words(`The window stood still for ${ms} ms`, view ? `while it showed ${view}${press}` : "");
+  return { what: `The window stood still for ${ms} ms`, why: view ? `while it showed ${view}${press}` : "" };
 }
 
 /** The slow moment before `at`, or after it. */

@@ -132,6 +132,17 @@ it("takes neither a nap in the background nor the computer's sleep for a slow mo
   expect(onSlow).toHaveBeenCalledOnce();
 });
 
+it("passes a line on once it can be read", async () => {
+  const dir = folder();
+  const record = new PerformanceRecord(dir);
+  const found: Promise<number>[] = [];
+  const recorded = () => found.push(record.since(60_000, Date.now()).then((lines) => lines.length));
+  const read = async () => reading(new Date().toISOString());
+  new Recorder({ read, record, build: async () => "b", recorded, failed: () => undefined }, 1e6).start();
+  await vi.waitFor(() => expect(found).toHaveLength(1));
+  expect(await found[0]).toBe(1);
+});
+
 it("passes a line on that it can't write, so the window doesn't show the one before as now", async () => {
   const recorded = vi.fn();
   const record = new PerformanceRecord(folder());

@@ -128,31 +128,40 @@ export class Usage {
   /**
    * The seconds each process took since the reading before, and those of the ones that ended, by whose they were. The
    * system adds what a process took to who started it once it has ended, all of it at once, so what earlier readings had
-   * of that is taken off again. With `inSessions` what the session host started is under `SESSIONS`.
+   * of that is taken off again. Who started one may not have asked how it ended yet: the system hasn't added it then, and
+   * what is left for that process is under nothing and doesn't count. With `inSessions` what the session host started is under `SESSIONS`.
    */
   private used(placed: ReadonlyMap<string, Placed>, inSessions: boolean) {
     const before = this.before?.placed ?? new Map<string, Placed>();
     const used = new Map<string, number>();
-    const ended = new Map<string, { owner: Owner; seconds: number }>();
-    const addEnded = ({ owner }: Placed, seconds: number) => {
-      const hosts = inSessions && "part" in owner && owner.part === "sessions";
-      const theirs = passedOn(owner);
-      const key = hosts ? SESSIONS : nameOf(theirs);
-      ended.set(key, { owner: theirs, seconds: (ended.get(key)?.seconds ?? 0) + seconds });
-    };
+    const under = new Map<string, number>();
     for (const [key, its] of placed) {
       const was = before.get(key)?.process;
       used.set(key, Math.max(its.process.cpuSeconds - (was?.cpuSeconds ?? 0), 0));
-      addEnded(its, its.process.endedSeconds - (was?.endedSeconds ?? 0));
+      under.set(key, its.process.endedSeconds - (was?.endedSeconds ?? 0));
     }
     for (const [key, { process, parent }] of before) {
       if (placed.has(key)) continue;
       let left = parent;
       while (left && !placed.has(keyOf(left.process))) left = left.parent;
-      if (left) addEnded(left, -process.cpuSeconds - process.endedSeconds);
+      const starter = left && keyOf(left.process);
+      if (starter) under.set(starter, (under.get(starter) ?? 0) - process.cpuSeconds - process.endedSeconds);
     }
-    return { used, ended };
+    return { used, ended: byOwner(under, placed, inSessions) };
   }
+}
+
+/** The seconds of those that ended, summed for each owner of who started them. */
+function byOwner(under: ReadonlyMap<string, number>, placed: ReadonlyMap<string, Placed>, inSessions: boolean) {
+  const ended = new Map<string, { owner: Owner; seconds: number }>();
+  for (const [starter, seconds] of under) {
+    const owner = placed.get(starter)?.owner;
+    if (!owner || seconds <= 0) continue;
+    const theirs = passedOn(owner);
+    const key = inSessions && "part" in owner && owner.part === "sessions" ? SESSIONS : nameOf(theirs);
+    ended.set(key, { owner: theirs, seconds: (ended.get(key)?.seconds ?? 0) + seconds });
+  }
+  return ended;
 }
 
 /** Whose the ended commands were, and the seconds they took. */
@@ -160,7 +169,7 @@ function ofEnded(
   ended: ReadonlyMap<string, { owner: Owner; seconds: number }>,
   endedIn: readonly string[],
 ): [Owner, number][] {
-  const all = [...ended].flatMap(([key, { owner, seconds }]): [Owner, number][] => {
+  return [...ended].flatMap(([key, { owner, seconds }]): [Owner, number][] => {
     if (key !== SESSIONS) return [[owner, seconds]];
     // The system has one sum for all of them, so sessions that each had one share it alike.
     return [...new Set(endedIn)].map((session) => [
@@ -168,8 +177,6 @@ function ofEnded(
       (seconds * endedIn.filter((one) => one === session).length) / endedIn.length,
     ]);
   });
-  // Who started one may not have asked how it ended yet. The system hasn't added it then, and the sum is under nothing.
-  return all.filter(([, took]) => took > 0);
 }
 
 function sum(processes: ProcessUse[]): Use {

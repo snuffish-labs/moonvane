@@ -40,7 +40,10 @@ export interface SlowMoment {
   /** Main holds everything up, the window only itself. */
   where: "main" | "window";
   ms: number;
-  /** How much of that it worked. The rest it waited, such as for a disk. */
+  /**
+   * How much of that it worked. The rest it waited, such as for a disk. The window worked at least this much: Chromium
+   * counts what each task took over 50 ms.
+   */
   busyMs: number;
   /** What it did for most of it, where that is known: a channel main answered, or a script of the window's. */
   doing: string | null;

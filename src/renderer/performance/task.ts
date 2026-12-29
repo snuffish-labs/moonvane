@@ -25,9 +25,9 @@ const WHEN: Record<Span, string> = {
 function whatOf(asked: Asked): string {
   if (!("moment" in asked))
     return `Look at what MoonVane used of my computer ${WHEN[asked.span]}, and make it use less if you can.`;
-  const { at, ms, busyMs, doing } = asked.moment;
+  const { where, at, ms, busyMs, doing } = asked.moment;
   const { what, why } = slowWords(asked.moment);
-  const known = `It worked for ${busyMs} of those ${ms} ms${doing ? `, and what it did is written down as “${doing}”` : ""}.`;
+  const known = `It worked for ${where === "window" ? "at least " : ""}${busyMs} of those ${ms} ms${doing ? `, and what it did is written down as “${doing}”` : ""}.`;
   return `${what} at ${new Date(at).toISOString()}${why && `, ${why}`}. ${known} Find out why, and keep it from happening again if you can.`;
 }
 

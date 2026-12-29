@@ -117,14 +117,9 @@ function useUse(performance: PerformanceBridge, span: Span) {
   const each = span !== "7 days";
   useEffect(() => {
     if (!each) return;
-    let first = true;
+    // The line at the sidebar's foot says why when this fails.
     return performance.hour(
-      () => {
-        // The hour as it is, which the read that opens the view has too.
-        if (!first) setReadings((was) => was + 1);
-        first = false;
-      },
-      // The line at the sidebar's foot says why.
+      () => setReadings((was) => was + 1),
       () => undefined,
     );
   }, [performance, each]);
@@ -319,7 +314,7 @@ export function PerformanceView(props: {
     },
     (e) =>
       stepTabs(e, SPANS, at.span, (span) => {
-        fromRow.current = list()?.contains(document.activeElement) ?? false;
+        fromRow.current ||= list()?.contains(document.activeElement) ?? false;
         change({ span, at: null });
       }),
   );
@@ -327,7 +322,10 @@ export function PerformanceView(props: {
   useEffect(() => {
     if (!timeline || !fromRow.current) return;
     fromRow.current = false;
-    view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    const has = document.activeElement;
+    // Whoever went to something else meanwhile stays there.
+    if (has === document.body || view.current?.contains(has))
+      view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
   }, [timeline]);
 
   return (

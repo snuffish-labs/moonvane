@@ -80,7 +80,7 @@ what was slow or busy, and what a change did.
 - `parts`: MoonVane's own use, by part: `main`, `window`, `graphics`, `sessions` (the host all sessions share), `drawings`, `sync`, `reads`, `terminals` (their host) and `other`.
 - `sessions`: what each session started used, by its link: its Claude Code, terminals and app, and all that those started.
 - `processes`: the busiest, at most 15, of those that used 0.05 of a core or 100 MB: `of` is its part or session, `name` its program.
-- `slow`: the slow moments since the line before: how many `times`, and the `longest` five, each with `where` it was (`main` or `window`), its `ms`, how much of them it worked (`busyMs`) and what it was `doing`, where that is known.
+- `slow`: the slow moments since the line before: how many `times`, and the `longest` five, each with `where` it was (`main` or `window`), its `ms`, how much of them it worked (`busyMs`; at least that for the window, where Chromium counts only what each task took over 50 ms) and what it was `doing`, where that is known.
 
 `readings-<time>.jsonl` has the same lines for the time a session was asked to look at.
 
