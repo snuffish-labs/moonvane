@@ -41,12 +41,12 @@ claims.
 | Run a command in your own shell | Runs in the session's folder and shows what it printed. Claude can read it too. | ! and the command, in the message box. | ! | |
 | Attach files | A file goes to Claude by its path, as a chip in the message box that you can take off again. | Attach files under the message box, or drop or paste a file on it. | | |
 | Draw on a pasted image | Paste a picture, then mark on it what you mean. Claude gets the drawn one. | Paste an image in the message box and click it. | ⌘V · P pen · A arrow · ⌘↵ done | |
-| Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn and closes a question that waits, Delete drops it. | Send a message during a turn. | | |
+| Queue a message | What you send while Claude works waits over the message box. Send now puts it in the running turn and closes what waits for you, Delete drops it. | Send a message during a turn. | | |
 | Stop Claude | Ends the turn where it is. What Claude did so far stays. | Stop, under your words while Claude works. | ⌘. | |
 | Rewind to here | Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it. | Point at one of your messages, or right-click it. | | |
 | Note on selected text | Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves. | Select text in a turn, then Note. | Q · ↵ adds it · ⌘↵ sends it now | |
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
-| What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead closes a question. | Shows by itself when Claude asks. | | |
+| What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead denies an approval and closes a question. | Shows by itself when Claude asks. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
 | Compact context | Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs. | The session menu. | | |
 | What Claude goes on from | Where a conversation was compacted, a row opens the summary Claude goes on from. What came before stays above it. | Click Compacted in a session's chat. | | |

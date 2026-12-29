@@ -69,7 +69,7 @@ function formatOpenResult(res: SurfaceOpenResult): ToolTextResult {
   if (res.status === "sent") return textResult(res.replyDsl);
   if (res.status === "action") return textResult(res.event);
   if (res.status === "shown") return textResult(`Surface "${res.id}" opened (rev ${res.rev}, non-blocking).`);
-  return textResult(`Surface "${res.id}" ${res.status}: ${res.reason}.`);
+  return textResult(`Surface "${res.id}" ${res.status}: ${res.reason.replace(/\.$/, "")}.`);
 }
 
 function formatPatchResult(res: SurfacePatchResult): ToolTextResult {
