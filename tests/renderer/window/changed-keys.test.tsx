@@ -42,7 +42,15 @@ function Shown() {
   return (
     <Window
       {...{ mac: true, rows, order, drag, zen: false, waiting: 0, pulls: 0, work: 0, workStatus: "", tourCrumb: "" }}
-      {...{ pullsCrumb: null, workCrumb: null, pullsStatus: null, notice: null, meters: null, setup: null }}
+      {...{
+        pullsCrumb: null,
+        workCrumb: null,
+        pullsStatus: null,
+        notice: null,
+        meters: null,
+        setup: null,
+        newerBuild: null,
+      }}
       {...{ banner: null, messages: [], route: onSession("a"), behind: onSession("a") }}
       vim={{ ...vimOf(DEFAULT_SETTINGS), leaderPause: 0 }}
       go={hears("go")}

@@ -77,7 +77,8 @@ recent folder from the Dock menu's **New session in** submenu.
 ## Install a build
 
 Every push to `main` builds an ad-hoc signed macOS app and a Linux AppImage. Download them from the artifacts of the
-latest **Package** workflow run. To build one yourself, on the system it is for:
+latest **Package** workflow run. They are kept for 14 days, and GitHub wants you signed in to download them. A build says at the
+foot of the sidebar when there is a newer one. To build one yourself, on the system it is for:
 
 ```sh
 npm ci
