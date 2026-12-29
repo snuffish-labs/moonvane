@@ -4353,18 +4353,19 @@ describe("the builds of every pipeline", () => {
   });
 
   it("gives no log to someone who signed in while it was read", async () => {
-    let answer = (_: Response) => {};
+    const waiting: ((res: Response) => void)[] = [];
     const { site } = withBuilds();
     const slow = ((url: string, init?: RequestInit) =>
-      url.includes("/timeline") ? new Promise<Response>((done) => (answer = done)) : site(url, init)) as typeof fetch;
+      url.includes("/timeline") ? new Promise<Response>((done) => waiting.push(done)) : site(url, init)) as typeof fetch;
     const { d } = devOps(slow);
     await d.signIn({ kind: "token", token: "good" });
     await d.runs();
-    const log = d.runLog(KEY, "t1", null);
-    await vi.waitFor(() => answer(Response.json({ records: [] })));
+    // Listened to from the start: signing out can end it before the answer comes.
+    const refused = expect(d.runLog(KEY, "t1", null)).rejects.toThrow("sign-in changed");
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
     await d.signOut();
-    answer(Response.json({ records: [] }));
-    await expect(log).rejects.toThrow("sign-in changed");
+    waiting[0]?.(Response.json({ records: [] }));
+    await refused;
   });
 
   it("asks nothing more while Azure DevOps wants to be left alone", async () => {
