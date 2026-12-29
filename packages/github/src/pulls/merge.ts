@@ -25,14 +25,14 @@ export type Took = { state: "merged" | "queued" } | { state: "merging"; end: () 
 type Clock = { wait: (ms: number) => Promise<void>; now: () => number };
 type Merging = Pick<ReadPull, "organization" | "repository" | "id"> & { source: string };
 
-/** How long to look for how a merge went, and how often. */
-type Looking = { forMs: number; everyMs: number };
+/** How long to look for how a merge went, and how often. `patient`: a look that got no answer is tried again. */
+type Looking = { forMs: number; everyMs: number; patient?: true };
 /** While the dialog waits for it. */
 const AT_ONCE: Looking = { forMs: 10_000, everyMs: 1000 };
 /** After that, while its row says that the merge is sent. */
-const LATER: Looking = { forMs: 600_000, everyMs: 5000 };
+const LATER: Looking = { forMs: 600_000, everyMs: 5000, patient: true };
 
-const CLOCK: Clock = { wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: Date.now };
+const CLOCK: Clock = { wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: () => Date.now() };
 const whyOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The window's merge of a pull request on GitHub, checked where it enters main. */
@@ -73,7 +73,7 @@ export async function mergeOnGitHub(
   let taken: unknown;
   const wentBy = async (looking: Looking): Promise<GitHubMergeState> => {
     const until = clock.now() + looking.forMs;
-    const look = { until, everyMs: looking.everyMs, clock };
+    const look = { ...looking, until, clock };
     let state: GitHubMergeState;
     try {
       taken ??= await send(`${url}/merge-async`, body, token, get, "PUT").catch((err: unknown) => {
@@ -107,6 +107,9 @@ class Stopped extends Error {
   }
 }
 
+/** The merge went through, but not all you asked with it. */
+export class BranchLeft extends Error {}
+
 /** Throws unless the pull request is open at the commit you saw. */
 async function stillAsSeen(url: string, id: number, head: string, token: string, get: typeof fetch): Promise<void> {
   const now = inside(
@@ -123,14 +126,14 @@ async function stillAsSeen(url: string, id: number, head: string, token: string,
     );
 }
 
-type Look = { until: number; everyMs: number; clock: Clock };
+type Look = Looking & { until: number; clock: Clock };
 
 /** Looks at the merge GitHub took, by the id it gave it, until that has ended or the time is up. */
 async function outcome(
   url: string,
   id: number,
   taken: unknown,
-  { until, everyMs, clock }: Look,
+  { until, everyMs, patient, clock }: Look,
   token: string,
   get: typeof fetch,
 ): Promise<GitHubMergeState> {
@@ -144,7 +147,11 @@ async function outcome(
     if (clock.now() >= until) return "merging";
     if (typeof uuid !== "string") throw new Error("GitHub gave the merge no id to follow it by");
     await clock.wait(everyMs);
-    now = await send(`${url}/merge-async/${encodeURIComponent(uuid)}`, null, token, get);
+    const looked = send(`${url}/merge-async/${encodeURIComponent(uuid)}`, null, token, get);
+    now = await looked.catch((err: unknown) => {
+      if (!patient || isNo(err)) throw err;
+      return now;
+    });
   }
 }
 
@@ -190,6 +197,6 @@ async function deleteBranch(pull: Merging, head: string, token: string, get: typ
     if (inside(object).sha !== head) throw new Error("it has a push that wasn't merged");
     await send(`${urlOf(pull)}/git/refs/heads/${branch}`, null, token, get, "DELETE");
   } catch (err) {
-    throw new Error(`#${pull.id} is merged, but its branch ${pull.source} is still there: ${whyOf(err)}`);
+    throw new BranchLeft(`#${pull.id} is merged, but its branch ${pull.source} is still there: ${whyOf(err)}`);
   }
 }

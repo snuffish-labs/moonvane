@@ -102,7 +102,7 @@ import type {
 } from "./protocol.js";
 import { type BranchOf, type PullOf, pullFrom } from "./pulls/branch-pull.js";
 import { askEnd, type LeftPull, openPull } from "./pulls/ends.js";
-import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
+import { BranchLeft, type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./pulls/open-pull.js";
 import { type Placement, placeOnGitHub } from "./pulls/place.js";
 import {
@@ -190,7 +190,7 @@ export class GitHub {
       onChange: (state: GitHubState, added: readonly Discussion[]) => void;
       /** The reviewers' new comments changed; `added` are those a read just found. */
       onComments: (added: NewComment[]) => void;
-      /** Why a merge came to nothing that GitHub was still at when `merge` answered. */
+      /** What went wrong with a merge that GitHub was still at when `merge` answered; it can be merged all the same. */
       onMergeFailed: (why: string) => void;
       log: GitHubLog;
     },
@@ -820,14 +820,20 @@ export class GitHub {
     const at = viewedKey(key);
     this.slow.set(at, head);
     this.tell();
+    let isMerged = false;
+    const ended = () =>
+      end().catch((err: unknown) => {
+        isMerged = err instanceof BranchLeft;
+        throw err;
+      });
     try {
-      const state = await this.write(key, "a merge GitHub took long over", end);
+      const state = await this.write(key, "a merge GitHub took long over", ended);
       if (state === "queued") {
         this.slow.delete(at);
         this.isQueued(at);
       }
     } catch (err) {
-      this.slow.delete(at);
+      if (!isMerged) this.slow.delete(at);
       this.tell();
       this.deps.onMergeFailed(err instanceof Error ? err.message : String(err));
     } finally {

@@ -1082,18 +1082,28 @@ describe("a pull request in the list", () => {
         const state = gitHub.state();
         return state.state === "on" && state.read?.open[0]?.merging?.sent;
       };
-      // Each try takes the clock on.
-      const soon = { interval: 1000, timeout: 60_000 };
-      await vi.waitFor(() => expect(sent()).toBe(true), soon);
+      // Each try takes the clock on by more than its own time.
+      const soon = (check: () => void) =>
+        vi.waitFor(() => {
+          vi.advanceTimersByTime(1000);
+          check();
+        });
+      await soon(() => expect(sent()).toBe(true));
       expect(await merged).toBe("merging");
       await expect(gitHub.merge(key, ask)).rejects.toThrow("#7 is being merged already");
       expect(failedMerges).toEqual([]);
       status = { status: "failed", details: { message: "A required check failed" } };
-      await vi.waitFor(() => expect(failedMerges).toHaveLength(1), soon);
+      await soon(() => expect(failedMerges).toHaveLength(1));
       expect(failedMerges).toEqual([expect.stringContaining("A required check failed. #7 wasn't merged.")]);
       expect(sent()).toBeUndefined();
+      // Merged, it isn't offered again, though its branch is still there: the branch has no such commit here.
+      status = { status: "pending", details: { uuid: "u2" } };
+      void gitHub.merge(key, { ...ask, deleteBranch: true });
+      await soon(() => expect(sent()).toBe(true));
       status = { status: "merged", details: {} };
-      expect(await gitHub.merge(key, ask)).toBe("merged");
+      await soon(() => expect(failedMerges).toHaveLength(2));
+      expect(failedMerges[1]).toContain("#7 is merged, but its branch");
+      expect(sent()).toBe(true);
     });
 
     it("has Claude suggest a next step for each reviewer's open thread, asked again once one is answered", async () => {

@@ -1857,7 +1857,7 @@ const gitHub = new GitHub({
     if (state.state === "on" && state.read && state.error === null) issueWrites.goOut();
   },
   onComments: tellComments,
-  onMergeFailed: (why) => reportError("A merge on GitHub didn't go through", why),
+  onMergeFailed: (why) => reportError("Your merge on GitHub", why),
   log: { info: (text) => log.info(text), warn: (text) => log.warn(text), error: withLoggedId },
 });
 

@@ -17,13 +17,17 @@ type Asked = { method: string; url: string; body?: unknown };
 
 /** A look GitHub refuses, which says nothing of the merge. */
 const NO_LOOK = "no look";
+/** A look that got no answer. */
+const DROPPED = "dropped";
 /** A look GitHub refuses for now, as there were too many. */
 const TOO_MANY = "too many";
 
-const answerOf = (found: unknown) =>
-  found === TOO_MANY
+const answerOf = (found: unknown) => {
+  if (found === DROPPED) throw new TypeError("fetch failed");
+  return found === TOO_MANY
     ? Response.json({}, { status: 429, headers: { "retry-after": "60" } })
     : Response.json(found, { status: found === NO_LOOK ? 404 : 200 });
+};
 
 /** GitHub standing in: what it answers the merge, then each look at how that goes, and the pull request as each read finds it. */
 function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], tip = HEAD) {
@@ -102,6 +106,8 @@ describe("a merge on GitHub", () => {
     expect(await done.end({ ...squash, deleteBranch: true })).toBe("merged");
     expect(done.asked.map((a) => a.method)).toEqual(["PUT", "DELETE"]);
     expect(await gitHub({ body: pending }, slowly({ status: "enqueued", details: {} })).end(queue)).toBe("queued");
+    const dropped = gitHub({ body: pending }, slowly(DROPPED, { status: "enqueued", details: {} }));
+    expect(await dropped.end(queue)).toBe("queued");
     const no = gitHub({ body: pending }, slowly(failed("A required check failed")));
     await expect(no.end(squash)).rejects.toThrow("A required check failed. #7 wasn't merged.");
   });
