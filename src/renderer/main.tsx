@@ -218,9 +218,9 @@ import {
   shortPath,
   stageOf,
   TRUST,
-  takes,
   underCloud,
   waitsAloud,
+  whyNotIn,
   withClashes,
   workspaceRows,
 } from "./window/sessions.js";
@@ -1790,7 +1790,7 @@ function StageArea(p: {
           {...p.menu}
         />
       )}
-      {session && p.row && p.drag.session && takes(p.row, p.rows, p.drag.session) && (
+      {session && p.row && p.drag.session && whyNotIn(p.row, p.rows, p.drag.session) === null && (
         <Drops panes={(stage ?? p.row).panes} drag={p.drag} />
       )}
     </div>

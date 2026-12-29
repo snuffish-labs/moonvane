@@ -3598,7 +3598,7 @@ describe("the sidebar's workspaces", () => {
       expect(screen.queryByText("Drop here for its own row")).toBeNull();
     });
 
-    it("offers a coordinator's session no row of its own and no pane of another workspace", () => {
+    it("offers a coordinator and its sessions no pane of another workspace, and no other session one of theirs", () => {
       const newId = counter();
       const w = sync([], ["l", "m", "n"], newId);
       const rows = workspaceRows(join(w, "m", "l", newId), [
@@ -3606,9 +3606,9 @@ describe("the sidebar's workspaces", () => {
         { ...entry("m", "lane"), startedBy: "l" },
         entry("n", "other"),
       ]);
-      const shows = (id: string) => {
+      const shows = (id: string, dragged = /^lane/) => {
         win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows, route: onSession(id) });
-        const row = list().getByRole("button", { name: /^lane/ }).closest(".kd-workspace") as HTMLElement;
+        const row = list().getByRole("button", { name: dragged }).closest(".kd-workspace") as HTMLElement;
         grab(row);
         expect(screen.queryByText("Drop here for its own row")).toBeNull();
       };
@@ -3617,6 +3617,12 @@ describe("the sidebar's workspaces", () => {
       cleanup();
       shows("l");
       expect(screen.getByText("Drop on a pane's edge to split it, or in its middle to add a tab")).toBeTruthy();
+      cleanup();
+      shows("l", /^other/);
+      expect(screen.getByText("Only sessions a coordinator started go beside it")).toBeTruthy();
+      cleanup();
+      shows("n", /^lead/);
+      expect(screen.getByText("Only sessions a coordinator started go beside it")).toBeTruthy();
     });
 
     it("drags a row with several sessions as one, which no pane takes", () => {

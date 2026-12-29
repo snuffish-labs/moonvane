@@ -230,16 +230,25 @@ export function join(rows: readonly Workspace[], session: string, beside: string
   return activate(activate(joined, at.pane.active), at.row.focus);
 }
 
-/**
- * The rows with each session a coordinator started in its coordinator's row: one that stands elsewhere joins the
- * coordinator's pane as a tab, which leaves what that row shows.
- */
-export function gather(
-  rows: readonly Workspace[],
-  sessions: readonly { id: string; startedBy?: string }[],
-  newId: NewId,
-): Workspace[] {
+type Led = { id: string; startedBy?: string; coordinator?: unknown };
+
+/** The rows with every session that shares a coordinator's but wasn't started by it in a row of its own. */
+function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
   let next = [...rows];
+  for (const { id } of sessions.filter((s) => s.coordinator !== undefined)) {
+    const row = find(next, id)?.row;
+    const its = new Set([id, ...sessions.filter((s) => s.startedBy === id).map((s) => s.id)]);
+    for (const other of row ? sessionsOf(row.root) : []) if (!its.has(other)) next = move(next, other, "own", newId);
+  }
+  return next;
+}
+
+/**
+ * The rows with each coordinator's holding it and the sessions it started, and no other. One it started that stands
+ * elsewhere joins the coordinator's pane as a tab, which leaves what that row shows.
+ */
+export function gather(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
+  let next = apart(rows, sessions, newId);
   for (const { id, startedBy } of sessions) {
     if (startedBy !== undefined && find(next, id)?.row !== find(next, startedBy)?.row)
       next = join(next, id, startedBy, newId);
