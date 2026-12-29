@@ -63,6 +63,7 @@ function made(
   const told: GitHubState[] = [];
   const logged: string[] = [];
   const came: number[][] = [];
+  const failedMerges: string[] = [];
   const added: (readonly Discussion[])[] = [];
   const hosts: FakeHost[] = [];
   const reading: { readCode: boolean; neverRead: Record<string, string> } = { readCode: false, neverRead: {} };
@@ -91,6 +92,7 @@ function made(
       told.push(state);
       added.push(news);
     },
+    onMergeFailed: (why) => failedMerges.push(why),
     onComments: (added) => added.length > 0 && came.push(added.map((c) => c.comment)),
     log: {
       info: () => undefined,
@@ -106,7 +108,22 @@ function made(
     child().emit("message", data);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { gitHub, settings, children, child, say, told, added, logged, came, asked, fetched, hosts, reading };
+  return {
+    gitHub,
+    settings,
+    children,
+    child,
+    say,
+    told,
+    added,
+    logged,
+    came,
+    failedMerges,
+    asked,
+    fetched,
+    hosts,
+    reading,
+  };
 }
 
 const web = { "501": "harbor/web" };
@@ -315,6 +332,7 @@ it("tries to start the process again when you do, after it couldn't", () => {
     forkHost: () => new FakeHost("") as unknown as HostProcess,
     ...{ settings: () => settings, token: async () => "made-up", fetch, onChange: () => undefined },
     onComments: () => undefined,
+    onMergeFailed: () => undefined,
     forkSync,
   });
   gitHub.follow();
@@ -1046,6 +1064,36 @@ describe("a pull request in the list", () => {
       expect(await merged).toBe("queued");
       const queue = { state: "in", place: null };
       expect(gitHub.state()).toMatchObject({ read: { open: [{ id: 7, merging: { queue } }] } });
+    });
+
+    it("says a merge is sent while GitHub is still at it, and why once it comes to nothing", async () => {
+      const merging = { ways: ["squash"], first: "squash", deletesBranch: true, queue: null };
+      const { gitHub, fetched, head, failedMerges } = await working({ merging });
+      let status: object = { status: "pending", details: { uuid: "u1" } };
+      fetched.mockImplementation(async (url, init) => {
+        if (url.endsWith("/user")) return Response.json(account);
+        if (init?.method === "PUT" || url.includes("/merge-async/")) return Response.json(status, { status: 202 });
+        return Response.json({ state: "open", merged: false, head: { sha: head } });
+      });
+      vi.useFakeTimers();
+      const ask = { head, way: "squash" as const, deleteBranch: false };
+      const merged = gitHub.merge(key, ask);
+      const sent = () => {
+        const state = gitHub.state();
+        return state.state === "on" && state.read?.open[0]?.merging?.sent;
+      };
+      // Each try takes the clock on.
+      const soon = { interval: 1000, timeout: 60_000 };
+      await vi.waitFor(() => expect(sent()).toBe(true), soon);
+      expect(await merged).toBe("merging");
+      await expect(gitHub.merge(key, ask)).rejects.toThrow("#7 is being merged already");
+      expect(failedMerges).toEqual([]);
+      status = { status: "failed", details: { message: "A required check failed" } };
+      await vi.waitFor(() => expect(failedMerges).toHaveLength(1), soon);
+      expect(failedMerges).toEqual([expect.stringContaining("A required check failed. #7 wasn't merged.")]);
+      expect(sent()).toBeUndefined();
+      status = { status: "merged", details: {} };
+      expect(await gitHub.merge(key, ask)).toBe("merged");
     });
 
     it("has Claude suggest a next step for each reviewer's open thread, asked again once one is answered", async () => {

@@ -1935,7 +1935,9 @@ Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-
 [2118](decisions/2118-the-merge-button-says-how-it-merges-on-github.md), in `merge.ts`. Main compares
 the commit you saw with GitHub's before it sends, and GitHub compares it again when it merges. GitHub answers with an id
 and merges after that (`merge-async`), so main looks for up to ten seconds how it went, and passes on the rule GitHub
-names when it says no. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
+names when it says no. One GitHub is still at after that answers `merging`. Main then follows it for up to ten minutes, and
+its row says *Merge sent* (`sent` in `HowToMerge`) until it is merged or in the queue. When it comes to nothing the row
+gets its button back, and a banner over the window says why. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
 target has a merge queue the same request puts it there. Each read brings its place in the queue, or why it was thrown
 out while that is the last thing that happened to it.
 

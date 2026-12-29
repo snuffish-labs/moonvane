@@ -154,6 +154,8 @@ export class GitHub {
   private readonly suggestions = new Map<string, Promise<ThreadSuggestion[]>>();
   /** Your pull requests being merged now, by `viewedKey`: each merge is sent once. */
   private readonly merging = new Set<string>();
+  /** The commit of each merge GitHub took long over, by `viewedKey`, unless it came to nothing. */
+  private readonly slow = new Map<string, string>();
   /** Pull requests that no longer ask you, by `viewedKey`, while your drafts go there: each is sent once. */
   private readonly postingLeft = new Set<string>();
   /** Reviewers' comments on your own pull requests that you haven't seen. */
@@ -188,6 +190,8 @@ export class GitHub {
       onChange: (state: GitHubState, added: readonly Discussion[]) => void;
       /** The reviewers' new comments changed; `added` are those a read just found. */
       onComments: (added: NewComment[]) => void;
+      /** Why a merge came to nothing that GitHub was still at when `merge` answered. */
+      onMergeFailed: (why: string) => void;
       log: GitHubLog;
     },
   ) {
@@ -503,6 +507,8 @@ export class GitHub {
       firstRead: this.firstReads.stateOf(pull),
       toWorkThrough: pull.group === "yours" && !("error" in pull.comments) ? pull.comments.open : null,
       ...this.viewedOf(pull),
+      ...(pull.merging &&
+        this.slow.get(viewedKey(pull)) === pull.head && { merging: { ...pull.merging, sent: true as const } }),
     };
   }
 
@@ -796,14 +802,36 @@ export class GitHub {
     if (this.merging.has(at)) throw new Error(`#${key.id} is being merged already`);
     this.merging.add(at);
     try {
-      const state = await this.write(key, ask.way ? "merging" : "putting in the merge queue", (pull, token) =>
+      const took = await this.write(key, ask.way ? "merging" : "putting in the merge queue", (pull, token) =>
         mergeOnGitHub(pull, ask, token, this.deps.fetch),
       );
-      if (state === "queued") this.isQueued(at);
-      return state;
+      if (took.state === "queued") this.isQueued(at);
+      if (took.state === "merging") void this.followMerge(key, ask.head, took.end);
+      return took.state;
+    } finally {
+      if (!this.slow.has(at)) this.merging.delete(at);
+      // Merged, it leaves the list; refused for a new push, it gets the new head.
+      this.readNow();
+    }
+  }
+
+  /** Waits for a merge that GitHub is still at, which its row says meanwhile, and says why when it comes to nothing. */
+  private async followMerge(key: PullKey, head: string, end: () => Promise<"merged" | "queued">): Promise<void> {
+    const at = viewedKey(key);
+    this.slow.set(at, head);
+    this.tell();
+    try {
+      const state = await this.write(key, "a merge GitHub took long over", end);
+      if (state === "queued") {
+        this.slow.delete(at);
+        this.isQueued(at);
+      }
+    } catch (err) {
+      this.slow.delete(at);
+      this.tell();
+      this.deps.onMergeFailed(err instanceof Error ? err.message : String(err));
     } finally {
       this.merging.delete(at);
-      // Merged, it leaves the list; refused for a new push, it gets the new head.
       this.readNow();
     }
   }

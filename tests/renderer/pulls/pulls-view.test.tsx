@@ -1144,6 +1144,19 @@ describe("the pull request inbox", () => {
         expect(bodyOf("Change 4").getByText("Merge when synced")).toBeTruthy();
       });
 
+      it("isn't offered while GitHub is still at it, and is again once that came to nothing", () => {
+        const at = (sent: object) => {
+          const pull = hub(null);
+          const inbox = synced([{ ...pull, merging: { ...merging, queue: null, ...sent } }]);
+          return <PullsView {...props()} inbox={inbox} />;
+        };
+        const shown = render(at({ sent: true }));
+        expect(rowOf("Change 4").getByText("Merge sent")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Merge…/ })).toBeNull();
+        shown.rerender(at({}));
+        screen.getByRole("button", { name: /^Merge…/ });
+      });
+
       it("isn't offered in the queue, and is again once it is thrown out, though it was sent before", async () => {
         const at = (queue: NonNullable<InboxPull["merging"]>["queue"]) => (
           <PullsView {...props()} inbox={synced([hub(queue)])} merge={async () => "queued" as const} />

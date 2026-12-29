@@ -1,7 +1,7 @@
 // Merging from the list (plan PL12 and GH7, decision 0061): which pull requests have it, and what stands for it on
 // their rows.
 
-import type { Inbox } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { onGitHub } from "./host.js";
 import type { MergePull } from "./MergeFrame.js";
 import { keyOf, type NextPull } from "./next.js";
@@ -22,8 +22,12 @@ function isOld(pull: MergePull | NextPull["pull"], inbox: Extract<Inbox, { state
   return inbox.error !== null || inbox.kept === true;
 }
 
+/** Whether its merge is on its way: GitHub says so of one it is still at, and `sent` (by `sentKey`) has the others. */
+export const isSent = (pull: InboxPull & { head: string }, sent: readonly string[]) =>
+  pull.merging?.sent === true || sent.includes(sentKey(pull));
+
 /**
- * What the dialog asks about, or in words why there is nothing to ask: it is `sent` (by `sentKey`) and a sync hasn't
+ * What the dialog asks about, or in words why there is nothing to ask: it is `isSent` and a sync hasn't
  * taken it from the list, or the list is too old to merge by. Null for one that isn't ready.
  */
 export function mergeOf(entry: NextPull, inbox: Inbox, sent: readonly string[]): MergePull | string | null {
@@ -31,6 +35,6 @@ export function mergeOf(entry: NextPull, inbox: Inbox, sent: readonly string[]):
   if (!isReady(entry)) return null;
   const { head } = pull;
   if (inbox.state !== "synced" || isOld(pull, inbox) || head === null) return "Merge when synced";
-  if (sent.includes(sentKey({ ...pull, head }))) return "Merge sent";
+  if (isSent({ ...pull, head }, sent)) return "Merge sent";
   return { ...pull, head };
 }

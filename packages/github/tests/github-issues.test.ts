@@ -70,6 +70,7 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
       readSettings: () => ({ readCode: false, neverRead: {} }),
       reviewFolders: () => [],
       onComments: () => undefined,
+      onMergeFailed: () => undefined,
     },
     fetch:
       get ??

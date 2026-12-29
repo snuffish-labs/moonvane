@@ -48,9 +48,15 @@ function gitHub(taken: Answer, looks: unknown[] = [], reads: object[] = [open], 
   const wait = async (ms: number) => {
     now += ms;
   };
-  const merge = (ask: GitHubMergeAsk, of: object = pull) =>
-    mergeOnGitHub({ ...pull, ...of }, ask, "made-up", get, { wait, now: () => now });
-  return { asked, merge, looks: () => looked };
+  const sent = (ask: GitHubMergeAsk) => mergeOnGitHub(pull, ask, "made-up", get, { wait, now: () => now });
+  const merge = async (ask: GitHubMergeAsk) => (await sent(ask)).state;
+  /** How one ended that GitHub was still at. */
+  const end = async (ask: GitHubMergeAsk) => {
+    const took = await sent(ask);
+    if (took.state !== "merging") throw new Error(`It was ${took.state} at once`);
+    return took.end();
+  };
+  return { asked, merge, end, looks: () => looked, minutes: () => now / 60_000 };
 }
 
 describe("a merge on GitHub", () => {
@@ -88,6 +94,23 @@ describe("a merge on GitHub", () => {
 
   it("says GitHub is still at it after some seconds", async () => {
     expect(await gitHub({ body: pending }, [pending]).merge(squash)).toBe("merging");
+  });
+
+  it("can then be followed to its end, without being sent again", async () => {
+    const slowly = (...then: unknown[]) => [...Array.from({ length: 20 }, () => pending), ...then];
+    const done = gitHub({ body: pending }, slowly(merged));
+    expect(await done.end({ ...squash, deleteBranch: true })).toBe("merged");
+    expect(done.asked.map((a) => a.method)).toEqual(["PUT", "DELETE"]);
+    expect(await gitHub({ body: pending }, slowly({ status: "enqueued", details: {} })).end(queue)).toBe("queued");
+    const no = gitHub({ body: pending }, slowly(failed("A required check failed")));
+    await expect(no.end(squash)).rejects.toThrow("A required check failed. #7 wasn't merged.");
+  });
+
+  it("is given up on after some minutes, saying to check it", async () => {
+    const never = gitHub({ body: pending }, [pending]);
+    await expect(never.end(squash)).rejects.toThrow("still at it after 10 minutes: #7 is still open. Check it before");
+    expect(never.minutes()).toBeLessThan(11);
+    expect(never.asked).toHaveLength(1);
   });
 
   it("isn't sent again when no answer comes: it looks whether it was merged, and says so when it can't tell", async () => {

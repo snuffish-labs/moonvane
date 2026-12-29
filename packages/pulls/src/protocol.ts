@@ -147,6 +147,8 @@ export type HowToMerge = {
    * after it was put there. `thrown` until it is put there again or gets a push.
    */
   queue: { state: "out" } | { state: "in"; place: number | null } | { state: "thrown"; why: string | null } | null;
+  /** GitHub took your merge at this commit and is still at it, or has just merged it; absent otherwise. */
+  sent?: true;
 };
 
 /**

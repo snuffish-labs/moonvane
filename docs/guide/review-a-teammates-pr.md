@@ -126,7 +126,9 @@ If someone pushed since the list was read, or a policy says no, nothing is merge
 is an old one, as when you are offline, the panel says *Merge when synced*.
 
 On GitHub the arrow has the ways the repository allows. MoonVane starts with the way you used last. The dialog asks
-about the branch only where GitHub doesn't delete it itself, and never touches one in a fork.
+about the branch only where GitHub doesn't delete it itself, and never touches one in a fork. When GitHub takes long over
+a merge, the row says *Merge sent* until it is done. If it comes to nothing, MoonVane says why over the window and the row
+has **Merge…** again.
 
 Where the branch you target has a merge queue, the button is **Put in the queue**. GitHub then tests the pull request
 with those ahead of it and merges it. Its row says *In the merge queue, 2nd in line* under *Waiting for others* until it
@@ -321,11 +323,10 @@ Right-click a thread in the list, or focus it and press ⇧F10, for its menu, ti
 Comments read as Azure DevOps shows them: Markdown with its links, tables, quotes and emoji, and a bot's **Details**
 folded until you open it. Images in a comment show as their alt text, and other HTML as plain text.
 
-A link to a work item in Azure DevOps or to another pull request in your list, there or on GitHub, opens in MoonVane, from a
-comment and from the description,
-and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
-A link to one comment of a pull request, or to one file of one in Azure DevOps, shows the pull request in your list, and says there what the link is
-to. Press ↵, or **Go on to the comment** or **Go on to the file**, to open the review at it. If the comment or the file
+A link to a work item in Azure DevOps, or to another pull request in your list, there or on GitHub, opens in MoonVane,
+from a comment and from the description, and **Esc** brings you back to the link, with the reply you were writing. Hold ⌘ as you click to open it in the browser.
+A link to one comment of a pull request, or to one file of one in Azure DevOps, shows the pull request in your list, and
+says there what the link is to. Press ↵, or **Go on to the comment** or **Go on to the file**, to open the review at it. If the comment or the file
 isn't there any more, the review says so.
 Finish or cancel a comment, a question on a line or a suggestion you are editing first: until then, a link takes you back
 to it.
