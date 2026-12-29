@@ -41,6 +41,9 @@ const CLOSED = new Set([
   "The user closed this question without answering it and wrote a message instead. Go by that message.",
 ]);
 
+/** Whether what a call got is your no to it, or a card you closed: it never ran. */
+export const isDenied = (content: string): boolean => CLOSED.has(content) || /^The user denied this[.:]/.test(content);
+
 function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
   const content = typeof p.content === "string" ? p.content : "";
   if (p.state === "error") return CLOSED.has(content) || CUT.test(content) ? "idle" : "error";

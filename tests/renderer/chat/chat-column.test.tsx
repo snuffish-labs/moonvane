@@ -337,6 +337,7 @@ describe("ChatColumn", () => {
     // A command says nothing about the question, and waits its turn. A path isn't one.
     const commands = [{ name: "compact", description: "", argumentHint: "" }];
     column({ cards: [asks(one)], commands, draft: "/compact keep the plan" });
+    expect(says("the question")).toBeNull();
     expect(send(/^Send instead/)).toBeNull();
     cleanup();
     column({ cards: [asks(one)], commands, draft: "/compactor.ts first" });

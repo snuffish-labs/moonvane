@@ -29,6 +29,8 @@ interface WaitingBandProps {
   keys?: boolean;
   /** The oldest one is answered in Needs you, where you can still undo it. */
   held?: boolean;
+  /** What you are writing is a command, which waits its turn and closes nothing. */
+  command?: boolean;
   /** A held compact's Hand off, for the card with this id. */
   onHandOff: (id: string) => void;
   /** True when the session runs a plan's phase, so a trust card notes trust carries across phases (PL7). */
@@ -53,7 +55,7 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
         // The other cards' keys in the chat are the message box's too.
         keys={card.kind === "proposal" && on.keys === true}
         held={on.held}
-        closes={!on.held && closesWithWords(card)}
+        closes={!on.held && !on.command && closesWithWords(card)}
         {...(on.inPlan ? { inPlan: true } : {})}
       />
     </div>

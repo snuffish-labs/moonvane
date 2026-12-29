@@ -375,6 +375,7 @@ export function ChatColumn(props: ChatColumnProps) {
         onReview={props.onReview}
         keys={props.visible}
         held={held}
+        command={isCommand(props.draft, props.commands)}
         childId={last.key}
         inPlan={Boolean(props.plan)}
         onHandOff={(id) => {
