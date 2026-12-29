@@ -5,7 +5,7 @@
 import type { BlockNode, InlineNode, MarkdownDocument, MarkdownExtension, ParseOptions } from "@tanstack/markdown";
 import { streamingMarkdownExtension } from "@tanstack/markdown/extensions/streaming";
 import { parseMarkdown } from "@tanstack/markdown/parser";
-import { commentText } from "../../shared/plain-text.js";
+import { commentText, DETAILS_CLOSE, DETAILS_OPEN } from "../../shared/plain-text.js";
 
 /**
  * Claude's text, while it streams and after: each update parses the whole text again, and the streaming extension
@@ -24,9 +24,7 @@ export function parseFile(source: string): MarkdownDocument {
   return parseMarkdown(source, FILE);
 }
 
-const DETAILS_OPEN = /^\s*<details>\s*(?:<summary>(.*?)<\/summary>)?\s*$/i;
 const SUMMARY = /^\s*<summary>(.*?)<\/summary>\s*$/i;
-const DETAILS_CLOSE = /^\s*<\/details>\s*$/i;
 
 /** The `<summary>` on the first line that isn't blank from `at`, and the line after it; none leaves `at` as it is. */
 function summaryAfter(lines: string[], at: number): { title: string | undefined; at: number } {

@@ -130,6 +130,9 @@ export function WrittenLink({ href = "", ...rest }: AnchorHTMLAttributes<HTMLAnc
   useEffect(() => {
     if (!back || at?.back.current !== href) return;
     at.back.current = null;
+    // A link in a closed fold can't take the focus.
+    for (let fold = link.current?.closest("details"); fold; fold = fold.parentElement?.closest("details"))
+      fold.open = true;
     link.current?.focus();
   }, [back, at, href]);
   const onClick = (e: MouseEvent) => {

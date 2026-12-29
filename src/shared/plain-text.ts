@@ -68,12 +68,20 @@ export function commentText(text: string): string {
     .replace(/:([a-z0-9_+-]+):/g, (raw, name: string) => EMOJI[name] ?? raw);
 }
 
+/** A fold in a comment opens and closes on lines of their own; anywhere else the tags are text. */
+export const DETAILS_OPEN = /^\s*<details>\s*(?:<summary>(.*?)<\/summary>)?\s*$/i;
+export const DETAILS_CLOSE = /^\s*<\/details>\s*$/i;
+const FENCE = /^\s*(?:```|~~~)/;
+
 /** What a comment says outside its folds, or all of it where that is nothing. */
 function unfolded(markdown: string): string {
   let depth = 0;
-  const outside = markdown.split(/(<\/?details>)/i).filter((part) => {
-    if (/^<details>$/i.test(part)) depth++;
-    else if (/^<\/details>$/i.test(part)) depth = Math.max(0, depth - 1);
+  let code = false;
+  const outside = markdown.split("\n").filter((line) => {
+    if (depth === 0 && FENCE.test(line)) code = !code;
+    if (code) return true;
+    if (DETAILS_OPEN.test(line)) depth++;
+    else if (depth > 0 && DETAILS_CLOSE.test(line)) depth--;
     else return depth === 0;
     return false;
   });

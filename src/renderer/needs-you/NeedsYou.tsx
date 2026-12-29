@@ -48,7 +48,7 @@ import { AskText } from "./AskText.js";
 import { BuildView } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
-import { FILTERS, filtered, fits, type Listed, listed, type NeedsYouAt, shownCard } from "./place.js";
+import { FILTERS, filtered, fits, type Listed, linkIn, listed, type NeedsYouAt, shownCard } from "./place.js";
 import { Quiet } from "./Quiet.js";
 import { Commented, CommentList, Mentioned, SaidView } from "./Said.js";
 import { answeredAt } from "./ways.js";
@@ -436,7 +436,7 @@ export function NeedsYou(props: NeedsYouProps) {
     sending,
     order = "least-sure",
     said,
-    at: { open, filter, linked = null },
+    at,
     onAt,
     answer,
     undo,
@@ -454,6 +454,7 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
+  const { open, filter } = at;
   const chips = useKeys(mac);
   const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
   const place = (item: Counted) => {
@@ -482,6 +483,7 @@ export function NeedsYou(props: NeedsYouProps) {
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
+  const back = linkIn(current, at);
   // J, K and S open a card in place without moving focus, so nothing else would bring it into sight.
   useActiveInView(current && `kd-needs-${current.card.id}`);
   const newest = sending.at(-1)?.card.id;
@@ -535,7 +537,7 @@ export function NeedsYou(props: NeedsYouProps) {
       if (
         e.key === "Enter" &&
         e.target instanceof Element &&
-        e.target.closest("button, input, textarea, select, a, label")
+        e.target.closest("button, input, textarea, select, a, label, summary")
       )
         return;
       // A held key would undo one answer after another, or run through the cards. In the sidebar, j/k walk its rows.
@@ -591,7 +593,7 @@ export function NeedsYou(props: NeedsYouProps) {
         data-plan-state={"plan" in item ? item.plan.state : undefined}
         tabIndex={-1}
         // The link you came back to has the focus instead.
-        data-view-focus={linked === null || undefined}
+        data-view-focus={back === null || undefined}
       >
         {openCardHead(item)}
         <OpenBody
@@ -604,7 +606,7 @@ export function NeedsYou(props: NeedsYouProps) {
           goTo={goTo}
           onNotNow={setAside}
           picture={picture}
-          back={linked}
+          back={back}
           onFix={onFix}
           onHandOff={onHandOff}
         />

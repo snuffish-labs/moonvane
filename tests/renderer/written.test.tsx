@@ -151,12 +151,12 @@ const devOps = {
 const newComment = {
   ...{ organization, repositoryId: the(1482).repositoryId, pull: 1482, title: "Retry", thread: 4, comment: 1 },
   ...{ author: "Anna Lind", path: null, line: null, published: "2026-12-26T11:00:00Z" },
-  text: `See [this change](${pullUrl(1482)}) and [the task](${itemUrl(9013)})`,
+  text: `See [this change](${pullUrl(1482)}) and [the task](${itemUrl(9013)})\n\n<details>\n\n[The log](${itemUrl(9020)})\n</details>`,
 };
-const queue = [mentionEntry(discussion), ...commentEntries([newComment])];
+let queue = [mentionEntry(discussion), ...commentEntries([newComment])];
 const nothing = () => {};
 const needsYou = {
-  ...{ queue, sending: [], said: "", buildsTrouble: null, earlier: [], mac: true, wrap: false, now: NOW },
+  ...{ sending: [], said: "", buildsTrouble: null, earlier: [], mac: true, wrap: false, now: NOW },
   ...{ answer: nothing, undo: nothing, onFix: nothing, onOpenCloud: nothing, onNotNow: nothing, onReopen: nothing },
   ...{ onOpenComment: nothing, onOpenMentioned: nothing, onHandOff: nothing, onNewSession: nothing },
   ...{ repositoryOf: () => null, sessionName: String, picture: never },
@@ -203,7 +203,9 @@ function Views() {
               />
             </div>
           )}
-          {view === "needs-you" && <NeedsYou {...needsYou} at={route["needs-you"]} onAt={change.needsYou} go={move} />}
+          {view === "needs-you" && (
+            <NeedsYou {...{ ...needsYou, queue }} at={route["needs-you"]} onAt={change.needsYou} go={move} />
+          )}
           {view === "devops" && <DevOpsView {...devOps} now={NOW} at={devops} onAt={change.devops} />}
         </main>
       </Linked>
@@ -339,6 +341,28 @@ describe("a link in Needs you", () => {
     act(() => go({ view: "devops" }));
     act(() => go({ view: "needs-you" }));
     await waitFor(() => expect(document.activeElement?.className).toBe("kd-needs-open"));
+  });
+
+  it("unfolds the part of a comment that the link you come back to stands in", async () => {
+    show({ view: "needs-you" });
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.click(await screen.findByText("The log"));
+    await page(9020);
+    esc();
+    const back = await screen.findByText("The log");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(back.closest("details")?.open).toBe(true);
+  });
+
+  it("comes back to the first card when the one with the link is gone", async () => {
+    show({ view: "needs-you" });
+    expect(await follow("that")).toBe(true);
+    await page(9013);
+    const all = queue;
+    queue = queue.slice(1);
+    esc();
+    await waitFor(() => expect(document.activeElement?.className).toBe("kd-needs-open"));
+    queue = all;
   });
 });
 

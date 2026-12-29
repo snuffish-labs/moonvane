@@ -11,6 +11,11 @@ describe("a comment's words on one line", () => {
       "Passed. Bye",
     ],
     ["<details>\n<summary>Only this</summary>\n\nand its fold\n</details>", "Only this and its fold"],
+    ["Put the log in `<details>`, it is long. Then merge.", "Put the log in <details>, it is long. Then merge."],
+    [
+      "Like this:\n```html\n<details>\nlog\n</details>\n```\nthen this",
+      "Like this: <details> log </details> then this",
+    ],
     ["Either a | b or #12", "Either a | b or #12"],
   ])("%j", (markdown, words) => expect(commentWords(markdown)).toBe(words));
 });

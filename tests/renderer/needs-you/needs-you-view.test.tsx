@@ -1060,7 +1060,8 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
       "",
       "</details>",
     ].join("\n");
-    render(<Queue queue={[question, ...commentEntries([{ ...comment, text }])]} />);
+    const onOpenComment = vi.fn();
+    render(<Queue queue={[question, ...commentEntries([{ ...comment, text }])]} onOpenComment={onOpenComment} />);
     const row = screen.getByRole("button", { name: /^Comment/ });
     expect(row.querySelector(".kd-needs-row-text")?.textContent).toBe(
       "Jonas B.: ✔️ Coverage check succeeded. 118/120 (98.33 %) lines are covered up to Update 7.",
@@ -1068,6 +1069,9 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     fireEvent.click(row);
     expect(screen.getByText("Details").closest("details")?.open).toBe(false);
     expect(screen.getByRole("cell", { name: "Refund.cs", hidden: true })).toBeTruthy();
+    // Enter on the fold is the fold's.
+    fireEvent.keyDown(screen.getByText("Details"), { key: "Enter" });
+    expect(onOpenComment).not.toHaveBeenCalled();
   });
 
   it("share one card when they are on the same pull request, which lists them and opens at the first", () => {

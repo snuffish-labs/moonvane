@@ -69,3 +69,7 @@ export const named = (queue: readonly Entry[], at: NeedsYouAt): NeedsYouAt => ({
   ...at,
   open: shownCard(filtered(listed(queue), at.filter), at.open)?.card.id ?? null,
 });
+
+/** The link you came back to in the entry `shown`; it went with its entry when that one is gone. */
+export const linkIn = (shown: Entry | undefined, { open, linked }: NeedsYouAt): string | null =>
+  (shown?.card.id === open && linked) || null;
