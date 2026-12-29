@@ -131,6 +131,13 @@ import { Alerts, dockIconFile, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { AppGuard } from "./other-apps/guard.js";
 import { OtherApps } from "./other-apps/other-apps.js";
+import { pagesOf } from "./performance/electron-processes.js";
+import { Performance } from "./performance/performance.js";
+import { processTable } from "./performance/process-table.js";
+import { PerformanceRecord } from "./performance/record.js";
+import { Recorder } from "./performance/recorder.js";
+import { MainWatch, slowMomentOf } from "./performance/slow-moments.js";
+import { SUMMARY_MS, summary } from "./performance/summary.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
@@ -316,6 +323,7 @@ const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const DRAWING_ENDED = "drawing:ended";
 const DRAWING_ASK_FRAMES = "drawing:ask-frames";
 const DRAWING_FRAMES = "drawing:frames";
+const PERFORMANCE_SLOW = "performance:slow";
 const SPINNER_CHANGED = "look:spinner-changed";
 const CODE_LOOK_CHANGED = "look:code-changed";
 const VIM_CHANGED = "keys:vim-changed";
@@ -821,6 +829,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
+        if (msg.type === "started") usage.startedIn(all.linkOf(id), msg.pid, msg.claude);
         otherApps.heard(id, msg);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
@@ -1160,7 +1169,7 @@ function fromPage(e: IpcMainEvent | IpcMainInvokeEvent, appUrl: string): boolean
 function handle(channel: string, fn: (...args: unknown[]) => unknown): void {
   ipcMain.handle(channel, (e, ...args: unknown[]) => {
     if (!fromPage(e, PAGE_URL)) throw new Error(`${channel} is only for MoonVane's page`);
-    return fn(...args);
+    return mainWatch.during(channel, () => fn(...args));
   });
 }
 
@@ -1185,15 +1194,16 @@ async function openFeedback(): Promise<void> {
 /** The version, and in a build from a checkout (`npm start`) the commit it was built from. */
 async function versionText(): Promise<string> {
   const version = `MoonVane ${app.getVersion()}, ${process.platform} ${process.arch} ${release()}`;
-  if (app.isPackaged) return version;
-  // A build run outside a checkout, or without git, still sends its feedback; the text says why the commit is missing.
-  const commit = await new Promise<string>((resolve) =>
+  return app.isPackaged ? version : `${version}, commit ${await checkoutCommit()}`;
+}
+
+/** A build run outside a checkout, or without git, goes on; the text says why the commit is missing. */
+const checkoutCommit = () =>
+  new Promise<string>((resolve) =>
     execFile("git", ["-C", app.getAppPath(), "rev-parse", "--short", "HEAD"], (err, out) =>
       resolve(err ? `unknown (${err.message.split("\n")[0]})` : out.trim()),
     ),
   );
-  return `${version}, commit ${commit}`;
-}
 
 /** Who edited what in a folder that sessions share, for Review (SS7). */
 const editors = new FolderEditors({
@@ -1552,6 +1562,53 @@ const terminals: Terminals = new Terminals({
   onWrote: (id, text) => win?.webContents.send(TERMINAL_WROTE, id, text),
 });
 
+/** What MoonVane and its sessions use of the computer, and the record of it (plan PM). */
+const usage = new Performance(process.pid, processTable(join(root, "dist", "native", "mac-processes")), () => {
+  // One that was just closed may still have a server that stops.
+  const links = new Map(sessions?.list().map(({ id, link }) => [id, link]));
+  const linked = <T extends { session: string }>(of: T[]) =>
+    of.flatMap((its) => {
+      const session = links.get(its.session);
+      return session === undefined ? [] : [{ ...its, session }];
+    });
+  return {
+    electron: app.getAppMetrics(),
+    pages: pagesOf({
+      ...{ main: win, panel, isDrawing },
+      apps: linked(
+        (appPages?.sessions() ?? []).flatMap((session) => {
+          const contents = appPages?.contents(session);
+          return contents ? [{ session, contents }] : [];
+        }),
+      ),
+    }),
+    started: linked([...terminals.shells(), ...appServers.processes()]),
+  };
+});
+const performanceRecord = new PerformanceRecord(join(app.getPath("userData"), "performance"));
+/** What the version is can't change while MoonVane runs, and asking git costs a process. */
+let build: Promise<string> | null = null;
+const recorder = new Recorder({
+  read: usage.reader(),
+  record: performanceRecord,
+  build: () => {
+    const mine = builtFrom(join(app.getAppPath(), "package.json"));
+    build ??= Promise.resolve(mine?.slice(0, 7) ?? checkoutCommit()).then((commit) => `${app.getVersion()} ${commit}`);
+    return build;
+  },
+  failed: (err) => log.error("recording what MoonVane uses", err),
+});
+const mainWatch = new MainWatch({
+  onSlow: (moment) => recorder.slow(moment),
+  inFront: () => BrowserWindow.getFocusedWindow() !== null,
+});
+/** What the record says of the last day, for a bug report; that it can't be read keeps no report from being sent. */
+const usageSummary = () =>
+  performanceRecord.since(SUMMARY_MS, Date.now()).then(summary, (err: unknown) => {
+    log.error("reading the record of what MoonVane used", err);
+    return [`  can't be read: ${err instanceof Error ? err.message : err}`];
+  });
+
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
@@ -1560,7 +1617,11 @@ const STORE_FLUSH_MS = 2_000;
 /** macOS and Linux say that they shut down right before they quit each app; one that was called off is over by then. */
 const SHUTDOWN_MS = 60_000;
 let shutdownAt: number | null = null;
-void app.whenReady().then(() => powerMonitor.on("shutdown", () => (shutdownAt = Date.now())));
+void app.whenReady().then(() => {
+  powerMonitor.on("shutdown", () => (shutdownAt = Date.now()));
+  powerMonitor.on("suspend", () => mainWatch.sleeps(true));
+  powerMonitor.on("resume", () => mainWatch.sleeps(false));
+});
 
 /** The sessions that get a message of yours once they run: the window has it, and quitting would cut its turn off. */
 const startingWithMessage = () =>
@@ -1664,7 +1725,9 @@ function currentVersions(): Versions {
 /** For a bug report: versions, the sessions and how they ended, and the end of main's log, on the clipboard. */
 async function writeDiagnostics(): Promise<void> {
   const mainLog = await readFile(log.path, "utf8");
-  clipboard.writeText(diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), mainLog));
+  clipboard.writeText(
+    diagnostics(currentVersions(), sessions?.list() ?? [], await usageSummary(), app.getPath("logs"), mainLog),
+  );
 }
 
 /** Help › Copy diagnostics: a failure shows in the inline error banner. */
@@ -2090,6 +2153,13 @@ app.whenReady().then(async () => {
     if (fromPage(e, PAGE_URL)) return drawingGuard.frames(typeof ms === "number" ? ms : null);
     log.warn(`refused ${DRAWING_FRAMES} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
   });
+  ipcMain.on(PERFORMANCE_SLOW, (e, ms: unknown, busyMs: unknown, doing: unknown) => {
+    const moment = fromPage(e, PAGE_URL) ? slowMomentOf(ms, busyMs, doing) : null;
+    if (moment) recorder.slow(moment);
+    else log.warn(`refused ${PERFORMANCE_SLOW} from ${e.senderFrame?.url ?? "a frame that is gone"}`);
+  });
+  recorder.start();
+  mainWatch.start();
   serveSettings({
     ipcMain: ipc,
     fromSettings,
@@ -2397,7 +2467,13 @@ app.whenReady().then(async () => {
       home: homedir(),
       version: versionText,
       diagnostics: async () =>
-        diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
+        diagnostics(
+          currentVersions(),
+          sessions?.list() ?? [],
+          await usageSummary(),
+          app.getPath("logs"),
+          await readFile(log.path, "utf8"),
+        ),
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });

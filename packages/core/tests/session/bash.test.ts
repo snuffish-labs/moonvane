@@ -64,6 +64,12 @@ async function pidIn(file: string): Promise<number> {
 }
 
 describe("runShell", () => {
+  it("tells the pid of the shell it runs the command in", async () => {
+    const started: number[] = [];
+    const { output } = await runShell("echo $$", dir, new AbortController().signal, (pid) => started.push(pid));
+    expect(started).toEqual([Number(output)]);
+  });
+
   it("runs the command in the folder and gives back its exit code with stdout and stderr in one output", async () => {
     const result = await runShell("pwd; echo to-err >&2; exit 3", dir, new AbortController().signal);
     expect(result).toEqual({

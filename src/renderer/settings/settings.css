@@ -296,6 +296,20 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* Servers and plugins (board SE-servers): the field, and under it what the pasted server is and where it holds. */
+.kd-server-add {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.kd-server-add > .kd-settings-error {
+  margin: 0;
+}
+.kd-server-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 /* Projects: what a project sets for itself, at the row's end, each with the file it is in. */
 .kd-settings-overrides {
   display: flex;

@@ -8,8 +8,17 @@ export type Versions = { app: string; electron: string; chrome: string; node: st
 /** Lines from the end of main's log: enough to hold the errors around a problem, short enough to paste. */
 const LOG_LINES = 60;
 
-/** The report: versions, the sessions with their state and last error, where the logs are, and main's latest lines. */
-export function diagnostics(versions: Versions, sessions: SessionInfo[], logsDir: string, mainLog: string): string {
+/**
+ * The report: versions, the sessions with their state and last error, what MoonVane used, where the logs are, and main's
+ * latest lines.
+ */
+export function diagnostics(
+  versions: Versions,
+  sessions: SessionInfo[],
+  performance: string[],
+  logsDir: string,
+  mainLog: string,
+): string {
   const tail = mainLog.trimEnd().split("\n").slice(-LOG_LINES);
   return [
     `MoonVane ${versions.app}`,
@@ -18,6 +27,9 @@ export function diagnostics(versions: Versions, sessions: SessionInfo[], logsDir
     "",
     "Sessions:",
     ...(sessions.length > 0 ? sessions.map(sessionLine) : ["  none"]),
+    "",
+    "Performance:",
+    ...performance,
     "",
     `Logs: ${logsDir}`,
     "",

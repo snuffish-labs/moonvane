@@ -1,8 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ModelInfo } from "@moonvane/core/default-model";
+import { worktreesOf } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorBannerQueue } from "../../../src/main/app/error-banner.js";
 import { openLog } from "../../../src/main/app/log.js";
@@ -346,6 +356,24 @@ describe("MainSettings", () => {
     expect(h.onForgotFolder).not.toHaveBeenCalled();
     await h.store.set("forgetFolder", "/tmp/repo");
     expect(h.onForgotFolder).toHaveBeenCalledExactlyOnceWith("/tmp/repo");
+  });
+
+  it("forgets what a worktree's card remembered with its repository's folder, also through a link, or alone", async () => {
+    const h = harness();
+    const web = realpathSync(tempDir("moonvane-web-"));
+    const link = join(h.userData, "link");
+    symlinkSync(web, link);
+    const remember = async () => {
+      h.store.rememberTrust(link, "one", () => undefined);
+      h.store.rememberTrust(worktreesOf(web), "two", () => undefined);
+      await h.store.flushed();
+    };
+    await remember();
+    await h.store.set("forgetFolder", link);
+    expect(h.store.current.trustedFolders).toEqual({});
+    await remember();
+    await h.store.set("forgetFolder", worktreesOf(web));
+    expect(h.store.current.trustedFolders).toEqual({ [link]: "one" });
   });
 
   it("keeps each settings you trusted in your pull requests, and only a folder's last", async () => {

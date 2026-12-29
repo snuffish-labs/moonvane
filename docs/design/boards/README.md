@@ -50,6 +50,10 @@ chat*, which Snuffish picked together for [#2380](https://github.com/snuffish-la
 `CT-files` is the `@` menu in the message box, taken from the build in Mocha and Latte on 2026-12-29, after direction *A · One line for
 each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moonvane/issues/2374). The files are made up.
 
+`V-Trust-worktree` is the trust card in a worktree MoonVane made, taken from the build in Mocha and Latte on 2026-12-29, after
+direction *A · The box means the repository* that Snuffish picked for [#2419](https://github.com/snuffish-labs/moonvane/issues/2419).
+The folder and its settings are made up.
+
 `CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
 [#2300](https://github.com/snuffish-labs/moonvane/issues/2300).
@@ -342,6 +346,8 @@ the session beside it is filler. They win over the older Settings boards on wher
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
 build's has one. `SE-login` is Accounts with Claude Code's login picked, direction *In Settings, Accounts* of
 [the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
+`SE-servers` is Servers and plugins with a line pasted, direction *In Settings, a section of its own* of
+[three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA), which Snuffish picked that day together with the session's menu.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,

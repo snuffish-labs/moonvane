@@ -61,6 +61,7 @@ const actionsFor = (query: string) => ACTIONS.filter((a) => fuzzyMatches(query, 
 
 /** Where a section's changes go: Claude Code's file, or MoonVane's settings.json or keys.json. */
 function savedWhere(s: Section, { file, keysFile }: SettingsSnapshot): string {
+  if (s.servers) return "Kept in Claude Code's own files, so a terminal has them too";
   if (s.claude) return `Saved to Claude Code's ${CLAUDE_FILE}`;
   return `Saved as you change · ${s.keys ? keysFile : file}`;
 }
@@ -95,6 +96,7 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M3 13.5c.8-2.6 2.7-4 5-4s4.2 1.4 5 4" />
     </>
   ),
+  servers: <path d="M6 2v4M10 2v4M4 6h8v2.5a4 4 0 0 1-8 0zM8 12.5V15" />,
   projects: <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" />,
   keyboard: (
     <>
@@ -211,6 +213,10 @@ const KEY_MAP_WORDS = "your key map remap rebind change keys shortcuts keys.json
 const ACCOUNT_WORDS =
   "accounts claude oauth sessions sign in with claude code's login claude.ai connectors setup-token subscription token keychain azure devops sign in personal access token azure cli organizations where it goes terms local checkouts repository folder antigravity your team sprint follow github cli repositories you track tracking";
 
+/** What a search finds Servers and plugins by, for the same reason. */
+const SERVER_WORDS =
+  "servers and plugins mcp server add remove connect tools claude mcp add .mcp.json address command plugin marketplace install";
+
 /** Replaces ⌘ with Ctrl in row notes off macOS, so Settings never shows Mac glyphs on Linux or Windows. */
 const noteText = (note: string, mac: boolean) => (mac ? note : note.replaceAll("⌘", "Ctrl"));
 
@@ -261,6 +267,8 @@ type Props = {
   onForgetTour: () => Promise<void>;
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
+  /** Settings › Servers and plugins, which does too. */
+  servers: ReactNode;
   /** Changes the key of a shortcut, and tells main while a row waits for one. */
   keyBridge: KeyChanges["bridge"];
   /** Settings › Phone, which asks main itself. */
@@ -322,6 +330,7 @@ export function SettingsView({
   onAction,
   onForgetTour,
   accounts,
+  servers,
   keyBridge,
   phone,
   optOut,
@@ -363,6 +372,7 @@ export function SettingsView({
   const q = query.trim().toLowerCase();
   const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
+  const matchesServers = !q || fuzzyMatches(q, SERVER_WORDS);
   const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
   // Searching looks through every section; otherwise only the chosen one shows.
   const sections = q
@@ -382,10 +392,15 @@ export function SettingsView({
             (s.keys && (findShortcuts(keys, q).length > 0 || fuzzyMatches(q, KEY_MAP_WORDS))) ||
             (s.advanced && actionsFor(q).length > 0) ||
             (s.accounts && matchesAccounts) ||
+            (s.servers && matchesServers) ||
             (s.phone && matchesPhone) ||
             (s.projects && anyProject(projectsFor(projects, q))),
         )
     : sectionsOn(mac).filter((s) => s.id === shown);
+
+  /** What a section that asks main itself shows. */
+  const ownPage = (s: Section) =>
+    (s.accounts && matchesAccounts && accounts) || (s.servers && matchesServers && servers) || null;
 
   /** Shows why `work` failed; resolves true once it succeeded. */
   const shownError = useCallback((work: Promise<void>): Promise<boolean> => {
@@ -496,7 +511,7 @@ export function SettingsView({
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
               {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings)}</span>}
             </header>
-            {s.accounts && matchesAccounts && accounts}
+            {ownPage(s)}
             {/* A search is for a row, so it leaves the preview out. */}
             {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
             {(!s.keys || q) && groupsOf(s)}

@@ -72,6 +72,11 @@ export type McpServerInfo = {
   /** Empty until it is connected. */
   tools: McpToolInfo[];
 };
+/**
+ * What Remember on the card of a worktree MoonVane made is kept under, beside the folders: `repository`'s own answer
+ * stays apart, so neither replaces the other where the two load other settings.
+ */
+export const worktreesOf = (repository: string) => `worktrees-of/${repository}`;
 export type TrustCard = {
   id: string;
   kind: "trust";
@@ -79,6 +84,8 @@ export type TrustCard = {
   settings: FolderSettings;
   /** The repository whose pull requests of yours a remembered answer holds for; absent when it holds for the folder. */
   repository?: string;
+  /** The repository MoonVane made the folder as a worktree of: a remembered answer holds for it and all its worktrees. */
+  worktreeOf?: string;
 };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
@@ -160,6 +167,8 @@ export type HostMsg =
   | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
+  /** The session started a Claude Code, whose process has this pid. */
+  | { type: "started"; pid: number; claude: boolean }
   /**
    * The user rewound a coordinator, or removed a turn of it: the messages of theirs that are still in its conversation.
    * `removed`: what they said in the removed turn, and when each part of it was.
@@ -840,6 +849,13 @@ function queuedOf(count: unknown): HostMsg | null {
 
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", sentOf],
+  [
+    "started",
+    (m) =>
+      Number.isInteger(m.pid) && typeof m.claude === "boolean"
+        ? { type: "started", pid: m.pid as number, claude: m.claude }
+        : null,
+  ],
   ["mode", (m) => modeMsgOf(m.mode)],
   ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
