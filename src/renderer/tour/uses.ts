@@ -256,7 +256,7 @@ export const USES: Record<string, readonly Use[]> = {
   "order-workspaces": [
     drop('.kd-sidebar-list:has([data-dragged="gap"])'),
     ...press("⌥↑ · ⌥↓", { at: SIDEBAR }),
-    ...click("Move up · Move down", ".kd-ctx"),
+    ...click("Move up · Move down", '.kd-ctx:not([aria-label="This row"])'),
   ],
   "pin-a-workspace": [...click("Pin workspace · Unpin workspace")],
   "step-into-a-workspace": [...press("L · H", { at: SIDEBAR }), inside(".kd-workspace-member")],
