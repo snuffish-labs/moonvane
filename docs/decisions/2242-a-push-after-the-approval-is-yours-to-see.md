@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
+- **Amended by:** [2352. A push after the approval counts as seen wherever you read it](2352-reading-a-late-push-anywhere-counts.md)
 
 ## Context
 

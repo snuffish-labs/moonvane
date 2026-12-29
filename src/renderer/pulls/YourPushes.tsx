@@ -7,6 +7,7 @@ import { errorText } from "../error-text.js";
 import { PUSHES } from "../review/panels.js";
 import { hostOf } from "./host.js";
 import { lastRange } from "./Iterations.js";
+import type { YourTab } from "./left.js";
 import { keyOf } from "./next.js";
 import { type Loading, PushesTab } from "./PullReview.js";
 
@@ -23,14 +24,14 @@ export const pushHints = (count: number | null, chips: Chips): readonly KeyHint[
     : [];
 
 /**
- * Your pull request's pushes, with yours by "You". They take several requests, so they are read once their tab is `open`,
+ * Your pull request's pushes, with yours by "You". They take several requests, so they are read once a tab that needs them is `open`,
  * and again there only after a push or a read that failed. An open tab keeps the list, and what you picked in it, while it
  * is read again; one that opens later starts from the new list.
  */
 export function usePushes(
   read: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>,
   pull: InboxPull,
-  open: boolean,
+  open: YourTab | false,
 ): { loaded: Loading<PullIteration[]>; count: number | null } {
   const { organization, repositoryId, id } = pull;
   const key = `${keyOf(pull)}@${pull.head}`;

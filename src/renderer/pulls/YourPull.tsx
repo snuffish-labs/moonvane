@@ -438,7 +438,7 @@ export function YourPull(props: {
   const push = useSeePush({ pull, asked: props.asked, iterations: props.iterations, setRange });
   const files = useFilesRead(props.diff, pull, range, shown === "files", push.finding);
   useSeen(push, shown, files.state);
-  const pushes = usePushes(props.iterations, pull, needsPushes(shown, pull));
+  const pushes = usePushes(props.iterations, pull, needsPushes(shown, pull) && shown);
   const next = () => threadList.move(1);
   const list: CardList | null = {
     comments: { ...threadList, press: current ? () => press(current) : null, next },
@@ -710,9 +710,8 @@ function YourFiles(props: {
   const [viewedError, setViewedError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setViewedError);
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
-  const pushes = props.pushes.state === "ready" ? props.pushes.value : [];
   const inFiles = { range, files, viewed, onFiles: true, active: true, state: loaded.state, stale: false };
-  useReadPush(pull, pushes, inFiles, props.onTrouble);
+  useReadPush(pull, props.pushes, inFiles, props.onTrouble);
   const diffs = useDiffs(files, viewed);
   const [notThere, setNotThere] = useState<string | null>(null);
   useEffect(() => {

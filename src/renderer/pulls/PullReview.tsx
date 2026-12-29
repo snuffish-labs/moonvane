@@ -869,7 +869,7 @@ export function PullReview({
     [loaded, pull.firstRead],
   );
   const inFiles = { range, files, viewed, onFiles: tab === "files", active, state: loaded.state, stale };
-  useReadPush(pull, readyOr(pushes, []), inFiles, setDraftError);
+  useReadPush(pull, pushes, inFiles, setDraftError);
   const chapters = chaptersOf(pull);
   const reading = useChapters(chapters, files, (f) => isViewed(viewed, f), {
     onNarrow: () => order.keepPlace(),

@@ -240,6 +240,26 @@ describe("Reading the push another way", () => {
     expect(isLate()).toBe(true);
   });
 
+  it("doesn't count while a file it put back can't be among those viewed", async () => {
+    const back2 = latePushList.map((p) => (p.id === 3 ? { ...p, paths: [...p.paths, "src/receipt/undone.ts"] } : p));
+    show({ iterations: async () => back2 });
+    startReview();
+    tab(/^Files/);
+    await viewed("vat.ts");
+    back();
+    expect(isLate()).toBe(true);
+  });
+
+  it("says in Files why reading there can't count, and Iterations asks for the pushes again", async () => {
+    const iterations = vi.fn().mockRejectedValueOnce(new Error("503 Busy")).mockResolvedValue(latePushList);
+    show({ pulls: [mine(latePush(NOW), { toWorkThrough: 1 })], iterations });
+    fireEvent.click(screen.getByRole("button", { name: /^Work through/ }));
+    tab(/^Files/);
+    expect(await screen.findByText(/reading them here doesn't count as seen: 503 Busy/)).toBeTruthy();
+    tab(/^Iterations/);
+    expect(await screen.findByRole("button", { name: /Iteration 3/ })).toBeTruthy();
+  });
+
   it("says when it can't keep that you read it", async () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("the disk is full");

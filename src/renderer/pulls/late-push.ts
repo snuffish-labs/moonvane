@@ -75,7 +75,7 @@ export const asksPush = (asked: Asked | null | undefined) => asked != null && "p
 /**
  * Has Files show what was pushed since the approval, once, when See the push `asked` for it. `finding`: which pushes to
  * compare isn't known yet, so there is nothing to read. `trouble`: what went wrong, in words, also what `onTrouble` is
- * told. `onShown` keeps that you saw it, once Files has what was asked for.
+ * told unless something went wrong before. `onShown` keeps that you saw it, once Files has what was asked for.
  */
 export function useSeePush(props: {
   pull: InboxPull;
@@ -112,7 +112,7 @@ export function useSeePush(props: {
     setState("done");
     keepSeen(pull, late, setTrouble);
   };
-  return { finding: state === "finding", trouble, onShown, onTrouble: setTrouble };
+  return { finding: state === "finding", trouble, onShown, onTrouble: (why) => setTrouble((was) => was ?? why) };
 }
 
 /** Counts the push as seen once Files is the tab `shown` and its changes are `read`. */
@@ -122,6 +122,7 @@ export function useSeen({ onShown }: ReturnType<typeof useSeePush>, shown: YourT
   });
 }
 
+type Pushes = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; value: PullIteration[] };
 /** What Files shows: the pushes compared, null for every change, with its files and which of them you marked viewed. */
 type InFiles = { range: PushRange | null; files: FileDiff[]; viewed: Viewed };
 /** `onFiles`: Files is the tab shown. `stale`: its files are still those of the pushes compared before. */
@@ -143,6 +144,8 @@ function hasRead(late: LatePush, head: string | null, pushes: PullIteration[], s
   if (range && range.from > 0) return range.from <= since && range.to >= theirs;
   if (range && range.to < theirs) return false;
   const paths = new Set(pushes.filter((p) => p.id > since && p.id <= theirs).flatMap((p) => p.paths));
+  // One it put back as the target has it isn't among the files, and only a comparison shows that.
+  if ([...paths].some((path) => !files.some((f) => f.path === path))) return false;
   const changed = files.filter((f) => paths.has(f.path) && !isGenerated(f));
   return changed.length > 0 && changed.every((f) => isViewed(viewed, f));
 }
@@ -151,17 +154,17 @@ function hasRead(late: LatePush, head: string | null, pushes: PullIteration[], s
  * Counts what was pushed after the approval as seen once you have read it another way than with See the push (issue 2261).
  * Nothing counts while Files isn't what you see, or its changes aren't read.
  */
-export function useReadPush(
-  pull: InboxPull,
-  pushes: PullIteration[],
-  shown: Files,
-  onError: (why: string) => void,
-): void {
+export function useReadPush(pull: InboxPull, pushes: Pushes, shown: Files, onError: (why: string) => void): void {
   const late = pull.group === "yours" ? pushedLate(pull) : null;
   const sees = shown.active && shown.onFiles && shown.state === "ready" && !shown.stale;
-  const read = late !== null && sees && hasRead(late, pull.head, pushes, shown);
+  const read = late !== null && sees && pushes.state === "ready" && hasRead(late, pull.head, pushes.value, shown);
+  const unknown = late !== null && sees && pushes.state === "error" ? pushes.message : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: kept once for each push read, not for each sync's new `pull`.
   useEffect(() => {
     if (read && late) keepSeen(pull, late, onError);
   }, [read, late?.head]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once for each failure.
+  useEffect(() => {
+    if (unknown !== null) onError(`Couldn't read the pushes, so reading them here doesn't count as seen: ${unknown}`);
+  }, [unknown]);
 }
