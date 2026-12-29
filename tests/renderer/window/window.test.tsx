@@ -281,6 +281,9 @@ describe("where a session is, for its project's heading", () => {
     });
     const synced = { state: "synced", pulls: [{ ...pull, id: 3, project: "Map app" }] } as unknown as Inbox;
     expect(atOf({ ...info, own: pull }, synced)?.repository.id).toBe("dev.azure.com/harbor/map app/tiles");
+    expect(atOf({ ...info, pull: { ...pull, project: "Map app" } }, none)?.repository.id).toBe(
+      "dev.azure.com/harbor/map app/tiles",
+    );
     expect(atOf({ ...info, pull }, none)?.repository).toEqual({ id: "dev.azure.com/harbor/r1", name: "Tiles" });
   });
 

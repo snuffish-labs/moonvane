@@ -2081,6 +2081,16 @@ describe("starting from a handoff", () => {
     expect(sessions.list()[0]).not.toHaveProperty("workBranch");
   });
 
+  it("notes the branch of a coordinator for its group alone, so its row says the same as before", async () => {
+    const { sessions } = setup();
+    void sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    sessions.noteWorkBranch("/work/a", { name: "date-filter", pushed: false });
+    expect(sessions.list()[0]).toMatchObject({ workBranch: "date-filter" });
+    expect(sessions.list()[0]).not.toHaveProperty("branch");
+    sessions.noteWorkBranch("/work/a", { name: "main", pushed: true, main: true });
+    expect(sessions.list()[0]).not.toHaveProperty("workBranch");
+  });
+
   describe("whose branch you pushed from Landing (OP4)", () => {
     const tip = "4f2a90c1d3e5b6a7980c1d2e3f4a5b6c7d8e9f00";
     const news = {

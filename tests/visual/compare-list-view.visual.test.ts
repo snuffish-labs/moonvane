@@ -198,3 +198,19 @@ it("moves a project by its heading, and a session among those on its branch, wit
   expect(await moves()).toEqual([["w-a4", "w-a1", "w-a3"]]);
   await page.close();
 });
+
+it("names the same number for a session in the command menu as in the list, past a folded project", async () => {
+  const page = await open("mocha", {});
+  const keyOf = (within: string) =>
+    page.locator(within, { hasText: "Plan the launch" }).locator(".kd-kbd").first().textContent();
+  const inList = await keyOf(".kd-sidebar-list .kd-session");
+  await page.keyboard.press("Meta+k");
+  await page.getByRole("combobox").fill("Plan the");
+  await page
+    .getByRole("option", { name: /Plan the launch/ })
+    .first()
+    .waitFor();
+  expect(inList).toBe("⌘8");
+  expect(await keyOf('[role="option"]')).toBe(inList);
+  await page.close();
+});

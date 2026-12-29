@@ -121,7 +121,13 @@ describe("branchIn", () => {
 });
 
 describe("WorkLeft", () => {
-  const noBranches = { before: vi.fn(), readBranch: vi.fn(), noteBranch: vi.fn(), switchedBy: vi.fn() };
+  const noBranches = {
+    before: vi.fn(),
+    readBranch: vi.fn(),
+    noteBranch: vi.fn(),
+    noteWorkBranch: vi.fn(),
+    switchedBy: vi.fn(),
+  };
   const session = (id: string, cwd: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
     id,
     cwd,
@@ -159,6 +165,41 @@ describe("WorkLeft", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it("reads only the branch where no session has work of its own, and says once when it can't", async () => {
+    const dates = { name: "dates", pushed: true };
+    const readBranch = vi.fn(async (cwd: string) => {
+      if (cwd === "/broken") throw new Error("Not readable");
+      return dates;
+    });
+    const [read, noteWorkBranch, failed] = [vi.fn(async () => ({ files: 0, commits: 0 })), vi.fn(), vi.fn()];
+    const left = new WorkLeft({
+      ...noBranches,
+      sessions: () => [
+        session("1", "/a", { coordinator: { mode: null, model: null } }),
+        session("2", "/a", { readOnly: true }),
+        session("3", "/b"),
+        session("4", "/b", { readOnly: true }),
+        session("5", "/broken", { readOnly: true }),
+        session("6", "/gone", { readOnly: true, folderGone: "worktree" } as Partial<SessionInfo>),
+      ],
+      read,
+      note: vi.fn(),
+      readBranch,
+      noteWorkBranch,
+      failed,
+      settled: vi.fn(),
+      inFront: () => false,
+    });
+    await left.look();
+    await left.look();
+    expect(noteWorkBranch.mock.calls).toEqual([
+      ["/a", dates],
+      ["/a", dates],
+    ]);
+    expect(read.mock.calls).toEqual([["/b"], ["/b"]]);
+    expect(failed.mock.calls).toEqual([["/broken", expect.any(Error)]]);
+  });
+
   it("reads the branch of every session with a folder of its own", async () => {
     const readBranch = vi.fn(async (cwd: string) => ({ name: `lanes${cwd}`, pushed: false }));
     const noteBranch = vi.fn();
@@ -173,6 +214,7 @@ describe("WorkLeft", () => {
       before: vi.fn(),
       readBranch,
       noteBranch,
+      noteWorkBranch: vi.fn(),
       switchedBy: vi.fn(async () => null),
       failed: vi.fn(),
       settled: vi.fn(),
@@ -200,6 +242,7 @@ describe("WorkLeft", () => {
       before: vi.fn(),
       readBranch: branchIn,
       noteBranch,
+      noteWorkBranch: vi.fn(),
       switchedBy,
       failed: vi.fn(),
       settled: vi.fn(),

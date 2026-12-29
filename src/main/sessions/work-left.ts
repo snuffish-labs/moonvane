@@ -82,6 +82,8 @@ type WorkLeftOptions = {
   readBranch: (cwd: string) => Promise<Branch | null>;
   /** The sessions in `cwd` are on `branch`; `shared` where they work side by side. */
   noteBranch: (cwd: string, branch: Branch | null, shared?: { by: Switcher | null }) => void;
+  /** The same, for the sessions in a `cwd` where none has work of its own. */
+  noteWorkBranch: (cwd: string, branch: Branch | null) => void;
   /** The session that brought `cwd` to `branch` between `since` and now (ms since the epoch); null when none is known to. */
   switchedBy: (cwd: string, since: number, branch: string | null) => Promise<Switcher | null>;
   /** A folder that could be read before, or never was, can't be read now. */
@@ -113,11 +115,16 @@ export class WorkLeft {
     do {
       this.again = false;
       this.opts.before();
-      const sessions = this.opts.sessions().filter(hasWork);
+      const all = this.opts.sessions();
+      const sessions = all.filter(hasWork);
       const folders = new Set(sessions.map((s) => s.cwd));
       const shared = sharedIn(sessions);
       for (const cwd of this.branches.keys()) if (!shared.has(cwd)) this.branches.delete(cwd);
-      await Promise.all([...folders].map((cwd) => this.readOne(cwd, shared.has(cwd))));
+      const idle = all.filter((s) => s.state !== "queued" && s.folderGone === undefined && !folders.has(s.cwd));
+      await Promise.all([
+        ...[...folders].map((cwd) => this.readOne(cwd, shared.has(cwd))),
+        ...[...new Set(idle.map((s) => s.cwd))].map((cwd) => this.readIdle(cwd)),
+      ]);
     } while (this.again);
     this.reading = false;
     this.opts.settled();
@@ -144,9 +151,23 @@ export class WorkLeft {
       this.broken.delete(cwd);
       this.opts.note(cwd, left, at);
     } catch (err) {
-      if (!this.broken.has(cwd)) this.opts.failed(cwd, err);
-      this.broken.add(cwd);
+      this.failed(cwd, err);
       this.opts.note(cwd, null, at);
     }
+  }
+
+  /** Reads only the branch, where no session has work of its own. */
+  private async readIdle(cwd: string): Promise<void> {
+    try {
+      this.opts.noteWorkBranch(cwd, await this.opts.readBranch(cwd));
+      this.broken.delete(cwd);
+    } catch (err) {
+      this.failed(cwd, err);
+    }
+  }
+
+  private failed(cwd: string, err: unknown): void {
+    if (!this.broken.has(cwd)) this.opts.failed(cwd, err);
+    this.broken.add(cwd);
   }
 }

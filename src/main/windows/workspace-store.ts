@@ -499,6 +499,7 @@ function pullOf(value: unknown, file: string): ReviewPull | null {
     repository,
     source,
     me = null,
+    project = null,
   } = typeof value === "object" ? (value as Record<string, unknown>) : ({} as Record<string, unknown>);
   if (
     typeof organization !== "string" ||
@@ -510,10 +511,13 @@ function pullOf(value: unknown, file: string): ReviewPull | null {
   ) {
     throw new Error(`${file}: a session's pull request is not one`);
   }
-  // Files written before drafts could go to a pull request that no longer asks you don't say who you were on it.
+  // Files written before drafts could go to a pull request that no longer asks you don't say who you were on it, and
+  // those from before the list could group by project not where its repository is.
   const you = textOf(me, "pull request has an account that is not text", file);
+  const where = textOf(project, "pull request has a project that is not text", file);
   return {
     organization,
+    ...(where === null ? {} : { project: where }),
     repositoryId,
     id: id as number,
     title,

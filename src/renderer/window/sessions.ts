@@ -182,12 +182,14 @@ export function atOf(info: SessionInfo, inbox: Inbox): SessionEntry["at"] {
   const { organization, repositoryId, repository: name, source: branch } = pull;
   const there = { folder: info.cwd, branch };
   if (onGitHub(pull)) return { repository: gitHubPlace(organization, name), ...there };
-  // Only the list knows the project, by any pull request of the repository.
+  // A session from before its project was kept has it from any pull request of the repository in the list.
   const listed =
-    inbox.state === "synced" &&
-    inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId);
-  const repository = listed
-    ? repositoryIn(placeOfPull(listed), name)
+    inbox.state === "synced"
+      ? inbox.pulls.find((p) => p.organization === organization && p.repositoryId === repositoryId)
+      : undefined;
+  const project = pull.project ?? listed?.project;
+  const repository = project
+    ? repositoryIn(placeOfPull({ organization, project, repository: name }), name)
     : { id: `dev.azure.com/${organization}/${repositoryId}`, name };
   return { repository, ...there };
 }

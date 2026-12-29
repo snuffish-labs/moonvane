@@ -3338,7 +3338,7 @@ function App({ views }: { views: SessionViews }) {
           mac,
           queue: cards,
           sessions: order.rows.flatMap((r) => r.sessions),
-          numbered: order.rows.map((r) => r.focus.id),
+          numbered: order.listed.map((r) => r.focus.id),
           visited,
           session,
           reviewable: !bare,

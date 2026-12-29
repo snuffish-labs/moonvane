@@ -33,11 +33,11 @@ import { checkoutOf, onDisk, repositoryIn, whereIs } from "./repository.js";
 
 /**
  * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
- * what names it in Azure DevOps, and what its row says before the inbox has synced. `me` is who you were there then;
- * none in one from before it was kept.
+ * what names it in Azure DevOps, and what its row says before the inbox has synced. `me` is who you were there then,
+ * and `project` where its repository is; none in one from before they were kept.
  */
 export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source"> &
-  Partial<Pick<Pull, "me">>;
+  Partial<Pick<Pull, "me" | "project">>;
 
 /**
  * The work item a session was started from (plan DO10): what names it in Azure DevOps, and its title then. `fixesBuild` when
@@ -1491,6 +1491,20 @@ export class Sessions {
       const moved = JSON.stringify([before ?? null, workBranch]) !== JSON.stringify([said, off.workBranch]);
       entry.info = { ...info, ...(said && { branch: said }), ...off };
       changed ||= moved || switched;
+    }
+    if (changed) this.changed();
+  }
+
+  /** The sessions in `cwd`, none of which changes a file there, are on `branch`: only the list's groups say so. */
+  noteWorkBranch(cwd: string, branch: Branch | null): void {
+    if (this.events.isGone?.(cwd)) return;
+    const on = branch && !branch.main ? branch.name : undefined;
+    let changed = false;
+    for (const entry of this.entries.values()) {
+      const { workBranch, ...info } = entry.info;
+      if (info.cwd !== cwd || info.state === "queued" || workBranch === on) continue;
+      entry.info = { ...info, ...(on !== undefined && { workBranch: on }) };
+      changed = true;
     }
     if (changed) this.changed();
   }
