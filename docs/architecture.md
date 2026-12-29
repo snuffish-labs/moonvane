@@ -883,7 +883,7 @@ The whole conversation stays in History under the old
 session's id. A rewind that can't happen says why in the chat.
 
 Before that, the window asks main what changed in the folder since the message (`review:since-message`), and asks you
-which of those files go back too ([decision 2420](decisions/2420-a-rewind-asks-which-files-go-back.md)). The host says
+which of those files go back too ([decision 2457](decisions/2457-a-rewind-asks-which-files-go-back.md)). The host says
 `begins` with the message's id each time Claude begins on one or goes on with it, and `idle` when it is done; main keeps
 the folder at both, as a git tree, in `src/main/sessions/turn-files.ts`. A file that changed while Claude did nothing
 there, or that another session edited, starts without a tick. `copied` gives the messages' ids in the copy that the

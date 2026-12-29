@@ -1,4 +1,4 @@
-# 2420. A rewind asks which files go back, from MoonVane's own snapshots
+# 2457. A rewind asks which files go back, from MoonVane's own snapshots
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
