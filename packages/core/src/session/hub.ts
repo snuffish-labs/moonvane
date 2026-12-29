@@ -36,6 +36,7 @@ import {
   type UnsayMsg,
   type UsageInfo,
   WORK_DONE_TOOL,
+  WROTE_INSTEAD,
   type WriteMsg,
 } from "../protocol.js";
 import { type Clock, realClock } from "../runtime/lifecycle.js";
@@ -123,6 +124,8 @@ export type SessionHubOptions = {
   shell?: ShellFn;
   onHostMsg?: (msg: HostMsg) => void;
   onClientsChanged?: (count: number) => void;
+  /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
+  askRules?: () => readonly string[] | null;
   onRewind?: (messageId: string) => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
@@ -264,6 +267,7 @@ export class SessionHub {
       },
       MOONVANE_AUTO_ALLOWED_TOOLS,
       this.opts.context.cwd,
+      this.opts.askRules ?? (() => []),
     );
     const core: HubCore<SessionServerMsg, SessionHubOptions, SessionAgent> = {
       opts: this.opts,
@@ -794,7 +798,11 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
-    this.submitSent(checked.value, runId, images.value, msg.now === true);
+    const now = msg.now === true;
+    this.submitSent(checked.value, runId, images.value, now);
+    // Claude Code reads the message at its next step, and an open question holds the step under way open.
+    // `answered`: the cards whose answers Needs you holds while they can be undone.
+    if (now) this.cards.cancelQuestions(WROTE_INSTEAD, Array.isArray(msg.answered) ? msg.answered : []);
   }
 
   /**

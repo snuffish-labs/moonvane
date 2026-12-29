@@ -10,10 +10,10 @@ import {
   type QueryFn,
   rateLimitReading,
   settingSourcesFor,
-  sumModelUsage,
   type UsageUpdate,
 } from "../../src/agent/agent.js";
 import { buildSdkEnv, STRIPPED_CREDENTIALS } from "../../src/claude-code/env.js";
+import { sumModelUsage } from "../../src/conversation/stored-usage.js";
 import type { Feature } from "../../src/feature.js";
 
 function config(over: Partial<AgentConfig> = {}): AgentConfig {

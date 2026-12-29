@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   type CanUseTool,
-  type ModelUsage,
   type Options,
   type Query,
   type SDKControlGetContextUsageResponse,
@@ -15,6 +14,7 @@ import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import { type AgentSdkMessage, translateSdkStream } from "@tanstack/ai-claude-code";
 import { assertAccount, assertSubscription } from "../claude-code/env.js";
 import { compactMessage } from "../conversation/history.js";
+import { sumModelUsage } from "../conversation/stored-usage.js";
 import { type Feature, featureOptions } from "../feature.js";
 import {
   asksToCompact,
@@ -148,18 +148,6 @@ export function modelOptions(models: Awaited<ReturnType<Query["supportedModels"]
             (EFFORT_LEVELS as readonly string[]).includes(e),
           ),
   }));
-}
-
-/** Token totals across every model the session used (main loop, subagents, compaction). */
-export function sumModelUsage(modelUsage: Record<string, ModelUsage> | undefined): UsageInfo["tokens"] {
-  const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const m of Object.values(modelUsage ?? {})) {
-    t.input += m.inputTokens ?? 0;
-    t.output += m.outputTokens ?? 0;
-    t.cacheRead += m.cacheReadInputTokens ?? 0;
-    t.cacheWrite += m.cacheCreationInputTokens ?? 0;
-  }
-  return t;
 }
 
 /** getContextUsage's answer as a meter reading. */
