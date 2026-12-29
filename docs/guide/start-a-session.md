@@ -1,7 +1,7 @@
 # Start a session
 
-A session is Claude Code working in one folder. Every way to start one opens the same screen, and the session gets its
-row under `WORKSPACES` in the sidebar once you send the first message.
+A session is Claude Code working in a folder, or in [several](#work-in-more-folders). Every way to start one opens the
+same screen, and the session gets its row under `WORKSPACES` in the sidebar once you send the first message.
 
 ## From home
 
@@ -26,6 +26,22 @@ Below the starters, **Continue** goes on with the folder's last session, and **R
 committed in a new session. Each shows only when there is something to go on with.
 
 **Resume a CLI session…** (⇧⌘O) in the folder menu opens History, where you can reopen one you ran in a terminal.
+
+## Work in more folders
+
+When the work reaches into another project, such as the API that a web app calls, let the session work there too:
+
+![New session with the folder's menu open: shop-web, where the session starts, and under Also works in checkout-api with a tick, dotfiles and docs-site; the button says shop-web + 1](images/more-folders.png#gh-dark-mode-only)
+![New session with the folder's menu open: shop-web, where the session starts, and under Also works in checkout-api with a tick, dotfiles and docs-site; the button says shop-web + 1](images/more-folders-latte.png#gh-light-mode-only)
+
+- **On New session,** press the folder (⌘O) and tick the others: click the box at a row's left, or press Space on it. A
+  click on the row itself starts the session there instead.
+- **In a running session,** open the session menu and press **Works in**. A tick counts at once, and stays when the
+  session starts again.
+
+Claude reads and changes files in every ticked folder, under the session's mode, and `@` finds their files. It takes only
+their files: their settings, hooks, servers, skills and `CLAUDE.md` aren't loaded. Review and Rewind cover the folder the
+session started in alone.
 
 ## Work beside another session
 
