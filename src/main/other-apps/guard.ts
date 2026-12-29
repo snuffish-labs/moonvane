@@ -10,8 +10,12 @@ const covers = (ids: string[], { id }: OtherApp): boolean =>
     return one.endsWith(".") ? given.startsWith(one) : given === one;
   });
 
-/** They hold passwords, or decide what an app may do. MoonVane is one: Claude could answer its own cards there. */
+/**
+ * They hold passwords, or decide what an app may do. MoonVane is one, installed or run from the repository: Claude could
+ * answer its own cards there.
+ */
 const NEVER = [
+  ...["com.snuffish.moonvane", "com.github.electron"],
   ...["com.1password.", "com.agilebits.", "com.bitwarden.", "com.lastpass.", "com.dashlane.", "me.proton.pass."],
   ...["org.keepassxc.keepassxc", "com.apple.passwords", "com.apple.keychainaccess"],
   ...["com.apple.systempreferences", "com.apple.securityagent", "com.apple.loginwindow"],
@@ -30,20 +34,20 @@ interface SystemKeys {
 export class AppGuard {
   /** The apps each session may use, by id. */
   private readonly allowed = new Map<string, Set<string>>();
-  /** The sessions whose turn has used an app: the stop key is held for as long as there is one. */
-  private readonly using = new Map<string, AbortController>();
+  /** The turn that runs in each session, and whether it has used an app. */
+  private readonly turns = new Map<string, { stop: AbortController; uses: boolean }>();
+  /** MoonVane has the stop key: for as long as a turn has used an app. */
+  private held = false;
 
   constructor(
     private readonly keys: SystemKeys,
-    /** MoonVane's own id. */
-    private readonly own: string,
-    /** The stop key was pressed while this session used an app: its turn ends too, or Claude would just go on. */
-    private readonly onKey: (session: string) => void,
+    /** The user stopped this session while it used an app: its turn has to end too, or Claude would just go on. */
+    private readonly onStop: (session: string) => void,
   ) {}
 
   /** Why no session may use `app`; null when the user can allow it. */
   refusal(app: OtherApp): string | null {
-    return covers([...NEVER, this.own.toLowerCase()], app)
+    return covers(NEVER, app)
       ? `MoonVane never lets Claude use ${app.name}: it holds passwords or decides what is allowed.`
       : null;
   }
@@ -56,20 +60,34 @@ export class AppGuard {
     this.allowed.set(session, apps.add(app.id));
   }
 
+  /** A turn of the session's begins. False when it is the one that runs already. */
+  begin(session: string): boolean {
+    const now = this.turns.get(session);
+    if (now && !now.stop.signal.aborted) return false;
+    this.turns.set(session, { stop: new AbortController(), uses: false });
+    this.letGo();
+    return true;
+  }
+
   /**
    * Does `act` in an app the session may use. The stop key is held from here until the turn is over (`rest`), also while
-   * Claude thinks between two calls, and `signal` says it was pressed.
+   * Claude thinks between two calls, and `signal` says it was pressed. A subagent that goes on after the turn can use no
+   * app: nothing would hold the key for it.
    */
   async use<T>(session: string, app: OtherApp, act: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const refusal = this.refusal(app);
     if (refusal) throw new Error(refusal);
     if (!this.allowed.get(session)?.has(app.id))
       throw new Error(`The user hasn't allowed ${app.name} in this session.`);
-    if (this.using.size === 0 && !this.keys.register(STOP_KEY, () => this.stopAll())) {
+    const turn = this.turns.get(session);
+    if (!turn) throw new Error("Other apps can be used only during a turn, while the user can stop it.");
+    const { signal } = turn.stop;
+    signal.throwIfAborted();
+    if (!this.held && !this.keys.register(STOP_KEY, () => this.stopAll())) {
       throw new Error("Another app holds ⌃⌥⎋, the key that stops Claude, so nothing was done.");
     }
-    const { signal } = this.using.get(session) ?? this.begin(session);
-    signal.throwIfAborted();
+    this.held = true;
+    turn.uses = true;
     const done = await act(signal);
     signal.throwIfAborted();
     return done;
@@ -77,36 +95,39 @@ export class AppGuard {
 
   /** The user stopped the session's turn: nothing more is done in it. */
   stop(session: string): void {
-    this.using.get(session)?.abort(stopped());
+    this.turns.get(session)?.stop.abort(stopped());
+  }
+
+  /** The user pressed Stop beside the app: as the key, for this session alone. */
+  end(session: string): void {
+    this.stop(session);
+    this.onStop(session);
   }
 
   /** The session's turn is over. */
   rest(session: string): void {
-    // What a subagent still does goes no further either: nothing would hold the key for it.
     this.stop(session);
-    if (this.using.delete(session) && this.using.size === 0) this.keys.unregister(STOP_KEY);
+    this.turns.delete(session);
+    this.letGo();
   }
 
   /** Lets go of each session that is closed: what was allowed in it is no longer. */
   prune(open: ReadonlySet<string>): void {
-    for (const session of [...this.allowed.keys()]) {
+    for (const session of new Set([...this.allowed.keys(), ...this.turns.keys()])) {
       if (open.has(session)) continue;
       this.rest(session);
       this.allowed.delete(session);
     }
   }
 
-  private begin(session: string): AbortController {
-    const one = new AbortController();
-    this.using.set(session, one);
-    return one;
+  private letGo(): void {
+    if (!this.held || [...this.turns.values()].some((turn) => turn.uses)) return;
+    this.keys.unregister(STOP_KEY);
+    this.held = false;
   }
 
   private stopAll(): void {
-    for (const session of [...this.using.keys()]) {
-      this.stop(session);
-      this.onKey(session);
-    }
+    for (const [session, { uses }] of [...this.turns]) if (uses) this.end(session);
   }
 }
 

@@ -86,8 +86,8 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
 function OpensApp({ app }: { app: NonNullable<ApprovalCard["app"]> }) {
   return (
     <p className="kd-card-note">
-      Claude sees this app's windows, and clicks and types in them, until the session closes. <Kbd keys="⌃⌥⎋" /> stops
-      it from anywhere.
+      Claude sees this app's windows, and clicks and types in them. Allow lasts until the session closes.{" "}
+      <Kbd keys="⌃⌥⎋" /> stops it from anywhere.
       {app.runsCommands && " This app can run commands, so Claude could run any command there."}
     </p>
   );

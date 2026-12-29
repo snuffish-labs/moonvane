@@ -344,6 +344,11 @@ describe("Alerts notifications and card actions", () => {
     const edit: Card = { ...approval, id: "edit", detail: "a.ts", change: { path: "a.ts", isNew: false, lines: [] } };
     h.entries.onCards([waiting("1", edit)], [waiting("1", edit)], []);
     expect(h.notices[4]?.spec.actions).toEqual([]);
+    // Nor what you would allow with another app.
+    const app = { id: "com.apple.Terminal", name: "Terminal", runsCommands: true } as const;
+    const opens: Card = { ...approval, id: "opens", detail: app.id, app };
+    h.entries.onCards([waiting("1", opens)], [waiting("1", opens)], []);
+    expect(h.notices[5]?.spec.actions).toEqual([]);
     // A click still opens the card, which shows the whole command.
     h.notices[2]?.spec.onClick();
     expect(h.jumps).toEqual([long]);

@@ -1,6 +1,6 @@
 // The other apps that sessions use (plan CU2): each call goes through the guard, and the window sees what is done.
 
-import type { OtherApp } from "@moonvane/core/protocol";
+import type { HostMsg, OtherApp } from "@moonvane/core/protocol";
 import type { OtherAppShown, PicturePart } from "../../shared/other-app.js";
 import type { AppGuard } from "./guard.js";
 
@@ -12,6 +12,8 @@ interface Act {
 
 export class OtherApps {
   private readonly shown = new Map<string, OtherAppShown>();
+  /** The call whose act shows in each session: another that ends meanwhile, such as a subagent's, leaves it. */
+  private readonly showing = new Map<string, Act>();
 
   constructor(
     private readonly guard: AppGuard,
@@ -27,13 +29,14 @@ export class OtherApps {
   async use<T>(
     session: string,
     app: OtherApp,
-    { act, at }: Act,
+    doing: Act,
     work: (signal: AbortSignal, see: (picture: string) => void) => Promise<T>,
   ): Promise<T> {
     return this.guard.use(session, app, async (signal) => {
       const before = this.of(session);
       const picture = before?.app.id === app.id ? before.picture : null;
-      this.show(session, { app, picture, act, at: at ?? null, using: true });
+      this.showing.set(session, doing);
+      this.show(session, { app, picture, act: doing.act, at: doing.at ?? null, using: true });
       try {
         // A picture of an app that Claude has left meanwhile isn't of the one that shows.
         return await work(
@@ -41,20 +44,27 @@ export class OtherApps {
           (seen) => this.of(session)?.app.id === app.id && this.change(session, { picture: seen }),
         );
       } finally {
-        this.change(session, { act: null, at: null });
+        if (this.showing.get(session) === doing) this.change(session, { act: null, at: null });
       }
     });
   }
 
-  /** The user stopped the session's turn. */
-  stop(session: string): void {
-    this.guard.stop(session);
+  /** Follows the session's turns: `work` is also said where one goes on from a stopped one without a pause. */
+  heard(session: string, { type }: HostMsg): void {
+    if (type === "interrupted") this.guard.stop(session);
+    if (type === "idle") this.rest(session);
+    if ((type === "turn" || type === "work") && this.guard.begin(session)) this.unused(session);
   }
 
-  /** The session's turn is over. */
+  /** The user pressed Stop beside the app. */
+  end(session: string): void {
+    this.guard.end(session);
+  }
+
+  /** The session's turn is over, or its process is. */
   rest(session: string): void {
     this.guard.rest(session);
-    if (this.of(session)?.using) this.change(session, { using: false });
+    this.unused(session);
   }
 
   /** You closed what shows. The app itself stays open, and is still allowed. */
@@ -66,7 +76,15 @@ export class OtherApps {
   /** Lets go of each session that is gone. */
   prune(open: ReadonlySet<string>): void {
     this.guard.prune(open);
-    for (const session of [...this.shown.keys()]) if (!open.has(session)) this.shown.delete(session);
+    for (const session of [...this.shown.keys()]) {
+      if (open.has(session)) continue;
+      this.shown.delete(session);
+      this.showing.delete(session);
+    }
+  }
+
+  private unused(session: string): void {
+    if (this.of(session)?.using) this.change(session, { using: false });
   }
 
   private change(session: string, now: Partial<OtherAppShown>): void {

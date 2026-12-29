@@ -116,6 +116,7 @@ sending to the page, which listens with `on`.
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
 | `other-app:shown` | ask | `otherApp.shown(session, fn)` | The app of the computer's that Claude used last in the session: its window as a picture, what Claude does there right now and where, and whether the turn still uses it ([decision 2405](../decisions/2405-you-allow-each-app-claude-uses.md)). Null while there is none. |
 | `other-app:changed` | push | `otherApp.shown(session, fn)` | The same again after each change. |
+| `other-app:stop` | ask | `otherApp.stop(session)` | You pressed Stop beside it: nothing more is done in the app, and Claude's turn ends, as by the stop key. |
 | `other-app:close` | ask | `otherApp.close(session)` | Closes what shows of it. The app itself stays open. Rejects while Claude uses it. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |

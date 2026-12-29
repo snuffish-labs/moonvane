@@ -234,6 +234,7 @@ const APP_PAGE_CHANGED = "app:page-changed";
 const OTHER_APP_CHANGED = "other-app:changed";
 const OTHER_APP = "other-app:shown";
 const OTHER_APP_CLOSE = "other-app:close";
+const OTHER_APP_STOP = "other-app:stop";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -809,14 +810,13 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
-        if (msg.type === "interrupted") otherApps.stop(id);
+        otherApps.heard(id, msg);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
         if (canSwitch(all, msg)) void workLeft.look();
         tellPhones(id, msg);
         if (msg.type === "idle") {
-          otherApps.rest(id);
           plans.turnEnded(id);
           landings.turnEnded(id);
           doneChecks.turnEnded(id);
@@ -1517,10 +1517,7 @@ const appFolderOf = (id: string): string | null => {
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
 /** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
 const otherApps = new OtherApps(
-  // Run from the repository, it goes by Electron's own id.
-  new AppGuard(globalShortcut, app.isPackaged ? "com.snuffish.moonvane" : "com.github.electron", (id) =>
-    sessions?.send(id, { type: "stop-turn" }),
-  ),
+  new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" })),
   (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown),
 );
 /** Stops and closes the app of each session that is gone. */
@@ -2363,6 +2360,7 @@ app.whenReady().then(async () => {
       folderOf: appFolderOf,
     });
     handle(OTHER_APP, (id) => otherApps.of(String(id)));
+    handle(OTHER_APP_STOP, (id) => otherApps.end(String(id)));
     handle(OTHER_APP_CLOSE, (id) => otherApps.close(String(id)));
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());

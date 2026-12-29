@@ -17,20 +17,20 @@ afterEach(() => {
 });
 
 function mount(now: Partial<OtherAppShown>, close = vi.fn(async () => undefined)) {
-  vi.stubGlobal("moonvane", { otherApp: { close } });
-  const onStop = vi.fn();
+  const stop = vi.fn(async () => undefined);
+  vi.stubGlobal("moonvane", { otherApp: { close, stop } });
   const head = document.body.appendChild(document.createElement("div"));
-  render(<OtherAppPane session="s1" shown={{ ...shown, ...now }} head={head} onStop={onStop} />);
-  return { onStop, close };
+  render(<OtherAppPane session="s1" shown={{ ...shown, ...now }} head={head} />);
+  return { stop, close };
 }
 const click = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 
 it("shows the app's window with what Claude does, and stops its turn", async () => {
-  const { onStop } = mount({});
+  const { stop } = mount({});
   expect(screen.getByRole("img", { name: "The window of Calculator" })).toBeTruthy();
   expect(screen.getByText("clicks %").textContent).toBe("Claude clicks %");
   await click(/^Stop/);
-  expect(onStop).toHaveBeenCalledOnce();
+  expect(stop.mock.calls).toEqual([["s1"]]);
 });
 
 it("is closed once Claude's turn is over, and says why when it can't be", async () => {

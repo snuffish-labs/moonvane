@@ -22,7 +22,9 @@ function systemKeys(taken: string[] = []) {
 function guarded(taken?: string[]) {
   const keys = systemKeys(taken);
   const onKey = vi.fn();
-  return { keys, onKey, guard: new AppGuard(keys, "dev.example.moonvane", onKey) };
+  const guard = new AppGuard(keys, onKey);
+  for (const session of ["1", "2"]) guard.begin(session);
+  return { keys, onKey, guard };
 }
 
 /** Takes three steps, each once `next` is called, and stops as the helper does. */
@@ -61,6 +63,7 @@ describe("an app the user didn't allow", () => {
     await expect(guard.use("2", calculator, async () => "seen")).rejects.toThrow("hasn't allowed");
     await expect(guard.use("1", calculator, async () => "seen")).resolves.toBe("seen");
     guard.prune(new Set(["2"]));
+    guard.begin("1");
     await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("hasn't allowed");
   });
 });
@@ -70,7 +73,8 @@ it.each([
   ["Passwords", "com.apple.Passwords"],
   ["System Settings", "com.apple.systempreferences"],
   ["macOS's own password question", "com.apple.SecurityAgent"],
-  ["MoonVane", "dev.example.MoonVane"],
+  ["MoonVane", "com.snuffish.moonvane"],
+  ["MoonVane, run from the repository", "com.github.Electron"],
 ])("%s can't be allowed", async (name, id) => {
   const { guard } = guarded();
   expect(() => guard.allow("1", { id, name })).toThrow(`never lets Claude use ${name}`);
@@ -107,8 +111,22 @@ describe("the stop key", () => {
     keys.held.get(STOP)?.();
     expect(onKey.mock.calls).toEqual([["1"]]);
     await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("This was stopped");
-    guard.rest("1");
+    // The next turn, also when a message of yours goes on from the stopped one without a pause.
+    guard.begin("1");
     await expect(guard.use("1", calculator, async () => "seen")).resolves.toBe("seen");
+  });
+
+  it("keeps a turn stopped however often it is said to run, until it was", async () => {
+    const { guard } = guarded();
+    guard.allow("1", calculator);
+    const { act, done, next } = threeSteps();
+    const use = expect(guard.use("1", calculator, act)).rejects.toThrow("This was stopped");
+    guard.begin("1");
+    await next();
+    guard.stop("1");
+    await next();
+    await use;
+    expect(done).toEqual([1]);
   });
 
   it("is left to other apps once no turn uses one", async () => {
@@ -133,6 +151,7 @@ describe("the stop key", () => {
     await next();
     await use;
     expect(done).toEqual([1]);
+    await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("only during a turn");
   });
 
   it("has to work before Claude does anything", async () => {
@@ -140,6 +159,16 @@ describe("the stop key", () => {
     guard.allow("1", calculator);
     await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("Another app holds ⌃⌥⎋");
   });
+});
+
+it("the Stop beside the app ends that session's turn alone", async () => {
+  const { guard, onKey } = guarded();
+  guard.allow("1", calculator);
+  guard.allow("2", notes);
+  guard.end("1");
+  expect(onKey.mock.calls).toEqual([["1"]]);
+  await expect(guard.use("1", calculator, async () => "seen")).rejects.toThrow("This was stopped");
+  await expect(guard.use("2", notes, async () => "seen")).resolves.toBe("seen");
 });
 
 it("a session's own Stop leaves the others going", async () => {

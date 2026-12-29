@@ -1074,13 +1074,11 @@ describe("a session view's stage", () => {
     const pane = () => screen.queryByRole("region", { name: "Calculator" });
     const picked = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true");
 
-    it("comes beside the chat by itself, stops the turn and goes once closed", async () => {
-      const { sent } = await mountIt();
+    it("comes beside the chat by itself and goes once closed", async () => {
+      await mountIt();
       expect(stage()).toBeNull();
       await says(calculator);
       expect(await screen.findByRole("region", { name: "Calculator" })).toBeTruthy();
-      act(() => void fireEvent.click(screen.getByRole("button", { name: /^Stop/ })));
-      expect(sent).toEqual([{ type: "interrupt" }]);
       await says(null);
       expect(stage()).toBeNull();
     });
@@ -1121,7 +1119,7 @@ describe("a session view's stage", () => {
           },
         },
       });
-      await mountIt();
+      const { hub } = await mountIt();
       const key = () => act(async () => dispatchSurfaceCommand({ kind: "toggle-app" }, "s1"));
       await key();
       await says(calculator);
@@ -1131,6 +1129,13 @@ describe("a session view's stage", () => {
       act(() => void fireEvent.click(screen.getByRole("tab", { name: "Calculator" })));
       expect(picked()?.textContent).toBe("Calculator");
       expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["App", "Calculator"]);
+      // One of them comes back once the surface that both made way for is gone.
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      open(hub, "ask", true);
+      expect(picked()?.textContent).toBe("ask");
+      const value = { id: "ask", status: "answered" };
+      act(() => hub.onAgentChunk({ type: "CUSTOM", name: SURFACE_EVENTS.CLOSE, value, timestamp: 2 } as never));
+      expect(picked()?.textContent).toBe("Calculator");
     });
   });
 

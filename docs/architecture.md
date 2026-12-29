@@ -1058,7 +1058,7 @@ loads with the first App tab, not with the window.
 **Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
 ([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
 none may. It holds the stop key through Electron's `globalShortcut`, from a turn's first use of an app until the session's
-host says `idle`. The key ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. Nothing calls `OtherApps` yet: the helper that

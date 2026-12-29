@@ -115,6 +115,7 @@ const bridge: MoonVaneBridge = {
         onPush: (_id: string, shown: OtherAppShown | null) => fn(shown),
         onInitial: fn,
       }),
+    stop: (session) => ipcRenderer.invoke("other-app:stop", session),
     close: (session) => ipcRenderer.invoke("other-app:close", session),
   },
   tour: {

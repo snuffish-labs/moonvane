@@ -26,16 +26,14 @@ export function OtherAppPane(props: {
   shown: OtherAppShown;
   /** Where the stage's head has room for Stop. */
   head: HTMLElement | null;
-  /** Stops Claude's turn. */
-  onStop: () => void;
 }) {
   const { session, shown, head } = props;
   const { app, picture, at, using } = shown;
   const [error, setError] = useState<string | null>(null);
-  const close = () => {
+  const ask = (what: "stop" | "close") => () => {
     setError(null);
     bridge()
-      .otherApp.close(session)
+      .otherApp[what](session)
       .catch((err: unknown) => setError(errorText(err)));
   };
   return (
@@ -44,12 +42,12 @@ export function OtherAppPane(props: {
         createPortal(
           using ? (
             // The key works from every program; main holds it (src/main/other-apps/guard.ts).
-            <Button variant="secondary" kbd="⌃⌥⎋" onClick={props.onStop}>
+            <Button variant="secondary" kbd="⌃⌥⎋" onClick={ask("stop")}>
               <Square className="kd-surf-icon" aria-hidden="true" />
               Stop
             </Button>
           ) : (
-            <Button variant="secondary" onClick={close}>
+            <Button variant="secondary" onClick={ask("close")}>
               Close
             </Button>
           ),

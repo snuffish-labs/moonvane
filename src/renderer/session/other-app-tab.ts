@@ -26,8 +26,7 @@ export function useOtherAppTab(
   setHidden: (hidden: boolean) => void,
 ) {
   const [picked, setPicked] = useState(false);
-  const alone = !surfaces && !running.open;
-  const front = shown !== null && !running.front && (picked || alone);
+  const front = shown !== null && !running.front && (picked || !surfaces);
   const show = () => {
     running.behind();
     setPicked(true);
@@ -38,6 +37,11 @@ export function useOtherAppTab(
     if (waiting.length === 0) show();
     setHidden(false);
   });
+  // In front with no surface left, it stays there for one that comes later.
+  const nothingShows = shown !== null && !surfaces && !running.front && !picked;
+  useEffect(() => {
+    if (nothingShows) setPicked(true);
+  }, [nothingShows]);
   // Once for each app in each turn: you may have gone to another tab since.
   const used = shown?.using ? shown.app.id : null;
   useEffect(() => {

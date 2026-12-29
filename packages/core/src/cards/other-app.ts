@@ -8,8 +8,24 @@ import { OPEN_OTHER_APP_TOOL, USE_OTHER_APP_TOOL } from "../protocol.js";
 const RUNS_COMMANDS = [
   ...["com.apple.terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "net.kovidgoyal.kitty"],
   ...["org.alacritty", "com.github.wez.wezterm", "dev.warp."],
-  ...["com.microsoft.vscode", "com.microsoft.vscodeinsiders", "com.jetbrains.", "com.apple.dt.xcode", "dev.zed."],
+  ...[
+    "com.microsoft.vscode",
+    "com.microsoft.vscodeinsiders",
+    "com.vscodium",
+    "com.jetbrains.",
+    "com.apple.dt.xcode",
+    "dev.zed.",
+  ],
   ...["com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts", "com.apple.finder"],
+  ...["com.google.antigravity", "com.google.antigravity-ide", "com.google.android.studio", "co.zeit.hyper"],
+  // Cursor's id is one that its packager made up; Windsurf's is its maker's older name.
+  ...[
+    "com.todesktop.230313mzl4w4u92",
+    "com.exafunction.windsurf",
+    "com.sublimetext.",
+    "org.vim.macvim",
+    "org.gnu.emacs",
+  ],
   ...["com.anthropic.", "com.openai."],
 ];
 

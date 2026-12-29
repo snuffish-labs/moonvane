@@ -161,13 +161,13 @@ function appOnStage(
 /** The tab of another app that Claude uses, as the stage draws it; undefined while it uses none. */
 function otherOnStage(
   tab: ReturnType<typeof useOtherAppTab>,
-  its: { session: string; shown: OtherAppShown | null; onStop: () => void },
+  session: string,
+  shown: OtherAppShown | null,
 ): StageApp | undefined {
-  const { session, shown, onStop } = its;
   if (!shown) return undefined;
   const draw = (head: HTMLElement | null) => (
     <Suspense>
-      <OtherAppPane key={shown.app.id} {...{ session, shown, head, onStop }} />
+      <OtherAppPane key={shown.app.id} {...{ session, shown, head }} />
     </Suspense>
   );
   const { front, show, behind } = tab;
@@ -573,10 +573,7 @@ export function SessionView({
                           ...{ session: sessionId, busy: snap.state.busy },
                           ...{ live, send: sendChat },
                         }),
-                        otherOnStage(apps.otherTab, {
-                          ...{ session: sessionId, shown: apps.other },
-                          onStop: () => client.send({ type: "interrupt" }),
-                        }),
+                        otherOnStage(apps.otherTab, sessionId, apps.other),
                       ].filter((app) => app !== undefined)}
                     />
                   )}

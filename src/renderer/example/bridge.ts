@@ -414,6 +414,7 @@ export function installBridge(data: BridgeData): void {
         fn(session === data.sessions[0]?.id ? (data.otherApp ?? null) : null);
         return off();
       },
+      stop: refused,
       close: refused,
     },
     toggleTheme: refused,

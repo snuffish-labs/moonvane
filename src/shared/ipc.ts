@@ -576,10 +576,12 @@ export interface AppBridge {
   close(session: string): Promise<void>;
 }
 
-/** The app of the computer's that Claude uses in a session (plan CU). Stop is the turn's own. */
+/** The app of the computer's that Claude uses in a session (plan CU). */
 export interface OtherAppBridge {
   /** Calls `fn` with what shows of it, null while there is none, then after each change. */
   shown(session: string, fn: (shown: OtherAppShown | null) => void): () => void;
+  /** Ends Claude's turn, as the stop key does. */
+  stop(session: string): Promise<void>;
   /** Closes what shows, and not the app; rejects while Claude uses it. */
   close(session: string): Promise<void>;
 }
