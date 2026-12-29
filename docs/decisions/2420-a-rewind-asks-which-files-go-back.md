@@ -39,5 +39,5 @@ What we didn't pick:
 - Each message in a folder with git costs two snapshots, beside those Review takes.
 - The snapshots are known only while the session is open. After a restart, or in a folder outside git, Rewind doesn't ask.
 - What you change in a file while Claude works can't be told from what Claude changes.
-- A file that git ignores isn't listed, and stays.
+- A file that git ignores isn't listed, and stays, also one that it began to ignore after the message.
 - A message you send into a turn that runs has no snapshot of its own, so rewinding to it doesn't ask.

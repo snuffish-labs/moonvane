@@ -614,6 +614,17 @@ describe("Reviews", () => {
       expect(paths((await reviews.sinceMessage("1", "n1"))?.files ?? [])).toEqual(["a.txt"]);
     });
 
+    it("leaves out a file that git only began to ignore since, which is still there", async () => {
+      const cwd = repo();
+      writeFileSync(join(cwd, ".env"), "was\n");
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      reviews.heard("1", begins("m1"));
+      await reviews.sinceMessage("1", "m1");
+      writeFileSync(join(cwd, ".gitignore"), ".env\n");
+      expect(paths((await reviews.sinceMessage("1", "m1"))?.files ?? [])).toEqual([".gitignore"]);
+    });
+
     it("has nothing for a folder outside git, and errors on a session it doesn't track", async () => {
       const reviews = new Reviews();
       await reviews.track("1", mkdtempSync(join(tmpdir(), "kladler-plain-")));

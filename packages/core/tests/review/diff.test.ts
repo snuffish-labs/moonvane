@@ -404,6 +404,21 @@ describe("putBack", () => {
     expect(read(cwd, "a.txt/kept.log")).toBe("ignored\n");
     await expect(putBack(cwd, was, was, ["../a.txt"])).rejects.toThrow("Not a path in the repository");
   });
+
+  it("leaves what git ignores as it is, also a file it began to ignore since", async () => {
+    const cwd = repo({ "a.txt": "a\n", ".gitignore": "*.log\n" });
+    writeFileSync(join(cwd, ".env"), "was\n");
+    const was = await snapshot(cwd);
+    writeFileSync(join(cwd, ".gitignore"), "*.log\n.env\n");
+    writeFileSync(join(cwd, ".env"), "yours\n");
+    writeFileSync(join(cwd, "kept.log"), "ignored\n");
+    const seen = await snapshot(cwd);
+    await expect(putBack(cwd, was, seen, [".gitignore", ".env"])).rejects.toThrow(".env is ignored by git now");
+    await expect(putBack(cwd, was, seen, ["kept.log"])).rejects.toThrow("kept.log hasn't changed");
+    expect(read(cwd, ".env")).toBe("yours\n");
+    expect(read(cwd, "kept.log")).toBe("ignored\n");
+    expect(read(cwd, ".gitignore")).toBe("*.log\n.env\n");
+  });
 });
 
 describe("revertHunk", () => {

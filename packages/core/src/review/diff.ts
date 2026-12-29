@@ -610,8 +610,15 @@ export async function putBack(cwd: string, tree: string, seen: string, paths: re
   if (paths.length === 0) return;
   const [top] = await Promise.all(paths.map((path) => topOf(cwd, path)));
   if (!top) return;
-  const since = await git(top, ["diff", "--name-only", "--no-renames", "-z", seen, await snapshot(cwd)]);
-  const newer = new Set(since.split("\0"));
+  const between = async (...args: string[]) =>
+    new Set((await git(top, ["diff", "--name-only", "--no-renames", "-z", ...args])).split("\0"));
+  const [changed, gone, newer] = await Promise.all([
+    between(tree, seen),
+    between("--diff-filter=D", tree, seen),
+    snapshot(cwd).then((now) => between(seen, now)),
+  ]);
+  const same = paths.filter((path) => !changed.has(path));
+  if (same.length > 0) throw new Error(`Nothing was put back, as ${same.join(", ")} hasn't changed.`);
   const moved = paths.filter((path) => newer.has(path));
   if (moved.length > 0)
     throw new Error(`Changed again since you read them, so nothing was put back: ${moved.join(", ")}`);
@@ -621,10 +628,13 @@ export async function putBack(cwd: string, tree: string, seen: string, paths: re
     await git(top, ["read-tree", tree], env);
     const had = new Set((await git(top, ["ls-files", "-z"], env)).split("\0"));
     const back = paths.filter((path) => had.has(path));
-    // git would take the folder away with all that is in it, also what it ignores.
-    for (const path of back)
-      if ((await lstat(join(top, path)).catch(() => null))?.isDirectory())
-        throw new Error(`${path} is a folder now, so nothing was put back.`);
+    for (const path of back) {
+      const there = await lstat(join(top, path)).catch(() => null);
+      // git would take the folder away with all that is in it, also what it ignores.
+      if (there?.isDirectory()) throw new Error(`${path} is a folder now, so nothing was put back.`);
+      // No snapshot has it since, so what is in it now would be lost unseen.
+      if (there && gone.has(path)) throw new Error(`${path} is ignored by git now, so nothing was put back.`);
+    }
     for (const path of paths) if (!had.has(path)) await takeAway(top, path);
     if (back.length > 0)
       await git(top, ["checkout-index", "--force", "-z", "--stdin"], env, back.map((path) => `${path}\0`).join(""));

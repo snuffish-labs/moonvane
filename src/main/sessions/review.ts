@@ -3,7 +3,7 @@
 // (without what came in from main since), where its branch left main, where it parted from the work it would conflict
 // with, or its last commit.
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   blobBase64,
@@ -163,12 +163,16 @@ export class Reviews {
   async sinceMessage(id: string, of: string): Promise<FilesSince | null> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to rewind`);
-    if (!existsSync(join(checkoutOf(session.cwd), ".git"))) return null;
+    const top = checkoutOf(session.cwd);
+    if (!existsSync(join(top, ".git"))) return null;
     const seen = await pointNow(session.cwd);
     const since = await session.turns.since(session.cwd, of, seen);
     if (!since) return null;
     session.listed = seen;
-    const files = await this.withEditors(id, since.files, { since: since.at * 1000 });
+    // One that git only began to ignore since isn't deleted: it stays as it is.
+    const isThere = (path: string) => statSync(join(top, path), { throwIfNoEntry: false })?.isFile() === true;
+    const listed = since.files.filter((file) => file.status !== "deleted" || !isThere(file.path));
+    const files = await this.withEditors(id, listed, { since: since.at * 1000 });
     return {
       files: files.map(({ hunks: _, blob: _blob, oldBlob: _was, generated: _made, ...file }) => ({
         ...file,
