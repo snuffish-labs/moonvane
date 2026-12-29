@@ -428,7 +428,7 @@ export type SurfaceRefreshMsg = { type: "surface-refresh"; id: string };
 
 /** Control messages main sends to the shared session pool process (`--pool`, decision 0030). */
 export type PoolMainMsg =
-  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; planTrusted?: string; token?: string }
+  | { type: "spawn"; id: string; cwd: string; args: string[]; trusted: string; planTrusted?: string; signIn?: SignIn }
   | { type: "stop"; id: string };
 
 /** Control messages the shared session pool process sends back to main. */
@@ -987,6 +987,21 @@ export function unsayMsgOf(data: unknown): UnsayMsg | null {
   return { type, id, instead, ...(stop === true ? { stop } : {}) };
 }
 
+/**
+ * What Claude Code signs in with: the subscription token MoonVane has, or the login Claude Code keeps itself, which
+ * MoonVane never reads. `noProfiles` is the empty folder it then looks in for Anthropic's other saved logins.
+ */
+export type SignIn = { token: string } | { noProfiles: string };
+
+/** Checked in each child process. An empty `noProfiles` would have Claude Code look in the usual place. */
+export function isSignIn(data: unknown): data is SignIn {
+  if (typeof data !== "object" || data === null) return false;
+  const { token, noProfiles } = data as Record<string, unknown>;
+  return noProfiles === undefined
+    ? typeof token === "string"
+    : token === undefined && isText(noProfiles) && noProfiles !== "";
+}
+
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
 export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -1000,7 +1015,7 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
     m.args.every((a) => typeof a === "string") &&
     typeof m.trusted === "string" &&
     (m.planTrusted === undefined || typeof m.planTrusted === "string") &&
-    (m.token === undefined || typeof m.token === "string")
+    (m.signIn === undefined || isSignIn(m.signIn))
   ) {
     return {
       type: "spawn",
@@ -1009,7 +1024,7 @@ export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
       args: m.args,
       trusted: m.trusted,
       ...(m.planTrusted !== undefined ? { planTrusted: m.planTrusted } : {}),
-      ...(m.token !== undefined ? { token: m.token } : {}),
+      ...(m.signIn !== undefined ? { signIn: m.signIn } : {}),
     };
   }
   return null;

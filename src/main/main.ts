@@ -30,10 +30,10 @@ import {
 import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
-import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
+import { buildSdkEnv, checkClaudeAccount, ownLogin } from "@moonvane/core/env";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
-import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
+import type { Doing, FollowMsg, HostMsg, SignIn, WriteMsg } from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
 import { upToOf } from "@moonvane/pulls";
@@ -657,7 +657,10 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
     const by = costs(all.list(), id);
     if (by) limits.spent(all.linkOf(by.id), msg.usd);
   }
-  if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
+  if (msg.type === "rate-limits") {
+    const session = all.list().find((s) => s.id === id);
+    if (session) limits.heard(msg.rateLimits, session.startedAt);
+  }
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
 }
@@ -774,7 +777,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
-        claudeAccount.token(),
+        signIn(),
         Object.keys(planTrusted).length > 0 ? JSON.stringify(planTrusted) : undefined,
       );
     },
@@ -1245,7 +1248,7 @@ const doneChecks = new DoneChecks({
 /** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), stopped on quit. */
 const readOnlyHosts = new HostRegistry();
 
-/** Forks a host module of MoonVane's build in `cwd`, for one ask, passing the active Claude token over IPC. */
+/** Forks a host module of MoonVane's build in `cwd`, for one ask, passing what Claude Code signs in with over IPC. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run build.`);
   const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
@@ -1256,9 +1259,9 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
     stdout: child.stdout,
     stderr: child.stderr,
     postMessage(msg: unknown) {
-      // Without a token no request goes out, but the host still has to stop.
+      // Without a sign-in no request goes out, but the host still has to stop.
       if (msg === STOP || typeof msg !== "object" || msg === null) child.postMessage(msg);
-      else child.postMessage({ ...msg, token: claudeAccount.token() });
+      else child.postMessage({ ...msg, signIn: signIn() });
     },
     once: (event, fn) => child.once(event as never, fn as never),
     kill: () => child.kill(),
@@ -1664,6 +1667,7 @@ const settingsStore = new MainSettings({
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
+    claudeLogin: () => signInChanged(),
     codeDrawings: (on) => {
       for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
     },
@@ -1800,21 +1804,31 @@ const always = new Always({
 /** The Claude subscription token, kept encrypted in the profile with fallback to `~/.claude/settings.api-key.json`. */
 const claudeAccount = new ClaudeAccountStore({
   file: claudeTokenFile(join(app.getPath("userData"), "claude-token.json"), safeStorage),
-  verify: (token) => checkClaudeAccount(buildSdkEnv(process.env, token)),
+  verify: (token) => checkClaudeAccount(buildSdkEnv(process.env, { token })),
   onChange: () => {
-    invalidateModelLabel();
-    // Which models there are follows the plan you sign in with.
-    modelList = null;
+    signInChanged();
     settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
     pushSetupChecks();
-    limits.forget();
   },
 });
+
+/** What a session or an ask that starts now signs in with: MoonVane's token, unless you picked Claude Code's own login. */
+const signIn = (): SignIn =>
+  settingsStore.current.claudeLogin
+    ? ownLogin(join(app.getPath("userData"), "no-anthropic-profiles"))
+    : { token: claudeAccount.token() };
+
+/** Which models there are, and how full the plan is, follow the account that pays. */
+function signInChanged(): void {
+  invalidateModelLabel();
+  modelList = null;
+  limits.forget();
+}
 
 /** Claude Code's model list, asked for once while MoonVane runs: it takes a Claude Code process. */
 let modelList: Promise<ModelInfo[]> | null = null;
 function claudeModels(): Promise<ModelInfo[]> {
-  modelList ??= claudeSources(buildSdkEnv(process.env, claudeAccount.token()))
+  modelList ??= claudeSources(buildSdkEnv(process.env, signIn()))
     .models()
     .catch((err: unknown) => {
       modelList = null;
@@ -2251,7 +2265,7 @@ app.whenReady().then(async () => {
       platform: process.platform,
       packaged: app.isPackaged,
       notificationsSupported: () => Notification.isSupported(),
-      loadToken: () => claudeAccount.token(),
+      signIn,
       log,
     });
     pushSetupChecks = () => {

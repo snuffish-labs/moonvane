@@ -397,7 +397,7 @@ export class Agent {
     this.q = this.queryFn({ prompt: this.input(), options: buildOptions(this.cfg) });
     void this.pump(this.q);
     try {
-      assertAccount(await this.q.accountInfo());
+      assertAccount(await this.q.accountInfo(), this.cfg.env);
     } catch (e) {
       this.fail(e as Error);
       return;

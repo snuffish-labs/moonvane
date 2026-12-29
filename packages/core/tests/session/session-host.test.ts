@@ -67,7 +67,7 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
       cwd: project,
       pageOrigin: "app://kladler",
       liveKey: "",
-      token: "test-token",
+      signIn: { token: "test-token" },
       host: { postMessage: (msg) => posted.push(msg), on: (_event, fn) => void (toHost = (data) => fn({ data })) },
       ...(trusted ? { trustedEnv: JSON.stringify({ [project]: trustFingerprint(project) }) } : {}),
       stdout: () => undefined,
@@ -146,7 +146,7 @@ describe("a session host's stop", () => {
       cwd: project,
       pageOrigin: "app://kladler",
       liveKey: "",
-      token: "test-token",
+      signIn: { token: "test-token" },
       host,
       stdout: () => undefined,
       stderr: () => undefined,
@@ -197,7 +197,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       cwd: project,
       pageOrigin: "app://kladler",
       liveKey: "",
-      token: "test-token",
+      signIn: { token: "test-token" },
       host: { postMessage: (msg) => void posted.push(msg), on: (_event, fn) => void (fromMain = fn) },
       stdout: () => undefined,
       stderr: () => undefined,
@@ -281,7 +281,7 @@ function sessionOn(
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
-    token: "test-token",
+    signIn: { token: "test-token" },
     host: {
       postMessage: (msg) => {
         posted.push(msg);

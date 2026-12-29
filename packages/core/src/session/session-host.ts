@@ -40,6 +40,7 @@ import {
   type PermissionMode,
   type PhaseDoneReplyMsg,
   SAID_FLAG,
+  type SignIn,
   type SubagentInfo,
 } from "../protocol.js";
 import {
@@ -441,7 +442,7 @@ const COORDINATOR_EFFORT = "low";
 
 type SessionBootstrap = {
   args: ParsedArgs;
-  token: string;
+  signIn: SignIn;
   cwd: string;
   remembered: Map<string, string>;
   planTrusted: Map<string, string>;
@@ -455,7 +456,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
   try {
     return {
       args,
-      token: opts.token ?? loadToken(),
+      signIn: opts.signIn ?? { token: loadToken() },
       cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
       planTrusted: rememberedTrustOf(opts.planTrustedEnv),
@@ -606,7 +607,7 @@ function createSessionAgent(
   const agent = new Agent(
     {
       claudePath: claudePath(),
-      env: buildSdkEnv(process.env, boot.token),
+      env: buildSdkEnv(process.env, boot.signIn),
       cwd: boot.cwd,
       ...start,
       trusted,
@@ -816,6 +817,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    ownLogin: "noProfiles" in boot.signIn,
     askRules: () => askRules,
     onRewind: async (messageId) => {
       if (!rewind) throw new Error("Claude Code has not started yet.");

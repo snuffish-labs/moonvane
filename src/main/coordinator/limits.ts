@@ -44,6 +44,7 @@ export class CoordinatorLimits {
   /** As they were told last; null until the file was read. */
   #told: Limits | null = null;
   #timer: NodeJS.Timeout | undefined;
+  #forgotAt = 0;
 
   constructor(deps: LimitsDeps) {
     this.#deps = deps;
@@ -83,8 +84,10 @@ export class CoordinatorLimits {
     return { ...counts, dollars, spentUp, share, raisedAt: today ? raisedAt : null, window };
   }
 
-  /** The readings a session's host reports. */
-  heard(rateLimits: readonly RateLimit[]): void {
+  /** The readings the host of a session reports whose process started at `startedAt`. */
+  heard(rateLimits: readonly RateLimit[], startedAt: number): void {
+    // It goes on with the account from before you signed in to another.
+    if (startedAt < this.#forgotAt) return;
     const { reading } = this.#kept;
     const latest = planReading([{ rateLimits: [...(reading ? [reading] : []), ...rateLimits] }], WINDOW, Date.now());
     if (latest === null || latest === reading) return;
@@ -100,6 +103,7 @@ export class CoordinatorLimits {
 
   /** You signed in to Claude with another account, whose windows are its own. */
   forget(): void {
+    this.#forgotAt = Date.now();
     this.#keep({ ...this.#kept, reading: null });
   }
 
