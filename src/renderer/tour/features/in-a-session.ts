@@ -317,7 +317,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "rewind",
       name: "Rewind to here",
-      does: "Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it.",
+      does: "Takes a message and all after it out of the conversation, and puts its text back in the message box. When files have changed since, it asks which of them go back too. Copy stands beside it.",
       wayIn: "Point at one of your messages, or right-click it.",
       place: "session",
       demonstration: {
@@ -330,8 +330,13 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Rewind to here",
           },
           {
-            says: "Rewind takes it and Claude's answer out. Your words are back in the message box, to change and send.",
-            does: [{ click: "Rewind to here" }, { happens: "The session goes back" }],
+            says: "Files have changed since, so it asks which go back too. The one you changed yourself has no tick.",
+            does: [{ click: "Rewind to here" }],
+            shows: "Put the files back too?",
+          },
+          {
+            says: "The files go back, and your message and Claude's answer go out. Your words are in the message box again.",
+            does: [{ click: "Rewind and put 2 back" }, { happens: "The session goes back" }],
             shows: "Check every place that shows money",
           },
         ],
