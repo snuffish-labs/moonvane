@@ -136,7 +136,8 @@ is merged. If GitHub throws it out, it moves to *Yours, needs you* with the reas
 
 A pull request of yours that a teammate pushed to after it was approved stands under *Yours, needs you*. The panel says who
 pushed what. **See the push** (↵) shows only the changes since the approval, and then the pull request is ready to merge
-again. **Merge…** works before that too.
+again. **Merge…** works before that too: the dialog then says first what was pushed, and **See the push** (S) there shows it
+instead.
 
 Reading the push another way counts as well: comparing from the approved push, or one before it, in *Iterations*, or marking
 the files it changed as viewed in *Start review*.

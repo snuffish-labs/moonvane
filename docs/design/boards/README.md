@@ -71,6 +71,10 @@ after direction B, *Goes to Needs you until you have seen it*, that Snuffish pic
 [#1859](https://github.com/snuffish-labs/moonvane/issues/1859). It stands last in its group in the build, after comments to
 answer.
 
+`PL-merge-pushed` is the merge dialog over it, drawn over the build on 2026-12-29 after direction B, *A note of its own on
+top*, that Snuffish picked from [three](https://claude.ai/artifact/2FGcwbmHTj4ibEbHU33D2V) for
+[#2261](https://github.com/snuffish-labs/moonvane/issues/2261).
+
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.

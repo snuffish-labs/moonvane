@@ -8,9 +8,12 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { SplitButton, type Ways } from "../../ui/components/SplitButton.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isKey, useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { useGone } from "../use-gone.js";
+import { lateDetail, named } from "./detail.js";
+import { lateWords, pushedLate } from "./next.js";
 import "./merge-dialog.css";
 
 /** A pull request of yours that is ready to merge: what the dialog says of it, and its commit. */
@@ -29,11 +32,15 @@ export type MergePull = Pick<
   | "about"
   | "merging"
   | "fork"
+  | "late"
 > & { head: string };
 
 export type Frame = {
   pull: MergePull;
+  now: number;
   onClose: () => void;
+  /** Opens what someone pushed since the approval, in place of the dialog. */
+  onSeePush: () => void;
   /** Why it failed, when the dialog was gone by then: the window can show another view meanwhile. */
   onLate: (why: string) => void;
 };
@@ -62,7 +69,7 @@ export function MergeFrame<T extends string>(
     children: (busy: boolean) => ReactNode;
   },
 ) {
-  const { title, action, onClose, onLate } = props;
+  const { title, action, now, onClose, onSeePush, onLate } = props;
   const kbd = modKey(isMac(), "↵");
   const [pull] = useState(props.pull);
   const [sent, setSent] = useState<"no" | "waiting" | "merging">("no");
@@ -94,9 +101,17 @@ export function MergeFrame<T extends string>(
       },
     );
   };
+  const late = pushedLate(pull);
   // The list behind it has keys of its own.
   const onKeyDown = (e: KeyboardEvent) => {
     e.stopPropagation();
+    // In the menu of the ways to merge a letter finds one of them.
+    const inMenu = e.target instanceof Element && e.target.closest('[role="menu"]') !== null;
+    if (late && sent === "no" && !inMenu && isKey(e.nativeEvent, "pulls.seePush")) {
+      e.preventDefault();
+      onSeePush();
+      return;
+    }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       // Held down on a way in the menu, it picks that way and closes the menu, and its repeats come here.
@@ -104,7 +119,8 @@ export function MergeFrame<T extends string>(
     }
   };
 
-  const approved = pull.reviewers.filter((r) => r.vote > 0).map((r) => r.name);
+  const approvers = pull.reviewers.filter((r) => r.vote > 0);
+  const approved = approvers.map((r) => r.name);
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogBackdrop className="kd-scrim" />
@@ -123,6 +139,14 @@ export function MergeFrame<T extends string>(
             </p>
           ) : (
             <>
+              {late && (
+                <PushedSince
+                  what={lateWords(late, named(approvers, ""))}
+                  more={lateDetail(late, now)}
+                  busy={busy}
+                  onSee={onSeePush}
+                />
+              )}
               <ul className="kd-merge-lines">
                 {approved.length > 0 && (
                   <li>
@@ -169,6 +193,22 @@ export function MergeFrame<T extends string>(
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What someone else pushed after the approval, first, since it changes what the approval says (board PL-merge-pushed). */
+function PushedSince(props: { what: string; more: string | null; busy: boolean; onSee: () => void }) {
+  const chips = useKeys();
+  return (
+    <div className="kd-merge-pushed">
+      <p>
+        <b>{props.what}.</b>
+        {props.more && <span>{props.more}</span>}
+      </p>
+      <Button variant="secondary" kbd={chips("pulls.seePush")} disabled={props.busy} onClick={props.onSee}>
+        See the push
+      </Button>
+    </div>
   );
 }
 

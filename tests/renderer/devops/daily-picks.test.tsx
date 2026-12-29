@@ -48,7 +48,7 @@ describe("daily Work workflow picks", () => {
       },
       head: HEAD,
     };
-    render(<MergeDialog pull={pull} merge={merge} onClose={vi.fn()} onLate={vi.fn()} />);
+    render(<MergeDialog pull={pull} now={0} onSeePush={vi.fn()} merge={merge} onClose={vi.fn()} onLate={vi.fn()} />);
     const task1 = screen.getByRole<HTMLInputElement>("checkbox", { name: /Close Task #9106 Add retry loop/ });
     const task2 = screen.getByRole<HTMLInputElement>("checkbox", { name: /Close Task #9107 Add unit test/ });
     const story = screen.getByRole<HTMLInputElement>("checkbox", {

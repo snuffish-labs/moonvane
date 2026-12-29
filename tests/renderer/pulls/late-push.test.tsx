@@ -116,6 +116,16 @@ describe("See the push", () => {
     expect(panel.getByText("Once you have seen it, it goes back to Ready to merge.")).toBeTruthy();
   });
 
+  it("opens from the merge dialog too, in place of it", async () => {
+    const { diff } = show();
+    fireEvent.click(screen.getByRole("button", { name: /^Merge…/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Merge !1477 into main?" }));
+    fireEvent.click(dialog.getByRole("button", { name: /^See the push/ }));
+    await screen.findByText("Iteration 2 → 3");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(diff.mock.calls.map((c: unknown[]) => c[1])).toEqual([{ from: 2, to: 3 }]);
+  });
+
   it("shows only the pushes since the approval, and then it is ready until the next one", async () => {
     const { diff, again } = show();
     see();

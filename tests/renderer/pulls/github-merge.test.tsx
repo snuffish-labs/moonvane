@@ -21,7 +21,17 @@ const pull = (over: Partial<MergePull> = {}): MergePull => ({
 function open(shown: MergePull, state: "merged" | "merging" | "queued" = "merged") {
   const merge = vi.fn(async () => state);
   const [onSent, onClose] = [vi.fn(), vi.fn()];
-  render(<AskMerge pull={shown} merge={merge} onSent={onSent} onClose={onClose} onLate={() => undefined} />);
+  render(
+    <AskMerge
+      now={0}
+      onSeePush={vi.fn()}
+      pull={shown}
+      merge={merge}
+      onSent={onSent}
+      onClose={onClose}
+      onLate={() => undefined}
+    />,
+  );
   return { merge, onSent, onClose, dialog: screen.getByRole("dialog") };
 }
 const press = (name: RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));

@@ -254,7 +254,7 @@ const VOTES: Record<Vote, string> = {
 };
 
 /** Names in a sentence, you first; from the third on they are counted. */
-function named(them: Reviewer[], me: string): string {
+export function named(them: Reviewer[], me: string): string {
   const names = them
     .toSorted((a, b) => Number(b.id === me) - Number(a.id === me))
     .map((r) => (r.id === me ? "you" : shortName(r.name)));
