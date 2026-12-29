@@ -5,6 +5,7 @@ import { WorkLeftMarks } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { type Block, type Heading, listed, said } from "./blocks.js";
 import type { SessionDrag } from "./drag.js";
+import { isShown } from "./folded.js";
 import type { Nudge, RowOrder } from "./row-order.js";
 import { isLed } from "./sessions.js";
 import type { WorkspaceEntry } from "./Window.js";
@@ -126,8 +127,7 @@ interface ListProps {
 /** The sidebar's rows, under their headings when they are grouped. */
 export function WorkspaceList({ order, shown, rail, vimKeys, mac, drag, draw }: ListProps) {
   const numbers = new Map(listed(order.blocks, order.folded).map((row, i) => [row.id, i]));
-  const holds = (row: WorkspaceEntry) =>
-    row.sessions.some((s) => s.id === shown || s.earlierPhases?.some((e) => e.id === shown));
+  const holds = (row: WorkspaceEntry) => row.sessions.some((s) => isShown(s, shown));
   const blocks = (all: readonly Block[], over: readonly Block[]): ReactNode =>
     // One list by their ids: a row drawn anew while it is dragged would lose the end of its drag.
     all.flatMap((block): ReactNode[] => {

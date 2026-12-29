@@ -68,7 +68,10 @@ const sessions = [
   s("a3", "4211 · try odd time zones", "shop-api", 28 * MIN, { branch: feature, workLeft: three }),
   s("a4", "4211 · list the pull requests", "shop-api", 2 * MIN, { branch: feature, workLeft: three }),
   s("q", "Refund rules", "payments", 4 * MIN),
-  s("co", "Coordinator · shop-web", "shop-web", 9 * MIN, { coordinator: { mode: null, model: null } }),
+  s("co", "Coordinator · shop-web", "shop-web", 9 * MIN, {
+    coordinator: { mode: null, model: null },
+    link: "5e0a94b1",
+  }),
   s("m1", "Slug helper", "shop-web", 12 * MIN, { ...led, branch: { name: "lanes/slug", pushed: true }, done: true }),
   s("m2", "Report export", "shop-web", 3 * MIN, { ...led, branch: { name: "lanes/export", pushed: false } }),
   s("r", "Receipt emails twice", "wt/receipts", 6 * MIN, {
