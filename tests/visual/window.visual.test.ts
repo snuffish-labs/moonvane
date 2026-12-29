@@ -1214,7 +1214,8 @@ describe("a workspace laid out in panes", () => {
 
 describe("the title bar in a narrow window", () => {
   it("keeps the session's name whole: the search gives way first, then the folder", async () => {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 800 }, reducedMotion: "reduce" });
+    // Wide enough for all of them, with the search in the middle.
+    const page = await browser.newPage({ viewport: { width: 1600, height: 800 }, reducedMotion: "reduce" });
     const data: BridgeData = {
       ...splitData(),
       sessions: [
@@ -1235,12 +1236,13 @@ describe("the title bar in a narrow window", () => {
     const width = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
     const [name, folder] = [await width(".kd-crumb-title"), await width(".kd-crumb-place")];
     expect(await width(".kd-titlebar-search")).toBe(320);
-    for (const w of [960, 900, 640]) {
+    for (const w of [960, 900, 800, 720, 640]) {
       await page.setViewportSize({ width: w, height: 800 });
       await expect.poll(() => width(".kd-crumb-title")).toBe(name);
       expect(await width(".kd-titlebar-search")).toBeLessThan(320);
-      if (w > 640) expect(await width(".kd-crumb-place")).toBe(folder);
-      else expect(await width(".kd-crumb-place")).toBeLessThan(folder);
+      expect(await page.locator('.kd-crumb [data-opens="app"]').isVisible()).toBe(w >= 800);
+      if (w > 800) expect(await width(".kd-crumb-place")).toBe(folder);
+      else expect(await width(".kd-crumb-place")).toBeLessThanOrEqual(folder);
       // Nothing runs into what stands beside it.
       const edges = await page.evaluate(() =>
         [".kd-crumb > :last-child", ".kd-titlebar-search", ".kd-titlebar-end"].map((s) => {
@@ -2427,7 +2429,7 @@ describe("home's folder menu", () => {
     await windowReady(page);
     await page.keyboard.press("Control+o");
     const menu = page.getByRole("menu", { name: "Folder" });
-    const rows = menu.getByRole("menuitem");
+    const rows = menu.locator(".kd-ctx-item");
     await rows.first().waitFor();
     const box = (el: Element) => {
       const { left, right, height } = el.getBoundingClientRect();

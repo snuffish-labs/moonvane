@@ -119,6 +119,7 @@ const PRIVILEGED_TOP_KEYS = [
   "folderOf",
   "folderAt",
   "filesOf",
+  "setFolders",
   "filesAt",
   "cloud",
   "pathOf",

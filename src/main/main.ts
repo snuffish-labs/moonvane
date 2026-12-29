@@ -30,7 +30,7 @@ import {
 import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
-import { buildSdkEnv, checkClaudeAccount, ownLogin } from "@moonvane/core/env";
+import { buildSdkEnv, checkClaudeAccount, countConnectors, ownLogin } from "@moonvane/core/env";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { Doing, FollowMsg, HostMsg, SignIn, WriteMsg } from "@moonvane/core/protocol";
@@ -981,11 +981,8 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   watchDrawings: () => drawingGuard.watch(),
   codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
-  createTray: ({ path, resizeHeight }) => {
-    const icon = nativeImage.createFromPath(path);
-    // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
-    return resizeHeight === null ? new Tray(icon, TRAY_ID) : new Tray(icon.resize({ height: resizeHeight }));
-  },
+  // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
+  createTray: (icon) => (process.platform === "darwin" ? new Tray(icon, TRAY_ID) : new Tray(icon)),
   menu: {
     build: (template) => Menu.buildFromTemplate(template),
     setApplication: (m) => Menu.setApplicationMenu(m),
@@ -1432,6 +1429,7 @@ const landings = new Landings({
   },
   cardWaits: (id) => needsYou.waitsIn(id),
   file: join(app.getPath("userData"), "landing.json"),
+  leftOut: join(app.getPath("userData"), "left-out.json"),
   landed: join(app.getPath("userData"), "landed.json"),
   changed: (id, landings) => win?.webContents.send(LANDING_CHANGED, id, landings),
   failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
@@ -1487,6 +1485,12 @@ function loadCoordinators(): void {
     "landing.json",
     "MoonVane can't read the order you set in Landing",
     "It goes by its own order until you set one again.",
+  );
+  load(
+    { load: () => landings.loadLeftOut() },
+    "left-out.json",
+    "MoonVane can't read which sessions you left out in Landing",
+    "All of them go out with the next push, unless you leave them out again.",
   );
   load(
     limits,
@@ -1840,10 +1844,8 @@ const claudeAccount = new ClaudeAccountStore({
 });
 
 /** What a session or an ask that starts now signs in with: MoonVane's token, unless you picked Claude Code's own login. */
-const signIn = (): SignIn =>
-  settingsStore.current.claudeLogin
-    ? ownLogin(join(app.getPath("userData"), "no-anthropic-profiles"))
-    : { token: claudeAccount.token() };
+const signIn = (): SignIn => (settingsStore.current.claudeLogin ? ownClaude() : { token: claudeAccount.token() });
+const ownClaude = () => ownLogin(join(app.getPath("userData"), "no-anthropic-profiles"));
 
 /** Which models there are, and how full the plan is, follow the account that pays. */
 function signInChanged(): void {
@@ -2066,6 +2068,8 @@ app.whenReady().then(async () => {
     ipcMain: ipc,
     fromSettings,
     claudeAccount,
+    checkLogin: () => checkClaudeAccount(buildSdkEnv(process.env, ownClaude())),
+    connectors: () => countConnectors(buildSdkEnv(process.env, ownClaude())),
   });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();

@@ -4,7 +4,7 @@
 import { DEFAULT_KEYS, type ShortcutId } from "../../shared/default-keys.js";
 import { editsText, type KeyMap, keyText } from "../../shared/key-map.js";
 import { UNREAD_MS } from "../answer-key.js";
-import { isMac, typing } from "../keys.js";
+import { isMac, TERMINAL, typing } from "../keys.js";
 import { CONTROLS, nameOf, plain } from "../tour/control-name.js";
 import type { Act, Shown, Step } from "../tour/features/demonstration.js";
 import { written } from "../tour/features/feature.js";
@@ -126,6 +126,10 @@ const ARROWS: Record<string, [direction: "forward" | "backward", by: "character"
   ...{ ArrowDown: ["forward", "line"], ArrowUp: ["backward", "line"] },
 };
 
+/** A terminal's field keeps no text: the program in it gets each letter and writes it back. */
+const typeInTerminal = (field: HTMLElement, letter: string) =>
+  field.dispatchEvent(new InputEvent("input", { bubbles: true, data: letter, inputType: "insertText" }));
+
 /** Does what the browser does with a key that the app left to it. */
 function pressOn(on: HTMLElement, { key = "", shiftKey }: KeyboardEventInit): void {
   const [direction, by] = ARROWS[key] ?? [];
@@ -133,6 +137,7 @@ function pressOn(on: HTMLElement, { key = "", shiftKey }: KeyboardEventInit): vo
   else if (on.matches("button, summary, a[href]")) {
     if (key === "Enter" || (key === " " && !on.matches("a"))) on.click();
   } else if (key === "Enter" && on instanceof HTMLInputElement) on.form?.requestSubmit();
+  else if (key === "Enter" && on.closest(TERMINAL)) typeInTerminal(on, "\r");
 }
 
 /** Presses a key where the focus is. */
@@ -295,6 +300,13 @@ async function write(text: string): Promise<void> {
     return el.matches(":read-write:not([aria-busy]), select") ? el : undefined;
   }, "No field was open to write in.");
   if (!isField(field)) return writeFormatted(field as HTMLElement, text);
+  if (field.closest(TERMINAL)) {
+    for (const letter of text) {
+      typeInTerminal(field, letter);
+      await rest(LETTER_MS);
+    }
+    return;
+  }
   if (field instanceof HTMLSelectElement) {
     pickIn(field, text);
     return;

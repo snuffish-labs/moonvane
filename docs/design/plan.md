@@ -2426,6 +2426,9 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP9.** What you type after a push stays, though MoonVane sees the push later
   ([#2341](https://github.com/snuffish-labs/moonvane/issues/2341)).
 
+- ✓ **OP10.** You choose which sessions go out from Landing
+  ([#2424](https://github.com/snuffish-labs/moonvane/issues/2424)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.
@@ -2485,13 +2488,13 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD4.** Claude looks at the app, uses it and reads its console ([#2371](https://github.com/snuffish-labs/moonvane/issues/2371)).
 
-- **LD5.** claude.ai connectors in a session, on Claude Code's own login ([#2372](https://github.com/snuffish-labs/moonvane/issues/2372)).
+- ✓ **LD5.** claude.ai connectors in a session, on Claude Code's own login ([#2372](https://github.com/snuffish-labs/moonvane/issues/2372)).
 
-- **LD6.** A terminal in the session's folder ([#2373](https://github.com/snuffish-labs/moonvane/issues/2373)).
+- ✓ **LD6.** A terminal in the session's folder ([#2373](https://github.com/snuffish-labs/moonvane/issues/2373)).
 
 - ✓ **LD7.** `@` finds a file's name in the message box ([#2374](https://github.com/snuffish-labs/moonvane/issues/2374)).
 
-- **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
+- ✓ **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
 
 - **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
 
@@ -2506,6 +2509,8 @@ Each view waits for a pick from three directions.
 - **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
 - **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+
+- ✓ **LD16.** A button that opens the running app ([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)).
 
 ## CU · Claude tests any app on your computer
 
@@ -2524,6 +2529,27 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 - **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
 
 - **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
+
+## PI · Pipelines and their runs
+
+A build shows only when it failed on your own branch or checks your own pull request, so you go to the browser to see what
+runs and how `main` is doing. Snuffish asked for it on 2026-12-29 and picked a tab in Work together with a panel from the
+title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tracking issue is
+[#2411](https://github.com/snuffish-labs/moonvane/issues/2411).
+
+- ✓ **PI1.** Read the runs, jobs and logs on both hosts ([#2413](https://github.com/snuffish-labs/moonvane/issues/2413)).
+
+- **PI2.** The Pipelines tab in Work lists the runs ([#2414](https://github.com/snuffish-labs/moonvane/issues/2414)).
+
+- **PI3.** A run opens to its jobs, steps and log ([#2415](https://github.com/snuffish-labs/moonvane/issues/2415)).
+
+- **PI4.** The panel in the title bar; its look waits for a pick from three directions ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
+
+- **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
+
+## MB · The menu bar icon
+
+- ✓ **MB1.** The menu bar icon turns into an orange tile while something waits, on the Mac and on Linux ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)).
 
 ## Docs
 
@@ -2603,6 +2629,10 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Act on a pipeline**, after PI: run a failed run again, cancel one, and start one by hand with its inputs.
+
+- **How a pipeline has done over time**, after PI: its last runs on `main` as bars, and how long it usually takes.
 
 - **Change the checklist yourself**, after CK: add, reword or drop an item, and Claude goes by it.
 

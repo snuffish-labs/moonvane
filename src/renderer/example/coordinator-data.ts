@@ -1473,7 +1473,7 @@ const buildLeft = (at: number) =>
   `${new Date(at).toLocaleDateString("sv-SE")} ${new Date(at).toTimeString().slice(0, 5)} [Fix build 1223.4](session:e41b7a60) ${LEFT_QUEUE}.`;
 
 /** The same with where each session is on its way out, as main says it of its row. */
-function withWaysOut(data: BridgeData): BridgeData {
+export function withWaysOut(data: BridgeData): BridgeData {
   const [landing] = data.landing?.["2"] ?? [];
   const outOf = (id: string) => {
     const row = landing?.rows.find((r) => r.session === id);
@@ -1530,7 +1530,7 @@ export function allFourDone(): BridgeData {
           rows: [
             row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
             row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
-            row("4", "lanes/4215-report-export", { is: "built-on", on: ["3"] }),
+            { ...row("4", "lanes/4215-report-export", { is: "built-on", on: ["3"] }), holds: ["3"] },
             row("6", "lanes/build-1223.4", { is: "anywhere", only: "ci" }),
           ],
         },
@@ -1568,6 +1568,15 @@ export function twoUncommitted(): BridgeData {
       files[s.id] && s.workLeft ? { ...s, workLeft: { ...s.workLeft, files: files[s.id] ?? 0 } } : s,
     ),
   };
+}
+
+/** The same with the second left out, on which the third is built (board CO-left-out). */
+export function oneLeftOut(): BridgeData {
+  const done = allFourDone();
+  const order = done.landing?.["2"]?.[0];
+  if (!order) throw new Error("The four have no order");
+  const rows = order.rows.map((row): LandingRow => (row.session === "3" ? { ...row, leftOut: true } : row));
+  return withWaysOut({ ...done, landing: { "2": [{ ...order, rows }] } });
 }
 
 /** The draft that was opened `i`th of the four, as Landing has it. */

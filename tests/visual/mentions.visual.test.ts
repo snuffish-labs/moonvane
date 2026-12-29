@@ -156,7 +156,7 @@ describe("Fix in a session", () => {
     );
     await window.locator('.kd-session[aria-current="true"]').waitFor();
     // Its branch is named after what the session is told.
-    expect(await window.evaluate("asked.at(-1)")).toMatch(/^The build on .+ failed\./);
+    expect(await window.evaluate("asked.at(5)")).toMatch(/^The build on .+ failed\./);
     await window.close();
   });
 

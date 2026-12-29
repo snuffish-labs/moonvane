@@ -71,11 +71,16 @@ import type {
   PullIteration,
   PullThread,
   PushRange,
+  RunJob,
+  RunKey,
+  RunLog,
+  RunsRead,
   SetAside,
 } from "@moonvane/pulls/protocol";
 import { whoAmI } from "./account/account.js";
 import { readRepositories } from "./account/repositories.js";
 import { RateLimited } from "./api/ask.js";
+import type { KnownAnswers } from "./api/rest.js";
 import { readChanged } from "./issues/changed.js";
 import { readIssue } from "./issues/issue.js";
 import { linkablesFor, milestonesIn, peopleOf, teamOf } from "./issues/issue-names.js";
@@ -119,6 +124,7 @@ import {
 } from "./pulls/post.js";
 import { branchOf, gitOf, PullPushes, type ReadPull } from "./pulls/pushes.js";
 import { pullThreads } from "./pulls/threads.js";
+import { readJobs, readLog, readRuns } from "./runs/runs.js";
 import { GitHubSync, type SyncChild } from "./sync-child.js";
 import { Waits } from "./waits/waits.js";
 
@@ -174,6 +180,8 @@ export class GitHub {
   private readonly blobs = new Map<string, string>();
   /** The search for a definition running now or last. */
   private search: AbortController | null = null;
+  /** GitHub's answers on runs, which are asked for again and again. */
+  private readonly runAnswers: KnownAnswers = new Map();
 
   constructor(
     private readonly deps: {
@@ -473,6 +481,30 @@ export class GitHub {
     return this.sync.unlessHeld(async () =>
       searchIssues(names, search, after, await this.deps.token(), this.deps.fetch),
     );
+  }
+
+  /** The last runs in the repositories you track, whoever started them; null when MoonVane doesn't use GitHub. */
+  async runs(): Promise<RunsRead | null> {
+    if (!this.on) return null;
+    const { tracked } = this.deps.settings();
+    return this.whileOn((token) => readRuns(tracked, token, this.deps.fetch, this.runAnswers));
+  }
+
+  /** A run's jobs and their steps, as they stand now. */
+  jobs(run: RunKey): Promise<RunJob[]> {
+    return this.whileOn(async (token) => readJobs(this.tracked(run), token, this.deps.fetch, this.runAnswers));
+  }
+
+  /** The log of a job that ended, or of one step of it. */
+  runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
+    return this.whileOn(async (token) => readLog(this.tracked(run), job, step, token, this.deps.fetch));
+  }
+
+  /** The same key, unless its repository isn't one you track. */
+  private tracked(run: RunKey): RunKey {
+    if (!Object.values(this.deps.settings().tracked).includes(run.organization))
+      throw new Error("MoonVane doesn't follow that repository");
+    return run;
   }
 
   /** What you did since `since` and have open, for the stand-up (plan GH9); null when MoonVane doesn't use GitHub. */

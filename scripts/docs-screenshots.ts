@@ -124,6 +124,8 @@ const SHOTS = {
   "coordinator-done-latte.png": "compare/build/CO-done-latte.png",
   "coordinator-landing.png": "compare/build/CO-landing-mocha.png",
   "coordinator-landing-latte.png": "compare/build/CO-landing-latte.png",
+  "coordinator-left-out.png": "compare/build/CO-left-out-mocha.png",
+  "coordinator-left-out-latte.png": "compare/build/CO-left-out-latte.png",
   "coordinator-two.png": "compare/build/CO-two-mocha.png",
   "coordinator-two-latte.png": "compare/build/CO-two-latte.png",
   "rail.png": "compare/build/SR-rail-10-mocha.png",

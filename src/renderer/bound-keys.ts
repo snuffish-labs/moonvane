@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { ShortcutId } from "../shared/default-keys.js";
 import { editsText, fitsMenu, type KeyMap, keyOf, keyText } from "../shared/key-map.js";
-import { isMac, typing } from "./keys.js";
+import { isMac, terminalKeeps, typing } from "./keys.js";
 
 declare global {
   /**
@@ -49,8 +49,12 @@ function subscribe(tell: () => void): () => void {
   return () => listeners.delete(tell);
 }
 
-/** Whether a press is the shortcut's key. One that types or deletes never is, in a text field. */
+/**
+ * Whether a press is the shortcut's key. One that types or deletes never is, in a text field, and in a terminal only
+ * the window's own are, and the one that folds it.
+ */
 export function isKey(e: KeyboardEvent, id: ShortcutId, mac = isMac()): boolean {
+  if (id !== "session.shell" && terminalKeeps(e, mac)) return false;
   const key = now().keys[id];
   return !isPaused && keyOf(e, mac) === key && !(editsText(key) && typing(e.target));
 }

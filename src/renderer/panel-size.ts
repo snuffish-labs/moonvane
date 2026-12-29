@@ -41,17 +41,22 @@ export function usePanelSize(name: string, { usual, min, max }: PanelRange) {
 export const shareOfParent = (divider: HTMLElement) => (divider.parentElement as HTMLElement).offsetWidth / 100;
 
 /** The width of `ref`'s element, for a range that depends on the room there is; 0 until it is drawn. */
-export function useWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
+export const useWidth = (ref: RefObject<HTMLElement | null>): number => useLength(ref, "offsetWidth");
+
+/** The height of `ref`'s element, as `useWidth` has its width. */
+export const useHeight = (ref: RefObject<HTMLElement | null>): number => useLength(ref, "offsetHeight");
+
+function useLength(ref: RefObject<HTMLElement | null>, which: "offsetWidth" | "offsetHeight"): number {
+  const [length, setLength] = useState(0);
   // Before the first paint, so a panel doesn't jump to its size.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setWidth(el.offsetWidth);
+    const measure = () => setLength(el[which]);
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(el);
     return () => resized.disconnect();
-  }, [ref]);
-  return width;
+  }, [ref, which]);
+  return length;
 }

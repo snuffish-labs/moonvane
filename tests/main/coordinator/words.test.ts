@@ -82,6 +82,7 @@ class HubProcess extends EventEmitter implements SessionProcess {
           trusted: () => undefined,
           always: () => undefined,
           codeDrawings: () => undefined,
+          folders: () => undefined,
         },
       ),
     );

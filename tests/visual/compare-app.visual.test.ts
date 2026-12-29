@@ -100,5 +100,18 @@ writesBesideBoards([
     { servers: [{ ...web, state: "off" }], page: { ...page, failed: "Nothing answers there." } },
     shows("Start web"),
   ),
-  board("AP-none", { servers: [] }, shows("Claude can find out")),
+  board(
+    "AP-button",
+    { servers: [] },
+    async (p) => {
+      await p.getByRole("navigation", { name: "Where you are" }).getByRole("button", { name: "App" }).waitFor();
+      await p.getByText("Receipt, before and after").first().waitFor();
+    },
+    true,
+  ),
+  board("AP-none", { servers: [] }, async (p) => {
+    await p.getByRole("textbox", { name: "Message Claude" }).waitFor();
+    await p.getByRole("navigation", { name: "Where you are" }).getByRole("button", { name: "App" }).click();
+    await p.getByRole("region", { name: "App", exact: true }).getByText("Claude can find out").waitFor();
+  }),
 ]);

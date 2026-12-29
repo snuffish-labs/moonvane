@@ -149,10 +149,16 @@ class Order {
   #answers: Answers;
   #signal: AbortSignal;
   #unread: Map<string, string>;
+  /**
+   * Those that don't go: you left them out, and once `rows` has read them also what is built on one of those. They keep
+   * their places, and none of the others is held against them.
+   */
+  #stay: ReadonlySet<string>;
 
-  constructor(home: string, read: Read, answers: Answers, signal: AbortSignal) {
+  constructor(home: string, read: Read, out: ReadonlySet<string>, answers: Answers, signal: AbortSignal) {
     this.#home = home;
     this.#read = read;
+    this.#stay = out;
     this.#answers = answers;
     this.#signal = signal;
     this.#unread = new Map(read.unread);
@@ -254,22 +260,24 @@ class Order {
         whys.set(id, await this.#conflict(work, merged.conflicts, changed, whys));
         continue;
       }
-      on = await this.#landed(on, work, merged);
       if (!whys.has(id)) whys.set(id, placeOf(work, ids.slice(i + 1), before, changed));
+      if (this.#stay.has(id)) continue;
+      on = await this.#landed(on, work, merged);
       before.push(id);
     }
     return whys;
   }
 
-  /** What `work` clashes with; each session it clashes with says so too, wherever it stands. */
+  /** What `work` clashes with of what goes out; each session it clashes with says so too, unless `work` stays. */
   async #conflict(work: Changed, files: string[], changed: readonly Changed[], whys: Map<string, Why>): Promise<Why> {
     const target = (await this.#merge(this.#read.onto.commit, work.commit)).conflicts.length > 0;
     const clashes: string[] = [];
     for (const other of changed) {
-      if (other === work) continue;
+      if (other === work || this.#stay.has(other.id)) continue;
       const { conflicts } = await this.#merge(work.commit, other.commit);
       if (conflicts.length === 0) continue;
       clashes.push(other.id);
+      if (this.#stay.has(work.id)) continue;
       const said = whys.get(other.id);
       if (said?.is === "conflict") {
         if (!said.with.includes(work.id)) said.with.push(work.id);
@@ -280,9 +288,18 @@ class Order {
     return { is: "conflict", with: [...others, ...clashes], target, files };
   }
 
+  /** Those you left out, and each whose branch would take the commits of one along that `origin` doesn't have. */
+  async #withBuiltOn(changed: readonly Changed[]): Promise<Set<string>> {
+    const only = new Set<string>();
+    for (const work of changed) if (this.#stay.has(work.id) && !(await this.#isPushed(work))) only.add(work.id);
+    const on = changed.filter(({ holds }) => holds.some((id) => only.has(id)));
+    return new Set([...this.#stay, ...on.map((work) => work.id)]);
+  }
+
   /** The rows in your order `kept`, with those it doesn't have after them, or in MoonVane's own; and that one's ids. */
   async rows(kept: readonly string[]): Promise<{ own: string[]; rows: LandingRow[] }> {
     const changed = await this.#changed();
+    this.#stay = await this.#withBuiltOn(changed);
     const own = await this.#own(changed);
     const ids = arranged(own, kept);
     const whys = await this.#whys(ids, changed);
@@ -351,11 +368,12 @@ export function arranged(own: readonly string[], kept: readonly string[]): strin
   return [...known, ...own.filter((id) => !known.includes(id))];
 }
 
-/** Works out the order of what was `read` in `home`'s repository. */
+/** Works out the order of what was `read` in `home`'s repository, of which you left out those in `out`. */
 export const orderOf = (
   home: string,
   read: Read,
   kept: readonly string[],
+  out: ReadonlySet<string>,
   answers: Answers,
   signal: AbortSignal,
-): Promise<{ own: string[]; rows: LandingRow[] }> => new Order(home, read, answers, signal).rows(kept);
+): Promise<{ own: string[]; rows: LandingRow[] }> => new Order(home, read, out, answers, signal).rows(kept);

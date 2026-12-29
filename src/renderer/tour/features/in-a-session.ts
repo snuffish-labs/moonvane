@@ -338,6 +338,38 @@ export const IN_A_SESSION: FeatureGroup = {
       },
     },
     {
+      id: "remove-a-turn",
+      name: "Remove a turn",
+      does: "Takes one turn out of the conversation and out of what Claude knows, and keeps those after it. Files it changed stay as they are.",
+      wayIn: "Right-click a turn's row, or your message in it.",
+      place: "session",
+      demonstration: {
+        from: "Claude is done",
+        steps: [
+          {
+            says: "Right-click a turn you no longer want Claude to go by.",
+            does: [{ menu: "Write a failing test" }],
+            shows: "Remove this turn",
+          },
+          {
+            says: "It asks first, and says what stays.",
+            does: [{ click: "Remove this turn" }],
+            shows: "Claude forgets it",
+          },
+          {
+            says: "Until your next message, Put back brings the turn back.",
+            does: [{ click: "Remove" }, { happens: "The turn is removed" }],
+            shows: "Turn removed",
+          },
+          {
+            says: "Claude then knows it again.",
+            does: [{ click: "Put back" }, { happens: "The turn is back" }],
+            shows: "The new test fails on order 10482",
+          },
+        ],
+      },
+    },
+    {
       id: "note-on-text",
       name: "Note on selected text",
       does: "Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves.",
@@ -658,7 +690,7 @@ export const IN_A_SESSION: FeatureGroup = {
       id: "running-app",
       name: "The running app",
       does: "Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there.",
-      wayIn: "Its key, or Show the running app in the palette.",
+      wayIn: "App in the title bar, beside Review.",
       keys: "{session.app} · {leader} {space.app}",
       shortcuts: ["Session: Show the running app beside the chat, or put it away", "Space: The running app"],
       commands: ["app"],
@@ -686,6 +718,45 @@ export const IN_A_SESSION: FeatureGroup = {
             says: "Stop ends the server and closes the page.",
             does: [{ click: "Stop" }],
             shows: "npm run dev",
+          },
+        ],
+      },
+    },
+    {
+      id: "terminal",
+      name: "The terminal",
+      does: "Your own shell in the session's folder, under the conversation, for what asks you for something: a sign-in, git add -p, a new project's questions. It goes on while it is folded. Claude can't type in it, and reads it only when you give it what it shows.",
+      wayIn: "Its key, or Open the terminal in the palette.",
+      keys: "{session.shell} · {leader} {space.shell}",
+      shortcuts: [
+        "Session: Open the terminal under the conversation or go to it, or fold it from inside",
+        "Space: The terminal",
+      ],
+      commands: ["terminal"],
+      line: ["terminal"],
+      place: "session",
+      demonstration: {
+        from: "a shell",
+        steps: [
+          {
+            says: "{session.shell} opens your shell under the conversation, in the session's folder.",
+            does: [{ press: "{session.shell}" }],
+            shows: "fix/cart-rounding $",
+          },
+          {
+            says: "A command can ask you something, as in any terminal.",
+            does: [{ write: "git add -p" }, { press: "↵" }],
+            shows: "Stage this hunk",
+          },
+          {
+            says: "Give to Claude puts what it shows, or what you selected in it, in your message.",
+            does: [{ click: "Give to Claude", in: "Terminal" }],
+            shows: "```",
+          },
+          {
+            says: "The same key folds it from inside, or goes back to it. What runs in it goes on.",
+            does: [{ press: "{session.shell}" }, { press: "{session.shell}" }],
+            shows: { gone: "Give to Claude" },
           },
         ],
       },

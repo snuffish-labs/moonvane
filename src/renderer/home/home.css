@@ -91,15 +91,15 @@
   stroke-width: var(--stroke-3);
   stroke-linejoin: round;
 }
-/* The folder menu: names, paths and ages need more room than a menu of actions. */
+/* The folder menu: names and paths need more room than a menu of actions. */
 .kd-home-folders {
   width: calc(var(--menu) * 2);
   max-width: calc(100vw - 2 * var(--space-4));
 }
-.kd-home-folders > .kd-ctx-item {
+.kd-home-folders .kd-ctx-item {
   gap: var(--space-2);
 }
-.kd-home-folders > [aria-current] {
+.kd-home-folders [aria-current] {
   background: var(--pick-surface);
 }
 .kd-home-folder-name {
@@ -135,16 +135,50 @@
 .kd-home-way[data-why] > .kd-home-folder-path {
   white-space: normal;
 }
-.kd-home-folder-path,
-.kd-home-folder-age {
+.kd-home-folder-path {
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-home-folder-age {
-  flex: none;
-  margin-left: auto;
+.kd-folder-heading {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--fg-3);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
-/* A folder past the fourth has no number key; this keeps its age in line with the others'. */
+.kd-folder-starts,
+.kd-folder-start {
+  flex: none;
+  color: var(--fg-2);
+}
+/* On the row a press would start in: out of sight, but in its place, on the others. */
+.kd-ctx-item:not([data-highlighted]) > .kd-folder-start {
+  visibility: hidden;
+}
+/* As tall as its row and over the space around it, so it is easy to hit. */
+.kd-folder-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  margin-inline: calc(-1 * var(--space-3)) calc(-1 * var(--space-2));
+  padding-inline: var(--space-3) var(--space-2);
+}
+.kd-folder-box > svg {
+  /* A press is on the box, also beside the square. */
+  pointer-events: none;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-3);
+}
+.kd-folder-box[data-on] > svg > rect {
+  fill: var(--pick);
+  stroke: var(--pick);
+}
+.kd-folder-box[data-on] > svg > path {
+  stroke: var(--on-primary);
+}
+/* A folder past the fourth has no number key; this keeps its words in line with the others'. */
 .kd-home-unkeyed {
   flex: none;
   width: var(--control-sm);

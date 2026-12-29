@@ -20,6 +20,7 @@ import {
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import { numberOfKey } from "@moonvane/pulls/protocol";
 import type { ChatAsk, PassedOn } from "../../shared/cards.js";
+import { foldersOf } from "../../shared/folders.js";
 import { isCommitted, type WayOut } from "../../shared/landing.js";
 import type { Place } from "../../shared/place.js";
 import { pullTrustKey } from "../../shared/pull-trust.js";
@@ -81,7 +82,7 @@ export type OpenSession = {
   item: SessionItem | null;
   /** It is its repository's coordinator (decision 0071), and what its sessions start with; null for any other session. */
   coordinator: StartsWith | null;
-  /** The folders a coordinator works in beside `cwd` (decision 0093); empty for any other session. */
+  /** The folders it works in beside `cwd`: a coordinator's other repositories (decision 0093), or those you gave it. */
   folders: string[];
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
   startedBy: number | null;
@@ -280,7 +281,7 @@ export type SessionInfo = {
   item?: SessionItem;
   /** It is its repository's coordinator, kept across restarts and launches, and what its sessions start with; absent for any other session. */
   coordinator?: StartsWith;
-  /** The folders a coordinator works in beside `cwd`, one per repository, kept likewise; absent for none. */
+  /** The folders it works in beside `cwd`, for a coordinator one per repository, kept likewise; absent for none. */
   folders?: string[];
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
@@ -493,7 +494,7 @@ function atFirst(queued: string | null, brief: string | null): Pick<SessionInfo,
   return { state: "queued", branch: { name: queued, pushed: false }, brief };
 }
 
-/** The folders a coordinator has beside its own, and which of them a session one started is for. */
+/** The folders a session has beside its own, and which of them a session one started is for. */
 const worksIn = (folders: string[], startedIn: string | null): Pick<SessionInfo, "folders" | "startedIn"> => ({
   ...(folders.length > 0 ? { folders } : {}),
   ...(startedIn !== null ? { startedIn } : {}),
@@ -700,7 +701,7 @@ export class Sessions {
   /**
    * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
    * session `resume` when given, and linked to the `handoff` or work `item` it started from; with `coordinator`, as the
-   * repository's coordinator. Resolves with its id once it is ready, rejects if its process ends first or isn't ready
+   * repository's coordinator, and working in `folders` too. Resolves with its id once it is ready, rejects if its process ends first or isn't ready
    * within `READY_MS`, which stops it.
    */
   start(
@@ -712,8 +713,9 @@ export class Sessions {
     handoff: HandoffLink | null = null,
     item: SessionItem | null = null,
     coordinator: StartsWith | null = null,
+    folders: string[] = [],
   ): Promise<string> {
-    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator }, null);
+    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator, folders }, null);
   }
 
   /**
@@ -753,6 +755,18 @@ export class Sessions {
     const entry = this.entry(id);
     entry.info = { ...entry.info, folders: [...(entry.info.folders ?? []), folder] };
     this.changed();
+  }
+
+  /** Session `id` works in `folders` beside its own from now on, in place of those before, also after a restart. */
+  setFolders(id: string, folders: string[]): void {
+    const entry = this.entry(id);
+    if (entry.info.coordinator) throw new Error("A coordinator gets its folders on its own page.");
+    if (entry.info.readOnly) throw new Error("A review only reads its own folder.");
+    const { folders: _, ...info } = entry.info;
+    entry.info = { ...info, ...(folders.length > 0 && { folders }) };
+    this.changed();
+    // One that isn't running hears of them as it starts.
+    this.send(id, { type: "folders", folders });
   }
 
   /** The sessions coordinator `id` starts from now on, those in its queue too, start with `coordinator`; the others keep theirs. */
@@ -1216,7 +1230,7 @@ export class Sessions {
   /** Whether something works in a folder now: a turn of a session there, or what one started and still runs beside it. */
   worksIn(cwd: string): boolean {
     return [...this.entries.values()].some(
-      (e) => e.info.cwd === cwd && e.child !== null && (e.turning || e.again.background),
+      (e) => foldersOf(e.info).includes(cwd) && e.child !== null && (e.turning || e.again.background),
     );
   }
 
@@ -1703,9 +1717,10 @@ export class Sessions {
     return entry.ready;
   }
 
-  /** What a session hears first once it runs: that its files are gone, its first message, a coordinator's brief after the notes. */
+  /** What a session hears first once it runs: its other folders, that its files are gone, its first message, a coordinator's brief after the notes. */
   private tellStart(entry: Entry): void {
-    const { id } = entry.info;
+    const { id, folders, coordinator } = entry.info;
+    if (folders && !coordinator) this.send(id, { type: "folders", folders });
     if (entry.lostFiles && entry.resume !== null) this.send(id, { type: "context", id: "folder", text: FOLDER_BACK });
     entry.lostFiles = false;
     const { switched } = entry.info;

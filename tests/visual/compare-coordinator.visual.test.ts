@@ -19,6 +19,7 @@ import {
   folderGone,
   itsNotes,
   itsRules,
+  oneLeftOut,
   openedAgain,
   passesOn,
   proposesPictures,
@@ -55,7 +56,7 @@ const exportDraft = pull({
 const coordinateOnHome = async (p: Page) => {
   // Home opens in the folder of the session shown last, shop-api.
   await p.keyboard.press("Meta+o");
-  await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+  await p.getByRole("menuitemcheckbox", { name: /^shop-web/ }).click();
   await p.getByRole("textbox", { name: "Message Claude" }).fill(COORDINATE_GOAL);
   await whereMenu(p);
   await p.keyboard.press("2");
@@ -503,6 +504,16 @@ const BOARDS: Board[] = [
       await p.getByText("built on 2, so it goes after it").waitFor();
     },
     data: allFourDone(),
+  },
+  {
+    board: "CO-left-out",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("built on 2, which stays here").waitFor();
+    },
+    data: oneLeftOut(),
   },
   {
     board: "CO-uncommitted",

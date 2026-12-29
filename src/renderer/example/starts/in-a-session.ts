@@ -14,11 +14,13 @@ import {
   compactedHello,
   endedHello,
   mcpServers,
+  removedHello,
   SHOP_FILES,
   scrolledHello,
 } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
 import { type Chunk, came, playedSession, writes } from "../played-session.js";
+import { shell } from "../shell-data.js";
 import { list, queue, type Start, say } from "../start.js";
 
 const now = Date.now();
@@ -198,6 +200,8 @@ export const starts: Record<string, () => Start> = {
           const at = says.messages.findIndex((m) => m.id === "u3");
           say(CART, { ...says, threadId: "cart-2", messages: says.messages.slice(0, at), subagents: [] });
         },
+        "The turn is removed": () => say(CART, { ...cart(removedHello(now)), threadId: "cart-2" }),
+        "The turn is back": () => say(CART, { ...says, threadId: "cart-3" }),
         "The session takes the model": () =>
           say(CART, { type: "session-settings", settings: { ...settings, model: "sonnet" } }),
         "The session takes the mode": () =>
@@ -331,6 +335,7 @@ export const starts: Record<string, () => Start> = {
     data: withCart({ ...working(), mcpServers: mcpServers() }),
     happens: { "You have signed in": () => say(CART, { type: "mcp-servers", servers: mcpServers(true) }) },
   }),
+  "a shell": () => ({ data: { ...withCart(done()), shell: shell() } }),
   "a shop you can start": () => ({ data: { ...withCart(done()), app: shop() } }),
   "an error ended the turn": () => {
     const says = cart(endedHello(now, "error"));

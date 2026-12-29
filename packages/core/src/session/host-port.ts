@@ -13,6 +13,7 @@ import {
   contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
+  foldersMsgOf,
   followMsgOf,
   type HostMsg,
   type PhaseDoneReplyMsg,
@@ -95,6 +96,7 @@ type HostHears = {
   always: (msg: AlwaysMsg) => void;
   phaseDoneReply?: (msg: PhaseDoneReplyMsg) => void;
   codeDrawings: (on: boolean) => void;
+  folders: (folders: string[]) => void;
 };
 
 /** Hands the host what is for it rather than for the hub; false for anything else. */
@@ -111,7 +113,9 @@ function reaches(on: HostHears, data: unknown): boolean {
   if (phaseDoneReply) on.phaseDoneReply?.(phaseDoneReply);
   const code = codeDrawingsMsgOf(data);
   if (code) on.codeDrawings(code.on);
-  return plan || [trusted, always, context, phaseDoneReply, code].some((msg) => msg !== null);
+  const folders = foldersMsgOf(data);
+  if (folders) on.folders(folders.folders);
+  return plan || [trusted, always, context, phaseDoneReply, code, folders].some((msg) => msg !== null);
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -144,7 +148,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg`, `TrustedMsg`, `AlwaysMsg`, `PhaseDoneReplyMsg`, `CodeDrawingsMsg`, `FoldersMsg` and `plan` messages.
  * Answers with what says which totals the next Claude Code starts at: main heard of those from an earlier one.
  */
 export function connectHostPort(hub: SessionHub, port: HostPort, on: HostHears): (totals: UsageTotals) => void {

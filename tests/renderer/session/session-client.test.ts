@@ -93,6 +93,7 @@ function pairWithHub(hub: SessionHub): { client: SessionClient; deliverPort: () 
     trusted: () => undefined,
     always: () => undefined,
     codeDrawings: () => undefined,
+    folders: () => undefined,
   });
   let sock: FakeSocket | null = null;
   const client = new SessionClient(() => {

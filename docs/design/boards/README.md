@@ -10,7 +10,16 @@ boards changed.
 The `AP-*` boards are the running app beside a session (LD3), taken from the build in Mocha and Latte on 2026-12-29, after
 Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)):
 its page, the page while Claude uses it (LD4, [#2371](https://github.com/snuffish-labs/moonvane/issues/2371)), the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
-hasn't said how its app starts.
+hasn't said how its app starts. `AP-button` is the button that opens it
+([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)), which Snuffish picked the same day.
+
+The `TE-*` boards are a session's terminals under its conversation (LD6), taken from the build in Mocha and Latte on
+2026-12-29, after Snuffish picked *A · Under the conversation*.
+
+`MB-waiting` is the menu bar's icon with nothing waiting and with something, on a tinted, a dark and a light Mac bar and a Linux
+panel, and enlarged. It is drawn from the icon's own paths on 2026-12-29, after direction *C · An orange tile* that Snuffish
+picked for [#2406](https://github.com/snuffish-labs/moonvane/issues/2406). The icons beside it are drawn in. The bar has no
+Mocha or Latte, so there is one file.
 
 The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
 the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
@@ -149,6 +158,10 @@ the sidebar is 1 in the app, as the example's inbox has that pull request.
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
 
+`New-session-folders` is New session with the folder's menu open and a second folder ticked, taken from the build on 2026-12-29
+after two picks of Snuffish's for [#2375](https://github.com/snuffish-labs/moonvane/issues/2375): *A · Tick them in the folder's
+menu*, then *A · The row starts there, its box adds it* from [three](https://claude.ai/artifact/WHwqL5QSBtTaQYrVkB7xMA).
+
 `New-session-mode` is New session with the mode's menu open, drawn from the build on 2026-12-27 after Snuffish asked for it
 in the layout of the model's.
 `New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it
@@ -176,6 +189,10 @@ direction *A · Landing opens them* that Snuffish picked from three for
 [#2254](https://github.com/snuffish-labs/moonvane/issues/2254). `CO-pushed` and `CO-landing-failed` are on GitHub, and the
 others in Azure DevOps.
 
+On 2026-12-29 `CO-left-out` was drawn over the build, and the tick was drawn on the rows of those five, after direction
+*A · Tick what goes* that Snuffish picked from three for
+[#2424](https://github.com/snuffish-labs/moonvane/issues/2424).
+
 `CO-done`, `CO-done-pushed`, `CO-done-opened` and `CO-done-failed`, and `CO-out`, `CO-out-pushed`, `CO-out-opened` and
 `CO-out-failed`, were drawn the same day after the same direction: what the coordinator's turn and the strip over one of its
 sessions say, from "all are done" to its open pull request.
@@ -184,6 +201,11 @@ sessions say, from "all are done" to its open pull request.
 that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moonvane/issues/2130): the report to the
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
 `CO-session-report` is a longer report, with something left.
+
+`CT-remove-asks` and `CT-removed` are `CT-wide` with its second turn asked about, and removed. They are drawn over the build in
+Mocha and Latte on 2026-12-29 after *1B · Right-click, and it asks first* and *2A · A line with Put back*, which Snuffish
+picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH) for
+[#2387](https://github.com/snuffish-labs/moonvane/issues/2387). The words about files are the build's, which hold for any turn.
 
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
@@ -301,7 +323,8 @@ that Snuffish picked. `SE-settings` is Settings › Appearance. `SE-entry` is fo
 the session beside it is filler. They win over the older Settings boards on where the sections and rows stand.
 `SE-code` is the section Code and diffs, direction 2 of [*Settings for the code and diff
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
-build's has one.
+build's has one. `SE-login` is Accounts with Claude Code's login picked, direction *In Settings, Accounts* of
+[the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,
@@ -315,7 +338,8 @@ themes, taken from the build on 2026-12-29 after direction *A · Everything in o
 mode running than the one picked, the second with the menu open. They are drawn over the build in Mocha and Latte on
 2026-12-29, after directions *A · Both, side by side* and *C · A line over the message box*, both of which Snuffish picked from
 [three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh) for
-[#2330](https://github.com/snuffish-labs/moonvane/issues/2330). `ST-older` has the older models open, and `CO-menu` is a
+[#2330](https://github.com/snuffish-labs/moonvane/issues/2330). `ST-older` has the older models open, `ST-folders` the folders the
+session works in, with the same boxes as `New-session-folders`, and `CO-menu` is a
 coordinator's. They replace the canvas's `V-Menu`.
 
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),

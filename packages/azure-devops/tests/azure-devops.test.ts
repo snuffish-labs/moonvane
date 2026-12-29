@@ -4317,3 +4317,67 @@ describe("your failed builds", () => {
     expect(ids(d.buildsState())).toEqual([]);
   });
 });
+
+describe("the builds of every pipeline", () => {
+  const KEY = { organization: "shop", project: "Payments", id: 7 };
+  const BUILD = {
+    ...{ id: 7, buildNumber: "20261220.7", status: "completed", result: "succeeded" },
+    ...{ definition: { id: 3, name: "api-ci" }, repository: { id: "r1", name: "web" } },
+    ...{ sourceBranch: "refs/heads/main", sourceVersion: "c1", queueTime: "2026-12-20T11:00:00Z" },
+  };
+  /** `devOpsFetch` with one project that has one build, and what was asked of it. */
+  function withBuilds(answer: () => Response = () => Response.json({ value: [BUILD] })) {
+    const asked: string[] = [];
+    const site = (async (url: string, init?: RequestInit) => {
+      if (!String(url).includes("/shop/") || String(url).includes("connectionData")) return devOpsFetch(url, init);
+      asked.push(new URL(url).pathname);
+      if (url.includes("/_apis/projects")) return Response.json({ value: [{ name: "Payments" }] });
+      if (url.includes("/build/builds?")) return answer();
+      return Response.json(url.includes("/timeline") ? { records: [] } : { value: [] });
+    }) as typeof fetch;
+    return { asked, site };
+  }
+
+  it("reads them for whoever is signed in, and opens only a build it has read", async () => {
+    const { asked, site } = withBuilds();
+    const { d } = devOps(site);
+    expect(await d.runs()).toBeNull();
+    await d.signIn({ kind: "token", token: "good" });
+    await expect(d.jobs(KEY)).rejects.toThrow("hasn't read that build");
+    expect(asked).toEqual([]);
+    expect(await d.runs()).toMatchObject({ runs: [{ id: 7, pipeline: "api-ci", state: "passed" }], missing: [] });
+    expect(await d.jobs(KEY)).toEqual([]);
+    await expect(d.jobs({ ...KEY, project: ".." })).rejects.toThrow("hasn't read that build");
+    await d.signOut();
+    await expect(d.jobs(KEY)).rejects.toThrow();
+  });
+
+  it("gives no log to someone who signed in while it was read", async () => {
+    const waiting: ((res: Response) => void)[] = [];
+    const { site } = withBuilds();
+    const slow = ((url: string, init?: RequestInit) =>
+      url.includes("/timeline")
+        ? new Promise<Response>((done) => waiting.push(done))
+        : site(url, init)) as typeof fetch;
+    const { d } = devOps(slow);
+    await d.signIn({ kind: "token", token: "good" });
+    await d.runs();
+    // Listened to from the start: signing out can end it before the answer comes.
+    const refused = expect(d.runLog(KEY, "t1", null)).rejects.toThrow("sign-in changed");
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await d.signOut();
+    waiting[0]?.(Response.json({ records: [] }));
+    await refused;
+  });
+
+  it("asks nothing more while Azure DevOps wants to be left alone", async () => {
+    const { asked, site } = withBuilds(() => Response.json({ value: [BUILD] }, { headers: { "retry-after": "60" } }));
+    const { d } = devOps(site);
+    await d.signIn({ kind: "token", token: "good" });
+    const wait = "Azure DevOps asks MoonVane to wait before it reads more";
+    expect(await d.runs()).toEqual({ runs: [], missing: [wait] });
+    asked.length = 0;
+    await expect(d.runs()).rejects.toThrow(wait);
+    expect(asked).toEqual([]);
+  });
+});

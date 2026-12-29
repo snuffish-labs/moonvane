@@ -415,7 +415,7 @@ export type PhoneBridge = {
   openTailscale(): Promise<void>;
 };
 
-/** Settings › Accounts' Claude subscription token; main answers only the main window's page and never returns the token. */
+/** Settings › Accounts' Claude sign-ins; main answers only the main window's page and never returns the token. */
 export type ClaudeAccountBridge = {
   /** Who the active subscription token (keychain or fallback file) signs in as, asked of Claude Code. */
   account(): Promise<ClaudeAccountState>;
@@ -423,6 +423,10 @@ export type ClaudeAccountBridge = {
   setToken(token: string): Promise<ClaudeAccountState>;
   /** Removes the kept keychain token, falling back to `~/.claude/settings.api-key.json` if present. */
   clearToken(): Promise<ClaudeAccountState>;
+  /** Asks Claude Code whether its own login pays for a session; rejects with why not. */
+  checkLogin(): Promise<void>;
+  /** How many claude.ai connectors come with that login. */
+  connectors(): Promise<number>;
 };
 
 /** Settings › Accounts' Azure DevOps sign-in; main answers only the main window's page. */
@@ -483,6 +487,7 @@ export type PlanBridge = {
     item?: SessionItem,
     file?: string | null,
     commitEachPhase?: boolean,
+    folders?: string[],
   ): Promise<{ id: string; message: string } | null>;
   /**
    * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is
@@ -730,6 +735,7 @@ export type MoonVaneBridge = {
    * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one,
    * and the sessions it starts from now on start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
    * of the folder, on a branch named after that; rejects with why when there can't be one, and then nothing started.
+   * It works in `folders` too, each one main handed out; a coordinator takes none.
    */
   start(
     cwd: string,
@@ -738,6 +744,7 @@ export type MoonVaneBridge = {
     item?: SessionItem,
     coordinate?: boolean,
     worktree?: string,
+    folders?: string[],
   ): Promise<string>;
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
@@ -815,6 +822,8 @@ export type MoonVaneBridge = {
     on(id: string, fn: (landings: Landing[]) => void, onError: (err: Error) => void): () => void;
     /** Moves `session` one place later (1) or earlier (-1), which makes the order yours; rejects with why it isn't kept. */
     move(id: string, session: string, by: 1 | -1): Promise<void>;
+    /** Leaves `session` out of every push until it is put back (`out` false); rejects with why that isn't kept. */
+    leaveOut(id: string, session: string, out: boolean): Promise<void>;
     /**
      * You pressed Landing's button at the order of one folder, as `shown`: pushes the branch of each of its sessions to
      * `origin`, in order, and none of another folder's. Resolves once all are pushed or one failed, which its row says;
@@ -841,6 +850,11 @@ export type MoonVaneBridge = {
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */
   folderAt(cwd: string): Promise<SessionFolder>;
+  /**
+   * Session `id` works in `folders` beside its own from now on, in place of those before; Claude gets their files, not
+   * their settings. Rejects for a coordinator, a review, and a folder main didn't hand out.
+   */
+  setFolders(id: string, folders: string[]): Promise<void>;
   /** The files `@` finds in a session's folder, then in each other folder it works in; rejects with why. */
   filesOf(id: string): Promise<FolderFiles[]>;
   /** The same of `cwd`, a folder main handed out, for home. */

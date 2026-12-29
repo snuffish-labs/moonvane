@@ -86,7 +86,7 @@ import {
   type ReadPush,
   readable,
 } from "@moonvane/pulls/code-reads";
-import type { PullThread, PushRange } from "@moonvane/pulls/protocol";
+import type { PullThread, PushRange, RunJob, RunKey, RunLog, RunsRead } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account/account.js";
 import type { NamedRepo } from "./account/never-read.js";
 import { tokenRights } from "./account/rights.js";
@@ -142,6 +142,7 @@ import {
   VOTES,
 } from "./pulls/post.js";
 import { pullThreads } from "./pulls/threads.js";
+import { AskedToWait, readJobs, readLog, readRuns } from "./runs/runs.js";
 import {
   type Asked,
   type Built,
@@ -530,6 +531,54 @@ export class AzureDevOps {
     const auth = await authHeader(signIn);
     const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
     return readTeams(organizations, auth, this.deps.fetch);
+  }
+
+  /** The last builds in every project the sign-in reaches, whoever asked for them; null when signed out. */
+  async runs(): Promise<RunsRead | null> {
+    if (!(await this.deps.signIns.read())) return null;
+    const { person } = this;
+    return this.ofRuns(async (auth, get) => {
+      const reached = person.reached ?? (await whoAmI(await this.keptSignIn(), auth, get)).organizations;
+      return readRuns(reached, auth, get, person.runs);
+    });
+  }
+
+  /** A build's jobs and their steps, as they stand now. */
+  jobs(run: RunKey): Promise<RunJob[]> {
+    return this.ofRuns((auth, get) => readJobs(this.known(run), auth, get));
+  }
+
+  /** The log of a job, or of one step of it. */
+  runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
+    return this.ofRuns((auth, get) => readLog(this.known(run), step ?? job, auth, get));
+  }
+
+  /** What `read` brings about builds, for whoever is signed in now and nobody after them. */
+  private ofRuns<T>(read: (auth: string, get: typeof fetch) => Promise<T>): Promise<T> {
+    const { person } = this;
+    const get = this.heedingRuns(person);
+    return person.read(
+      () => this.withAuth((auth) => read(auth, get)),
+      "The Azure DevOps sign-in changed while the builds were read.",
+    );
+  }
+
+  /** The same key, unless no read of the builds has brought its project: the window's words go into an address. */
+  private known(run: RunKey): RunKey {
+    if (!this.person.runs.projects.get(run.organization)?.names.includes(run.project))
+      throw new Error("MoonVane hasn't read that build");
+    return run;
+  }
+
+  /** `fetch` for builds, which are asked for often: not while Azure DevOps wants to be left alone, and noting when it does. */
+  private heedingRuns({ runs }: SignedIn): typeof fetch {
+    return async (url, init) => {
+      if (runs.heldUntil > Date.now()) throw new AskedToWait();
+      const heed = heeding(this.deps.fetch);
+      const res = await heed.get(url, init);
+      runs.heldUntil = Math.max(runs.heldUntil, Date.now() + heed.wait());
+      return res;
+    };
   }
 
   /** A sprint of the followed team, the current one for null; no team when the sign-in doesn't reach its organization. */

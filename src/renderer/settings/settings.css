@@ -407,6 +407,14 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* How an account does (board SE-login). */
+.kd-settings-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
 
 /* Keyboard (boards KB-*): the find field and what is done with every key, then the tabs with their ⇥ chip. */
 .kd-key-bar {

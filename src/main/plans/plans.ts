@@ -542,7 +542,7 @@ export class Plans {
   /** Handoff files main wrote since launch, with the folder, Claude Code session, and original outline Claude wrote. */
   readonly #files = new Map<
     string,
-    { cwd: string; from: string; item: SessionItem | null; original: HandoffOutline }
+    { cwd: string; from: string; item: SessionItem | null; folders: string[]; original: HandoffOutline }
   >();
   /** Cached transcript tokens per past Claude Code session, invalidated when the transcript's mtime changes. */
   readonly #tokensCache = new Map<string, { file: string; mtimeMs: number; tokens: number | null }>();
@@ -563,11 +563,15 @@ export class Plans {
   /**
    * Run as phases (`plan:run`): starts a new session in the folder on the plan's first phase not done (`docs/plan.md`,
    * else `plan.md`, else the file `pickPlan` asks the user for). Resolves with the session and first message, or null
-   * when the user cancels picking a file. `item`: the work item the session is for. With `file` it runs that plan, one
+   * when the user cancels picking a file. `item`: the work item the session is for; `folders`: those it works in too. With `file` it runs that plan, one
    * `open` lists, and with `file` null the one the user picks. With `session` it starts none: that open session runs
    * the phase in its own folder, on the model and in the mode it has, and the caller sends it the message.
    */
-  async run(arg: unknown, item: SessionItem | null = null): Promise<{ id: string; message: string } | null> {
+  async run(
+    arg: unknown,
+    item: SessionItem | null = null,
+    folders: string[] = [],
+  ): Promise<{ id: string; message: string } | null> {
     const { cwd, mode, model, file: asked, session, commitEachPhase } = isObject(arg) ? arg : {};
     if (commitEachPhase !== undefined && typeof commitEachPhase !== "boolean")
       throw new Error("A plan run's commitEachPhase must be a boolean");
@@ -586,7 +590,8 @@ export class Plans {
       await this.#join(joined.id, file, folder, phase, name, message, recordCommit);
       return { id: joined.id, message };
     }
-    const start = () => this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item);
+    const start = () =>
+      this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item, null, folders);
     return { id: await this.#runInNew(start, file, folder, phase, name, recordCommit), message };
   }
 
@@ -1337,6 +1342,7 @@ export class Plans {
       cwd: info.cwd,
       from: sessionId,
       item: info.item ?? null,
+      folders: info.folders ?? [],
       original: written.outline,
     });
     await this.#handedOff(id, running, sessionId, written.file, checks.tokens);

@@ -209,6 +209,17 @@ describe("noticing what you use", () => {
     expect(used.mock.calls).toEqual([["pick-a-folder"]]);
   });
 
+  it("notices a folder ticked for a session, by its box, with Space or in a running session's menu", () => {
+    const row = '<div role="menuitemcheckbox"><span class="kd-folder-box"></span>checkout-api</div>';
+    const menu = (label: string) =>
+      `<div class="kd-ctx kd-home-folders" role="menu" aria-label="${label}">${row}</div>`;
+    draw(menu("Folder"), "[role=menuitemcheckbox]").click();
+    expect(used).not.toHaveBeenCalledWith("more-folders");
+    draw(menu("Folder"), ".kd-folder-box").click();
+    draw(menu("Works in"), "[role=menuitemcheckbox]").click();
+    expect(used.mock.calls.filter(([id]) => id === "more-folders")).toHaveLength(2);
+  });
+
   it("notices a workspace moved from its row's menu, and not a table's row moved from its own", () => {
     const menu = (name: string) =>
       draw(`<div class="kd-ctx" aria-label="${name}"><div role="menuitem">Move up</div></div>`, "[role=menuitem]");

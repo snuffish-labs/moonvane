@@ -162,11 +162,6 @@ export interface WindowHandle {
   on(event: "closed" | "focus" | "blur", listener: () => void): unknown;
 }
 
-export interface TrayIconSpec {
-  readonly path: string;
-  readonly resizeHeight: number | null;
-}
-
 export interface TrayHandle<MenuHandle> {
   setImage(path: string): void;
   setToolTip(toolTip: string): void;
@@ -217,7 +212,7 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   /** Settings › Sessions › Drawings with code. */
   codeDrawings: () => boolean;
   createBrowserWindow: (options: WindowCreationOptions) => Win;
-  createTray: (icon: TrayIconSpec) => TrayHandle<MenuHandle>;
+  createTray: (icon: string) => TrayHandle<MenuHandle>;
   menu: {
     build: (template: MenuItemSpec[]) => MenuHandle;
     setApplication: (menu: MenuHandle) => void;
@@ -327,12 +322,13 @@ export async function serveDrawingRequest(
 }
 
 /**
- * The menu bar's Spark icon spec. Only macOS recolours a template image for a light or dark menu bar; a Linux panel
- * would draw its black glyph as it is, so it gets the app icon resized to 22px, which reads on both.
+ * The menu bar's icon: the Crescent Vane, and an orange tile while something waits. The tile is no template image, which
+ * macOS would draw in one colour. Only macOS recolours a template for a light or dark bar; a Linux panel would draw its
+ * black glyph as it is, so Linux gets the app icon in both states.
  */
-export function trayIconSpec(iconsDir: string, platform: NodeJS.Platform): TrayIconSpec {
-  if (platform === "darwin") return { path: join(iconsDir, "trayTemplate.png"), resizeHeight: null };
-  return { path: join(iconsDir, "icon.png"), resizeHeight: 22 };
+export function trayIcon(iconsDir: string, platform: NodeJS.Platform, waiting: boolean): string {
+  if (platform === "darwin") return join(iconsDir, waiting ? "trayWaiting.png" : "trayTemplate.png");
+  return join(iconsDir, waiting ? "trayLinuxWaiting.png" : "trayLinux.png");
 }
 
 /** Builds the tray context menu template for the current waiting entries. */
@@ -799,13 +795,11 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.main?.webContents.send(this.deps.jumpChannel, id);
   }
 
-  /** The menu-bar status ring: the Spark, with a dot while something waits, and a menu to answer or open them while minimised. */
+  /** The menu-bar status ring: the Spark, an orange tile while something waits, and a menu to answer or open them while minimised. */
   showTray(count: number, entries: readonly TrayEntry[]): void {
     if (!this.tray) return;
-    // A dot, not the count beside it: in a full menu bar macOS hides an item that grows.
-    if (this.deps.platform === "darwin") {
-      this.tray.setImage(join(this.deps.iconsDir, count > 0 ? "trayWaitingTemplate.png" : "trayTemplate.png"));
-    }
+    // Another icon of the same size, not the count beside it: in a full menu bar macOS hides an item that grows.
+    this.tray.setImage(trayIcon(this.deps.iconsDir, this.deps.platform, count > 0));
     this.tray.setToolTip(count > 0 ? `MoonVane · ${count} waiting` : "MoonVane · nothing waits");
     this.trayMenu = this.deps.menu.build(
       trayMenuTemplate(entries, this.deps.platform, {
@@ -829,7 +823,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
       return;
     }
     if (this.tray) return;
-    this.tray = this.deps.createTray(trayIconSpec(this.deps.iconsDir, this.deps.platform));
+    this.tray = this.deps.createTray(trayIcon(this.deps.iconsDir, this.deps.platform, false));
     this.tray.on("click", () => this.showPanel());
     if (this.deps.platform === "darwin") {
       this.tray.on("right-click", () => this.trayMenu && this.tray?.popUpContextMenu(this.trayMenu));

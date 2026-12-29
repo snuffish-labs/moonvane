@@ -60,6 +60,7 @@ import type {
   PastSession,
   SessionDiff,
   SettingsSnapshot,
+  TerminalBridge,
   UnsentMessage,
 } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
@@ -68,9 +69,11 @@ import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
+import type { Terminal } from "../../shared/terminal.js";
 import type { TourMarks } from "../../shared/tour-marks.js";
 import type { Workspace } from "../../shared/workspaces.js";
 import type { ExampleApp } from "./app-data.js";
+import type { ExampleShell } from "./shell-data.js";
 
 /**
  * What the stub bridge shows: past sessions for History, running sessions, the cards that wait, the PR inbox, and
@@ -79,6 +82,8 @@ import type { ExampleApp } from "./app-data.js";
 export type BridgeData = {
   /** The running app beside every session; without, no folder names a server. */
   app?: ExampleApp;
+  /** The terminals under every session; without, none can be opened. */
+  shell?: ExampleShell;
   past: PastSession[];
   /** History's decisions (PastDecision[]) as JSON, since a surface's tree is too deep for Playwright's argument type. */
   decisions?: string;
@@ -257,6 +262,66 @@ export function installBridge(data: BridgeData): void {
       if (l.new !== undefined) lines[l.new - 1] = l.text;
     return Array.from(lines, (text) => text ?? "");
   }
+  /** The terminals under every session, whose shell knows a few lines. */
+  function terminalBridge(shell: ExampleShell | undefined): TerminalBridge {
+    let open = (shell?.open ?? []).map((t, i) => ({ ...t, id: `shell-${i}`, ended: t.ended ?? null, line: "" }));
+    let made = open.length;
+    let tell: (list: Terminal[]) => void = () => undefined;
+    const drawn = new Map<string, (text: string, owed: number) => void>();
+    const say = () => tell(open.map(({ id, doing, ended }) => ({ id, doing, ended })));
+    const print = (its: (typeof open)[number], text: string) => {
+      its.text += text;
+      drawn.get(its.id)?.(text, 0);
+    };
+    const enter = (its: (typeof open)[number]) => {
+      const { line } = its;
+      const said = shell?.answers[line] ?? { says: line ? `${line}: not in this example\r\n` : "" };
+      its.line = "";
+      its.doing = said.asks ? line : null;
+      print(its, `\r\n${said.says}${said.asks ? "" : shell?.prompt}`);
+      say();
+    };
+    const type = (its: (typeof open)[number], letter: string) => {
+      if (letter === "\r") return enter(its);
+      if (letter !== "\x7f") {
+        its.line += letter;
+        return print(its, letter);
+      }
+      if (its.line) print(its, "\b \b");
+      its.line = its.line.slice(0, -1);
+    };
+    return {
+      list: (_session, fn) => {
+        tell = fn;
+        say();
+        return () => {
+          tell = () => undefined;
+        };
+      },
+      start: async () => {
+        if (!shell) throw new Error("This example has no shell.");
+        const id = `shell-${made}`;
+        made += 1;
+        open = [...open, { id, doing: null, text: shell.prompt, ended: null, line: "" }];
+        say();
+        return id;
+      },
+      show: (id, fn) => {
+        drawn.set(id, fn);
+        fn(open.find((t) => t.id === id)?.text ?? "", 0);
+        return () => void drawn.delete(id);
+      },
+      write: async (id, text) => {
+        const its = open.find((t) => t.id === id);
+        if (its) for (const letter of text) type(its, letter);
+      },
+      end: async (id) => {
+        open = open.filter((t) => t.id !== id);
+        say();
+      },
+      ...{ read: async () => undefined, resize: async () => undefined },
+    };
+  }
   /** The app beside every session: its page is a drawing over the place the window gives it, as the real one's view is. */
   function appBridge(app: ExampleApp | undefined): AppBridge {
     let servers = app?.servers ?? [];
@@ -406,20 +471,7 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     app: appBridge(data.app),
-    terminal: {
-      list: (_session, fn) => {
-        fn([]);
-        return () => undefined;
-      },
-      start: () => Promise.reject(new Error("The example has no shell.")),
-      show: () => () => undefined,
-      ...{
-        write: async () => undefined,
-        read: async () => undefined,
-        resize: async () => undefined,
-        end: async () => undefined,
-      },
-    },
+    terminal: terminalBridge(data.shell),
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",
@@ -493,6 +545,7 @@ export function installBridge(data: BridgeData): void {
         return () => undefined;
       },
       move: refused,
+      leaveOut: refused,
       push: refused,
       commit: refused,
     },
@@ -513,6 +566,7 @@ export function installBridge(data: BridgeData): void {
       }));
     },
     addFolder: refused,
+    setFolders: refused,
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     filesOf: async () => data.files ?? [],
@@ -751,7 +805,10 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
-      claude: { account: async () => data.setup?.claude ?? refused(), setToken: refused, clearToken: refused },
+      claude: {
+        account: async () => data.setup?.claude ?? refused(),
+        ...{ setToken: refused, clearToken: refused, checkLogin: refused, connectors: refused },
+      },
       phone: {
         onChange: off,
         look: refused,
