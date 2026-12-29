@@ -76,7 +76,8 @@ export type Reviewer = {
 /**
  * One branch policy that applies to a pull request, by the name the host gives it, and where it stands. Two can
  * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
- * `build` is the number of the build a build policy last asked for; absent before it has, and on the others.
+ * `build` is the number of the build a build policy last asked for; absent before it has, and on the others. `job` is
+ * the check's own job in it on GitHub, where a build has a check for each.
  */
 export type Policy = {
   id: string;
@@ -85,6 +86,7 @@ export type Policy = {
   state: "passed" | "failed" | "running";
   blocking: boolean;
   build?: number;
+  job?: number;
 };
 
 /**

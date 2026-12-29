@@ -1984,7 +1984,7 @@ function yoursActions(
     fixBuild: (pull, build, step) =>
       toSession(pull, "failed build", async () => {
         const { fixParts } = await import("./devops/start/item-draft.js");
-        return messageWith(buildFixWords(pull, build), fixParts(build, step), "Azure DevOps");
+        return messageWith(buildFixWords(pull, build), fixParts(build, step), hostOfPull(pull));
       }),
     ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
     onOpenSession: showChat,

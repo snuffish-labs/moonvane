@@ -2,7 +2,7 @@
 // build behind it, and what a policy on votes waits for.
 
 import type { ExplainedBuild, InboxPull, Policy, Reviewer } from "@moonvane/azure-devops/protocol";
-import { samePull } from "./same-pull.js";
+import { onGitHub } from "./host.js";
 
 /** A policy, with the failed build it asks for when MoonVane has read that. */
 export type Check = { policy: Policy; build: ExplainedBuild | null };
@@ -12,12 +12,26 @@ const isStop = ({ blocking, state }: Policy) => blocking && state !== "passed";
 /** What stops the merge comes first, then the optional ones that haven't passed; of each, the failed ones first. */
 const rank = (p: Policy) => (p.state === "passed" ? 4 : (isStop(p) ? 0 : 2) + (p.state === "failed" ? 0 : 1));
 
+/** Whether the build ran for the pull request. One on GitHub has its repository's full name as its organization. */
+function ranFor(b: ExplainedBuild, { organization, repository, repositoryId, id, ...pull }: InboxPull): boolean {
+  const its = onGitHub({ ...pull, repositoryId }) ? `${organization}/${repository}` : organization;
+  return b.organization === its && b.repositoryId === repositoryId && b.pull === id;
+}
+
+/** Whether the build is the one the policy goes by, and its log, where it has one, is of the policy's own job. */
+function isOf({ id, pipeline, elsewhere, step }: ExplainedBuild, { name, build, job }: Policy): boolean {
+  // GitHub gives a check of another service no run, only its name.
+  if (elsewhere) return build === undefined && pipeline === name;
+  if (id !== build) return false;
+  return job === undefined || !step || !("page" in step) || step.page.split("#")[0] === `/job/${job}`;
+}
+
 /** The policies in the order the tab lists them. `builds`: every failed build read, of any pull request. */
 export function checksOf(pull: InboxPull, builds: readonly ExplainedBuild[]): Check[] {
   if ("error" in pull.checks) return [];
-  const mine = builds.filter((b) => b.pull !== null && samePull({ ...b, id: b.pull }, pull));
+  const mine = builds.filter((b) => ranFor(b, pull));
   // The very build the policy goes by: an older one, or one of the branch alone, failed for its own reasons.
-  const buildOf = ({ state, build }: Policy) => (state === "failed" ? mine.find((b) => b.id === build) : undefined);
+  const buildOf = (policy: Policy) => (policy.state === "failed" ? mine.find((b) => isOf(b, policy)) : undefined);
   return pull.checks.list
     .toSorted((a, b) => rank(a) - rank(b))
     .map((policy) => ({ policy, build: buildOf(policy) ?? null }));
