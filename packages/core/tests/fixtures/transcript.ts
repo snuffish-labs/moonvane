@@ -4,6 +4,11 @@ import { join } from "node:path";
 
 type Entry = Record<string, unknown> & { uuid: string };
 
+const reportOn = (calls: string[]) =>
+  calls
+    .map((id) => `<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>${id}</tool-use-id>\n</task-notification>`)
+    .join("\n");
+
 /** A Claude Code transcript as it is written, an entry a minute from 10:00 UTC. */
 export class TranscriptFile {
   readonly id = randomUUID();
@@ -21,12 +26,33 @@ export class TranscriptFile {
     return entry.uuid;
   }
 
-  you = (text: string) => this.#put("user", { message: { role: "user", content: text } });
+  you = (content: string | object[], more: object = {}) =>
+    this.#put("user", { ...more, message: { role: "user", content } });
 
   claude = (text: string) =>
     this.#put("assistant", {
       message: { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text }] },
     });
+
+  /** Claude makes the call `id`, whose result `gave` stands in the entry after it. */
+  call(id: string, name: string, input: object, gave = "Ok."): void {
+    const message = { id: randomUUID(), role: "assistant", model: "opus" };
+    this.#put("assistant", { message: { ...message, content: [{ type: "tool_use", id, name, input }] } });
+    this.you([{ type: "tool_result", tool_use_id: id, content: gave }]);
+  }
+
+  /** What Claude Code writes when something that ran in the background is done, in a turn of its own. */
+  report = (...calls: string[]) =>
+    this.#put("user", {
+      origin: { kind: "task-notification" },
+      message: { role: "user", content: reportOn(calls) },
+    });
+
+  /** The same, where Claude is in a turn. */
+  reportMidTurn = (...calls: string[]) =>
+    this.attach({ type: "queued_command", commandMode: "task-notification", prompt: reportOn(calls) });
+
+  attach = (attachment: object) => this.#put("attachment", { attachment });
 
   /** Goes on from `uuid`, so what came after it is a branch left behind. */
   goBackTo(uuid: string): void {

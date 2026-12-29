@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
-import { RULE_CHARS } from "@moonvane/core/protocol";
+import { type RemovedTurn, RULE_CHARS } from "@moonvane/core/protocol";
 import { FILES, itemNamed, ownPart } from "../../shared/copied.js";
 import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 import type { Rules } from "../../shared/rules.js";
@@ -224,19 +224,27 @@ export class Words {
     });
   }
 
-  /** The user rewound a coordinator's chat, and `left` is what they typed that is still in it. */
-  rewound(coordinator: string, left: readonly string[]): void {
-    const still = new Set(left.map((text) => oneLine(ownPart(text))));
+  /**
+   * The user rewound a coordinator's chat, or took a turn out of it, and `left` is what they typed that is still in it.
+   * `removed`: what they said in that turn, and when it was. What reads the same elsewhere goes too: a word could be from
+   * either.
+   */
+  rewound(coordinator: string, left: readonly string[], removed?: RemovedTurn): void {
+    const linesOf = (texts: readonly string[] = []) => new Set(texts.map((text) => oneLine(ownPart(text))));
+    const gone = linesOf(removed?.said);
+    const still = new Set([...linesOf(left)].filter((line) => !gone.has(line)));
     const kept = this.#of(coordinator);
     const typed = kept.typed.filter((t) => still.has(oneLine(t.text)));
     // No message holds an answer, and the chat goes back to a wake too. So only one from before the last message left
     // surely stands, or before the first that reads the same.
     const last = [...still].findLast((text) => typed.some((t) => oneLine(t.text) === text));
     const until = typed.find((t) => oneLine(t.text) === last)?.at ?? 0;
+    const answerStands = (at: number) =>
+      removed ? !removed.spans.some(({ from, to }) => from <= at && (to === null || at < to)) : at < until;
     const stands = (w: Word) =>
       w.question === undefined
         ? typed.some((t) => t.at === w.saidAt && t.text.match(finderOf(w.quote)))
-        : w.saidAt < until;
+        : answerStands(w.saidAt);
     const words = ending(kept.words, "rewound", (w) => !stands(w));
     this.#note({ ...this.#kept, [coordinator]: { ...kept, typed, words } });
   }

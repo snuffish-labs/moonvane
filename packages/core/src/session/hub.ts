@@ -133,6 +133,8 @@ export type SessionHubOptions = {
   /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
   askRules?: () => readonly string[] | null;
   onRewind?: (messageId: string) => Promise<void>;
+  onRemoveTurn?: (messageId: string) => Promise<void>;
+  onPutBack?: () => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
   /** Keeps the session's checklist whenever it changed. */
@@ -669,6 +671,36 @@ export class SessionHub {
     return target;
   }
 
+  /** The turn the user's message `id` began. Throws when it can't be taken out now. */
+  turnToRemove(id: string): NonNullable<ReturnType<Transcript["turnOf"]>> {
+    if (this.busy) throw new Error("Claude is still working. Stop the turn, then remove it.");
+    const turn = this.transcript.turnOf(id);
+    if (!turn) throw new Error("That turn is no longer in the chat.");
+    return turn;
+  }
+
+  /** The last message in the chat that was given to Claude; null when there is none. */
+  lastFromUser(): string | null {
+    return this.transcript.lastFromUser();
+  }
+
+  /** Throws when something was said since a turn was removed: put back, the conversation would be without that. */
+  canPutBack(): void {
+    if (this.busy || !this.transcript.hasRemoved())
+      throw new Error("The conversation has gone on without it. The one that has it is in History.");
+  }
+
+  /** The conversation as it is now, for `goBackTo`. */
+  keep() {
+    return {
+      context: this.opts.context,
+      chat: this.transcript.all(),
+      surfaces: this.surfaces.broker.keep(),
+      checklist: this.checklist.current(),
+      subagents: this.status.allSubagents(),
+    };
+  }
+
   /** Resets the hub for a fresh or rewound session. */
   reset(context: SessionContext, history: UIMessage[] = []): void {
     this.keepStage();
@@ -731,12 +763,9 @@ export class SessionHub {
         this.handleInterrupt();
         return true;
       case "rewind":
-        if (typeof msg.messageId === "string" && this.opts.onRewind) {
-          // In the chat, where the user clicked: a tab doesn't show an error message.
-          void this.opts
-            .onRewind(msg.messageId)
-            .catch((e) => this.notice(`Couldn't rewind: ${e instanceof Error ? e.message : String(e)}`));
-        }
+      case "remove-turn":
+      case "put-back":
+        this.handleCut(msg.type, msg.messageId);
         return true;
       case "read-context":
         if (!this.agent || this.agent.isClosed) client.send({ type: "error", message: AGENT_STOPPED });
@@ -766,6 +795,19 @@ export class SessionHub {
       default:
         return false;
     }
+  }
+
+  /** Cuts the conversation behind the user. Why it couldn't is said in the chat, where they clicked: a tab doesn't show an error message. */
+  private handleCut(cut: "rewind" | "remove-turn" | "put-back", messageId: unknown): void {
+    const { onRewind, onRemoveTurn, onPutBack } = this.opts;
+    const id = typeof messageId === "string" ? messageId : null;
+    const [what, does] = {
+      rewind: ["rewind", onRewind] as const,
+      "remove-turn": ["remove the turn", onRemoveTurn] as const,
+      "put-back": ["put the turn back", onPutBack] as const,
+    }[cut];
+    if (id === null && cut !== "put-back") return;
+    void does?.(id ?? "").catch((e) => this.notice(`Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`));
   }
 
   /** Claude Code runs in another mode than `before`, or says for the first time which one it is in. */

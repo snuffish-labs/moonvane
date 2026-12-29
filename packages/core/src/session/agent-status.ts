@@ -52,7 +52,7 @@ export class AgentStatus {
       usage: this.usage,
       commands: this.commands,
       mcpServers: this.mcpServers,
-      subagents: [...this.subagents.values()],
+      subagents: this.allSubagents(),
     };
   }
 
@@ -73,6 +73,10 @@ export class AgentStatus {
   updateSubagent(subagent: SubagentInfo): void {
     this.subagents.set(subagent.id, subagent);
     this.broadcast({ type: "subagent", subagent });
+  }
+
+  allSubagents(): SubagentInfo[] {
+    return [...this.subagents.values()];
   }
 
   subagent(id: string): SubagentInfo | undefined {

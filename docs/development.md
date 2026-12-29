@@ -364,6 +364,8 @@ then verifies the packaged modules with `node` against the isolated copy:
   `surface-history`, `surface-kit`, plus `@moonvane/pulls`, `@moonvane/azure-devops` and `@moonvane/github`, each with
   its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`. A test (`tests/build/packaging.test.ts`) fails when main imports
   one that the workflow's list leaves out.
+- The terminals' native module lies outside the asar, with its helper executable on macOS: a shell started with the
+  package's own copy has to print something.
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step

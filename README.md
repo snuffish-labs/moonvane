@@ -38,7 +38,7 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
 
 ## Get started
 
-You need macOS or Linux, Node 22 (the version in `.nvmrc`), git, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
+You need macOS or Linux, Node 22 (the version in `.nvmrc`), git, on Linux also Python 3 and a C++ compiler, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
 with a Claude subscription. There is no Windows build.
 
 1. Clone this repository.
