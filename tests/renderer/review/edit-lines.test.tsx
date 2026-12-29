@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { carryColours, type Editing, editHunk, linesToEdit } from "../../../src/renderer/review/edit-lines.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import type { SessionDiff } from "../../../src/shared/ipc.js";
+import { bindKeys } from "../../helpers/bind-keys.js";
 import { clickInLine, codeLine, cursorLine, selectLines } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -144,6 +145,16 @@ describe("changing lines in a session's review", () => {
     expect(edit).toHaveBeenCalledWith("1", "src/a.txt", editHunk(whole, at(4, 5), "FOUR\nfive"));
     expect(send).not.toHaveBeenCalled();
     expect(cursorLine()).toBe("src/a.txt 5");
+  });
+
+  it("opens on the key it is changed to alone", async () => {
+    bindKeys({ "review.edit": "F6" });
+    await open();
+    clickInLine(5);
+    press("e");
+    expect(box()).toBeNull();
+    press("F6");
+    expect(box()).not.toBeNull();
   });
 
   it("opens on the lines selected alone", async () => {
