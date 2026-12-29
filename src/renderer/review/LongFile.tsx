@@ -4,6 +4,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { type RefObject, useContext, useLayoutEffect, useState } from "react";
 import { CodeLooks } from "./code-look.js";
+import type { Editing } from "./edit-lines.js";
 import type { OpenGaps } from "./gaps.js";
 import { DiffsSizes } from "./LaterRows.js";
 import { hangIn, longestOf, wrappedRows } from "./wrapped-rows.js";
@@ -41,8 +42,9 @@ export function LongFile(props: {
   shut: ReadonlySet<number> | undefined;
   only: number | null | undefined;
   writes: number;
+  editing: Editing | null;
 }) {
-  const { article, long, split, wrap, folded, file, opened, shut, only, writes } = props;
+  const { article, long, split, wrap, folded, file, opened, shut, only, writes, editing } = props;
   const wraps = split || wrap === true;
   // React has no `article` yet in the first effects of what is in it, and a file with comments has its lines from the start.
   const [mounted, setMounted] = useState(false);
@@ -82,6 +84,6 @@ export function LongFile(props: {
     const sized = new ResizeObserver(() => count() && sized.disconnect());
     sized.observe(el);
     return () => sized.disconnect();
-  }, [article, long, split, wraps, tabWidth, sizes, mounted, folded, file, opened, shut, only, writes]);
+  }, [article, long, split, wraps, tabWidth, sizes, mounted, folded, file, opened, shut, only, writes, editing]);
   return null;
 }

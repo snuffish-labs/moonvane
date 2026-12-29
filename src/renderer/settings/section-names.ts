@@ -11,6 +11,7 @@ export const SECTION_NAMES = {
   permissions: "Permissions",
   phone: "Phone",
   accounts: "Accounts",
+  servers: "Servers and plugins",
   projects: "Projects",
   keyboard: "Keyboard",
   vim: "Vim",

@@ -749,6 +749,63 @@ describe("what MoonVane says to a session", () => {
     expect(calls.interrupts).toBe(1);
   });
 
+  describe("a question on the side", () => {
+    const asking = (over: Partial<SessionAgentLike>) => {
+      const { hub, sent: others } = setup();
+      hub.attachAgent(fakeAgent(over).agent);
+      const sent: unknown[] = [];
+      const client = { send: (m: unknown) => void sent.push(m) };
+      return { hub, client, sent, others };
+    };
+    const ask = {
+      type: "aside",
+      id: "q1",
+      question: "How many?",
+      history: [{ question: "Which?", response: "vat.ts" }],
+    };
+
+    it("goes to Claude with those before it, and its answer only to the window that asked", async () => {
+      const aside = vi.fn(async () => ({ text: "Four.", unfinished: false }));
+      const { hub, client, sent, others } = asking({ aside });
+      hub.handle(client, ask);
+      await vi.waitFor(() =>
+        expect(sent).toEqual([{ type: "aside-answer", id: "q1", text: "Four.", unfinished: false }]),
+      );
+      expect(aside).toHaveBeenCalledExactlyOnceWith("How many?", ask.history, expect.any(AbortSignal));
+      expect(others.filter(({ type }) => type.startsWith("aside"))).toEqual([]);
+    });
+
+    it("says why it got no answer, also when Claude Code has stopped", async () => {
+      const { hub, client, sent } = asking({ aside: () => Promise.reject(new Error("Try again")) });
+      hub.handle(client, ask);
+      await vi.waitFor(() => expect(sent).toEqual([{ type: "aside-failed", id: "q1", message: "Try again" }]));
+      hub.attachAgent(fakeAgent({ isClosed: true, aside: vi.fn() }).agent);
+      hub.handle(client, ask);
+      expect(sent[1]).toEqual({ type: "aside-failed", id: "q1", message: expect.stringContaining("has stopped") });
+    });
+
+    it("stops one that was closed, and then answers nothing", async () => {
+      let heard: AbortSignal | undefined;
+      const aside = (_q: string, _h: unknown, signal: AbortSignal) => {
+        heard = signal;
+        return new Promise<never>((_, no) => signal.addEventListener("abort", () => no(new Error("aborted"))));
+      };
+      const { hub, client, sent } = asking({ aside });
+      hub.handle(client, ask);
+      hub.handle(client, { type: "aside-stop", id: "q1" });
+      expect(heard?.aborted).toBe(true);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(sent).toEqual([]);
+    });
+
+    it("refuses one it can't read", () => {
+      const { hub, client, sent } = asking({ aside: vi.fn() });
+      for (const bad of [{ question: " " }, { history: [{ question: 1 }] }, { history: null }, { id: 7 }])
+        hub.handle(client, { ...ask, ...bad });
+      expect(sent).toEqual(Array(4).fill({ type: "error", message: "Unknown message type 'aside'" }));
+    });
+  });
+
   it("reads the context again when a tab asks, and says so when Claude Code has stopped", () => {
     const { hub, tab } = setup();
     const refreshContext = vi.fn(async () => {});

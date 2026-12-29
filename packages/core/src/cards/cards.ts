@@ -346,7 +346,7 @@ export class CardBroker {
 
   /**
    * Bare start: ask once before project hooks and settings load, showing what they are, and resolve with whether the
-   * folder is trusted. Cancel counts as "no". `onRemember`: the user asked not to be asked again for this folder, or for your pull requests in `repository`,
+   * folder is trusted. Cancel counts as "no". `onRemember`: the user asked not to be asked again for this folder, or for what `whose` names,
    * while its settings stay the same.
    */
   askTrust(
@@ -354,9 +354,9 @@ export class CardBroker {
     settings: FolderSettings,
     onRemember: () => void,
     onSessionTrust?: () => void,
-    repository?: string,
+    whose: Pick<TrustCard, "repository" | "worktreeOf"> = {},
   ): Promise<boolean> {
-    const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings, ...(repository && { repository }) };
+    const card: TrustCard = { id: this.newId(), kind: "trust", cwd, settings, ...whose };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
         if (!isObj(answer) || typeof answer.trusted !== "boolean") return null;

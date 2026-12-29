@@ -21,6 +21,8 @@ on:
       - scripts/app-control.mjs
       - native/app-control/**
       - src/main/other-apps/app-control.ts
+      - scripts/mac-processes.ts
+      - src/native/**
       - src/main/terminal/**
       - packages/dsl/package.json
       - packages/dsl/src/**
@@ -66,6 +68,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run package -- ${{ matrix.target }}
+        env:
+          # electron-builder otherwise leaves a pull request's build unsigned. The signature is ad hoc, so it needs no secret.
+          CSC_FOR_PULL_REQUEST: "true"
       # Copy the packaged app outside the checkout once so every check below runs where Node can never fall back to
       # the workspace's own node_modules above release/.
       - name: Copy packaged app outside checkout

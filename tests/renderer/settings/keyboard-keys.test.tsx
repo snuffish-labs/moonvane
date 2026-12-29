@@ -59,6 +59,7 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
         onAction={spies.onAction}
         onForgetTour={none}
         accounts={null}
+        servers={null}
         optOut={{
           repos: async () => [],
           neverRead: none,

@@ -7,7 +7,7 @@ change saves as you make it. Each setting, with its values and default, is in th
 ## Open Settings
 
 Press ⌘, or pick **Settings** in **More** (•••), the menu at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
-Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Projects, Keyboard, Vim and Advanced. Type in the search
+Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Servers and plugins, Projects, Keyboard, Vim and Advanced. Type in the search
 field to find a row in any section; the letters only need to come in order.
 
 Press Esc, or **Back to your sessions**, to go back to where you were. Your sessions run on meanwhile.
@@ -93,7 +93,8 @@ Under **Needs you & alerts**:
 
 Under **Permissions**, the folders you trusted for good are listed with **Forget**. The next session there shows the
 trust card again ([decision 0011](../decisions/0011-remembered-trust.md)). A repository whose pull requests of yours you
-trusted is listed as **Your pull requests in** it. The same section lists Claude Code's allow,
+trusted is listed as **Your pull requests in** it, and what you remembered on a worktree's card as the repository's
+folder **and its worktrees**. Forgetting the folder forgets that too. The same section lists Claude Code's allow,
 ask and deny rules; you can remove a rule here, not add one.
 
 ## Take back an Always

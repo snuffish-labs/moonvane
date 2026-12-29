@@ -54,6 +54,7 @@ do.
 | New worktree | New session's choice (⌘T) that starts the session in a worktree of its own, on a new branch named after your message ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in, and VISUAL while code is selected in a review. |
 | Notes | What the sessions of a repository learned, a line each, kept by its coordinator for the sessions it starts later. They order nothing ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). |
+| On the side | A question about a session whose answer stays out of its conversation: *Ask on the side* (⌥↵) or `/btw`. |
 | Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
 | Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
 | Paired phone | An iPhone that may open MoonVane's page, after you typed or scanned a code from Settings › Phone. Remove ends its access at once ([decision 1651](decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). |
@@ -76,6 +77,7 @@ do.
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Queued | How a session stands that you started for a coordinator and that waits for a free place, for the next day's dollars or for the 5-hour window to reset. It has a brief but no worktree, and MoonVane starts it at its turn ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
 | Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings or memory, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
+| Reading | How much CPU and memory MoonVane's parts and each session used at one time, with all they started. One is kept every 30 seconds ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. The checklist and the choices stand over it. |
 | Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
@@ -88,6 +90,7 @@ do.
 | Running app | Your project's own app beside a session's chat, in the stage's App tab: the servers its `.claude/launch.json` names, and the page of one of them. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
+| Slow moment | 250 ms or more in which MoonVane, or only its window, stood still, so that nothing you did had an answer. |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
 | Section | The `card` or `part` of a shared surface that one subagent owns and may patch ([DSL surfaces](reference/dsl-surfaces.md#shared-surfaces)). |

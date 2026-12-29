@@ -342,6 +342,30 @@ export const REVIEWING: FeatureGroup = {
       },
     },
     {
+      id: "change-lines-yourself",
+      name: "Change lines yourself",
+      does: "Change what Claude wrote where you read it. It is saved in the file, and Claude sees it like any other change.",
+      wayIn: "Right-click a line in Review, then Change this line.",
+      keys: "{review.edit}",
+      shortcuts: ["Review: Change the code selected in the diff yourself, or the lines the cursor is in"],
+      place: "review",
+      demonstration: {
+        from: "a dark mode switch",
+        steps: [
+          {
+            says: "With code selected, or the cursor in it, {review.edit} opens those lines for you to write in.",
+            does: [{ press: "{session.review}" }, { select: '"Dark mode"' }, { press: "{review.edit}" }],
+            shows: "Line 17 of Appearance.tsx",
+          },
+          {
+            says: "Write what it should say. ⌘↵ saves it in the file, and you go on reading where you were.",
+            does: [{ write: '        label="Dark theme"' }, { press: "⌘↵" }],
+            shows: 'label="Dark theme"',
+          },
+        ],
+      },
+    },
+    {
       id: "open-in-editor",
       name: "Open in editor, copy a path",
       does: "Open a file in your editor at a line, or copy its path or the line.",

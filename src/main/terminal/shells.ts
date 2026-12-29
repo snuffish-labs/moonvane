@@ -7,6 +7,7 @@ import type { TerminalSize } from "../../shared/terminal.js";
 
 /** What the host says of its shells. */
 export type ShellMsg =
+  | { type: "started"; id: string; pid: number }
   | { type: "wrote"; id: string; text: string }
   | { type: "doing"; id: string; command: string | null }
   | { type: "ended"; id: string; why: string | null };
@@ -135,6 +136,7 @@ export class Shells {
       ...{ looking: undefined, looks: 0, answered: 0, doing: null, isEnding: false, gone },
     };
     this.open.set(id, its);
+    this.say({ type: "started", id, pid: pty.pid });
     pty.onData((text) => {
       its.piece += text;
       its.sending ??= setTimeout(() => this.send(id, its), PIECE_MS);

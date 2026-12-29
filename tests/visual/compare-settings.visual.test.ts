@@ -29,6 +29,8 @@ const SETTINGS_BOARDS = [
   { board: "GH-track", section: "Accounts", mode: "latte" },
   { board: "SE-login", section: "Accounts", mode: "mocha" },
   { board: "SE-login", section: "Accounts", mode: "latte" },
+  { board: "SE-servers", section: "Servers and plugins", mode: "mocha" },
+  { board: "SE-servers", section: "Servers and plugins", mode: "latte" },
 ] as const;
 
 describe("the Settings boards beside the build", () => {
@@ -45,6 +47,11 @@ describe("the Settings boards beside the build", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await showSettings(page, url, section, [board === "SE-login" ? settingsStubOnLogin : settingsStub]);
       if (board === "SE-login") await page.getByText("5 connectors").waitFor();
+      if (board === "SE-servers") {
+        const line = "claude mcp add --transport http linear https://mcp.linear.app/mcp";
+        await page.getByRole("textbox", { name: "Add an MCP server" }).fill(line);
+        await page.getByText("commit-commands", { exact: true }).waitFor();
+      }
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
       if (board === "GH-track") {
         await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");

@@ -62,6 +62,11 @@ const diffs: FileDiff[] = [
   file("docs/CHANGELOG.md", "modified", 2, 0),
 ];
 
+/** The same, its first hunk's head with the numbers its lines have, which the lines around a change are read by. */
+const numbered = diffs.map((f, i) =>
+  i > 0 ? f : { ...f, hunks: f.hunks.map((h) => ({ ...h, oldStart: 41, oldLines: 7, newStart: 41, newLines: 9 })) },
+);
+
 /** The review board: its files by chapter, and one teammate's thread. */
 const reviewData: BridgeData = {
   past,
@@ -357,6 +362,28 @@ const BOARDS: Board[] = [
     keys: ["Meta+3", "Meta+Shift+r"],
     open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
+  },
+  {
+    board: "V-edit",
+    // The same change, its new header's lines being changed by hand (LD14).
+    keys: ["Meta+3", "Meta+Shift+r"],
+    open: async (p) => {
+      const account = p.getByRole("article", { name: "src/settings/AccountPage.tsx" });
+      await account.locator(".kd-code").first().waitFor();
+      await account.locator('.kd-review-row[data-line="44"] .kd-diff-code').click();
+      await p.keyboard.press("e");
+      const field = p.getByRole("textbox", { name: "Lines 43 to 46 of AccountPage.tsx" });
+      const text = await field.inputValue();
+      const at = text.indexOf("Account");
+      await field.evaluate((el: HTMLTextAreaElement, from) => el.setSelectionRange(from, from + 7), at);
+      await p.keyboard.type("Your account");
+      await p.keyboard.press("ArrowRight");
+      expect(await field.inputValue()).toBe(text.replace("Account", "Your account"));
+      await p.locator(".kd-review-edit button:enabled", { hasText: "Save" }).waitFor();
+      await p.locator(".kd-review-edit .kd-code").first().waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs: numbered },
   },
   {
     board: "F-Author",

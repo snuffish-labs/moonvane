@@ -1,0 +1,95 @@
+// The MCP servers in Claude Code's own files (plan LD12). MoonVane reads the files and has Claude Code change them, so
+// a server added here is in a terminal too. A server's keys stay in main: the window gets only what it runs.
+
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { isObject } from "@moonvane/core/json-file";
+import type { KeptServer, KeptServers } from "../../shared/ipc.js";
+import { pastedServer, SERVER_SCOPES } from "../../shared/pasted-server.js";
+import { type RunClaude, readClaudeFile } from "./run-claude.js";
+
+export interface ClaudeServersDeps {
+  run: RunClaude;
+  /** The folders Claude Code worked in, newest first. */
+  folders: () => Promise<{ path: string; name: string }[]>;
+  home?: string;
+}
+
+/** What a server runs or where it is, without the name, password and query of its address: those can be keys. */
+function runsOf(config: unknown): string {
+  if (!isObject(config)) return "";
+  if (typeof config.url === "string") {
+    if (!URL.canParse(config.url)) return config.url;
+    const { origin, pathname } = new URL(config.url);
+    return origin + pathname;
+  }
+  const args = Array.isArray(config.args) ? config.args : [];
+  return [config.command, ...args].filter((w) => typeof w === "string").join(" ");
+}
+
+const serversIn = (read: unknown, scope: KeptServer["scope"], folder: string | null): KeptServer[] =>
+  isObject(read) && isObject(read.mcpServers)
+    ? Object.entries(read.mcpServers).map(([name, config]) => ({ name, scope, folder, runs: runsOf(config) }))
+    : [];
+
+export class ClaudeServers {
+  readonly #home: string;
+  constructor(private deps: ClaudeServersDeps) {
+    this.#home = deps.home ?? homedir();
+  }
+
+  async list(): Promise<KeptServers> {
+    const [own, folders] = await Promise.all([
+      readClaudeFile(join(process.env.CLAUDE_CONFIG_DIR || this.#home, ".claude.json")),
+      this.deps.folders(),
+    ]);
+    const local = Object.entries(isObject(own?.projects) ? own.projects : {}).filter(([path]) => existsSync(path));
+    const problems: string[] = [];
+    const shared = await Promise.all(
+      folders.map(({ path }) =>
+        readClaudeFile(join(path, ".mcp.json")).then(
+          (read) => serversIn(read, "project", path),
+          (err: unknown) => {
+            // One project's broken file doesn't hide the servers of the others.
+            problems.push(err instanceof Error ? err.message : String(err));
+            return [];
+          },
+        ),
+      ),
+    );
+    const servers = [
+      ...serversIn(own, "user", null),
+      ...local.flatMap(([path, read]) => serversIn(read, "local", path)),
+      ...shared.flat(),
+    ];
+    return { servers, problems, folder: folders[0] ?? null };
+  }
+
+  /** Adds the server that `text` names, read again here: the window says only what you pasted and where it holds. */
+  async add(arg: unknown): Promise<KeptServers> {
+    const { text, scope: asked, folder } = isObject(arg) ? arg : {};
+    const scope = SERVER_SCOPES.find((s) => s === asked);
+    if (typeof text !== "string" || !scope) throw new Error("A server is added from a text, somewhere it holds");
+    const server = pastedServer(text);
+    if (!server) throw new Error("Paste a server first.");
+    const known = (await this.deps.folders()).find((f) => f.path === folder);
+    if (scope !== "user" && !known) throw new Error(`${String(folder)} is not one of your projects`);
+    // On stdin, as a key in it would show in the computer's list of processes.
+    await this.deps.run(
+      ["mcp", "add-json", "--scope", scope, "--", server.name, "-"],
+      scope === "user" || !known ? this.#home : known.path,
+      JSON.stringify(server.config),
+    );
+    return this.list();
+  }
+
+  async remove(arg: unknown): Promise<KeptServers> {
+    const { name, scope, folder } = isObject(arg) ? arg : {};
+    const { servers } = await this.list();
+    const server = servers.find((s) => s.name === name && s.scope === scope && s.folder === folder);
+    if (!server) throw new Error(`${String(name)} is no longer there`);
+    await this.deps.run(["mcp", "remove", "--scope", server.scope, "--", server.name], server.folder ?? this.#home);
+    return this.list();
+  }
+}

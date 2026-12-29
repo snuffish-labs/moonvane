@@ -181,6 +181,15 @@ export class AppServers {
     return [...new Set([...this.running.keys(), ...[...this.starts].map((s) => s.session)])];
   }
 
+  /** The process of each server that runs, and its session. */
+  processes(): { session: string; pid: number }[] {
+    return [...this.running].flatMap(([session, servers]) =>
+      [...servers.values()].flatMap(({ child, state }) =>
+        child.pid !== undefined && state !== "ended" ? [{ session, pid: child.pid }] : [],
+      ),
+    );
+  }
+
   /** What a server wrote last, without colours; empty when it hasn't run. */
   output(session: string, name: string): string {
     return stripVTControlCharacters(this.running.get(session)?.get(name)?.output ?? "");

@@ -40,8 +40,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
   the session shown, and the shown session stays as it is.
 - **Back to CLI** (⇧⌘E) copies the command that goes on with the session in a terminal, and archives it here so the two
-  don't write to one conversation. History (⌘Y) can reopen it. While messages wait for Claude it does nothing and says
-  so.
+  don't write to one conversation. History (⌘Y) can reopen it. While Claude, one of its subagents or a command it
+  started is working, it asks first, as Archive does. While messages wait for Claude it does nothing and says so.
 - **Archive** (⌘⌫) asks first while Claude, one of its subagents or a command it started is working: stop and archive now, archive when that
   is done, or keep the session. When nothing is working, it says when messages still wait for Claude. Archive again to drop them.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would

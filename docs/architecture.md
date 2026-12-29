@@ -135,6 +135,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Logs.** `src/main/app/log.ts`, `src/main/app/diagnostics.ts`, `src/main/app/error-banner.ts`, `src/renderer/ErrorBoundary.tsx`. One log per process, error ids, non-modal runtime error banners, views that couldn't be drawn and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
+- **Performance.** `src/main/performance/` (`Performance`, `Usage`, `ProcessTable`, `Recorder`, `PerformanceRecord`, `MainWatch`), `src/shared/performance.ts`, `src/native/mac-processes.c`; core's `runtime/claude-process.ts`. What the app's parts and each session use of CPU and memory, kept for a week, and the moments MoonVane stood still. [Performance](#performance)
+
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
 - **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`, `src/main/cloud/cloud-pull.ts`, `src/main/cloud/cloud-home.ts`, `src/main/cloud/cloud-pull-draft.ts`, `src/main/cloud/cloud-pull-open.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches and pull requests. [The window](#the-window)
@@ -317,8 +319,9 @@ a turn or wait for you, as their states change after the read.
 
 **Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
 subagent or a background command that isn't a server works on after one. The window keeps the
-answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
-(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
+answer (`Archiving`, which also says whether it goes to the archive or, by Back to CLI, to a terminal), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
+(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over; the command for a terminal is copied
+before that, and only once the window has the focus, which the clipboard asks for. It waits a second first, since main
 hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after one of those, since
 Claude then takes a turn that shows only with its first word.
 
@@ -1106,6 +1109,13 @@ in main knows which there are and keeps the last 200,000 characters each wrote, 
 window's page names a session or a terminal, never a folder or a program. Claude has no way to open one or to read it.
 Archiving the session or quitting MoonVane ends them, with all that runs in them, in the background too.
 
+**Questions on the side.** The window sends a session `aside` with the question and the ones answered before it, and
+`Asides` (`packages/core/src/session/aside-controller.ts`) asks Claude Code with the Agent SDK's `askSideQuestion`, which
+reads the conversation and adds nothing to it. The SDK has that call in its code but not in its published types, so
+`agent.ts` names its shape and says so when it is gone. Only the window that asked gets the answer, and `aside-stop` ends
+one that is on its way. `SessionClient` holds what was asked until the user closes it, and `useAside`
+(`src/renderer/session/aside.tsx`) says where it stands. Nothing of it is saved.
+
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
 `readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is
@@ -1381,7 +1391,10 @@ transcripts and their subagents' since the scope began; nobody's name is on what
 out the files only others edited.
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
-longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
+longer matches. Lines you
+change yourself go the same way as a hunk of their own, without `--reverse` (core's `editLines`): the lines you read are
+what it takes out, with three lines on each side, so git refuses it when the file has changed there. It never makes a file,
+and main checks the path as it does for a revert. A folder outside git fails only the diff, with git's own message. The git calls are core's
 (`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
 ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)).
 
@@ -1504,7 +1517,9 @@ rules and `.mcp.json` from every folder above, skills, agents and commands up to
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
-worktree is the fingerprint kept for it.
+worktree is the fingerprint kept for it. *Remember* on such a worktree's card holds for the repository and all its worktrees
+([decision 2450](decisions/2450-a-worktrees-remember-holds-for-its-repository.md)). It is kept under `worktreesOf` in core's
+`protocol.ts`, apart from the folder's own answer, and compared by `worktreeFingerprint` in the repository's folder too.
 
 Each of your own pull requests has a clone of its own, so their trust is kept by repository: `pullTrustKey` in
 `src/shared/pull-trust.ts`, passed as `--trust-for`. The host skips the card when the clone's own fingerprint is the one
@@ -1543,6 +1558,14 @@ host asks the same before its one prompt goes out. Read-only sessions, coordinat
 server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
 (`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
 nothing.
+
+**Servers and plugins.** Claude Code keeps the MCP servers and plugins, and its own command changes them
+([decision 2430](decisions/2430-claude-code-adds-its-servers-and-plugins.md)). `ClaudeServers`
+(`src/main/settings/claude-servers.ts`) reads the servers from `~/.claude.json` and each project's `.mcp.json`, and gives
+the window what each runs without its keys. It adds and removes one with `claude mcp`. `pastedServer`
+(`src/shared/pasted-server.ts`) reads the text you paste: the window to say what it would add, and main once more before
+it does. `ClaudePlugins` (`claude-plugins.ts`) lists, installs, turns and removes plugins with `claude plugin`. The
+marketplaces offer thousands, so main keeps that list and searches it for the window. Both go through `run-claude.ts`.
 
 ## Phone
 
@@ -2091,8 +2114,8 @@ writes them, so no two processes rotate one file. Each rotates before 1 MB and k
 ([decision 0005](decisions/0005-own-log-files.md)). An error the user sees is logged with its stack under a
 six-character id and shown in a dismissible inline banner under the title bar (`ErrorBannerQueue` in
 `src/main/app/error-banner.ts`, buffered until the window mounts); a native error box is used only for a fatal startup failure
-before a window can open, and for a window that can't be drawn again. Help › Copy diagnostics puts the versions, the OS, each session's state and the end of
-`main.log` on the clipboard.
+before a window can open, and for a window that can't be drawn again. Help › Copy diagnostics puts the versions, the OS, each session's state,
+what MoonVane [used in the last day](#performance) and the end of `main.log` on the clipboard.
 
 **A view that can't be drawn.** An error that a component throws would have React take down the whole window. So each
 view stands in an `ErrorBoundary`: the pages beside the sidebar, each session, each review and the Plan pane. Another
@@ -2107,6 +2130,34 @@ marks it and writes what happened. Main checks the report, adds the version, com
 token, which it never stores. Without `gh`, or when GitHub refuses, the folder is still saved and the status bar says
 why. Every text that leaves the machine goes through `redact`: the home folder as `~`, token shapes removed
 ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)).
+
+## Performance
+
+**What a reading is.** `Performance` reads the system's process table and `Usage` sorts it: each process belongs to the
+nearest one over it that is known, and stays there when that one ends. A reading has to have seen the two together: what
+a command leaves running when it ends within 30 seconds can be missed. Known are Electron's own processes
+(`electron-processes.ts` says which is the window, a drawing or a host), each session's Claude Code, its terminals and
+its app's servers. The hosts are shared by all sessions, so they count as MoonVane's. CPU is the difference in CPU time since the
+reading before, and memory what would come free ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)).
+
+**Where the numbers come from.** On Linux from `/proc`. On macOS from `dist/native/mac-processes`, which
+`scripts/mac-processes.ts` builds from C and main runs once per reading. A process's name comes from its arguments, read once
+when it is new, and only the program's name or script is kept.
+
+**What a session started.** The Agent SDK starts Claude Code and doesn't say so. Core listens to Node's `child_process`
+channel in the session host, and the session that is running at that moment tells main the pid (`started`). So does a
+command you run with `!`. What main itself starts, such as git, is `other`. The system adds what a process used to who
+started it once it ends, so "Ended commands" is a row of its own: main's under `other`, and the session host's under the
+session whose command ended (sessions that each had one share it alike).
+
+**The record.** `Recorder` writes a line every 30 seconds to the profile's `performance` folder, with the slow moments
+since the last one. [Its fields](reference/profile.md#performance) are documented so that a session can read it. A
+reading that fails is in `main.log` once, until it fails in another way.
+
+**Slow moments.** `MainWatch` looks every 100 ms whether main was held up for 250 ms or more, and which call from a page
+took longest. A Mac may let an app in the background wait, so then it counts only when main worked for a fifth of it. The
+time the computer slept doesn't count. The window's own come from the preload's `long-animation-frame` observer
+(`performance:slow`), with the view it showed.
 
 ## Core and features
 

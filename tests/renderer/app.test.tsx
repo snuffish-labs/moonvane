@@ -2782,6 +2782,28 @@ describe("panes side by side", () => {
     }
   });
 
+  it("asks before it takes one in the middle of a turn to a terminal", async () => {
+    const archive = vi.fn(async () => null);
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { userAgent: "Linux", clipboard: { writeText } });
+    const w = await open({ sessions: two }, { archive });
+    const sessionId = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a21";
+    await w.say("b", { type: "busy", busy: true });
+    // With nothing to go on with, it says so rather than ask.
+    await pickFromRow("Session b", "Back to CLI");
+    await says("Session b has no conversation to go on with in a terminal yet. Send it a message first.");
+    await w.say("b", { type: "context", context: { cwd: "/work/b", sessionId, forkOf: null } });
+    await w.say("b", { type: "agui", chunk: { type: "TEXT_MESSAGE_START", messageId: "m", role: "user" } });
+    await w.say("b", { type: "agui", chunk: { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Go" } });
+    await pickFromRow("Session b", "Back to CLI");
+    const asks = await screen.findByRole("group", { name: "Back to CLI while Claude works" });
+    expect(front()).toBe("Session b");
+    expect(writeText).not.toHaveBeenCalled();
+    await click(/^Stop and copy the command/, asks);
+    await waitFor(() => expect(archive).toHaveBeenCalledExactlyOnceWith("b", true));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(`cd '/work/b' && claude --resume ${sessionId}`);
+  });
+
   it("gives the chat back when the maximized plan can't be drawn", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let fails = false;
