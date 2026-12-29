@@ -37,7 +37,7 @@ function reviewerComments(pull: Pull, threads: PullThread[]) {
 }
 
 /**
- * The reviewers' comments on `pull` not in `seen`, oldest first. A pull request seen for the first time has none: its
+ * What people wrote on `pull` that isn't in `seen`, oldest first; what a program wrote asks nothing of you. A pull request seen for the first time has none: its
  * comments so far count as seen, so turning this on doesn't fill Needs you with old ones.
  */
 export function newComments(
@@ -49,7 +49,7 @@ export function newComments(
   if (seen === undefined) return { fresh: [], seen: all.map((x) => x.key) };
   const known = new Set(seen);
   const fresh = all
-    .filter((x) => !known.has(x.key))
+    .filter((x) => !known.has(x.key) && !x.c.bot)
     .map(({ t, c }) => ({
       organization: pull.organization,
       repositoryId: pull.repositoryId,

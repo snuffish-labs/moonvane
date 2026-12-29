@@ -68,6 +68,7 @@ const items: Record<number, WorkItemDetails> = {
   9012: details(9012, { organization, title: "Retry declined cards", description: html(said), comments: [comment] }),
   9020: details(9020, { organization }),
   9013: details(9013, { organization, title: "Tell the customer" }),
+  12: details(12, { organization: "harbor/web", title: "Pay twice" }),
 };
 
 const all = pullList(NOW);
@@ -121,6 +122,10 @@ const calls = {
   ...{ diff: async () => [], iterations: async () => [], pushRead: never, lines: never, post: never, merge: never },
   ...{ threads: async () => threads, starting: [], onOpen: () => {}, yours },
 };
+const work = {
+  ...{ state: "synced", at: inbox.at, failures: [], error: null, next: null },
+  items: [{ organization: "harbor/web", id: 12, title: "Pay twice", tags: [], changed: inbox.at }],
+} as unknown as Work;
 const devOps = {
   ...{ onSetAside: () => {}, builds: [], outbox: NOTHING_WAITS },
   discussions: {
@@ -130,7 +135,7 @@ const devOps = {
     failures: [],
     error: null,
   } as unknown as Discussions,
-  work: { state: "synced", at: inbox.at, items: [], failures: [], error: null, next: null } as unknown as Work,
+  work,
   sprint: {
     ...{ onTeam: () => () => {}, onLooks: () => () => {} },
     ...{ read: never, known: never, sizes: never, drop: never, teams: never, follow: never, look: never },
@@ -180,6 +185,7 @@ function Views() {
           { ...route, "needs-you": named(queue, route["needs-you"]) },
           move,
           inbox,
+          work,
           (id) => `Session ${id}`,
         )}
       >
@@ -272,6 +278,7 @@ describe("the address of a link", () => {
     ["https://github.com/Harbor/web/pull/87#discussion_r2412345678", { ...hubTarget, place: { thread: 2412345678 } }],
     ["https://github.com/Harbor/web/pull/87/changes#r2412345678", { ...hubTarget, place: { thread: 2412345678 } }],
     ["https://github.com/Harbor/web/pull/87#pullrequestreview-12", { ...hubTarget }],
+    ["https://github.com/Harbor/web/issues/87", { ...hubTarget, kind: "issue" }],
   ])("%s is one of ours", (url, target) => expect(targetOf(url)).toEqual(target));
 
   it.each([
@@ -314,7 +321,7 @@ describe("the address of a link", () => {
     "https://gist.github.com/harbor/web/pull/87",
     "https://github.com/harbor/web/pull/87/commits/abc",
     "https://github.com/harbor/web/pull/87x",
-    "https://github.com/harbor/web/issues/87",
+    "https://github.com/harbor/web/issues",
   ])("%j is not", (url) => expect(targetOf(url)).toBeNull());
 });
 
@@ -362,6 +369,56 @@ describe("a link in Needs you", () => {
     queue = queue.slice(1);
     esc();
     await waitFor(() => expect(document.activeElement?.className).toBe("kd-needs-open"));
+    queue = all;
+  });
+});
+
+describe("a bare number", () => {
+  it("opens the item or the pull request it is of from a comment, and Esc comes back to it", async () => {
+    const all = queue;
+    queue = commentEntries([
+      { ...newComment, text: "As **#9013**, `#9020` and !1471 (C#7, **C**#9012, `C`#9012), not !99" },
+    ]);
+    show({ view: "needs-you" });
+    expect(await follow("#9013")).toBe(true);
+    await page(9013);
+    esc();
+    const back = await link("#9013");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["#9013", "!1471"]);
+    expect(await follow("!1471")).toBe(true);
+    expect(picked(1471)).toBeTruthy();
+    queue = all;
+  });
+
+  it("is a link in an item's own text, but not in its code", async () => {
+    const { description } = items[9020] as WorkItemDetails;
+    items[9020] = {
+      ...(items[9020] as WorkItemDetails),
+      description: html("<p>After</p><p><b>#9013</b>, see <code>#9012</code> and <b>C</b>#9012</p>"),
+    };
+    show({ view: "devops", open: [{ organization, id: 9020, title: "Which language?" }] });
+    expect(await follow("#9013")).toBe(true);
+    await page(9013);
+    items[9020] = { ...(items[9020] as WorkItemDetails), description };
+    esc();
+    await page(9020);
+    expect(screen.queryByRole("link", { name: "#9012" })).toBeNull();
+  });
+
+  it("on GitHub opens an issue that Work has or a pull request in the inbox, and goes to GitHub for any other", async () => {
+    const all = queue;
+    queue = commentEntries([
+      { ...newComment, organization: "harbor", repositoryId: "501", pull: 87, text: "#12, #87 and #13" },
+    ]);
+    show({ view: "needs-you" });
+    expect(await follow("#13")).toBe(false);
+    expect(((await link("#13")) as HTMLAnchorElement).href).toBe("https://github.com/harbor/web/issues/13");
+    expect(await follow("#12")).toBe(true);
+    await screen.findByRole("region", { name: /#12$/ });
+    esc();
+    expect(await follow("#87")).toBe(true);
+    expect(picked(87)).toBeTruthy();
     queue = all;
   });
 });
@@ -422,16 +479,19 @@ describe("a link on a work item", () => {
     expect(await page(9012)).toBeTruthy();
   });
 
-  it("comes back to a link in a part of a long description that was folded", async () => {
+  it.each([
+    ["a link", `<p><a href="${pullUrl(1482)}?_a=files&amp;path=a.ts">deep down</a></p>`, "deep down"],
+    ["a bare number", "<ul><li>#9012</li><li>#9020</li><li>3 more</li></ul>", "#9020"],
+  ])("comes back to %s in a part of a long description that was folded", async (_, last, name) => {
     const lines = (n: number) => "<p>One more line.</p>".repeat(n);
     const { description } = items[9013] as WorkItemDetails;
-    const long = `<h2>Why</h2>${lines(8)}<h2>How</h2>${lines(8)}<p><a href="${pullUrl(1482)}?_a=files&amp;path=a.ts">deep down</a></p>`;
+    const long = `<h2>Why</h2>${lines(8)}<h2>How</h2>${lines(8)}${last}`;
     items[9013] = { ...(items[9013] as WorkItemDetails), description: html(long) };
     show({ view: "devops", open: [{ organization, id: 9013, title: "Tell" }] });
     fireEvent.click(await screen.findByRole("button", { name: /^How/ }));
-    await follow("deep down");
+    await follow(name);
     esc();
-    const back = await link("deep down");
+    const back = await link(name);
     await waitFor(() => expect(document.activeElement).toBe(back));
     items[9013] = { ...(items[9013] as WorkItemDetails), description };
   });

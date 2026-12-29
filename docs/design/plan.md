@@ -2559,13 +2559,13 @@ Snuffish asked for a new look on 2026-12-29. The tracking issue is
 
 - ✓ **NY1.** Mentions and comments show as they were written, and their links open in MoonVane ([#2438](https://github.com/snuffish-labs/moonvane/issues/2438)).
 
-- **NY2.** A bare `#123` or `!123` in what people wrote is a link ([#2439](https://github.com/snuffish-labs/moonvane/issues/2439)).
+- ✓ **NY2.** A bare `#123` or `!123` in what people wrote is a link ([#2439](https://github.com/snuffish-labs/moonvane/issues/2439)).
 
 - **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
 
 - **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
 
-- **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
+- ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
 
 ## PM · What MoonVane and its sessions use
 

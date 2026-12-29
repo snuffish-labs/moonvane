@@ -2538,7 +2538,13 @@ function App({ views }: { views: SessionViews }) {
   // From the palette: over what is open in Work, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
-  const links = linksOf({ ...behind, "needs-you": named(waiting.here, behind["needs-you"]) }, go, inbox, sessionName);
+  const links = linksOf(
+    { ...behind, "needs-you": named(waiting.here, behind["needs-you"]) },
+    go,
+    inbox,
+    work,
+    sessionName,
+  );
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.

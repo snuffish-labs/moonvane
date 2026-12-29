@@ -1,8 +1,9 @@
 // Where a link between a pull request and a work item was followed from (issue 1805), so Esc goes back there.
 
-import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
+import type { Inbox, InboxPull, Reference, Work } from "@moonvane/azure-devops/protocol";
+import { isIssue } from "@moonvane/github/protocol";
 import { TAB_NAMES } from "../devops/place.js";
-import type { Links } from "../linked.js";
+import type { Links, Within } from "../linked.js";
 import { numberOf, onGitHub } from "../pulls/host.js";
 import { keyOf } from "../pulls/next.js";
 import type { Go, Route, To } from "./route.js";
@@ -50,6 +51,8 @@ function cameFrom(
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+const pullsIn = (inbox: Inbox) => (inbox.state === "synced" ? inbox.pulls : []);
+
 /** Whether a link to `to` is to this pull request. */
 function isTo(p: InboxPull, to: Parameters<Links["toPull"]>[0]): boolean {
   if (p.id !== to.id) return false;
@@ -59,12 +62,25 @@ function isTo(p: InboxPull, to: Parameters<Links["toPull"]>[0]): boolean {
   return onGitHub(p) && same(p.organization, to.organization) && same(p.repository, to.repository);
 }
 
+/** What a bare number in a text is of: GitHub numbers a repository, and Azure DevOps an organization. */
+function addressOf({ sign, id }: Pick<Reference, "sign" | "id">, within: Within, pulls: InboxPull[]): string | null {
+  const { organization } = within;
+  const pull = "repositoryId" in within ? pulls.find((p) => keyOf(p) === keyOf(within)) : undefined;
+  if (isIssue(within) || ("repositoryId" in within && onGitHub(within))) {
+    const repository = isIssue(within) ? organization : pull && `${organization}/${pull.repository}`;
+    // GitHub sends an issue's address on to the pull request with that number.
+    return sign === "#" && repository ? `https://github.com/${repository}/issues/${id}` : null;
+  }
+  if (sign === "#") return `https://dev.azure.com/${encodeURIComponent(organization)}/_workitems/edit/${id}`;
+  // Its address names the project and the repository, which only the inbox knows.
+  return pulls.find((p) => isTo(p, { organization, id }))?.url ?? null;
+}
+
 /** What the links that stand in `at` do. */
-export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
+export const linksOf = (at: Route, go: Go, inbox: Inbox, work: Work, sessionName: (id: string) => string): Links => ({
   onItem: (item, on, written) => go({ view: "devops", open: [item], from: cameFrom(at, { on, written }, sessionName) }),
   toPull: (to, on, written) => {
-    const pulls = inbox.state === "synced" ? inbox.pulls : [];
-    const pull = pulls.find((p) => isTo(p, to));
+    const pull = pullsIn(inbox).find((p) => isTo(p, to));
     if (!pull || (on && keyOf(on) === keyOf(pull))) return null;
     return () =>
       go({
@@ -72,6 +88,13 @@ export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: strin
         from: cameFrom(at, { on, to, written }, sessionName),
       });
   },
+  issueOf: (repository, id) => {
+    const issue = (work.state === "synced" ? work.items : []).find(
+      (i) => i.id === id && same(i.organization, repository),
+    );
+    return issue ? { organization: issue.organization, id, title: issue.title } : null;
+  },
+  addressOf: (number, within) => addressOf(number, within, pullsIn(inbox)),
   onBack: go,
   returned: at.returned,
 });

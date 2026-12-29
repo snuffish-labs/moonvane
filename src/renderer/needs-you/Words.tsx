@@ -6,11 +6,14 @@ import { type ReactNode, useCallback } from "react";
 import { commentPlace, saidIn } from "../../shared/cards.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
 import { ReadPicture, RichText } from "../devops/item/RichText.js";
+import type { Within } from "../linked.js";
 import { WrittenOn } from "../written.js";
 
+const pullOf = ({ organization, repositoryId, pull: id }: NewComment) => ({ organization, repositoryId, id });
+
 /** Around what people wrote: its links open here, and `back` is the one you came back to. */
-const Written = ({ back, children }: { back: string | null; children: ReactNode }) => (
-  <WrittenOn on={{ list: true }} back={back}>
+const Written = ({ within, back, children }: { within: Within; back: string | null; children: ReactNode }) => (
+  <WrittenOn on={{ list: within }} back={back}>
     <div className="kd-needs-words">{children}</div>
   </WrittenOn>
 );
@@ -27,21 +30,29 @@ export function Mentioned(props: {
   const read = useCallback((src: string) => picture(organization, src), [picture, organization]);
   return (
     <ReadPicture value={read}>
-      <Written back={back}>{said ? <RichText text={said} /> : <p>{mention.comment.text}</p>}</Written>
+      <Written within={{ organization }} back={back}>
+        {said ? <RichText text={said} /> : <p>{mention.comment.text}</p>}
+      </Written>
     </ReadPicture>
   );
 }
 
 /** A new comment that is alone on its pull request. */
 export const Commented = ({ comment, back }: { comment: NewComment; back: string | null }) => (
-  <Written back={back}>
+  <Written within={pullOf(comment)} back={back}>
     <CommentMarkdown source={comment.text} />
   </Written>
 );
 
 /** The new comments on one pull request of yours (board NY-comments): where each is, who wrote it and what. */
-export const CommentList = ({ comments, back }: { comments: readonly NewComment[]; back: string | null }) => (
-  <Written back={back}>
+export const CommentList = ({
+  comments,
+  back,
+}: {
+  comments: readonly [NewComment, ...NewComment[]];
+  back: string | null;
+}) => (
+  <Written within={pullOf(comments[0])} back={back}>
     <ul className="kd-needs-comments">
       {comments.map((c) => (
         <li key={`${c.thread}.${c.comment}`}>

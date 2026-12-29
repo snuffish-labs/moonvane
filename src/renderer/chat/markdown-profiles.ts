@@ -6,6 +6,7 @@ import type { BlockNode, InlineNode, MarkdownDocument, MarkdownExtension, ParseO
 import { streamingMarkdownExtension } from "@tanstack/markdown/extensions/streaming";
 import { parseMarkdown } from "@tanstack/markdown/parser";
 import { commentText, DETAILS_CLOSE, DETAILS_OPEN } from "../../shared/plain-text.js";
+import { numberRefsExtension } from "./number-refs.js";
 
 /**
  * Claude's text, while it streams and after: each update parses the whole text again, and the streaming extension
@@ -101,7 +102,7 @@ const devopsComment: MarkdownExtension = {
  * network into the window.
  */
 export const COMMENT: Readonly<ParseOptions> = Object.freeze({
-  extensions: [devopsComment],
+  extensions: [devopsComment, numberRefsExtension],
   frontmatter: false,
   headingIds: false,
   urlTransform: (_url: string, kind: "link" | "image", safe: string) => (kind === "image" ? null : safe),
@@ -109,7 +110,7 @@ export const COMMENT: Readonly<ParseOptions> = Object.freeze({
 
 /** A comment whose images are kept, for a caller that draws them itself and loads nothing from their addresses. */
 export const COMMENT_WITH_PICTURES: Readonly<ParseOptions> = Object.freeze({
-  extensions: [devopsComment],
+  extensions: [devopsComment, numberRefsExtension],
   frontmatter: false,
   headingIds: false,
 });

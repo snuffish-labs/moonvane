@@ -83,7 +83,8 @@ if it was in a review. On your own open pull request it stands with the new comm
 in doesn't count.
 
 Mentions and comments look as they do where they were written, with code, tables and links. A link to a work item, an issue or a
-pull request that MoonVane has opens here, and Esc brings you back to the card you were reading.
+pull request that MoonVane has opens here, and Esc brings you back to the card you were reading. A number such as `#123`, or
+`!123` for a pull request in Azure DevOps, is a link too.
 
 ## Questions Claude asked in the chat
 
@@ -133,6 +134,7 @@ the push off the list.
 
 When a reviewer comments on a pull request of yours, the comment stands last, under **Your pull requests**. Open, it says
 who wrote it, where and what. New comments on the same pull request share one card, which lists them and counts as one.
+What a program wrote there, such as a coverage report, is only on the pull request.
 Press ↵ to open the pull request at the first of them; that takes the card off the list.
 What to do then is in [work through comments on your pull request](work-through-comments-on-your-pr.md).
 

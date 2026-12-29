@@ -1612,7 +1612,9 @@ it("opens a work item its description links to in the window, not in the browser
   const onItem = vi.fn();
   render(
     <SignedIn value={["contoso"]}>
-      <Linked value={{ onItem, toPull: () => null, onBack: vi.fn() }}>
+      <Linked
+        value={{ ...{ onItem, onBack: vi.fn() }, toPull: () => null, issueOf: () => null, addressOf: () => null }}
+      >
         <ReviewSession {...base(1)} inbox={synced([linking])} />
       </Linked>
     </SignedIn>,

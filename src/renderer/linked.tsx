@@ -1,12 +1,15 @@
 // Links between pull requests and work items (issue 1805): one MoonVane can show opens here, and Esc there comes back.
 // Any other opens in Azure DevOps or on GitHub, and says so with ↗.
 
-import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type { Reference, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { createContext, type ReactNode, type Ref, useContext } from "react";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import type { LinkPlace, PullKey } from "./window/came-from.js";
 import type { To } from "./window/route.js";
 import "./linked.css";
+
+/** Where a text is written, which says what a bare number in it is of. */
+export type Within = Pick<WorkItemKey, "organization"> | PullKey;
 
 export type Links = {
   /** `on`: the pull request the link stands on, if it stands on one. `written`: its address, where a text holds it. */
@@ -21,6 +24,13 @@ export type Links = {
     on?: PullKey,
     written?: string,
   ) => (() => void) | null;
+  /** An issue on GitHub that Work has, by its `owner/repository`; null for any other, which could be a pull request. */
+  issueOf: (repository: string, id: number) => OpenItem | null;
+  /**
+   * The address of what `#12` or `!12` means in a text that is written `within` an organization, an issue's
+   * `owner/repository` or a pull request; null when that can't be told.
+   */
+  addressOf: (number: Pick<Reference, "sign" | "id">, within: Within) => string | null;
   onBack: (to: To) => void;
   /** The pull request, by key, that Esc over a link has just come back to: only then its review is as it was left. */
   returned?: string | undefined;
