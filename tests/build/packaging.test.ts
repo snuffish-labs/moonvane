@@ -79,6 +79,7 @@ describe("packaging configuration and release gate", () => {
     expect(parts).toEqual([
       "npm run build",
       "npm run core:deps",
+      "node scripts/app-control.mjs",
       // The commit is what the packaged app compares a newer build with (src/main/updates/newer-build.ts).
       "electron-builder -c.extraMetadata.commit=$(git rev-parse HEAD)",
     ]);
