@@ -235,3 +235,37 @@ it("opens no page for a sign-in that needs none, and sees the server work", asyn
   expect(last()).toMatchObject([{ status: "connected" }]);
   expect(got.filter((m) => m.type === "mcp-refused" || m.type === "mcp-sign-in-page")).toEqual([]);
 });
+
+it("starts a server that was just added once Claude Code finds it, though the session has none by that name", async () => {
+  let asked = 0;
+  const s = session([docs], {
+    reconnectMcpServer: async () => {
+      asked += 1;
+      if (asked < 3) throw new Error("Server not found: linear");
+      s.claude.now = [docs, { name: "linear", status: "needs-auth" }];
+    },
+  });
+  await s.mcp.refresh();
+  await s.say({ type: "mcp-start", name: "linear" });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(asked).toBe(3);
+  expect(s.last()).toMatchObject([{ name: "docs" }, { name: "linear", status: "needs-auth" }]);
+});
+
+it("says so when a server that was added isn't found, and leaves a failure to the server's row", async () => {
+  const lost = session([docs], { reconnectMcpServer: async () => Promise.reject(new Error("Server not found: a")) });
+  await lost.say({ type: "mcp-start", name: "a" });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(lost.got.at(-1)).toEqual({
+    type: "mcp-refused",
+    name: "a",
+    message: "It is added, but this session doesn't load it. Start a new session.",
+  });
+  const bad = session([{ name: "b", status: "failed", error: "Executable not found" }], {
+    reconnectMcpServer: async () => Promise.reject(new Error("Executable not found")),
+  });
+  await bad.say({ type: "mcp-start", name: "b" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(bad.last()).toMatchObject([{ name: "b", status: "failed" }]);
+  expect(bad.got.filter((m) => m.type === "mcp-refused")).toEqual([]);
+});

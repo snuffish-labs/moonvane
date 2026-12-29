@@ -1,6 +1,7 @@
 # 2251. A coordinator's sessions stay in its workspace
 
 - **Status:** Accepted
+- **Amended by:** [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md)
 - **Date:** 2026-12-28
 
 ## Context

@@ -659,7 +659,7 @@ function sendAlways(all: Sessions, to: string): void {
 
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
-  if (msg.type === "turn") void reviews.turnStarted(id);
+  reviews.heard(id, msg);
   forwardPlanHostMsg(all, id, msg);
   tellAlerts(id, msg);
   // Another session's card may ask about the same settings, such as in a worktree or later phase of this plan.
@@ -2191,7 +2191,11 @@ app.whenReady().then(async () => {
   serveServers({
     ipcMain: ipc,
     fromSettings,
-    servers: new ClaudeServers({ run, folders: () => settingsStore.projects() }),
+    servers: new ClaudeServers({
+      run,
+      folders: () => settingsStore.projects(),
+      open: () => sessions?.list().map((s) => s.cwd) ?? [],
+    }),
     plugins: new ClaudePlugins(run),
   });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });

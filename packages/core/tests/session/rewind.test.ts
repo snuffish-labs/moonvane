@@ -219,6 +219,7 @@ function session(argv: string[] = []) {
     rewind: (text: string) => send({ type: "rewind", messageId: idOf(text) }),
     remove: (text: string) => send({ type: "remove-turn", messageId: idOf(text) }),
     putBack: () => send({ type: "put-back" }),
+    idOf,
     /** Waits until Claude Code has started `times` times and is ready. */
     started: (times: number) =>
       wait(() => {
@@ -283,6 +284,23 @@ describe("a rewind", () => {
     );
     expect(saved).toContain("instead");
     expect(saved).not.toContain("three");
+    await s.stop();
+  }, 30_000);
+
+  it("says which message Claude begins on, and what the message is called in the copy", async () => {
+    const s = session();
+    for (const text of ["one", "two"]) await s.turn(text);
+    const begun = () => s.posted.flatMap((m) => (m.type === "begins" ? [m.id] : []));
+    const [one, two] = begun();
+    expect(begun()).toHaveLength(2);
+    expect(s.idOf("two")).toBe(two);
+
+    s.rewind("two");
+    await s.started(2);
+    const copied = s.posted.flatMap((m) => (m.type === "copied" ? m.ids : []));
+    const now = s.idOf("one");
+    expect(now).not.toBe(one);
+    expect(copied).toContainEqual([one, now]);
     await s.stop();
   }, 30_000);
 

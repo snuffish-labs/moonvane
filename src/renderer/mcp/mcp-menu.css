@@ -113,6 +113,41 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
+/* What the list leads to, under it. */
+.kd-mcp-ways {
+  display: flex;
+  margin-top: var(--space-2);
+  flex-direction: column;
+  border-top: var(--rule) solid var(--line);
+}
+.kd-mcp-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.kd-mcp-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-mcp-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-mcp-add strong {
+  color: var(--fg);
+}
+.kd-mcp-does {
+  display: flex;
+  gap: var(--space-2);
+}
 .kd-mcp-name {
   overflow-wrap: anywhere;
   font-weight: 600;
@@ -133,6 +168,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.kd-mcp-note[data-tone="error"],
 .kd-mcp-line[data-tone="error"] {
   color: var(--error);
 }

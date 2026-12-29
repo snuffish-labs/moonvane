@@ -445,10 +445,15 @@ export function canLeave(row: WorkspaceEntry, session: string): boolean {
   return row.sessions.some((s) => s.id !== session && s.startedBy !== session);
 }
 
-/** Whether `row` takes `session` in its panes: any but one that stays in its coordinator's row, which is another. */
-export function takes(row: WorkspaceEntry, rows: readonly WorkspaceEntry[], session: string): boolean {
-  const led = rows.flatMap((r) => r.sessions).find((s) => s.id === session)?.startedBy !== undefined;
-  return !led || row.sessions.some((s) => s.id === session);
+/** Why a coordinator and a session it didn't start share no workspace. */
+const ONLY_LED = "Only sessions a coordinator started go beside it";
+
+/** Why `row` doesn't take `session` in its panes, or null when it does: a coordinator's row is for it and those it started. */
+export function whyNotIn(row: WorkspaceEntry, rows: readonly WorkspaceEntry[], session: string): string | null {
+  if (row.sessions.some((s) => s.id === session)) return null;
+  const entry = rows.flatMap((r) => r.sessions).find((s) => s.id === session);
+  if (entry?.startedBy !== undefined) return STAYS_LED;
+  return isLed(row) || entry?.coordinator ? ONLY_LED : null;
 }
 
 /** Each session in a row of its own, as the sidebar shows them until main's workspaces come. */

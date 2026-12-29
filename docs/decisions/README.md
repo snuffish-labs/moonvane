@@ -171,7 +171,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2266. Landing opens a coordinator's pull requests, on GitHub as in Azure DevOps](2266-landing-opens-pull-requests-on-github-too.md) | Accepted | 2026-12-28 |
 | [2301. Always stands on every approval card, and covers one kind of call](2301-always-covers-one-kind-of-call.md) | Accepted | 2026-12-28 |
 | [2325. Always is kept by repository, encrypted, until you remove it](2325-always-is-kept-by-repository.md) | Accepted | 2026-12-29 |
-| [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted | 2026-12-28 |
+| [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted; other sessions beside them amended by 2456 | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
@@ -183,6 +183,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2335. What you type after a push stays, though MoonVane sees the push later](2335-words-after-a-push-stay.md) | Accepted | 2026-12-29 |
 | [2353. Your pick stays beside what Claude Code runs](2353-your-pick-stays-beside-what-runs.md) | Accepted | 2026-12-29 |
 | [2384. The running app shows in a sealed view with a proxy of its own](2384-the-running-app-shows-in-a-sealed-view.md) | Accepted | 2026-12-29 |
+| [2457. A rewind asks which files go back, from MoonVane's own snapshots](2457-a-rewind-asks-which-files-go-back.md) | Accepted | 2026-12-29 |
 | [2392. A turn is removed by cutting a copy of the transcript](2392-a-turn-is-cut-from-a-copy.md) | Accepted | 2026-12-29 |
 | [2391. Claude looks at the running app without asking, and uses it as any tool](2391-claude-uses-the-running-app.md) | Accepted | 2026-12-29 |
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
@@ -202,6 +203,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2450. Remember in a worktree holds for its whole repository](2450-a-worktrees-remember-holds-for-its-repository.md) | Accepted | 2026-12-29 |
 | [2430. Claude Code adds its own servers and plugins; MoonVane asks it to](2430-claude-code-adds-its-servers-and-plugins.md) | Accepted | 2026-12-29 |
 | [2470. Workspaces can stand under their repository, and under a branch they share](2470-workspaces-under-their-repository.md) | Accepted | 2026-12-29 |
+| [2456. A coordinator's workspace is for its own sessions](2456-a-coordinators-workspace-is-for-its-own-sessions.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 

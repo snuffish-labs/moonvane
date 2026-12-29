@@ -58,7 +58,7 @@ import {
 } from "./route.js";
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
-import { canLeave, STAYS_LED, stageOf, takes, waitsAloud } from "./sessions.js";
+import { canLeave, stageOf, waitsAloud, whyNotIn } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { ViewMenu } from "./ViewMenu.js";
 import { WorkspaceList } from "./WorkspaceList.js";
@@ -811,8 +811,12 @@ function OwnRow({ drag, rows }: { drag: SessionDrag; rows: readonly WorkspaceEnt
 function DragHint({ drag, rows, shown }: { drag: SessionDrag; rows: readonly WorkspaceEntry[]; shown: string | null }) {
   if (!drag.session) return null;
   const row = rows.find((r) => r.sessions.some((s) => s.id === shown));
-  if (row && !takes(row, rows, drag.session)) return <span className="kd-titlebar-drag">{STAYS_LED}</span>;
-  return <span className="kd-titlebar-drag">Drop on a pane's edge to split it, or in its middle to add a tab</span>;
+  const why = row ? whyNotIn(row, rows, drag.session) : null;
+  return (
+    <span className="kd-titlebar-drag">
+      {why ?? "Drop on a pane's edge to split it, or in its middle to add a tab"}
+    </span>
+  );
 }
 
 /** Mac-style traffic lights drawn inside the title bar off macOS, where the OS frame is hidden. */

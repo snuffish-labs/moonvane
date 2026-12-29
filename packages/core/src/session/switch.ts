@@ -6,7 +6,16 @@ export type SwitchTarget =
   | { kind: "fork"; sessionId: string }
   | { kind: "new" }
   /** Continue this session cut just before one of the user's messages; `before` is the chat up to there. */
-  | { kind: "rewind"; sessionId: string; messageId: string; fromEnd: number; text: string; before: UIMessage[] }
+  | {
+      kind: "rewind";
+      sessionId: string;
+      messageId: string;
+      fromEnd: number;
+      text: string;
+      before: UIMessage[];
+      /** What went back in the folder with it, by name. */
+      files: readonly string[];
+    }
   /** Start Claude Code again on the same session, in place (after it stopped); `before` is the chat so far. */
   | { kind: "resume"; sessionId: string; before: UIMessage[] };
 
@@ -70,6 +79,15 @@ const resumeNext = (target: Target<"resume">, f: SwitchFacts): NextSession => ({
   notice: `Resumed session ${short(target.sessionId)} in place.`,
 });
 
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** The files that went back, the first ones by name. */
+function putBack(files: readonly string[]): string {
+  if (files.length === 0) return "";
+  const named = files.length > 4 ? [...files.slice(0, 3), `${files.length - 3} more`] : files;
+  return `, and put back ${LIST.format(named)}`;
+}
+
 function rewindNext(target: Target<"rewind">, f: SwitchFacts): NextSession {
   const at = f.rewindAt ?? null;
   return {
@@ -80,7 +98,7 @@ function rewindNext(target: Target<"rewind">, f: SwitchFacts): NextSession {
     trusted: f.runningTrusted,
     history: target.before,
     lock: "keep",
-    notice: `Rewound to before ${named(target.text)}. The conversation after it stays in session ${short(target.sessionId)} (History).`,
+    notice: `Rewound to before ${named(target.text)}${putBack(target.files)}. The conversation after it stays in session ${short(target.sessionId)} (History).`,
   };
 }
 

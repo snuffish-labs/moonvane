@@ -154,7 +154,7 @@ describe("WorkspaceStore", () => {
         push: null,
         item: null,
         coordinator: null,
-        startedBy: null,
+        startedBy: 2,
         startedIn: null,
         folders: [],
         begunAt: null,
@@ -578,7 +578,7 @@ describe("WorkspaceStore", () => {
     expect(changes).toHaveLength(countBeforeError);
   });
 
-  it("keeps each session a coordinator starts in its row, wherever either is moved", async () => {
+  it("keeps a coordinator's row for it and the sessions it starts, wherever one is moved", async () => {
     const { store, sessions, forked, file } = harness();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     forked[0]?.proc.ready();
@@ -594,18 +594,25 @@ describe("WorkspaceStore", () => {
     // A split in the coordinator's own row stays.
     store.move("4", { pane: paneOf(store.list(), "1"), zone: "right" });
     expect(draw(store.list())).toEqual(["([1* 3] | [4*]) @4", "[2*] @2"]);
-    // The coordinator takes them with it.
+    // Another session gets no place beside them, nor the coordinator one in another's row.
+    store.move("2", { pane: paneOf(store.list(), "1"), zone: "left" });
+    expect(draw(store.list())).toEqual(["([1* 3] | [4*]) @1", "[2*] @2"]);
     store.move("1", { pane: paneOf(store.list(), "2"), zone: "centre" });
-    expect(draw(store.list())).toEqual(["[2 1* 3 4] @1"]);
+    expect(draw(store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
     await store.flushed();
 
-    // One dragged out before that couldn't happen comes back to its coordinator's row, without changing what it shows.
+    // One dragged out or in before that couldn't happen goes back to where it belongs.
     const saved = JSON.parse(readFileSync(file, "utf8"));
     const row = (tabs: number[]) => ({ root: { tabs, active: tabs[0] }, focus: tabs[0] });
     writeFileSync(file, JSON.stringify({ ...saved, workspaces: [row([0, 3]), row([1]), row([2])] }));
     const next = harness(file);
     await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
     expect(draw(next.store.list())).toEqual(["[1* 4 3] @1", "[2*] @2"]);
+    await next.store.flushed();
+    writeFileSync(file, JSON.stringify({ ...saved, workspaces: [row([1, 0, 2, 3])] }));
+    const last = harness(file);
+    await last.store.restore(last.sessions, { dir: null, baseDir: "/" });
+    expect(draw(last.store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
   });
 
   it("freezes persistence on freezeForQuit so stopAll leaves the last open sessions and layout intact on disk", async () => {

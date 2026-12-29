@@ -26,7 +26,15 @@ describe("nextSession", () => {
   });
 
   it("rewind: a fork cut at the message, or a fresh session before the first one, on the same lock", () => {
-    const t = { kind: "rewind" as const, sessionId: A, messageId: "m", fromEnd: 1, text: "x".repeat(70), before: [] };
+    const t = {
+      kind: "rewind" as const,
+      sessionId: A,
+      messageId: "m",
+      fromEnd: 1,
+      text: "x".repeat(70),
+      before: [],
+      files: [],
+    };
     expect(nextSession(t, facts({ rewindAt: "u1" }))).toMatchObject({
       forkOf: A,
       resumeAt: "u1",
@@ -41,6 +49,15 @@ describe("nextSession", () => {
     const click = 'surface-event "random-stage" { action "another-fact" ui={"tab":"fact"} }';
     const { notice } = nextSession({ ...t, text: click }, facts({ rewindAt: "u1" }));
     expect(notice).toContain("Rewound to before your answer on a surface.");
+  });
+
+  it("rewind: names the files that went back with it, the first three of many", () => {
+    const t = { kind: "rewind" as const, sessionId: A, messageId: "m", fromEnd: 1, text: "two", before: [] };
+    const said = (...files: string[]) => nextSession({ ...t, files }, facts({ rewindAt: "u1" })).notice;
+    expect(said("b.txt")).toContain("Rewound to before “two”, and put back b.txt. The conversation");
+    expect(said("b.txt", "d.txt")).toContain("put back b.txt and d.txt.");
+    expect(said("a", "b", "c", "d")).toContain("put back a, b, c, and d.");
+    expect(said("a", "b", "c", "d", "e")).toContain("put back a, b, c, and 2 more.");
   });
 
   it("fork: that session's folder, locked, the new origin, and asks for trust unless the folder was answered", () => {

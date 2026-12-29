@@ -221,6 +221,12 @@ that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moo
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
 `CO-session-report` is a longer report, with something left.
 
+`CT-rewind-asks` is `CT-wide` after Rewind to here on its newest message. It is drawn over the build in Mocha and Latte on
+2026-12-29 after *A · Asks first, with the files*, which Snuffish picked from
+[three](https://claude.ai/artifact/SjVnywuxDuXgxV6rGUhkx1) for [#2378](https://github.com/snuffish-labs/moonvane/issues/2378).
+The drawing said "You changed it too"; the build says "You or a command changed it", since MoonVane can't tell the two
+apart, nor whether Claude changed the file as well.
+
 `CT-remove-asks` and `CT-removed` are `CT-wide` with its second turn asked about, and removed. They are drawn over the build in
 Mocha and Latte on 2026-12-29 after *1B · Right-click, and it asks first* and *2A · A line with Put back*, which Snuffish
 picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH) for
@@ -504,7 +510,10 @@ stopped halfway and `CK-plan` a session that runs a plan's phase.
 
 `MC-list` and `MC-tools` show the MCP servers of a session in the status bar and the menu over it: five servers of which
 two need you, and the tools of one. They are drawn over the build in Mocha and Latte on 2026-12-27 after direction 1, *An
-item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096).
+item of its own*, that Snuffish picked for [#2096](https://github.com/snuffish-labs/moonvane/issues/2096). `MC-add` adds
+a server there, direction *In the session's MCP menu* of [three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA) that
+Snuffish picked on 2026-12-29 together with `SE-servers`. Its Plugins row counts the plugins; the build's leads to
+Settings, which has them. `MC-list` was taken from the build again that day, with the ways to both under its list.
 
 `ZS-change`, `ZS-comment` and `ZS-end` show zen mode in a session's Review: a change with Revert, one with your comment
 under the code, and the page after the last one, which answers Claude. They are drawn in Mocha and Latte after direction
