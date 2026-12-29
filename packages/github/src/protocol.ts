@@ -60,6 +60,8 @@ export type NearIssue = IssueKey & {
 export type IssueStatus = {
   name: string;
   category: NearIssue["category"];
+  /** It closes the issue as not planned. */
+  removes?: true;
   asks?: { field: string; name: string; values: string[] }[];
 };
 

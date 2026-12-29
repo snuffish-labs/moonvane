@@ -18,6 +18,7 @@ import {
   type WorkItemRow,
   type WorkTrouble,
 } from "@moonvane/azure-devops/protocol";
+import type { IssueDetails } from "@moonvane/github/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useEffect, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -841,6 +842,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
       <MyWork
         builds={[]}
         waiting={[]}
+        unsent={[]}
         kept={{}}
         onKeep={vi.fn()}
         unfolded={null}
@@ -1618,6 +1620,62 @@ describe("with issues on GitHub", () => {
     act(() => narrowTo(placeOfItem(old)));
     expect(rows()).toEqual([expect.stringContaining("Item 9106#9106"), expect.stringContaining("Item 8412#8412")]);
   });
+
+  /** An old issue, open in place, as its page is read, with what waits to go out. */
+  const openedIssue = async (over: Partial<IssueDetails> = {}) => {
+    const [first] = gitHubIssues(NOW);
+    if (!first) throw new Error("The example has no issues");
+    const old = { ...first, changed: new Date(NOW - 47 * 24 * 60 * 60_000).toISOString() };
+    const alone = { ...onGitHub, read: { ...onGitHub.read, issues: [old] } };
+    const page = issuePage(NOW);
+    const { items } = show(bothWork({ state: "signed-out" }, alone), async () => ({ ...page, ...over }));
+    items.states.mockResolvedValue(over.goes ?? page.goes);
+    items.move.mockResolvedValue({ state: "sent" });
+    const row = screen.getByRole("button", { name: page.title });
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "l" });
+    return { items, press: (key: string) => fireEvent.keyDown(row, { key }) };
+  };
+
+  it("takes only you off an old issue, once its sheet is sent", async () => {
+    const { items } = await openedIssue();
+    fireEvent.click(screen.getByRole("button", { name: /^Take me off/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Take you off example-labs/atlas #187" });
+    expect(sheet.textContent).toContain("AssignedYou, Tove N. to Tove N.");
+    expect(items.move).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Send 1 change/ }));
+    await waitFor(() => expect(items.move).toHaveBeenCalledOnce());
+    expect(items.move.mock.calls[0]?.[1]).toMatchObject({ what: "assigned", from: "sam-lind, tove", to: "tove" });
+  });
+
+  it("closes an old issue as not planned, by its repository's name for that", async () => {
+    const { items, press } = await openedIssue({
+      goes: [
+        { name: "Done", category: "finished" },
+        { name: "Won't do", category: "finished", removes: true },
+      ],
+    });
+    expect(screen.getByRole("button", { name: /^Close as not planned/ })).toBeTruthy();
+    press("x");
+    const sheet = await screen.findByRole("dialog", { name: "Move example-labs/atlas #187 to Won't do" });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Send 1 change/ }));
+    await waitFor(() => expect(items.move).toHaveBeenCalledOnce());
+    expect(items.move.mock.calls[0]?.[1]).toMatchObject({ what: "state", to: "Won't do" });
+  });
+
+  it.each([
+    ["b", { gives: [] }, "Your access to its repository doesn't let you change who has it."],
+    ["b", { people: [] }, "You don't have it any more."],
+    ["x", { readOnly: "changes" }, "Your access to its repository doesn't let you change this issue."],
+    ["x", { goes: [{ name: "Done", category: "finished" }] }, "Its repository has no status for what isn't planned."],
+  ] as [string, Partial<IssueDetails>, string][])(
+    "says in the row why %s can't let go of it: %j",
+    async (key, over, why) => {
+      const { press } = await openedIssue(over);
+      press(key);
+      expect((await screen.findByRole("alert")).textContent).toContain(`Nothing was sent. ${why}`);
+    },
+  );
 
   it("puts an issue whose run failed first, with the pull request where it lives", () => {
     const run = { ...failed({ items: [187], pull: 217 }), organization: "example-labs/atlas", repositoryId: "501" };

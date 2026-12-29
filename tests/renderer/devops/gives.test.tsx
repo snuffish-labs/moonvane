@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { useGives } from "../../../src/renderer/devops/item/Gives.js";
-import { useChangeSheet } from "../../../src/renderer/devops/item/Move.js";
+import { lettingGo, useChangeSheet } from "../../../src/renderer/devops/item/Move.js";
 import { CAN_GET_ONE, issuePage, MILESTONES } from "../../../src/renderer/example/issue-page.js";
 import type { ItemsBridge } from "../../../src/shared/ipc.js";
 
@@ -18,7 +18,12 @@ const NOW = Date.now();
 const ISSUE = issuePage(NOW);
 const MIRA = CAN_GET_ONE.find(({ name }) => name === "Mira K.") as Teammate;
 
-const waits = (what: "assigned" | "sprint", from: string, to: string, held: Unsent["held"] = null): Unsent => ({
+const waits = (
+  what: "assigned" | "sprint" | "state",
+  from: string,
+  to: string,
+  held: Unsent["held"] = null,
+): Unsent => ({
   ...{ organization: ISSUE.organization, id: ISSUE.id, key: "first", title: ISSUE.title, rev: ISSUE.rev, held },
   approved: {
     change: { what, from, to, rev: ISSUE.rev } as Extract<Unsent["approved"], { change: unknown }>["change"],
@@ -93,6 +98,20 @@ it("keeps someone who was given the issue while the menu is open", async () => {
     expect.anything(),
     expect.objectContaining({ from: "mira, sam-lind, tove", to: "jonas, mira, sam-lind, tove" }),
   );
+});
+
+it("lets go of an old issue as it will be once what waits is out", async () => {
+  const items = { read: async () => ISSUE, states: async () => ISSUE.goes, sprints: async () => [] };
+  const given = [waits("assigned", "sam-lind, tove", "mira, sam-lind, tove")];
+  expect((await lettingGo(items, ISSUE, "backlog", given)).to).toMatchObject({
+    from: "mira, sam-lind, tove",
+    to: "mira, tove",
+  });
+  const closed = [waits("state", ISSUE.state, "Not planned")];
+  await expect(lettingGo(items, ISSUE, "finished", closed)).rejects.toThrow("which waits to go out");
+  // What waits for another issue says nothing of this one.
+  const other = closed.map((one) => ({ ...one, id: 1 }));
+  expect((await lettingGo(items, ISSUE, "finished", other)).to).toMatchObject({ to: "Not planned" });
 });
 
 it("tells people with the same name apart by their login, in the menu and on the sheet", async () => {
