@@ -38,12 +38,11 @@ export const SIDEBAR: FeatureGroup = {
       id: "session-above-or-below",
       name: "The session above or below",
       does: "Go through every session in the sidebar without the mouse, also those under a coordinator and in a group.",
-      wayIn: "{window.sessionBelow} and {window.sessionAbove}, or the arrows, from anywhere in the window.",
-      keys: "{window.sessionBelow} · {window.sessionAbove} · ⇧⌘↓ · ⇧⌘↑",
+      wayIn: "{window.sessionBelow} and {window.sessionAbove}, from anywhere in the window.",
+      keys: "{window.sessionBelow} · {window.sessionAbove}",
       shortcuts: [
         "Everywhere: Show the session below, in the sidebar",
         "Everywhere: Show the session above, in the sidebar",
-        "Everywhere: Show the session below or above too; in a text field, only while it is empty, and not in a diff's code",
       ],
       place: "session",
       demonstration: {
@@ -55,8 +54,8 @@ export const SIDEBAR: FeatureGroup = {
             shows: "Plan how gift cards work",
           },
           {
-            says: "Once more goes on to the next row, and so does ⇧⌘↓.",
-            does: [{ press: "⇧⌘↓" }],
+            says: "Once more goes on to the next row.",
+            does: [{ press: "{window.sessionBelow}" }],
             shows: "Retry webhooks that fail",
           },
           {

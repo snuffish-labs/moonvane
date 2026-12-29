@@ -89,7 +89,6 @@ more than one press.
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
 | ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |
-| ⇧⌘↓ / ⇧⌘↑ | Show the session below or above too; in a text field, only while it is empty, and not in a diff's code | |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it | `window.sidebar` |
 | ⌘+ / ⌘− | Zoom the whole app in or out | |
 | ⌘, | Open Settings | `window.settings` |

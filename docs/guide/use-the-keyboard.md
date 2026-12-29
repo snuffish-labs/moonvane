@@ -14,7 +14,7 @@ type in its message box. New session (⌘N) starts in its box.
 
 - Press Esc to leave a text field. Settings › Vim's **Leave a text field** adds a second way out: J then K, J twice,
   or Ctrl-[.
-- ⇧⌘J and ⇧⌘K, or ⇧⌘↓ and ⇧⌘↑, show the session below or above in the sidebar, in either mode
+- ⇧⌘J and ⇧⌘K show the session below or above in the sidebar, in either mode
   ([Work in workspaces](work-in-workspaces.md#read-the-sidebar)).
 - In normal mode, J and K move through a list, and gg and G go to its first and last row.
 

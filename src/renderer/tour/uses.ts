@@ -226,7 +226,7 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("Approve · Request changes", REVIEW),
   ],
   workspaces: [...press("⌘1–9 · {leader} 1–9", { in: ".kd-workspace" }), inside(".kd-workspace")],
-  "session-above-or-below": press("{window.sessionBelow} · {window.sessionAbove} · ⇧⌘↓ · ⇧⌘↑"),
+  "session-above-or-below": press("{window.sessionBelow} · {window.sessionAbove}"),
   panes: [drop(PANES)],
   "pane-keys": [
     ...press(

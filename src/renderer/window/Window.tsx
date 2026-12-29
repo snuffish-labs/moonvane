@@ -23,10 +23,10 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
-import { areKeysPaused, boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
+import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import { modKey, pressed, typing, windowKey } from "../keys.js";
+import { modKey, pressed, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
 import type { Choice } from "../places/places.js";
@@ -330,9 +330,6 @@ type KeyProps = OnShown &
     onStep: () => void;
   };
 
-/** What stepping through the sessions reads. */
-type Steps = Pick<KeyProps, "rows" | "at" | "wrap" | "onStep" | "onPick">;
-
 /** The shortcuts that act on the selected session. */
 const SESSION_KEYS = [
   "session.review",
@@ -370,26 +367,12 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
  * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: a coordinator's, a group's
  * and a split's one by one. From a view that shows none, the first or the last.
  */
-function stepSession(by: -1 | 1, p: Steps): void {
+function stepSession(by: -1 | 1, p: KeyProps): void {
   const all = p.rows.flatMap((row) => row.sessions);
   const from = all.findIndex((s) => s.id === p.at || s.earlierPhases?.some((e) => e.id === p.at));
   const to = from === -1 ? all.at(by === 1 ? 0 : -1) : all[moveBy(by, from, all.length, p.wrap)];
   p.onStep();
   if (to && to !== all[from]) p.onPick(to.id);
-}
-
-/** Which way ⇧⌘↓ and ⇧⌘↑ step; 0 for any other key, and in a text field with text or a diff's code, where they select. */
-function arrowStep(e: KeyboardEvent, mac: boolean): -1 | 0 | 1 {
-  const key = windowKey(e, mac);
-  if (key !== "⇧arrowdown" && key !== "⇧arrowup") return 0;
-  if (textIn(e.target)) return 0;
-  return key === "⇧arrowdown" ? 1 : -1;
-}
-
-/** The text a key could select where it went: what a field holds, or a diff's code, which takes no typing. */
-function textIn(at: EventTarget | null): string | null | undefined {
-  if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return typing(at) ? at.value : "";
-  return at instanceof Element ? at.closest('[contenteditable="true"]')?.textContent : "";
 }
 
 /** What each of the window's own shortcuts does. */
@@ -1309,18 +1292,6 @@ export function Window(props: WindowProps) {
     onPanes,
     vim,
   ]);
-  // Ahead of the views, whose lists take every arrow for their own.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const by = arrowStep(e, mac);
-      if (by === 0 || areKeysPaused() || skipsKey(e, mac)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.repeat) stepSession(by, { rows, at, wrap: vim.listWrap, onStep, onPick });
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [mac, rows, at, vim.listWrap, onStep, onPick]);
   // The row menu's keys for the shown session: a session in its folder, and Back to CLI, which ends it here, so never from
   // under a sheet or on a coordinator.
   useEffect(() => {

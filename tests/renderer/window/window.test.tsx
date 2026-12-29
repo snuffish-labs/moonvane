@@ -3009,10 +3009,8 @@ describe("the sidebar's workspaces", () => {
         return onPick.mock.lastCall?.[0] ?? null;
       });
 
-    it.each([
-      ["J", "K"],
-      ["ArrowDown", "ArrowUp"],
-    ])("%s and %s go one session at a time through every kind of row, and stop at the ends", (down, up) => {
+    it("go one session at a time through every kind of row, and stop at the ends", () => {
+      const [down, up] = ["J", "K"];
       expect(goes(down)).toEqual([...ORDER.slice(1), null]);
       expect(goes(up)).toEqual([null, ...ORDER.slice(0, -1)]);
       const vim = { ...VIM, listWrap: true };
@@ -3022,42 +3020,18 @@ describe("the sidebar's workspaces", () => {
 
     it("go to the first or the last from a view that shows no session", () => {
       const onPick = show(NEEDS_YOU);
-      for (const key of ["J", "K", "ArrowDown", "ArrowUp"]) press(key);
-      expect(onPick.mock.calls).toEqual([["cloud:1"], ["s2"], ["cloud:1"], ["s2"]]);
+      press("J");
+      press("K");
+      expect(onPick.mock.calls).toEqual([["cloud:1"], ["s2"]]);
     });
 
-    it("work while you write, but for the arrows once there is text to select", () => {
+    it("work while you write, and do nothing more while held down", () => {
       const onPick = show(onSession("a"));
       const box = inView("textarea");
-      press("ArrowDown", box);
-      expect(onPick).toHaveBeenCalledTimes(1);
-      fireEvent.change(box, { target: { value: "a draft" } });
-      expect(press("ArrowDown", box)).toBe(true);
-      expect(onPick).toHaveBeenCalledTimes(1);
+      box.value = "a draft";
       press("J", box);
-      expect(onPick).toHaveBeenCalledTimes(2);
-      expect(box.value).toBe("a draft");
-    });
-
-    it("leave the arrows to a diff's code, which selects with them", () => {
-      const onPick = show(onSession("a"));
-      const code = inView("div");
-      code.innerHTML = '<div contenteditable="true" aria-readonly="true"><span>const a = 1;</span></div>';
-      const line = code.querySelector("span") as Element;
-      expect(press("ArrowDown", line)).toBe(true);
-      expect(onPick).not.toHaveBeenCalled();
-      press("J", line);
-      expect(onPick).toHaveBeenCalledTimes(1);
-    });
-
-    it("take the arrows from a list that has the focus, and do nothing more while held down", () => {
-      const onList = vi.fn();
-      const onPick = show(onSession("a"));
-      const row = inView("button");
-      row.addEventListener("keydown", onList);
-      press("ArrowDown", row);
-      expect([onList, onPick].map((f) => f.mock.calls.length)).toEqual([0, 1]);
-      for (const key of ["J", "K", "ArrowDown", "ArrowUp"]) press(key, row, { repeat: true });
+      expect([onPick.mock.calls, box.value]).toEqual([[["b"]], "a draft"]);
+      for (const key of ["J", "K"]) press(key, box, { repeat: true });
       expect(onPick).toHaveBeenCalledTimes(1);
     });
 
@@ -3065,7 +3039,7 @@ describe("the sidebar's workspaces", () => {
       const onPick = show(onSession("a"));
       const sheet = inView("div");
       sheet.setAttribute("role", "dialog");
-      for (const key of ["J", "K", "ArrowDown", "ArrowUp"]) press(key, sheet);
+      for (const key of ["J", "K"]) press(key, sheet);
       expect(onPick).not.toHaveBeenCalled();
     });
 
