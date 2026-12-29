@@ -1734,7 +1734,7 @@ describe("serveSessions Review channels", () => {
       ["../repo-b/secret.txt", owned, /Not a path in the repository/],
       [outside, owned, /Not a path in the repository/],
       ["linked-dir/secret.txt", owned, /beyond a symbolic link/],
-      ["linked-file", owned, /patch does not apply/],
+      ["linked-file", owned, /no longer matches linked-file/],
       [".git/HEAD", head, /invalid path/],
     ] as const)
       await expect(h.invoke("review:edit", "1", path, edit)).rejects.toThrow(why);
@@ -1768,7 +1768,7 @@ describe("serveSessions Review channels", () => {
     }
     for (const [path, why] of [
       ["linked-dir/secret.txt", /beyond a symbolic link/],
-      ["linked-file", /patch does not apply/],
+      ["linked-file", /no longer matches linked-file/],
     ] as const) {
       await expect(h.invoke("review:revert", "1", path, owned)).rejects.toThrow(why);
     }
