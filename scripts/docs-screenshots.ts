@@ -20,6 +20,8 @@ const SHOTS = {
   "tour-latte.png": "compare/build/TR-play-latte.png",
   "tour-marks.png": "compare/build/TR-marks-mocha.png",
   "tour-marks-latte.png": "compare/build/TR-marks-latte.png",
+  "connectors.png": "compare/build/SE-login-mocha.png",
+  "connectors-latte.png": "compare/build/SE-login-latte.png",
   "worktree.png": "compare/build/WT-on-mocha.png",
   "worktree-latte.png": "compare/build/WT-on-latte.png",
   "cloud-new.png": "compare/build/CL-new-mocha.png",

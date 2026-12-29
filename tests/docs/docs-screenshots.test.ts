@@ -11,6 +11,7 @@ const PICTURES = [
   ["setup-claude", "compare/build/GS-claude"],
   ["tour", "compare/build/TR-play"],
   ["tour-marks", "compare/build/TR-marks"],
+  ["connectors", "compare/build/SE-login"],
   ["worktree", "compare/build/WT-on"],
   ["cloud-new", "compare/build/CL-new"],
   ["cloud-rows", "compare/build/CL-rows"],
