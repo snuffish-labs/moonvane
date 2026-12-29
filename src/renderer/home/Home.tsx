@@ -2,17 +2,15 @@
 // holds the folder, the mode and the model, and the session starts when the first message is sent.
 
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { FolderFiles } from "../../main/sessions/folder-files.js";
 import type { CoordinatorHere, SessionFolder } from "../../main/sessions/session-folder.js";
 import { cloudHost } from "../../shared/cloud-host.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
-import { Kbd } from "../../ui/components/Kbd.js";
 import { isAside } from "../../ui/sheet-open.js";
-import { isKey, useKeys } from "../bound-keys.js";
+import { isKey } from "../bound-keys.js";
 import { bridge } from "../bridge.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
@@ -20,24 +18,26 @@ import { withFiles } from "../chat/files.js";
 import { useAttachments } from "../chat/images.js";
 import { answerOf } from "../chat/use-file-names.js";
 import { useFiles } from "../chat/use-files.js";
-import { ageOf } from "../clock.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
-import { folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
+import { FolderMenu, type Others } from "./FolderMenu.js";
 import { PickMenu } from "./PickMenu.js";
 import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
-/** Recent folders that get a number key (1–4) in the folder menu. */
-const KEYED = 4;
-
 /** What a session starts with. */
 export type FirstMessage = { text: string; images: ImageInput[] };
-export type StartIn = { cwd: string; mode: PermissionMode | null; model: string | null };
+export type StartIn = {
+  cwd: string;
+  /** The folders it works in too; none for a coordinator. */
+  folders: string[];
+  mode: PermissionMode | null;
+  model: string | null;
+};
 
 // Only a session from a work item needs it.
 const ItemContext = lazyView(async () => (await import("../devops/start/ItemContext.js")).ItemContext);
@@ -53,6 +53,8 @@ const pathOnDisk = (file: File) => bridge().filePath(file);
 /** What is written and picked on home, kept by the window so it is still there after a look at another session. */
 export function useHomeDraft() {
   const [folder, setFolder] = useState<string | null>(null);
+  /** The folders ticked beside the one it starts in. That one may be among them, and then goes unsaid. */
+  const [ticked, setTicked] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   /** Undefined until one is picked: a coordinator that is there then keeps its own. */
   const [mode, setMode] = useState<PermissionMode | null>();
@@ -72,6 +74,7 @@ export function useHomeDraft() {
   /** Once a session has started from it: the next one starts blank, in the folder shown last. */
   const clear = useCallback(() => {
     setFolder(null);
+    setTicked([]);
     setMessage("");
     setMode(undefined);
     setModel(undefined);
@@ -87,6 +90,7 @@ export function useHomeDraft() {
   const forget = () => {
     if (!blank) return;
     setFolder(null);
+    setTicked([]);
     setMessage("");
     setFrom(null);
   };
@@ -96,11 +100,13 @@ export function useHomeDraft() {
     const own = (from && message.startsWith(from.words) ? message.slice(from.words.length) : message).trim();
     setMessage(own ? `${next.words}\n\n${own}` : next.words);
     setFolder(next.folder);
+    // They were ticked for other work, and Claude may change files there.
+    setTicked([]);
     setFrom(next);
     setError(null);
   };
   return {
-    ...{ folder, setFolder, message, setMessage, mode, setMode, model, setModel, error, setError },
+    ...{ folder, setFolder, ticked, setTicked, message, setMessage, mode, setMode, model, setModel, error, setError },
     ...{ where, setWhere },
     ...{
       starting,
@@ -127,7 +133,6 @@ export type HomeProps = {
   lastFolder: string | null;
   /** Folders Claude Code worked in, newest first (`moonvane.recentFolders()`). */
   recent: RecentFolder[];
-  now: number;
   /** The model a session starts on without a pick, in words (`moonvane.claudeDefaultModel()`); null while unknown. */
   defaultModel: string | null;
   /** A sheet is open over home, so its keys are the sheet's. */
@@ -167,98 +172,6 @@ export type HomeProps = {
   /** "Resume a CLI session" (⇧⌘O): History, where every Claude Code session can be reopened. */
   onResume: () => void;
 };
-
-const FolderIcon = () => (
-  <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-home-folder-icon">
-    <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" />
-  </svg>
-);
-
-/** The folder in the message box, and its menu (⌘O): recent folders on 1–4, any other (⌘O again) and the CLI's. */
-function FolderMenu(props: {
-  mac: boolean;
-  folder: string | null;
-  recent: RecentFolder[];
-  now: number;
-  /** The button, which home's ⌘O presses. */
-  button: RefObject<HTMLButtonElement | null>;
-  onPick: (path: string) => void;
-  onBrowse: () => void;
-  onResume: () => void;
-}) {
-  const { mac, folder, recent, now, onBrowse, onResume } = props;
-  const chips = useKeys(mac);
-  // A pick goes on to the message, so the closing menu leaves the focus alone; Esc goes back to where it was.
-  const [went, setWent] = useState(false);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (open) setWent(false);
-  }, [open]);
-  const onPick = (path: string) => {
-    setWent(true);
-    props.onPick(path);
-  };
-  // The menu is over the window, whose own keys these would be too.
-  const onKeyDown = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    const is = (id: ShortcutId) => isKey(e.nativeEvent, id, mac);
-    const at = e.metaKey || e.ctrlKey || e.altKey ? undefined : recent.slice(0, KEYED)[Number(e.key) - 1];
-    const act = is("home.folder") ? onBrowse : is("home.resume") ? onResume : at && (() => onPick(at.path));
-    if (!act) return;
-    e.preventDefault();
-    setOpen(false);
-    act();
-  };
-  return (
-    <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger
-        ref={props.button}
-        className="kd-button kd-home-folder"
-        data-variant="secondary"
-        title={folder ?? undefined}
-      >
-        <FolderIcon />
-        <span>{folder ? folderName(folder) : "Choose folder…"}</span>
-        <Kbd keys={chips("home.folder")} />
-      </MenuTrigger>
-      <MenuContent
-        className="kd-ctx kd-home-folders"
-        aria-label="Folder"
-        align="start"
-        sideOffset={4}
-        finalFocus={went ? "none" : "trigger"}
-        onKeyDown={onKeyDown}
-      >
-        {recent.map((f, i) => (
-          <MenuItem
-            key={f.path}
-            className="kd-ctx-item"
-            value={f.path}
-            label={f.name}
-            title={f.path}
-            aria-current={f.path === folder || undefined}
-            onSelect={() => onPick(f.path)}
-          >
-            <FolderIcon />
-            <span className="kd-home-folder-name">{f.name}</span>
-            <span className="kd-home-folder-path">{shortPath(f.path)}</span>
-            <span className="kd-home-folder-age">{ageOf(Math.max(0, now - f.lastUsed))}</span>
-            {i < KEYED ? <Kbd keys={String(i + 1)} /> : <span className="kd-home-unkeyed" />}
-          </MenuItem>
-        ))}
-        {recent.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
-        <MenuItem className="kd-ctx-item" value="browse" onSelect={onBrowse}>
-          <span>Choose another folder…</span>
-          <Kbd keys={chips("home.folder")} />
-        </MenuItem>
-        <MenuItem className="kd-ctx-item" value="resume" onSelect={onResume}>
-          <span>Resume a CLI session…</span>
-          <Kbd keys={chips("home.resume")} />
-        </MenuItem>
-      </MenuContent>
-    </Menu>
-  );
-}
 
 type Picked = Pick<StartIn, "mode" | "model">;
 
@@ -381,13 +294,39 @@ function Said(props: {
   );
 }
 
-/** Reads what `@` finds in the folder. A coordinator may run in another of its own, so it gets whole paths. */
-function useListFiles(folder: string | null, where: Where, readFiles: HomeProps["readFiles"]) {
+/** Reads what `@` finds in the folders. A coordinator may run in another of its own, so it gets whole paths. */
+function useListFiles(
+  folder: string | null,
+  others: readonly string[],
+  where: Where,
+  readFiles: HomeProps["readFiles"],
+) {
   const from = where === "coordinate" ? null : folder;
-  return useMemo(
-    () => (folder === null ? undefined : async () => answerOf(await readFiles(folder), from)),
-    [folder, from, readFiles],
-  );
+  return useMemo(() => {
+    if (folder === null) return undefined;
+    // One that can't be read leaves the others theirs.
+    const read = (one: string) =>
+      readFiles(one).catch((err: unknown) => [{ folder: one, paths: [], problem: errorText(err) }]);
+    return async () => answerOf((await Promise.all([folder, ...others].map(read))).flat(), from);
+  }, [folder, others, from, readFiles]);
+}
+
+/** The folders the session works in beside `folder`, and how the folder menu changes them. */
+function useOthers(
+  { ticked, setTicked }: HomeProps["draft"],
+  folder: string | null,
+  { where, cloud }: ReturnType<typeof placeIn>,
+): Others & { choose: (path: string) => void } {
+  // Those picked in the system's picker stay in the menu, where starting in another folder leaves them to tick.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const can = where !== "coordinate" && !cloud;
+  return {
+    can,
+    others: useMemo(() => (can ? ticked.filter((path) => path !== folder) : []), [can, ticked, folder]),
+    more: [...chosen, ...ticked],
+    tick: (path) => setTicked((was) => (was.includes(path) ? was.filter((one) => one !== path) : [...was, path])),
+    choose: (path) => setChosen((was) => [...was, path]),
+  };
 }
 
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
@@ -403,7 +342,8 @@ export function Home(props: HomeProps) {
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
   const place = placeIn(draft.where, state);
-  const listFiles = useListFiles(folder, place.where, readFiles);
+  const works = useOthers(draft, folder, place);
+  const listFiles = useListFiles(folder, works.others, place.where, readFiles);
   const its = place.where === "coordinate" ? state?.coordinator : undefined;
   const picks = picksOf(draft, its);
   const pickWhere = (to: Place) => {
@@ -419,7 +359,11 @@ export function Home(props: HomeProps) {
   };
   const browse = () =>
     void props.pickFolder().then(
-      (picked) => picked && pick(picked),
+      (picked) => {
+        if (!picked) return;
+        works.choose(picked);
+        pick(picked);
+      },
       (err: unknown) => setError(errorText(err)),
     );
   // A `!` with no command after it runs nothing, as in a session; with an image or file it is a message.
@@ -430,7 +374,7 @@ export function Home(props: HomeProps) {
     setStarting(true);
     setError(null);
     try {
-      await how({ cwd: folder, ...picksOf(draft, undefined) });
+      await how({ cwd: folder, folders: [...works.others], ...picksOf(draft, undefined) });
     } catch (err) {
       setError(errorText(err));
       draft.focus();
@@ -466,7 +410,7 @@ export function Home(props: HomeProps) {
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
-      { cwd, ...picksOf(draft, undefined) },
+      { cwd, folders: [...works.others], ...picksOf(draft, undefined) },
       // The plan keeps the message as its goal, so phase 1 gets only what came with it.
       { text: withFiles(messageWith("", parts, host).trim(), filePaths()), images: pictures() },
       draft.message.trim(),
@@ -558,8 +502,8 @@ export function Home(props: HomeProps) {
               <FolderMenu
                 mac={mac}
                 folder={folder}
+                works={works}
                 recent={recent}
-                now={props.now}
                 button={folderButton}
                 onPick={pick}
                 onBrowse={browse}

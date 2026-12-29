@@ -2429,7 +2429,7 @@ describe("home's folder menu", () => {
     await windowReady(page);
     await page.keyboard.press("Control+o");
     const menu = page.getByRole("menu", { name: "Folder" });
-    const rows = menu.getByRole("menuitem");
+    const rows = menu.locator(".kd-ctx-item");
     await rows.first().waitFor();
     const box = (el: Element) => {
       const { left, right, height } = el.getBoundingClientRect();

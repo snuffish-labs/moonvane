@@ -106,16 +106,20 @@ const BOARDS: Board[] = [
     open: (p) => p.getByText("You quit MoonVane, 6 min in").waitFor(),
     data: backAfterQuitNow(now),
   },
+  {
+    board: "New-session-folders",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Make checkout-api send the rounded total");
+      for (const key of ["Meta+o", "ArrowDown", "Space"]) await p.keyboard.press(key);
+      await p.getByRole("menuitemcheckbox", { name: /^checkout-api/, checked: true }).waitFor();
+    },
+    data: newSession,
+  },
 ];
 writesBesideBoards(BOARDS);
 
 writesBesideMochaBoards([
-  {
-    board: "New-session-folders",
-    keys: ["Meta+n", "Meta+o"],
-    open: (p) => p.getByRole("menuitem", { name: /^docs-site/ }).waitFor(),
-    data: newSession,
-  },
   {
     board: "First-run",
     keys: [],

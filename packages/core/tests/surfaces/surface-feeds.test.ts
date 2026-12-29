@@ -332,6 +332,7 @@ describe("a surface with feeds in a session", () => {
       trusted: () => undefined,
       always: () => undefined,
       codeDrawings: () => undefined,
+      folders: () => undefined,
     });
     const asks = () => asked.filter((m) => m.type === "feed");
     const data = () => hub.surfaces.broker.snapshot()[0]?.data;

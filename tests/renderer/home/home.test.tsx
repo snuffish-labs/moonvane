@@ -31,7 +31,7 @@ function Held({ onClear, ...props }: Omit<HomeProps, "draft"> & { onClear?: (cle
 
 async function home(changes: Partial<HomeProps> = {}) {
   const props = {
-    ...{ mac: false, lastFolder: null, recent, now: NOW, defaultModel: "Opus 5.5 · high", covered: false },
+    ...{ mac: false, lastFolder: null, recent, defaultModel: "Opus 5.5 · high", covered: false },
     pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
     readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
     readFiles: vi.fn(async (folder: string) => [{ folder, paths: ["src/total.ts"] }]),
@@ -62,6 +62,9 @@ async function folders() {
   await press("o", { ctrlKey: true });
   return screen.findByRole("menu", { name: "Folder" });
 }
+/** The row of a folder the session doesn't start in. */
+const rowOf = (menu: HTMLElement, name: RegExp) => within(menu).getByRole("menuitemcheckbox", { name });
+const boxOf = (row: HTMLElement) => row.querySelector(".kd-folder-box") ?? row;
 /** The menu of the mode, or of the model. */
 function menuOf(name: "Mode" | "Model") {
   fireEvent.click(button(new RegExp(`^${name}:`)));
@@ -84,7 +87,9 @@ async function pickCloud() {
   // The note's own code is loaded with the first pick.
   await waitFor(() => expect(document.querySelector(".kd-home-note")).not.toBeNull());
 }
-const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({ cwd, mode, model });
+const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({
+  ...{ cwd, folders: [], mode, model },
+});
 
 describe("home", () => {
   it("opens Settings › Accounts when clicking the not-signed-in setup check", () => {
@@ -610,12 +615,8 @@ describe("home", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual([
-      "kladler~/Projects/kladler1h1",
-      "dotfiles~/dotfiles2d2",
-      "Choose another folder…CtrlO",
-      "Resume a CLI session…Ctrl⇧O",
-    ]);
+    ).toEqual(["kladler~/Projects/kladlerstarts here1", "Choose another folder…CtrlO", "Resume a CLI session…Ctrl⇧O"]);
+    expect(rowOf(menu, /^dotfiles/).textContent).toBe("dotfiles~/dotfilesStart here2");
     // Ctrl2 is the window's key for a session, not a folder's.
     fireEvent.keyDown(menu, { key: "2", ctrlKey: true });
     expect(title()).toBe("What’s next in kladler?");
@@ -627,8 +628,87 @@ describe("home", () => {
     await act(async () => void fireEvent.keyDown(await folders(), { key: "Escape" }));
     await waitFor(() => expect(document.activeElement).toBe(button(/^dotfiles/)));
     const again = await folders();
-    await act(async () => void fireEvent.click(within(again).getByRole("menuitem", { name: /kladler/ })));
+    await act(async () => void fireEvent.click(rowOf(again, /^kladler/)));
     expect(title()).toBe("What’s next in kladler?");
+  });
+
+  it("adds a folder to the session with its box or Space, in an open menu, and starts it in all of them", async () => {
+    const readFiles = vi.fn(async (folder: string) => [{ folder, paths: ["src/total.ts"] }]);
+    const { onStart } = await home({ readFiles });
+    const menu = await folders();
+    await act(async () => void fireEvent.click(boxOf(rowOf(menu, /^dotfiles/))));
+    expect(rowOf(menu, /^dotfiles/).getAttribute("aria-checked")).toBe("true");
+    expect(button(/^kladler/).textContent).toBe("kladler + 1CtrlO");
+    expect(title()).toBe("What’s next in kladler?");
+    const space = () =>
+      act(async () => {
+        rowOf(menu, /^dotfiles/).focus();
+        fireEvent.keyDown(rowOf(menu, /^dotfiles/), { key: " " });
+        fireEvent.keyUp(rowOf(menu, /^dotfiles/), { key: " " });
+      });
+    await space();
+    expect([rowOf(menu, /^dotfiles/).getAttribute("aria-checked"), button(/^kladler/).textContent]).toEqual([
+      "false",
+      "kladlerCtrlO",
+    ]);
+    await space();
+    await press("Escape");
+    write("@tot");
+    await waitFor(() => expect(readFiles.mock.calls).toEqual([[KLADLER], [DOTFILES]]));
+    write("Share the aliases");
+    fireEvent.click(button(/^Send/));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith(
+        { ...at(KLADLER), folders: [DOTFILES] },
+        { text: "Share the aliases", images: [] },
+        "folder",
+      ),
+    );
+  });
+
+  it("finds files with @ in the folders that can be read, and says why one can't", async () => {
+    const readFiles = vi.fn(async (folder: string) => {
+      if (folder === DOTFILES) throw new Error("it does not exist");
+      return [{ folder, paths: ["src/total.ts"] }];
+    });
+    await home({ readFiles });
+    await act(async () => void fireEvent.click(boxOf(rowOf(await folders(), /^dotfiles/))));
+    await press("Escape");
+    box().focus();
+    fireEvent.change(box(), { target: { value: "@tot", selectionStart: 4 } });
+    expect(await screen.findByRole("option", { name: /total\.ts/ })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(`Can't list the files in ${DOTFILES}: it does not exist`);
+  });
+
+  it("keeps a folder you chose in the menu, to add once the session starts in another", async () => {
+    await home();
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "o", ctrlKey: true }));
+    // Enter starts in the row, where Space would tick it.
+    const menu = await folders();
+    await act(async () => {
+      rowOf(menu, /^kladler/).focus();
+      fireEvent.keyDown(rowOf(menu, /^kladler/), { key: "Enter" });
+    });
+    expect(title()).toBe("What’s next in kladler?");
+    const again = await folders();
+    await act(async () => void fireEvent.click(boxOf(rowOf(again, /^elsewhere/))));
+    expect(button(/^kladler/).title).toBe(`${KLADLER}\n/home/me/elsewhere`);
+    // Where the session starts in it, it isn't one more.
+    await act(async () => void fireEvent.click(rowOf(again, /^elsewhere/)));
+    expect(button(/^elsewhere/).textContent).toBe("elsewhereCtrlO");
+  });
+
+  it("offers a coordinator no folders to add, which gets them on its own page", async () => {
+    const { onStart } = await home();
+    await act(async () => void fireEvent.click(boxOf(rowOf(await folders(), /^dotfiles/))));
+    await press("Escape");
+    fireEvent.keyDown(await where(), { key: "2" });
+    expect(button(/^kladler/).textContent).toBe("kladlerCtrlO");
+    expect(within(await folders()).queryByRole("menuitemcheckbox")).toBeNull();
+    await press("Escape");
+    write("Ship it");
+    fireEvent.click(button(/^Send/));
+    await waitFor(() => expect(onStart).toHaveBeenCalledWith(at(KLADLER), expect.anything(), "coordinate"));
   });
 
   it("chooses any other folder with the menu's own key, and resumes a CLI session with or without it", async () => {
@@ -801,7 +881,7 @@ describe("home", () => {
       await home({ openPlans: vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve))) });
       fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Run as phases/ }));
       await press("Escape");
-      fireEvent.click(await within(await folders()).findByRole("menuitem", { name: /^dotfiles/ }));
+      fireEvent.click(rowOf(await folders(), /^dotfiles/));
       expect(title()).toBe("What’s next in dotfiles?");
       await act(async () => read([plan("Checkout rewrite", 3)]));
       expect(screen.queryByRole("menu", { name: "Run as phases" })).toBeNull();
@@ -831,7 +911,6 @@ describe("home", () => {
             mac={false}
             lastFolder={null}
             recent={recent}
-            now={NOW}
             defaultModel="Opus 5.5 · high"
             covered={false}
             pickFolder={vi.fn(async () => null)}
@@ -890,7 +969,6 @@ describe("home", () => {
               mac={false}
               lastFolder={null}
               recent={recent}
-              now={NOW}
               defaultModel="Opus"
               covered={false}
               pickFolder={vi.fn(async () => null)}

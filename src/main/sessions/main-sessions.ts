@@ -108,6 +108,7 @@ const SESSION_LOOK = "session:look";
 const SESSION_LANDS_ON = "session:lands-on";
 const SESSION_TARGETS = "session:targets";
 const SESSION_FOLDER = "session:folder";
+const SESSION_FOLDERS = "session:folders";
 const SESSION_FILES = "session:files";
 const SESSION_WORKS_IN = "session:works-in";
 /** The limits coordinators' sessions are held to (main.ts pushes the changes). */
@@ -298,11 +299,13 @@ function shownOf(arg: unknown): Shown {
 
 /** What a start takes; the folder is checked against the ones main knows. */
 function parseStartArg(arg: unknown) {
-  const { cwd, mode, model, item = null, coordinate = false, worktree = null } = recordOf(arg);
+  const { cwd, mode, model, item = null, coordinate = false, worktree = null, folders = [] } = recordOf(arg);
   if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
   if (!isTextOrNull(worktree) || (coordinate && worktree !== null))
     throw new Error("A new worktree takes the message its branch is named after, and no coordinator");
-  return { cwd, item, coordinate, worktree, mode: modeOf(mode), model: modelOf(model) };
+  if (!Array.isArray(folders) || (coordinate && folders.length > 0))
+    throw new Error("More folders to work in are a list, and a coordinator gets its own on its page");
+  return { cwd, item, coordinate, worktree, folders, mode: modeOf(mode), model: modelOf(model) };
 }
 
 export function parseHistorySearchArg(arg: unknown): { query: string; ids: string[] } {
@@ -630,7 +633,7 @@ export function serveSessions<
     return stored;
   };
 
-  const openFolders = () => sessions.list().map((s) => s.cwd);
+  const openFolders = () => sessions.list().flatMap(itsFolders);
   /** The branches queued sessions get at their turn, which git doesn't have yet. */
   const promised = () => sessions.list().flatMap((s) => (s.state === "queued" && s.branch ? [s.branch.name] : []));
 
@@ -659,8 +662,21 @@ export function serveSessions<
     return sessions.list();
   });
 
+  /** The folders a session works in beside `own`: like the one it starts in, each is one you picked, dropped or worked in. */
+  const besides = (folders: readonly unknown[], own: string, has: readonly string[] = []): string[] => {
+    const checked = folders.map((asked) => {
+      // One it has stays or goes also once it is gone from the disk.
+      const kept = has.find((one) => one === asked);
+      if (kept !== undefined) return kept;
+      const folder = knownFolders.check(asked, home);
+      if (isTeammates(folder))
+        throw new Error(`${folder} holds a teammate's pull request, so only its review reads it.`);
+      return folder;
+    });
+    return [...new Set(checked)].filter((folder) => folder !== own);
+  };
   handle(SESSION_START, async (arg) => {
-    const { cwd, item, coordinate, worktree, ...as } = parseStartArg(arg);
+    const { cwd, item, coordinate, worktree, folders, ...as } = parseStartArg(arg);
     // A past session's, whose worktree went when that was archived.
     if (typeof cwd === "string") await worktrees.bringBack(cwd);
     const folder = knownFolders.check(cwd, home);
@@ -668,11 +684,12 @@ export function serveSessions<
     // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
     if (coordinate && isTeammates(folder))
       throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
+    const others = besides(folders, folder);
     const at = worktree === null ? folder : await worktrees.makeFor(folder, worktree, promised);
     // A coordinator outlives the item it is first asked about, so the item isn't its own.
     const id = coordinate
       ? await coordinators.start(folder, as, from)
-      : await sessions.start(at, as.mode, null, null, as.model, null, from);
+      : await sessions.start(at, as.mode, null, null, as.model, null, from, null, others);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
     return id;
@@ -794,7 +811,8 @@ export function serveSessions<
     const beside = sessions
       .list()
       // A coordinator changes no file, and nor does a session that only reads.
-      .filter((s) => !s.coordinator && !s.readOnly && s.state !== "queued" && checkoutOf(onDisk(s.cwd)) === checkout)
+      .filter((s) => !s.coordinator && !s.readOnly && s.state !== "queued")
+      .filter((s) => itsFolders(s).some((one) => checkoutOf(onDisk(one)) === checkout))
       .map((s) => s.id);
     const offer = await worktrees.offer(folder);
     // The next session in a worktree that is there, as New session in this folder starts it, means that very folder.
@@ -812,6 +830,11 @@ export function serveSessions<
     if (!session) throw new Error(`No session ${sessionId}`);
     return session;
   };
+  handle(SESSION_FOLDERS, (id, folders) => {
+    if (!Array.isArray(folders)) throw new Error("The folders a session works in must be a list");
+    const session = listed(id);
+    sessions.setFolders(session.id, besides(folders, session.cwd, session.folders));
+  });
   handle(SESSION_FILES, (id) => Promise.all(itsFolders(listed(id)).map(folderFiles)));
   handle(FOLDERS_FILES, async (cwd) => [await folderFiles(knownFolders.check(cwd, home))]);
   handle(SESSION_WORKS_IN, (id) => Promise.all(itsFolders(listed(id)).map(worksIn)));
@@ -1251,9 +1274,11 @@ export function serveSessions<
   // --- Plans & Handoffs ---
   handle(PLAN_OPEN, (cwd) => plans.open(cwd));
   handle(PLAN_RUN, async (arg) => {
-    const { cwd, item = null } = recordOf(arg);
+    const { cwd, item = null, folders = [] } = recordOf(arg);
+    if (!Array.isArray(folders)) throw new Error("More folders to work in are a list");
     const from = item === null ? null : sessionItemOf(item);
-    const run = await plans.run(arg, from);
+    const others = folders.length > 0 ? besides(folders, knownFolders.check(cwd, home)) : [];
+    const run = await plans.run(arg, from, others);
     if (run && from) settings.rememberItemFolder(from, knownFolders.check(cwd, home));
     return run;
   });

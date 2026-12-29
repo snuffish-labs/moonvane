@@ -566,6 +566,7 @@ export function installBridge(data: BridgeData): void {
       }));
     },
     addFolder: refused,
+    setFolders: refused,
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     filesOf: async () => data.files ?? [],

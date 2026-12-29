@@ -526,12 +526,14 @@ type SessionStarter = {
     model: string | null,
     handoff: HandoffLink,
     item: SessionItem | null,
+    coordinator: null,
+    folders: string[],
   ): Promise<string>;
 };
 
 /**
  * Start in the handoff sheet (HO1d): a fresh session in `cwd`, not a resumed one, so CLAUDE.md and the settings load
- * again; it keeps the link to the handoff and to the Claude Code session `from` that wrote it, and that one's work item. Resolves with its id
+ * again; it keeps the link to the handoff and to the Claude Code session `from` that wrote it, and that one's work item and other folders. Resolves with its id
  * and the first message for the page to send, as home's Send does.
  */
 export async function startFromHandoff(
@@ -541,15 +543,16 @@ export async function startFromHandoff(
     cwd,
     from,
     item = null,
+    folders = [],
     original,
-  }: { cwd: string; from: string; item?: SessionItem | null; original?: HandoffOutline },
+  }: { cwd: string; from: string; item?: SessionItem | null; folders?: string[]; original?: HandoffOutline },
   mode: PermissionMode | null,
   model: string | null,
 ): Promise<{ id: string; message: string }> {
   const text = await readFile(file, "utf8");
   const handoff = readHandoff(text);
   const link: HandoffLink = { file, phase: handoff.from, tokens: estimateTokens(text), from, at: Date.now() };
-  const id = await sessions.start(cwd, mode, null, null, model, link, item);
+  const id = await sessions.start(cwd, mode, null, null, model, link, item, null, folders);
   const edits = original ? userEditsOf(original, handoff.outline, handoff.from !== null) : null;
   return { id, message: handoffMessage(handoff, file, cwd, edits) };
 }

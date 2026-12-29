@@ -792,6 +792,14 @@ function createSessionAgent(
   };
 }
 
+/** Has a running Claude Code work in `folders` too, and in no others; the chat says why when it won't. */
+function workIn(hub: SessionHub, agent: Agent, folders: readonly string[]): void {
+  agent.control.setFolders(folders).catch((err: unknown) => {
+    if (agent.isClosed) return;
+    hub.notice(`Claude Code didn't take the session's other folders: ${err instanceof Error ? err.message : err}`);
+  });
+}
+
 /** What the user can do to the conversation behind them. */
 type Cuts = {
   rewind: (messageId: string) => Promise<void>;
@@ -816,6 +824,7 @@ type GoesOn = {
 
 type Launcher = {
   hub: SessionHub;
+  folders: () => readonly string[];
   boot: SessionBootstrap;
   trusted: boolean;
   feature: () => Feature;
@@ -992,6 +1001,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     });
     try {
       const started = running.agent.start();
+      if (l.folders().length > 0) workIn(hub, running.agent, l.folders());
       // Not before: the hub asks it for its models, which an agent that isn't started refuses.
       hub.attachAgent(running.agent);
       await started;
@@ -1114,11 +1124,17 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   };
   hub.surfaces.broker.codeAllowed = args.codeDrawings;
   let autoTrusting = false;
+  /** Those beside its own that main last said it works in: it says so first, once this process is ready. */
+  let folders: readonly string[] = [];
   const countFrom = connectHostPort(hub, opts.host, {
     codeDrawings: (on) => {
       hub.surfaces.broker.codeAllowed = on;
     },
     always: (msg) => hub.cards.allow(msg),
+    folders: (now) => {
+      folders = now;
+      if (agent && !agent.isClosed) workIn(hub, agent, folders);
+    },
     plan: () => {
       compact.plan();
       phaseDone.plan();
@@ -1191,6 +1207,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const launch = launcher({
     hub,
     boot,
+    folders: () => folders,
     trusted,
     feature: featureFor,
     compact,

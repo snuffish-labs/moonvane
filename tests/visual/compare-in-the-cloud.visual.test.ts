@@ -69,7 +69,7 @@ const BOARDS: Board[] = [
     keys: ["Meta+n"],
     open: async (p) => {
       await p.keyboard.press("Meta+o");
-      await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+      await p.getByRole("menuitemcheckbox", { name: /^shop-web/ }).click();
       await p.getByRole("textbox", { name: "Message Claude" }).fill("Add a CSV export to the report list.");
       await p.getByRole("button", { name: /^Where it runs/ }).click();
       await p.getByRole("menuitem", { name: /^Run in cloud/ }).waitFor();
@@ -92,7 +92,7 @@ const BOARDS: Board[] = [
     keys: ["Meta+n"],
     open: async (p) => {
       await p.keyboard.press("Meta+o");
-      await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+      await p.getByRole("menuitemcheckbox", { name: /^shop-web/ }).click();
       await p.getByRole("textbox", { name: "Message Claude" }).fill("Add a CSV export to the report list.");
       await p.getByRole("button", { name: /^Where it runs/ }).click();
       await p.getByRole("menuitem", { name: /^Run in cloud/ }).waitFor();

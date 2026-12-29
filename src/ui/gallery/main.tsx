@@ -404,7 +404,6 @@ function GalleryHome() {
       lastFolder={null}
       covered={false}
       defaultModel="Opus 5.5 · high"
-      now={HOME_NOW}
       recent={[
         { path: "/Users/snuffish/Projects/moonvane", name: "moonvane", lastUsed: HOME_NOW - 86_400_000, sessions: 1 },
         { path: "/Users/snuffish/dotfiles", name: "dotfiles", lastUsed: HOME_NOW - 7 * 86_400_000, sessions: 1 },

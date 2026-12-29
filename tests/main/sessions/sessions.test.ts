@@ -519,6 +519,37 @@ describe("Sessions", () => {
     expect(sessions.list()[0]).not.toHaveProperty("error");
   });
 
+  it("tells a session which other folders it works in as it starts and as they change, also in the next launch", async () => {
+    const { sessions, last } = setup();
+    const started = sessions.start("/work/a", null, null, null, null, null, null, null, ["/work/b"]);
+    // Its host isn't there to hear of it yet.
+    sessions.setFolders("1", ["/work/b", "/work/c"]);
+    last().ready();
+    await started;
+    const told = () => last().posted.map(({ msg }) => msg);
+    expect(told()).toEqual([{ type: "folders", folders: ["/work/b", "/work/c"] }]);
+    sessions.setFolders("1", ["/work/c"]);
+    expect(told()).toHaveLength(2);
+    expect(told()[1]).toEqual({ type: "folders", folders: ["/work/c"] });
+    expect(sessions.list()).toMatchObject([{ folders: ["/work/c"] }]);
+    const next = setup();
+    const opened = Promise.all(next.sessions.bringBack(sessions.open()).map(({ ready }) => ready));
+    next.last().ready();
+    await opened;
+    expect(next.last().posted).toEqual([{ msg: { type: "folders", folders: ["/work/c"] } }]);
+    sessions.setFolders("1", []);
+    expect(told()[2]).toEqual({ type: "folders", folders: [] });
+    expect(sessions.list()[0]).not.toHaveProperty("folders");
+  });
+
+  it("gives a review and a coordinator no folders to work in beside their own", () => {
+    const { sessions } = setup();
+    void sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    expect(() => sessions.setFolders("1", ["/work/b"])).toThrow("on its own page");
+    sessions.bringBack(sessions.open().map((one) => ({ ...one, coordinator: null, readOnly: true })));
+    expect(() => sessions.setFolders("2", ["/work/b"])).toThrow("only reads its own folder");
+  });
+
   it("restarts a session that died with its conversation where it was, in the mode it started with and on the user's own model", async () => {
     const { sessions, last, starts } = setup();
     const started = sessions.start("/work/a", "plan", null, null, "sonnet");
@@ -1100,9 +1131,11 @@ describe("Sessions", () => {
       });
 
       it("works in its folder while something it started runs there, until its process ends", async () => {
-        const { sessions, child } = await doneOnce(2);
+        const { sessions, id, child } = await doneOnce(2);
         child.emit("message", { type: "background", tasks: [TESTS] });
-        expect(sessions.worksIn("/work/a")).toBe(true);
+        expect([sessions.worksIn("/work/a"), sessions.worksIn("/work/b")]).toEqual([true, false]);
+        sessions.setFolders(id, ["/work/b"]);
+        expect(sessions.worksIn("/work/b")).toBe(true);
         child.emit("exit", 1);
         expect(sessions.worksIn("/work/a")).toBe(false);
       });

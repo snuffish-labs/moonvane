@@ -487,6 +487,7 @@ export type PlanBridge = {
     item?: SessionItem,
     file?: string | null,
     commitEachPhase?: boolean,
+    folders?: string[],
   ): Promise<{ id: string; message: string } | null>;
   /**
    * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is
@@ -734,6 +735,7 @@ export type MoonVaneBridge = {
    * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one,
    * and the sessions it starts from now on start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
    * of the folder, on a branch named after that; rejects with why when there can't be one, and then nothing started.
+   * It works in `folders` too, each one main handed out; a coordinator takes none.
    */
   start(
     cwd: string,
@@ -742,6 +744,7 @@ export type MoonVaneBridge = {
     item?: SessionItem,
     coordinate?: boolean,
     worktree?: string,
+    folders?: string[],
   ): Promise<string>;
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
@@ -847,6 +850,11 @@ export type MoonVaneBridge = {
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */
   folderAt(cwd: string): Promise<SessionFolder>;
+  /**
+   * Session `id` works in `folders` beside its own from now on, in place of those before; Claude gets their files, not
+   * their settings. Rejects for a coordinator, a review, and a folder main didn't hand out.
+   */
+  setFolders(id: string, folders: string[]): Promise<void>;
   /** The files `@` finds in a session's folder, then in each other folder it works in; rejects with why. */
   filesOf(id: string): Promise<FolderFiles[]>;
   /** The same of `cwd`, a folder main handed out, for home. */
