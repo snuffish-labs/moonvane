@@ -947,6 +947,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           current="claude-opus-5-5"
           context={{ percent: 41 }}
           live
+          askDefault={async () => "Opus 5.5 · high"}
           change={() => undefined}
           onReset={() => undefined}
           onCompact={() => undefined}

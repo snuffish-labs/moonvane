@@ -827,6 +827,7 @@ describe("MainSettings Claude Code defaults and trust", () => {
     expect(await h.store.defaultMode(project)).toBe("plan");
     write(project, "acceptEdits");
     expect(await h.store.defaultMode(project)).toBe("acceptEdits");
+    expect(await h.store.defaultMode()).toBe("plan");
   });
 });
 

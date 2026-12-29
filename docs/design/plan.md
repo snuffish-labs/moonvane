@@ -456,6 +456,10 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
     since its ⌘R would win over the page's.
 
+  - ✓ **SM5.** The menu in one order: the models in Claude Code's short list with the older ones beside, effort and mode,
+    then a row for each thing to do, boards `ST-menu`, `ST-older` and `CO-menu`
+    ([#2323](https://github.com/snuffish-labs/moonvane/issues/2323)).
+
   - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
     hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
 
