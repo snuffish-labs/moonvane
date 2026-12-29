@@ -38,6 +38,8 @@ export function pauseKeys(on: boolean): void {
   isPaused = on;
 }
 
+export const areKeysPaused = (): boolean => isPaused;
+
 /** Main's keys, each time one changes. */
 export function setKeys(keys: KeyMap): void {
   bound = boundTo(keys);

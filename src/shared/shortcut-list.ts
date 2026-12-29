@@ -160,6 +160,9 @@ const everywhere: Row[] = [
   ]),
   fixed("go", "⌘↵", "Continue a past session or handoff, in History", ["history"]),
   fixed("together", "⌘1–9", "Show workspace 1 to 9", EVERYWHERE),
+  change("window.sessionBelow", "Show the session below, in the sidebar", EVERYWHERE),
+  change("window.sessionAbove", "Show the session above, in the sidebar", EVERYWHERE),
+  fixed("go", "⇧⌘↓ / ⇧⌘↑", "Show the session below or above too; in a text field, only while it is empty", EVERYWHERE),
   change("window.sidebar", "Fold the sidebar to a rail of icons, or unfold it", EVERYWHERE),
   // Zooming in takes = too, which is + without ⇧ on a US keyboard.
   fixed("together", "⌘+ / ⌘−", "Zoom the whole app in or out", EVERYWHERE, ["Mod++", "Mod+=", "Mod+-"]),

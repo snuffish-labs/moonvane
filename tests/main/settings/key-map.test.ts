@@ -22,7 +22,7 @@ describe("the key map", () => {
 
   it("takes a key however it is written", () => {
     for (const [written, key] of [
-      ["shift+mod+k", "Mod+Shift+K"],
+      ["shift+mod+l", "Mod+Shift+L"],
       ["Mod+ö", "Mod+Ö"],
       ["Mod++", null],
       ["F9", "F9"],
@@ -102,10 +102,21 @@ describe("the key map", () => {
     expect(() => withKey({}, "hints", "n", true)).toThrow("N is taken: “Go to the next one to review” in PRs has it");
   });
 
+  it("moves a shortcut that came later off a key the file already gave to another, and never the other way", () => {
+    const older = { "window.palette": "Mod+Shift+K" };
+    const { keys, wrong } = keysIn(older, true);
+    expect(wrong.size).toBe(0);
+    expect(keys).toEqual({ ...DEFAULT_KEYS, ...older, "window.sessionAbove": "Mod+Alt+Shift+K" });
+    // A key asked for now is still refused, and so is the shortcut's own while the other has it.
+    expect(() => withKey({}, "window.palette", "Mod+Shift+K", true)).toThrow("⇧⌘K is taken: “Show the session above");
+    expect(() => withKey(older, "window.sessionAbove", null, true)).toThrow("⇧⌘K is taken: “Jump with the palette”");
+    expect(keysIn(withKey(older, "window.palette", null, true), true).keys).toEqual(DEFAULT_KEYS);
+  });
+
   it("changes one entry, and drops it for the shortcut's own key", () => {
     const other = { "window.history": "F2", "queue.skip": "F3" };
-    const changed = withKey(other, "window.palette", "mod+shift+k", true);
-    expect(changed).toEqual({ ...other, "window.palette": "Mod+Shift+K" });
+    const changed = withKey(other, "window.palette", "mod+shift+l", true);
+    expect(changed).toEqual({ ...other, "window.palette": "Mod+Shift+L" });
     expect(withKey(changed, "window.palette", "Mod+K", true)).toEqual(other);
     expect(() => withKey(other, "window.palette", "F2", true)).toThrow(
       "F2 is taken: “Show History” in Everywhere has it",

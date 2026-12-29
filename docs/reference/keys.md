@@ -37,7 +37,7 @@ A shortcut with an id in the tables below can have another key. The keys you cha
 shortcut at a time.
 
 ```json
-{ "leader": ",", "window.palette": "Mod+Shift+K", "window.tour": "F2" }
+{ "leader": ",", "window.palette": "Mod+Shift+L", "window.tour": "F2" }
 ```
 
 - **How a key is written.** Any of `Mod+`, `Ctrl+`, `Alt+` and `Shift+`, then one key: a letter, a digit, a sign, `Space`,
@@ -52,6 +52,9 @@ shortcut at a time.
   shortcut works outside one. You press `handoff.save`, `plan.save`, `review.suggest` and
   `write.markdown` while you type, so they can't
   have such a key.
+
+- **When a new shortcut's key was yours already.** If your file gave ⇧⌘J or ⇧⌘K to another shortcut, that one keeps it, and
+  `window.sessionBelow` or `window.sessionAbove` is on ⌥⇧⌘J or ⌥⇧⌘K until you give it a key.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
   digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
@@ -84,6 +87,9 @@ more than one press.
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
 | ⌘↵ | Continue a past session or handoff, in History | |
 | ⌘1–9 | Show workspace 1 to 9 | |
+| ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
+| ⇧⌘K | Show the session above, in the sidebar | `window.sessionAbove` |
+| ⇧⌘↓ / ⇧⌘↑ | Show the session below or above too; in a text field, only while it is empty | |
 | ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it | `window.sidebar` |
 | ⌘+ / ⌘− | Zoom the whole app in or out | |
 | ⌘, | Open Settings | `window.settings` |

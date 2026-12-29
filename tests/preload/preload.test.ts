@@ -38,7 +38,7 @@ const runPreload = runInThisContext(`(function(require, process) {\n${preloadCod
   filename: preloadPath,
 }) as (req: (id: string) => unknown, process: { argv: string[] }) => void;
 
-const KEYS = { ...DEFAULT_KEYS, "window.palette": "Mod+Shift+K", command: "%" };
+const KEYS = { ...DEFAULT_KEYS, "window.palette": "Mod+Shift+L", command: "%" };
 
 function loadPreload(argv = ["moonvane", KEYS_ARGUMENT + encodeURIComponent(JSON.stringify(KEYS))]) {
   const listeners = new Map<string, Set<Listener>>();

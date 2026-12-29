@@ -23,10 +23,10 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { Ahead, Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen, sheetOpen } from "../../ui/sheet-open.js";
-import { boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
+import { areKeysPaused, boundKeys, type Chips, isKey, isMenuKey, useKeys } from "../bound-keys.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
-import { modKey, pressed, windowKey } from "../keys.js";
+import { modKey, pressed, typing, windowKey } from "../keys.js";
 import { lazyView } from "../lazy-view.js";
 import { PlaceSwitch } from "../places/PlaceSwitch.js";
 import type { Choice } from "../places/places.js";
@@ -36,7 +36,7 @@ import { partOfSettings } from "../settings/place.js";
 import { dispatchSurfaceCommand } from "../surface/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
-import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { focusMessageBox, focusPane, keepFocus, moveBy, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { useLeader } from "./leader.js";
 import { MoreMenu } from "./MoreMenu.js";
@@ -322,7 +322,16 @@ type KeyProps = OnShown &
     onRemoveCloud: (() => void) | null;
     /** ⇧⌘B: the sidebar's rail, or its full width. */
     onSidebar: () => void;
+    /** The row of the sidebar that shows, by its session's id; null in the other views. */
+    at: string | null;
+    /** Settings › Vim's Wrap at the ends. */
+    wrap: boolean;
+    /** Keeps the rows still, since you step through them. */
+    onStep: () => void;
   };
+
+/** What stepping through the sessions reads. */
+type Steps = Pick<KeyProps, "rows" | "at" | "wrap" | "onStep" | "onPick">;
 
 /** The shortcuts that act on the selected session. */
 const SESSION_KEYS = [
@@ -357,6 +366,29 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
   return acts[id];
 }
 
+/**
+ * Shows the session below the shown one (1) or above it (-1), of all that the sidebar lists: a coordinator's, a group's
+ * and a split's one by one. From a view that shows none, the first or the last.
+ */
+function stepSession(by: -1 | 1, p: Steps): void {
+  const all = p.rows.flatMap((row) => row.sessions);
+  const from = all.findIndex((s) => s.id === p.at || s.earlierPhases?.some((e) => e.id === p.at));
+  const to = from === -1 ? all.at(by === 1 ? 0 : -1) : all[moveBy(by, from, all.length, p.wrap)];
+  p.onStep();
+  if (to && to !== all[from]) p.onPick(to.id);
+}
+
+/** Which way ⇧⌘↓ and ⇧⌘↑ step; 0 for any other key, and in a text field with text, where they select it. */
+function arrowStep(e: KeyboardEvent, mac: boolean): -1 | 0 | 1 {
+  const key = windowKey(e, mac);
+  if (key !== "⇧arrowdown" && key !== "⇧arrowup") return 0;
+  if (typing(e.target) && textIn(e.target) !== "") return 0;
+  return key === "⇧arrowdown" ? 1 : -1;
+}
+
+const textIn = (at: EventTarget | null) =>
+  at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? at.value : (at as Node).textContent;
+
 /** What each of the window's own shortcuts does. */
 const WINDOW_ACTS = {
   "window.palette": (p) => p.onPalette(),
@@ -367,6 +399,8 @@ const WINDOW_ACTS = {
   "window.pulls": (p) => p.go({ view: "pulls" }),
   "window.devops": (p) => p.go({ view: "devops" }),
   "window.history": (p) => p.go({ view: "history" }),
+  "window.sessionBelow": (p) => stepSession(1, p),
+  "window.sessionAbove": (p) => stepSession(-1, p),
   "window.sidebar": (p) => p.onSidebar(),
   "window.settings": (p) => p.onSettings(),
   "window.tour": (p) => p.onTour(),
@@ -391,6 +425,8 @@ function workspaceAct(digit: string | null, p: KeyProps): (() => void) | undefin
 /** What a press does in the window. */
 function keyAction(e: KeyboardEvent, mac: boolean, p: KeyProps): (() => void) | undefined {
   const id = windowShortcut(e, mac);
+  // Held down, it would open every session on the way.
+  if (e.repeat && (id === "window.sessionBelow" || id === "window.sessionAbove")) return undefined;
   if (id) return () => WINDOW_ACTS[id](p);
   const own = SESSION_KEYS.find((one) => isKey(e, one, mac));
   if (!own) return workspaceAct(windowKey(e, mac), p);
@@ -1145,6 +1181,12 @@ export function Window(props: WindowProps) {
   const cloud = route.view === "cloud" ? route.cloud.id : null;
   const onRemoveCloud = useMemo(() => (cloud === null ? null : () => rowActions.archive(cloud)), [cloud, rowActions]);
   const over = overOf(route);
+  const at = rowOf(route);
+  // A key can go to a session whose row a long list has out of sight.
+  useEffect(() => {
+    if (at !== null)
+      document.querySelector('.kd-sidebar-list [aria-current="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [at]);
   const onOver = useCallback(
     (to: Over) => session !== null && go({ view: "session", id: session, over: to }),
     [session, go],
@@ -1178,6 +1220,7 @@ export function Window(props: WindowProps) {
     onFeedback,
     onShortcuts,
     onSidebar,
+    ...{ at, wrap: vim.listWrap, onStep: order.onStep },
     onPanes,
     zen: props.zen,
     onCommandLine: openCommand,
@@ -1186,7 +1229,7 @@ export function Window(props: WindowProps) {
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, mac);
   const hinting = hints !== null;
-  const { onHints } = order;
+  const { onHints, onStep } = order;
   useEffect(() => onHints(hinting), [onHints, hinting]);
   // The session the pane keys act on: the one shown, while its view (not its Review tab or its pull request) is.
   const paneSession = over === null ? session : null;
@@ -1225,6 +1268,7 @@ export function Window(props: WindowProps) {
         onFeedback,
         onShortcuts,
         onSidebar,
+        ...{ at, wrap: vim.listWrap, onStep },
         onPanes,
       });
       if (!act) return;
@@ -1257,9 +1301,23 @@ export function Window(props: WindowProps) {
     onTour,
     onFeedback,
     onSidebar,
+    at,
+    onStep,
     onPanes,
     vim,
   ]);
+  // Ahead of the views, whose lists take every arrow for their own.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const by = arrowStep(e, mac);
+      if (by === 0 || areKeysPaused() || skipsKey(e, mac)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) stepSession(by, { rows, at, wrap: vim.listWrap, onStep, onPick });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [mac, rows, at, vim.listWrap, onStep, onPick]);
   // The row menu's keys for the shown session: a session in its folder, and Back to CLI, which ends it here, so never from
   // under a sheet or on a coordinator.
   useEffect(() => {

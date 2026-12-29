@@ -21,6 +21,8 @@ export const DEFAULT_KEYS = {
   "window.place": "Shift+F",
   "window.nextCard": "Mod+J",
   "window.nextCardAnywhere": "Mod+Alt+J",
+  "window.sessionBelow": "Mod+Shift+J",
+  "window.sessionAbove": "Mod+Shift+K",
   "window.sidebar": "Mod+Shift+B",
   "window.settings": "Mod+,",
   "window.tour": "F1",

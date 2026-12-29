@@ -1,6 +1,6 @@
 // The order of the sidebar's workspaces: the one you made, which main keeps, or by recent activity.
 
-import { type DragEvent, type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type DragEvent, type FocusEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SessionDrag } from "./drag.js";
 import type { WorkspaceEntry } from "./Window.js";
 
@@ -8,7 +8,7 @@ export type Sort = "own" | "recent";
 
 /** Kept on this computer, as the sidebar's width is. */
 const STORE = "moonvane.workspaceSort";
-/** How long the rows keep still after the pointer last moved over them. */
+/** How long the rows keep still after the pointer last moved over them, or a key last stepped through them. */
 export const STILL_MS = 3000;
 
 const listeners = new Set<() => void>();
@@ -108,7 +108,7 @@ function landingAt(
 
 const rowIds = (rows: readonly WorkspaceEntry[]) => rows.map((r) => r.id).join();
 
-/** Whether the pointer or the keyboard is at work in the list, and what the list spreads on itself to tell. */
+/** Whether the pointer or the keyboard is at work in the list, or steps through its sessions, and what the list spreads on itself to tell. */
 function useAtWork() {
   const [pointer, setPointer] = useState(false);
   const [focused, setFocused] = useState<Element | null>(null);
@@ -118,15 +118,17 @@ function useAtWork() {
     clearTimeout(timer.current);
     setPointer(false);
   };
+  const stir = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPointer(false), STILL_MS);
+    setPointer(true);
+  }, []);
   return {
+    stir,
     // A row that is archived with the focus on it goes without a blur.
     atWork: pointer || focused?.isConnected === true,
     hold: {
-      onPointerMove: () => {
-        clearTimeout(timer.current);
-        timer.current = setTimeout(leave, STILL_MS);
-        setPointer(true);
-      },
+      onPointerMove: stir,
       onPointerLeave: leave,
       // A click leaves focus on its row too, but then nothing walks the list.
       onFocus: (e: FocusEvent) => setFocused(e.target.matches(":focus-visible") ? e.target : null),
@@ -150,7 +152,7 @@ export function useRowOrder(
   const sort = useSyncExternalStore<Sort>(subscribe, () =>
     localStorage.getItem(STORE) === "recent" ? "recent" : "own",
   );
-  const { atWork, hold } = useAtWork();
+  const { atWork, hold, stir } = useAtWork();
   const [hinted, onHints] = useState(false);
   const shown = useRef<{ sort: Sort; rows: readonly WorkspaceEntry[] }>({ sort, rows: [] });
   const pinning = useRef(false);
@@ -213,7 +215,7 @@ export function useRowOrder(
       void landed(landing);
     },
   };
-  return { rows, sort, onSort, onPin, hold: { ...hold, ...takes }, onHints, lands: landing !== null };
+  return { rows, sort, onSort, onPin, hold: { ...hold, ...takes }, onHints, onStep: stir, lands: landing !== null };
 }
 
 export type RowOrder = ReturnType<typeof useRowOrder>;

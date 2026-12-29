@@ -34,6 +34,9 @@ function List({ rows, dragged = false, row = null, place = async () => true }: L
       <button type="button" onClick={() => order.onHints(true)}>
         hints
       </button>
+      <button type="button" onClick={order.onStep}>
+        step
+      </button>
       <button type="button" onClick={() => order.onPin(true)}>
         pin
       </button>
@@ -192,6 +195,17 @@ describe("the workspaces' order", () => {
     expect(shown()).toBe("a b c");
     fireEvent.pointerLeave(list());
     expect(shown()).toBe("b c a");
+  });
+
+  it("holds still for a while after a key stepped to the session above or below", () => {
+    vi.useFakeTimers();
+    localStorage.setItem("moonvane.workspaceSort", "recent");
+    const { rerender } = render(<List rows={before} />);
+    fireEvent.click(screen.getByRole("button", { name: "step" }));
+    rerender(<List rows={after} />);
+    expect(shown()).toBe("b c a");
+    act(() => void vi.advanceTimersByTime(STILL_MS));
+    expect(shown()).toBe("a b c");
   });
 
   it("holds still while the keyboard walks the list or a session is dragged", () => {
