@@ -1,4 +1,4 @@
-// Where an Always counts (decision 2302): in the session's folder within its repository, all worktrees counted as one.
+// Where an Always counts (decision 2325): in the session's folder within its repository, all worktrees counted as one.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";

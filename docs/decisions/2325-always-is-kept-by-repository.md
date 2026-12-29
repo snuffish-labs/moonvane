@@ -1,4 +1,4 @@
-# 2302. Always is kept by repository, encrypted, until you remove it
+# 2325. Always is kept by repository, encrypted, until you remove it
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

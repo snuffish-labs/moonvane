@@ -344,7 +344,7 @@ A card that waits already stays, since what it is about can have changed. Claude
 notes both for each call.
 
 Main keeps them in `always.json` by repository, a worktree counted as the repository it was made from, and a folder in it
-apart (`allowed-in.ts` in `src/main/settings`, and `always.ts` there, [decision 2302](decisions/2302-always-is-kept-by-repository.md)). A host tells main what the user
+apart (`allowed-in.ts` in `src/main/settings`, and `always.ts` there, [decision 2325](decisions/2325-always-is-kept-by-repository.md)). A host tells main what the user
 pressed Always for, and main sends every running session all that counts in its repository (`AlwaysMsg`), also when one
 gets ready and when the user removes one. That list replaces what the session had. The file is encrypted, since a session could
 otherwise write itself a permission.
