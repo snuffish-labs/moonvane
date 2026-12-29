@@ -1292,8 +1292,11 @@ describe("going from one view to another", () => {
       step: { name: "npm test", log: "expected 59.33, got 59", cut: true, page: "/job/70#step:3:1" },
       cause: null,
     };
+    // Azure DevOps' trouble says nothing of a check on GitHub.
+    const none = { offline: false, signInRefused: false, next: null, failures: [] };
+    const builds = { ...none, state: "failed", error: "The token ran out" } as const;
     const checksWith = async (more: Partial<typeof read>) => {
-      await open({ sessions: two, gitHub: { ...both, read: { ...read, open: pulls, ...more } } });
+      await open({ sessions: two, builds, gitHub: { ...both, read: { ...read, open: pulls, ...more } } });
       await run("Search: find a place");
       const view = await screen.findByRole("region", { name: "Your PR #217" });
       await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ })));
@@ -1303,6 +1306,8 @@ describe("going from one view to another", () => {
     cleanup();
     const unread = await checksWith({ missingBuilds: ["The sign-in can't read runs."] });
     expect(await unread.findByText("Couldn't read why it failed: The sign-in can't read runs.")).toBeTruthy();
+    cleanup();
+    expect((await (await checksWith({})).findByRole("listitem", { name: "test" })).textContent).toBe("testfailed");
   });
 
   it("starts a review on GitHub at once, also while Azure DevOps's list is the last run's", async () => {

@@ -955,13 +955,12 @@ describe("Your PR on GitHub (plan GH6)", () => {
     await waitFor(() => expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 87 }), sent));
   });
 
-  it("doesn't call a failed check optional, nor give Azure DevOps' trouble as why it can't be read", async () => {
+  it("doesn't call a failed check optional", async () => {
     const failed = { id: "t", name: "test", about: "build", state: "failed", blocking: false } as const;
     const checks = { build: "failed", policies: { passed: 0, required: 0 }, list: [failed] } as const;
     open(
       synced([{ ...hub, checks: { ...checks, list: [failed] } }]),
       vi.fn(() => Promise.resolve(THREADS)),
-      { buildsTrouble: () => "the sign-in ran out" },
     );
     const view = await screen.findByRole("region", { name: "Your PR #87" });
     fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ }));
