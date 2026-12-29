@@ -933,6 +933,7 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
   const app = (
     <Button
       variant="quiet"
+      data-opens="app"
       kbd={chips("session.app")}
       onClick={() => {
         // What stands over the chat stands over the app too.
