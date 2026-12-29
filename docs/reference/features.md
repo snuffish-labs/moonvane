@@ -130,6 +130,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Workspaces | Sessions you keep together share a row, and are laid out as you left them when you come back. | The rows under WORKSPACES. | ⌘1–9 · Space 1–9 | |
+| The session above or below | Go through every session in the sidebar without the mouse, also those under a coordinator and in a group. | ⇧⌘J and ⇧⌘K, from anywhere in the window. | ⇧⌘J · ⇧⌘K | |
 | Panes side by side | Several sessions in sight at once, beside and over each other, each pane with tabs of its own. | Drag a session onto a pane's edge or its middle. | | |
 | Pane keys | Move between panes, move a session to another, split one out or make them even. | Space, then W: a panel lists the keys that follow. | Space W, then H J K L · M · V · S · X · = | Vim keys on, and a session showing. |
 | Place a session beside another | Puts a session beside, below or as a tab of the one you are looking at. | Place in this workspace, in a session row's right-click menu. | V · S · T on a row | |
@@ -168,7 +169,7 @@ claims.
 | Coordinate | A session that splits your work into others, watches them and keeps you out of what you have already settled. | Where it runs on New session, then Coordinate (2). | | A git repository. |
 | Its proposal of sessions | A coordinator proposes sessions, each with a brief, the paths it owns and a branch. Nothing starts before you press Start. | A card in its conversation, and in Needs you. | E edits a brief · ⌘↵ starts them | A coordinator. |
 | A picture for a session it starts | The coordinator passes a picture you sent on to the sessions whose work it is about. You see who gets which before you press Start, and can leave one out. | Paste a picture in a message to a coordinator. It stands under the session's brief in the proposal. | P goes to the next picture · ↵ leaves it out | A coordinator. |
-| Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” to the coordinator, and it has the session do that once you allow it. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
+| Its sessions, each in a worktree | Each works in a folder and on a branch of its own, and tells the coordinator how it went. Type “open PR” or “merge it” to the coordinator, and it has the session do that once you allow it. | Indented under the coordinator's row in the sidebar. | | A coordinator. |
 | Overview | Its sessions by what they need, and what they cost today. It uses no tokens. | Beside the coordinator's conversation. | | A coordinator. |
 | Wakes | MoonVane tells the coordinator what happened in its sessions, a minute after. Between wakes it runs nothing. | “MoonVane woke it” in its conversation; click for all it was told. | | A coordinator. |
 | Decided without you, and Take back | Lists what it told its sessions on your word, and which word. Take back ends that word, and asks first while the session works on it. | Under one of its turns; Take back undoes the newest. | U takes back the newest | A coordinator. |

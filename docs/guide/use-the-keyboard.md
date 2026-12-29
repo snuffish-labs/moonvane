@@ -14,6 +14,8 @@ type in its message box. New session (⌘N) starts in its box.
 
 - Press Esc to leave a text field. Settings › Vim's **Leave a text field** adds a second way out: J then K, J twice,
   or Ctrl-[.
+- ⇧⌘J and ⇧⌘K show the session below or above in the sidebar, in either mode
+  ([Work in workspaces](work-in-workspaces.md#read-the-sidebar)).
 - In normal mode, J and K move through a list, and gg and G go to its first and last row.
 
 ## Open a view with Space
@@ -94,7 +96,7 @@ your editor. When you save it with a mistake, MoonVane says what is wrong and ke
 [*Rebinding*](../reference/keys.md#rebinding) lists the names to use:
 
 ```json
-{ "leader": ",", "window.palette": "Mod+Shift+K" }
+{ "leader": ",", "window.palette": "Mod+Shift+L" }
 ```
 
 Settings › Vim has the boxes for Space, F and `:` too. The rest of it turns the Vim keys off, hides the mode chip, and sets the leader's pause, the hint letters,

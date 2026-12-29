@@ -18,6 +18,10 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - A coordinator's row has the sessions it started under it. ⌘1–9 counts them all as one row.
   [Work with a coordinator](work-with-a-coordinator.md) says how to start one.
 - ⌘1–9 opens the session a row focuses.
+- ⇧⌘J shows the session below and ⇧⌘K the one above. They stop at every session in the order you
+  see: a coordinator, then each one under it, and those in a group or split one by one. They work from any view and
+  while you write. From a view without a session, down goes to the
+  first and up to the last.
 - A [cloud session](run-work-in-the-cloud.md) has a row of its own before the workspaces. Once you
   [bring it home](run-work-in-the-cloud.md#bring-it-home) its row says **Brought home** and when, and the session that goes
   on with it here stands under it as **On this computer**, and moves with it. It can't be dragged.

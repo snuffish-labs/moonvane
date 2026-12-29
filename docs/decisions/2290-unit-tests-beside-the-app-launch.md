@@ -1,6 +1,6 @@
 # 2290. CI runs the unit tests beside the app launch
 
-- **Status:** Accepted
+- **Status:** Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md)
 - **Date:** 2026-12-28
 
 ## Context

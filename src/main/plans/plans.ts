@@ -2,9 +2,8 @@
 // plan file watchers, phase-end checks and progression, handoff writing/editing/reading/starting, and History's past
 // plan list with cached transcript tokens. No Electron import, so tests run it on real files and git repositories.
 
-import { type FSWatcher, watch } from "node:fs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import { findTranscript, PROJECTS_ROOT, sessionCwd } from "@moonvane/core/cwd";
 import {
@@ -24,6 +23,7 @@ import type { PlanNeed } from "../../shared/cards.js";
 import type { PhaseEnd } from "../../shared/settings.js";
 import type { Log } from "../app/log.js";
 import { modelOf, modeOf } from "../app/shell.js";
+import { watchFile } from "../app/watch-file.js";
 import type { SessionInfo, SessionItem, Sessions } from "../sessions/sessions.js";
 import {
   answerOf,
@@ -406,8 +406,8 @@ function phaseMessage(phase: { number: number; name: string }, file: string, com
 /** The phase a session is to run after a handoff: its plan file, the run's folder, its number, name and first message. */
 type NextPhase = { file: string; cwd: string; phase: number; name: string; message: string };
 
-/** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
-type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null; reading: Promise<void> };
+/** A plan file as last read, and how to stop watching it; null when it can't be watched. */
+type Followed = { plan: Plan | null; error: string | null; stop: (() => void) | null; reading: Promise<void> };
 
 /**
  * A window session's run and the phase it runs; its Claude Code session id comes with its first turn, and `replaced`
@@ -825,7 +825,7 @@ export class Plans {
     for (const file of givenBack) pushed.add(file);
     for (const [file, followed] of this.#followed) {
       if ([...this.#running.values()].some((r) => r.run.file === file)) continue;
-      followed.watcher?.close();
+      followed.stop?.();
       this.#followed.delete(file);
     }
     this.#prunePlanTrust();
@@ -1749,14 +1749,14 @@ export class Plans {
       await existing.reading;
       return;
     }
-    const followed: Followed = { plan: null, error: null, watcher: null, reading: Promise.resolve() };
+    const followed: Followed = { plan: null, error: null, stop: null, reading: Promise.resolve() };
     this.#followed.set(file, followed);
     try {
-      followed.watcher = watch(dirname(file), (_event, name) => {
-        if (name !== basename(file)) return;
-        void this.#syncFile(file);
-      });
-      followed.watcher.on("error", (err) => this.#deps.onRunError(err));
+      followed.stop = watchFile(
+        file,
+        () => void this.#syncFile(file),
+        (err) => this.#deps.onRunError(err),
+      );
     } catch (err) {
       // A folder gone since the run started: the strip says so, as for a file that isn't a plan any more.
       followed.error = err instanceof Error ? err.message : String(err);
