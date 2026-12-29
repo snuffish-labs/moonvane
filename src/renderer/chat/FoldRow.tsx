@@ -11,6 +11,8 @@ import { textOf } from "./UserMessage.js";
 
 interface FoldRowProps {
   turn: Turn & { user: UIMessage };
+  /** What the log knows it by. */
+  turnKey: string;
   /** The title of the surface your words are a reply on. */
   surface: string | undefined;
   /** Its session stopped after it, and you started it again. */
@@ -25,7 +27,7 @@ interface FoldRowProps {
   open: boolean;
   /** Today, so a row says `yesterday` once the day is over. */
   today: string;
-  onToggle: (id: string) => void;
+  onToggle: (key: string) => void;
   /** Undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
   /** Asks whether to remove the turn; undefined where it can't be. */
@@ -85,6 +87,7 @@ function Said({ row, note }: { row: FoldedTurn; note: ReactNode }) {
 /** An older turn as one row, all of it a button that opens the turn under it, and folds it again, with a right-click menu. */
 export const FoldRow = memo(function FoldRow({
   turn,
+  turnKey,
   surface,
   again,
   asks,
@@ -108,7 +111,7 @@ export const FoldRow = memo(function FoldRow({
       top={{ kind: "none", label: by ? `${writerName(by)}'s turn` : "Your turn" }}
       groups={[
         [
-          { label: open ? "Fold this turn" : "Open turn", onSelect: () => onToggle(user.id) },
+          { label: open ? "Fold this turn" : "Open turn", onSelect: () => onToggle(turnKey) },
           ...(onRewind ? [{ label: "Rewind to here", onSelect: () => onRewind(user) }] : []),
           ...(text ? [{ label: `Copy ${whose}`, onSelect: () => void copy(text, whose) }] : []),
         ],
@@ -118,7 +121,7 @@ export const FoldRow = memo(function FoldRow({
       data-said={by?.who}
       aria-live="off"
       aria-expanded={open}
-      onClick={() => onToggle(user.id)}
+      onClick={() => onToggle(turnKey)}
     >
       {row ? (
         <Said row={row} note={note} />

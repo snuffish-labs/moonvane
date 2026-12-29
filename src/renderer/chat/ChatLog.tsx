@@ -63,6 +63,7 @@ import {
   turnEnding,
   turnResult,
 } from "./turn.js";
+import { useTurnKeys } from "./turn-keys.js";
 import { isYours, SessionNote, SurfaceTitles, surfaceReplyOf, UserMessage } from "./UserMessage.js";
 import { useWaited } from "./WaitingBand.js";
 
@@ -223,8 +224,11 @@ const cutShort = (turn: Turn | undefined, ended: Stopped | undefined): boolean =
 
 /** The turn you are asked about removing, and what its rows and the question do. */
 function useRemoving(props: ChatLogProps, turns: readonly Turn[]) {
-  const { messages, onRemove, onRewind, onKeep, stillRuns = [], visible = false } = props;
+  const { messages, onRemove, onPutBack, onRewind, onKeep, stillRuns = [], visible = false } = props;
   const [id, setId] = useState<string | null>(null);
+  // The chat as you said so. It changes once the turn is gone or back, or with why it couldn't be.
+  const [said, setSaid] = useState<ChatLogProps["messages"] | null>(null);
+  const going = said === messages;
   const can = useMemo(() => removable(messages), [messages]);
   const latest = useRef(onRewind);
   latest.current = onRewind;
@@ -236,22 +240,35 @@ function useRemoving(props: ChatLogProps, turns: readonly Turn[]) {
   useEffect(() => {
     if (held) setId(null);
   }, [held]);
+  useEffect(() => {
+    if (said !== null && !going) {
+      setSaid(null);
+      setId(null);
+    }
+  }, [said, going]);
   const at = held ? -1 : turns.findIndex((t) => t.user?.id === id);
   const user = turns[at]?.user;
-  const keep = () => setId(null);
   return {
     removing: turns[at],
-    ask: (message: string) => (onRemove && can.has(message) ? asks : undefined),
+    ask: (message: string) => (onRemove && !going && can.has(message) ? asks : undefined),
+    putBack:
+      onPutBack && !going
+        ? () => {
+            setSaid(messages);
+            onPutBack();
+          }
+        : undefined,
     rewind: onRewind && rewind,
     question: user && (
       <RemoveAsk
         key={user.id}
         after={turns.length - at - 1}
         runs={stillRuns.length > 0}
+        going={going}
         keys={visible}
-        onKeep={keep}
+        onKeep={() => setId(null)}
         onRemove={() => {
-          keep();
+          setSaid(messages);
           onRemove?.(user);
         }}
       />
@@ -267,6 +284,7 @@ export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working, checklist = NOTHING_NOTED } = props;
   const results = useMemo(() => toolResults(messages), [messages]);
   const turns = useMemo(() => groupTurns(messages), [messages]);
+  const keyOf = useTurnKeys(turns);
   const between = useMemo(() => betweenTurns(messages), [messages]);
   const noted = useMemo(() => notedIn(turns, checklist), [turns, checklist]);
   // A `! <cmd>` run has no turn times, so its line counts from when the chat went busy.
@@ -297,11 +315,11 @@ export function ChatLog(props: ChatLogProps) {
     messages,
     cards: props.cards,
     working,
-    news: news && `${newest?.user?.id} ${news.what}`,
+    news: newest && news ? `${keyOf(newest)} ${news.what}` : null,
   });
   // Your `/compact` becomes a row, so the turn before it stays the one you read.
   const reads = newest && isCompacting(newest) ? turns.at(-2) : newest;
-  const must = turns.filter((t) => [newest, live, reads].includes(t) || asksOn(t)).map(idOf);
+  const must = turns.filter((t) => [newest, live, reads].includes(t) || asksOn(t)).map(keyOf);
   const replied = Boolean(newest?.user && surfaceReplyOf(newest.user));
   const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
   const { onScroll, missed } = place;
@@ -312,7 +330,7 @@ export function ChatLog(props: ChatLogProps) {
     if (folding.opened > 0) onScroll();
   }, [folding.opened, onScroll]);
   const today = new Date().toDateString();
-  const { removing, ask, rewind, question } = useRemoving(props, turns);
+  const { removing, ask, putBack, rewind, question } = useRemoving(props, turns);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
@@ -395,7 +413,7 @@ export function ChatLog(props: ChatLogProps) {
     const did = props.did?.(t, t === newest) ?? null;
     const its = noted.get(t);
     return (
-      <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
+      <div ref={refOf(t)} className="kd-turn" data-turn={keyOf(t)}>
         {mine(t)}
         <div className="kd-turn-claude">
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
@@ -442,16 +460,16 @@ export function ChatLog(props: ChatLogProps) {
       .get(next)
       ?.map((m) =>
         isRemoved(m) ? (
-          <RemovedRow key={m.id} onPutBack={props.onPutBack} />
+          <RemovedRow key={m.id} onPutBack={putBack} />
         ) : (
           <CompactRow key={m.id} message={m} open={folding.stands(m.id)} today={today} onToggle={folding.toggle} />
         ),
       );
 
   /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
-  const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
+  const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(keyOf(t));
 
-  const stands = (t: Turn) => !folds(t) || folding.stands(t.user.id);
+  const stands = (t: Turn) => !folds(t) || folding.stands(keyOf(t));
   const landed = () => props.onLanded?.();
   const looks = props.land === "decided";
   const look = looks ? turns.findLast((t) => props.lookAt?.(t)) : undefined;
@@ -459,8 +477,8 @@ export function ChatLog(props: ChatLogProps) {
     looks,
     look !== undefined,
     () => {
-      if (look?.user && !stands(look)) folding.toggle(look.user.id);
-      const list = () => look && turnIn(place.log.current, idOf(look))?.querySelector("[data-decided]");
+      if (look && !stands(look)) folding.toggle(keyOf(look));
+      const list = () => look && turnIn(place.log.current, keyOf(look))?.querySelector("[data-decided]");
       return place.goTo(list, landed);
     },
     landed,
@@ -477,11 +495,12 @@ export function ChatLog(props: ChatLogProps) {
       <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
         {turns.map((t, i) => {
           return (
-            <Fragment key={idOf(t)}>
+            <Fragment key={keyOf(t)}>
               {rowsBefore(idOf(t))}
               {folds(t) && (
                 <FoldRow
                   turn={t}
+                  turnKey={keyOf(t)}
                   surface={surfaces.get(t.user.id)}
                   again={againAfter(t)}
                   asks={props.asks === true}
@@ -500,7 +519,7 @@ export function ChatLog(props: ChatLogProps) {
                   <div className="kd-turn-claude">{question}</div>
                 </div>
               )}
-              <Folded open={stands(t)} onUnfold={() => folding.toggle(idOf(t))}>
+              <Folded open={stands(t)} onUnfold={() => folding.toggle(keyOf(t))}>
                 {() => row(t)}
               </Folded>
             </Fragment>

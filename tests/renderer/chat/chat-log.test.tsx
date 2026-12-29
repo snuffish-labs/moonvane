@@ -2,6 +2,7 @@
 import {
   BASH_FLAG,
   COMPACT_FLAG,
+  NOTICE_FLAG,
   REMOVED_FLAG,
   SAID_FLAG,
   STEERED_FLAG,
@@ -1086,7 +1087,57 @@ describe("removing a turn", () => {
     expect(onRemove).not.toHaveBeenCalled();
     key("Enter");
     expect(onRemove).toHaveBeenCalledExactlyOnceWith(second);
+  });
+
+  it("asks until the turn is gone or the chat says why not, and removes no other meanwhile", () => {
+    const onRemove = vi.fn();
+    const { rerender } = log({ messages: chat, onRemove, visible: true });
+    menu(row(/^Fix it/));
+    removes();
+    key("Enter");
+    key("Enter");
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Remove/ }).disabled).toBe(true);
+    expect(menu(row(/^Why is it off/))).not.toContain("Remove this turn");
+    const why: UIMessage = {
+      ...{ id: "n", role: "system", parts: [said("Couldn't remove the turn: Try again.")] },
+      metadata: { [NOTICE_FLAG]: true },
+    };
+    rerender(<ChatLog {...idle} messages={[...chat, why]} onRemove={onRemove} visible />);
     expect(screen.queryByRole("group", { name: "Remove this turn" })).toBeNull();
+    expect(menu(row(/^Why is it off/))).toContain("Remove this turn");
+  });
+
+  it("gives the focus back only when you are still in the question", () => {
+    const field = document.body.appendChild(document.createElement("input"));
+    onTestFinished(() => field.remove());
+    log({ messages: chat, onRemove: vi.fn(), visible: true });
+    row(/^Fix it/).focus();
+    menu(row(/^Fix it/));
+    removes();
+    fireEvent.click(screen.getByRole("button", { name: /^Keep it/ }));
+    expect(document.activeElement).toBe(row(/^Fix it/));
+    menu(row(/^Fix it/));
+    removes();
+    field.focus();
+    fireEvent.click(screen.getByRole("button", { name: /^Keep it/ }));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("leaves the turns you had opened open, though their messages have other ids in the copy", () => {
+    const timed = (m: UIMessage, startedAt: number): UIMessage => ({
+      ...m,
+      metadata: { [TURN_FLAG]: { startedAt, endedAt: startedAt + 1, end: "done" } },
+    });
+    const all = chat.map((m, i) => (m.role === "user" ? timed(m, i + 1) : m));
+    const { rerender } = log({ messages: all });
+    fireEvent.click(row(/^Why is it off/));
+    const copy = (ms: UIMessage[]) => ms.map((m) => ({ ...m, id: `copy-${m.id}` }));
+    rerender(<ChatLog {...idle} messages={[...copy(all.slice(0, 2)), removed, ...copy(all.slice(4))]} />);
+    expect(screen.getByRole("button", { name: "Fold this turn" })).toBeTruthy();
+    rerender(<ChatLog {...idle} messages={all} />);
+    expect(screen.getByRole("button", { name: "Fold this turn" })).toBeTruthy();
+    expect(row(/^Fix it/).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("keeps it on Esc, and doesn't act while its keys aren't the window's", () => {
@@ -1137,6 +1188,15 @@ describe("removing a turn", () => {
     expect(menu(row(/^Why is it off/))).not.toContain("Remove this turn");
     expect(menu(row(/^Fix it/))).toContain("Remove this turn");
     expect(menu(screen.getByText("Also the docs"))).not.toContain("Remove this turn");
+  });
+
+  it("isn't offered for the turn that Claude Code compacted the conversation in", () => {
+    const at = 5000;
+    const compact: UIMessage = { id: "c", role: "system", parts: [said("Sum")], metadata: { [COMPACT_FLAG]: { at } } };
+    const began = (m: UIMessage, startedAt: number) => ({ ...m, metadata: { [TURN_FLAG]: { startedAt } } });
+    log({ messages: [compact, began(second, at - 1), ...chat.slice(3, 4), began(third, at + 1)], onRemove: vi.fn() });
+    expect(menu(row(/^Fix it/))).not.toContain("Remove this turn");
+    expect(menu(screen.getByText("And the tests?"))).toContain("Remove this turn");
   });
 
   const removed: UIMessage = {

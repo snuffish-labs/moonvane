@@ -5,6 +5,7 @@ import {
   CHECKLIST_TOOL,
   CHOICE_TOOL,
   COMPACT_FLAG,
+  type CompactInfo,
   REMOVED_FLAG,
   REPORT_TOOL,
   STEERED_FLAG,
@@ -155,10 +156,16 @@ export const isRemoved = (m: UIMessage) => m.metadata?.[REMOVED_FLAG] === true;
 const isBetween = (m: UIMessage) => m.metadata?.[COMPACT_FLAG] !== undefined || isRemoved(m);
 const startsTurn = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
 
-/** The turns that can be removed: before the newest compact, Claude would still know one from the summary. */
+/**
+ * The turns that can be removed. Claude would still know one from before the newest compact, or that this came in, from
+ * the summary.
+ */
 export function removable(messages: readonly UIMessage[]): ReadonlySet<string> {
-  const compact = messages.findLastIndex((m) => m.metadata?.[COMPACT_FLAG] !== undefined);
-  return new Set(messages.slice(compact + 1).flatMap((m) => (startsTurn(m) ? [m.id] : [])));
+  const at = messages.findLastIndex((m) => m.metadata?.[COMPACT_FLAG] !== undefined);
+  const compacted = (messages[at]?.metadata?.[COMPACT_FLAG] as CompactInfo | undefined)?.at ?? 0;
+  const began = (m: UIMessage) => (m.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.startedAt;
+  const after = messages.slice(at + 1).filter(startsTurn);
+  return new Set(after.filter((m) => (began(m) ?? compacted) >= compacted).map((m) => m.id));
 }
 
 /** A turn's key: your message's, else what stands before your first one. */

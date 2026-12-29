@@ -1,6 +1,6 @@
 // Taking one turn out of the conversation (boards CT-remove-asks and CT-removed): the question under it, and the line where it was.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { useAskKeys } from "./ask-keys.js";
 import { Stop } from "./FoldRow.js";
@@ -21,25 +21,32 @@ export function RemoveAsk(props: {
   after: number;
   /** Something the session started still runs, which a removal stops. */
   runs: boolean;
+  /** You said so, and it is being removed. */
+  going: boolean;
   /** The window's keys act on this chat. */
   keys: boolean;
   onRemove: () => void;
   onKeep: () => void;
 }) {
-  const { after, runs, keys, onRemove, onKeep } = props;
+  const { after, runs, going, keys, onRemove, onKeep } = props;
   const box = useRef<HTMLDivElement>(null);
+  const before = useRef<Element | null>(null);
   // Out of the message box, where the menu puts the focus back and ↵ would send what you wrote. On no button, as a
   // held ↵ would press it.
   useEffect(() => {
+    before.current = document.activeElement;
+    box.current?.scrollIntoView({ block: "nearest" });
+    box.current?.focus({ preventScroll: true });
+  }, []);
+  // Before the box leaves the page, which says whether you are still in it.
+  useLayoutEffect(() => {
     const el = box.current;
-    const before = document.activeElement;
-    el?.scrollIntoView({ block: "nearest" });
-    el?.focus({ preventScroll: true });
     return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+      if (el?.contains(document.activeElement) && before.current instanceof HTMLElement)
+        before.current.focus({ preventScroll: true });
     };
   }, []);
-  useAskKeys(keys, { Enter: onRemove, Escape: onKeep });
+  useAskKeys(keys && !going, { Enter: onRemove, Escape: onKeep });
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws a border and a legend of its own.
     <div className="kd-archive-ask kd-remove-ask" role="group" aria-label="Remove this turn" tabIndex={-1} ref={box}>
@@ -48,10 +55,10 @@ export function RemoveAsk(props: {
         {runs && " What the session runs in the background stops."}
       </p>
       <div className="kd-archive-ask-actions">
-        <Button variant="primary" kbd="↵" onClick={onRemove}>
+        <Button variant="primary" kbd="↵" disabled={going} onClick={onRemove}>
           Remove
         </Button>
-        <Button variant="quiet" kbd="Esc" onClick={onKeep}>
+        <Button variant="quiet" kbd="Esc" disabled={going} onClick={onKeep}>
           Keep it
         </Button>
       </div>
