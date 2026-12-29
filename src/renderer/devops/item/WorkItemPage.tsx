@@ -93,7 +93,7 @@ const done = (items: NearItem[]) => items.filter((i) => i.category === "finished
 
 /**
  * The item as it was last read, then as it is now, asked for after `wait` ms and again for a new `listRead`; `error` is
- * why the last read failed.
+ * why the last read failed, and `title` what it was called when read here, as what is known can be older.
  */
 export function useItem(
   { organization, id }: WorkItemKey,
@@ -102,6 +102,7 @@ export function useItem(
   listRead = "",
 ) {
   const [known, setKnown] = useState<KnownItem | null>(null);
+  const [title, setTitle] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const [times, setTimes] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `times` and `listRead` are why it reads again.
@@ -118,13 +119,12 @@ export function useItem(
           current && setKnown((read) => (read ? { ...(before?.check && { check: before.check }), ...read } : before)),
         failed,
       );
-    const reading = setTimeout(
-      () =>
-        items
-          .read(key)
-          .then((item) => current && setKnown((had) => ({ ...had, at: new Date().toISOString(), item })), failed),
-      wait,
-    );
+    const answered = (item: WorkItemDetails) => {
+      if (!current) return;
+      setKnown((had) => ({ ...had, at: new Date().toISOString(), item }));
+      setTitle(item.title);
+    };
+    const reading = setTimeout(() => items.read(key).then(answered, failed), wait);
     return () => {
       current = false;
       clearTimeout(reading);
@@ -137,7 +137,7 @@ export function useItem(
   }, []);
   const checked = useCheck({ organization, id }, known, items, onFound);
   const again = useCallback(() => setTimes((n) => n + 1), []);
-  return { item: known?.item ?? null, at: known?.at, error, again, checked };
+  return { item: known?.item ?? null, at: known?.at, title, error, again, checked };
 }
 
 function Section(props: { title: string; edit?: ReactNode; children: ReactNode }) {
@@ -1062,13 +1062,12 @@ export function WorkItemPage(
 ) {
   const { items, now, onBack, onOpen, outbox } = props;
   const shown = useItem(props.item, items);
-  const { item, again, checked } = shown;
+  const { item, title, again, checked } = shown;
   const { onSent, onTitle } = props;
   const onChanged = useCallback(() => {
     again();
     onSent();
   }, [again, onSent]);
-  const title = item?.title;
   useEffect(() => {
     if (title !== undefined && title !== props.item.title) onTitle(title);
   }, [title, props.item.title, onTitle]);

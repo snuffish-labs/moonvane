@@ -303,6 +303,27 @@ describe("the work item page", () => {
     await screen.findByText("Try the card again.");
   });
 
+  it("says what the item is called now only once it is read, not from what is known", async () => {
+    let answer: (item: WorkItemDetails) => void = () => {};
+    const onTitle = vi.fn();
+    const read = () => new Promise<WorkItemDetails>((resolve) => (answer = resolve));
+    show(read, { ...full, title: "Search" }, [], null, { onTitle });
+    await screen.findByText("Try the card again.");
+    expect(onTitle).not.toHaveBeenCalled();
+    answer({ ...full, title: "Search is slow on a phone" });
+    await vi.waitFor(() => expect(onTitle).toHaveBeenCalledWith("Search is slow on a phone"));
+    expect(onTitle).not.toHaveBeenCalledWith("Search");
+  });
+
+  it("doesn't say that the item is called what is known when it can't be read", async () => {
+    const onTitle = vi.fn();
+    const read = () => Promise.reject(new Error("answered 503"));
+    show(read, { ...full, title: "Search" }, [], null, { onTitle });
+    await screen.findByText(/answered 503/);
+    await screen.findByText("Try the card again.");
+    expect(onTitle).not.toHaveBeenCalled();
+  });
+
   it("says which part couldn't be read, and shows the rest", async () => {
     loaded({ ...full, comments: { error: "comments: 503" }, related: { error: "tasks: 503" } });
     await screen.findByText(/comments: 503/);
