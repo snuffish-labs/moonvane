@@ -52,7 +52,7 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
           ...yours,
           ...{
             failedBuilds: [],
-            buildsTrouble: null,
+            buildsTrouble: () => null,
             fixBuild: refused,
             setWaiting: refused,
             suggest: refused,

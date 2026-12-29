@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
 import type { LinkPlace } from "../window/came-from.js";
 import type { Asked } from "./asked.js";
+import { onGitHub } from "./host.js";
 import { shortName } from "./next.js";
 import { asksYou, isOpen, isTalk } from "./open-threads.js";
 import type { OpenAt } from "./place.js";
@@ -16,15 +17,24 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /** What the picked pull request's link is to, and what ↵ does while the panel says so. */
 export type LinkedTo = { says: ReactNode; label: string; onGo: () => void };
 
+/**
+ * The thread a link is to. One on GitHub can be to a reply, whose number is no thread's; in Azure DevOps a comment's
+ * number is only its place in its thread.
+ */
+export const threadWith = (pull: Pick<InboxPull, "repositoryId">, threads: readonly PullThread[], id: number) =>
+  threads.find((t) => t.id === id) ??
+  (onGitHub(pull) ? threads.find((t) => t.comments.some((c) => c.id === id)) : undefined);
+
 /** "Mira's comment on PaymentRetryWorker.ts:41"; only "a comment" while its thread isn't known. */
 function saysOf(place: LinkPlace, thread: PullThread | undefined, me: string): ReactNode {
   if ("path" in place) return <b>{nameOf(place.path)}</b>;
-  const first = thread?.comments[0];
-  if (!thread || !first) return "a comment";
+  // Any other than the thread's own number is a reply's.
+  const said = thread?.id === place.thread ? thread.comments[0] : thread?.comments.find((c) => c.id === place.thread);
+  if (!thread || !said) return "a comment";
   const { path, line } = thread;
   return (
     <>
-      <b>{first.authorId === me ? "your comment" : `${shortName(first.author)}'s comment`}</b> on{" "}
+      <b>{said.authorId === me ? "your comment" : `${shortName(said.author)}'s comment`}</b> on{" "}
       {path === null ? "the pull request" : `${nameOf(path)}${line ? `:${line}` : ""}`}
     </>
   );
@@ -34,7 +44,7 @@ function saysOf(place: LinkPlace, thread: PullThread | undefined, me: string): R
 function openAt(pull: InboxPull, place: LinkPlace, thread: PullThread | undefined): OpenAt {
   const hasCard = (t: PullThread) => isTalk(t) || (isOpen(t) && asksYou(pull, t));
   const asReviewer = pull.group !== "yours" || (thread !== undefined && !hasCard(thread));
-  return { asReviewer, thread: !asReviewer && "thread" in place ? place.thread : null, place };
+  return { asReviewer, thread: !asReviewer && "thread" in place ? (thread?.id ?? place.thread) : null, place };
 }
 
 /** What the link is to in `pull`, whose comments it reads to say whose; null without either. */
@@ -51,7 +61,7 @@ export function useLinkedTo(
     if (!pull || !place || !("thread" in place)) return;
     let current = true;
     threads(pull).then(
-      (all) => current && setRead({ of: place, thread: all.find((t) => t.id === place.thread) }),
+      (all) => current && setRead({ of: place, thread: threadWith(pull, all, place.thread) }),
       // It stays "a comment": the review reads them again, and says why it can't.
       () => current && setRead(null),
     );
@@ -82,12 +92,17 @@ const NO_COMMENT = "Couldn't find the comment the link is to. It may have been d
 export const noFile = (path: string, why: string) => `Couldn't open ${path} in Files: ${why}.`;
 
 /** Says so on your own pull request when none of its `cards` is of the comment a link is to. */
-export function NoCard(props: { place: LinkPlace | undefined; threads: readonly PullThread[]; cards: PullThread[] }) {
+export function NoCard(props: {
+  pull: InboxPull;
+  place: LinkPlace | undefined;
+  threads: readonly PullThread[];
+  cards: PullThread[];
+}) {
   // As it opens: the card of one you resolve here goes too.
   const [says] = useState(() => {
-    const { place } = props;
+    const { pull, place } = props;
     if (!place || !("thread" in place)) return null;
-    const has = (all: readonly PullThread[]) => all.some((t) => t.id === place.thread);
+    const has = (all: readonly PullThread[]) => threadWith(pull, all, place.thread) !== undefined;
     if (has(props.cards)) return null;
     return has(props.threads)
       ? "The comment the link is to isn't here: it is settled, or your own. Threads in the review has it."

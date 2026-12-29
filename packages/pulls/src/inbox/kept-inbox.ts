@@ -61,7 +61,12 @@ const PULL: Record<Exclude<keyof GroupedPull, "host" | "fork" | "merging">, Chec
     having({
       build: text,
       policies: having({ passed: number, required: number }),
-      list: listOf(having({ id: text, name: text, about: text, state: text, blocking: flag, build: orNone(number) })),
+      list: listOf(
+        having({
+          ...{ id: text, name: text, about: text, state: text, blocking: flag },
+          ...{ build: orNone(number), job: orNone(number) },
+        }),
+      ),
     }),
   ),
   stats: orError(having({ files: number, added: number, removed: number })),

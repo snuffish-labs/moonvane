@@ -55,7 +55,7 @@ function Direct({ merge, ...frame }: Props) {
       action={{ name: "Ways to merge", all: WAYS.filter((w) => merging?.ways.includes(w.value)), way, onWay: setWay }}
       busyAction="Merging…"
       changes={`This changes ${target} on GitHub, and everyone sees it.${itself ? ` GitHub then deletes the branch ${source}.` : ""}`}
-      stillMerging={`GitHub has taken the merge and is still merging. #${id} leaves the list when it is done.${canDelete && deleteBranch ? ` The branch ${source} isn't deleted.` : ""}`}
+      stillMerging={`GitHub has taken the merge and is still merging. #${id} leaves the list when it is done. If it can't be merged, MoonVane says why.`}
       send={() => merge({ head, way, deleteBranch: canDelete && deleteBranch })}
     >
       {(busy) => (

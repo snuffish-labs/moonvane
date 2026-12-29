@@ -70,7 +70,7 @@ function standing({ policy, build }: Check, pull: InboxPull, now: number): strin
 function saysOf({ policy, build }: Check, pull: InboxPull, trouble: string | null): string | null {
   if (policy.state === "passed") return "Nothing to do.";
   if (build) return whyOf(build);
-  if (policy.about === "build" && policy.state === "failed" && trouble && !onGitHub(pull))
+  if (policy.about === "build" && policy.state === "failed" && trouble)
     return `Couldn't read why it failed: ${trouble}`;
   return policy.about === "votes" ? votesLine(pull.reviewers, onGitHub(pull) ? "reviewed" : "voted") : null;
 }
@@ -87,7 +87,7 @@ export function YourChecks(props: {
   ringOf: (session: string) => RingState | null;
   /** Its session asks on this page. */
   asks: boolean;
-  /** Why Azure DevOps' failed builds may be missing. */
+  /** Why failed builds on its host may be missing. */
   trouble: string | null;
 }) {
   const { pull, now, fixOf, ringOf, asks, trouble } = props;

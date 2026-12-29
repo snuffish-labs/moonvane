@@ -1270,6 +1270,46 @@ describe("going from one view to another", () => {
     expect(own).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: "501", id: 217 }));
   });
 
+  it("shows why a check on GitHub failed on your own pull request there, or why that couldn't be read", async () => {
+    const both = gitHubRead(Date.now());
+    if (both.state !== "on" || !both.read) throw new Error("GitHub has no list");
+    const { read } = both;
+    const its = {
+      id: "c1",
+      name: "test",
+      about: "build",
+      state: "failed",
+      blocking: false,
+      build: 7,
+      job: 70,
+    } as const;
+    const checks = { build: "failed" as const, policies: { passed: 0, required: 0 }, list: [its] };
+    const pulls = read.open.map((p) => (p.id === 217 ? { ...p, checks } : p));
+    const failed = {
+      ...{ organization: "example-labs/atlas", project: "atlas", repositoryId: "501", repository: "atlas", id: 7 },
+      ...{ pipeline: "CI", branch: "search", pull: 217, items: [], commit: "4e1b7d2", finished: read.at },
+      url: "https://github.com/example-labs/atlas/actions/runs/7",
+      step: { name: "npm test", log: "expected 59.33, got 59", cut: true, page: "/job/70#step:3:1" },
+      cause: null,
+    };
+    // Azure DevOps' trouble says nothing of a check on GitHub.
+    const none = { offline: false, signInRefused: false, next: null, failures: [] };
+    const builds = { ...none, state: "failed", error: "The token ran out" } as const;
+    const checksWith = async (more: Partial<typeof read>) => {
+      await open({ sessions: two, builds, gitHub: { ...both, read: { ...read, open: pulls, ...more } } });
+      await run("Search: find a place");
+      const view = await screen.findByRole("region", { name: "Your PR #217" });
+      await act(async () => void fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ })));
+      return within(view);
+    };
+    expect(await (await checksWith({ builds: [failed] })).findByText(/expected 59\.33, got 59/)).toBeTruthy();
+    cleanup();
+    const unread = await checksWith({ missingBuilds: ["The sign-in can't read runs."] });
+    expect(await unread.findByText("Couldn't read why it failed: The sign-in can't read runs.")).toBeTruthy();
+    cleanup();
+    expect((await (await checksWith({})).findByRole("listitem", { name: "test" })).textContent).toBe("testfailed");
+  });
+
   it("starts a review on GitHub at once, also while Azure DevOps's list is the last run's", async () => {
     const review = vi.fn(async (): Promise<string | null> => "b");
     const onChange = (fn: (inbox: Inbox) => void) => {

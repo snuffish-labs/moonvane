@@ -44,7 +44,7 @@ import { folding, PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { asEnter, askedOf, hasLatePush, hasNews, hasToWorkThrough, type OpenAt, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
-import { isReady, mergeOf, sentKey } from "./ready.js";
+import { isReady, isSent, mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
 import { syncWords } from "./sync-words.js";
 import { LeftOut, ViewMenu } from "./ViewMenu.js";
@@ -403,7 +403,7 @@ function InboxList(props: {
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
   const [merging, setMerging] = useState<MergePull | null>(null);
-  // Azure DevOps has these: the list shows them until a sync drops them.
+  // The host has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
   const claudeStep = (e: NextPull): NextStep => {
     const step = stepOf(e);
@@ -425,7 +425,7 @@ function InboxList(props: {
     if (starting.includes(keyOf(pull))) return "Starting Claude…";
     const { head } = pull;
     // One that Azure DevOps stopped has a reason again, and isn't ready.
-    return isReady(e) && head !== null && sent.includes(sentKey({ ...pull, head })) ? "Merge sent" : null;
+    return isReady(e) && head !== null && isSent({ ...pull, head }, sent) ? "Merge sent" : null;
   };
   const nextStep = (e: NextPull): NextStep => {
     const ready = mergeOf(e, inbox, sent);

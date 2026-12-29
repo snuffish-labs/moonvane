@@ -180,15 +180,23 @@ describe("a pull request's work item", () => {
 });
 
 describe("a link to a pull request", () => {
-  it("leads to none on GitHub with the same owner and number", () => {
-    const hub = { ...pull1482, host: "github" as const, repositoryId: "501" };
-    const links = (pull: InboxPull) => {
+  type To = Parameters<ReturnType<typeof linksOf>["toPull"]>[0];
+  const hub = { ...pull1482, host: "github" as const, repository: "web", repositoryId: "501" };
+
+  it("keeps an owner on GitHub apart from an organization with its name and the same numbers", () => {
+    const links = (pull: InboxPull, to: Partial<To> = {}) => {
       const both = { ...inbox, pulls: [pull] } as Inbox;
       const at = { view: "session", session: { id: "7", over: null } } as unknown as Route;
-      return linksOf(at, vi.fn(), both, () => "").toPull({ organization, id: 1482 });
+      return linksOf(at, vi.fn(), both, () => "").toPull({ organization, id: 1482, ...to });
     };
     expect(links(pull1482)).not.toBeNull();
     expect(links(hub)).toBeNull();
+    expect(links(hub, { organization: organization.toUpperCase(), repository: "Web" })).not.toBeNull();
+    expect(links(hub, { repository: "api" })).toBeNull();
+    expect(links({ ...pull1482, repository: "web" }, { repository: "web" })).toBeNull();
+    // An issue's pull request has the repository's id.
+    expect(links(hub, { repositoryId: "501" })).not.toBeNull();
+    expect(links(hub, { repositoryId: "502" })).toBeNull();
   });
 });
 

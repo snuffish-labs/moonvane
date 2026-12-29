@@ -95,7 +95,7 @@ import { hostOf, numberOf, onGitHub } from "./host.js";
 import { IterationsTab } from "./Iterations.js";
 import { useReadPush } from "./late-push.js";
 import { backToWords, useHoldsLinks, useLeft, useStays } from "./left.js";
-import { useGoesOn } from "./linked-place.js";
+import { threadWith, useGoesOn } from "./linked-place.js";
 import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, useNarrowReview } from "./Narrow.js";
@@ -1052,12 +1052,12 @@ export function PullReview({
     threads: {
       state: talk.state,
       stale: talk.key !== talkKey,
-      has: (thread) => readyOr(talk, []).some((t) => t.id === thread),
+      has: (thread) => threadWith(pull, readyOr(talk, []), thread) !== undefined,
       readAgain: () => setTalkReads((n) => n + 1),
     },
     onThread: (thread) => {
       setTab("threads");
-      setLedTo(thread);
+      setLedTo(threadWith(pull, readyOr(talk, []), thread)?.id ?? thread);
     },
     files: { state: loaded.state, stale, range },
     onEveryChange: () => openPushes(null),
