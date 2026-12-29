@@ -1461,7 +1461,7 @@ environment variables or arguments.
 
 **Claude Code's own login.** With `claudeLogin` on, main sends no token but the path of an empty folder (`SignIn` in
 `packages/core/src/protocol.ts`), and Claude Code signs in with the login it keeps itself
-([decision NNNN](decisions/NNNN-a-session-can-use-claude-codes-own-login.md)). MoonVane never reads that login.
+([decision 2408](decisions/2408-a-session-can-use-claude-codes-own-login.md)). MoonVane never reads that login.
 `buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
 folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
 host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP

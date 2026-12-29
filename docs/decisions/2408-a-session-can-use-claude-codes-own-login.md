@@ -1,4 +1,4 @@
-# NNNN. A session can use Claude Code's own login, when you choose it
+# 2408. A session can use Claude Code's own login, when you choose it
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
