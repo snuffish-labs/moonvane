@@ -3350,6 +3350,10 @@ function App({ views }: { views: SessionViews }) {
             showOver(null);
             dispatchSurfaceCommand({ kind: "show-app" }, session);
           },
+          shell: () => {
+            showOver(null);
+            dispatchSurfaceCommand({ kind: "show-terminal" }, session);
+          },
           shortcuts: () => setOverlay("shortcuts"),
           feedback: () => bridge().feedback.ask(),
           theme: () => switchTheme(setNotice),

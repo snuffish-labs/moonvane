@@ -99,6 +99,7 @@ do.
 | Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Take back | Ending a message a coordinator sent without you. Your word for it ends, or the standing rule covers nothing more there, and the session is told to do nothing more on it. What it did stays ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
+| Terminal | Your own shell in a session's folder, under its conversation. Only you open one and type in it ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). *Back to CLI* is another thing: it goes on with the session in your terminal app. |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Tour | The view that lists every feature MoonVane has and demonstrates each one, in the sidebar's place as Settings is. |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |

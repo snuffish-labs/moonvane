@@ -19,6 +19,7 @@ import { StatusPill } from "../../ui/components/StatusPill.js";
 import { useKeys } from "../bound-keys.js";
 import { Folded } from "../find/unfold.js";
 import { usePanelSize } from "../panel-size.js";
+import { onTabKeyDown } from "../parts/tab-keys.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
@@ -78,32 +79,6 @@ export type SurfaceStageProps = SurfaceCallbacks & {
 
 function formatAsker(item: SurfaceSnapshotItem): string {
   return item.asker.kind === "subagent" ? `Subagent ${item.asker.label ?? item.asker.id ?? "worker"}` : "Main session";
-}
-
-/** Moves focus and selection across a tablist on ArrowLeft, ArrowRight, Home, and End. */
-function onTabKeyDown(
-  e: React.KeyboardEvent<HTMLDivElement>,
-  ids: readonly string[],
-  activeId: string | null,
-  onSelect: (id: string) => void,
-): void {
-  if (ids.length === 0) return;
-  const current = Math.max(0, ids.indexOf(activeId ?? ""));
-  const next =
-    e.key === "ArrowRight"
-      ? (current + 1) % ids.length
-      : e.key === "ArrowLeft"
-        ? (current - 1 + ids.length) % ids.length
-        : e.key === "Home"
-          ? 0
-          : e.key === "End"
-            ? ids.length - 1
-            : -1;
-  const id = ids[next];
-  if (id === undefined) return;
-  e.preventDefault();
-  onSelect(id);
-  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
 }
 
 function AppTab({ app }: { app: StageApp }) {

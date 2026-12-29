@@ -110,14 +110,16 @@ function Groups({ groups }: Pick<MenuSubmenu, "groups">) {
  * The Mocka right-click menu (DESIGN.md *Menu*, decision 0029) around `children`, the area it opens on: at the pointer
  * on a right-click, at the focused element on ⇧F10 or the Menu key. Groups are split by a rule. The area is a `div`
  * that takes the usual `div` props and shows `data-open` while its menu is open. With text selected inside the area,
- * a right-click opens no menu of ours.
+ * a right-click opens no menu of ours, unless `drawn` says that the area draws its own text and selection.
  */
 export function ContextMenu({
   top,
   groups,
   children,
+  drawn = false,
   ...area
 }: Area & {
+  drawn?: boolean;
   top: MenuTop;
   groups: readonly (readonly (MenuAction | MenuSubmenu)[])[];
 }) {
@@ -127,7 +129,7 @@ export function ContextMenu({
         {...area}
         onContextMenuCapture={(e) => {
           area.onContextMenuCapture?.(e);
-          if (osMenu(e)) e.stopPropagation();
+          if (!drawn && osMenu(e)) e.stopPropagation();
         }}
       >
         {children}

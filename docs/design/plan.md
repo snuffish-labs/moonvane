@@ -2490,7 +2490,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD5.** claude.ai connectors in a session, on Claude Code's own login ([#2372](https://github.com/snuffish-labs/moonvane/issues/2372)).
 
-- **LD6.** A terminal in the session's folder ([#2373](https://github.com/snuffish-labs/moonvane/issues/2373)).
+- ✓ **LD6.** A terminal in the session's folder ([#2373](https://github.com/snuffish-labs/moonvane/issues/2373)).
 
 - ✓ **LD7.** `@` finds a file's name in the message box ([#2374](https://github.com/snuffish-labs/moonvane/issues/2374)).
 
@@ -2509,6 +2509,8 @@ Each view waits for a pick from three directions.
 - **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
 - **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+
+- ✓ **LD16.** A button that opens the running app ([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)).
 
 ## CU · Claude tests any app on your computer
 
