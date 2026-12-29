@@ -17,7 +17,7 @@ files:
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*{,/**}"
   # The workspace packages are linked folders, which electron-builder packs whole; main needs only their build.
   - "!node_modules/@moonvane/*/{src,tests,tsconfig*.json,vitest.config.ts}{,/**}"
-  # The terminals' native module (decision 2392) without its sources and Windows files, which are nearly all of its 63 MB.
+  # The terminals' native module (decision 2410) without its sources and Windows files, which are nearly all of its 63 MB.
   - "!node_modules/node-pty/{deps,scripts,src,third_party,typings,binding.gyp}{,/**}"
   - "!node_modules/node-addon-api{,/**}"
   - "!node_modules/node-pty/lib/**/*.map"

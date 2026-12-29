@@ -1,4 +1,4 @@
-# 2392. Terminals run in a process of their own, and are yours alone
+# 2410. Terminals run in a process of their own, and are yours alone
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

@@ -1,5 +1,5 @@
 // The shells of the terminals, each in a terminal of the system's own (node-pty). Runs in the terminal host, a process
-// of its own (decision 2392): what crashes in native code there takes neither the sessions nor main with it.
+// of its own (decision 2410): what crashes in native code there takes neither the sessions nor main with it.
 
 import { execFile } from "node:child_process";
 import { type IPty, spawn } from "node-pty";

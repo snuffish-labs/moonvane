@@ -1,5 +1,5 @@
 // The sessions' terminals (plan LD6): which there are, and what each wrote last. Their shells run in the terminal host.
-// Only the user opens one and types in it; Claude has no way to either (decision 2392).
+// Only the user opens one and types in it; Claude has no way to either (decision 2410).
 
 import { randomUUID } from "node:crypto";
 import type { Terminal, TerminalSize } from "../../shared/terminal.js";

@@ -1058,7 +1058,7 @@ foot, and `use-place.ts` follows where the page goes and what lies over it. `use
 loads with the first App tab, not with the window.
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
-([decision 2392](decisions/2392-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
+([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
 its own that main forks with the first terminal: `Shells` starts each in a terminal of the system's own with `node-pty`,
 a native module, looks up the command that runs in it, and holds one back while the window can't keep up. `Terminals`
 in main knows which there are and keeps the last 200,000 characters each wrote, to draw it again after a reload. The
