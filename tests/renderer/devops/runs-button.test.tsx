@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bothRuns } from "../../../src/renderer/devops/host.js";
-import { RunsButton } from "../../../src/renderer/devops/pipelines/RunsButton.js";
+import { RunsInBar } from "../../../src/renderer/devops/pipelines/RunsInBar.js";
 import type { Runs } from "../../../src/renderer/devops/pipelines/usePipelines.js";
 import { pipelineRuns } from "../../../src/renderer/example/pipelines-data.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
@@ -29,14 +29,16 @@ function Bar({ onShow, ...props }: { runs: Runs; place: Place | null; onShow: (r
   const [open, setOpen] = useState(false);
   return (
     <>
-      <RunsButton {...props} now={NOW} mac open={open} onOpen={setOpen} onShow={onShow} />
+      <RunsInBar {...props} now={NOW} mac open={open} onOpen={setOpen} onShow={onShow} />
       <input aria-label="Message" />
     </>
   );
 }
-function show(runs: Runs = all, place: Place | null = null) {
+const loaded = () => import("../../../src/renderer/devops/pipelines/RunsButton.js");
+async function show(runs: Runs = all, place: Place | null = null) {
   const onShow = vi.fn();
-  render(<Bar {...{ runs, place, onShow }} />);
+  await loaded();
+  await act(async () => render(<Bar {...{ runs, place, onShow }} />));
   return onShow;
 }
 const button = () => screen.queryByRole("button", { name: /^Pipelines: / });
@@ -46,25 +48,32 @@ async function open() {
   return within(await screen.findByRole("dialog", { name: "Pipelines" }));
 }
 
+// First, as the button's own file stays loaded from then on.
+it("opens the list with a press from before its button had loaded", async () => {
+  render(<Bar {...{ runs: all, place: null, onShow: () => {} }} />);
+  expect(button()).toBeNull();
+  expect((await open()).getByText("5 more passed last")).toBeTruthy();
+});
+
 describe("the button", () => {
   it.each([
     ["Pipelines: 2 failed · 2 run", all],
     ["Pipelines: 2 run", only("running", "queued", "passed")],
     ["Pipelines: 1 waits", only("queued", "passed")],
     ["Pipelines: All passed", only("passed")],
-  ])("says %s", (says, runs) => {
-    show(runs);
+  ])("says %s", async (says, runs) => {
+    await show(runs);
     expect(words()).toBe(says);
   });
 
-  it("counts only the runs of the place that the title bar shows", () => {
-    show(all, placeOfItem({ organization: "example-labs/atlas", project: "atlas" }));
+  it("counts only the runs of the place that the title bar shows", async () => {
+    await show(all, placeOfItem({ organization: "example-labs/atlas", project: "atlas" }));
     expect(words()).toBe("Pipelines: 1 failed · 1 runs");
   });
 
-  it("isn't there before the first read, without a sign-in or where nothing has run", () => {
+  it("isn't there before the first read, without a sign-in or where nothing has run", async () => {
     for (const runs of [{ state: "syncing" }, { state: "signed-out" }, only()] as Runs[]) {
-      show(runs);
+      await show(runs);
       expect(button()).toBeNull();
       cleanup();
     }
@@ -76,21 +85,21 @@ describe("the button", () => {
       "some couldn't be read",
       { ...only("passed"), failures: [{ organization: "GitHub", error: "It answered 500", partial: false }] },
     ],
-  ])("doesn't say that all passed when %s", (_, runs) => {
-    show(runs as Runs);
+  ])("doesn't say that all passed when %s", async (_, runs) => {
+    await show(runs as Runs);
     expect(screen.getByRole("button", { name: "Pipelines" }).querySelector('[data-state="idle"]')).toBeTruthy();
   });
 
   it.each(NEW_KEYS)("opens the list with %s once that is its key, and shows it", async (key) => {
     bindKeys({ "window.pipelines": key });
-    show();
+    await show();
     expect(button()?.textContent).toContain(keyText(key, true));
     act(() => pressKey(key));
     expect(await screen.findByRole("dialog", { name: "Pipelines" })).toBeTruthy();
   });
 
-  it("leaves its key to a message you write", () => {
-    show();
+  it("leaves its key to a message you write", async () => {
+    await show();
     const box = screen.getByRole("textbox");
     box.focus();
     fireEvent.keyDown(box, { key: "I", shiftKey: true });
@@ -103,7 +112,7 @@ describe("the short list", () => {
     within(list.getByRole("region", { name })).getAllByRole("button");
 
   it("has what runs, how far it came, and what failed last with the step that broke", async () => {
-    show();
+    await show();
     const list = await open();
     expect(list.getByText("2 failed, 2 run, 1 waits")).toBeTruthy();
     expect(rows(list, "Running").map((r) => r.textContent)).toEqual([
@@ -119,7 +128,7 @@ describe("the short list", () => {
   });
 
   it("starts on its first run, and shows the one you press in the Pipelines tab", async () => {
-    const onShow = show();
+    const onShow = await show();
     const list = await open();
     expect(document.activeElement).toBe(rows(list, "Running")[0]);
     const failed = items.find((r) => r.title === "Show VAT on every line");
@@ -130,7 +139,7 @@ describe("the short list", () => {
 
   it.each(["A", ...NEW_KEYS])("goes to all of them with %s", async (key) => {
     bindKeys({ "pipelines.all": key });
-    const onShow = show();
+    const onShow = await show();
     const list = await open();
     expect(list.getByRole("button", { name: /^See all in Work/ }).textContent).toContain(keyText(key, true));
     act(() => pressKey(key));
@@ -139,7 +148,7 @@ describe("the short list", () => {
   });
 
   it("says so when nothing runs or failed, and where it looked", async () => {
-    show(only("passed"), placeOfItem({ organization: "example-labs/tidy-cli", project: "tidy-cli" }));
+    await show(only("passed"), placeOfItem({ organization: "example-labs/tidy-cli", project: "tidy-cli" }));
     const list = await open();
     expect(list.getByText(/^All passed in .*tidy-cli$/)).toBeTruthy();
     expect(list.getByText("Nothing runs now, and nothing failed last.")).toBeTruthy();
@@ -172,7 +181,7 @@ describe("the short list", () => {
   });
 
   it("says when some runs couldn't be read", async () => {
-    show({ ...all, failures: [{ organization: "GitHub", error: "It answered 500", partial: false }] } as Runs);
+    await show({ ...all, failures: [{ organization: "GitHub", error: "It answered 500", partial: false }] } as Runs);
     expect((await open()).getByText(/^Some runs couldn't be read/)).toBeTruthy();
   });
 });

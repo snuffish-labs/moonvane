@@ -5,9 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Suspense, useEffect, useState } from "react";
 import type { Place } from "../../../shared/place.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
-import { layerOpen } from "../../../ui/sheet-open.js";
-import { isKey, useKeys } from "../../bound-keys.js";
-import { typing } from "../../keys.js";
+import { useKeys } from "../../bound-keys.js";
 import { lazyView } from "../../lazy-view.js";
 import { inPlace } from "../host.js";
 import { groupRuns, type RunGroups, standsIn } from "./groups.js";
@@ -27,7 +25,7 @@ function Ring({ going, failed, allPassed }: RunGroups & { allPassed: boolean }) 
   return <RunRing state="running" jobs={{ done: sum((j) => j.done), of: sum((j) => j.of) }} size={12} />;
 }
 
-/** Nothing while no pipeline has run where you look, or before the first read. */
+/** Stands in `RunsInBar`, which shows it once there are runs and opens it by its key. */
 export function RunsButton(props: {
   runs: Runs;
   /** The place whose runs alone count, null for all of them. */
@@ -42,26 +40,12 @@ export function RunsButton(props: {
   const { runs, place, now, mac, open, onOpen, onShow } = props;
   const chips = useKeys(mac);
   const items = runs.state === "synced" ? inPlace(runs.items, place) : [];
-  const on = items.length > 0;
   // The view it went to has the focus then, not the button.
   const [went, setWent] = useState(false);
   useEffect(() => {
-    if (!on) return;
-    const onPress = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || !isKey(e, "window.pipelines", mac)) return;
-      if (typing(e.target) || layerOpen()) return;
-      e.preventDefault();
-      setWent(false);
-      onOpen(true);
-    };
-    window.addEventListener("keydown", onPress);
-    return () => window.removeEventListener("keydown", onPress);
-  }, [on, mac, onOpen]);
-  // Else the list would open by itself once there are runs again.
-  useEffect(() => {
-    if (open && !on) onOpen(false);
-  }, [open, on, onOpen]);
-  if (runs.state !== "synced" || !on) return null;
+    if (open) setWent(false);
+  }, [open]);
+  if (runs.state !== "synced") return null;
   const partly = runs.failures.length > 0 || runs.error !== null || runs.offline;
   const groups = groupRuns(items);
   const { failed, running, waits, passed } = standsIn(groups, partly);
@@ -72,13 +56,7 @@ export function RunsButton(props: {
     onShow(run);
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={(to) => {
-        setWent(false);
-        onOpen(to);
-      }}
-    >
+    <Popover open={open} onOpenChange={onOpen}>
       <PopoverTrigger
         className="kd-button kd-runs-button"
         data-variant="secondary"

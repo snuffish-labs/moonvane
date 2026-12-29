@@ -112,6 +112,7 @@ import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import { bothBuilds, bothDiscussions, bothWork, hostOf, readInPlace } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
+import { RunsInBar } from "./devops/pipelines/RunsInBar.js";
 import { usePipelines } from "./devops/pipelines/usePipelines.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
@@ -241,7 +242,6 @@ const RunPlanDialog = lazyView(async () => (await import("./session-menu/RunPlan
 const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
 const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
 const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
-const RunsButton = lazyView(async () => (await import("./devops/pipelines/RunsButton.js")).RunsButton);
 const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
 const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).PullsView);
 const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
@@ -3034,9 +3034,7 @@ function App({ views }: { views: SessionViews }) {
       messages={messages}
       pipelines={
         <ErrorBoundary view="The pipelines' button">
-          <Suspense fallback={null}>
-            <RunsButton {...{ now, mac, place: onlyIn, ...runsButton }} />
-          </Suspense>
+          <RunsInBar {...{ now, mac, place: onlyIn, ...runsButton }} />
         </ErrorBoundary>
       }
       banner={
