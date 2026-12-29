@@ -55,6 +55,8 @@ static void started(pid_t pid, char *buffer, size_t size) {
   putchar(0);
   for (; args > 0 && at < end; args--) {
     size_t length = strnlen(at, (size_t)(end - at));
+    // A process can blank its arguments or make them one, and then what follows is the environment: NAME=value.
+    if (*at != '-' && memchr(at, '=', length)) break;
     fwrite(at, 1, length, stdout);
     putchar(0);
     at += length + 1;
