@@ -36,6 +36,8 @@ What we didn't pick:
 ## Consequences
 
 - It needs macOS 14 and MoonVane as a packaged app.
+- When an update changes the helper, System Settings still shows the old one's switches as on. They count for nothing, so
+  Claude tells you to remove them.
 - **Without a certificate, another program on the Mac can borrow the permissions.** One that already runs as you can sign
   itself with MoonVane's name and start the helper: an ad hoc signature says nothing of who made it. Signing both with one certificate, from Apple or made on the Mac, would close that: the
   helper could then ask for the same certificate on MoonVane.

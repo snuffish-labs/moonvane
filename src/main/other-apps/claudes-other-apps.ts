@@ -178,7 +178,7 @@ export class ClaudesOtherApps {
       ...(recording ? [] : ["Screen & System Audio Recording"]),
     ];
     throw new Error(
-      `macOS doesn't let MoonVane use other apps yet. Ask the user to turn on MoonVane App Control under ${missing.join(" and ")} in System Settings › Privacy & Security, and to tell you when it is done. Then open the app again.`,
+      `macOS doesn't let MoonVane use other apps yet. Ask the user to turn on MoonVane App Control under ${missing.join(" and ")} in System Settings › Privacy & Security, and to tell you when it is done. If it looks on there already, that is for an older build of it: the user removes that row with − first. Then open the app again, which has macOS ask again.`,
     );
   }
 
