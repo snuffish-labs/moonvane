@@ -81,6 +81,27 @@ export const starts: Record<string, () => Start> = {
       "Claude works on": () => say("1", { type: "usage", usage: usage(190_000, 3.02, 11, 83) }),
     },
   }),
+  "a newer build": () => ({
+    data: used,
+    answers: (bridge) => {
+      let tell: Parameters<typeof bridge.newerBuild.on>[0] | null = null;
+      bridge.newerBuild.on = (fn) => {
+        tell = fn;
+        fn({
+          commit: "9f3c1a7",
+          builtAt: new Date(now).setHours(0, 0, 0, 0),
+          yoursAt: now - 3 * DAY,
+          changes: 12,
+          newest: ["Show the running app beside the chat", "Move a workspace up or down", "Say what fills the context"],
+          url: "https://github.com/snuffish-labs/moonvane/actions/workflows/package.yml",
+        });
+        return () => {
+          tell = null;
+        };
+      };
+      bridge.newerBuild.notThis = async () => tell?.(null);
+    },
+  }),
   "near the limit": () => ({
     data: used,
     happens: {

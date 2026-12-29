@@ -111,6 +111,10 @@ const bridge: MoonVaneBridge = {
     closed: (ids) => ipcRenderer.invoke("tour:closed", ids),
     forget: () => ipcRenderer.invoke("tour:forget"),
   },
+  newerBuild: {
+    on: (fn, onError) => subscribe("newer-build:changed", "newer-build:get", fn, onError),
+    notThis: (commit) => ipcRenderer.invoke("newer-build:not-this", commit),
+  },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
   start: (cwd, mode, model, item, coordinate, worktree) =>

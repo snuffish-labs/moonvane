@@ -471,6 +471,34 @@ export const THE_APP: FeatureGroup = {
       },
     },
     {
+      id: "newer-build",
+      name: "A newer build",
+      does: "Says when there is a newer MoonVane, what is new in it and where to download it.",
+      wayIn: "Shows by itself at the foot of the sidebar.",
+      needs: "A MoonVane you downloaded, not one you started from its code.",
+      place: "session",
+      demonstration: {
+        from: "a newer build",
+        steps: [
+          {
+            says: "Newer build stands at the foot of the sidebar once there is one, with how many changes it has.",
+            does: [],
+            shows: "12 changes",
+          },
+          {
+            says: "Click it for the newest changes. Get it opens the build's page on GitHub, which has the files.",
+            does: [{ click: "Newer build" }],
+            shows: "A newer MoonVane",
+          },
+          {
+            says: "Not this one puts it away until there is a build after it.",
+            does: [{ click: "Not this one" }],
+            shows: { gone: "12 changes" },
+          },
+        ],
+      },
+    },
+    {
       id: "send-feedback",
       name: "Send feedback",
       does: "Mark what is wrong on a picture of the window, and file it as an issue.",

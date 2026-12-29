@@ -63,6 +63,7 @@ import type {
 } from "../../shared/ipc.js";
 import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
+import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
@@ -85,6 +86,7 @@ export type BridgeData = {
   errors?: AppError[];
   /** What the Tour marks features by; off without it, as in the example. */
   tourMarks?: TourMarks;
+  newerBuild?: NewerBuild;
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
   /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
@@ -436,6 +438,13 @@ export function installBridge(data: BridgeData): void {
         return () => undefined;
       },
       ...{ tried: refused, closed: async () => undefined, forget: refused },
+    },
+    newerBuild: {
+      on: (fn) => {
+        fn(data.newerBuild ?? null);
+        return () => undefined;
+      },
+      notThis: refused,
     },
     limits: (fn) => {
       fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });

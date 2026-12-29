@@ -2495,7 +2495,7 @@ Each view waits for a pick from three directions.
 
 - **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
 
-- **LD10.** A notice when a newer build is out ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)).
+- ✓ **LD10.** A notice when a newer build is out ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)).
 
 - **LD11.** Going back to an earlier message can put the files back too ([#2378](https://github.com/snuffish-labs/moonvane/issues/2378)).
 

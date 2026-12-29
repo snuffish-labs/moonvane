@@ -122,6 +122,7 @@ import type { ShortcutId } from "./default-keys.js";
 import type { KeyMap, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
+import type { NewerBuild } from "./newer-build.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
@@ -584,6 +585,13 @@ interface TourBridge {
   forget(): Promise<void>;
 }
 
+interface NewerBuildBridge {
+  /** Calls `fn` with the newer build to tell of, or null, then after each change, until the returned function is called. */
+  on(fn: (build: NewerBuild | null) => void, onError: (err: Error) => void): () => void;
+  /** Not this one: nothing is said until there is a build after `commit`'s. */
+  notThis(commit: string): Promise<void>;
+}
+
 /** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
 interface CloudBridge {
   /**
@@ -814,6 +822,7 @@ export type MoonVaneBridge = {
   setup: SetupBridge;
   app: AppBridge;
   tour: TourBridge;
+  newerBuild: NewerBuildBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

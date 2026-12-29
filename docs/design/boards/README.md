@@ -12,6 +12,10 @@ Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github
 its page, the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
 hasn't said how its app starts.
 
+The `NB-*` boards are a newer build at the sidebar's foot with what is new in it, in the full sidebar and on the rail. They are
+the left 400px of the window, taken from the build in Mocha and Latte on 2026-12-29, after Snuffish picked direction A, *At the foot
+of the sidebar*, that day ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)). The changes are made up.
+
 The `GS-*` boards are the guided start on a new computer, one step or failure each, taken from the build in Mocha and Latte on
 2026-12-29. The build follows direction *A · A guided start* which Snuffish picked from three for
 [#2329](https://github.com/snuffish-labs/moonvane/issues/2329). The accounts and repositories are made up.
