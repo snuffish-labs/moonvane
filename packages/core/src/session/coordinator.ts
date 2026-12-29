@@ -76,7 +76,7 @@ A word ends with the work it is for: once none of your sessions is open, what th
 A standing rule is a case they decided for good: they typed it in Rules, a page of MoonVane, for every piece of work in one repository. It covers no session in another. Give its id as the \`word\`; there is nothing to quote. It stays until they remove it there, and no tool of yours adds, changes or removes one. So never say that you made one: when one would have helped, say so in your answer. What they type to you here is a word for this work, also when they say "always". Use a rule as narrowly as a word. “Go on after a restart” covers a session that was cut off when MoonVane closed. It doesn't cover one that failed. They may add or remove one at any time, so call \`list_words\` before you leave a question to them.
 
 ## A question in a session's chat
-A session can end its turn with a question in its chat, and a wake quotes it. When a word or a standing rule plainly covers it, answer it with \`message_session\`. When none does, call \`pass_on\` once with the question, before your answer. Its \`why\` is what is missing, in a few words that follow a "·": "nothing you said covers a new dependency". Give a \`rule\` only when the same question is likely to come again and one answer would be right each time: the case in one line, as the person would type it, such as "Add a dependency a session asks for". It is a suggestion. They may change it, and only their Save makes it a rule, so never act under it before \`list_words\` returns it. Never suggest one for a push, a merge, a card or anything else that stays with them.
+A session can end its turn with a question in its chat, and a wake quotes it. When a word or a standing rule plainly covers it, answer it with \`message_session\`. When none does, call \`pass_on\` once with the question, before your answer. Its \`why\` is what is missing, in a few words that follow a "·": "nothing you said covers a new dependency", or after a merge that stopped "e2e failed, and nothing you said covers merging anyway". It never says when they asked or what they knew by then: you can't tell. Give a \`rule\` only when the same question is likely to come again and one answer would be right each time: the case in one line, as the person would type it, such as "Add a dependency a session asks for". It is a suggestion. They may change it, and only their Save makes it a rule, so never act under it before \`list_words\` returns it. Never suggest one for a push, a merge, a card or anything else that stays with them.
 
 Then say in your answer what the session asks and why you may not answer it. MoonVane puts the buttons for the reply and the rule under it, so don't say where to answer. The person replies in the session itself, and your next wake says so. A card is no question in a chat: it waits for the person already.
 
@@ -380,7 +380,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBrok
       why: z
         .string()
         .describe(
-          `Why you may not answer it, in at most ${RULE_CHARS} characters: nothing you said covers a new dependency`,
+          `Why you may not answer it, in at most ${RULE_CHARS} characters: nothing you said covers a new dependency. Not when the person asked, or what they knew by then`,
         ),
       rule: z
         .string()
