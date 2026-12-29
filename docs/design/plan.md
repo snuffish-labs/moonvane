@@ -2455,7 +2455,7 @@ A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing s
 - ✓ **GS1.** The welcome, Claude, GitHub, Azure DevOps and the end, after Snuffish's pick from three directions
   ([#2333](https://github.com/snuffish-labs/moonvane/issues/2333)).
 
-- **GS2.** The guide starts from the welcome, with its pictures
+- ✓ **GS2.** The guide starts from the welcome, with its pictures
   ([#2334](https://github.com/snuffish-labs/moonvane/issues/2334)).
 
 ## Docs
