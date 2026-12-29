@@ -2450,6 +2450,18 @@ every approval card that counts in future sessions too. The tracking issue is
 
 - **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
 
+## GS · The guided start
+
+A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing said what to do about it. Snuffish asked on
+2026-12-29 for a welcome that helps set it all up. The tracking issue is
+[#2329](https://github.com/snuffish-labs/moonvane/issues/2329).
+
+- ✓ **GS1.** The welcome, Claude, GitHub, Azure DevOps and the end, after Snuffish's pick from three directions
+  ([#2333](https://github.com/snuffish-labs/moonvane/issues/2333)).
+
+- ✓ **GS2.** The guide starts from the welcome, with its pictures
+  ([#2334](https://github.com/snuffish-labs/moonvane/issues/2334)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

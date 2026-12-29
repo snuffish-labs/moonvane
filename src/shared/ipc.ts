@@ -111,6 +111,7 @@ import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
+import type { SetupTool, SetupTools } from "../main/setup/tools.js";
 import type { Entry, PastAsk, Waiting } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
@@ -523,6 +524,18 @@ export type PlanBridge = {
 };
 
 /** What the Tour marks features by (plan TR15). Main keeps it in the profile and sends it nowhere. */
+/** The guided start on a new computer (plan GS). */
+export interface SetupBridge {
+  /** Whether the window opens on it: a new user who hasn't finished or skipped it. */
+  welcome(): Promise<boolean>;
+  /** The user finished or skipped it. */
+  done(): Promise<void>;
+  /** Where Claude Code, the GitHub CLI and the Azure CLI are, looked for again each time. */
+  tools(): Promise<SetupTools>;
+  /** Opens a terminal that signs in with `tool`; rejects with why it can't. */
+  signIn(tool: SetupTool): Promise<void>;
+}
+
 interface TourBridge {
   /**
    * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
@@ -759,6 +772,7 @@ export type MoonVaneBridge = {
   folderAt(cwd: string): Promise<SessionFolder>;
   /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
   cloud: CloudBridge;
+  setup: SetupBridge;
   tour: TourBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;

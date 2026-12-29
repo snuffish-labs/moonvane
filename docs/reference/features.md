@@ -309,6 +309,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Settings | Every setting in one place, with a search over all of them. A change is saved as you make it. | Settings in More, the menu at the foot of the sidebar. | ⌘, · Space , | |
+| Set up MoonVane | Signs you in to Claude, GitHub and Azure DevOps, one step at a time. It opens by itself on a new computer. | “setup” in ⌘K. | | |
 | Accent, density and type | The colour of the buttons, how much fits on screen, how large the text is and which font code has. | Settings › Appearance. | | |
 | Light or dark | Switch at once, or have it follow your computer. | The moon in the title bar, or Settings › Appearance. | Space T | |
 | Spinner, motion and icon | How the mark moves while a session works, less motion everywhere, and the Dock icon's look. | Settings › Appearance. | | |

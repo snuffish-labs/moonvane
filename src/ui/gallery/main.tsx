@@ -741,6 +741,7 @@ function WindowSample() {
         onZoom={() => undefined}
         onSettings={() => undefined}
         onTour={() => undefined}
+        onSetup={() => undefined}
         tourCrumb=""
         vim={vimOf(DEFAULT_SETTINGS)}
         onFeedback={() => undefined}

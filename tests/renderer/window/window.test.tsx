@@ -166,6 +166,7 @@ function win(
       onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
+      onSetup={vi.fn()}
       tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
@@ -219,6 +220,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       onZoom={vi.fn()}
       onSettings={vi.fn()}
       onTour={vi.fn()}
+      onSetup={vi.fn()}
       tourCrumb=""
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
@@ -686,6 +688,7 @@ describe("the window", () => {
       onZoom: vi.fn(),
       onSettings: vi.fn(),
       onTour: vi.fn(),
+      onSetup: vi.fn(),
       tourCrumb: "",
       onFeedback: vi.fn(),
       onDropFolder: vi.fn(),
@@ -1332,6 +1335,7 @@ describe("the Space leader", () => {
       onShortcuts: vi.fn(),
       onSettings: vi.fn(),
       onTour: vi.fn(),
+      onSetup: vi.fn(),
       tourCrumb: "",
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
@@ -1675,6 +1679,7 @@ describe("hints", () => {
         onZoom={vi.fn()}
         onSettings={vi.fn()}
         onTour={vi.fn()}
+        onSetup={vi.fn()}
         tourCrumb=""
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
@@ -1876,6 +1881,7 @@ describe("the command line", () => {
         onNext={vi.fn()}
         onNew={vi.fn()}
         onTour={vi.fn()}
+        onSetup={vi.fn()}
         tourCrumb=""
         onShortcuts={vi.fn()}
         onPalette={vi.fn()}
@@ -1919,6 +1925,7 @@ describe("the command line", () => {
     expect([...document.querySelectorAll(".kd-cmd-name")].map((n) => n.textContent)).toEqual([
       ":session",
       ":settings",
+      ":setup",
       ":search",
       ":send-feedback",
     ]);
@@ -3706,6 +3713,7 @@ describe("window-wide folder drop", () => {
           onZoom={vi.fn()}
           onSettings={vi.fn()}
           onTour={vi.fn()}
+          onSetup={vi.fn()}
           tourCrumb=""
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}

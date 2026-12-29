@@ -359,6 +359,19 @@ What failed outside any one view, across the window under the title bar (boards 
 - `--error-surface` over a `--rule` `--line` hairline, inset `--space-2` `--space-4`, `--text-sm`: a ✗ in `--error`, the title in weight 600, then its lines in `--fg`, and Dismiss (quiet) at the right.
 - Many that failed at once are a line per reason with the first three names and how many more. Show all (quiet, before Dismiss) lists each on a line of its own, at most 33% of the window's height, which scrolls; what holds for all of them stays under the list.
 
+### The guided start
+
+A step on the sky, over the window under the title bar (boards `GS-*`, `src/renderer/setup/setup.css`).
+
+- **Ground:** `--pick-surface` with the empty state's sky, one and three quarter `--dialog` wide, and its ground at the foot.
+- **Column:** `--dialog` wide in the middle. A `--text-lead` heading at 700, a sentence at `--text-base`, then Settings' rows.
+- **Marks:** a 14px ring at `--stroke-1`: `--success` with a tick for done, `--error` with a cross for failed, `--accent`
+  with a dot for now, `--fg-3` for not done, and `--fg-3` with a dash for skipped. Each has its word for a screen reader.
+- **Steps:** a strip on `--surface-raised` at `--text-sm` 600, `--fg-2`, and `--fg` for the step you are on.
+- **Command:** `--font-mono` at `--text-sm` on `--surface` in a hairline, its buttons beside it.
+- **Foot:** what leaves at the left, what goes on at the right. The primary button has the focus, so ↵ goes on.
+  Over a step longer than the window it stays at the bottom edge, on `--pick-surface`.
+
 ### The Tour's marks
 
 In the Tour's list (board `TR-marks`, `src/renderer/tour/TourView.tsx`).

@@ -1,0 +1,165 @@
+/* The guided start (boards GS-*): home's sky over the whole window under the title bar, with one step on it. */
+.kd-setup-under {
+  inset: var(--bar-h) 0 0;
+  background: none;
+}
+.kd-setup-view {
+  position: fixed;
+  inset: var(--bar-h) 0 0;
+  display: block;
+  width: 100vw;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-0);
+  background: var(--pick-surface);
+  color: var(--fg);
+  /* It stands in the body, outside the window that sets these. */
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  overflow: hidden auto;
+}
+.kd-setup-sky {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--dialog) / 2);
+  width: calc(var(--dialog) * 1.75);
+}
+.kd-setup-view > .kd-ground {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  height: calc(2 * var(--space-16));
+}
+.kd-setup-steps {
+  position: relative;
+  display: flex;
+  gap: var(--space-6);
+  width: max-content;
+  margin: var(--space-8) auto 0;
+  padding: var(--space-2) var(--space-4);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+}
+.kd-setup-steps > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-setup-steps > [aria-current] {
+  color: var(--fg);
+}
+.kd-setup-column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: min(100%, calc(var(--dialog) + 2 * var(--space-4)));
+  margin: 0 auto;
+  padding: calc(3 * var(--space-16)) var(--space-4) var(--space-16);
+}
+.kd-setup-column[data-step] {
+  padding-top: var(--space-16);
+}
+.kd-setup-column > h1 {
+  margin: 0;
+  font-size: var(--text-lead);
+  font-weight: 700;
+  line-height: var(--leading-lead);
+}
+/* Focused for the keyboard and a screen reader when its step opens; nothing to press. */
+.kd-setup-column > h1:focus {
+  outline: none;
+}
+.kd-setup-column > p {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kd-setup-column .kd-settings-caps {
+  color: var(--fg);
+}
+.kd-setup-column > .kd-setup-error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--error);
+}
+.kd-setup-column .kd-settings-error {
+  margin: 0;
+}
+.kd-setup-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--fg-3);
+  stroke-width: var(--stroke-1);
+}
+.kd-setup-mark[data-how="done"] {
+  stroke: var(--success);
+}
+.kd-setup-mark[data-how="failed"] {
+  stroke: var(--error);
+}
+.kd-setup-mark[data-how="now"] {
+  stroke: var(--accent);
+}
+.kd-setup-dot {
+  fill: var(--accent);
+}
+.kd-setup-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  padding: var(--space-3) var(--space-4);
+}
+.kd-settings-rows > * + .kd-setup-block,
+.kd-setup-block + .kd-settings-row,
+.kd-settings-rows > .kd-setup-pair {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-setup-pair {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-4);
+}
+.kd-setup-pair > .kd-settings-row {
+  flex: 1;
+  min-width: 0;
+}
+.kd-setup-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.kd-setup-command {
+  flex: 1;
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+/* Stays in view over a step longer than the window. */
+.kd-setup-foot {
+  position: sticky;
+  bottom: 0;
+  border-radius: var(--radius-2);
+  background: var(--pick-surface);
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

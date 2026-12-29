@@ -7,6 +7,10 @@ To render a board again after the canvas changes: serve the board's `.dc.html` w
 HTTP, open it in Playwright at 1440×900, screenshot it as `<Board>-<mocha|latte>.png` here, and say in the PR which
 boards changed.
 
+The `GS-*` boards are the guided start on a new computer, one step or failure each, taken from the build in Mocha and Latte on
+2026-12-29. The build follows direction *A · A guided start* which Snuffish picked from three for
+[#2329](https://github.com/snuffish-labs/moonvane/issues/2329). The accounts and repositories are made up.
+
 The `CT-*` boards come from the [chat canvas](https://claude.ai/artifact/2DCvcgvXvZVLH5dwLZvrEW). `CT-open`, `CT-wide`,
 `CT-narrow` and `CT-phase` are whole windows, one file per theme; `CT-narrow` is 900 wide. The `CT-state-*` files show
 one state each, Mocha beside Latte in one file. `CT-yours`

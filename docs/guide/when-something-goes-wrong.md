@@ -3,6 +3,18 @@
 Find the symptom, check what its section says, and fix it. If none fits, [send feedback](#send-feedback) with the
 logs attached.
 
+## A step of the setup doesn't work
+
+The setup opens by itself on a new computer, and with **Set up MoonVane** in ⌘K after that.
+
+| The step says | Do |
+| --- | --- |
+| MoonVane can't find Claude Code, or the GitHub CLI | Install it with the command in the step, then come back to MoonVane or press **Check again**. If it is somewhere else than `~/.local/bin`, your `PATH` or Homebrew's folder, set `MOONVANE_CLAUDE` to Claude Code's path. |
+| MoonVane can't find a terminal to open | Press **Copy** and run the command in your own terminal. |
+| The token MoonVane has doesn't work | Make a new one with the command in the step and paste it, or press **Try again** if you were offline. |
+| Couldn't read GitHub | Run `gh auth login` from the step, then press **Try again**. |
+| No Azure CLI on this computer | Sign in with a token instead, or install the CLI. |
+
 ## A setup check on home has no tick
 
 Home lists three checks at the foot of the sidebar (`src/main/sessions/setup-checks.ts`). Hover one for what to do.
