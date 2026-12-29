@@ -99,7 +99,7 @@ function ServerRow(props: {
       <StatusRing state={RINGS[state]} size={14} />
       <div className="kd-app-server-text">
         <span className="kd-app-server-name">{name}</span>
-        <span className="kd-app-note" data-tone={state === "ended" ? "error" : undefined}>
+        <span className="kd-app-note" role="status" data-tone={state === "ended" ? "error" : undefined}>
           {stateWords(server)}
         </span>
         {command !== null && <code className="kd-app-command">{command}</code>}
