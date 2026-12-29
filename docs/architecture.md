@@ -1492,9 +1492,9 @@ rules and `.mcp.json` from every folder above, skills, agents and commands up to
 A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
 At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
 repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
-worktree is a fingerprint kept for it. *Remember* on such a worktree's card is kept for the repository in the same way
-([decision NNNN](decisions/NNNN-a-worktrees-remember-holds-for-its-repository.md)), beside the fingerprints that are
-there, since a worktree's branch can have other settings.
+worktree is the fingerprint kept for it. *Remember* on such a worktree's card holds for the repository and all its worktrees
+([decision NNNN](decisions/NNNN-a-worktrees-remember-holds-for-its-repository.md)). It is kept under `worktreesOf` in core's
+`protocol.ts`, apart from the folder's own answer, and compared by `worktreeFingerprint` in the repository's folder too.
 
 Each of your own pull requests has a clone of its own, so their trust is kept by repository: `pullTrustKey` in
 `src/shared/pull-trust.ts`, passed as `--trust-for`. The host skips the card when the clone's own fingerprint is the one

@@ -3,6 +3,7 @@
 
 import type { Team } from "@moonvane/azure-devops/protocol";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { worktreesOf } from "@moonvane/core/protocol";
 import {
   ACCENTS,
   type Accent,
@@ -143,7 +144,7 @@ export type Settings = {
   dockBounce: DockBounce;
   /**
    * Folders whose project settings the user trusted for good, by the fingerprint of those settings then (core's
-   * `trustFingerprint`); a session asks again once they change. A repository can have several, with a space between. Written from the trust card, never from the window.
+   * `trustFingerprint`); a session asks again once they change. Written from the trust card, never from the window.
    */
   trustedFolders: Record<string, string>;
   /** The use of a plan window, in percent, at which its meter turns amber; null warns only when the plan does. */
@@ -468,7 +469,8 @@ function removalOf(key: unknown, value: unknown, now: Settings): Partial<Setting
     if (typeof value !== "string" || !(value in now.trustedFolders)) {
       throw new Error(`${String(value)} is not a remembered folder`);
     }
-    const { [value]: _forgotten, ...rest } = now.trustedFolders;
+    // What a worktree's card remembered covers the folder too, so it goes along.
+    const { [value]: _forgotten, [worktreesOf(value)]: _trees, ...rest } = now.trustedFolders;
     return { trustedFolders: rest };
   }
   if (key === "readAgain") {

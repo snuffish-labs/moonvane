@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { handoffMarkdown } from "@moonvane/core";
-import type { HostMsg, MainMsg, PoolMainMsg } from "@moonvane/core/protocol";
+import { type HostMsg, type MainMsg, type PoolMainMsg, worktreesOf } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../../../src/main/plans/handoffs.js";
 import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
@@ -1944,6 +1944,8 @@ describe("starting from a handoff", () => {
       ]);
       const inside = { checkout: web, folder: join(web, "api") };
       expect(await trustedAfter([TRUSTED], forget, inside)).toEqual([undefined, undefined]);
+      const forgetTrees = (s: Sessions) => s.forgetTrust(worktreesOf(web));
+      expect(await trustedAfter([TRUSTED], forgetTrees, inside)).toEqual([undefined, undefined]);
       // Its worktree is gone, so only what was saved says where that was made from.
       const { sessions } = setup();
       const [saved] = await openWith([TRUSTED]);

@@ -17,12 +17,12 @@ Direction A, *The box means the repository*, which Snuffish picked from three on
 ([#2419](https://github.com/snuffish-labs/moonvane/issues/2419)).
 
 - **The box names the repository.** It says *Remember for shop-web and its worktrees, until its settings change*. The
-  answer is kept under the repository's folder and holds there and in every worktree MoonVane makes of it.
+  answer holds in the repository's own folder and in every worktree MoonVane makes of it.
 - **The same settings only.** What is kept is the fingerprint the repository would have with what the worktree loads
   (`worktreeFingerprint`). A changed hook, permission or MCP server asks again.
-- **Beside what is remembered already.** A worktree's branch can have other settings than the repository's folder, so
-  remembering those doesn't forget the folder's, as [2178](2178-trust-in-your-own-pull-requests-is-remembered-by-repository.md)
-  has it for your pull requests. Remember in the repository's own folder still keeps only what that folder has.
+- **Apart from the folder's own answer.** The repository's folder can load a file from above it that no worktree does. If
+  both answers were one, each would replace the other, and the two would take turns asking.
+- **Only the last.** As for a folder, a worktree's Remember replaces the one before, so settings you left ask again.
 - **A worktree you made yourself** says *this folder*, as before.
 
 What we didn't pick: a second box for the worktree alone, and an *Always trust shop-web* button in place of the box.
@@ -31,5 +31,6 @@ What we didn't pick: a second box for the worktree alone, and an *Always trust s
 
 - You can't remember one worktree alone. Without the box, the session still keeps its answer
   ([2420](2420-a-session-keeps-its-trust.md)).
-- Going back to settings that a worktree's card remembered asks nothing, also in the repository's own folder.
-- Settings › Permissions lists the repository's folder, and Forget there ends it for all of them.
+- Two worktrees whose branches have other settings can't both be remembered. The sessions in them still keep their answers.
+- Settings › Permissions lists it as the repository's folder *and its worktrees*, with Forget. Forgetting the folder itself
+  forgets it too, since it covers the folder.

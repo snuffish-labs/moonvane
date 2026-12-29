@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { worktreesOf } from "@moonvane/core/protocol";
 import "../../helpers/setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -421,6 +422,15 @@ describe("Settings", () => {
     view();
     fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
     expect(screen.getByText("Nothing yet. Always on an approval card allows that kind of call.")).toBeTruthy();
+  });
+
+  it("lists what a worktree's card remembered by its repository, and forgets it", async () => {
+    const onForgetFolder = vi.fn(async () => undefined);
+    const key = worktreesOf("/work/shop");
+    view(vi.fn(), { ...snapshot, trustedFolders: { [key]: "ab" } }, vi.fn(), onForgetFolder);
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forget /work/shop and its worktrees" }));
+    await waitFor(() => expect(onForgetFolder).toHaveBeenCalledWith(key));
   });
 
   it("lists the folders the trust card remembered, and forgets one", async () => {

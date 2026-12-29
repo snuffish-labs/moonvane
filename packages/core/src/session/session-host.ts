@@ -49,6 +49,7 @@ import {
   SAID_FLAG,
   type SignIn,
   type SubagentInfo,
+  worktreesOf,
 } from "../protocol.js";
 import {
   currentSessionContext,
@@ -374,6 +375,12 @@ type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor" | "trustedBefore">;
 /** The name `trustFor` ends in. */
 const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
 
+/** Whether `repository` was remembered on a worktree's card with the settings that `cwd`, it or a worktree of it, loads. */
+function inWorktrees(remembered: ReadonlyMap<string, string>, cwd: string, repository: string): boolean {
+  const kept = remembered.get(worktreesOf(repository));
+  return kept !== undefined && kept === worktreeFingerprint(cwd, repository);
+}
+
 /** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
 function trustedAlready(
   cwd: string,
@@ -382,12 +389,18 @@ function trustedAlready(
   planTrusted: ReadonlyMap<string, string>,
   fp: string,
 ): string | null {
-  if (isRemembered(remembered, realpathSync(cwd), fp))
-    return "Trusted this folder's project settings, as you asked to remember.";
+  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  const root = realpathSync(cwd);
+  if (inWorktrees(remembered, root, root))
+    return "Trusted this folder's project settings: they are the ones you asked to remember for it and its worktrees.";
   if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
     return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
   // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
-  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+  if (
+    worktreeOf !== null &&
+    (inWorktrees(remembered, cwd, worktreeOf) ||
+      isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+  )
     return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
   if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
   if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
@@ -447,7 +460,11 @@ async function askFolderTrust(
 function rememberedAs(cwd: string, { worktreeOf, trustFor }: Whose, fp: string) {
   if (trustFor !== null) return { at: trustFor, as: fp, named: { repository: repositoryIn(trustFor) } };
   if (worktreeOf === null) return { at: cwd, as: fp, named: {} };
-  return { at: worktreeOf, as: worktreeFingerprint(cwd, worktreeOf), named: { worktreeOf: basename(worktreeOf) } };
+  return {
+    at: worktreesOf(worktreeOf),
+    as: worktreeFingerprint(cwd, worktreeOf),
+    named: { worktreeOf: basename(worktreeOf) },
+  };
 }
 
 /** Runs one MoonVane session over `opts.host`, reporting completion via `opts.onExit`. */

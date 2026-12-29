@@ -68,6 +68,11 @@ export type McpServerInfo = {
   /** Empty until it is connected. */
   tools: McpToolInfo[];
 };
+/**
+ * What Remember on the card of a worktree MoonVane made is kept under, beside the folders: `repository`'s own answer
+ * stays apart, so neither replaces the other where the two load other settings.
+ */
+export const worktreesOf = (repository: string) => `worktrees-of/${repository}`;
 export type TrustCard = {
   id: string;
   kind: "trust";

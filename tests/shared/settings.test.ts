@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { worktreesOf } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
 import {
   archiveChange,
@@ -190,6 +191,10 @@ describe("MoonVane's settings", () => {
     expect(() => changeOf("repoCheckouts", {}, now)).toThrow('There is no setting "repoCheckouts"');
     expect(changeOf("forgetFolder", "/work/a", now)).toEqual({ trustedFolders: { "/work/b": "cd" } });
     expect(() => changeOf("forgetFolder", "/work/c", now)).toThrow("/work/c is not a remembered folder");
+    // What a worktree's card remembered goes with its repository's folder, and can go alone.
+    const trees = { ...now, trustedFolders: { "/work/a": "ab", [worktreesOf("/work/a")]: "ef" } };
+    expect(changeOf("forgetFolder", "/work/a", trees)).toEqual({ trustedFolders: {} });
+    expect(changeOf("forgetFolder", worktreesOf("/work/a"), trees)).toEqual({ trustedFolders: { "/work/a": "ab" } });
     expect(changeOf("readAgain", "shop/r1", { ...now, neverRead: { "shop/r1": "api", "shop/r2": "web" } })).toEqual({
       neverRead: { "shop/r2": "web" },
     });

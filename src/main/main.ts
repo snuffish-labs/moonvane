@@ -628,8 +628,7 @@ function handleTrustMsg(all: Sessions, id: string, msg: Extract<HostMsg, { type:
     for (const other of plans.trustFolder(id, msg.cwd, msg.fingerprint)) sendTrusted(all, other);
     return;
   }
-  const from = all.list().find((s) => s.id === id)?.cwd ?? msg.cwd;
-  settingsStore.rememberTrust(msg.cwd, msg.fingerprint, from, () => {
+  settingsStore.rememberTrust(msg.cwd, msg.fingerprint, () => {
     for (const other of all.list()) sendTrusted(all, other.id);
   });
 }
