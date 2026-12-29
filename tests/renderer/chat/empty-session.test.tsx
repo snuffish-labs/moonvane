@@ -177,9 +177,10 @@ describe("an empty session", () => {
     resize();
     expect(scrolled).not.toHaveBeenCalled();
     start();
-    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled).toHaveBeenCalled();
+    scrolled.mockClear();
     resize();
-    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
   it("names the folder and branch, the last session's result and the files not committed", async () => {

@@ -3013,6 +3013,22 @@ describe("older turns (CT8)", () => {
       await page.keyboard.press("Meta+1");
       await expect.poll(left).toBe(0);
 
+      // Its own Review doesn't lose your place, and neither does it make you stay there once you have left the session.
+      await scrollTo(90);
+      await page.keyboard.press("Meta+Shift+r");
+      await log.waitFor({ state: "hidden" });
+      await page.keyboard.press("Meta+Shift+r");
+      await log.waitFor();
+      await page.waitForTimeout(100);
+      expect(await top()).toBe(90);
+      await page.keyboard.press("Meta+Shift+r");
+      await log.waitFor({ state: "hidden" });
+      await page.keyboard.press("Meta+2");
+      await page.keyboard.press("Meta+1");
+      await page.keyboard.press("Meta+Shift+r");
+      await log.waitFor();
+      await expect.poll(left).toBe(0);
+
       // What is drawn under the newest turn after that, such as a coordinator's next step, comes into view, until you
       // press something: from then on it leaves you where you are.
       const grow = () =>
@@ -3058,6 +3074,40 @@ describe("older turns (CT8)", () => {
       await page.close();
     },
   );
+});
+
+describe("a coordinator's conversation", () => {
+  it("is at its end each time you go to it, and where you scrolled to when you come back from Landing", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 420 },
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.addInitScript(installBridge, withEntries(decidedInTurn("newest")));
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+1");
+    const log = page.locator(".kd-chat:visible");
+    const top = () => log.evaluate((el) => Math.round(el.scrollTop));
+    const left = () => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+    await expect.poll(top).toBeGreaterThan(40);
+    await expect.poll(left).toBe(0);
+
+    await log.evaluate((el) => el.scrollTo(0, 20));
+    await page.getByRole("tab", { name: "Landing" }).click();
+    await log.waitFor({ state: "hidden" });
+    await page.getByRole("tab", { name: "Conversation" }).click();
+    await log.waitFor();
+    // Long enough for a late scroll of the chat to have moved it.
+    await page.waitForTimeout(200);
+    expect(await top()).toBe(20);
+
+    await page.keyboard.press("Meta+0");
+    await log.waitFor({ state: "hidden" });
+    await page.keyboard.press("Meta+1");
+    await expect.poll(left).toBe(0);
+    await page.close();
+  });
 });
 
 describe("Look at what a coordinator decided (CO6)", () => {

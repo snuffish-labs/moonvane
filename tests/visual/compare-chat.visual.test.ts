@@ -365,11 +365,7 @@ const orderPull = (over: Partial<InboxPull>): BridgeData => {
 };
 
 /** Scrolls up from the end, where a session opens, to the log's top, which these boards draw. */
-const scrollUp = (p: Page) =>
-  p.locator(".kd-chat:visible").evaluate((log) => {
-    log.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-    log.scrollTo(0, 0);
-  });
+const scrollUp = (p: Page) => p.locator(".kd-chat:visible").evaluate((log) => log.scrollTo(0, 0));
 
 const BOARDS: Board[] = [
   {

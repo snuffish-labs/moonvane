@@ -64,6 +64,8 @@ function readOn({ block, share, over, width }: Reading, log: Element): void {
 interface PlaceProps {
   /** An empty session scrolls as one, message box and all, so following the log's end would take the box out of view. */
   follows: boolean;
+  /** Whether the session is the one you are at, whatever stands over its chat; each time it gets so, you land. */
+  inView: boolean;
   /** You write on what the log shows: it stays there, and follows again after. */
   holds: boolean;
   messages: readonly unknown[];
@@ -75,7 +77,7 @@ interface PlaceProps {
 }
 
 /** The log's scrolling. `missed`: the newest turn ended, or waits, under the older ones you are reading. */
-export function useLogPlace({ follows, holds, messages, cards, working, news }: PlaceProps) {
+export function useLogPlace({ follows, inView, holds, messages, cards, working, news }: PlaceProps) {
   const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
@@ -83,11 +85,16 @@ export function useLogPlace({ follows, holds, messages, cards, working, news }: 
   const reading = useRef<Reading | null>(null);
   const now = useRef({ messages, holds });
   now.current = { messages, holds };
+  /** Where the log was when it last went to its end. */
+  const endedAt = useRef(0);
   /** Keeps you at the end you just landed on while more is drawn there; null once you have pressed or scrolled. */
   const settling = useRef<ResizeObserver | null>(null);
   const [missed, setMissed] = useState(false);
 
-  const toEnd = useCallback(() => end.current?.scrollIntoView({ block: "end" }), []);
+  const toEnd = useCallback(() => {
+    end.current?.scrollIntoView({ block: "end" });
+    endedAt.current = log.current?.scrollTop ?? 0;
+  }, []);
   const settled = useCallback(() => {
     settling.current?.disconnect();
     settling.current = null;
@@ -106,9 +113,11 @@ export function useLogPlace({ follows, holds, messages, cards, working, news }: 
     // While you drag the sidebar's edge, the last width's scroll is told of once the log has its next width.
     goOn();
     pinned.current = atBottom(log.current);
+    // Growth alone leaves the log where it was; you, or a screen reader, moved it up.
+    if (!pinned.current && log.current.scrollTop < endedAt.current) settled();
     reading.current = pinned.current ? null : readingIn(log.current);
     if (!isBelow(newest.current, log.current)) setMissed(false);
-  }, [goOn]);
+  }, [goOn, settled]);
 
   /** Goes to the newest turn's start, in a glide you can stop by scrolling, or at once where nothing may move. */
   const jump = useCallback(() => {
@@ -164,8 +173,8 @@ export function useLogPlace({ follows, holds, messages, cards, working, news }: 
   // session you switch away from is hidden, so its log has no height until you come back.
   useEffect(() => {
     if (!follows) return;
-    /** What the log had when it was hidden, and whether its session stayed in view, as with only the stage shown. */
-    let left: { seen: readonly unknown[]; stays: boolean } | null = null;
+    /** What the log had when it was hidden, as it may be already; null while it shows. */
+    let left: readonly unknown[] | null = log.current?.clientHeight === 0 ? now.current.messages : null;
     // A coordinator's next step or a diagram is drawn after the messages are. What you open yourself grows too, and that
     // stays where you pressed, so this ends with your first press. Landing's own scroll is told of a frame later, when
     // more may stand under it, so `pinned` can't say here whether you are at the end.
@@ -178,33 +187,37 @@ export function useLogPlace({ follows, holds, messages, cards, working, news }: 
       });
       for (const row of [newest.current, end.current?.previousElementSibling]) if (row) settling.current.observe(row);
     };
-    const comeBack = ({ seen, stays }: NonNullable<typeof left>) => {
-      // Scrolled up in a session you didn't leave, where nothing has happened since, or with a note half written, you go
-      // on where you were.
-      if (now.current.holds || (stays && !pinned.current && seen === now.current.messages)) return goOn();
+    const land = () => {
+      if (now.current.holds) return;
       pinned.current = true;
       toEnd();
       settle();
     };
+    const follow = () => {
+      if (pinned.current && !now.current.holds) toEnd();
+      else goOn();
+    };
     const resized = new ResizeObserver(() => {
       if (log.current?.clientHeight === 0) {
-        left ??= { seen: now.current.messages, stays: !!log.current.closest("[data-session]")?.clientHeight };
-      } else if (left) {
-        comeBack(left);
-        left = null;
-      } else if (pinned.current && !now.current.holds) toEnd();
-      else goOn();
+        left ??= now.current.messages;
+        return;
+      }
+      // Scrolled up behind one of the session's own tabs, or a maximized stage, you go on where you were, unless
+      // something has happened since.
+      if (left && (pinned.current || left !== now.current.messages)) land();
+      else follow();
+      left = null;
     });
     if (log.current) resized.observe(log.current);
-    settle();
-    const presses = ["pointerdown", "keydown", "wheel"] as const;
+    if (inView) land();
+    const presses = ["pointerdown", "keydown"] as const;
     for (const press of presses) window.addEventListener(press, settled, { capture: true, passive: true });
     return () => {
       resized.disconnect();
       settled();
       for (const press of presses) window.removeEventListener(press, settled, { capture: true });
     };
-  }, [follows, toEnd, settled, goOn]);
+  }, [follows, inView, toEnd, settled, goOn]);
 
   const was = useRef(news);
   useLayoutEffect(() => {

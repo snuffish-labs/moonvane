@@ -31,6 +31,7 @@ import { notedIn } from "./noted.js";
 import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
+import { InViewContext } from "./session-in-view.js";
 import { NewestTurnContext } from "./session-links.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
 import { thenStarted, thenYou } from "./then.js";
@@ -233,6 +234,7 @@ export function ChatLog(props: ChatLogProps) {
   );
   const place = useLogPlace({
     follows: messages.length > 0 || working,
+    inView: useContext(InViewContext),
     holds: props.holds === true,
     messages,
     cards: props.cards,

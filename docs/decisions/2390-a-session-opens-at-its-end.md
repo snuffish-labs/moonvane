@@ -1,4 +1,4 @@
-# DDDD. A session opens at the end of its conversation
+# 2390. A session opens at the end of its conversation
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
@@ -17,8 +17,8 @@ bottom.
   another session or view, also where you had scrolled up in it.
 - **It stays at the end while more is drawn there.** A coordinator's next step or a diagram comes after the messages do.
   Your first press or scroll ends this, since what you open grows as well.
-- **What isn't leaving the session keeps your place.** When only the chat was away, behind a maximized stage or a
-  coordinator's Landing, Notes or Rules, you go on where you were unless something has happened since.
+- **What isn't leaving the session keeps your place.** When only the chat was away, behind a maximized stage or plan,
+  the session's Review or a coordinator's Landing, Notes or Rules, you go on where you were unless something has happened since.
 - **Jump to latest still goes to the newest turn's start.** You press it while you read older turns, to read what came.
 
 ## Consequences

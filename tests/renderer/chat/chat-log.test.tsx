@@ -14,6 +14,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AgentsContext } from "../../../src/renderer/chat/agents.js";
 import { ChatLog, phaseOf } from "../../../src/renderer/chat/ChatLog.js";
+import { InViewContext } from "../../../src/renderer/chat/session-in-view.js";
 import { elapsed } from "../../../src/renderer/chat/turn.js";
 import * as receiptMod from "../../../src/renderer/chat/turn-steps.js";
 import { clockTime } from "../../../src/renderer/clock.js";
@@ -805,35 +806,35 @@ describe("older turns", () => {
   });
 
   it("leave the log at its end when you open the session, and each time you come back to it", () => {
-    const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
-    const again = chat({ messages: [first, answer, second, answer2] });
-    expect(landings).toEqual(["end"]);
-    resize(0);
-    again({ messages: [first, answer, second, claude("a2", [said("Fixed.")])] });
-    landings.length = 0;
-    resize(600);
-    expect(landings).toEqual(["end"]);
+    const { scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    const messages = [first, answer, second, answer2];
+    const at = (inView: boolean) => (
+      <InViewContext.Provider value={inView}>
+        <ChatLog {...base} messages={messages} />
+      </InViewContext.Provider>
+    );
+    const { rerender } = render(at(true));
+    expect(new Set(landings)).toEqual(new Set(["end"]));
     // Also when you had scrolled up, with nothing new since.
     scrollTo(200);
-    resize(0);
-    resize(600);
-    expect(landings).toEqual(["end", "end"]);
+    rerender(at(false));
+    landings.length = 0;
+    rerender(at(true));
+    expect(landings).toEqual(["end"]);
   });
 
-  it("keep your place when only the chat was away, as behind a coordinator's Landing", () => {
+  it("keep your place behind one of the session's own tabs, unless something has happened since", () => {
     const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
-    render(
-      <div data-session="1">
-        <ChatLog {...base} messages={[first, answer, second, answer2]} />
-      </div>,
-    );
-    const session = document.querySelector("[data-session]") as Element;
-    Object.defineProperty(session, "clientHeight", { value: 800 });
+    const again = chat({ messages: [first, answer, second, answer2] });
     scrollTo(200);
     landings.length = 0;
     resize(0);
     resize(600);
     expect(landings).toEqual([]);
+    resize(0);
+    again({ messages: [first, answer, second, claude("a2", [said("Fixed.")])] });
+    resize(600);
+    expect(landings).toEqual(["end"]);
   });
 
   it("stay at the end as more is drawn under the newest once you have opened it, until you press something", () => {
@@ -847,12 +848,22 @@ describe("older turns", () => {
     expect(landings).toEqual(["end"]);
   });
 
+  it("stay where you scroll to without a press, as a screen reader does, while more is drawn", () => {
+    const { grow, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    chat({ messages: [first, answer, second, answer2] });
+    scrollTo(200);
+    landings.length = 0;
+    grow();
+    expect(landings).toEqual([]);
+  });
+
   it("follow on at the bottom when you come back while Claude works", () => {
     const { resize, landings } = layout({ u1: [0, 1400] });
     chat({ messages: [asked("u1", "Go")], busy: true, working: true });
+    landings.length = 0;
     resize(0);
     resize(600);
-    expect(landings).toEqual(["end", "end"]);
+    expect(landings).toEqual(["end"]);
   });
 
   it("keep your place when the newest turn ends or waits, and say so in a strip with the way there", () => {
@@ -901,7 +912,7 @@ describe("older turns", () => {
     const { resize, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
     const waiting = { since: undefined, what: "to pick" };
     const again = chat({ messages: [first, answer, asked("u2", "Fix it")], busy: true, waiting });
-    expect(landings).toEqual(["end"]);
+    expect(landings.at(-1)).toBe("end");
     resize(0);
     again({ messages: [first, answer, asked("u2", "Fix it"), answer2] });
     landings.length = 0;

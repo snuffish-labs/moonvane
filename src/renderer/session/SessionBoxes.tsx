@@ -4,6 +4,7 @@
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
+import { InViewContext } from "../chat/session-in-view.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
 import type { Land } from "../window/route.js";
 import type { WorkspaceEntry } from "../window/Window.js";
@@ -54,6 +55,8 @@ export function SessionBoxes(props: {
   const { views, sessions, plans, shown, covered, stage, acts, land, review } = props;
   const places = new Map(stage?.panes.map((p) => [p.active.id, p]));
   const opened = useOpened(shown === null || covered ? [] : [...places.keys(), shown], sessions);
+  // Also while covered: its Review and a coordinator's tabs are parts of the session, so you haven't left it.
+  const inView = new Set(shown === null ? [] : [...places.keys(), shown]);
   const View = useWindowSession(opened.some((info) => !info.pull));
   return (
     <div className="kd-window-stage" data-split={stage !== null || undefined}>
@@ -74,14 +77,16 @@ export function SessionBoxes(props: {
               {info.pull
                 ? review(info, info.pull)
                 : View && (
-                    <View
-                      views={views}
-                      info={info}
-                      plan={plans.get(id) ?? null}
-                      visible={front && !covered}
-                      acts={acts}
-                      land={front && !covered ? land : null}
-                    />
+                    <InViewContext.Provider value={inView.has(id)}>
+                      <View
+                        views={views}
+                        info={info}
+                        plan={plans.get(id) ?? null}
+                        visible={front && !covered}
+                        acts={acts}
+                        land={front && !covered ? land : null}
+                      />
+                    </InViewContext.Provider>
                   )}
             </ErrorBoundary>
           </div>
