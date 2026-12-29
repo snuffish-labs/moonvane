@@ -52,6 +52,10 @@ settings. Remove it there, then start the session again.
 with is on Claude Code's login. Run `claude auth login` in a terminal, then start the session again, or pick MoonVane's
 token there. When the message names another token, API key or provider, take that out of Claude Code's settings.
 
+**Claude Code found none**, beside Your claude.ai connectors in Settings › Accounts, can also mean that Claude Code
+couldn't get them this time: it doesn't say which. Press **Try again** there. A session that started without them gets
+them when you start a new one.
+
 ## A session doesn't start
 
 The session's view shows why, with **Start again**:

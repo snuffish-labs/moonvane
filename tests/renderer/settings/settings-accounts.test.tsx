@@ -119,14 +119,20 @@ describe("Settings › Accounts · what sessions sign in with", () => {
     expect(await screen.findByText("Works")).toBeTruthy();
   });
 
-  it.each([
-    [0, "No connectors"],
-    [1, "1 connector"],
-  ])("counts %i", async (count, words) => {
+  it("says that one connector comes along", async () => {
     const claude = makeClaude();
-    claude.connectors.mockResolvedValue(count);
+    claude.connectors.mockResolvedValue(1);
     render(<SignsIn claude={claude} on />);
-    expect(await screen.findByText(words)).toBeTruthy();
+    expect(await screen.findByText("1 connector")).toBeTruthy();
+  });
+
+  it("looks again when Claude Code found no connectors, since it may have failed to get them", async () => {
+    const claude = makeClaude();
+    claude.connectors.mockResolvedValueOnce(0).mockResolvedValue(4);
+    render(<SignsIn claude={claude} on />);
+    expect(await screen.findByText(/Claude Code found none/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("4 connectors")).toBeTruthy();
   });
 
   it("stays as it was, and says why, when the pick can't be saved", async () => {

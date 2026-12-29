@@ -248,21 +248,27 @@ function ClaudeLogin({ claude }: { claude: ClaudeAccountBridge }) {
 function Connectors({ claude }: { claude: ClaudeAccountBridge }) {
   const [count, again] = useHeard(claude.connectors);
   const failed = count !== null && "error" in count;
+  // Claude Code also lists none when it couldn't get them, and doesn't say which it was.
+  const none = count !== null && "value" in count && count.value === 0;
   return (
     <div className="kd-settings-row">
       <div className="kd-settings-text">
         <span className="kd-settings-label">Your claude.ai connectors</span>
         <span className={failed ? "kd-settings-note kd-settings-error" : "kd-settings-note"}>
-          {failed ? count.error : "Come with that login. Pick which ones a session gets in its list of MCP servers."}
+          {failed
+            ? count.error
+            : none
+              ? "Claude Code found none. If you have some on claude.ai, try again in a while."
+              : "Come with that login. Pick which ones a session gets in its list of MCP servers."}
         </span>
       </div>
-      {failed ? (
+      {failed || none ? (
         <Button variant="secondary" onClick={again}>
           Try again
         </Button>
       ) : (
         <span className="kd-settings-note" role="status">
-          {count === null ? "Looking…" : count.value === 1 ? "1 connector" : `${count.value || "No"} connectors`}
+          {count === null ? "Looking…" : count.value === 1 ? "1 connector" : `${count.value} connectors`}
         </span>
       )}
     </div>
