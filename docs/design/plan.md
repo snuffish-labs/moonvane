@@ -1675,7 +1675,7 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 Asked for by Snuffish on 2026-12-29: more than the sort at the list's heading. Tracked in
 [#2462](https://github.com/snuffish-labs/moonvane/issues/2462), which has the picked direction's rules.
 
-- **WL7.** Group the list by repository, and by a branch that sessions share, boards `WV-list`, `WV-no-branch`, `WV-menu`
+- ✓ **WL7.** Group the list by repository, and by a branch that sessions share, boards `WV-list`, `WV-no-branch`, `WV-menu`
   and `WV-rail` ([#2463](https://github.com/snuffish-labs/moonvane/issues/2463)).
 
 - **WL8.** The list follows the title bar's switch: the other repositories fold to their headings, board `WV-place`
