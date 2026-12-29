@@ -72,7 +72,7 @@ it("keeps what you approve without network over a restart, and sends it in order
   expect(await first.writes.comment(ISSUE, reply("On it"))).toEqual({ state: "waits" });
   expect(first.hub.sent).toEqual([]);
   // The next status starts where the one that waits ends.
-  expect(first.writes.states(ISSUE).map((s) => s.name)).toEqual(["In progress", "Done", "Duplicate"]);
+  expect(first.writes.states(ISSUE).map((s) => s.name)).toEqual(["In progress", "Done", "Won't do", "Duplicate"]);
   const { hub, writes } = await opened(first.hub, first.profile);
   expect(writes.waiting()).toHaveLength(2);
   writes.goOut();

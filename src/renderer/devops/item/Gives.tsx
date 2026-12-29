@@ -17,7 +17,7 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { useKeys } from "../../bound-keys.js";
 import { errorText } from "../../error-text.js";
 import { sprintOf } from "../groups.js";
-import type { Asking } from "./Move.js";
+import { type Asking, valueAfter } from "./Move.js";
 import { nameAmong, namesOf, Person, peopleWith } from "./people.js";
 
 /** GitHub takes no more people on an issue. */
@@ -34,16 +34,6 @@ type GiveProps = {
   /** Something else than it has was picked: `useChangeSheet` asks before it is sent. */
   onPick: (asking: Asking) => void;
 };
-
-/** What the fact is once your changes that wait are out; `now` when none sets it, or they are held. */
-function valueAfter(waiting: readonly Unsent[], what: "assigned" | "sprint", now: string): string {
-  const held = waiting[0]?.held;
-  if (held && held.why !== "going") return now;
-  const set = waiting.flatMap(({ approved }) =>
-    "change" in approved && approved.change.what === what ? [approved.change.to] : [],
-  );
-  return set.at(-1) ?? now;
-}
 
 /** What can be picked, asked for each time the menu opens. */
 function useListed<T>(open: boolean, read: () => Promise<T[]>): Listed<T> {

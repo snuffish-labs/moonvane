@@ -406,7 +406,8 @@ build in Mocha and Latte after direction A that Snuffish picked for
 page and the titles of its sheets, and `GH-sub-issues` was drawn again with the same title.
 
 `WH-people` and `WH-milestone` show who has an issue and its milestone, changed on the fact itself, and `WH-people-sheet`
-the sheet that shows it before it is sent. They are drawn over the build in Mocha and Latte on 2026-12-29, after direction
+the sheet that shows it before it is sent. `WH-untouched` and `WH-untouched-sheet` show an issue nobody has touched for
+over a month and how you let go of it, after direction A picked the same day. They are drawn over the build in Mocha and Latte on 2026-12-29, after direction
 A that Snuffish picked for [#2133](https://github.com/snuffish-labs/moonvane/issues/2133). The other `WH-*` boards of an
 issue were taken from the build again then, with the two buttons and **Draft with Claude**.
 
