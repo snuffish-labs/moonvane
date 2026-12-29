@@ -4,6 +4,7 @@
 
 import type { GroupedPull, Summary, ViewedFile } from "@moonvane/pulls";
 import type { Builds, DevOpsSyncNote, Discussions, Inbox, KnownSprint, NewComment, Work } from "../protocol.js";
+import { type KnownRuns, noRunsKnown } from "../runs/runs.js";
 import type { CriteriaCheck } from "../work/criteria.js";
 import type { KnownToItems, WorkItemDetails, WorkItemKey } from "../work/item.js";
 import type { KnownItem } from "../work/known-items.js";
@@ -79,6 +80,8 @@ export class SignedIn {
    * Null until a sync has said that it is them.
    */
   auth: string | null = null;
+  /** The builds of the projects they reach, as last read. */
+  readonly runs: KnownRuns = noRunsKnown();
   /** The search on its way, which the next one ends. */
   private searching: AbortController | null = null;
   private dropped = false;

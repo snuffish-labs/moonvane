@@ -2530,6 +2530,23 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
+## PI · Pipelines and their runs
+
+A build shows only when it failed on your own branch or checks your own pull request, so you go to the browser to see what
+runs and how `main` is doing. Snuffish asked for it on 2026-12-29 and picked a tab in Work together with a panel from the
+title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tracking issue is
+[#2411](https://github.com/snuffish-labs/moonvane/issues/2411).
+
+- ✓ **PI1.** Read the runs, jobs and logs on both hosts ([#2413](https://github.com/snuffish-labs/moonvane/issues/2413)).
+
+- **PI2.** The Pipelines tab in Work lists the runs ([#2414](https://github.com/snuffish-labs/moonvane/issues/2414)).
+
+- **PI3.** A run opens to its jobs, steps and log ([#2415](https://github.com/snuffish-labs/moonvane/issues/2415)).
+
+- **PI4.** The panel in the title bar; its look waits for a pick from three directions ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
+
+- **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
+
 ## MB · The menu bar icon
 
 - ✓ **MB1.** The menu bar icon turns into an orange tile while something waits, on the Mac and on Linux ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)).
@@ -2612,6 +2629,10 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **Act on a pipeline**, after PI: run a failed run again, cancel one, and start one by hand with its inputs.
+
+- **How a pipeline has done over time**, after PI: its last runs on `main` as bars, and how long it usually takes.
 
 - **Change the checklist yourself**, after CK: add, reword or drop an item, and Claude goes by it.
 
