@@ -2406,6 +2406,10 @@ function App({ views }: { views: SessionViews }) {
   );
   const rows = [...cloudRows(cloud, now), ...here];
   const { route, behind, go, change, covers, landed } = useWhere(sessions, entries, cloud, setNotice);
+  // For the record of slow moments, which the preload tells main of.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.view = route.view;
+  }, [route.view]);
   const session = sessionOf(route);
   const over = overOf(route);
   // The session whose review stays open, with what you were writing in it, while Settings or the Tour shows.

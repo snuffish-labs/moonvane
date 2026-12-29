@@ -23,6 +23,8 @@ const LINE_OR_CODE = new RegExp(`[\n${ESC}]`);
 
 interface Open extends Terminal {
   session: string;
+  /** Its shell's process; null until that has started. */
+  pid: number | null;
   text: string;
   /** The modes where `text` begins, those a program changed: `h` is on, `l` off. */
   modes: Map<string, string>;
@@ -55,11 +57,24 @@ export class Terminals {
     return [...new Set([...this.open.values()].map(({ session }) => session))];
   }
 
+  /** The process of each shell that runs, and its session. */
+  shells(): { session: string; pid: number }[] {
+    return [...this.open.values()].flatMap(({ session, pid, ended }) =>
+      pid !== null && ended === null ? [{ session, pid }] : [],
+    );
+  }
+
   /** Opens a terminal with the user's shell in `cwd`, and gives its id. */
   start(session: string, cwd: string, size: TerminalSize): string {
     const id = randomUUID();
     this.host ??= this.fork();
-    this.open.set(id, { ...{ id, session, doing: null, ended: null }, text: "", modes: new Map(), owed: null });
+    this.open.set(id, {
+      ...{ id, session, doing: null, ended: null },
+      pid: null,
+      text: "",
+      modes: new Map(),
+      owed: null,
+    });
     this.host.postMessage({ type: "start", id, shell: this.deps.shell, cwd, size });
     this.deps.onChange(session);
     return id;
@@ -151,6 +166,7 @@ export class Terminals {
     const its = this.open.get(msg.id);
     if (!its) return;
     if (msg.type === "wrote") this.wrote(its, msg.text);
+    else if (msg.type === "started") its.pid = msg.pid;
     else if (msg.type === "ended" && msg.why === null) this.forget(its);
     else {
       Object.assign(its, msg.type === "doing" ? { doing: msg.command } : { doing: null, ended: msg.why });

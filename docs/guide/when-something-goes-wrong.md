@@ -206,5 +206,5 @@ the newest first.
 Without `gh`, or when GitHub refuses, the report is still saved and the status bar says why. Your home folder shows
 as `~` and anything shaped like a token is taken out before the report leaves the machine.
 
-For a bug report by hand, Help › Copy diagnostics puts the versions, each session's state and the end of `main.log`
-on the clipboard.
+For a bug report by hand, Help › Copy diagnostics puts the versions, each session's state, how much CPU and
+memory MoonVane used in the last day, and the end of `main.log` on the clipboard.

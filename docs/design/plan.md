@@ -2566,6 +2566,25 @@ title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tra
 
 - ✓ **MB1.** The menu bar icon turns into an orange tile while something waits, on the Mac and on Linux ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)).
 
+## PM · What MoonVane and its sessions use
+
+You can't see what MoonVane costs the computer: which session keeps a core busy, whether memory grows over a day, or why
+it felt slow this morning. Snuffish asked for it on 2026-12-29, also so that Claude can use the numbers to make MoonVane
+better. It only shows, and nothing leaves the computer. The tracking issue is
+[#2442](https://github.com/snuffish-labs/moonvane/issues/2442).
+
+- ✓ **PM1.** Read CPU and memory for the app's parts and each session ([#2443](https://github.com/snuffish-labs/moonvane/issues/2443)).
+
+- ✓ **PM2.** A record of a week with the slow moments, and a summary in Copy diagnostics ([#2444](https://github.com/snuffish-labs/moonvane/issues/2444)).
+
+- **PM3.** A run that can be repeated, before and after a change ([#2445](https://github.com/snuffish-labs/moonvane/issues/2445)).
+
+- **PM4.** The view; its look waits for a pick from three directions ([#2446](https://github.com/snuffish-labs/moonvane/issues/2446)).
+
+- **PM5.** Improve MoonVane with Claude: a session in its checkout, with the readings ([#2447](https://github.com/snuffish-labs/moonvane/issues/2447)).
+
+- **PM6.** The guide, its pictures and the Tour ([#2448](https://github.com/snuffish-labs/moonvane/issues/2448)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2644,6 +2663,12 @@ Snuffish on 2026-12-16. Each item is one PR.
 ## Ideas
 
 Designed or discussed, not planned. Each stays out of the code until Snuffish moves it into a milestone.
+
+- **End what a session left running**, after PM: a process that uses much, from the view that shows it.
+
+- **Say when something uses too much**, after PM: a session's build that never ends, or memory that only grows.
+
+- **Claude looks at the readings by itself**, after PM: once a week, and files what it finds as an issue.
 
 - **Act on a pipeline**, after PI: run a failed run again, cancel one, and start one by hand with its inputs.
 

@@ -5,6 +5,8 @@ export const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 export type SessionContext = {
   stderr: (text: string) => void;
   onError?: ((err: Error) => boolean) | undefined;
+  /** The one the pool made for the same session: what comes from the window runs in that. */
+  outer?: SessionContext | undefined;
 };
 
 const sessionContext = new AsyncLocalStorage<SessionContext>();

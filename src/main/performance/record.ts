@@ -1,0 +1,142 @@
+// The record of what MoonVane used (plan PM2): a line for each reading, in a file per day in the profile, so that a slow
+// afternoon can be looked at the day after. Its fields are described in docs/reference/profile.md. No Electron import.
+
+import { appendFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import type { Reading, SlowMoment, Use } from "../../shared/performance.js";
+import { dayOf } from "../sessions/spend.js";
+
+const DAYS = 7;
+/** A day takes about 3 MB, and 10 at most. */
+const MOST_BYTES = 30_000_000;
+/** Of the processes only those that use something to speak of, the busiest first. */
+const MOST_PROCESSES = 15;
+const SOME_CPU = 0.05;
+const SOME_MB = 100;
+/** Of the slow moments between two readings, the longest. */
+const MOST_MOMENTS = 5;
+
+interface Used {
+  /** How much of one core, 1 for a whole one. */
+  cpu: number;
+  mb: number;
+}
+
+export interface RecordLine {
+  at: string;
+  /** MoonVane's version, and its commit where that is known. */
+  build: string;
+  /** How long the line covers, without the time the computer slept. */
+  seconds: number;
+  parts: Record<string, Used>;
+  /** By the session's link. */
+  sessions: Record<string, Used>;
+  processes: (Used & { of: string; name: string })[];
+  slow: { times: number; longest: (Omit<SlowMoment, "at"> & { at: string })[] };
+}
+
+const used = ({ cpu, memory }: Pick<Use, "cpu" | "memory">): Used => ({
+  cpu: Math.round((cpu ?? 0) * 1000) / 1000,
+  mb: Math.round(memory / 1_000_000),
+});
+
+/** The line for `reading`, with the slow moments since the one before. */
+export function lineOf(
+  reading: Reading & { seconds: number },
+  moments: readonly SlowMoment[],
+  build: string,
+): RecordLine {
+  const all = [
+    ...reading.parts.map((its) => ({ of: its.part as string, processes: its.processes })),
+    ...reading.sessions.map((its) => ({ of: its.session, processes: its.processes })),
+  ].flatMap(({ of, processes }) => processes.map((process) => ({ of, name: process.name, ...used(process) })));
+  return {
+    at: new Date(reading.at).toISOString(),
+    build,
+    seconds: Math.round(reading.seconds),
+    parts: Object.fromEntries(reading.parts.map((its) => [its.part, used(its)])),
+    sessions: Object.fromEntries(reading.sessions.map((its) => [its.session, used(its)])),
+    processes: all
+      .filter(({ cpu, mb }) => cpu >= SOME_CPU || mb >= SOME_MB)
+      .sort((a, b) => b.cpu - a.cpu || b.mb - a.mb)
+      .slice(0, MOST_PROCESSES),
+    slow: {
+      times: moments.length,
+      longest: moments
+        .toSorted((a, b) => b.ms - a.ms)
+        .slice(0, MOST_MOMENTS)
+        .map((moment) => ({ ...moment, at: new Date(moment.at).toISOString() })),
+    },
+  };
+}
+
+const LINE_BREAK = 10;
+function noFile(err: NodeJS.ErrnoException): Buffer {
+  if (err.code === "ENOENT") return Buffer.alloc(0);
+  throw err;
+}
+
+/** Null for a line that a crash cut short, and for the end of a file. */
+function lineIn(text: string): RecordLine | null {
+  try {
+    return JSON.parse(text) as RecordLine;
+  } catch {
+    return null;
+  }
+}
+
+export class PerformanceRecord {
+  private today = "";
+
+  constructor(private readonly folder: string) {}
+
+  async add(line: RecordLine): Promise<void> {
+    const day = dayOf(Date.parse(line.at));
+    if (day !== this.today) {
+      await mkdir(this.folder, { recursive: true });
+      await this.clear(day);
+      // A crash can have cut the last line short, and this one would go on where it ends.
+      const { length, [length - 1]: last } = await readFile(join(this.folder, `${day}.jsonl`)).catch(noFile);
+      if (length > 0 && last !== LINE_BREAK) await appendFile(join(this.folder, `${day}.jsonl`), "\n");
+      this.today = day;
+    }
+    await appendFile(join(this.folder, `${day}.jsonl`), `${JSON.stringify(line)}\n`);
+  }
+
+  /** The lines of the last `ms` before `now`, oldest first. */
+  async since(ms: number, now: number): Promise<RecordLine[]> {
+    const from = now - ms;
+    const texts = await Promise.all(
+      (await this.days())
+        .filter((day) => day >= dayOf(from))
+        .map((day) => readFile(join(this.folder, `${day}.jsonl`), "utf8")),
+    );
+    return texts
+      .flatMap((text) => text.split("\n"))
+      .flatMap((text) => lineIn(text) ?? [])
+      .filter(({ at }) => Date.parse(at) >= from);
+  }
+
+  /** The days there is a file for, oldest first. */
+  private async days(): Promise<string[]> {
+    const files = await readdir(this.folder).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") return [];
+      throw err;
+    });
+    return files
+      .filter((file) => /^\d{4}-\d\d-\d\d\.jsonl$/.test(file))
+      .map((file) => file.slice(0, 10))
+      .sort();
+  }
+
+  /** Before a new day: drops the days past the week, and the oldest while all are too big. */
+  private async clear(day: string): Promise<void> {
+    const first = dayOf(Date.parse(`${day}T12:00`) - (DAYS - 1) * 86_400_000);
+    let bytes = 0;
+    for (const kept of (await this.days()).reverse()) {
+      const file = join(this.folder, `${kept}.jsonl`);
+      bytes += (await stat(file)).size;
+      if (kept < first || bytes > MOST_BYTES) await rm(file);
+    }
+  }
+}
