@@ -21,7 +21,16 @@ export interface Claims {
   /** Commands of the palette, by their id without `command-`. */
   commands?: readonly string[];
   /** Rows of Settings, and sections that list something else than rows. */
-  settings?: readonly (SettingKey | "leader" | "hints" | "command" | "permissions" | "projects" | "advanced")[];
+  settings?: readonly (
+    | SettingKey
+    | "leader"
+    | "hints"
+    | "command"
+    | "permissions"
+    | "projects"
+    | "servers"
+    | "advanced"
+  )[];
   /** Commands of the command line. */
   line?: readonly string[];
   views?: readonly View[];

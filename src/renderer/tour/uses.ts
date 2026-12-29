@@ -504,6 +504,7 @@ export const USES: Record<string, readonly Use[]> = {
   "light-or-dark": [...press("{leader} {space.theme}"), ...click("Switch light or dark")],
   "subscription-token": [...click("Save token")],
   "claude-ai-connectors": [inside('[aria-labelledby="kd-claude-signs-in"]')],
+  "add-servers-and-plugins": [inside(".kd-server-add")],
   "what-claude-can-read": [...click("Add repo · Never read · Read again")],
   "usage-meters": [inside(".kd-usage-trigger, .kd-usage")],
   "at-the-limit": [inside(".kd-limit-banner")],

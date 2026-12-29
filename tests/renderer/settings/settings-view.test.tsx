@@ -81,6 +81,7 @@ function view(
       onAction={onAction}
       onForgetTour={vi.fn(async () => undefined)}
       accounts={<p>The Azure DevOps sign-in</p>}
+      servers={null}
       optOut={optOut}
       phone={noPhone}
       keyBridge={noKeys}
@@ -134,6 +135,7 @@ describe("Settings", () => {
         onAction={vi.fn(async () => undefined)}
         onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
+        servers={null}
         optOut={noOptOut}
         phone={noPhone}
         keyBridge={noKeys}
@@ -159,6 +161,7 @@ describe("Settings", () => {
       "Permissions",
       "Phone",
       "Accounts",
+      "Servers and plugins",
       "Projects",
       "Keyboard",
       "Vim",
@@ -769,6 +772,7 @@ describe("Settings", () => {
         onAction={vi.fn(async () => undefined)}
         onForgetTour={vi.fn(async () => undefined)}
         accounts={null}
+        servers={null}
         optOut={noOptOut}
         phone={noPhone}
         keyBridge={noKeys}
@@ -1009,6 +1013,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
         {...{
           effort: null,
           accounts: null,
+          servers: null,
           optOut: noOptOut,
           phone: noPhone,
           keyBridge: noKeys,

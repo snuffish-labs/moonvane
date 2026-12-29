@@ -2,7 +2,14 @@ import type { DevOpsState, TeamChoices } from "@moonvane/azure-devops/protocol";
 import type { GitHubState, Repositories } from "@moonvane/github/protocol";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
-import type { DefaultEffort, Project, SettingsSnapshot } from "../../shared/ipc.js";
+import type {
+  DefaultEffort,
+  FoundPlugin,
+  KeptPlugins,
+  KeptServers,
+  Project,
+  SettingsSnapshot,
+} from "../../shared/ipc.js";
 import { DEFAULT_SETTINGS, type VimSettings, vimOf } from "../../shared/settings.js";
 import { gitHubIssues } from "./github-issues.js";
 
@@ -51,6 +58,32 @@ export const projects: Project[] = [
     overrides: { model: null, defaultMode: null },
     newWorktree: false,
   },
+];
+
+const shopWeb = "/home/me/work/shop-web";
+/** What Settings › Servers and plugins lists (board SE-servers). */
+export const servers: KeptServers = {
+  servers: [
+    { name: "playwright", scope: "user", folder: null, runs: "npx @playwright/mcp@latest" },
+    { name: "sentry", scope: "user", folder: null, runs: "https://mcp.sentry.dev/mcp" },
+    { name: "postgres", scope: "local", folder: shopWeb, runs: "npx postgres-mcp" },
+  ],
+  problems: [],
+  folder: { path: shopWeb, name: "shop-web" },
+};
+const official = (name: string) => `${name}@claude-plugins-official`;
+export const plugins: KeptPlugins = {
+  plugins: [
+    { id: official("commit-commands"), scope: "user", folder: null, on: true, has: ["3 commands"] },
+    { id: official("frontend-design"), scope: "user", folder: null, on: true, has: ["1 skill"] },
+    { id: official("typescript-lsp"), scope: "local", folder: shopWeb, on: false, has: ["1 language server"] },
+  ],
+  marketplaces: ["claude-plugins-official", "acme"],
+  available: 142,
+};
+export const foundPlugins: FoundPlugin[] = [
+  { id: official("code-review"), about: "Reviews a pull request with several agents", installs: 212_400 },
+  { id: official("pr-review-toolkit"), about: "Agents that review comments, tests and types", installs: 98_300 },
 ];
 
 const shop = { organization: "contoso", projectId: "p1", project: "shop" };
