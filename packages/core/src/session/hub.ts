@@ -576,6 +576,7 @@ export class SessionHub {
       const resumed = this.transcript.resumeTurn(now);
       if (resumed === null) return false;
       this.openTurns.push(resumed);
+      this.opts.onHostMsg?.({ type: "begins", id: resumed });
       // One sent too late for the turn before it is what Claude goes on with now.
       this.checklist.read(this.transcript.lastFromUser() ?? resumed);
       this.opts.onHostMsg?.({ type: "work" });
@@ -608,6 +609,7 @@ export class SessionHub {
 
   private startTurn(id: string, now: number): void {
     this.transcript.startTurn(id, now, this.status.usage.context?.tokens);
+    this.opts.onHostMsg?.({ type: "begins", id });
   }
 
   /** Claude Code compacts the conversation, as you asked or by itself. How your `/compact` failed is in its own turn. */

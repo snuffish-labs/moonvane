@@ -962,6 +962,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     l.phaseDone.reset();
     show(next);
     l.host.postMessage({ type: "session", id: sessionId });
+    if (next.idOf) l.host.postMessage({ type: "copied", ids: [...next.idOf] });
     if (boot.args.coordinator && left) l.host.postMessage({ type: "rewound", ...left });
     return {
       ...settings,

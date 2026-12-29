@@ -12,8 +12,8 @@ type Work = { from: Promise<Kept>; to?: Promise<Kept> };
 /** Your messages with a place to go back to: more than you scroll past, in a session that runs for days. */
 const MOST = 200;
 
-/** A file that changed since a message. `outside`: also while Claude did nothing here, so by you or another session. */
-export type SinceMessage = FileDiff & { outside: boolean };
+/** What changed since a message, and when that was. `outside`: the files that changed while Claude did nothing here. */
+type Since = { files: FileDiff[]; outside: ReadonlySet<string>; at: number };
 
 const known = (kept: Kept): Point => {
   if ("error" in kept) throw kept.error;
@@ -27,13 +27,14 @@ async function changedIn(cwd: string, was: string, now: string): Promise<string[
 }
 
 export class TurnFiles {
-  private turns: { of: string; work: Work[] }[] = [];
+  /** `of`: the ids your message has had, since a copy of the conversation gives it another. */
+  private turns: { of: Set<string>; work: Work[] }[] = [];
 
   /** Claude begins on message `of`, or goes on with it, as when a command it left running is done. */
   started(of: string, from: Promise<Kept>): void {
     const last = this.turns.at(-1);
-    if (last?.of === of) last.work.push({ from });
-    else this.turns.push({ of, work: [{ from }] });
+    if (last?.of.has(of)) last.work.push({ from });
+    else this.turns.push({ of: new Set([of]), work: [{ from }] });
     if (this.turns.length > MOST) this.turns.shift();
   }
 
@@ -43,20 +44,25 @@ export class TurnFiles {
     if (work) work.to ??= to;
   }
 
-  /** The conversation goes on in a copy, where your messages have other ids. */
-  renamed(ids: ReadonlyMap<string, string>): void {
-    for (const turn of this.turns) turn.of = ids.get(turn.of) ?? turn.of;
+  /** The conversation goes on in a copy, where your messages have other ids too. */
+  copied(ids: readonly (readonly [string, string])[]): void {
+    const news = new Map(ids);
+    for (const { of } of this.turns)
+      for (const id of [...of]) {
+        const copy = news.get(id);
+        if (copy !== undefined) of.add(copy);
+      }
   }
 
   /** What changed in `cwd` between message `of` and `now`; null when MoonVane has nothing from then. */
-  async since(cwd: string, of: string, now: Point): Promise<SinceMessage[] | null> {
+  async since(cwd: string, of: string, now: Point): Promise<Since | null> {
     const from = await this.pointOf(of);
     if (!from) return null;
     const [files, outside] = await Promise.all([
       diffTrees(cwd, await overMain(cwd, from), now.tree),
       this.outside(cwd, of, now),
     ]);
-    return files.map((f) => ({ ...f, outside: outside.has(f.path) || outside.has(f.oldPath ?? "") }));
+    return { files, outside, at: from.at };
   }
 
   /**
@@ -71,13 +77,13 @@ export class TurnFiles {
   }
 
   private async pointOf(of: string): Promise<Point | null> {
-    const from = await this.turns.find((t) => t.of === of)?.work[0]?.from;
+    const from = await this.turns.find((t) => t.of.has(of))?.work[0]?.from;
     return from ? known(from) : null;
   }
 
   /** The files that changed since message `of` while Claude did nothing. */
   private async outside(cwd: string, of: string, now: Point): Promise<Set<string>> {
-    const work = this.turns.slice(this.turns.findIndex((t) => t.of === of)).flatMap((t) => t.work);
+    const work = this.turns.slice(this.turns.findIndex((t) => t.of.has(of))).flatMap((t) => t.work);
     const gaps = work.map(async ({ to }, i) => {
       // Claude still works, or stopped so that nobody heard it end: what changed then is taken for its own.
       if (!to) return [];

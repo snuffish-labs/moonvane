@@ -30,8 +30,10 @@ function session() {
     turns.ended(to);
     await to;
   };
-  const since = async (of: string) =>
-    (await turns.since(cwd, of, await now()))?.map((f) => (f.outside ? `${f.path} outside` : f.path));
+  const since = async (of: string) => {
+    const found = await turns.since(cwd, of, await now());
+    return found?.files.map((f) => (found.outside.has(f.path) ? `${f.path} outside` : f.path));
+  };
   const back = async (of: string, ...paths: string[]) => turns.putBack(cwd, of, paths, await now(), now);
   const read = (name: string) => readFileSync(join(cwd, name), "utf8");
   return { cwd, turns, write, turn, since, back, read };
@@ -64,9 +66,11 @@ it("puts back the files asked for, and doesn't take that for your change later",
   await back("two", "a.txt", "new.txt");
   expect([read("a.txt"), read("b.txt"), existsSync(join(cwd, "new.txt"))]).toEqual(["A\n", "B\n", false]);
   // Rewound to "two", the conversation goes on in a copy with other ids.
-  turns.renamed(new Map([["one", "one in the copy"]]));
+  turns.copied([["one", "one in the copy"]]);
   await turn("three", { "a.txt": "AAA\n" });
   expect(await since("one in the copy")).toEqual(["a.txt", "b.txt"]);
+  // A removed turn that is put back brings the first conversation back, and its ids.
+  expect(await since("one")).toEqual(["a.txt", "b.txt"]);
   await back("one in the copy", "a.txt", "b.txt");
   expect([read("a.txt"), read("b.txt")]).toEqual(["a\n", "b\n"]);
 });
@@ -77,7 +81,7 @@ it("knows a file that was renamed by its old name too", async () => {
   await turn("two", {});
   renameSync(join(cwd, "a.txt"), join(cwd, "c.txt"));
   expect(await since("two")).toEqual(["c.txt outside"]);
-  expect((await turns.since(cwd, "two", await pointNow(cwd)))?.[0]?.oldPath).toBe("a.txt");
+  expect((await turns.since(cwd, "two", await pointNow(cwd)))?.files[0]?.oldPath).toBe("a.txt");
 });
 
 it("says why, in a folder outside git", async () => {
