@@ -39,6 +39,12 @@ describe("what a step shows", () => {
     ]);
   });
 
+  it("is what Claude Code said of a change with nothing to draw", () => {
+    expect(blocks("Write", { file_path: "/w/__init__.py", content: "" }, "File created")).toEqual([
+      code("output", "File created"),
+    ]);
+  });
+
   it("is what a command printed, under the command where the title can't hold it", () => {
     expect(blocks("Bash", { command: "npm test", description: "Test" }, "3 passed")).toEqual([
       code("output", "3 passed"),

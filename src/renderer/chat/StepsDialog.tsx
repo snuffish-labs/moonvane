@@ -10,7 +10,7 @@ import { typing } from "../keys.js";
 import { wordsOf } from "./folded.js";
 import type { Outcome } from "./outcome.js";
 import { Mark, Result } from "./Receipt.js";
-import { StepBody } from "./StepBody.js";
+import { StepBody, useCalls } from "./StepBody.js";
 import { lasted, type ToolCall } from "./turn.js";
 import { type GroupKind, groupOf, type Item, stepDetail, stepVerb } from "./turn-steps.js";
 import { SurfaceTitles } from "./UserMessage.js";
@@ -91,7 +91,9 @@ export function StepsDialog(props: {
   open: boolean;
   onClose: () => void;
 }) {
-  const { items, outcome, outputs, asked, info, open, onClose } = props;
+  const { items, asked, info, open, onClose } = props;
+  const calls = useCalls(props.outcome, props.outputs);
+  const { outcome } = calls;
   const chips = useKeys();
   const surfaces = useContext(SurfaceTitles);
   const list = useRef<HTMLOListElement>(null);
@@ -115,6 +117,8 @@ export function StepsDialog(props: {
   const goToFailure = () => go(failed.find((i) => shown.indexOf(i) > at) ?? failed[0]);
 
   const onKeyDown = (e: KeyboardEvent) => {
+    // A code block opened large over it has its own.
+    if ((e.target as Element).closest('[role="dialog"]') !== e.currentTarget) return;
     if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "j") goBy(1);
     else if (e.key === "k") goBy(-1);
@@ -183,7 +187,7 @@ export function StepsDialog(props: {
             {picked && (
               <section key={picked.key} className="kd-steps kd-steps-shown" aria-label="The step">
                 <StepHead item={picked} after={wrote ? lineOf(wrote.text) : null} outcome={outcome} />
-                <StepBody item={picked} outcome={outcome} outputs={outputs} />
+                <StepBody item={picked} calls={calls} />
               </section>
             )}
           </div>

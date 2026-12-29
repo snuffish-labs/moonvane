@@ -57,6 +57,13 @@ function givenTo(call: ToolCall): Block[] {
   return rest.length > 0 ? code("json", JSON.stringify(Object.fromEntries(rest), null, 2)) : [];
 }
 
+/** What a change says that is its own text: Claude Code only says that it did it. */
+const saysItself = (change: Block[] | null, status: ToolStatus) =>
+  status === "done" && change !== null && change.length > 0;
+
+/** Whether what a step shows has the call's output in it. */
+export const showsOutput = (call: ToolCall, status: ToolStatus): boolean => !saysItself(changeOf(call), status);
+
 export function blocksOf(call: ToolCall, status: ToolStatus, answered: string): Block[] {
   const output = answered === UNANSWERED ? "" : answered;
   if (AGENT_TOOLS.has(call.name)) {
@@ -64,8 +71,7 @@ export function blocksOf(call: ToolCall, status: ToolStatus, answered: string): 
     return [...prose("Asked", toolInput(call).prompt), ...(back.length > 0 ? back : note(NOTHING[status]))];
   }
   const change = changeOf(call);
-  // Claude Code only says that it did it.
-  if (change && status === "done") return change;
+  if (change && saysItself(change, status)) return change;
   const back = output.trim() ? code("output", output) : note(NOTHING[status]);
   return [...(change ?? givenTo(call)), ...back];
 }

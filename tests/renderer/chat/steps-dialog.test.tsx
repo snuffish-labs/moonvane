@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
+import { AgentsContext } from "../../../src/renderer/chat/agents.js";
 import { ClaudeTurn } from "../../../src/renderer/chat/ClaudeTurn.js";
 import { OutputsContext } from "../../../src/renderer/chat/outputs.js";
 import { toolResults } from "../../../src/renderer/chat/turn.js";
@@ -168,6 +169,46 @@ describe("every step of a turn", () => {
   });
 });
 
+it("leaves the keys to a code block opened large over it", async () => {
+  turn(PARTS);
+  const dialog = open("All 5 steps, in order");
+  press("n");
+  fireEvent.click(within(shown(dialog)).getByRole("button", { name: /^Open/ }));
+  const large = await screen.findByRole("dialog", { name: "File preview" });
+  fireEvent.keyDown(within(large).getByRole("textbox"), { key: "j" });
+  expect(picked(dialog)).toBe("✗Rannpm test2 failed");
+});
+
+it("shows what a subagent in the background came back with, not that it was started", () => {
+  const agent = {
+    id: "a",
+    toolUseId: "g",
+    status: "running",
+    result: null,
+    summary: null,
+    steps: [],
+    startedAt: 0,
+    endedAt: 1,
+  };
+  const parts = call("g", "Agent", { description: "Look", prompt: "Look hard" }, "Async agent launched");
+  const drawn = (info: object) => (
+    <AgentsContext.Provider value={{ list: [info], asking: new Set(), open: () => undefined } as never}>
+      <ClaudeTurn
+        messages={[{ id: "m", role: "assistant", parts }]}
+        results={toolResults([{ id: "m", role: "assistant", parts }])}
+        live={false}
+        result={null}
+      />
+    </AgentsContext.Provider>
+  );
+  const { rerender } = render(drawn(agent));
+  const dialog = open("Show the step");
+  expect(shown(dialog).textContent).toContain("It still runs.");
+  expect(shown(dialog).textContent).not.toContain("launched");
+  rerender(drawn({ ...agent, status: "completed", result: "None is left." }));
+  expect(shown(dialog).textContent).toContain("None is left.");
+});
+
 describe("a long output, whose middle the session left out", () => {
   const cut = `${"a".repeat(200)}\n…\n${"b".repeat(1800)}`;
   const long = call("t", "Bash", { command: "npm test" }, cut);
@@ -190,6 +231,28 @@ describe("a long output, whose middle the session left out", () => {
     expect(shown(dialog).textContent).not.toContain("left out");
   });
 
+  it("isn't asked for where the step doesn't show it", () => {
+    const read = vi.fn(async () => null);
+    turn(call("e", "Edit", { file_path: "/w/a.ts", old_string: "a", new_string: "b" }, cut), read);
+    expect(shown(open("Show the step")).textContent).not.toContain("left out");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is asked for again where Claude Code hasn't kept it yet", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const read = vi.fn(async () => (read.mock.calls.length > 1 ? "all of the output" : null));
+    turn(long, read);
+    const dialog = open("Show the step");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(shown(dialog).textContent).toContain("all of the output");
+    cleanup();
+    turn(long, async () => null);
+    const gone = open("Show the step");
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(shown(gone).textContent).toContain("Its middle is left out: Claude Code hasn't kept all of it.");
+  });
+
   it("says that it is cut, and why the rest can't be read", async () => {
     turn(long, async () => {
       throw new Error("EACCES");
@@ -197,10 +260,6 @@ describe("a long output, whose middle the session left out", () => {
     expect((await within(open("Show the step")).findByRole("alert")).textContent).toBe(
       "Its middle is left out, and reading all of it failed: EACCES",
     );
-    cleanup();
-    turn(long, async () => null);
-    const text = "Its middle is left out: Claude Code no longer has all of it.";
-    expect(await within(open("Show the step")).findByText(text)).toBeTruthy();
     cleanup();
     turn(long);
     expect(within(open("Show the step")).getByText("Its middle is left out.")).toBeTruthy();
