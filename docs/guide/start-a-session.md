@@ -130,6 +130,9 @@ To add a server, run `claude mcp add` in a terminal, then start a new session.
 The mode decides which tools ask you first. You can change it later from the session menu, and the session keeps
 it after a restart.
 
+Claude Code sometimes runs another mode or model than the one you picked. Haiku in Plan is answered by Sonnet, for example. The
+status bar then shows both, such as `Haiku 5.5 → Sonnet 5.6`, and a line over the message box says so until you press **OK**.
+
 | Mode | What asks first |
 | --- | --- |
 | Ask first | Every tool that changes something asks with an approval card. |

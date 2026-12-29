@@ -106,8 +106,10 @@ export type AgentEvents = {
   /** A compact of the conversation, in order with the chunks of the turn it comes in. */
   onCompact?: (compact: CompactEvent) => void;
   onSessionId: (sessionId: string) => void;
-  /** Claude Code changed the permission mode itself, such as when you approve a plan. */
-  onMode?: (mode: string) => void;
+  /** The model that answers, which in some modes is another than the one set: Haiku in Plan is answered by Sonnet. */
+  onAnsweredBy?: (model: string) => void;
+  /** The permission mode Claude Code says it is in: the first (`before` is null), then each it changed to itself, such as when you approve a plan. */
+  onMode?: (mode: string, before: string | null) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
   onExit: (error?: Error) => void;
@@ -430,6 +432,17 @@ export class Agent {
 
   private lastContext: UsageInfo["context"] = null;
 
+  /** The model or mode changed in this turn, whose answers can still be from before that. */
+  private changedInTurn = false;
+  /** The mode asked for, until Claude Code answers: its own word of it can come first. */
+  private asksForMode: string | null = null;
+
+  /** Claude Code writes some answers itself, and names no model for them. */
+  private tellAnswered(msg: SDKMessage): void {
+    if (msg.type !== "assistant" || isSubagentMessage(msg) || this.changedInTurn) return;
+    if (msg.message.model !== "<synthetic>") this.events.onAnsweredBy?.(msg.message.model);
+  }
+
   /** Asks the CLI how full the context window is; the cheap summary, no token-count calls. Coalesces overlapping calls. */
   async refreshContext(): Promise<void> {
     if (!this.q || this.closed || !this.events.onUsage) return;
@@ -532,8 +545,7 @@ export class Agent {
   private onModeMessage(msg: SDKMessage): void {
     if (msg.type !== "system" || (msg.subtype !== "init" && msg.subtype !== "status")) return;
     const mode = msg.permissionMode ?? this.mode;
-    // The first one only says which mode it started in.
-    if (this.mode !== null && mode !== null && mode !== this.mode) this.events.onMode?.(mode);
+    if (mode !== null && mode !== this.mode && mode !== this.asksForMode) this.events.onMode?.(mode, this.mode);
     this.mode = mode;
   }
 
@@ -554,6 +566,8 @@ export class Agent {
     // An answer comes in: that request went through.
     else if (msg.type === "stream_event" && !isSubagentMessage(msg)) this.retries = 0;
     this.tellTaken(msg);
+    this.tellAnswered(msg);
+    if (msg.type === "result") this.changedInTurn = false;
     this.onUsageMessage(msg);
     if (msg.type === "result") this.lookAtServers();
     this.subagents.handle(msg);
@@ -765,13 +779,20 @@ export class Agent {
     /** null goes back to the model of the settings the session loaded, else to Claude Code's default. */
     setModel: async (model: string | null): Promise<void> => {
       const named = model ?? (await modelFromSettings(buildOptions(this.cfg)));
+      this.changedInTurn = this.busy;
       await this.live().setModel(named);
       // Its reading names the model that runs now, which for null only Claude Code knows.
       void this.refreshContext();
     },
     /** Resolves with the mode now in effect, which may differ from the one asked for. */
     setMode: async (mode: NonNullable<Options["permissionMode"]>): Promise<string> => {
-      const r = await this.live().setPermissionMode(mode);
+      this.changedInTurn = this.busy;
+      this.asksForMode = mode;
+      const r = await this.live()
+        .setPermissionMode(mode)
+        .finally(() => {
+          this.asksForMode = null;
+        });
       this.mode = r?.mode ?? mode;
       return this.mode;
     },

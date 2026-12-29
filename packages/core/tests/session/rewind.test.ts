@@ -360,6 +360,15 @@ describe("a rewind", () => {
     await s.stop();
   }, 30_000);
 
+  it("starts again in the mode you picked when Claude Code left it by itself", async () => {
+    const s = session(["--permission-mode", "auto"]);
+    for (const text of ["one", "approve", "three"]) await s.turn(text);
+    s.rewind("three");
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    expect(starts().map((x) => x.mode)).toEqual(["auto", "auto"]);
+    await s.stop();
+  }, 30_000);
+
   it("does another rewind asked for while Claude Code starts, in the mode the session was in", async () => {
     const s = session(["--permission-mode", "plan"]);
     for (const text of ["one", "approve", "three", "four"]) await s.turn(text);

@@ -17,15 +17,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { useKeys } from "../bound-keys.js";
 import { errorText } from "../error-text.js";
+import { modelRunsAs, modeName, modeRunsAs, type RunsAs } from "../session/runs-as.js";
 import type { SessionSettings, SettingMsg } from "../session/types.js";
-
-const MODE_NAMES: Record<PermissionMode | "dontAsk", string> = {
-  default: "Ask first",
-  acceptEdits: "Accept edits",
-  plan: "Plan",
-  auto: "Auto",
-  dontAsk: "Read-only",
-};
 
 /** What a mode changes about the approvals the user sees. */
 const MODE_NOTES: Record<PermissionMode, string> = {
@@ -58,13 +51,20 @@ function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
   return EFFORT_LEVELS.filter((e) => s.models.some((m) => m.efforts.includes(e)));
 }
 
-/** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
+/** A session started without a mode runs in the user's own Claude Code default, which it doesn't report until its first turn. */
 const OWN_MODE = "Default mode";
 
+const both = ({ picked, runs }: RunsAs) => `${picked} → ${runs}`;
+
 /** The mode in words, unless there is none to say: Ask is the ordinary one, and a coordinator has none. */
-function modeWords({ mode, coordinator }: SessionSettings): string | null {
-  if (coordinator || mode === "default") return null;
-  return mode === null ? OWN_MODE : (Object.entries(MODE_NAMES).find(([m]) => m === mode)?.[1] ?? mode);
+function modeWords(s: SessionSettings): string | null {
+  if (s.coordinator) return null;
+  const other = modeRunsAs(s);
+  if (other) return both(other);
+  // The user's own default has a name once Claude Code has said which it is.
+  const mode = s.mode ?? s.runsIn;
+  if (mode === undefined) return OWN_MODE;
+  return mode === "default" ? null : modeName(mode);
 }
 
 /** Why the mode is as it is, when that isn't the user's pick here. */
@@ -76,10 +76,12 @@ function modeNote({ mode, coordinator, readOnly }: SessionSettings): string | nu
 
 /**
  * The trigger's words in the status bar: `Opus 5.5 · high · ctx 41%`. Ask goes unsaid; any other mode shows, and so
- * does the user's own default, which may be one that edits without asking.
+ * does the user's own default, which may be one that edits without asking. What runs in place of a pick stands after it:
+ * `Haiku 5.5 → Sonnet 5.6 · Plan`.
  */
 export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
-  const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
+  const other = modelRunsAs(s);
+  const model = other ? both(other) : (modelRow(s, current)?.displayName ?? s.model ?? "Default model");
   return [model, s.effort, modeWords(s), context === null ? null : `ctx ${Math.round(context.percent)}%`]
     .filter(Boolean)
     .join(" · ");
@@ -141,16 +143,29 @@ const Tick = ({ on }: { on: boolean }) => (
   </span>
 );
 
+/** At the end of a model's row: what it is for, or what runs in its place now. */
+function Note({ note, runsAs }: { note: string | null; runsAs: RunsAs | null }) {
+  const says = runsAs ? `Runs as ${runsAs.runs} now` : note;
+  if (!says) return null;
+  return (
+    <span className="kd-session-menu-note" data-runs-as={runsAs ? "" : undefined} title={says}>
+      {says}
+    </span>
+  );
+}
+
 /** The models: Default and the ones in Claude Code's short list, each with what it is for, and the older ones in a menu beside. */
 function Models(props: {
   models: ModelOption[];
   picked: string | null;
   /** What Default stands for; null while it isn't known. */
   defaultNote: string | null;
+  /** What runs in place of the picked one. */
+  runsAs: RunsAs | null;
   disabled: boolean;
   onPick: (model: string | null) => void;
 }) {
-  const { picked, disabled, onPick } = props;
+  const { picked, runsAs, disabled, onPick } = props;
   const named = props.models.filter((m) => m.value !== "default");
   const older = named.filter((m) => m.older);
   const old = older.find((m) => m.value === picked);
@@ -176,11 +191,7 @@ function Models(props: {
             <Radio value={m.value} className="kd-sr-only" />
             <Tick on={m.value === (picked ?? DEFAULT)} />
             <b>{m.label}</b>
-            {m.note && (
-              <span className="kd-session-menu-note" title={m.note}>
-                {m.note}
-              </span>
-            )}
+            <Note note={m.note} runsAs={m.value === picked ? runsAs : null} />
           </label>
         ))}
       </RadioGroup>
@@ -189,7 +200,9 @@ function Models(props: {
           <MenuTrigger className="kd-session-menu-item" disabled={disabled} data-picked={old ? "" : undefined}>
             <Tick on={old !== undefined} />
             <span>Older models</span>
-            <span className="kd-session-menu-hint">{old?.displayName ?? older.length}</span>
+            <span className="kd-session-menu-hint">
+              {old ? (runsAs ? both(runsAs) : old.displayName) : older.length}
+            </span>
             <span aria-hidden="true">›</span>
           </MenuTrigger>
           <MenuContent
@@ -263,6 +276,22 @@ function ownDefault(models: ModelOption[]): string | null {
   return models.find((m) => m !== row && m.resolvedModel === row.resolvedModel)?.displayName ?? null;
 }
 
+/** Under the modes: the one that runs in place of the picked one, and why it can't be, or isn't, your pick here. */
+function ModeNotes({ settings }: { settings: SessionSettings }) {
+  const other = modeRunsAs(settings);
+  const why = modeNote(settings);
+  return (
+    <>
+      {other && (
+        <p className="kd-session-menu-applies" data-runs-as="">
+          Runs as {other.runs} now.
+        </p>
+      )}
+      {why && <p className="kd-session-menu-applies">{why}</p>}
+    </>
+  );
+}
+
 export function SessionMenu(props: {
   /** macOS: ⌘ is the shortcut key, Ctrl elsewhere. */
   mac: boolean;
@@ -329,10 +358,12 @@ export function SessionMenu(props: {
     };
   }, [open, live, own]);
   const defaultNote = own ? ownDefault(settings.models) : fromSettings;
-  const why = modeNote(settings);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="kd-session-menu-trigger">
+      <PopoverTrigger
+        className="kd-session-menu-trigger"
+        data-runs-as={modelRunsAs(settings) || modeRunsAs(settings) ? "" : undefined}
+      >
         <span className="kd-sr-only">Model, effort and mode:</span>
         {menuLabel(settings, current, props.context)}
       </PopoverTrigger>
@@ -342,6 +373,7 @@ export function SessionMenu(props: {
           models={settings.models}
           picked={settings.model}
           defaultNote={defaultNote}
+          runsAs={modelRunsAs(settings)}
           disabled={!live}
           onPick={(model) => change({ type: "set-model", model })}
         />
@@ -357,12 +389,12 @@ export function SessionMenu(props: {
             <Choice
               name="Mode"
               value={settings.mode ?? DEFAULT}
-              options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m], title: MODE_NOTES[m] }))}
+              options={PERMISSION_MODES.map((m) => ({ value: m, label: modeName(m), title: MODE_NOTES[m] }))}
               disabled={!live || settings.readOnly}
               onPick={(v) => change({ type: "set-mode", mode: v })}
             />
           )}
-          {why && <p className="kd-session-menu-applies">{why}</p>}
+          <ModeNotes settings={settings} />
           <p className="kd-session-menu-applies">
             {live ? "From Claude's next reply." : "The session isn't running, so it can't change."}
             {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}

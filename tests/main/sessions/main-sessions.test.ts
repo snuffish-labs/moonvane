@@ -1104,7 +1104,7 @@ describe("serveSessions IPC handlers", () => {
     ]);
   });
 
-  it("caches claude:default-model for 60s and falls back to null on errors", async () => {
+  it("caches claude:default-model for 60s, falls back to null on errors and asks again after one", async () => {
     let clock = 1_000;
     let calls = 0;
     const h = createHarness({
@@ -1124,6 +1124,7 @@ describe("serveSessions IPC handlers", () => {
     clock += 31_000;
     expect(await h.invoke("claude:default-model")).toBeNull();
     expect(h.readDefaultModel).toHaveBeenCalledTimes(2);
+    expect(await h.invoke("claude:default-model")).toBe("Model-3");
   });
 
   it("resolves claude:default-model for a folder from its own .claude/settings.json override (PL15)", async () => {

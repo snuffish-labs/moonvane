@@ -105,6 +105,30 @@ describe("the session menu", () => {
     expect(screen.getByText(/Your Claude Code settings choose the mode/)).toBeTruthy();
   });
 
+  it("says what Claude Code runs in place of the model or mode picked", () => {
+    const row = (value: string, displayName: string, resolvedModel: string) => ({
+      ...{ value, displayName, resolvedModel, description: `For ${value}`, efforts: [] as EffortLevel[] },
+    });
+    const models = [row("sonnet", "Sonnet 5.6", "claude-sonnet-5-6"), row("haiku", "Haiku 5.5", "claude-haiku-5-5")];
+    const haiku = { ...settings, models, model: "haiku" };
+    // A dated id, or one with its context size, is the same model.
+    const by = (answeredBy: string, over = {}) => menuLabel({ ...haiku, answeredBy, ...over }, null, null);
+    expect(by("claude-haiku-5-5-20260301")).toBe("Haiku 5.5");
+    expect(menuLabel(haiku, null, null)).toBe("Haiku 5.5");
+    expect(by("claude-sonnet-5-6[1m]", { mode: "plan" })).toBe("Haiku 5.5 → Sonnet 5.6 · Plan");
+    // One that isn't in the list goes by its id.
+    expect(by("claude-opus-5-5")).toBe("Haiku 5.5 → Opus 5.5");
+    expect(menuLabel({ ...haiku, mode: "auto", runsIn: "default" }, null, null)).toBe("Haiku 5.5 · Auto → Ask first");
+    // The user's own default, once Claude Code has said which mode it is.
+    expect(menuLabel({ ...haiku, mode: null, runsIn: "auto" }, null, null)).toBe("Haiku 5.5 · Auto");
+
+    menu(true, { ...haiku, model: "sonnet", answeredBy: "claude-opus-5-5", mode: "auto", runsIn: "default" });
+    expect(screen.getByText("Runs as Opus 5.5 now")).toBeTruthy();
+    expect(screen.queryByText("For sonnet")).toBeNull();
+    expect(screen.getByText("For haiku")).toBeTruthy();
+    expect(screen.getByText("Runs as Ask first now.")).toBeTruthy();
+  });
+
   it("won't change a read-only session's mode, and says why", () => {
     expect(menuLabel({ ...settings, mode: "dontAsk", readOnly: true }, null, null)).toBe("Opus 5.5 · Read-only");
     const change = menu(true, { mode: "dontAsk", readOnly: true });
