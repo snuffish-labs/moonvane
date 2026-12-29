@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import { EventEmitter } from "node:events";
 import { connectHostPort, SessionHub, Transcript } from "@moonvane/core";
 import type { HostPort, TabPort } from "@moonvane/core/pool";
@@ -11,6 +12,8 @@ import {
   SessionClient,
   type SessionSocket,
 } from "../../../src/renderer/session/session-client.js";
+import type { Sending } from "../../../src/shared/cards.js";
+import { held } from "../../helpers/held.js";
 
 interface FakeSocket extends SessionSocket {
   sent: string[];
@@ -336,13 +339,13 @@ describe("SessionClient against real SessionHub", () => {
   });
 
   it("says with Send now which answers Needs you holds, so the session doesn't close those questions", () => {
-    let hold: (held: ReadonlySet<string>) => void = () => {};
+    let hold: (now: ReadonlyMap<string, Sending>) => void = () => {};
     const unwatch = vi.fn();
     const sock = makeSocket();
     const client = new SessionClient(
       () => sock,
       (fn) => {
-        hold = (held) => fn(new Map(), held);
+        hold = (now) => fn(new Map(), now);
         return unwatch;
       },
     );
@@ -350,7 +353,7 @@ describe("SessionClient against real SessionHub", () => {
     sock.openNow();
     sock.receive(hello("t1"));
     sock.receive({ type: "agui", chunk: { type: "RUN_STARTED" } });
-    hold(new Set(["q"]));
+    hold(held("q"));
     client.sendChat("None of these");
     client.sendQueuedNow(client.getSnapshot().queue[0]?.id ?? "");
     const sends = sock.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "send");

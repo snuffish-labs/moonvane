@@ -49,7 +49,7 @@ import type { SessionFolder, WorksIn } from "../../main/sessions/session-folder.
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { SetupTools } from "../../main/setup/tools.js";
-import type { Entry, PastAsk, Waiting } from "../../shared/cards.js";
+import type { Entry, PastAsk, Sending, Waiting } from "../../shared/cards.js";
 import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
 import type { MoonVaneBridge, PastSession, SessionDiff, SettingsSnapshot, UnsentMessage } from "../../shared/ipc.js";
@@ -243,7 +243,7 @@ export function installBridge(data: BridgeData): void {
   }
   // What waits, and the answers in the outbox with what sends each.
   let waiting = data.waiting;
-  let sending: { item: Waiting; at: number; leaves: ReturnType<typeof setTimeout> }[] = [];
+  let sending: { item: Waiting; answer: Sending; at: number; leaves: ReturnType<typeof setTimeout> }[] = [];
   // Main gives every session a link.
   const linked = (s: SessionInfo): SessionInfo => ({ link: `link-${s.id}`, ...s });
   const sessions = data.sessions.map(linked);
@@ -271,10 +271,10 @@ export function installBridge(data: BridgeData): void {
   let pushSessions: (list: SessionInfo[]) => void = () => undefined;
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => undefined;
   let pushDiscussions: (discussions: Discussions) => void = () => undefined;
-  const onQueue = new Set<(waiting: Entry[], sending: Waiting[]) => void>();
+  const onQueue = new Set<(waiting: Entry[], sending: Sending[]) => void>();
   const pushQueue = (now: Entry[]) => {
     waiting = now;
-    const held = sending.map((s) => s.item);
+    const held = sending.map((s) => s.answer);
     for (const fn of onQueue) fn(waiting, held);
   };
   // What waits from now on, for an example in which a session asks something meanwhile.
@@ -479,7 +479,11 @@ export function installBridge(data: BridgeData): void {
           sending = sending.filter((s) => s.item !== item);
           pushQueue(waiting);
         }, 8000);
-        sending = [...sending, { item, at, leaves }];
+        const said = "answer" in msg && "answers" in msg.answer ? Object.values(msg.answer.answers).join(" · ") : null;
+        const denied = "answer" in msg && "decision" in msg.answer && msg.answer.decision === "deny";
+        const outcome = denied ? "denied" : said === null ? "approved" : "answered";
+        const answer: Sending = { ...item, said, outcome, until: Date.now() + 8000 };
+        sending = [...sending, { item, answer, at, leaves }];
         pushQueue(waiting.filter((e) => e !== item));
         return 8000;
       },

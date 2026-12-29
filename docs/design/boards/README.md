@@ -29,6 +29,10 @@ in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the me
 are drawn over the build in Mocha and Latte on 2026-12-29, after direction *A · The same as for a question* that Snuffish picked for
 [#2313](https://github.com/snuffish-labs/moonvane/issues/2313).
 
+`CT-held` is the same four questions once you answered them in Needs you, which still holds the answer. It is drawn over the build in
+Mocha and Latte on 2026-12-29, after direction *C · Folded to one line, with Undo* that Snuffish picked for
+[#2332](https://github.com/snuffish-labs/moonvane/issues/2332). The pointer is on Undo.
+
 `CT-compact` is a session opened again after Claude Code compacted its conversation, and `CT-compact-open` the same with
 the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
 compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.

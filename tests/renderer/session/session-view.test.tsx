@@ -17,8 +17,10 @@ import { NOTES } from "../../../src/shared/copied.js";
 import { withHighlights } from "../../helpers/highlights.js";
 import { renderInApp } from "../../helpers/surface-host.js";
 import "../../helpers/setup-ui-sdk.js";
+import type { Sending } from "../../../src/shared/cards.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
+import { held } from "../../helpers/held.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
@@ -29,9 +31,9 @@ const empty = {
   onContinue: async () => undefined,
 };
 /** Has Needs you hold your answers to these cards. */
-let hold: (held: ReadonlySet<string>) => void = () => undefined;
+let hold: (now: ReadonlyMap<string, Sending>) => void = () => undefined;
 const watchWaits: WatchWaits = (fn) => {
-  hold = (held) => fn(new Map(), held);
+  hold = (now) => fn(new Map(), now);
   return () => undefined;
 };
 const chat: ChatSlot = (props) => (
@@ -235,10 +237,10 @@ describe("a session view's message box", () => {
     act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
     act(() => void hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, opts));
     await screen.findByRole("group", { name: "Which first?" });
-    act(() => hold(new Set(hub.cards.cards().map((c) => c.id))));
+    act(() => hold(held(...hub.cards.cards().map((c) => c.id))));
     await act(async () => send("And the changelog"));
     expect(agent.steer).not.toHaveBeenCalled();
-    act(() => hold(new Set()));
+    act(() => hold(held()));
     act(() => hub.setCommands([{ name: "compact", description: "", argumentHint: "" }]));
     await act(async () => send("/compact"));
     expect(agent.steer).not.toHaveBeenCalled();
@@ -266,10 +268,10 @@ describe("a session view's message box", () => {
     const { broker } = hub.surfaces;
     act(() => void broker.open({ dsl: 'surface "receipt" wait=true { text "x" }' }));
     await screen.findByText("Send closes the surface without an answer.");
-    act(() => hold(new Set(["receipt"])));
+    act(() => hold(held("receipt")));
     await act(async () => send("And the changelog"));
     expect(broker.waitingSurfaces()).toHaveLength(1);
-    act(() => hold(new Set()));
+    act(() => hold(held()));
     await act(async () => send("Show it for a refund"));
     expect(agent.steer).toHaveBeenLastCalledWith("Show it for a refund", [], expect.any(String));
     await waitFor(() => expect(broker.waitingSurfaces()).toEqual([]));
@@ -282,10 +284,10 @@ describe("a session view's message box", () => {
     act(() => void hub.cards.ask(question));
     await screen.findByText("The coordinator has a question");
     // Your answer in Needs you is on its way, so it isn't stopped then.
-    act(() => hold(new Set(hub.cards.cards().map((c) => c.id))));
+    act(() => hold(held(...hub.cards.cards().map((c) => c.id))));
     await act(async () => send("And the changelog"));
     expect(sent).not.toContainEqual({ type: "interrupt" });
-    act(() => hold(new Set()));
+    act(() => hold(held()));
     await act(async () => send("Neither, stop #4215"));
     expect(sent).toContainEqual({ type: "interrupt" });
     expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();

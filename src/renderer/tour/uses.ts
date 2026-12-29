@@ -153,7 +153,11 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "filter-what-waits": [...press("{queue.filters}", { in: NEEDS }), inside(".kd-needs-chips")],
   "answer-with-keys": [...press("J · K · 1–9 · {question.recommended} · ⌘↵ · {queue.skip}", { in: NEEDS })],
-  "undo-an-answer": [...press("{queue.undo}", { in: NEEDS }), ...click("Undo", NEEDS)],
+  "undo-an-answer": [
+    ...press("{queue.undo}", { in: NEEDS }),
+    ...click("Undo", NEEDS),
+    ...click("Undo", ".kd-band-held"),
+  ],
   "next-card": [...press("{window.nextCard} · {leader} {space.nextCard}")],
   "asked-in-the-chat": [
     ...press("↵", { in: ".kd-needs-open.kd-needs-asked" }),

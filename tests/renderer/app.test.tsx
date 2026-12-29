@@ -21,7 +21,7 @@ import { withEntries } from "../../src/renderer/example/with-entries.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { questionText } from "../../src/renderer/review/question.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
-import type { PastAsk, Waiting } from "../../src/shared/cards.js";
+import type { PastAsk, Sending, Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import { DEFAULT_KEYS } from "../../src/shared/default-keys.js";
 import type { MoonVaneBridge, PastDecision, SettingsSnapshot } from "../../src/shared/ipc.js";
@@ -1875,14 +1875,14 @@ describe("a card in Needs you", () => {
   });
 
   it("opens again when its answer is taken back, also when the filter hid it", async () => {
-    const listeners = new Set<(waiting: Waiting[], sending: Waiting[]) => void>();
+    const listeners = new Set<(waiting: Waiting[], sending: Sending[]) => void>();
     const undo = vi.fn(async () => {
       for (const fn of listeners) fn([approval], []);
       return true;
     });
     const onQueue: MoonVaneBridge["needsYou"]["onQueue"] = (fn) => {
       listeners.add(fn);
-      fn([], [approval]);
+      fn([], [{ ...approval, outcome: "approved", said: null, until: Date.now() + 8000 }]);
       return () => listeners.delete(fn);
     };
     await open({ sessions: two }, { needsYou: { onQueue, undo } });

@@ -3,6 +3,7 @@
 
 import type { Card, CardAnswer } from "@moonvane/core/protocol";
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Sending } from "../../shared/cards.js";
 import { UNREAD_MS } from "../answer-key.js";
 import { CardView } from "./Cards.js";
 import { slideBack, slideOut } from "./motion.js";
@@ -27,8 +28,8 @@ interface WaitingBandProps {
   onReview: () => void;
   /** The session is the shown one, so a proposal's keys act from anywhere in the window. */
   keys?: boolean;
-  /** The oldest one is answered in Needs you, where you can still undo it. */
-  held?: boolean;
+  /** The oldest one as answered in Needs you, which still holds the answer; null while it waits on you. */
+  held?: Sending | null;
   /** What you are writing is a command, which waits its turn and closes nothing. */
   command?: boolean;
   /** A held compact's Hand off, for the card with this id. */
@@ -62,13 +63,14 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
   );
 }
 
-/** What just came into the band, deaf to a click meant for what stood there before. */
-export function Fresh({ children }: { children: ReactNode }) {
-  const [shownAt] = useState(Date.now);
+/** What just came into the band, or changed there to another `as`, deaf to a click meant for what stood there before. */
+export function Fresh({ as, children }: { as: string; children: ReactNode }) {
+  const [shown, setShown] = useState(() => ({ as, at: Date.now() }));
+  if (shown.as !== as) setShown({ as, at: Date.now() });
   // The answers stand in the same place on every card, so a double-click on Allow would allow the next one too.
   // A click from the keyboard has no detail, and can't land here: the focus went with the answered card.
   const dropStray = (e: MouseEvent) => {
-    if (e.detail === 0 || Date.now() - shownAt >= UNREAD_MS) return;
+    if (e.detail === 0 || Date.now() - shown.at >= UNREAD_MS) return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -97,7 +99,9 @@ export function WaitingBand(props: WaitingBandProps) {
       {(card || props.children) && (
         <Sliding>
           {/* Keyed, so each card, and what comes after the last one, starts as new. */}
-          <Fresh key={card?.id ?? props.childId}>{card ? <Waits {...props} card={card} /> : props.children}</Fresh>
+          <Fresh key={card?.id ?? props.childId} as={props.held ? "held" : "open"}>
+            {card ? <Waits {...props} card={card} /> : props.children}
+          </Fresh>
         </Sliding>
       )}
     </div>
