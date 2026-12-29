@@ -129,6 +129,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Workspaces | Sessions you keep together share a row, and are laid out as you left them when you come back. | The rows under WORKSPACES. | ⌘1–9 · Space 1–9 | |
+| The session above or below | Go through every session in the sidebar without the mouse, also those under a coordinator and in a group. | ⇧⌘J and ⇧⌘K, from anywhere in the window. | ⇧⌘J · ⇧⌘K | |
 | Panes side by side | Several sessions in sight at once, beside and over each other, each pane with tabs of its own. | Drag a session onto a pane's edge or its middle. | | |
 | Pane keys | Move between panes, move a session to another, split one out or make them even. | Space, then W: a panel lists the keys that follow. | Space W, then H J K L · M · V · S · X · = | Vim keys on, and a session showing. |
 | Place a session beside another | Puts a session beside, below or as a tab of the one you are looking at. | Place in this workspace, in a session row's right-click menu. | V · S · T on a row | |
