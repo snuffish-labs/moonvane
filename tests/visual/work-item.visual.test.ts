@@ -214,6 +214,11 @@ describe.each([
     await window.getByRole("dialog", { name: "Comment on Payments #9012" }).waitFor();
     await window.screenshot({ path: resolve(shots, `item-send-1440-${mode}.png`) });
     await check(window, "the sheet");
+    // Esc closes the sheet, then leaves the field with its text kept, so the item's own keys work again.
+    await window.keyboard.press("Escape");
+    await window.keyboard.press("Escape");
+    await window.keyboard.press("m");
+    await window.getByRole("menuitem", { name: /Resolved/ }).waitFor();
     await window.close();
     expect(wrong).toEqual([]);
   });
@@ -270,10 +275,12 @@ describe.each([
     await window.screenshot({ path: resolve(shots, `item-saving-1440-${mode}.png`) });
     await check(window, "the edit's sheet", ".kd-sheet");
     await window.keyboard.press("Meta+Enter");
-    await window.getByRole("button", { name: /^Keep theirs/ }).waitFor();
+    const theirs = window.getByRole("button", { name: /^Keep theirs/ });
+    await theirs.waitFor();
     await window.screenshot({ path: resolve(shots, `item-conflict-1440-${mode}.png`) });
     await check(window, "the conflict");
     await window.keyboard.press("Enter");
+    await theirs.waitFor({ state: "detached" });
     await window.close();
     expect(wrong).toEqual([]);
   });
