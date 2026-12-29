@@ -240,7 +240,8 @@ function renewed(layout: Layout, newId: NewId): Layout {
 
 /**
  * The rows with each that a coordinator shares with sessions it didn't start as two: its own, and right under it one of
- * the others. Both keep their part of the layout, and the pin, since either may have been there first.
+ * the others. Both keep their part of the layout and stay pinned, since either may have been there first. The second has
+ * the next pin, as rows that share one can't be ordered apart.
  */
 function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
   let next = [...rows];
@@ -248,12 +249,20 @@ function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewI
     const its = new Set([id, ...sessions.filter((s) => s.startedBy === id).map((s) => s.id)]);
     const only = (row: Workspace, keep: (session: string) => boolean) =>
       sessionsOf(row.root).reduce<Workspace | null>((r, s) => (r && !keep(s) ? rowWithout(r, s) : r), row);
-    next = next.flatMap((row) => {
+    const mixed = next.find((row) => {
       const held = sessionsOf(row.root);
-      if (!held.includes(id) || held.every((s) => its.has(s))) return [row];
-      const others = only(row, (s) => !its.has(s));
-      const second = others && { ...others, id: newId("w"), root: renewed(others.root, newId) };
-      return [only(row, (s) => its.has(s)), second].filter((r) => r !== null);
+      return held.includes(id) && !held.every((s) => its.has(s));
+    });
+    if (!mixed) continue;
+    const { pinned = Number.POSITIVE_INFINITY } = mixed;
+    const others = only(mixed, (s) => !its.has(s));
+    const second = others && {
+      ...{ ...others, id: newId("w"), root: renewed(others.root, newId) },
+      ...pinnedAs(mixed.pinned === undefined ? undefined : pinned + 1),
+    };
+    next = next.flatMap((row) => {
+      if (row === mixed) return [only(row, (s) => its.has(s)), second].filter((r) => r !== null);
+      return row.pinned !== undefined && row.pinned > pinned ? { ...row, pinned: row.pinned + 1 } : row;
     });
   }
   return next;

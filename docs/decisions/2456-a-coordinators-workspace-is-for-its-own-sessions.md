@@ -17,7 +17,7 @@ coordinator, so one it never started looked like its own, though the coordinator
 - **A coordinator goes in no other session's workspace,** since that would mix them the same way.
 - **The title bar or a notice says why:** "Only sessions a coordinator started go beside it".
 - **Main keeps it so,** after each change and at launch. Sessions that were put together before are parted into two rows, the
-  coordinator's and the others', and both keep their layout and the pin.
+  coordinator's and the others', and both keep their layout and stay pinned.
 
 We didn't let another session stand on the panes and only leave it out of the list. A row shows what its panes hold,
 and a session on a pane with no row would be hard to find again.

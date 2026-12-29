@@ -74,12 +74,14 @@ describe("workspaces", () => {
     const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
     const sized = resize(split, split[0]?.root.id as string, 0.3);
     const tab = move(sized, "lead", { pane: paneOf(sized, "a"), zone: "centre" }, newId);
-    const mixed = pin(move(tab, "its", { pane: paneOf(tab, "b"), zone: "bottom" }, newId), "a", true, alone);
+    const placed = move(tab, "its", { pane: paneOf(tab, "b"), zone: "bottom" }, newId);
+    const mixed = pin(pin(placed, "a", true, alone), "z", true, alone);
     expect(draw(mixed)).toEqual(["([a lead*] | ([b*] / [its*])) @its", "[z*] @z"]);
     const sessions = [{ id: "a" }, { id: "b" }, { id: "lead", coordinator: {} }, { id: "its", startedBy: "lead" }];
     const parted = gather(mixed, sessions, newId);
     expect(draw(parted)).toEqual(["([lead*] | [its*]) @its", "([a*] | [b*]) @a", "[z*] @z"]);
-    expect(parted.map((r) => r.pinned)).toEqual([1, 1, undefined]);
+    // Each has a pin of its own, so they can be ordered apart.
+    expect(parted.map((r) => r.pinned)).toEqual([1, 2, 3]);
     expect(parted[1]?.root).toMatchObject({ ratio: 0.3 });
     const ids = parted.flatMap((r) => [r.id, r.root.id, ...panes(r.root).map((p) => p.id)]);
     // A pane alone in its row is the row's root too.
