@@ -95,6 +95,34 @@ describe("your own in GitHub's merge queue", () => {
   });
 });
 
+describe("your own where you can't merge", () => {
+  const merging = { ways: ["squash" as const], first: "squash" as const, deletesBranch: true, queue: null };
+  const readOnly = (id: number, over: Partial<InboxPull> = {}) =>
+    pull(id, "yours", {
+      ...{ host: "github", repositoryId: "501", reviewers: [vote("Jonas B", 10)] },
+      merging: { ...merging, cannot: true },
+      ...over,
+    });
+
+  it("waits for others once it is ready, but is yours while something is left to do", () => {
+    expect(
+      said(
+        readOnly(1),
+        readOnly(2, { reviewers: [] }),
+        readOnly(3, { conflicts: true }),
+        readOnly(4, { late: { error: "HTTP 500" } }),
+        readOnly(5, { merging: { ...merging, cannot: true, queue: { state: "thrown", why: "checks failed" } } }),
+      ),
+    ).toEqual([
+      "3 stuck: Conflicts with main",
+      "5 stuck: Thrown out of the queue, checks failed",
+      "1 others: Approved, waits for someone who can merge",
+      "2 others: Needs no review, waits for someone who can merge",
+      "4 others: Approved, waits for someone who can merge",
+    ]);
+  });
+});
+
 describe("what to review next", () => {
   it("says how many of your comments a push answered", () => {
     const pushed = (id: number, comments: InboxPull["comments"], over: Partial<InboxPull> = {}) =>

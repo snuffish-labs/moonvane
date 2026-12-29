@@ -1117,6 +1117,7 @@ export function PullReview({
     writing: writing?.path === path ? writing : null,
     ...commentActs,
     suggestedNote: suggestedNote(pull),
+    quotesPart: onGitHub(pull),
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null, said: boolean) => (
@@ -1558,6 +1559,7 @@ export function PullReview({
                   drafts: inline,
                   asked: askLines.at?.path === f.path ? askLines.at : null,
                   suggestedNote: suggestedNote(pull),
+                  quotesPart: onGitHub(pull),
                   onOpen: openInCheckout,
                   keepDrawn: noted || goTo.at === f.path || inline.length > 0,
                   split,

@@ -48,6 +48,7 @@ const PULLS = `query ($ids: [ID!]!) {
       repository {
         databaseId name owner { login }
         squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed viewerDefaultMergeMethod deleteBranchOnMerge
+        viewerPermission
       }
       isMergeQueueEnabled mergeQueueEntry { position }
       timelineItems(last: 1, itemTypes: [
@@ -209,6 +210,9 @@ function queueOf(pull: Json): HowToMerge["queue"] {
   };
 }
 
+/** The roles on GitHub without write access, which merging takes. */
+const READS_ONLY = new Set<unknown>(["READ", "TRIAGE"]);
+
 function mergingOf(pull: Json): HowToMerge {
   const repository = inside(pull.repository);
   const allowed = {
@@ -223,6 +227,8 @@ function mergingOf(pull: Json): HowToMerge {
     first: ways.find((way) => way === last) ?? ways[0] ?? null,
     deletesBranch: repository.deleteBranchOnMerge === true,
     queue: queueOf(pull),
+    // One that GitHub doesn't tell is offered: GitHub then says no itself.
+    ...(READS_ONLY.has(repository.viewerPermission) && { cannot: true as const }),
   };
 }
 

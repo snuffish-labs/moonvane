@@ -74,6 +74,7 @@ export {
 export { isShown, type Lines, landingOf, type Newer } from "./review/landing.js";
 export { PostingReviews, type SentReview } from "./review/posting.js";
 export { rangeOf } from "./review/pushes.js";
+export { quoteOf } from "./review/quote.js";
 export {
   type PostComment,
   type PostOutcome,

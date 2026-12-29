@@ -409,7 +409,11 @@ repository that stood over the list ([decision 2243](../../decisions/2243-only-t
 that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047). `GH-merge` is the merge dialog for
 one on GitHub with its ways to merge open, after direction B that Snuffish picked for
 [#2048](https://github.com/snuffish-labs/moonvane/issues/2048), and `GH-queue` the same dialog where the target has a merge
-queue.
+queue. `GH-no-write` is one of yours that is ready where you can't merge, and `GH-part-of-a-line` a comment being written
+on a part of lines, drawn over the build on 2026-12-29 after what Snuffish picked for
+[#2203](https://github.com/snuffish-labs/moonvane/issues/2203) from the [three drawn](https://claude.ai/artifact/6bhcfykNDewW5U88rkWZQa). In the first, the open
+group stands as `PL-folds` has it, with its other rows, and in the second the quote's last line is all that is selected of
+line 28.
 
 The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
 direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of
