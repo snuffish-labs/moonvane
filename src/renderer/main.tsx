@@ -248,6 +248,7 @@ const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
 const SettingsPage = lazyView(async () => (await import("./settings/SettingsPage.js")).SettingsPage);
+const SetupView = lazyView(async () => (await import("./setup/SetupView.js")).SetupView);
 const TourView = lazyView(async () => (await import("./tour/TourView.js")).TourView);
 const SessionReview = lazyView(async () => (await import("./ask/SessionReview.js")).SessionReview);
 const SessionOpenPullSheet = lazyView(
@@ -316,6 +317,9 @@ function droppedPath(folder: File, notice: (message: string) => void): string | 
   if (!path) notice("That isn't a folder on this computer.");
   return path || null;
 }
+
+/** The folder whose own settings the session loaded; undefined when it runs on the user's alone. */
+const settingsFolder = (shown: SessionSnapshot) => (shown.projectSettings ? shown.info.cwd : undefined);
 
 /** The status bar's word for a shown session main can't reach yet; its process may be gone, as its row also says. */
 function connection(shown: SessionSnapshot | undefined): string | null {
@@ -624,6 +628,49 @@ async function runFromHome(
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
+}
+
+/** Whether the guided start is open: by itself for a new user (plan GS), and by hand from ⌘K and the command line. */
+function useSetup(onError: (message: string) => void) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    bridge()
+      .setup.welcome()
+      .then(setOpen, (err: unknown) => onError(`Couldn't tell whether MoonVane is set up: ${errorText(err)}`));
+  }, [onError]);
+  const done = () => {
+    setOpen(false);
+    bridge()
+      .setup.done()
+      .catch((err: unknown) => onError(`Couldn't save that setup is done: ${errorText(err)}`));
+  };
+  const show = () => {
+    // As with Settings: it can't open over a sheet.
+    if (underSheet()) onError("Close what is open here first, then open the setup.");
+    else setOpen(true);
+  };
+  return { open, show, done };
+}
+
+/** The guided start over the window; nothing while it is closed. */
+function Setup(props: { guide: ReturnType<typeof useSetup>; mac: boolean; onTour: () => void; onHome: () => void }) {
+  const { guide, mac, onTour, onHome } = props;
+  if (!guide.open) return null;
+  return (
+    <ErrorBoundary view="The setup">
+      <Suspense fallback={null}>
+        <SetupView
+          mac={mac}
+          onDone={(to) => {
+            // Gone at once, so the Tour doesn't find it in its way.
+            flushSync(guide.done);
+            if (to === "tour") onTour();
+            else if (to === "home") onHome();
+          }}
+        />
+      </Suspense>
+    </ErrorBoundary>
+  );
 }
 
 /** The New plan sheet; nothing while none is open. In the window, not in home, so a jump to a session keeps its text. */
@@ -2410,6 +2457,11 @@ function App({ views }: { views: SessionViews }) {
     (feature?: string) => openCover("the Tour", { view: "tour", ...(feature && { feature, query: "" }) }),
     [openCover],
   );
+  const guide = useSetup(setNotice);
+  const showSetup = () => {
+    flushSync(() => setOverlay(null));
+    guide.show();
+  };
   const [tourCrumb, setTourCrumb] = useState("");
   // One asked for while the page loaded comes as this subscribes, too early to draw at once.
   useEffect(() => bridge().settings.onOpen(() => queueMicrotask(openSettings)), [openSettings]);
@@ -2666,7 +2718,7 @@ function App({ views }: { views: SessionViews }) {
     }
   };
   // Reset to my settings: the mode Claude Code would start this folder in, and its own model and effort, in turn.
-  const reset = async (id: string, cwd: string, readOnly: boolean) => {
+  const reset = async (id: string, cwd: string | undefined, readOnly: boolean) => {
     try {
       const { msgs, kept } = resetTo(await bridge().claudeDefaultMode(cwd), readOnly);
       await views.configureInTurn(id, msgs);
@@ -2905,6 +2957,7 @@ function App({ views }: { views: SessionViews }) {
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => openSettings()}
       onTour={() => openTour()}
+      onSetup={showSetup}
       tourCrumb={tourCrumb}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
@@ -2941,6 +2994,7 @@ function App({ views }: { views: SessionViews }) {
               <McpMenu key={shown.info.id} mac={mac} session={shown} ask={(msg) => configure(shown.info.id, msg)} />
             </Suspense>
             <SessionMenu
+              key={`menu ${shown.info.id}`}
               mac={mac}
               settings={shown.settings}
               review={pullShown}
@@ -2948,9 +3002,9 @@ function App({ views }: { views: SessionViews }) {
               context={shown.usage.context}
               live={isLive(shown)}
               change={(msg) => configure(shown.info.id, msg)}
+              askDefault={() => bridge().claudeDefaultModel(settingsFolder(shown))}
               onReset={() => {
-                const { id, cwd } = shown.info;
-                void reset(id, cwd, shown.settings?.readOnly ?? false);
+                void reset(shown.info.id, settingsFolder(shown), shown.settings?.readOnly ?? false);
               }}
               onCompact={contextActions(views, shown, setNotice).onCompact}
               onRename={onRename}
@@ -3214,6 +3268,7 @@ function App({ views }: { views: SessionViews }) {
       />
       <HandOffSheet handOff={handOff} views={views} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(route, shown?.info)} onSaved={setNotice} />
+      <Setup guide={guide} mac={mac} onTour={() => openTour()} onHome={openHome} />
       <Overlays
         open={overlay}
         keys={vim.keys}
@@ -3268,6 +3323,7 @@ function App({ views }: { views: SessionViews }) {
           zoom: (zoom) => zoomApp(zoom, setNotice),
           settings: openSettings,
           tour: openTour,
+          setup: showSetup,
           vimKeys: vim.vimKeys,
         }}
       />

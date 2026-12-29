@@ -37,6 +37,16 @@ export const THE_APP: FeatureGroup = {
       },
     },
     {
+      id: "setup",
+      name: "Set up MoonVane",
+      does: "Signs you in to Claude, GitHub and Azure DevOps, one step at a time. It opens by itself on a new computer.",
+      wayIn: "“setup” in {window.palette}.",
+      commands: ["setup"],
+      line: ["setup"],
+      place: "home",
+      noDemonstration: "It signs in for real, so made-up accounts have nothing to show.",
+    },
+    {
       id: "look",
       name: "Accent, density and type",
       does: "The colour of the buttons, how much fits on screen, how large the text is and which font code has.",

@@ -456,6 +456,10 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
     leaves the sidebar and the sessions a launch brings back, but History can reopen it. The View menu's Reload goes,
     since its ⌘R would win over the page's.
 
+  - ✓ **SM5.** The menu in one order: the models in Claude Code's short list with the older ones beside, effort and mode,
+    then a row for each thing to do, boards `ST-menu`, `ST-older` and `CO-menu`
+    ([#2323](https://github.com/snuffish-labs/moonvane/issues/2323)).
+
   - ✓ **SM4a.** Klådler's own subagents bar and panel on Mocka (⇧⌘A), from the session's subagents that vc's view
     hands the chat column: each agent's task, tool, time and tokens, Stop, and a note to Claude with pinned steps.
 
@@ -2451,6 +2455,18 @@ every approval card that counts in future sessions too. The tracking issue is
 - **AL2.** What is allowed for good is kept by repository, and reaches running sessions.
 
 - **AL3.** The card says how long it holds, and Settings › Permissions lists and removes each one.
+
+## GS · The guided start
+
+A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing said what to do about it. Snuffish asked on
+2026-12-29 for a welcome that helps set it all up. The tracking issue is
+[#2329](https://github.com/snuffish-labs/moonvane/issues/2329).
+
+- ✓ **GS1.** The welcome, Claude, GitHub, Azure DevOps and the end, after Snuffish's pick from three directions
+  ([#2333](https://github.com/snuffish-labs/moonvane/issues/2333)).
+
+- ✓ **GS2.** The guide starts from the welcome, with its pictures
+  ([#2334](https://github.com/snuffish-labs/moonvane/issues/2334)).
 
 ## Docs
 

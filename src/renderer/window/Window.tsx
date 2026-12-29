@@ -228,6 +228,8 @@ interface WindowProps {
   onSettings: () => void;
   /** The sidebar's Tour and :tour. F1 is the application menu's. */
   onTour: () => void;
+  /** :setup, the guided start again. */
+  onSetup: () => void;
   /** The feature the Tour shows, by its name; empty until its list has loaded. */
   tourCrumb: string;
   /** Settings › Vim: whether the Vim-style keys act, the mode chip shows, the hints' letters, lists that wrap. */
@@ -309,6 +311,7 @@ type KeyProps = OnShown &
     | "onPanes"
     | "onSettings"
     | "onTour"
+    | "onSetup"
     | "onFeedback"
     | "onShortcuts"
   > & {
@@ -619,6 +622,7 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     { name: "session", detail: sessions.map((s) => s.name).join(", "), keys: modKey(mac, "1–9"), run: session },
     { name: "settings", detail: "Open Settings", keys: chips("window.settings"), run: done(p.onSettings) },
     { name: "tour", detail: "Every feature, and where to find it", keys: chips("window.tour"), run: done(p.onTour) },
+    { name: "setup", detail: "Sign in to Claude, GitHub and Azure DevOps, step by step", run: done(p.onSetup) },
     { name: "search", ...hist },
     { name: "history", ...hist },
     {
@@ -1137,6 +1141,7 @@ export function Window(props: WindowProps) {
     onZoom,
     onSettings,
     onTour,
+    onSetup,
     onFeedback,
     vim,
     onPanes,
@@ -1203,6 +1208,7 @@ export function Window(props: WindowProps) {
     onZoom,
     onSettings,
     onTour,
+    onSetup,
     onFeedback,
     onShortcuts,
     onSidebar,
@@ -1251,6 +1257,7 @@ export function Window(props: WindowProps) {
         onHandOff,
         onSettings,
         onTour,
+        onSetup,
         onFeedback,
         onShortcuts,
         onSidebar,
@@ -1285,6 +1292,7 @@ export function Window(props: WindowProps) {
     onHandOff,
     onSettings,
     onTour,
+    onSetup,
     onFeedback,
     onSidebar,
     at,

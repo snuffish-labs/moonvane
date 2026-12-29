@@ -141,6 +141,10 @@ function stageOf(
   return { hasStageContent, showStage, stageInPage, maximized, beside: is.agents || (showStage && !maximized) };
 }
 
+/** The surfaces Claude itself waits for: one left open after its turn has nothing that waits. */
+const surfacesWaitedFor = (client: SessionClient): readonly string[] =>
+  client.getSnapshot().state.busy ? client.surfaces.getSnapshot().waitingOwn : [];
+
 export function SessionView({
   sessionId,
   client,
@@ -252,7 +256,7 @@ export function SessionView({
       // a coordinator's own question, which holds its turn open, unless your answer to it is on its way.
       const { cards, commands } = client.getSnapshot().state;
       const [card] = cards;
-      if (closesWithWords(card) && !answered && !isCommand(text, commands)) {
+      if (closesWithWords(card, surfacesWaitedFor(client)) && !answered && !isCommand(text, commands)) {
         client.sendInstead(text, images);
         return;
       }
@@ -371,6 +375,7 @@ export function SessionView({
                     messages: snap.messages,
                     busy: snap.state.busy,
                     working,
+                    waitingSurfaces: surfacesWaitedFor(client),
                     live,
                     loaded: snap.state.threadId !== "",
                     visible,

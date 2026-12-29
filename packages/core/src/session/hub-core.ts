@@ -23,7 +23,7 @@ export type SessionAgent = {
   /** `composed`: MoonVane wrote the text, so nothing in it is a command or a file to attach. */
   send: (text: string, runId?: string, images?: ImageInput[], uuid?: string, composed?: boolean) => void;
   /** Sends a message into the running turn, which Claude reads at its next step; absent on agents that cannot. */
-  steer?: (text: string, images?: ImageInput[], uuid?: string) => void;
+  steer?: (text: string, images: ImageInput[], uuid: string) => Promise<void>;
   /** Adds a message to the conversation without starting a turn. */
   append?: (text: string, uuid?: string) => void;
   interrupt: () => Promise<void>;

@@ -33,7 +33,7 @@ function menu(
   const session = {
     info: { id: "1", cwd: "/Users/me/work/shop-web", state: "running", startedAt: 1 },
     ...{ connected: true, unreachable: false, since: 1, ring: "idle", status: "Idle", usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, proposes: null, settings: null, starting: false },
+    ...{ approval: null, card: null, proposes: null, settings: null, projectSettings: null, starting: false },
     mcp: { servers, said },
     ...over,
   } as SessionSnapshot;

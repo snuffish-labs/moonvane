@@ -361,7 +361,9 @@ describe("a question of a coordinator's own", () => {
   });
 
   it("is no failed step when you closed it to write instead", () => {
-    expect(turnOf(answered(WROTE_INSTEAD, "error")).steps).toEqual([]);
+    const before =
+      "The user closed this question without answering it and wrote a message instead. Go by that message.";
+    for (const said of [WROTE_INSTEAD, before]) expect(turnOf(answered(said, "error")).steps).toEqual([]);
   });
 
   it("has its own words while it runs", () => {
