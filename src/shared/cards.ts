@@ -178,9 +178,18 @@ const OWN_ASKS: Partial<Record<string, string>> = {
 /** What Claude asks to do with a tool, after "wants to". `name`: the tool's, as the place shows it. */
 export const wantsTo = (tool: string, name = tool): string => OWN_ASKS[tool] ?? `use ${name}`;
 
+/** The app of the computer's that an approval is about, by its name; undefined for any other. */
+export const appIn = ({ app, uses }: Pick<ApprovalCard, "app" | "uses">): string | undefined => (app ?? uses)?.name;
+
 /** What an approval asks: another app by its name, an edit by its file, so that two that wait differ, and anything else by its tool. */
-export function approvalAsks({ tool, change, app }: Pick<ApprovalCard, "tool" | "change" | "app">): string {
+export function approvalAsks({
+  tool,
+  change,
+  app,
+  uses,
+}: Pick<ApprovalCard, "tool" | "change" | "app" | "uses">): string {
   if (app) return `Let Claude use ${app.name}?`;
+  if (uses) return `Use ${uses.name}?`;
   const own = OWN_ASKS[tool];
   if (own) return `${own.charAt(0).toUpperCase()}${own.slice(1)}?`;
   if (!change) return `Approve ${tool}?`;
@@ -188,8 +197,8 @@ export function approvalAsks({ tool, change, app }: Pick<ApprovalCard, "tool" | 
 }
 
 /** Its title while you write why not. */
-export const denyAsks = ({ tool, app }: ApprovalCard): string =>
-  OWN_ASKS[tool] ? `Don't ${OWN_ASKS[tool]}` : `Deny ${app?.name ?? tool}`;
+export const denyAsks = (card: ApprovalCard): string =>
+  OWN_ASKS[card.tool] ? `Don't ${OWN_ASKS[card.tool]}` : `Deny ${appIn(card) ?? card.tool}`;
 
 /** The command an approval would run, which stands where its question would, or null when it runs none. */
 export const commandOf = (card: Ask): string | null =>
@@ -222,12 +231,12 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     body:
       more.length > 0 ? `${cut(first?.question ?? "", 160)} (+${more.length} more)` : cut(first?.question ?? "", 200),
   }),
-  approval: ({ tool, detail, change, app }) => ({
+  approval: ({ tool, detail, change, app, uses }) => ({
     kind: "Approve",
     // Without the command, so a token in it never reaches the file that keeps the Earlier list (`commandOf` has it).
-    row: approvalAsks({ tool, ...(change && { change }), ...(app && { app }) }),
-    menu: app ? `Let Claude use ${line(app.name)}?` : `${OWN_ASKS[tool] ? "App" : tool}: ${line(detail)}`,
-    title: `Claude wants to ${wantsTo(tool, app?.name ?? tool)}`,
+    row: approvalAsks({ tool, ...(change && { change }), ...(app && { app }), ...(uses && { uses }) }),
+    menu: app ? `Let Claude use ${line(app.name)}?` : `${OWN_ASKS[tool] || uses ? "App" : tool}: ${line(detail)}`,
+    title: `Claude wants to ${wantsTo(tool, (app ?? uses)?.name ?? tool)}`,
     // On one line, as the system shows only the first few of them.
     body: cut(oneLine(detail), 200),
   }),

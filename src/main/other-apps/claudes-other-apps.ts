@@ -1,0 +1,286 @@
+// What Claude's tools for the other apps do (plan CU4). An app is opened once its card is allowed, which the session host
+// sees to; from then on each look, click and key goes through `OtherApps`, and so through the guard.
+
+import type { OtherApp, OtherAppCall, OtherAppStep } from "@moonvane/core/protocol";
+import type { PicturePart } from "../../shared/other-app.js";
+import type { AppControl, AppLook, AppPart, FoundApp } from "./app-control.js";
+import type { AppGuard } from "./guard.js";
+import type { OtherApps } from "./other-apps.js";
+
+type Answer = { text: string; picture?: string } | { error: string };
+type Call<T extends OtherAppCall["tool"]> = Extract<OtherAppCall, { tool: T }>;
+
+/** How long an app may take to show its window. */
+const WINDOW_MS = 10_000;
+/** What a click starts, such as a sheet, is there after this. */
+const SETTLE_MS = 400;
+/** The most of a window Claude gets at once. */
+const MOST_CHARS = 25_000;
+/** As many looks as App Control goes by. */
+const KEPT_LOOKS = 20;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const whyOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const appLine = ({ id, name, path, running }: FoundApp) =>
+  `- ${JSON.stringify(name)}, id ${JSON.stringify(id)}, at ${path}: ${running ? "open" : "not open"}`;
+
+/** `AXPopUpButton` as `pop up button`. */
+const roleOf = (role: string) =>
+  role
+    .replace(/^AX/, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+
+function partLine(part: AppPart, on: number): string {
+  const holds =
+    part.value === undefined || part.value === part.name
+      ? ""
+      : ` holds ${JSON.stringify(part.value)}${part.more ? " and more" : ""}`;
+  const name = part.name ? ` ${JSON.stringify(part.name)}` : "";
+  return `${"  ".repeat(part.depth)}[${on}] ${roleOf(part.role)}${name}${holds}${part.enabled ? "" : " (disabled)"}`;
+}
+
+function inWords(what: string, { look, title, parts, cut }: AppLook): string {
+  const all = parts.map(partLine).join("\n");
+  const more = cut || all.length > MOST_CHARS ? "\n(There is more than is shown.)" : "";
+  return `${what}${title ? ` ${JSON.stringify(title)}` : ""}, look ${look}:\n${all.slice(0, MOST_CHARS) || "(nothing it tells of)"}${more}`;
+}
+
+/** What the window says Claude does, after its name. */
+function doing(step: OtherAppStep): string {
+  switch (step.do) {
+    case "click":
+      return `clicks ${step.name || "in the window"}`;
+    case "fill":
+      return `fills in ${step.name || "a field"}`;
+    case "type":
+      return "types";
+    case "press":
+      return `presses ${step.key}`;
+    case "scroll":
+      return "scrolls";
+  }
+}
+
+/** Where a part is in its window's picture; null for one that isn't in it, such as a menu's. */
+function placeOf(look: AppLook, step: OtherAppStep): PicturePart | null {
+  const at = "on" in step ? look.parts[step.on]?.at : undefined;
+  if (!at) return null;
+  const [[left, top, wide, high], [width, height]] = [at, look.size];
+  const place = { x: left / width, y: top / height, width: wide / width, height: high / height };
+  const inside = place.x >= 0 && place.y >= 0 && place.x + place.width <= 1 && place.y + place.height <= 1;
+  return inside ? place : null;
+}
+
+interface Opened {
+  name: string;
+  path: string;
+  /** What Claude was told of it, by the look's number. */
+  looks: Map<number, AppLook>;
+}
+
+type Hands = Pick<
+  AppControl,
+  "allows" | "askToBeAllowed" | "find" | "start" | "look" | "picture" | "click" | "fill" | "scroll" | "press" | "type"
+>;
+
+export class ClaudesOtherApps {
+  /** The apps you allowed in each session, by id: each is one place on the disk, since another can take its id. */
+  private readonly opened = new Map<string, Map<string, Opened>>();
+
+  constructor(
+    private readonly guard: AppGuard,
+    private readonly apps: OtherApps,
+    private readonly hands: Hands,
+    /** Whether the session may use other apps at all: not a coordinator's, and not one that only reads. */
+    private readonly may: (session: string) => boolean,
+  ) {}
+
+  /** Does what a tool asked for. Never rejects: Claude reads why it couldn't. */
+  async answer(session: string, call: OtherAppCall): Promise<Answer> {
+    try {
+      if (!this.may(session)) throw new Error("This session can't use other apps.");
+      switch (call.tool) {
+        case "find_other_app":
+          return { text: await this.find(call) };
+        case "open_other_app":
+          return { text: await this.open(session, call) };
+        case "look_at_other_app":
+          return await this.look(session, call);
+        case "use_other_app":
+          return { text: await this.use(session, call) };
+      }
+    } catch (err) {
+      return { error: whyOf(err) };
+    }
+  }
+
+  /** Lets go of each session that is gone. */
+  prune(open: ReadonlySet<string>): void {
+    for (const session of [...this.opened.keys()]) if (!open.has(session)) this.opened.delete(session);
+  }
+
+  private async find({ what }: Call<"find_other_app">): Promise<string> {
+    const found = await this.hands.find(what);
+    if (found.length === 0) return `There is no app ${JSON.stringify(what)} on this computer.`;
+    return found
+      .map((app) => [appLine(app), this.refusal(app)].filter((line) => line !== null).join("\n  "))
+      .join("\n");
+  }
+
+  private refusal(app: FoundApp): string | null {
+    // Its id is what it says of itself, and the card shows that.
+    if (app.id.toLowerCase().startsWith("com.apple.") && app.signer !== "apple")
+      return `${app.name} says it is Apple's, and isn't, so MoonVane doesn't let you use it.`;
+    return this.guard.refusal(app);
+  }
+
+  private async open(session: string, { id, name, path }: Call<"open_other_app">): Promise<string> {
+    const turn = this.guard.turnOf(session);
+    const app = await this.theApp(id, name, path);
+    await this.permitted();
+    turn.throwIfAborted();
+    this.guard.allow(session, { id, name });
+    const its: Opened = { name, path: app.path, looks: new Map() };
+    this.opened.set(session, (this.opened.get(session) ?? new Map<string, Opened>()).set(id, its));
+    return this.apps.use(session, { id, name }, { act: `opens ${name}` }, async (signal, see) => {
+      // Also one that is open: macOS then has it show a window again, as a click in the Dock does. A program can't.
+      if (app.path.endsWith(".app") || !app.running) await this.hands.start(app.path);
+      const open = `${name} is open, and the user lets you use it in this session.`;
+      const shown = await this.firstWindow(its, signal);
+      if (!shown) return `${open} It shows no window.\n\n${inWords("Its menus", await this.told(its, true))}`;
+      const unseen = await this.shows(its, see);
+      return [open, inWords("Its window", shown), ...unseen].join("\n\n");
+    });
+  }
+
+  /** The one app that the card described; throws when there is none, or more than one. */
+  private async theApp(id: string, name: string, path: string | undefined): Promise<FoundApp> {
+    const found = (await this.hands.find(path ?? id)).filter((app) => app.id === id);
+    const [app] = found;
+    if (!app) throw new Error(`There is no app with the id ${id}${path === undefined ? "" : ` at ${path}`}.`);
+    if (found.length > 1)
+      throw new Error(`More than one app has this id. Give its path too:\n${found.map(appLine).join("\n")}`);
+    if (app.name !== name) throw new Error(`${id} is called ${JSON.stringify(app.name)}, so nothing was opened.`);
+    const refusal = this.refusal(app);
+    if (refusal) throw new Error(refusal);
+    return app;
+  }
+
+  /** macOS asks the user by itself, once; the answer counts for App Control from its next start. */
+  private async permitted(): Promise<void> {
+    const { accessibility, recording } = await this.hands.allows();
+    if (accessibility && recording) return;
+    await this.hands.askToBeAllowed();
+    const missing = [
+      ...(accessibility ? [] : ["Accessibility"]),
+      ...(recording ? [] : ["Screen & System Audio Recording"]),
+    ];
+    throw new Error(
+      `macOS doesn't let MoonVane use other apps yet. Ask the user to turn on MoonVane App Control under ${missing.join(" and ")} in System Settings › Privacy & Security, and to tell you when it is done. If it looks on there already, that is for an older build of it: the user removes that row with − first. Then open the app again, which has macOS ask again.`,
+    );
+  }
+
+  /** Null when it shows none in time. */
+  private async firstWindow(its: Opened, signal: AbortSignal): Promise<AppLook | null> {
+    const until = Date.now() + WINDOW_MS;
+    while (Date.now() < until) {
+      signal.throwIfAborted();
+      const look = await this.told(its).catch(() => null);
+      if (look) return look;
+      await wait(SETTLE_MS);
+    }
+    return null;
+  }
+
+  private async told(its: Opened, menus = false): Promise<AppLook> {
+    const look = await this.hands.look(its.path, menus);
+    its.looks.set(look.look, look);
+    its.looks.delete(look.look - KEPT_LOOKS);
+    return look;
+  }
+
+  /** Shows you the window as it is. What Claude reads goes on without it; the answer is what to tell Claude then. */
+  private async shows(its: Opened, see: (picture: string) => void): Promise<string[]> {
+    try {
+      see(await this.hands.picture(its.path));
+      return [];
+    } catch (err) {
+      return [`The user doesn't see the window now: ${whyOf(err)}`];
+    }
+  }
+
+  private openedIn(session: string, { id, name }: OtherApp): Opened {
+    const its = this.opened.get(session)?.get(id);
+    if (!its) throw new Error(`Open ${name} with open_other_app first: that asks the user.`);
+    // The card for a click says the name.
+    if (its.name !== name) throw new Error(`${id} is called ${JSON.stringify(its.name)}, so nothing was done.`);
+    return its;
+  }
+
+  private async look(session: string, { id, name, show }: Call<"look_at_other_app">): Promise<Answer> {
+    const its = this.openedIn(session, { id, name });
+    return this.apps.use(session, { id, name }, { act: `looks at ${name}` }, async (_signal, see) => {
+      const parts: string[] = [];
+      if (show.includes("menus")) parts.push(inWords("Its menus", await this.told(its, true)));
+      if (show.includes("window")) parts.push(inWords("Its window", await this.told(its)));
+      if (!show.includes("picture")) return { text: [...parts, ...(await this.shows(its, see))].join("\n\n") };
+      const picture = await this.hands.picture(its.path);
+      see(picture);
+      const text = parts.join("\n\n") || `The picture shows ${name}'s window.`;
+      return { text, picture: picture.slice(picture.indexOf(",") + 1) };
+    });
+  }
+
+  private async use(session: string, { id, name, look, steps }: Call<"use_other_app">): Promise<string> {
+    const app = { id, name };
+    const turn = this.guard.turnOf(session);
+    const its = this.openedIn(session, app);
+    const before = its.looks.get(look);
+    if (!before) throw new Error(`There is no look ${look} of ${name} to go by. Look at it again.`);
+    let unseen: string[] = [];
+    for (const [done, step] of steps.entries()) {
+      try {
+        turn.throwIfAborted();
+        const at = placeOf(before, step);
+        await this.apps.use(session, app, { act: doing(step), ...(at && { at }) }, async (signal, see) => {
+          try {
+            await this.step(its.path, look, step, signal);
+          } finally {
+            // Also when it failed or you stopped Claude: a part of it can be done, and you see what that did.
+            await wait(SETTLE_MS);
+            unseen = await this.shows(its, see);
+          }
+        });
+      } catch (err) {
+        const named = "name" in step ? `${step.do} ${JSON.stringify(step.name)}` : step.do;
+        const rest = done === 0 ? "" : " What came before it was done.";
+        throw new Error(`Step ${done + 1} (${named}) failed: ${whyOf(err)}${rest} Look before you go on.`);
+      }
+    }
+    return this.apps.use(session, app, { act: `looks at ${name}` }, async () => {
+      // The steps were done also when the window can't be read after them, or Claude would do them again.
+      const now = await this.told(its).then(
+        (shown) => inWords("Its window now", shown),
+        (err: unknown) => `The window can't be read now: ${whyOf(err)}`,
+      );
+      return ["Done.", now, ...unseen].join("\n\n");
+    });
+  }
+
+  private async step(path: string, look: number, step: OtherAppStep, signal: AbortSignal): Promise<void> {
+    switch (step.do) {
+      case "click":
+        return this.hands.click(path, { ...step, look });
+      case "fill":
+        return this.hands.fill(path, { ...step, look }, step.text);
+      case "type":
+        return this.hands.type(path, step.text, signal);
+      case "press":
+        return this.hands.press(path, step.key);
+      case "scroll":
+        return this.hands.scroll(path, { ...step, look }, step.pages);
+    }
+  }
+}

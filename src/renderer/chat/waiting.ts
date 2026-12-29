@@ -1,5 +1,5 @@
 import type { Card, SlashCommandInfo } from "@moonvane/core/protocol";
-import { wantsTo } from "../../shared/cards.js";
+import { appIn, wantsTo } from "../../shared/cards.js";
 import { lasted, shortName } from "./turn.js";
 
 /** `5 min`; nothing in the first minute, or where the start isn't known. */
@@ -14,7 +14,7 @@ export function waitsFor(card: Card | undefined): string {
   if (card.kind === "trust") return "to load this folder's settings";
   if (card.kind === "compact") return "to hand off or compact";
   if (card.kind === "proposal") return "with a proposal";
-  return card.tool === "Bash" ? "to run a command" : `to ${wantsTo(card.tool, card.app?.name ?? shortName(card.tool))}`;
+  return card.tool === "Bash" ? "to run a command" : `to ${wantsTo(card.tool, appIn(card) ?? shortName(card.tool))}`;
 }
 
 /**

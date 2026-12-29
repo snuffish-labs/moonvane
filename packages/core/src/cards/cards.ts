@@ -1,25 +1,25 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
-import {
-  type AlwaysMsg,
-  type ApprovalAnswer,
-  type ApprovalCard,
-  type Card,
-  type CardAnswer,
-  type CardOutcome,
-  type CompactCard,
-  type FolderSettings,
-  type Kind,
-  type ProposalCard,
-  type Question,
-  type QuestionCard,
-  type TrustCard,
-  USE_APP_TOOL,
+import type {
+  AlwaysMsg,
+  ApprovalAnswer,
+  ApprovalCard,
+  Card,
+  CardAnswer,
+  CardOutcome,
+  CompactCard,
+  FolderSettings,
+  Kind,
+  ProposalCard,
+  Question,
+  QuestionCard,
+  TrustCard,
 } from "../protocol.js";
+import { OPEN_OTHER_APP_TOOL } from "../protocol.js";
 import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
 import { isItself, kindsOf } from "./kinds.js";
-import { openingOf } from "./other-app.js";
+import { openingOf, otherAppLine, usesOf } from "./other-app.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -78,6 +78,14 @@ type About = {
   /** Whether what the user allowed for good may answer it. */
   passes?: boolean | undefined;
 };
+
+/** What a card says a call would do, in full. */
+function detailOf(tool: string, input: Record<string, unknown>): string {
+  const app = otherAppLine(tool, input);
+  if (tool === OPEN_OTHER_APP_TOOL && app !== null) return app;
+  const does = stepsInWords(tool, input) ?? approvalDetail(input);
+  return app === null ? does : `${app}\n${does}`;
+}
 
 /**
  * Approval, question and trust cards. Each card has a random id; only an answer for a
@@ -293,18 +301,19 @@ export class CardBroker {
     const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
     const app = openingOf(tool, input);
+    const uses = usesOf(tool, input);
     const card: ApprovalCard = {
       id: this.newId(),
       kind: "approval",
       tool,
-      detail: (tool === USE_APP_TOOL && stepsInWords(input)) || approvalDetail(input),
+      detail: detailOf(tool, input),
       ...(change && { change }),
       ...(app && { app }),
+      ...(uses && { uses }),
       rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
       ...(kinds?.every(isItself) && { exact: true }),
       ...(kinds && this.holds),
       ...more,
-      ...(app && { detail: app.id }),
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): ApprovalAnswer | null => {
@@ -418,9 +427,9 @@ function rulesOn(rule: string, tool: string): boolean {
   return tool.startsWith(on) || (/^(Read|Edit)$/.test(on) && !tool.startsWith("mcp__"));
 }
 
-/** A tool of an MCP server says beside its address what it does there, so its card shows it all. */
+/** A tool of an MCP server says beside its address what it does there, so its card shows it all, unless it has words. */
 const wholeOf = (tool: string, input: Record<string, unknown>): { detail?: string } =>
-  tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
+  tool.startsWith("mcp__") && otherAppLine(tool, input) === null ? { detail: JSON.stringify(input) } : {};
 
 /**
  * An approval card's answer from a tab, as the SDK's result and as the session took it; null when it is malformed (the

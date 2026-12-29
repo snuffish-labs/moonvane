@@ -512,6 +512,35 @@ describe("the tools for the running app", () => {
     }
   });
 
+  it("takes a call for another app on the computer only when it is whole", () => {
+    const calculator = { id: "com.apple.calculator", name: "Calculator" };
+    const part = { on: 3, name: "7" };
+    for (const call of [
+      { tool: "find_other_app", what: "Calculator" },
+      { tool: "open_other_app", ...calculator, path: "/Applications/Calculator.app" },
+      { tool: "look_at_other_app", ...calculator, show: ["window", "picture"] },
+      {
+        ...{ tool: "use_other_app", ...calculator, look: 5 },
+        steps: [
+          { do: "click", ...part },
+          { do: "type", text: "8" },
+          { do: "scroll", ...part, pages: -1 },
+        ],
+      },
+    ]) {
+      expect(hostMsgOf({ type: "app", ask: "a", call })).toEqual({ type: "app", ask: "a", call });
+    }
+    for (const bad of [
+      { tool: "open_other_app", id: "com.apple.calculator" },
+      { tool: "look_at_other_app", ...calculator, show: ["screen"] },
+      { tool: "use_other_app", ...calculator, look: 5, steps: [{ do: "open", address: "example.com" }] },
+      { tool: "use_other_app", ...calculator, look: 5, steps: [{ do: "scroll", ...part }] },
+      { tool: "use_other_app", ...calculator, steps: [{ do: "click", ...part }] },
+    ]) {
+      expect(hostMsgOf({ type: "app", ask: "a", call: bad })).toBeNull();
+    }
+  });
+
   it("takes main's answer as words, a picture with them, or why not", () => {
     const seen = { type: "app-answered", ask: "a", text: "Done.", picture: "iVBO" };
     expect(appAnsweredMsgOf(seen)).toEqual(seen);

@@ -1140,8 +1140,11 @@ The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `u
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
 two permissions this takes should be its alone ([decision 2451](decisions/2451-a-helper-of-our-own-uses-the-mac.md)).
-`AppControl` (`app-control.ts`) starts it when first asked and speaks lines of JSON with it over a socket in a private
-folder. Nothing calls either yet: Claude's tools (CU4) come next.
+`AppControl` (`app-control.ts`) copies it to the profile's `app-control`, starts it there when first asked and speaks lines of JSON with it over a socket in a private
+folder. Claude has four tools for it ([decision 2485](decisions/2485-claude-uses-an-app-you-allowed.md)), which the session
+host offers when main starts it with `--other-apps`, so only where App Control is. They ask main with the same `app`
+message as the running app's, and `ClaudesOtherApps` answers: it checks that an app is what its card said, lets the guard
+allow it, and does each step through `OtherApps`.
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
