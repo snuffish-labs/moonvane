@@ -802,7 +802,7 @@ function WindowSample() {
               bringIn: () => Promise.reject(new Error("no push in the gallery")),
               setWaiting: () => Promise.reject(new Error("no tag in the gallery")),
               failedBuilds: [],
-              buildsTrouble: null,
+              buildsTrouble: () => null,
               fixBuild: () => Promise.reject(new Error("no fix in the gallery")),
               suggest: () => Promise.resolve([]),
               ringOf: () => null,

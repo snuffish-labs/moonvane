@@ -90,6 +90,7 @@ import {
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
+import { waitsOnGitHub } from "../shared/github-waits.js";
 import type { KeyMap, VimKeys } from "../shared/key-map.js";
 import type { OpenPull, WayOut } from "../shared/landing.js";
 import type { Limits } from "../shared/limits.js";
@@ -1951,7 +1952,7 @@ function useStartStep(
 function yoursActions(
   views: SessionViews,
   sessions: readonly SessionSnapshot[],
-  builds: Builds,
+  { azure, gitHub }: { azure: Builds; gitHub: GitHubState },
   showChat: (session: string) => void,
   showNew: (session: string, pull: InboxPull, thread: number | null) => void,
   notice: (text: string) => void,
@@ -1978,8 +1979,8 @@ function yoursActions(
   };
   return {
     ...{ seen, read, reply, fixState, push, bringIn, setWaiting, suggest },
-    failedBuilds: waitingBuilds(builds),
-    buildsTrouble: buildsTrouble(builds),
+    failedBuilds: waitingBuilds(bothBuilds(azure, gitHub)),
+    buildsTrouble: (pull) => buildsTrouble(onGitHub(pull) ? waitsOnGitHub(gitHub).builds : azure),
     fix: (pull, thread, oneLine) => toSession(pull, "comment", () => fixMessage(pull, thread, oneLine), thread.id),
     fixBuild: (pull, build, step) =>
       toSession(pull, "failed build", async () => {
@@ -2829,7 +2830,9 @@ function App({ views }: { views: SessionViews }) {
     showPullIn(id, pull, { asReviewer: false, thread });
   };
   const steps = useStartStep(views, showChat, showNew, setNotice);
-  const yours = refused.yours(yoursActions(views, sessions, azureBuilds, showChat, showNew, setNotice));
+  const yours = refused.yours(
+    yoursActions(views, sessions, { azure: azureBuilds, gitHub }, showChat, showNew, setNotice),
+  );
   /** The same, starting it if it has none; `before` runs right before it shows. */
   const showPullSession = (pull: InboxPull, at: OpenAt, before?: () => void) => {
     const show = (id: string) => {

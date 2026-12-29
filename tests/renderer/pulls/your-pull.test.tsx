@@ -167,7 +167,7 @@ const view = (
         bringIn: nope,
         setWaiting: nope,
         failedBuilds: [],
-        buildsTrouble: null,
+        buildsTrouble: () => null,
         fixBuild: nope,
         suggest: () => Promise.resolve([]),
         ringOf: () => "working",
@@ -961,7 +961,7 @@ describe("Your PR on GitHub (plan GH6)", () => {
     open(
       synced([{ ...hub, checks: { ...checks, list: [failed] } }]),
       vi.fn(() => Promise.resolve(THREADS)),
-      { buildsTrouble: "the sign-in ran out" },
+      { buildsTrouble: () => "the sign-in ran out" },
     );
     const view = await screen.findByRole("region", { name: "Your PR #87" });
     fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ }));
@@ -1131,7 +1131,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
           bringIn: () => Promise.reject(new Error("no")),
           setWaiting: () => Promise.reject(new Error("no")),
           failedBuilds: [],
-          buildsTrouble: null,
+          buildsTrouble: () => null,
           fixBuild: () => Promise.reject(new Error("no")),
           suggest: () => Promise.resolve([]),
           ringOf: () => null,
@@ -1351,7 +1351,7 @@ describe("Checks of your own pull request (#2077)", () => {
     expect(panel.queryByRole("button")).toBeNull();
     expect(panel.queryByText(/Fixes go to its session/)).toBeNull();
     cleanup();
-    await openChecks(of, { buildsTrouble: "The token can't read your builds." });
+    await openChecks(of, { buildsTrouble: () => "The token can't read your builds." });
     expect(cards()).toEqual(["CImust pass · failedCouldn't read why it failed: The token can't read your builds."]);
   });
 
