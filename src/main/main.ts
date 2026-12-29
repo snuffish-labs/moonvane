@@ -981,11 +981,8 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   watchDrawings: () => drawingGuard.watch(),
   codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
-  createTray: ({ path, resizeHeight }) => {
-    const icon = nativeImage.createFromPath(path);
-    // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
-    return resizeHeight === null ? new Tray(icon, TRAY_ID) : new Tray(icon.resize({ height: resizeHeight }));
-  },
+  // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
+  createTray: (icon) => (process.platform === "darwin" ? new Tray(icon, TRAY_ID) : new Tray(icon)),
   menu: {
     build: (template) => Menu.buildFromTemplate(template),
     setApplication: (m) => Menu.setApplicationMenu(m),

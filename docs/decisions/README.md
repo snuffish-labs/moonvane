@@ -76,7 +76,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0067. Closing the window quits, and asks when a session is busy](0067-closing-the-window-quits.md) | Superseded by [0070](0070-closing-leaves-the-menu-bar.md) | 2026-12-23 |
 | [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted; which pull request is named superseded by 2059, work that never lands on the default branch by 2101, and the scope the line opens by 2105 | 2026-12-23 |
 | [0069. A plan written in MoonVane is a file of its own in `docs/plans/`, out of git](0069-where-written-plans-are-kept.md) | Accepted | 2026-12-23 |
-| [0070. Closing the window leaves MoonVane in the menu bar](0070-closing-leaves-the-menu-bar.md) | Accepted | 2026-12-23 |
+| [0070. Closing the window leaves MoonVane in the menu bar](0070-closing-leaves-the-menu-bar.md) | Accepted; its dot superseded by 2409 | 2026-12-23 |
 | [0071. A coordinator is a session without file tools](0071-a-coordinator-is-a-session-without-file-tools.md) | Accepted | 2026-12-23 |
 | [0074. Code has thirteen roles, and variables stay plain](0074-thirteen-code-roles.md) | Accepted | 2026-12-23 |
 | [0075. A review's code is a read-only text field, not an editor engine](0075-a-read-only-field-for-code.md) | Accepted | 2026-12-23 |
@@ -190,6 +190,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
 | [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted | 2026-12-29 |
+| [2409. The menu bar icon is an orange tile while something waits](2409-an-orange-tile-while-something-waits.md) | Accepted | 2026-12-29 |
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
 
 ## Adding a record

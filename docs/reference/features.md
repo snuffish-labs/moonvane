@@ -341,7 +341,7 @@ claims.
 | Feature | What it does | Way in | Keys | Needs |
 | --- | --- | --- | --- | --- |
 | Dock menu | Right-click MoonVane's icon in the Dock to start a session in a folder you used recently. | Right-click the Dock icon. | | A Mac. |
-| Status ring in the menu bar | A dot shows while something waits, and its menu answers the cards. | The menu bar. Settings › Needs you & alerts turns it on and off. | | |
+| Status ring in the menu bar | It turns into an orange tile while something waits, and its menu answers the cards. | The menu bar. Settings › Needs you & alerts turns it on and off. | | |
 | Answer in a panel | A small window with the oldest card, to answer it while MoonVane is minimised. | The status ring's menu. | | |
 | A notification that answers | Its buttons are the card's answers, so you can answer without opening MoonVane. | Comes when a card opens while MoonVane is out of sight. Settings › Needs you & alerts turns it on and off. | | |
 | Badge, bounce and chime | The app icon counts what waits. On a Mac it can bounce, and a chime can tell you too. | Comes when a card opens while MoonVane is out of sight. Settings › Needs you & alerts has each. | | |
