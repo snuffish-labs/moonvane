@@ -14,6 +14,7 @@ import {
 import type { LandsOn } from "../../main/sessions/sessions.js";
 import type { ShortcutId } from "../../shared/default-keys.js";
 import type { WindowControlAction } from "../../shared/ipc.js";
+import type { Place } from "../../shared/place.js";
 import type { VimSettings, Zoom } from "../../shared/settings.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { Button } from "../../ui/components/Button.js";
@@ -57,9 +58,10 @@ import {
 } from "./route.js";
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
-import { SortMenu } from "./SortMenu.js";
 import { canLeave, STAYS_LED, stageOf, takes, waitsAloud } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
+import { ViewMenu } from "./ViewMenu.js";
+import { WorkspaceList } from "./WorkspaceList.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
 const LeaderPanel = lazyView(async () => (await import("./LeaderPanel.js")).LeaderPanel);
@@ -75,6 +77,13 @@ export interface SessionEntry {
   /** How far its checklist is while Claude works on it, "4 of 8", which its row says before the status. */
   steps?: string | undefined;
   path: string;
+  /**
+   * The repository its folder is in, or that folder outside git, and the branch there unless it is the default one,
+   * which the list groups by; absent until they are known.
+   */
+  at?: { repository: Place; folder: string; branch?: string };
+  /** What its row says in place of `path` under a heading, which says the rest; "" when that is all of it. */
+  where?: string;
   /** Its whole folder, on hover, where `path` names a repository and branch in its place. */
   folder?: string;
   /** The folder the breadcrumb names in place of the path: where the coordinator that started it works. */
@@ -172,7 +181,7 @@ interface WindowProps {
   mac: boolean;
   /** In the order shown, which ⌘1–9 go by. */
   rows: readonly WorkspaceEntry[];
-  /** How the rows are sorted, and what holds them still. */
+  /** How the rows are grouped and sorted, which of them show, and what holds them still. */
   order: Omit<RowOrder, "rows" | "onPin">;
   /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
   moved?: string | null;
@@ -331,6 +340,8 @@ type KeyProps = OnShown &
     at: string | null;
     /** Settings › Vim's Wrap at the ends. */
     wrap: boolean;
+    /** The rows that no folded heading hides, which the keys go by. */
+    listed: readonly WorkspaceEntry[];
     /** Keeps the rows still, since you step through them. */
     onStep: () => void;
   };
@@ -390,8 +401,10 @@ function sessionAct(id: SessionKey, p: KeyProps): (() => void) | undefined {
  * and a split's one by one. From a view that shows none, the first or the last.
  */
 function stepSession(by: -1 | 1, p: KeyProps): void {
-  const all = p.rows.flatMap((row) => row.sessions);
-  const from = all.findIndex((s) => s.id === p.at || s.earlierPhases?.some((e) => e.id === p.at));
+  const isAt = (s: SessionEntry) => s.id === p.at || s.earlierPhases?.some((e) => e.id === p.at) === true;
+  // The one shown counts under a folded heading too, so the next is the one after it.
+  const all = p.rows.flatMap((row) => row.sessions.filter((s) => p.listed.includes(row) || isAt(s)));
+  const from = all.findIndex(isAt);
   const to = from === -1 ? all.at(by === 1 ? 0 : -1) : all[moveBy(by, from, all.length, p.wrap)];
   p.onStep();
   if (to && to !== all[from]) p.onPick(to.id);
@@ -426,7 +439,7 @@ const windowShortcut = (e: KeyboardEvent, mac: boolean): WindowKey | undefined =
 
 /** What ⌘1–9 does, by its digit: shows that row of the sidebar. */
 function workspaceAct(digit: string | null, p: KeyProps): (() => void) | undefined {
-  const row = digit && /^[1-9]$/.test(digit) ? p.rows[Number(digit) - 1] : undefined;
+  const row = digit && /^[1-9]$/.test(digit) ? p.listed[Number(digit) - 1] : undefined;
   return row && (() => p.onPick(row.focus.id));
 }
 
@@ -1126,14 +1139,14 @@ function NewSessionEntry(props: { shown: boolean; rail: boolean; mac: boolean; o
   );
 }
 
-/** The list's heading, its sort and New session, with how many sessions moved since you looked under them. */
+/** The list's heading, its view and New session, with how many sessions moved since you looked under them. */
 function ListHead(props: { moved: string | null | undefined; order: WindowProps["order"]; children: ReactNode }) {
   const { moved, order, children } = props;
   return (
     <div className="kd-sidebar-head">
       <div className="kd-sidebar-title">
         <h2 className="kd-sidebar-caps">Workspaces</h2>
-        <SortMenu sort={order.sort} onSort={order.onSort} />
+        <ViewMenu {...order} />
       </div>
       {children}
       {moved && <p className="kd-sidebar-caps kd-sidebar-moved">{moved}</p>}
@@ -1264,7 +1277,7 @@ export function Window(props: WindowProps) {
     onFeedback,
     onShortcuts,
     onSidebar,
-    ...{ at, wrap: vim.listWrap, onStep: order.onStep },
+    ...{ at, wrap: vim.listWrap, onStep: order.onStep, listed: order.listed },
     onPanes,
     zen: props.zen,
     onCommandLine: openCommand,
@@ -1273,7 +1286,7 @@ export function Window(props: WindowProps) {
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, mac);
   const hinting = hints !== null;
-  const { onHints, onStep } = order;
+  const { onHints, onStep, listed } = order;
   useEffect(() => onHints(hinting), [onHints, hinting]);
   // The session the pane keys act on: the one shown, while its view (not its Review tab or its pull request) is.
   const paneSession = over === null ? session : null;
@@ -1313,7 +1326,7 @@ export function Window(props: WindowProps) {
         onFeedback,
         onShortcuts,
         onSidebar,
-        ...{ at, wrap: vim.listWrap, onStep },
+        ...{ at, wrap: vim.listWrap, onStep, listed },
         onPanes,
       });
       if (!act) return;
@@ -1349,6 +1362,7 @@ export function Window(props: WindowProps) {
     onSidebar,
     at,
     onStep,
+    listed,
     onPanes,
     vim,
   ]);
@@ -1420,7 +1434,7 @@ export function Window(props: WindowProps) {
       <nav
         className="kd-sidebar"
         aria-label="Sessions"
-        data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main"
+        data-nav-list=".kd-sidebar-entry, .kd-workspace > .kd-session, .kd-workspace-main, .kd-headed-head"
       >
         <NeedsYouEntry {...{ waiting, view, mac, go }} rail={sidebar.rail} />
         <button
@@ -1444,23 +1458,29 @@ export function Window(props: WindowProps) {
         </ListHead>
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
-          {rows.map((row, i) => (
-            <WorkspaceRow
-              key={row.id}
-              row={row}
-              selected={rowOf(route)}
-              words={words}
-              {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
-              vimKeys={vim.vimKeys}
-              mac={mac}
-              actions={rowActions}
-              onSelect={onPick}
-              drag={drag}
-              lands={order.lands}
-              nudge={order.nudge(row.id)}
-              onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
-            />
-          ))}
+          <WorkspaceList
+            {...{ order, mac, drag }}
+            shown={rowOf(route)}
+            rail={sidebar.rail}
+            vimKeys={vim.vimKeys}
+            draw={(row, n) => (
+              <WorkspaceRow
+                key={row.id}
+                row={row}
+                selected={rowOf(route)}
+                words={words}
+                {...(n < 9 ? { kbd: modKey(mac, String(n + 1)) } : {})}
+                vimKeys={vim.vimKeys}
+                mac={mac}
+                actions={rowActions}
+                onSelect={onPick}
+                drag={drag}
+                lands={order.lands}
+                nudge={order.nudge(row.id)}
+                onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
+              />
+            )}
+          />
           <OwnRow drag={drag} rows={rows} />
         </div>
         {setup}

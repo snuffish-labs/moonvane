@@ -478,6 +478,19 @@ button.kd-session-clash:focus-visible {
   gap: var(--space-half);
   color: var(--fg);
 }
+/* With no path line they end the status line. */
+.kd-session-status:has(> .kd-session-left) {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-session-status:has(> .kd-session-left) > span:first-child {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-session-status[data-checked] > .kd-session-left:not(.kd-session-left + .kd-session-left) {
+  margin-left: auto;
+}
 .kd-session-left > svg {
   width: 1em;
   height: 1em;
@@ -1255,6 +1268,41 @@ button.kd-session-clash:focus-visible {
 }
 .kd-ctx-item[data-highlighted][data-destructive] .kd-ctx-keys {
   color: var(--error);
+}
+/* A View menu: what a list is grouped and sorted by, and what it shows (boards PL-view and WV-menu). */
+.kd-view {
+  width: calc(var(--menu) + var(--space-8));
+}
+.kd-view-title {
+  padding: var(--space-1) var(--space-3);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+/* A submenu's line is a button, which doesn't take the menu's type by itself. */
+.kd-view .kd-ctx-item {
+  gap: var(--space-2);
+  color: inherit;
+  font: inherit;
+}
+.kd-view .kd-ctx-label {
+  flex: 1;
+  text-align: left;
+}
+.kd-view-tick {
+  display: flex;
+  flex: none;
+  width: var(--icon-sm);
+}
+/* ui-sdk lays the tick over the item's padding; here it has a place of its own. */
+.kd-view-tick > * {
+  position: static;
+}
+.kd-view .kd-ctx-chevron,
+.kd-view-tick svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 /* Report button: what it says beside itself once it has tried. */

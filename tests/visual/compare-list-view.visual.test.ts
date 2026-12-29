@@ -1,0 +1,160 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import axe from "axe-core";
+import { type Browser, chromium } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
+import { sideBySide } from "./side-by-side.js";
+import { windowReady } from "./window-ready.js";
+
+/** The grouped workspaces' part of `npm run compare`, beside the WV boards, which are the left of the window. */
+const root = resolve(import.meta.dirname, "..", "..");
+const boards = resolve(root, "docs", "design", "boards");
+const out = resolve(root, "dist", "screenshots", "compare");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let url: string;
+
+beforeAll(async () => {
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4436, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  url = new URL("index.html", local).href;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  mkdirSync(resolve(out, "build"), { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+const now = Date.now();
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const code = (f: string) => `/Users/me/code/${f}`;
+const feature = { name: "feature/4211_date-filter", pushed: true };
+const three = { files: 3, commits: 0 };
+type More = Record<string, unknown>;
+/** A session in `folder`, a clone of the repository of that name unless `more` says which. */
+const s = (
+  id: string,
+  title: string,
+  folder: string,
+  ago: number,
+  more: More & { branch?: { name: string; pushed: boolean } } = {},
+) => ({
+  ...{ id, title, cwd: code(folder), state: "running" as const, startedAt: now - 9 * DAY, activeAt: now - ago },
+  repository: { id: code(folder), name: folder },
+  ...(more.branch && more.branch.name !== "main" && { workBranch: more.branch.name }),
+  ...more,
+});
+const tree = (repo: string) => ({
+  worktreeOf: { checkout: code(repo), folder: code(repo) },
+  repository: { id: code(repo), name: repo },
+});
+const led = { startedBy: "co", ...tree("shop-web") };
+const sessions = [
+  s("a1", "4211 · show the end date", "shop-api", 62 * MIN, { branch: feature, workLeft: three }),
+  s("b", "Rate limit exports", "shop-api", 50 * MIN, {
+    branch: { name: "main", pushed: true },
+    workLeft: { files: 2, commits: 0 },
+  }),
+  s("n", "Plan the launch", "notes", 70 * MIN),
+  s("a3", "4211 · try odd time zones", "shop-api", 28 * MIN, { branch: feature, workLeft: three }),
+  s("a4", "4211 · list the pull requests", "shop-api", 2 * MIN, { branch: feature, workLeft: three }),
+  s("q", "Refund rules", "payments", 4 * MIN),
+  s("co", "Coordinator · shop-web", "shop-web", 9 * MIN, { coordinator: { mode: null, model: null } }),
+  s("m1", "Slug helper", "shop-web", 12 * MIN, { ...led, branch: { name: "lanes/slug", pushed: true }, done: true }),
+  s("m2", "Report export", "shop-web", 3 * MIN, { ...led, branch: { name: "lanes/export", pushed: false } }),
+  s("r", "Receipt emails twice", "wt/receipts", 6 * MIN, {
+    ...{
+      ...tree("shop-api"),
+      branch: { name: "moonvane/receipts", pushed: false },
+      workLeft: { files: 0, commits: 2 },
+    },
+  }),
+  s("p", "Release 2.4 checklist", "shop-web", 3 * 60 * MIN, { branch: { name: "main", pushed: true } }),
+  s("c", "Cart total rounding", "shop-web", 5 * 60 * MIN, { branch: { name: "main", pushed: true } }),
+];
+const card = {
+  ...{ id: "c1", kind: "question" as const },
+  questions: [{ question: "Refund to the card?", header: "Refund", multiSelect: false, options: [] }],
+};
+const WORKING = ["a4", "r", "m2"];
+const hello = (id: string, cwd: string, title: string) => ({
+  ...{ type: "hello", auth: "subscription", threadId: id, context: { cwd, forkOf: null, sessionId: null } },
+  messages: [
+    { id: `u${id}`, role: "user", parts: [{ type: "text", content: title }] },
+    { id: `a${id}`, role: "assistant", parts: [{ type: "text", content: "Done." }] },
+  ],
+  ...{ cards: id === "q" ? [card] : [], openScreens: [], busy: WORKING.includes(id) },
+});
+const row = (id: string, tabs = [id], more: More = {}) => ({
+  ...{ id: `w-${id}`, focus: id, root: { kind: "pane" as const, id: `p-${id}`, tabs, active: id } },
+  ...more,
+});
+/** All of them, or those with no branch to name. */
+const dataOf = (ids: (id: string) => boolean) =>
+  ({
+    ...{ past: [], sessions: sessions.filter((x) => ids(x.id)), inbox: { state: "signed-out" }, diffs: [] },
+    waiting: [{ sessionId: "q", card, since: now - 4 * MIN }],
+    said: Object.fromEntries(sessions.map((x) => [x.id, [hello(x.id, x.cwd, x.title)]])),
+    workspaces: [
+      ...[row("a1"), row("r"), row("b"), row("a3"), row("a4"), row("q"), row("co", ["co", "m1", "m2"])],
+      ...[row("p", ["p"], { pinned: 1 }), row("c"), row("n")],
+    ].filter((w) => ids(w.focus)),
+  }) as unknown as BridgeData;
+
+const NO_BRANCH = ["p", "q", "b", "co", "m1", "m2", "c", "n"];
+const BOARDS = ["WV-list", "WV-no-branch", "WV-menu", "WV-rail"] as const;
+const MODES = ["mocha", "latte"] as const;
+
+it.each(MODES.flatMap((mode) => BOARDS.map((board) => [board, mode] as const)))(
+  "looks as %s in %s",
+  async (board, mode) => {
+    const page = await browser.newPage({
+      ...{ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" },
+      colorScheme: mode === "mocha" ? "dark" : "light",
+      // The boards are drawn on a Mac.
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const plain = board === "WV-no-branch";
+    await page.addInitScript(
+      installBridge,
+      dataOf((id) => !plain || NO_BRANCH.includes(id)),
+    );
+    await page.addInitScript(
+      ([rail, folded]) => {
+        localStorage.setItem("moonvane.size.sidebar", "320");
+        localStorage.setItem("moonvane.workspaceGrouping", "project");
+        localStorage.setItem("moonvane.workspacesFolded", JSON.stringify(folded ? ["/Users/me/code/shop-web"] : []));
+        if (rail) localStorage.setItem("moonvane.sidebar.rail", "true");
+      },
+      [board === "WV-rail", !plain],
+    );
+    await page.goto(url);
+    await windowReady(page);
+    await page.locator(`[data-row="${plain ? "w-c" : "w-a3"}"] .kd-session`).click();
+    await page.mouse.move(1270, 5);
+    if (board === "WV-menu") {
+      await page.getByRole("button", { name: "List view" }).click();
+      await page.getByRole("menuitemradio", { name: "Project" }).waitFor();
+    }
+    const name = `${board}-${mode}`;
+    const width = board === "WV-menu" ? 560 : 400;
+    const clip = { x: 0, y: 0, width, height: 900 };
+    const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run('.kd-sidebar')")) as axe.AxeResults;
+    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    const drawn = readFileSync(resolve(boards, `${name}.png`));
+    await sideBySide(page, name, drawn, build, resolve(out, `${name}.png`), width, 900);
+    await page.close();
+  },
+);

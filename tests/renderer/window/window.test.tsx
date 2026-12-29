@@ -252,6 +252,74 @@ function pickMore(name: string) {
   fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
 }
 
+describe("the workspaces under their projects' headings", () => {
+  const api = { id: "github.com/harbor/api", name: "api" };
+  const notes = { id: "/home/me/notes", name: "notes" };
+  const on = (id: string, repository: typeof api, branch?: string): SessionEntry => ({
+    ...entry(id, id),
+    path: branch ? `api @ ${branch}` : `~/Projects/${repository.name}`,
+    at: { repository, folder: `/code/${repository.name}`, ...(branch !== undefined && { branch }) },
+    workLeft: { files: 3, commits: 0 },
+  });
+  const all = [on("a", api, "dates"), on("b", api, "dates"), on("c", api), on("n", notes)];
+  const heading = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const rows = () =>
+    [...document.querySelectorAll(".kd-sidebar-list :is(.kd-headed-head, .kd-session)")].map((e) => e.textContent);
+  beforeEach(() => localStorage.setItem("moonvane.workspaceGrouping", "project"));
+  afterEach(() => localStorage.clear());
+
+  it("say what their rows then don't: the project, the branch and what isn't committed on it", () => {
+    win(true, all);
+    expect(rows()).toEqual([
+      "api3",
+      "dates3",
+      "a⌘1Idle · now",
+      "b⌘2Idle · now",
+      "c⌘3Idle · now3",
+      "notes1",
+      "n⌘4Idle · now3",
+    ]);
+  });
+
+  it("keep the branch of a session alone on it, and the work item it was started from", () => {
+    const item = { organization: "harbor", id: 4211 };
+    win(true, [on("a", api, "dates"), { ...on("c", api), item }]);
+    expect(rows()).toEqual(["api2", "a⌘1Idle · nowdates3", "c⌘2Idle · now#42113"]);
+  });
+
+  it("fold with a click and stay folded, with a ring for each kind of session, and the keys pass over what they hide", () => {
+    const onPick = win(true, [{ ...on("a", api), ring: "working", status: "Working" }, on("c", api), on("n", notes)]);
+    fireEvent.click(heading("api"));
+    expect(rows()).toEqual(["api11", "notes1", "n⌘1Idle · now3"]);
+    expect(within(heading("api")).getByRole("img", { name: "1 working" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+    expect(onPick).toHaveBeenLastCalledWith("n");
+    cleanup();
+    win(true, [on("a", api), on("n", notes)]);
+    expect(heading("api").getAttribute("aria-expanded")).toBe("false");
+    // The session shown is the first, under it.
+    expect(heading("api").hasAttribute("data-holds")).toBe(true);
+  });
+
+  it("step from a session under a folded heading to the one after it", () => {
+    localStorage.setItem("moonvane.workspacesFolded", JSON.stringify([api.id]));
+    const onPick = win(true, [on("a", api), on("c", api), on("n", notes)]);
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", metaKey: true, shiftKey: true });
+    expect(onPick).toHaveBeenLastCalledWith("n");
+  });
+
+  it("fold and open with ← and →, and from the right-click menu", () => {
+    win(true, all);
+    fireEvent.keyDown(heading("dates"), { key: "ArrowLeft" });
+    expect(rows()).toEqual(["api3", "dates23", "c⌘1Idle · now3", "notes1", "n⌘2Idle · now3"]);
+    fireEvent.keyDown(heading("dates"), { key: "ArrowRight" });
+    expect(rows()).toHaveLength(7);
+    fireEvent.contextMenu(heading("notes"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Fold/ }));
+    expect(heading("notes").getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
 describe("the window", () => {
   it("lists the sessions with ⌘1–9 and shows the selected one's view", () => {
     win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
@@ -260,7 +328,7 @@ describe("the window", () => {
       "Needs you2⌘0",
       "Pull requests3⇧⌘P",
       "Work⇧⌘D",
-      // The list's sort, an icon.
+      // The list's view, an icon.
       "",
       "New session⌘N",
       "kladler⌘1Idle · now~/Projects/kladler",
@@ -2039,7 +2107,7 @@ describe("the command line", () => {
     expect(props.onPick).toHaveBeenCalledWith("c");
   });
 
-  it("stays closed on defaultPrevented or when a menu or dialog is open, and SortMenu stops non-modifier keys", async () => {
+  it("stays closed on defaultPrevented or when a menu or dialog is open, and ViewMenu stops non-modifier keys", async () => {
     lineWin();
     const canceled = new KeyboardEvent("keydown", { key: ":", bubbles: true, cancelable: true });
     canceled.preventDefault();
@@ -2058,14 +2126,14 @@ describe("the command line", () => {
     sheet.remove();
     expect(line()).toBeNull();
 
-    // SortMenu stops non-modifier keys while letting modifier shortcuts bubble.
-    fireEvent.click(screen.getByRole("button", { name: "Sort workspaces" }));
-    const sortMenu = await screen.findByRole("menu", { name: "Sort workspaces" });
+    // ViewMenu stops non-modifier keys while letting modifier shortcuts bubble.
+    fireEvent.click(screen.getByRole("button", { name: "List view" }));
+    const viewMenu = await screen.findByRole("menu", { name: "List view" });
     const seen = vi.fn();
     const onSeen = (e: KeyboardEvent) => seen(e.key);
     document.addEventListener("keydown", onSeen);
-    fireEvent.keyDown(sortMenu, { key: "j" });
-    fireEvent.keyDown(sortMenu, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(viewMenu, { key: "j" });
+    fireEvent.keyDown(viewMenu, { key: "k", ctrlKey: true });
     document.removeEventListener("keydown", onSeen);
     expect(seen.mock.calls).toEqual([["k"]]);
   });

@@ -2,10 +2,12 @@
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { csvHome } from "../../../src/renderer/example/cloud-csv-data.js";
+import type { Block } from "../../../src/renderer/window/blocks.js";
 import { STILL_MS, useRowOrder } from "../../../src/renderer/window/row-order.js";
-import { SortMenu } from "../../../src/renderer/window/SortMenu.js";
 import { oneRowEach, underCloud, workspaceRows } from "../../../src/renderer/window/sessions.js";
+import { ViewMenu } from "../../../src/renderer/window/ViewMenu.js";
 import type { SessionEntry, WorkspaceEntry } from "../../../src/renderer/window/Window.js";
+import type { Place } from "../../../src/shared/place.js";
 import { counter, move, sync } from "../../../src/shared/workspaces.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -19,6 +21,19 @@ const entry = (id: string, activeAt: number): SessionEntry => ({
   activeAt,
 });
 
+/** The list as words: "a api( b feature( c d ) )". */
+const told = (blocks: readonly Block[]): string =>
+  blocks
+    .map((b) => (b.parts ? `${b.heading?.name}( ${told(b.parts)} )` : b.rows.map((r) => r.focus.id).join(" ")))
+    .join(" ");
+
+/** Each block that can be moved, with its heading or its session's id. */
+const movable = (blocks: readonly Block[]): (readonly [string, string])[] =>
+  blocks.flatMap((b) => [
+    [b.id, b.heading?.name ?? b.rows[0]?.focus.id ?? ""] as const,
+    ...(b.parts ? movable(b.parts) : b.rows.slice(1).map((r) => [r.id, r.focus.id] as const)),
+  ]);
+
 interface ListProps {
   rows: readonly WorkspaceEntry[];
   /** Whether a session is dragged, as a slide-out's member is, or which workspace, by its row. */
@@ -30,7 +45,7 @@ function List({ rows, dragged = false, row = null, place = async () => true }: L
   const order = useRowOrder(rows, { on: dragged || row !== null, row }, place);
   return (
     <>
-      <SortMenu sort={order.sort} onSort={order.onSort} />
+      <ViewMenu {...order} />
       <button type="button" onClick={() => order.onHints(true)}>
         hints
       </button>
@@ -47,11 +62,12 @@ function List({ rows, dragged = false, row = null, place = async () => true }: L
           </button>
         ))}
       </div>
-      {order.rows.map((r) => {
-        const nudge = order.nudge(r.id);
+      <output>{told(order.blocks)}</output>
+      {movable(order.blocks).map(([id, name]) => {
+        const nudge = order.nudge(id);
         return (["up", "down"] as const).map((way) => (
-          <button type="button" key={r.id + way} disabled={!nudge?.[way]} onClick={() => nudge?.[way]?.()}>
-            {`${way} ${r.focus.id}`}
+          <button type="button" key={id + way} disabled={!nudge?.[way]} onClick={() => nudge?.[way]?.()}>
+            {`${way} ${name}`}
           </button>
         ));
       })}
@@ -63,8 +79,9 @@ const list = () => screen.getByTestId("list");
 const shown = () => [...list().children].map((c) => c.textContent).join(" ");
 
 function pick(name: string) {
-  fireEvent.click(screen.getByRole("button", { name: "Sort workspaces" }));
+  fireEvent.click(screen.getByRole("button", { name: "List view" }));
   fireEvent.click(screen.getByRole("menuitemradio", { name }));
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 }
 
 const before = oneRowEach([entry("a", 1), entry("b", 3), entry("c", 2)]);
@@ -458,5 +475,115 @@ describe("the session a cloud session was brought home to", () => {
       { row: csv.id, name: "On this computer" },
       null,
     ]);
+  });
+});
+
+describe("the workspaces grouped by project", () => {
+  const api = { id: "github.com/harbor/api", name: "api" };
+  const web = { id: "github.com/harbor/web", name: "web" };
+  const notes = { id: "/home/me/notes", name: "notes" };
+  const inside = (
+    id: string,
+    activeAt: number,
+    repository: Place,
+    branch?: string,
+    folder = `/code/${repository.name}`,
+  ) => ({
+    ...entry(id, activeAt),
+    at: { repository, folder, ...(branch !== undefined && { branch }) },
+  });
+  const blocks = () => screen.getByRole("status").textContent;
+  const group = () => pick("Project");
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const a = inside("a", 1, api, "dates");
+  const b = inside("b", 2, web);
+  const c = inside("c", 3, api);
+  const d = inside("d", 4, api, "dates");
+  const e = inside("e", 5, notes);
+
+  it("puts each under its repository, and those that share a branch under that, until you turn it off", () => {
+    render(<List rows={oneRowEach([a, b, c, d, e])} />);
+    expect(blocks()).toBe("a b c d e");
+    group();
+    expect(blocks()).toBe("api( dates( a d ) c ) web( b ) notes( e )");
+    expect(shown()).toBe("a d c b e");
+    cleanup();
+    render(<List rows={oneRowEach([a, b, c, d, e])} />);
+    expect(blocks()).toBe("api( dates( a d ) c ) web( b ) notes( e )");
+    pick("Nothing");
+    expect(blocks()).toBe("a b c d e");
+  });
+
+  it("names no branch for one session alone on it, nor for two clones that are each on their own", () => {
+    render(<List rows={oneRowEach([a, inside("f", 1, api, "dates", "/code/api-2")])} />);
+    group();
+    expect(blocks()).toBe("api( a f )");
+  });
+
+  it("keeps the pinned, what needs you and a session whose repository isn't known over all projects", () => {
+    const waits = { ...d, ring: "waiting" as const };
+    const [first, ...rest] = oneRowEach([c, a, b, waits, entry("new", 9)]);
+    render(<List rows={[{ ...(first as WorkspaceEntry), pinned: 0 }, ...rest]} />);
+    group();
+    expect(blocks()).toBe("c d new api( a ) web( b )");
+  });
+
+  it("puts the project first that had the most recent activity", () => {
+    render(<List rows={oneRowEach([a, b, c, inside("f", 9, web)])} />);
+    group();
+    pick("Recent activity");
+    expect(blocks()).toBe("web( f b ) api( c a )");
+  });
+
+  it("tells two repositories of the same name apart by their owner", () => {
+    render(<List rows={oneRowEach([a, inside("f", 1, { id: "github.com/me/api", name: "api" })])} />);
+    group();
+    expect(blocks()).toBe("harbor/api( a ) me/api( f )");
+  });
+
+  it("goes by a workspace's first session, whichever of its tabs you open", () => {
+    const [ra, rb] = oneRowEach([a, b]);
+    const tabs = { ...(ra as WorkspaceEntry), sessions: [a, b] };
+    const { rerender } = render(<List rows={[tabs]} />);
+    group();
+    expect(blocks()).toBe("api( a )");
+    rerender(<List rows={[{ ...tabs, focus: (rb as WorkspaceEntry).focus }]} />);
+    expect(blocks()).toBe("api( b )");
+  });
+
+  it("holds still one that starts or stops to need you while the pointer moves over the list", () => {
+    const { rerender } = render(<List rows={oneRowEach([a, b, c])} />);
+    group();
+    fireEvent.pointerMove(list());
+    rerender(<List rows={oneRowEach([a, b, { ...c, ring: "waiting" }])} />);
+    expect(blocks()).toBe("api( a c ) web( b )");
+    fireEvent.pointerLeave(list());
+    expect(blocks()).toBe("c api( a ) web( b )");
+    fireEvent.pointerMove(list());
+    rerender(<List rows={oneRowEach([a, b, c])} />);
+    expect(blocks()).toBe("c api( a ) web( b )");
+  });
+
+  it("moves a session within its project, a branch as one, and a project with all in it", async () => {
+    const place = vi.fn(async () => true);
+    render(<List rows={oneRowEach([a, b, c, d, e])} place={place} />);
+    group();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "down c" }).disabled).toBe(true);
+    await act(async () => press("down dates"));
+    expect(place).toHaveBeenLastCalledWith(["wc", "wa", "wd"]);
+    await act(async () => press("down a"));
+    expect(place).toHaveBeenLastCalledWith(["wd", "wa"]);
+    await act(async () => press("up notes"));
+    expect(place).toHaveBeenLastCalledWith(["wa", "wd", "wc", "we", "wb"]);
+  });
+
+  it("shows a project where it lands until main has put it there", async () => {
+    let done = (_: boolean) => {};
+    render(<List rows={oneRowEach([a, b, e])} place={() => new Promise((r) => (done = r))} />);
+    group();
+    press("up notes");
+    expect(blocks()).toBe("api( a ) notes( e ) web( b )");
+    await act(async () => done(false));
+    expect(blocks()).toBe("api( a ) web( b ) notes( e )");
   });
 });

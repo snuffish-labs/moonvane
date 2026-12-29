@@ -1,0 +1,119 @@
+// What the sidebar's list is made of: workspaces, and when it is grouped a heading per repository over its own, with one
+// more where workspaces share a branch (decision 2470).
+
+import { fullName } from "../../shared/place.js";
+import type { WorkLeft } from "../../ui/components/SessionRow.js";
+import { isLed } from "./sessions.js";
+import type { SessionEntry, WorkspaceEntry } from "./Window.js";
+
+export interface Heading {
+  kind: "project" | "branch";
+  name: string;
+  /** What the branch's folder holds that isn't committed or pushed, once for all who work there. */
+  workLeft?: WorkLeft | undefined;
+}
+
+/** What stands in the list as one and moves as one: a workspace with the one under it, or a heading with all it heads. */
+export interface Block {
+  /** Its first workspace's, or the heading's own. */
+  id: string;
+  rows: readonly WorkspaceEntry[];
+  heading?: Heading;
+  /** What stands under a heading. */
+  parts?: readonly Block[];
+}
+
+/** Each workspace, with the one that stands under it. */
+export function alone(rows: readonly WorkspaceEntry[]): Block[] {
+  const under = (row: WorkspaceEntry) => rows.find((r) => r.id === row.under?.row);
+  return rows.flatMap((row) =>
+    under(row) ? [] : [{ id: row.id, rows: [row, ...rows.filter((r) => under(r) === row)] }],
+  );
+}
+
+/** Where a workspace is: its first session is, so it stays put while you go between its tabs. */
+const at = ({ rows }: Block) => rows[0]?.sessions[0]?.at;
+
+/** The folder and branch a workspace is on, as one word; null for no branch to name, and for sessions on different ones. */
+function branchOf(block: Block): string | null {
+  const [row] = block.rows;
+  if (!row) return null;
+  const on = (isLed(row) ? row.sessions.slice(0, 1) : row.sessions).map(({ at }) =>
+    at?.branch === undefined ? null : `${at.folder}#${at.branch}`,
+  );
+  return on.every((b) => b === on[0]) ? (on[0] ?? null) : null;
+}
+
+/** The blocks by `key`, in the order each first stands in; those without one are left out. */
+function by(blocks: readonly Block[], key: (block: Block) => string | null | undefined): Map<string, Block[]> {
+  const found = new Map<string, Block[]>();
+  for (const block of blocks) {
+    const k = key(block);
+    if (k) found.set(k, [...(found.get(k) ?? []), block]);
+  }
+  return found;
+}
+
+const rowsOf = (blocks: readonly Block[]) => blocks.flatMap((b) => b.rows);
+
+/** Those of one repository, with a heading over the ones that share a branch, where the first of them stands. */
+function onBranches(blocks: readonly Block[]): Block[] {
+  const shared = by(blocks, branchOf);
+  return blocks.flatMap((block) => {
+    const id = branchOf(block);
+    const on = id === null ? undefined : shared.get(id);
+    if (id === null || !on || on.length < 2) return [block];
+    if (on[0] !== block) return [];
+    const session = block.rows[0]?.sessions[0];
+    const name = session?.at?.branch ?? "";
+    return [{ id, rows: rowsOf(on), parts: on, heading: { kind: "branch", name, workLeft: session?.workLeft } }];
+  });
+}
+
+/**
+ * The list grouped by repository, each where its first workspace stands. Those that `lifted` says stay over all of them,
+ * and so does one whose repository isn't known, such as a session that is starting.
+ */
+export function byProject(blocks: readonly Block[], lifted: (block: Block) => boolean): Block[] {
+  const over = (b: Block) => lifted(b) || !at(b);
+  const projects = [...by(blocks, (b) => (over(b) ? null : at(b)?.repository.id)).values()];
+  const names = projects.map((p) => p[0] && at(p[0])?.repository.name);
+  const grouped = projects.flatMap((its): Block[] => {
+    const repository = its[0] && at(its[0])?.repository;
+    if (!repository) return [];
+    const twice = names.filter((n) => n === repository.name).length > 1;
+    const parts = onBranches(its);
+    const name = twice ? fullName(repository) : repository.name;
+    return [{ id: repository.id, rows: rowsOf(parts), parts, heading: { kind: "project", name } }];
+  });
+  return [...blocks.filter(over), ...grouped];
+}
+
+/** The workspaces that no folded heading hides, which the keys go by. */
+export const listed = (blocks: readonly Block[], folded: ReadonlySet<string>): WorkspaceEntry[] =>
+  blocks.flatMap((b) => {
+    if (b.heading && folded.has(b.id)) return [];
+    return b.parts ? listed(b.parts, folded) : b.rows;
+  });
+
+/** What a session's row says under the headings `over` it: where it is, less what they say already. */
+function saidOf(session: SessionEntry, [project, branch]: readonly Block[]): SessionEntry {
+  const { at, item, workLeft, ...rest } = session;
+  // A session of another repository can share a workspace with one of this.
+  if (!project || at?.repository.id !== project.id) return session;
+  const onBranch = branch !== undefined && branch.id === `${at.folder}#${at.branch}`;
+  const where = [item && `#${item.id}`, onBranch ? undefined : at.branch].filter(Boolean).join(", ");
+  return {
+    ...rest,
+    ...{ at, where },
+    ...(item && { item }),
+    // The branch's heading has the count for all who work there.
+    ...(workLeft !== undefined && !onBranch && { workLeft }),
+  };
+}
+
+export function said(row: WorkspaceEntry, over: readonly Block[]): WorkspaceEntry {
+  if (over.length === 0) return row;
+  const sessions = row.sessions.map((s) => saidOf(s, over));
+  return { ...row, sessions, focus: sessions[row.sessions.indexOf(row.focus)] ?? row.focus };
+}
