@@ -75,6 +75,7 @@ do.
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Queued | How a session stands that you started for a coordinator and that waits for a free place, for the next day's dollars or for the 5-hour window to reset. It has a brief but no worktree, and MoonVane starts it at its turn ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
 | Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings or memory, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
+| Reading | How much CPU and memory MoonVane's parts and each session used at one time, with all they started. One is kept every 30 seconds ([decision 2452](decisions/2452-moonvane-keeps-what-it-uses.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. The checklist and the choices stand over it. |
 | Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
@@ -87,6 +88,7 @@ do.
 | Running app | Your project's own app beside a session's chat, in the stage's App tab: the servers its `.claude/launch.json` names, and the page of one of them. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
+| Slow moment | 250 ms or more in which MoonVane, or only its window, stood still, so that nothing you did had an answer. |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
 | Section | The `card` or `part` of a shared surface that one subagent owns and may patch ([DSL surfaces](reference/dsl-surfaces.md#shared-surfaces)). |

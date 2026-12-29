@@ -33,6 +33,6 @@
       "project": ["src/**/*.ts", "tests/**/*.ts"]
     }
   },
-  "ignoreBinaries": ["openssl"],
+  "ignoreBinaries": ["cc", "openssl"],
   "ignoreExportsUsedInFile": true
 }

@@ -333,6 +333,7 @@ sending to the page, which listens with `on`.
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
 | `view:failed` | ask | `viewFailed(view, text)` | Puts a view that couldn't be drawn in main's log, with its error, and resolves with the id it has there. The window and the answer panel may ask it. |
+| `performance:slow` | tell | none, the preload itself | The window stood still for 250 ms or more: for how long, how much of it it worked and which script it ran, for the [record](profile.md#performance). |
 | `settings:open` | push | `settings.onOpen(fn)` | The application menu's Settings… was chosen, so the window shows Settings. Every other way there stays in the page. |
 | `tour:open` | push | `onOpenTour(fn)` | The Help menu's Tour was chosen, so the window shows the Tour. Every other way there stays in the page. |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
