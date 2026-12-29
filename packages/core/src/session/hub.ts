@@ -22,6 +22,7 @@ import {
   type ImageInput,
   type McpServerInfo,
   type Noted,
+  PERMISSION_MODES,
   type ProposedMsg,
   READ_NOTES_TOOL,
   READ_ONLY_REASON,
@@ -300,7 +301,7 @@ export class SessionHub {
         readFeed(name, { cwd: this.opts.context.cwd, main: this.mainFeeds, tasks: this.backgroundTasks }),
       now: () => this.clock.now(),
     });
-    this.settings = new SettingsController(core, opts.settings);
+    this.settings = new SettingsController({ ...core, keepMode: (mode) => this.keepMode(mode) }, opts.settings);
     this.subagents = new SubagentController(core, (id) => this.status.subagent(id), this.cards);
   }
 
@@ -756,6 +757,12 @@ export class SessionHub {
     }
   }
 
+  /** Tells main the permission mode a restart goes on in; null is the user's own default. */
+  keepMode(mode: string | null): void {
+    const known = PERMISSION_MODES.find((m) => m === mode);
+    if (known || mode === null) this.opts.onHostMsg?.({ type: "mode", mode: known ?? null });
+  }
+
   private handleQueued(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {
     if (typeof msg.count !== "number" || !Number.isInteger(msg.count) || msg.count < 0) return;
     if (msg.count === 0) this.clientQueued.delete(client);
@@ -770,7 +777,7 @@ export class SessionHub {
     } else if (msg.type === "set-effort" && (msg.effort === null || typeof msg.effort === "string")) {
       settingsMsg = { type: "set-effort", effort: msg.effort };
     } else if (msg.type === "set-mode" && typeof msg.mode === "string") {
-      settingsMsg = { type: "set-mode", mode: msg.mode };
+      settingsMsg = { type: "set-mode", mode: msg.mode, ...(msg.own === true && { own: true }) };
     }
     if (settingsMsg) void this.settings.change(client, settingsMsg);
   }

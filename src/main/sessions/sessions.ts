@@ -390,7 +390,7 @@ export type SessionEvents = {
 
 /**
  * `resume`: the Claude Code session its process last ran, which a restart resumes; null until it has one. `mode`: the
- * permission mode it was started in, kept for restarts; null is the user's default.
+ * permission mode it is in, kept for restarts; null is the user's default.
  */
 type Entry = {
   info: SessionInfo & { link: string };
@@ -1909,6 +1909,11 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "told") this.onTold(entry, msg.id);
+    // Saved too: a session set to ask first mustn't run things unasked after a restart.
+    if (msg.type === "mode" && msg.mode !== entry.mode) {
+      entry.mode = msg.mode;
+      this.changed();
+    }
     this.onProgress(entry, msg);
     if (msg.type === "ready") {
       onReady();

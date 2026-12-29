@@ -185,6 +185,8 @@ export type HostMsg =
    * coordinator's has its `images`, which main may pass on to a session it starts.
    */
   | { type: "sent"; text: string; images?: ImageInput[] }
+  /** The session's permission mode changed: main starts it again in this one, or in the user's own default (null). */
+  | { type: "mode"; mode: PermissionMode | null }
   /** How many user messages are currently queued behind the running turn across connected clients. */
   | { type: "queued"; count: number }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
@@ -712,12 +714,19 @@ function latestOf(turn: unknown): HostMsg | null {
   return ok ? { type: "latest", turn: turn as LatestTurn } : null;
 }
 
+function modeMsgOf(value: unknown): HostMsg | null {
+  if (value === null) return { type: "mode", mode: null };
+  const mode = PERMISSION_MODES.find((m) => m === value);
+  return mode ? { type: "mode", mode } : null;
+}
+
 function queuedOf(count: unknown): HostMsg | null {
   return typeof count === "number" && Number.isInteger(count) && count >= 0 ? { type: "queued", count } : null;
 }
 
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", sentOf],
+  ["mode", (m) => modeMsgOf(m.mode)],
   ["queued", (m) => queuedOf(m.count)],
   ["said", (m) => saidMsgOf(m.id)],
   ["withdrawn", (m) => withdrawnOf(m.id)],
