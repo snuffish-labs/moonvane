@@ -1360,6 +1360,11 @@ Where an entry takes you is one module's to say, `src/renderer/needs-you/ways.ts
 and a row in the menu bar, which all open an entry in Needs you, and `answeredAt` for its ↵, its button and Look, which
 go where it is answered. An entry the chip you picked hides opens under All.
 
+In a wide window `src/renderer/needs-you/About.tsx` says what the open entry is about. It has no channel of its own: a
+session's words and edits come from its conversation in the window (`SessionViews.client`), an item from `items.known`
+and `items.read`, and the lines a comment is on from the pull request's `diff`, or `lines` for one far from a change. It
+asks once the entry has stood open for 250 ms, so J and K don't read all they pass.
+
 A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
 and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).

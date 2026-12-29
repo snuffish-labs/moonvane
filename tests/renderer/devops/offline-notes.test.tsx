@@ -163,6 +163,7 @@ describe("honest offline notes across Work, Needs you and Palette", () => {
         buildsTrouble={null}
         devOpsOffline
         onFix={vi.fn()}
+        about={() => null}
         onOpenCloud={vi.fn()}
         onNotNow={vi.fn()}
         sending={[]}
