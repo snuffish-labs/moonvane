@@ -14,17 +14,22 @@
   color: var(--fg);
 }
 
-/* Over the row's own target too. */
+/* Over the row's own target too, and wider than what shows: a click just beside the tick would open the session. */
 .kd-landing-tick {
   position: relative;
   z-index: var(--z-raised);
+  display: grid;
   flex: none;
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+}
+.kd-landing-tick input {
   width: var(--icon);
   height: var(--icon);
   margin: 0;
   accent-color: var(--primary);
 }
-.kd-landing-tick:focus-visible {
+.kd-landing-tick input:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }

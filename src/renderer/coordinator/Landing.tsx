@@ -118,16 +118,19 @@ function Row(props: {
       data-tone={picked ? "accent" : undefined}
       data-left-out={line.leftOut || undefined}
     >
-      <input
-        type="checkbox"
+      <label
         className="kd-landing-tick"
-        aria-label={`Send ${nameOf(line.session.info)}`}
         title={isTickOff ? undefined : goes ? "Untick it to keep it here" : "Tick it to send it with the others"}
-        checked={goes}
-        disabled={isTickOff}
-        onFocus={() => onPick(id)}
-        onChange={(e) => onTick(e.target.checked)}
-      />
+      >
+        <input
+          type="checkbox"
+          aria-label={`Send ${nameOf(line.session.info)}`}
+          checked={goes}
+          disabled={isTickOff}
+          onFocus={() => onPick(id)}
+          onChange={(e) => onTick(e.target.checked)}
+        />
+      </label>
       <button
         type="button"
         className="kd-surf-row-main"
