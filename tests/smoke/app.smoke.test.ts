@@ -78,7 +78,9 @@ describe("the built app", () => {
       .toBe(true);
   }, 30_000);
 
-  it.skipIf(isMac)("gives a Linux dock the icon of its window", () => {
+  it.skipIf(isMac)("gives a Linux dock the icon of its window", async () => {
+    // Written before the window opens.
+    await app.firstWindow();
     const share = join(home, ".local", "share");
     const entry = readFileSync(join(share, "applications", "moonvane.desktop"), "utf8");
     const icon = /^Icon=(.+)$/m.exec(entry)?.[1] ?? "";

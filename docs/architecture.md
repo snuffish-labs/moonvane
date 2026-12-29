@@ -1326,7 +1326,8 @@ from main:
   `package.json`. At launch, before the window opens, `src/main/windows/linux-launcher.ts` writes
   `moonvane.desktop` to `~/.local/share/applications` (`$XDG_DATA_HOME` when set) and copies the icon to
   `~/.local/share/moonvane`, and again when `dockIcon` or Auto's theme changes. The icon has the look, not the states: a
-  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is, and a launch with
+  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is
+  ([decision 2431](decisions/2431-moonvane-writes-its-own-desktop-entry.md)), and a launch with
   `--user-data-dir` writes none.
 
 - **Menu bar.** The Spark turns into an orange tile while something waits, on macOS and on Linux (`trayIcon`, [decision 2409](decisions/2409-an-orange-tile-while-something-waits.md)), with the count in its tooltip, and a menu that answers a card as its notification would, or opens

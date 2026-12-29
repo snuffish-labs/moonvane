@@ -1661,13 +1661,17 @@ async function copyDiagnostics(): Promise<void> {
 }
 
 // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
-const linuxExecPath = process.env.APPIMAGE ?? process.execPath;
+// From source, APPIMAGE would be of the app whose terminal started this.
+const linuxExecPath = (app.isPackaged && process.env.APPIMAGE) || process.execPath;
 
+let launcherIcon: string | null = null;
 let launcherWrites: Promise<void> = Promise.resolve();
 /** Gives MoonVane its icon in a Linux dock, in the look Settings picks. An isolated launch leaves your desktop alone. */
 function applyLauncher(): Promise<void> {
   if (process.platform !== "linux" || explicitProfile) return Promise.resolve();
   const iconName = dockIconFile("idle", settingsStore.current.dockIcon, nativeTheme.shouldUseDarkColors);
+  if (iconName === launcherIcon) return launcherWrites;
+  launcherIcon = iconName;
   // One at a time: two quick picks would otherwise write the same file at once.
   launcherWrites = launcherWrites
     .then(() =>
@@ -2495,16 +2499,16 @@ app.whenReady().then(async () => {
       },
       openExternal: (url) => shell.openExternal(url),
     });
-    // Before the window: a desktop looks its entry up when the window opens.
-    await applyLauncher();
-    win = createWindow(PAGE_URL);
-    applyJump();
-    alerts.onSettingsChanged();
     // Auto follows the system's appearance while the theme is System.
     nativeTheme.on("updated", () => {
       alerts.onThemeUpdated();
       void applyLauncher();
     });
+    // Before the window: a desktop looks its entry up when the window opens.
+    await applyLauncher();
+    win = createWindow(PAGE_URL);
+    applyJump();
+    alerts.onSettingsChanged();
     applyStatusRing();
     void refreshDockMenu();
     // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.

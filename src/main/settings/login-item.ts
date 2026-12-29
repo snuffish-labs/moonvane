@@ -4,9 +4,13 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-/** One argument of an `Exec` line, quoted as the Desktop Entry spec asks. */
+/**
+ * One argument of an `Exec` line, as the Desktop Entry spec asks: quoted, with each percent sign doubled, since one
+ * alone starts a field code, and each backslash doubled again, since the file's strings have escapes of their own.
+ */
 export function quotedExec(arg: string): string {
-  return `"${arg.replace(/["`$\\]/g, (c) => `\\${c}`)}"`;
+  const quoted = `"${arg.replace(/["`$\\]/g, (c) => `\\${c}`)}"`;
+  return quoted.replaceAll("%", "%%").replaceAll("\\", "\\\\");
 }
 
 /** The autostart entry that opens `exec` at login. */

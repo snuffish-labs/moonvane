@@ -1,8 +1,8 @@
 // MoonVane's place in a Linux desktop. A dock or taskbar finds a window's icon in the .desktop entry that carries the
 // window's app id (`desktopName` in package.json); without that entry it shows a generic icon.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { quotedExec } from "../settings/login-item.js";
 
 /** Says that MoonVane wrote the entry, so one you wrote yourself is left alone. */
@@ -21,6 +21,7 @@ export interface Launcher {
 
 function launcherEntry(command: readonly string[], icon: string): string {
   return [
+    `# MoonVane writes this file when it starts. To keep changes of your own, take out the ${OURS} line.`,
     "[Desktop Entry]",
     "Type=Application",
     "Name=MoonVane",
@@ -43,19 +44,23 @@ async function readIfThere(file: string): Promise<string | null> {
   }
 }
 
+/** Puts the whole file there at once: one cut off halfway would have no `OURS`, and count as yours from then on. */
+async function writeWhole(file: string, data: string | Buffer): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(`${file}.new`, data);
+  await rename(`${file}.new`, file);
+}
+
 /** Writes the entry and its icon, unless the entry is there already or is one you wrote yourself. */
 export async function writeLauncher({ dataHome, command, icon, iconName }: Launcher): Promise<void> {
   const file = join(dataHome, "applications", "moonvane.desktop");
   const now = await readIfThere(file);
-  if (now !== null && !now.includes(OURS)) return;
-  const icons = join(dataHome, "moonvane");
-  const copy = join(icons, iconName);
-  await mkdir(icons, { recursive: true });
+  if (now !== null && !now.split("\n").includes(OURS)) return;
+  const copy = join(dataHome, "moonvane", iconName);
   // Read and written, not copied: a build keeps the icon inside its asar, which only reads go through.
-  await writeFile(copy, await readFile(icon));
+  await writeWhole(copy, await readFile(icon));
   const entry = launcherEntry(command, copy);
   // The desktop reads all its entries again when one is written.
   if (now === entry) return;
-  await mkdir(join(dataHome, "applications"), { recursive: true });
-  await writeFile(file, entry);
+  await writeWhole(file, entry);
 }

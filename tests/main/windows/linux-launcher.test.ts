@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -29,7 +29,7 @@ describe("MoonVane's entry in a Linux desktop", () => {
     expect(desktopName).toBe("moonvane.desktop");
     expect(entry).toContain("StartupWMClass=moonvane\n");
     expect(entry).toContain(`Icon=${copy}\n`);
-    expect(entry).toContain('Exec="/opt/electron" "/home/me/Moon \\$Vane"\n');
+    expect(entry).toContain('Exec="/opt/electron" "/home/me/Moon \\\\$Vane"\n');
     expect(readFileSync(copy, "utf8")).toBe("mocha");
   });
 
@@ -39,11 +39,25 @@ describe("MoonVane's entry in a Linux desktop", () => {
     expect(readFileSync(file, "utf8")).toContain(`Icon=${join(dataHome, "moonvane", "dock-idle-latte.png")}\n`);
   });
 
+  it("leaves no half-written file behind that it would take for yours", async () => {
+    await write("dock-idle.png");
+    expect(readdirSync(join(dataHome, "applications"))).toEqual(["moonvane.desktop"]);
+    expect(readdirSync(join(dataHome, "moonvane"))).toEqual(["dock-idle.png"]);
+  });
+
   it("leaves an entry you wrote yourself alone", async () => {
     mkdirSync(join(dataHome, "applications"), { recursive: true });
     writeFileSync(file, "[Desktop Entry]\nName=Mine\n");
     await write("dock-idle.png");
     expect(readFileSync(file, "utf8")).toBe("[Desktop Entry]\nName=Mine\n");
     expect(existsSync(join(dataHome, "moonvane"))).toBe(false);
+  });
+
+  it("keeps your changes to its own entry once you take its line out", async () => {
+    await write("dock-idle.png");
+    const yours = readFileSync(file, "utf8").replace("\nX-MoonVane-Launcher=true\n", "\nTerminal=false\n");
+    writeFileSync(file, yours);
+    await write("dock-idle-latte.png");
+    expect(readFileSync(file, "utf8")).toBe(yours);
   });
 });
