@@ -763,6 +763,9 @@ describe("the end of a word", () => {
     const { word } = await note(by, "merge it");
     type(by, "set auto-merge");
     pass();
+    // A read that failed saw nothing.
+    sessions.noteWorkLeft(repo("shop-web"), null);
+    pass();
     sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
     expect(await list(by)).toMatchObject({
       words: [
@@ -774,6 +777,23 @@ describe("the end of a word", () => {
     expect(await note(by, "set auto-merge")).toHaveProperty("word");
     expect((await tell(by, report, before)).error).toMatch(/^That word ended with the work it was for/);
     expect(await tell(by, report, word, { text: "Merge your pull request." })).toHaveProperty("decision");
+  });
+
+  it("comes with your own done mark for what you typed until then, though another's earlier push is seen later", async () => {
+    const { by, filter, report, sessions, process, note } = await atWork();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const pass = () => vi.setSystemTime(Date.now() + 1000);
+    for (const type of ["work", "turn", "work-done", "idle"] as const) process(report).emit("message", { type });
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 1, files: 0 });
+    sessions.markFinished(() => false);
+    pass();
+    process(by).fromWindow({ type: "send", text: "The search index may change." });
+    await vi.waitFor(async () => expect(await note(by, "the search index may change")).toHaveProperty("word"));
+    pass();
+    sessions.markDone(filter, true);
+    pass();
+    sessions.noteWorkLeft(repo("shop-web"), { commits: 0, files: 0 });
+    expect((await note(by, "the search index may change")).error).toContain("stands in no message");
   });
 
   it("doesn't come before the folder of what a session finished is read", async () => {

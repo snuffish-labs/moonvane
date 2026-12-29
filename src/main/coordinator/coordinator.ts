@@ -338,8 +338,8 @@ export class Coordinators {
   #making = new Map<string, number>();
   /** The queued sessions whose worktrees are being made. */
   #leaving = new Set<string>();
-  /** The sessions of each coordinator that were open when one last was. */
-  #open = new Map<string, readonly string[]>();
+  /** Each coordinator's open sessions, and since when nothing may have been left to do in those that were open before. */
+  #open = new Map<string, { ids: readonly string[]; over: number }>();
 
   constructor(deps: CoordinatorsDeps) {
     this.#deps = deps;
@@ -663,9 +663,15 @@ export class Coordinators {
     const known = list.flatMap((s): [string, number | null][] => {
       if (!s.coordinator || s.link === undefined) return [];
       const open = list.filter((one) => one.startedBy === s.id && (!isOver(one) || one.unheard)).map((one) => one.id);
-      if (open.length === 0) return [[s.link, this.#overAt(this.#open.get(s.id), list)]];
-      this.#open.set(s.id, open);
-      return [[s.link, null]];
+      const was = this.#open.get(s.id);
+      const ended = was?.ids.filter((id) => !open.includes(id)).map((id) => this.#overAt(id, list)) ?? [];
+      const over = Math.max(was?.over ?? 0, ...ended);
+      if (open.length > 0) {
+        this.#open.set(s.id, { ids: open, over });
+        return [[s.link, null]];
+      }
+      this.#open.delete(s.id);
+      return [[s.link, was ? over : Date.now()]];
     });
     for (const id of list.flatMap((s) => s.unheard ?? [])) this.#deps.words.openedNothing((d) => d.id === id);
     this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
@@ -675,17 +681,12 @@ export class Coordinators {
   }
 
   /**
-   * Since when nothing may have been left to do in `sessions`, the last that were open. A push is seen only at the next
-   * read of the folder, and what the user types between the two is about what comes after it.
+   * Since when nothing may have been left to do in session `id`, which is over. A push is seen only at the next read of
+   * the folder, and what the user types between the two is about what comes after it.
    */
-  #overAt(sessions: readonly string[] | undefined, list: readonly SessionInfo[]): number {
-    const ends = sessions?.map((id) => {
-      const session = list.find((s) => s.id === id);
-      const mark = session?.doneAt ?? session?.doneByClaude;
-      if (!session || mark === undefined) return Date.now();
-      return session.doneByClaude === undefined ? mark : Math.max(mark, this.#sessions().hadWorkAt(id));
-    });
-    return ends ? Math.max(...ends) : Date.now();
+  #overAt(id: string, list: readonly SessionInfo[]): number {
+    const { doneAt, doneByClaude } = list.find((s) => s.id === id) ?? {};
+    return doneByClaude === undefined ? (doneAt ?? Date.now()) : Math.max(doneByClaude, this.#sessions().hadWorkAt(id));
   }
 
   /** Starts the queued sessions there is a place for now, oldest first. For each change of the sessions or a limit. */

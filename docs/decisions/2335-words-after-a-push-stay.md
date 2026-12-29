@@ -17,8 +17,9 @@ real Claude this hit 5 of 15 runs.
 
 - **The end is put where the work may have ended, not where MoonVane saw it.** For a session Claude finished that is the last
   time its folder was read with something not committed or not pushed, or its done mark when that is later. What you typed
-  after that stays, and so do the words from it.
-- **Your own done mark, and a session you archive, end the words at once,** as before: those are seen when they happen.
+  after that stays, and so do the words from it. A read counts from when it began, and one that failed doesn't count.
+- **Your own done mark, and a session you archive, end what you typed until then,** as before, also when another session is
+  still open and its push is seen later.
 
 ## Consequences
 

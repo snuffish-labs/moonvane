@@ -445,7 +445,7 @@ type Entry = {
   lostFiles: boolean;
   /** The branch its conversation knows its folder on (null: none), while others work there; undefined until one is read. */
   knows: string | null | undefined;
-  /** When its folder last held something not committed or not pushed, or wasn't read yet. */
+  /** When its folder was last read with something not committed or not pushed in it; when the session came, before that. */
   hadWorkAt: number;
 };
 
@@ -1374,14 +1374,14 @@ export class Sessions {
     this.changed();
   }
 
-  /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
-  noteWorkLeft(cwd: string, left: Unpushed | null): void {
+  /** Notes on every session in `cwd` that can write what the folder held, at `at`, that wasn't committed or pushed. */
+  noteWorkLeft(cwd: string, left: Unpushed | null, at = Date.now()): void {
     // It reads as one with nothing left to commit.
     if (this.events.isGone?.(cwd)) return;
     let changed = false;
     for (const entry of this.entries.values()) {
       const { info } = entry;
-      if (info.cwd === cwd && !(left?.files === 0 && left.commits === 0)) entry.hadWorkAt = Date.now();
+      if (info.cwd === cwd && left && left.files + left.commits > 0) entry.hadWorkAt = at;
       if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
       entry.info = { ...info, workLeft: left };
       changed = true;
