@@ -11,12 +11,6 @@ on:
 permissions:
   contents: read
 
-# A fetch from GitHub sometimes stalls until its job runs out of time. Git gives up on one that is under 1 kB/s for 30
-# seconds, and actions/checkout then tries again.
-env:
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
-  GIT_HTTP_LOW_SPEED_TIME: 30
-
 # A newer push to a PR replaces its run; every push to main gets its own group, so each merge is checked.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
@@ -31,7 +25,20 @@ jobs:
     outputs:
       build: ${{ steps.scope.outputs.build }}
     steps:
-      - uses: actions/checkout@v7
+      # A fetch from GitHub sometimes stalls until its job runs out of time, and git's own low-speed limit doesn't end it.
+      # A checkout takes at most about 30 seconds, so one still going after a minute is stopped and done again.
+      - &checkout-all
+        id: checkout
+        uses: actions/checkout@v7
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - &checkout-all-again
+        name: Check out again after a stall
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+        timeout-minutes: 2
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v7
@@ -58,7 +65,17 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v7
+      # As in `scope`, with only the newest commit.
+      - &checkout
+        id: checkout
+        uses: actions/checkout@v7
+        timeout-minutes: 1
+        continue-on-error: true
+      - &checkout-again
+        name: Check out again after a stall
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+        timeout-minutes: 2
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -81,7 +98,8 @@ jobs:
       # Typecheck, build and tests need Electron's types, not its binary.
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
+      - *checkout-again
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -164,7 +182,8 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v7
+      - *checkout
+      - *checkout-again
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -222,9 +241,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - *checkout-all
+      - *checkout-all-again
       - name: Keep PRs reviewable
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
