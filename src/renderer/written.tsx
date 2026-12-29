@@ -14,11 +14,8 @@ import {
   useState,
 } from "react";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
-import { Linked, type Links, type Within } from "./linked.js";
+import { Linked, type Links, SignedIn, type Within } from "./linked.js";
 import type { LinkPlace, PullKey } from "./window/came-from.js";
-
-/** The organizations the sign-in reaches: a link to any other opens outside the app. */
-export const SignedIn = createContext<readonly string[]>([]);
 
 /**
  * What a text is written on. `onItem` opens another item from there; a pull request's opens over the window's links. In

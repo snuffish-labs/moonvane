@@ -9,7 +9,7 @@ import { type ComponentProps, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { firstReadContext } from "../../../packages/pulls/src/reads/first-read.js";
 import { pushContext } from "../../../packages/pulls/src/reads/pull-ask.js";
-import { Linked } from "../../../src/renderer/linked.js";
+import { Linked, SignedIn } from "../../../src/renderer/linked.js";
 import {
   draftsKey,
   onDrafts,
@@ -23,7 +23,6 @@ import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
 import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
-import { SignedIn } from "../../../src/renderer/written.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";

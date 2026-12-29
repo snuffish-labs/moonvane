@@ -41,6 +41,12 @@ export type Links = {
 /** Null outside the window, as in the gallery, where every link goes to the browser. */
 export const Linked = createContext<Links | null>(null);
 
+/**
+ * The organizations the sign-in reaches: a link that someone wrote to any other opens outside the app. It is here and
+ * not in `written.tsx`, so that the window's first paint doesn't load what draws those links.
+ */
+export const SignedIn = createContext<readonly string[]>([]);
+
 function Way(props: {
   open: (() => void) | null;
   url: string;
