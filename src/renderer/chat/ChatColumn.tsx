@@ -57,9 +57,10 @@ function isOneLine(card: Card | undefined, after: string, missed: boolean): bool
 
 /** Its second word is only read out where the text has no room beside it (composer.css). */
 const SEND_INSTEAD = (
-  <>
+  // One element, as a button sets a gap between its parts.
+  <span>
     Send <span className="kd-composer-instead">instead</span>
-  </>
+  </span>
 );
 
 /** Whether what waits is answered in Needs you, which `answers` holds, and else what the message box says of closing it. */

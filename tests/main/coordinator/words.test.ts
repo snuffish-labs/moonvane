@@ -52,7 +52,12 @@ class HubProcess extends EventEmitter implements SessionProcess {
     const post = (msg: HostMsg) => void this.emit("message", structuredClone(msg));
     this.#hub = new SessionHub({ context: { cwd, forkOf: null, sessionId: null }, onHostMsg: post });
     this.#hub.attachAgent({
-      ...{ sessionId: null, send: (text) => void this.got.push(text), steer: () => undefined, append: () => undefined },
+      ...{
+        sessionId: null,
+        send: (text) => void this.got.push(text),
+        steer: async () => undefined,
+        append: () => undefined,
+      },
       ...{ interrupt: async () => void this.stopped++, stopTask: async () => undefined, close: () => undefined },
       control: {
         ...{ setModel: async () => undefined, setMode: async (m) => m, setEffort: async () => undefined },

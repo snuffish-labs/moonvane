@@ -174,7 +174,7 @@ function fakeAgent(over: Partial<SessionAgentLike> = {}) {
     sessionId: "s-1",
     control,
     send: (text) => void calls.sent.push(text),
-    steer: (text) => void calls.steered.push(text),
+    steer: async (text) => void calls.steered.push(text),
     append: (text) => void calls.appended.push(text),
     interrupt: async () => {
       calls.interrupts++;
@@ -993,7 +993,7 @@ describe("SessionHub control messages", () => {
     const { shell, runs } = hangingShell();
     const { hub, tab, sent } = setup({ shell });
     const { agent } = fakeAgent();
-    hub.attachAgent({ ...agent, steer: () => undefined });
+    hub.attachAgent({ ...agent, steer: async () => undefined });
     hub.handle(tab, { type: "bash", command: "npm test" });
     hub.handle(tab, { type: "send", text: "Fix what fails", now: true });
     hub.onAgentChunk({ type: EventType.RUN_STARTED } as StreamChunk);
@@ -1130,6 +1130,23 @@ describe("SessionHub control messages", () => {
     expect(await other).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
     hub.handle(tab, { type: "answer", id: card?.id, answer: { answers: { "Which?": "This one" } } });
     expect(await kept).toMatchObject({ behavior: "allow", updatedInput: { answers: { "Which?": "This one" } } });
+  });
+
+  it("closes what waits only once Claude Code has the message, so Claude never goes on without it", async () => {
+    let taken = () => {};
+    const { hub, tab } = setup();
+    const { agent } = fakeAgent({ steer: () => new Promise<void>((resolve) => (taken = resolve)) });
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "first" });
+    const denied = hub.cards.canUseTool("Bash", { command: "rm -rf .next" }, {
+      signal: new AbortController().signal,
+      toolUseID: "t",
+    } as never) as Promise<PermissionResult>;
+    hub.handle(tab, { type: "send", text: "Keep it", now: true });
+    await new Promise(setImmediate);
+    expect(hub.cards.cards()).toHaveLength(1);
+    taken();
+    expect(await denied).toEqual({ behavior: "deny", message: WROTE_INSTEAD });
   });
 
   it("denies an approval when a message goes in now, but not a subagent's or one whose answer is on its way", async () => {
@@ -1384,7 +1401,7 @@ describe("SessionHub control messages", () => {
       const keep = (text: string, id = "") => void ids.set(text, id);
       const { agent } = fakeAgent({
         send: (text, _run, _images, id) => keep(text, id),
-        steer: (text, _images, id) => keep(text, id),
+        steer: async (text, _images, id) => keep(text, id),
         append: (text, id) => keep(text, id),
       });
       hub.attachAgent(agent);

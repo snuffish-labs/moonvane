@@ -75,7 +75,7 @@ async function mount(
     isClosed: false,
     sessionId: null,
     send: vi.fn(),
-    steer: vi.fn(),
+    steer: vi.fn(async () => undefined),
     interrupt: vi.fn(async () => undefined),
     stopTask: vi.fn(async () => undefined),
     close: () => undefined,
@@ -246,7 +246,7 @@ describe("a session view's message box", () => {
     await act(async () => send("None of these"));
     expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
     expect(sent).not.toContainEqual({ type: "interrupt" });
-    expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull());
     // What you wrote before still waits for the turn to end.
     expect(screen.getByText("And the changelog")).toBeTruthy();
   });
@@ -261,7 +261,7 @@ describe("a session view's message box", () => {
     await screen.findByRole("region", { name: "Approve Bash?" });
     await act(async () => send("Keep .next"));
     expect(agent.steer).toHaveBeenLastCalledWith("Keep .next", [], expect.any(String));
-    expect(run).toMatchObject({ behavior: "deny" });
+    await waitFor(() => expect(run).toMatchObject({ behavior: "deny" }));
 
     const { broker } = hub.surfaces;
     act(() => void broker.open({ dsl: 'surface "receipt" wait=true { text "x" }' }));
@@ -272,7 +272,7 @@ describe("a session view's message box", () => {
     act(() => hold(new Set()));
     await act(async () => send("Show it for a refund"));
     expect(agent.steer).toHaveBeenLastCalledWith("Show it for a refund", [], expect.any(String));
-    expect(broker.waitingSurfaces()).toEqual([]);
+    await waitFor(() => expect(broker.waitingSurfaces()).toEqual([]));
   });
 
   it("stops a question of a coordinator's own with what you write instead", async () => {
@@ -495,7 +495,7 @@ describe("a session view's message box", () => {
     expect(screen.getByText("Which tests?")).toBeTruthy();
     click("Send now");
     expect(agent.steer).toHaveBeenCalledWith("None of these", [], expect.any(String));
-    expect(screen.queryByText("Which tests?")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Which tests?")).toBeNull());
   });
 
   it("never sends a queued message you delete, tells main of it, and keeps the others", async () => {
