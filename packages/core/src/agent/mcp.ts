@@ -5,6 +5,8 @@ import type { McpServerInfo } from "../protocol.js";
 
 /** Claude Code sends nothing when a server's status changes, so one that is about to change is asked about this often. */
 const AGAIN_MS = 1000;
+/** How long a server that was just added is looked for. */
+const FOUND_MS = 3000;
 /** How long a sign-in in the browser is waited for. */
 const SIGN_IN_MS = 5 * 60_000;
 
@@ -99,6 +101,28 @@ export class McpServers {
       await this.query().reconnectMcpServer(name);
     } finally {
       this.trying.delete(name);
+      await this.reread();
+    }
+  }
+
+  /**
+   * Starts a server that was added to Claude Code's files after this session began. Claude Code reads them anew a
+   * moment later, so one it doesn't find yet is asked for again.
+   */
+  async start(name: string): Promise<void> {
+    const until = Date.now() + FOUND_MS;
+    try {
+      for (;;) {
+        try {
+          return await this.query().reconnectMcpServer(name);
+        } catch (e) {
+          if (!String(e).includes(`Server not found: ${name}`)) throw e;
+          if (Date.now() > until)
+            throw new Error("It is added, but this session doesn't load it. Start a new session.");
+        }
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS / 4));
+      }
+    } finally {
       await this.reread();
     }
   }

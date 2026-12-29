@@ -123,7 +123,9 @@ session do. When one failed or needs you to sign in, it has a mark and says how 
 
 Click a server to see its tools, and which of them only read or can change things. Press / to find one, and ⌫ to go back.
 
-To add a server, run `claude mcp add` in a terminal, then start a new session.
+To add a server, press **Add a server** under the list. Paste its address, its command, or the `claude mcp add` line from
+its page, pick where it holds and press **Add**. It starts in this session at once, and new sessions have it too. To
+remove one, or to add plugins, open **Settings › Servers and plugins**.
 
 ## Modes
 

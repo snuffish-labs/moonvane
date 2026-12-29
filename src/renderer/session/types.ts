@@ -28,6 +28,7 @@ export interface McpState {
 export type McpAsk =
   | { type: "mcp-refresh" }
   | { type: "mcp-retry"; name: string }
+  | { type: "mcp-start"; name: string }
   | { type: "mcp-turn"; name: string; on: boolean }
   | { type: "mcp-sign-in"; name: string };
 

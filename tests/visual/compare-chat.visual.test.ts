@@ -840,7 +840,7 @@ const BOARDS: Board[] = [
       ...{ said: { "1": [said] }, folder: cartFolder(now) },
     },
   })),
-  ...(["MC-list", "MC-tools"] as const).map((board) => ({
+  ...(["MC-list", "MC-add", "MC-tools"] as const).map((board) => ({
     board,
     keys: ["Meta+1"],
     open: async (p: Page) => {
@@ -849,6 +849,13 @@ const BOARDS: Board[] = [
       const menu = p.getByRole("dialog", { name: "MCP servers" });
       await menu.getByText("Needs you to sign in").waitFor();
       if (board === "MC-list") return;
+      if (board === "MC-add") {
+        await menu.getByRole("button", { name: /^Add a server/ }).click();
+        const field = p.getByRole("textbox", { name: /^Paste its address/ });
+        await field.fill("https://mcp.linear.app/mcp");
+        await field.blur();
+        return;
+      }
       await menu.getByRole("button", { name: /^playwright/ }).click();
       await p.getByText("browser_navigate", { exact: true }).waitFor();
     },

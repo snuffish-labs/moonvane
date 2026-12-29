@@ -2502,7 +2502,7 @@ Each view waits for a pick from three directions.
 
 - **LD11.** Going back to an earlier message can put the files back too ([#2378](https://github.com/snuffish-labs/moonvane/issues/2378)).
 
-- **LD12.** Add MCP servers and plugins ([#2379](https://github.com/snuffish-labs/moonvane/issues/2379)).
+- ✓ **LD12.** Add MCP servers and plugins ([#2379](https://github.com/snuffish-labs/moonvane/issues/2379)).
 
 - ✓ **LD13.** A question on the side, outside the conversation ([#2380](https://github.com/snuffish-labs/moonvane/issues/2380)).
 

@@ -13,6 +13,8 @@ export interface ClaudeServersDeps {
   run: RunClaude;
   /** The folders Claude Code worked in, newest first. */
   folders: () => Promise<{ path: string; name: string }[]>;
+  /** The folders of the sessions that are open, where their MCP menu adds one too. */
+  open: () => string[];
   home?: string;
 }
 
@@ -73,12 +75,12 @@ export class ClaudeServers {
     if (typeof text !== "string" || !scope) throw new Error("A server is added from a text, somewhere it holds");
     const server = pastedServer(text);
     if (!server) throw new Error("Paste a server first.");
-    const known = (await this.deps.folders()).find((f) => f.path === folder);
+    const known = [...this.deps.open(), ...(await this.deps.folders()).map((f) => f.path)].find((f) => f === folder);
     if (scope !== "user" && !known) throw new Error(`${String(folder)} is not one of your projects`);
     // On stdin, as a key in it would show in the computer's list of processes.
     await this.deps.run(
       ["mcp", "add-json", "--scope", scope, "--", server.name, "-"],
-      scope === "user" || !known ? this.#home : known.path,
+      scope === "user" || !known ? this.#home : known,
       JSON.stringify(server.config),
     );
     return this.list();
