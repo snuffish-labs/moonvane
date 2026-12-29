@@ -187,7 +187,6 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2391. Claude looks at the running app without asking, and uses it as any tool](2391-claude-uses-the-running-app.md) | Accepted | 2026-12-29 |
 | [2390. A session opens at the end of its conversation](2390-a-session-opens-at-its-end.md) | Accepted | 2026-12-29 |
 | [2410. Terminals run in a process of their own, and are yours alone](2410-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
-| [2392. Terminals run in a process of their own, and are yours alone](2392-terminals-run-in-a-process-of-their-own.md) | Accepted | 2026-12-29 |
 | [2393. The terminal is xterm.js under the conversation, and most keys are its program's](2393-the-terminal-is-xterm-js-under-the-conversation.md) | Accepted | 2026-12-29 |
 | [2342. A turn's steps open in a dialog, which reads a long output when it is asked for](2342-a-turns-steps-open-in-a-dialog.md) | Accepted | 2026-12-29 |
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |

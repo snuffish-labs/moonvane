@@ -6,7 +6,7 @@
 ## Context
 
 A session has shells of its own, in a process apart
-([2392](2392-terminals-run-in-a-process-of-their-own.md)). The window has to draw what they write, and share the keyboard
+([2410](2410-terminals-run-in-a-process-of-their-own.md)). The window has to draw what they write, and share the keyboard
 with them: a program in a terminal takes keys that are MoonVane's elsewhere, such as Esc, Space and Ctrl K.
 
 Snuffish picked *Under the conversation* of three directions on 2026-12-29
