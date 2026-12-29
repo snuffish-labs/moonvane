@@ -1,0 +1,271 @@
+/* Performance (docs/design/README.md, "Performance"; boards PM-lanes and PM-foot). */
+.kd-performance {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.kd-performance-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: calc(var(--control-md) + 2 * var(--space-2));
+  padding: 0 var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+  box-sizing: border-box;
+}
+.kd-performance-head > .kd-button {
+  margin-left: auto;
+}
+.kd-performance-title {
+  margin: 0;
+  font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-performance-spans {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-1);
+}
+.kd-performance-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+}
+.kd-performance-note,
+.kd-performance-error {
+  margin: 0;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-performance-error {
+  color: var(--error);
+}
+.kd-performance-slow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-md);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  color: var(--fg-2);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-performance-slow b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-performance :is(.kd-performance-slow, .kd-performance-mark) > svg,
+.kd-performance-card-slow > svg {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--waiting);
+}
+.kd-performance-lanes {
+  position: relative;
+}
+/* The times stand over the lanes, beside the names of the columns. */
+.kd-performance-lanes .kd-list-head {
+  min-height: calc(2 * var(--space-4));
+  align-items: end;
+}
+.kd-performance-axis {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.kd-performance-times {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-performance-times > span {
+  position: absolute;
+  white-space: nowrap;
+}
+.kd-performance-times > :last-child {
+  right: 0;
+}
+.kd-performance-mark {
+  position: absolute;
+  top: var(--space-4);
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  translate: -50%;
+}
+.kd-performance-line {
+  position: absolute;
+  inset-block: calc(2 * var(--space-4)) 0;
+  width: var(--rule);
+  background: var(--fg);
+}
+.kd-performance .kd-list-row {
+  cursor: default;
+}
+.kd-performance .kd-list-chevron {
+  vertical-align: middle;
+}
+.kd-lane {
+  display: block;
+  width: 100%;
+  height: 22px;
+  overflow: visible;
+}
+.kd-lane-floor {
+  stroke: var(--line-control);
+}
+.kd-lane-area {
+  fill: color-mix(in srgb, var(--series-1) 30%, transparent);
+}
+.kd-lane-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.kd-lane :is(.kd-lane-line, .kd-lane-floor) {
+  vector-effect: non-scaling-stroke;
+}
+/* An open row isn't a block of its own here: its processes are rows under it, in the same lanes. */
+.kd-performance .kd-list-rows > [data-open] {
+  outline: none;
+}
+.kd-performance .kd-list-rows > [data-open][data-picked] > .kd-list-row {
+  background: var(--surface-high);
+}
+.kd-performance .kd-list-body {
+  display: block;
+  padding: 0;
+}
+.kd-performance-processes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-performance-process {
+  padding-left: var(--space-4);
+  overflow: hidden;
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kd-performance-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--control-md) + var(--rule));
+  padding: 0 calc(var(--space-3) + var(--space-2));
+  border: 0;
+  border-top: var(--rule) solid var(--line);
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  cursor: pointer;
+}
+.kd-performance-foot:is(:hover, [data-popup-open], [aria-current]) {
+  background: var(--surface-high);
+}
+.kd-performance-foot:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-performance-foot > .kd-lane {
+  height: 14px;
+}
+.kd-window[data-rail="true"] .kd-performance-foot {
+  display: flex;
+  justify-content: center;
+  height: auto;
+  padding: var(--space-2) 0;
+}
+.kd-window[data-rail="true"] .kd-performance-foot > :not(.kd-performance-foot-cpu),
+.kd-window[data-rail="true"] .kd-performance-foot-name {
+  display: none;
+}
+.kd-performance-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 460px;
+  max-width: none;
+  padding: var(--space-4);
+  border: var(--rule) solid var(--line-pop);
+  border-radius: var(--radius-2);
+  box-sizing: border-box;
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-performance-card :is(p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-performance-card-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.kd-performance-card-title > b {
+  font: 600 var(--text-md) / var(--leading-md) var(--font-ui);
+}
+.kd-performance-card-title > span,
+.kd-performance-card-idle,
+.kd-performance-card-slow small {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-performance-card ul + ul,
+.kd-performance-card .kd-performance-card-slow {
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-performance-card li:not(.kd-performance-card-idle) {
+  display: grid;
+  grid-template-columns: var(--ring-md) minmax(0, 1fr) 96px 48px 56px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+.kd-performance-card li > span:not(.kd-performance-card-name) {
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-align: right;
+}
+.kd-performance-card li > svg:not(.kd-lane, .kd-ring) {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--fg-2);
+}
+.kd-performance-card-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-performance-card-idle {
+  padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--ring-md) + 2 * var(--space-2));
+}
+.kd-performance-card-slow {
+  display: flex;
+  gap: var(--space-2);
+}
+.kd-performance-card-slow > svg {
+  height: 1lh;
+}
+.kd-performance-card-slow small {
+  display: block;
+}

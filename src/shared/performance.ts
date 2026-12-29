@@ -45,3 +45,45 @@ export interface SlowMoment {
   /** What it did for most of it, where that is known: a channel main answered, or a script of the window's. */
   doing: string | null;
 }
+
+export interface Used {
+  /** How much of one core, 1 for a whole one. */
+  cpu: number;
+  mb: number;
+}
+
+/** What each part used, each session by its link, and their processes. */
+export interface UsedBy {
+  parts: Record<string, Used>;
+  sessions: Record<string, Used>;
+  processes: (Used & { of: string; name: string })[];
+}
+
+/** A row's use over time: the most of it in each step, and null for a step that has no reading of it. */
+export type Lane = (Used | null)[];
+
+/** What the record says of a stretch of time, in steps that a lane has room for. */
+export interface Timeline {
+  from: number;
+  /** How long a step is, in ms. */
+  step: number;
+  /** How many each lane has. The last one is now. */
+  steps: number;
+  parts: Record<string, Lane>;
+  sessions: Record<string, Lane>;
+  /** By part or session, then by the process's name. Only what used something to speak of was written down. */
+  processes: Record<string, Record<string, Lane>>;
+  /** Oldest first. */
+  slow: SlowMoment[];
+}
+
+export const SPANS = ["10 minutes", "Today", "7 days"] as const;
+export type Span = (typeof SPANS)[number];
+
+export interface PerformanceBridge {
+  timeline(span: Span): Promise<Timeline>;
+  /** What is used right now, counted since this was asked last or over a second. */
+  now(): Promise<UsedBy>;
+  /** The last hour, now and after each reading. */
+  hour(fn: (hour: Timeline) => void, onError: (err: Error) => void): () => void;
+}

@@ -1,7 +1,7 @@
 // Keeps the record going (plan PM2), from launch to quit, whether anyone looks at it or not.
 
 import type { Reading, SlowMoment } from "../../shared/performance.js";
-import { lineOf, type PerformanceRecord } from "./record.js";
+import { lineOf, type PerformanceRecord, type RecordLine } from "./record.js";
 
 const EVERY_MS = 30_000;
 
@@ -16,6 +16,8 @@ export class Recorder {
       read: () => Promise<Reading>;
       record: PerformanceRecord;
       build: () => Promise<string>;
+      /** Hears each line once it is written. */
+      recorded: (line: RecordLine) => void;
       failed: (err: unknown) => void;
     },
     private readonly everyMs = EVERY_MS,
@@ -40,7 +42,9 @@ export class Recorder {
       // The first has nothing to count from.
       if (seconds !== null) {
         const moments = this.moments.splice(0);
-        await this.deps.record.add(lineOf({ ...reading, seconds }, moments, await this.deps.build()));
+        const line = lineOf({ ...reading, seconds }, moments, await this.deps.build());
+        await this.deps.record.add(line);
+        this.deps.recorded(line);
       }
       this.failure = null;
     } catch (err) {

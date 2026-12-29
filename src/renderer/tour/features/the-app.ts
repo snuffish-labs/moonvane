@@ -530,6 +530,47 @@ export const THE_APP: FeatureGroup = {
       },
     },
     {
+      id: "performance",
+      name: "Performance",
+      does: "How much CPU and memory each session and each part of MoonVane uses, now and up to seven days back, and when MoonVane stood still.",
+      wayIn: "The CPU line at the foot of the sidebar; point at it for the busiest sessions. Also in More.",
+      keys: "H L earlier, later · [ ] slow moments · {performance.open} processes · {performance.memory} memory · {performance.now} now",
+      shortcuts: [
+        "Everywhere: Go to a time before or after, in Performance; ← and → too",
+        "Everywhere: Go to the slow moment before or after, in Performance",
+        "Everywhere: Go back to now, in Performance",
+        "Everywhere: Show memory or CPU over time, in Performance",
+        "Everywhere: Open a row to its processes, in Performance",
+      ],
+      commands: ["performance"],
+      line: ["performance"],
+      views: ["performance"],
+      place: "performance",
+      demonstration: {
+        from: "a slow afternoon",
+        steps: [
+          {
+            says: "The line at the foot of the sidebar has what all of MoonVane uses. 200 % is two busy cores. A press opens the view.",
+            does: [{ click: "Performance: CPU" }],
+            shows: "The lanes show CPU",
+          },
+          {
+            says: "[ goes back to the last time something stood still. The numbers are then those of that moment.",
+            does: [{ press: "[" }],
+            shows: "The window stood still for 640 ms",
+          },
+          {
+            says: "{performance.now} is now again, and {performance.open} opens a session to what it runs: here its tests take most.",
+            does: [
+              { click: "Cart total rounding", in: "Performance" },
+              { press: "{performance.now} {performance.open}" },
+            ],
+            shows: "vitest",
+          },
+        ],
+      },
+    },
+    {
       id: "newer-build",
       name: "A newer build",
       does: "Says when there is a newer MoonVane, what is new in it and where to download it.",
