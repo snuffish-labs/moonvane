@@ -1157,6 +1157,21 @@ describe("the pull request inbox", () => {
         screen.getByRole("button", { name: /^Merge…/ });
       });
 
+      it("isn't offered where you can't merge, also of one the queue threw out", () => {
+        const at = (queue: NonNullable<InboxPull["merging"]>["queue"]) => {
+          const own = { ...hub(queue), merging: { ...merging, queue, cannot: true as const } };
+          return <PullsView {...props()} inbox={synced([own])} />;
+        };
+        const shown = render(at(null));
+        expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+        fireEvent.click(title("Change 4"));
+        expect(screen.getByText(/^Waits for someone who can merge in/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+        shown.rerender(at({ state: "thrown", why: "checks failed" }));
+        expect(rowOf("Change 4").getByText("Thrown out of the queue, checks failed")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
+      });
+
       it("isn't offered in the queue, and is again once it is thrown out, though it was sent before", async () => {
         const at = (queue: NonNullable<InboxPull["merging"]>["queue"]) => (
           <PullsView {...props()} inbox={synced([hub(queue)])} merge={async () => "queued" as const} />
@@ -5605,7 +5620,7 @@ describe("moving through a review by motions (RX13)", () => {
       walk: null,
     },
   };
-  const open = async (wrap: boolean) => {
+  const open = async (wrap: boolean, over: Partial<InboxPull> = {}) => {
     const onReviewing = vi.fn();
     render(
       <PullsView
@@ -5615,7 +5630,7 @@ describe("moving through a review by motions (RX13)", () => {
         startOwn={() => undefined}
         starting={[]}
         onReviewing={onReviewing}
-        inbox={synced([pull(1301, "waiting", { firstRead })])}
+        inbox={synced([pull(1301, "waiting", { firstRead, ...over })])}
         now={NOW}
         onSignIn={vi.fn()}
         onSyncNow={vi.fn()}
@@ -5631,7 +5646,7 @@ describe("moving through a review by motions (RX13)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     openFiles();
-    const review = await screen.findByRole("region", { name: "Review !1301" });
+    const review = await screen.findByRole("region", { name: /^Review [!#]1301$/ });
     await screen.findByRole("region", { name: "Thread 7" });
     const keys = (...typed: string[]) => {
       for (const key of typed) fireEvent.keyDown(document.activeElement ?? review, { key });
@@ -5714,6 +5729,34 @@ describe("moving through a review by motions (RX13)", () => {
     select();
     keys("c");
     expect(within(file).getByRole("textbox", { name: "Comment on src/pay.ts line 20" })).toBeTruthy();
+  });
+
+  it("shows the quote that a comment on part of a line gets on GitHub, until it suggests a change", async () => {
+    const start = async (over: Partial<InboxPull>) => {
+      const { keys } = await open(true, over);
+      const file = screen.getByRole("article", { name: "src/pay.ts" });
+      act(() => file.focus());
+      const code = [...file.querySelectorAll(".kd-diff-code")].find((el) => el.textContent === "new log");
+      const range = document.createRange();
+      // Its last token, whatever the colouring makes of the line.
+      const last = document.createTreeWalker(code as Node, NodeFilter.SHOW_TEXT);
+      while (last.nextNode()) range.selectNodeContents(last.currentNode);
+      range.setStart(range.endContainer, (range.endContainer.textContent ?? "").indexOf("log"));
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      keys("c");
+      return within(file);
+    };
+    const why = "Goes above your words: GitHub marks line 20 whole.";
+    const onHub = await start({ host: "github", repositoryId: "501" });
+    expect(onHub.getByText(why).previousElementSibling?.textContent).toBe("log");
+    // A suggested change is on its lines whole.
+    fireEvent.click(onHub.getByRole("button", { name: /^Suggestion/ }));
+    expect(onHub.queryByText(why)).toBeNull();
+    cleanup();
+    const onDevOps = await start({});
+    expect(onDevOps.getByRole("textbox", BOX)).toBeTruthy();
+    expect(onDevOps.queryByText(/^Goes above your words/)).toBeNull();
   });
 
   it("folds the change the focus is in with zc and opens it with zo", async () => {

@@ -257,3 +257,18 @@ describe("how a pull request stands", () => {
     expect(branchLine(pull(young), NOW)).toBe("feature/orders into main, opened 2 hours ago");
   });
 });
+
+it("says of your own where you can't merge who it waits for, and that it is done", () => {
+  const own = (over: Partial<InboxPull>) =>
+    mine({
+      ...{ host: "github", repository: "atlas", repositoryId: "501" },
+      merging: { ways: ["squash"], first: "squash", deletesBranch: true, queue: null, cannot: true },
+      ...over,
+    });
+  expect(news(own({}))).toEqual({
+    heading: "Waiting for others",
+    what: "Waits for someone who can merge in atlas",
+    more: "You can't. It is approved and merges cleanly with main.",
+  });
+  expect(news(own({ reviewers: [] }))?.more).toBe("You can't. It needs no review and merges cleanly with main.");
+});

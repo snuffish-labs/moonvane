@@ -117,7 +117,7 @@ type ReviewedFileProps = Pick<
   FileDiffProps,
   "file" | "folded" | "split" | "shut" | "only" | "why" | "mac" | "notesAt" | "boxAt" | "markAt" | "keepDrawn"
 > &
-  Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote"> & {
+  Pick<FileComments, "drafts" | "writing" | "asked" | "suggestedNote" | "quotesPart"> & {
     viewed: boolean;
     changed: boolean;
     acts: RefObject<FileActs>;
@@ -137,7 +137,7 @@ const sameProps = (was: ReviewedFileProps, now: ReviewedFileProps) =>
 /** A file in a review, drawn again only when something about it changed: a review can have a thousand. */
 export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps) {
   const { file, viewed, changed, acts, views, revert, onOpen, ...diff } = props;
-  const { drafts, writing, asked = null, suggestedNote, ...shown } = diff;
+  const { drafts, writing, asked = null, suggestedNote, quotesPart = false, ...shown } = diff;
   return (
     <FileDiffView
       {...shown}
@@ -154,6 +154,7 @@ export const ReviewedFile = memo(function ReviewedFile(props: ReviewedFileProps)
           onAdd: (d) => acts.current.onAdd?.(d),
           onDiscard: (d) => acts.current.onDiscard?.(d),
           ...(suggestedNote !== undefined && { suggestedNote }),
+          quotesPart,
         },
       })}
       {...(acts.current.ask && {

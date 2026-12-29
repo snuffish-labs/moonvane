@@ -7,6 +7,7 @@ import { inTime, minutesOf, riskOf } from "./found.js";
 import { hostOf, onGitHub } from "./host.js";
 import {
   count,
+  isApproved,
   lateWords,
   type NextPull,
   pushedLate,
@@ -212,6 +213,20 @@ function stuckNews(pull: InboxPull, reason: NextPull["reason"], what: string, no
   return { heading, what, more: inTheWay(reason?.why ?? "rest", pull) };
 }
 
+/** One of yours that is done, where you can't merge. */
+const noWriteNews = (pull: InboxPull): News => ({
+  heading: "Waiting for others",
+  what: `Waits for someone who can merge in ${pull.repository}`,
+  more: `You can't. ${lateUnread(pull)}It ${isApproved(pull) ? "is approved" : "needs no review"} and merges cleanly with ${pull.target}.`,
+});
+
+/** What one waits for that has nothing for you to do. */
+function othersNews(pull: InboxPull, reason: NextPull["reason"], what: string): News {
+  if (reason?.why === "no-write") return noWriteNews(pull);
+  const more = reason?.why === "asked" || pull.group === "updated" ? notAnswered(pull) : null;
+  return { heading: "What it waits for", what, more };
+}
+
 /** What is new or in the way. */
 export function newsOf({ pull, group, reason }: NextPull, now: number): News {
   // Only a draft and an update that passed can have no reason: then nothing stops it.
@@ -231,11 +246,7 @@ export function newsOf({ pull, group, reason }: NextPull, now: number): News {
           : "Publish it in Azure DevOps when it is ready for review.",
       };
     case "others":
-      return {
-        heading: "What it waits for",
-        what,
-        more: reason?.why === "asked" || pull.group === "updated" ? notAnswered(pull) : null,
-      };
+      return othersNews(pull, reason, what);
     case "deps":
       if (reason?.why === "pushed") return reviewNews(pull, what, "pushed");
       return { heading: "Dependency update", what: reason ? what : "Its build passed", more: null };
@@ -400,7 +411,8 @@ function reasonLine(entry: NextPull, votes: string | undefined, now: number): St
   const plain = what === votes ? "votes" : "open";
   return {
     id: "why",
-    mark: tone === "error" ? "failed" : tone === "success" ? "passed" : plain,
+    // Nothing is left for you there, so it is done.
+    mark: tone === "error" ? "failed" : tone === "success" || entry.reason?.why === "no-write" ? "passed" : plain,
     lead: what,
     text: more ?? "",
   };

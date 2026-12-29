@@ -11,10 +11,11 @@ export const sentKey = (p: Pick<MergePull, "organization" | "repositoryId" | "id
 
 /**
  * Whether nothing but a merge is left to do: also for one the merge queue threw out, which can go back as it is, and one
- * someone pushed to since the approval, which you may merge without looking.
+ * someone pushed to since the approval, which you may merge without looking. Never where you can't merge.
  */
-export const isReady = ({ group, reason }: Pick<NextPull, "group" | "reason">) =>
-  group === "ready" || (group === "stuck" && (reason?.why === "queue" || reason?.why === "late"));
+export const isReady = ({ pull, group, reason }: Pick<NextPull, "pull" | "group" | "reason">) =>
+  !pull.merging?.cannot &&
+  (group === "ready" || (group === "stuck" && (reason?.why === "queue" || reason?.why === "late")));
 
 /** Whether what the list says of the pull request's host is from before a read that failed, or from the last run. */
 function isOld(pull: MergePull | NextPull["pull"], inbox: Extract<Inbox, { state: "synced" }>): boolean {

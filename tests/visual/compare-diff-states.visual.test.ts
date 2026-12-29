@@ -2,6 +2,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import type { BridgeData } from "../../src/renderer/example/bridge.js";
+import { allocator } from "../../src/renderer/example/diff-data.js";
 import { diffPages, dragOver, lineWith, pixel, placeOf } from "./diff-page.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -20,6 +22,19 @@ async function compare(page: Page, name: string, mode: string) {
   const board = readFileSync(resolve(boards, `${name}-${mode}.png`));
   await sideBySide(page, `${name}, ${mode}`, board, build, resolve(out, `${name}-${mode}.png`));
 }
+
+/** The boards' review, on GitHub. */
+const onGitHub: BridgeData = {
+  ...allocator,
+  inbox: {
+    ...{ state: "synced", at: new Date().toISOString(), failures: [], error: null },
+    pulls: (allocator.inbox?.state === "synced" ? allocator.inbox.pulls : []).map((pull) => ({
+      ...pull,
+      ...{ host: "github", organization: "example-labs", project: "example-labs", projectId: "example-labs" },
+      ...{ repository: "orchard", repositoryId: "507", url: "https://github.com/example-labs/orchard/pull/2104" },
+    })),
+  },
+};
 
 /** To the top, as the boards are. */
 const toTop = (article: Locator) => article.locator("..").evaluate((diffs) => diffs.scrollTo(0, 0));
@@ -123,8 +138,8 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
   });
 
   /** Selects from the middle of a comment to a method's name, over a removed line, and writes a comment on it. */
-  const write = async () => {
-    const { page, article } = await open(mode);
+  const write = async (data: BridgeData = allocator) => {
+    const { page, article } = await open(mode, "mac", data);
     await toTop(article);
     const signature = lineWith(article, "AllocateAsync(", "add");
     await placeOf(signature, "AllocateAsync");
@@ -147,6 +162,13 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
     const [card, code] = [article.locator(".kd-review-box"), lineWith(article, "_log = log;").locator(".kd-diff-code")];
     expect((await card.boundingBox())?.x).toBeCloseTo((await code.boundingBox())?.x ?? 0, 0);
     await compare(page, "DX-writing", mode);
+    await page.close();
+  });
+
+  it("shows what goes above the words of a comment on a part of lines on GitHub as GH-part-of-a-line", async () => {
+    const { page, article } = await write(onGitHub);
+    await article.locator(".kd-review-box").evaluate((box) => box.scrollIntoView({ block: "end" }));
+    await compare(page, "GH-part-of-a-line", mode);
     await page.close();
   });
 
