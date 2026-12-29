@@ -2522,7 +2522,7 @@ guards it: you allow each app, and one key stops Claude. The tracking issue is [
 
 - ✓ **CU2.** You allow each app, and one key stops Claude; beside the chat, as Snuffish picked ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
 
-- **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
+- ✓ **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
 
 - **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
 

@@ -1092,8 +1092,11 @@ none may. It holds the stop key through Electron's `globalShortcut`, from a turn
 host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
 passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
-(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. Nothing calls `OtherApps` yet: the helper that
-sees and clicks (CU3) and Claude's tools (CU4) come next.
+(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
+App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
+two permissions this takes should be its alone ([decision NNNN](decisions/NNNN-a-helper-of-our-own-uses-the-mac.md)).
+`AppControl` (`app-control.ts`) starts it when first asked and speaks lines of JSON with it over a socket in a private
+folder. Nothing calls either yet: Claude's tools (CU4) come next.
 
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of

@@ -18,6 +18,9 @@ on:
       - assets/icons/**
       - scripts/core-deps.mjs
       - scripts/pty-helper.mjs
+      - scripts/app-control.mjs
+      - native/app-control/**
+      - src/main/other-apps/app-control.ts
       - src/main/terminal/**
       - packages/dsl/package.json
       - packages/dsl/src/**
@@ -193,6 +196,24 @@ jobs:
           out=$(node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js" 2>&1 || true)
           echo "$out"
           grep -q "read-only host runs only as MoonVane's utilityProcess" <<< "$out"
+      # MoonVane App Control answers only the MoonVane it is packed in, so Node stands in for MoonVane here: once in a
+      # bundle with it, where it is answered, and once outside, where it isn't. The runner gives it no permissions, so
+      # it finds apps and says what is missing.
+      - name: Packaged App Control finds an app, and answers only MoonVane
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          codesign --verify --strict --verbose=2 "${ISOLATED_EXE%/Contents/*}"
+          app=$(mktemp -d)/MoonVane.app
+          mkdir -p "$app/Contents/MacOS"
+          cp -a "${ISOLATED_EXE%/MacOS/*}/Helpers" "$app/Contents/Helpers"
+          cp "$(node -p process.execPath)" "$app/Contents/MacOS/MoonVane"
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string com.snuffish.moonvane "$app/Contents/Info.plist"
+          plutil -insert CFBundleExecutable -string MoonVane "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          APP="$app" "$app/Contents/MacOS/MoonVane" scripts/try-app-control.mjs answered
+          APP="$app" node scripts/try-app-control.mjs refused
       # The packaged main itself, run from the isolated copy with a fresh profile and folder (issue 566): it must
       # still run 20 s later and write main.log into the isolated profile. A crash prints macOS crash reports.
       - name: Packaged app starts with a fresh profile

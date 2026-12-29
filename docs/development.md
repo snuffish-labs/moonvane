@@ -349,7 +349,7 @@ The Package workflow (`.github/workflows/package.yml`) builds the macOS app and 
 `main`, and for a pull request that touches the packaging. A newer push to a pull request cancels its older run; runs
 on `main` are never cancelled, so a broken package shows within one merge. Package isn't a required check.
 
-After `npm run package` (which runs `npm run build`, `npm run core:deps` and `electron-builder`), it copies the unpacked
+After `npm run package` (which runs `npm run build`, `npm run core:deps`, `scripts/app-control.mjs` and `electron-builder`), it copies the unpacked
 app to a temporary directory outside the checkout so Node can't resolve the workspace's own `node_modules` above
 `release/`. Against that isolated copy, it checks that `app.asar` holds every icon main loads, and of the workspace
 packages only their `package.json` and `dist`: they are linked folders, which electron-builder packs whole, so
@@ -366,6 +366,8 @@ then verifies the packaged modules with `node` against the isolated copy:
   one that the workflow's list leaves out.
 - The terminals' native module lies outside the asar, with its helper executable on macOS: a shell started with the
   package's own copy has to print something.
+- On macOS, MoonVane App Control (`scripts/app-control.mjs` builds it) finds and opens Calculator for a stand-in of the
+  MoonVane it is packed in, and refuses the same ask from anywhere else (`scripts/try-app-control.mjs`).
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
 (`--dir`), on Linux under xvfb. The app must still run 20 s later and write `main.log`. When it has quit, the step
