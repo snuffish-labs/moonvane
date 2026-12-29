@@ -1093,6 +1093,27 @@ describe("SessionHub control messages", () => {
     expect(calls.sent).toEqual([""]);
   });
 
+  it("tells main the permission mode you change to, once Claude Code took it", async () => {
+    const posted: HostMsg[] = [];
+    const { hub, tab } = setup({ onHostMsg: (m) => void (m.type === "mode" && posted.push(m)) });
+    const setMode = vi.fn(async (mode: string) => mode);
+    const { agent } = fakeAgent({ control: { setMode } } as never);
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "set-mode", mode: "default" });
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    setMode.mockRejectedValueOnce(new Error("no"));
+    hub.handle(tab, { type: "set-mode", mode: "auto" });
+    await vi.waitFor(() => expect(setMode).toHaveBeenCalledTimes(2));
+    expect(posted).toEqual([{ type: "mode", mode: "default" }]);
+    // Reset to my settings: a restart reads them again.
+    hub.handle(tab, { type: "set-mode", mode: "auto", own: true });
+    await vi.waitFor(() => expect(posted.slice(1)).toEqual([{ type: "mode", mode: null }]));
+    // Approving a plan changes it too, and a mode MoonVane never starts a session in isn't kept.
+    hub.keepMode("acceptEdits");
+    hub.keepMode("bypassPermissions");
+    expect(posted.slice(2)).toEqual([{ type: "mode", mode: "acceptEdits" }]);
+  });
+
   it("send with now steers into the running turn, and starts a turn when none runs", () => {
     const { hub, tab } = setup();
     const { agent, calls } = fakeAgent();

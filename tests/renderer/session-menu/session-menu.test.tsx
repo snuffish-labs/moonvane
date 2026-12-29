@@ -354,8 +354,14 @@ describe("the session menu", () => {
       { type: "set-model", model: null },
       { type: "set-effort", effort: null },
     ];
-    expect(resetTo("plan", false)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "plan" }], kept: null });
-    expect(resetTo(null, false)).toEqual({ msgs: [...clear, { type: "set-mode", mode: "default" }], kept: null });
+    expect(resetTo("plan", false)).toEqual({
+      msgs: [...clear, { type: "set-mode", mode: "plan", own: true }],
+      kept: null,
+    });
+    expect(resetTo(null, false)).toEqual({
+      msgs: [...clear, { type: "set-mode", mode: "default", own: true }],
+      kept: null,
+    });
     expect(resetTo("bypassPermissions", false)).toEqual({ msgs: clear, kept: "bypassPermissions" });
     expect(resetTo("plan", true)).toEqual({ msgs: clear, kept: null });
   });

@@ -105,6 +105,8 @@ export type AgentEvents = {
   /** A compact of the conversation, in order with the chunks of the turn it comes in. */
   onCompact?: (compact: CompactEvent) => void;
   onSessionId: (sessionId: string) => void;
+  /** Claude Code changed the permission mode itself, such as when you approve a plan. */
+  onMode?: (mode: string) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
   onExit: (error?: Error) => void;
@@ -524,11 +526,17 @@ export class Agent {
     }
   }
 
+  private onModeMessage(msg: SDKMessage): void {
+    if (msg.type !== "system" || (msg.subtype !== "init" && msg.subtype !== "status")) return;
+    const mode = msg.permissionMode ?? this.mode;
+    // The first one only says which mode it started in.
+    if (this.mode !== null && mode !== null && mode !== this.mode) this.events.onMode?.(mode);
+    this.mode = mode;
+  }
+
   /** Handles one message from the SDK; false when the billing guard failed the session. */
   private onMessage(msg: SDKMessage): boolean {
-    if (msg.type === "system" && (msg.subtype === "init" || msg.subtype === "status")) {
-      this.mode = msg.permissionMode ?? this.mode;
-    }
+    this.onModeMessage(msg);
     if (msg.type === "system" && msg.subtype === "init") {
       try {
         assertSubscription(msg);

@@ -2221,7 +2221,7 @@ describe("the session menu", () => {
       expect(w.heard).toEqual([
         ["a", { type: "set-model", model: null }],
         ["a", { type: "set-effort", effort: null }],
-        ["a", { type: "set-mode", mode: "acceptEdits" }],
+        ["a", { type: "set-mode", mode: "acceptEdits", own: true }],
       ]),
     );
   });
