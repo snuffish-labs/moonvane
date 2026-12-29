@@ -33,12 +33,21 @@ const bridge = (more: Partial<PerformanceBridge> = {}): PerformanceBridge => ({
   ...more,
 });
 
-function View(props: Partial<ComponentProps<typeof PerformanceView>>) {
+type ViewProps = ComponentProps<typeof PerformanceView>;
+/** In a window that stays when another view shows. */
+function View({
+  improve,
+  away,
+  ...props
+}: Partial<ViewProps> & { improve?: Partial<ViewProps["improving"]>; away?: boolean }) {
   const [at, onAt] = useState(PERFORMANCE_START);
+  const [starting, onStarting] = useState(false);
+  const none = () => undefined;
+  if (away) return null;
   return (
     <PerformanceView
-      {...{ performance: bridge(), sessions, now: NOW, at, onAt, onSession: () => undefined, start: async () => "9" }}
-      onStarted={() => undefined}
+      {...{ performance: bridge(), sessions, now: NOW, at, onAt, onSession: none }}
+      improving={{ starting, onStarting, start: async () => "9", onStarted: none, onFailed: none, ...improve }}
       {...props}
     />
   );
@@ -46,10 +55,12 @@ function View(props: Partial<ComponentProps<typeof PerformanceView>>) {
 /** An answer that comes when the test says so. */
 function promised<T>() {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((done) => {
+  let reject: (why: Error) => void = () => undefined;
+  const promise = new Promise<T>((done, failed) => {
     resolve = done;
+    reject = failed;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 const region = () => screen.getByRole("region", { name: "Performance" });
 const row = (name: string) => screen.getByRole("button", { name }).closest(".kd-list-row") as HTMLElement;
@@ -96,7 +107,7 @@ it("opens a session to its processes, and shows memory", async () => {
 it("starts a session in the checkout of MoonVane with the readings of the slow moment, on a press alone", async () => {
   const [start, onStarted] = [vi.fn(async () => "9"), vi.fn()];
   const performance = bridge();
-  renderInApp(<View {...{ performance, start, onStarted }} />);
+  renderInApp(<View performance={performance} improve={{ start, onStarted }} />);
   (await screen.findByRole("button", { name: "Window" })).focus();
   press("[");
   expect(performance.improve).not.toHaveBeenCalled();
@@ -112,21 +123,45 @@ it("starts a session in the checkout of MoonVane with the readings of the slow m
   expect(message).toContain("Never write the names, folders or commands of my other projects");
 });
 
-it("sends the task without taking you there once you left, and says why no session could start", async () => {
+const improveButton = () => screen.findByRole<HTMLButtonElement>("button", { name: /^Improve MoonVane with Claude/ });
+
+it("starts one session at a time, and leaves you where you went meanwhile", async () => {
   const started = promised<string>();
-  const onStarted = vi.fn();
-  const { unmount } = renderInApp(<View start={() => started.promise} onStarted={onStarted} />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Improve MoonVane with Claude/ }));
+  const [start, onStarted] = [vi.fn(() => started.promise), vi.fn()];
+  const performance = bridge();
+  const view = (away: boolean) => <View {...{ performance, away, improve: { start, onStarted } }} />;
+  const { rerender } = renderInApp(view(false));
+  fireEvent.click(await improveButton());
   await screen.findByText("Starting a session in your checkout of MoonVane…");
-  unmount();
+  rerender(view(true));
+  rerender(view(false));
+  await waitFor(() => expect(performance.timeline).toHaveBeenCalledTimes(2));
+  expect((await improveButton()).disabled).toBe(true);
+  press("i");
   await act(async () => started.resolve("9"));
+  expect(start).toHaveBeenCalledOnce();
   expect(onStarted).toHaveBeenCalledWith("9", expect.stringContaining("in the last 10 minutes"), false);
-  const improve = async () => Promise.reject(new Error("None of the folders is a checkout."));
-  renderInApp(<View performance={bridge({ improve })} />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Improve MoonVane with Claude/ }));
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    "Couldn’t start a session: None of the folders is a checkout.",
+  await waitFor(async () => expect((await improveButton()).disabled).toBe(false));
+});
+
+it("says why no session started, also to who left meanwhile", async () => {
+  const none = "None of the folders is a checkout.";
+  const onFailed = vi.fn();
+  const here = renderInApp(
+    <View performance={bridge({ improve: async () => Promise.reject(new Error(none)) })} improve={{ onFailed }} />,
   );
+  fireEvent.click(await improveButton());
+  expect((await screen.findByRole("alert")).textContent).toBe(`Couldn’t start a session: ${none}`);
+  expect(onFailed).not.toHaveBeenCalled();
+  here.unmount();
+
+  const checkout = promised<never>();
+  const performance = bridge({ improve: () => checkout.promise });
+  const { rerender } = renderInApp(<View performance={performance} improve={{ onFailed }} />);
+  fireEvent.click(await improveButton());
+  rerender(<View away performance={performance} improve={{ onFailed }} />);
+  await act(async () => checkout.reject(new Error(none)));
+  expect(onFailed).toHaveBeenCalledWith(none);
 });
 
 it("answers to the keys you gave it, and has them at its foot", async () => {

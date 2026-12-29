@@ -196,13 +196,20 @@ type Change = (to: Partial<PerformanceAt>) => void;
 /** Starts a session in a folder and has it work in `folders` too; resolves with its id. */
 type Start = (cwd: string, folders: string[], words: string) => Promise<string>;
 
+/** What starting the session that improves MoonVane needs from the window, which outlives this view. */
+interface Improve {
+  start: Start;
+  /** Whether one starts, also from before you went elsewhere and came back. */
+  starting: boolean;
+  onStarting: (starting: boolean) => void;
+  /** Sends the first message to the session that just started, and shows it when `stays`. */
+  onStarted: (id: string, message: string, stays: boolean) => void;
+  /** Says why it didn't start to whoever left this view meanwhile. */
+  onFailed: (why: string) => void;
+}
+
 /** Starts the session that improves MoonVane, on a press alone. `failed` says why it didn't. */
-function useImprove(
-  performance: PerformanceBridge,
-  start: Start,
-  onStarted: (id: string, message: string, stays: boolean) => void,
-) {
-  const [starting, setStarting] = useState(false);
+function useImprove(performance: PerformanceBridge, to: Improve) {
   const [failed, setFailed] = useState<string | null>(null);
   const here = useRef(true);
   useEffect(() => {
@@ -212,21 +219,21 @@ function useImprove(
     };
   }, []);
   const improve = async (asked: Asked, from: number) => {
-    if (starting) return;
-    setStarting(true);
+    if (to.starting) return;
+    to.onStarting(true);
     setFailed(null);
     try {
       const time = timeOf(asked, from, Date.now());
       const { checkout, folder, readings } = await performance.improve(time.from, time.to);
       const message = taskOf(asked, readings);
       // Starting can take a while, and whoever went elsewhere meanwhile stays there.
-      onStarted(await start(checkout, [folder], message), message, here.current);
+      to.onStarted(await to.start(checkout, [folder], message), message, here.current);
     } catch (err) {
-      setFailed(errorText(err));
+      (here.current ? setFailed : to.onFailed)(errorText(err));
     }
-    setStarting(false);
+    to.onStarting(false);
   };
-  return { starting, failed, improve };
+  return { failed, improve };
 }
 
 /** One process says nothing that its row doesn't. */
@@ -242,12 +249,11 @@ export function PerformanceView(props: {
   at: PerformanceAt;
   onAt: (change: (was: PerformanceAt) => PerformanceAt) => void;
   onSession: (id: string) => void;
-  start: Start;
-  /** Sends the first message to the session that just started, and shows it when `stays`. */
-  onStarted: (id: string, message: string, stays: boolean) => void;
+  improving: Improve;
 }) {
   const { performance, sessions, at, onAt, onSession } = props;
-  const { starting, failed, improve } = useImprove(performance, props.start, props.onStarted);
+  const { starting } = props.improving;
+  const { failed, improve } = useImprove(performance, props.improving);
   const { timeline, now, error } = useUse(performance, at.span);
   const view = useRef<HTMLElement>(null);
 

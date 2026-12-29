@@ -2402,13 +2402,22 @@ function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSna
 
 function PerformancePage({
   shown,
+  improving,
   ...props
-}: Omit<ComponentProps<typeof PerformanceView>, "performance"> & { shown: boolean }) {
+}: Omit<ComponentProps<typeof PerformanceView>, "performance" | "improving"> & {
+  shown: boolean;
+  improving: Omit<ComponentProps<typeof PerformanceView>["improving"], "starting" | "onStarting">;
+}) {
+  const [starting, setStarting] = useState(false);
   if (!shown) return null;
   return (
     <ErrorBoundary view="Performance">
       <Suspense fallback={null}>
-        <PerformanceView performance={bridge().performance} {...props} />
+        <PerformanceView
+          performance={bridge().performance}
+          improving={{ ...improving, starting, onStarting: setStarting }}
+          {...props}
+        />
       </Suspense>
     </ErrorBoundary>
   );
@@ -3244,8 +3253,11 @@ function App({ views }: { views: SessionViews }) {
           at={route.performance}
           onAt={change.performance}
           onSession={goToSession}
-          start={startIn}
-          onStarted={(id, message, stays) => (stays ? started : sendFirst)(id, message)}
+          improving={{
+            start: startIn,
+            onStarted: (id, message, stays) => (stays ? started : sendFirst)(id, message),
+            onFailed: (why) => setNotice(`The session that improves MoonVane didn't start: ${why}`),
+          }}
         />
         {behind.view === "needs-you" && (
           <ErrorBoundary view="Needs you">
