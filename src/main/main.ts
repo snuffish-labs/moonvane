@@ -1699,6 +1699,7 @@ const settingsStore = new MainSettings({
   },
   onGitHubChanged: () => gitHub.follow(),
   onClaudeDefaultsChanged: () => invalidateModelLabel(),
+  onForgotFolder: (place) => sessions?.forgetTrust(place),
   claudeModels,
   env: process.env,
   repositories,

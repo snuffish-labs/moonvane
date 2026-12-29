@@ -81,6 +81,8 @@ type ParsedArgs = {
   worktreeOf: string | null;
   /** What your own pull requests in its repository are remembered under, ending in its name, with a fingerprint for each settings you trusted; null for any other folder. */
   trustFor: string | null;
+  /** The fingerprint of the folder's settings you trusted in this session before it was started again; null for none. */
+  trustedBefore: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
   disallowedTools: string[];
 };
@@ -107,6 +109,8 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out.worktreeOf = value;
   } else if (flag === "--trust-for" && value) {
     out.trustFor = value;
+  } else if (flag === "--trusted-before" && value) {
+    out.trustedBefore = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
   }
@@ -125,6 +129,7 @@ const VALUE_FLAGS = new Set([
   "--fork",
   "--worktree-of",
   "--trust-for",
+  "--trusted-before",
   "--disallow-tool",
 ]);
 
@@ -140,6 +145,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
     trustFor: null,
+    trustedBefore: null,
     disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -364,15 +370,15 @@ function buildCombinedFeature(
   };
 }
 
-/** Whose a folder is, as main says. */
-type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor">;
+/** Whose a folder is and what you trusted there in this session before, as main says. */
+type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor" | "trustedBefore">;
 /** The name `trustFor` ends in. */
 const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
 
 /** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
 function trustedAlready(
   cwd: string,
-  { worktreeOf, trustFor }: Whose,
+  { worktreeOf, trustFor, trustedBefore }: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   fp: string,
@@ -386,6 +392,7 @@ function trustedAlready(
   if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
   if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
     return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
+  if (trustedBefore === fp) return "Trusted this folder's project settings, as you did before in this session.";
   return null;
 }
 
@@ -798,7 +805,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   if (!boot) return;
   const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
-  const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null };
+  const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null, trustedBefore: null };
   const effort = args.coordinator ? COORDINATOR_EFFORT : null;
 
   let stopping = false;

@@ -1821,6 +1821,77 @@ describe("starting from a handoff", () => {
     expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
   });
 
+  describe("the trust you gave in a session", () => {
+    const TRUSTED = { type: "trust", cwd: "/work/a", fingerprint: "f1", remember: false };
+    const CARD = {
+      type: "card",
+      card: {
+        id: "t",
+        kind: "trust",
+        cwd: "/work/a",
+        settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
+      },
+    };
+    /** A session that posted `msgs`, and what it was given at a restart and at the next launch. */
+    async function after(msgs: unknown[], then: (sessions: Sessions) => void = () => undefined, tree?: WorktreeOf) {
+      const { sessions, forked, starts, trees, last } = setup();
+      if (tree) trees.set("/work/a", tree);
+      const started = sessions.start("/work/a", null);
+      last().ready();
+      const id = await started;
+      for (const msg of msgs) last().emit("message", msg);
+      then(sessions);
+      const next = setup();
+      next.sessions.bringBack(sessions.open());
+      const restarted = sessions.restart(id);
+      await vi.waitFor(() => expect(forked).toHaveLength(2));
+      last().ready();
+      await restarted;
+      return [starts[1]?.trustedBefore, next.starts[0]?.trustedBefore];
+    }
+
+    it("goes with its next start, after a restart and at the next launch", async () => {
+      expect(await after([CARD, TRUSTED])).toEqual(["f1", "f1"]);
+    });
+
+    it("is saved as soon as you give it", async () => {
+      const { sessions, lists, last } = setup();
+      const started = sessions.start("/work/a", null);
+      last().ready();
+      await started;
+      const seen = lists.length;
+      last().emit("message", TRUSTED);
+      expect(lists.length).toBe(seen + 1);
+    });
+
+    it("ends when the session asks again, whatever you answer then", async () => {
+      expect(await after([CARD, TRUSTED, CARD])).toEqual([undefined, undefined]);
+    });
+
+    it("isn't there for a folder you remembered, which has its own, or for another folder", async () => {
+      expect(await after([{ ...TRUSTED, remember: true }])).toEqual([undefined, undefined]);
+      expect(await after([{ ...TRUSTED, cwd: "/work/b" }])).toEqual([undefined, undefined]);
+    });
+
+    it("ends when you forget its folder, or the repository its worktree is of, and no other", async () => {
+      expect(await after([TRUSTED], (s) => s.forgetTrust("/work/a"))).toEqual([undefined, undefined]);
+      const tree = { checkout: "/work/web", folder: "/work/web" };
+      expect(await after([TRUSTED], (s) => s.forgetTrust("/work/web"), tree)).toEqual([undefined, undefined]);
+      expect(await after([TRUSTED], (s) => s.forgetTrust("/work/b"), tree)).toEqual(["f1", "f1"]);
+    });
+
+    it("isn't there for a session continued from it", async () => {
+      const { sessions, starts, last } = setup();
+      const started = sessions.start("/work/a", null);
+      last().ready();
+      await started;
+      last().emit("message", TRUSTED);
+      last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+      void sessions.continueFrom("/work/a", "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b");
+      expect(starts[1]).not.toHaveProperty("trustedBefore");
+    });
+  });
+
   it("sends a session its first message as yours at each start until Claude Code keeps its conversation", async () => {
     const { sessions, last } = setup();
     const sent = [{ msg: { type: "write", id: "first", text: "Go on with the export." } }];

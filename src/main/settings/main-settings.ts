@@ -117,6 +117,8 @@ export interface MainSettingsDeps {
   onGitHubChanged: () => void;
   /** The model or effort new sessions start on changed, in Claude Code's settings. */
   onClaudeDefaultsChanged: () => void;
+  /** You forgot this folder, or the repository of your own pull requests, that was trusted for good. */
+  onForgotFolder: (place: string) => void;
   /** Claude Code's model list, with what each alias resolves to now. */
   claudeModels: () => Promise<ModelInfo[]>;
   /** What the user pressed Always for, by repository. */
@@ -772,6 +774,7 @@ export class MainSettings {
         // A zoom key held down goes on at the end of the range, where there is nothing to save.
         if (key === "zoom" && change.textSize === this.settings.textSize) return;
         await this.saveSettings(change);
+        if (key === "forgetFolder") this.deps.onForgotFolder(String(value));
       }
       await this.pushSettings();
     });
