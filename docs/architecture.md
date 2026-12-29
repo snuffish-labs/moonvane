@@ -1952,9 +1952,9 @@ an empty folder and without tools (`sub-issues.ts`). What you approve is made on
 same title before it makes any again. They don't wait for a connection.
 
 **Claude's words on an issue.** `issue-words.ts` in `packages/github` has Claude draft your reply and sum up a long
-discussion with the requests that [work items](#azure-devops) use. A draft goes by the code of the newest open pull
-request that closes the issue, when that one is in your list and Claude may read it; else by the issue alone, without
-tools. What Claude wrote is dropped when you stop using GitHub or sign in as someone else.
+discussion with the requests that [work items](#azure-devops) use. A draft goes by the code of the open pull
+request that was linked to the issue last, of those in your list that Claude may read; else by the issue alone, without
+tools. Of a very long discussion Claude gets the newest part. What Claude wrote is dropped when you stop using GitHub or sign in as someone else.
 
 ## Logs and feedback
 

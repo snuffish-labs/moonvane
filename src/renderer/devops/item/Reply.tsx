@@ -140,7 +140,10 @@ function draftWithClaude(items: ItemsBridge, item: WorkItemDetails, onDraft: Dra
     (draft) =>
       draft.text === null
         ? come({ text: "", claude: { state: "nothing", after: draft.after, why: draft.why } })
-        : come({ text: typedPlain(draft.text), claude: { state: "drafted", after: draft.after, from: draft.from } }),
+        : come({
+            text: onGitHub(item) ? draft.text : typedPlain(draft.text),
+            claude: { state: "drafted", after: draft.after, from: draft.from },
+          }),
     (err: unknown) => come({ text: "", claude: { state: "failed", error: errorText(err) } }),
   );
 }

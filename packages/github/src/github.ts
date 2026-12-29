@@ -385,10 +385,8 @@ export class GitHub {
         const pull = this.find(key);
         return pull && this.mayRead(pull) ? pull : null;
       },
-      inCode: async (pull, ask) => {
-        const token = await this.deps.token();
-        return this.reads.read(pull, this.codeOf(pull, null, token), ({ cwd }) => ask(cwd));
-      },
+      inCode: (pull, ask) =>
+        this.whileOn((token) => this.reads.read(pull, this.codeOf(pull, null, token), ({ cwd }) => ask(cwd))),
     });
   }
 

@@ -47,9 +47,17 @@ export class IssueWords {
     const { ask, alone, inCode } = this.deps;
     return this.about(key, anyway ? "anyway" : "reply", (issue) => {
       const drafted = async (cwd: string, source: string | null) =>
-        ask(draftRequest(cwd, issue, source, anyway), (output) => draftOf(output, cwd, issue, anyway));
+        ask(draftRequest(cwd, issue, source, { anyway, markdown: true }), (output) =>
+          draftOf(output, cwd, issue, anyway),
+        );
       const pull = this.pullOf(issue);
-      return pull ? inCode(pull, (cwd) => drafted(cwd, pull.source)) : alone((cwd) => drafted(cwd, null));
+      const byItself = () => alone((cwd) => drafted(cwd, null));
+      if (!pull) return byItself();
+      return inCode(pull, (cwd) => drafted(cwd, pull.source)).catch((err: unknown) => {
+        // It left your list meanwhile, as when it is merged, which removes its code. The issue is still there to answer.
+        if (!this.deps.pull(pull)) return byItself();
+        throw err;
+      });
     });
   }
 
@@ -70,9 +78,9 @@ export class IssueWords {
     });
   }
 
-  /** The newest open one, whose code is the current try. */
+  /** The open one linked last, whose code is the current try. Its number counts in its own repository alone. */
   private pullOf({ pulls }: IssueDetails): InboxPull | null {
-    const open = pulls.filter((p) => p.status === "active").toSorted((a, b) => b.id - a.id);
+    const open = pulls.filter((p) => p.status === "active").toReversed();
     for (const { project, repositoryId, id } of open) {
       const pull = this.deps.pull({ organization: project, repositoryId, id });
       if (pull) return pull;

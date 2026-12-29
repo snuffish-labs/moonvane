@@ -66,7 +66,7 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, answer?:
       return host as unknown as HostProcess;
     },
     ...{
-      readSettings: () => ({ readCode: false, readDiscussions: true, neverRead: {} }),
+      readSettings: () => ({ readCode: true, readDiscussions: true, neverRead: {} }),
       reviewFolders: () => [],
       onComments: () => undefined,
     },
@@ -211,6 +211,25 @@ it("drafts a reply and sums up the discussion of an issue you have open, and sen
   expect(await hub.draftReply(KEY, false)).toEqual({ after: 31, text: "It takes both.", from: null });
   expect(await hub.sumUp(KEY, 31)).toEqual({ upTo: 31, text: "Tove wrote first." });
   expect(site.sent).toEqual([]);
+});
+
+it("gets no code for a draft while GitHub said to wait", async () => {
+  const linked = { number: 9, title: "Paste", url: "https://x", state: "OPEN", headRefOid: "a1" };
+  const none = { reviewRequests: { totalCount: 0 }, latestOpinionatedReviews: list() };
+  const comment = { fullDatabaseId: "31", body: "Both?", createdAt: SINCE.toISOString(), author: ISSUE.author };
+  const issue = {
+    ...ISSUE,
+    pulls: { totalCount: 1, nodes: [{ ...linked, ...none, repository: ISSUE.repository }] },
+    comments: { ...ISSUE.comments, nodes: [comment] },
+  };
+  const site = vi.fn(async () => Response.json({ data: { viewer: { login: "sam-l" }, repository: { issue } } }));
+  const { hub, children } = started(folder(), true, site as unknown as typeof fetch, { text: "It takes both." });
+  const pull = { organization: "harbor", repositoryId: "501", repository: "web", id: 9, source: "paste" };
+  children[0]?.emit("message", { ...READ, pulls: [pull] });
+  await hub.issue(KEY);
+  site.mockResolvedValueOnce(Response.json({}, { status: 429, headers: { "retry-after": "600" } }) as never);
+  await expect(hub.issue(KEY)).rejects.toThrow("asks MoonVane to wait");
+  await expect(hub.draftReply(KEY, false)).rejects.toThrow("asks MoonVane to wait");
 });
 
 it("drops a draft that comes after you stopped using GitHub", async () => {

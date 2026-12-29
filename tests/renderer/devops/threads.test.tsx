@@ -216,18 +216,17 @@ it("shows the row you move to beside the list, with the comment that waits for y
   );
 });
 
-it("shows an issue's discussion with Not now and a reply, and has Claude sum none up", () => {
+it("shows an issue's discussion with Not now and a reply, and has Claude sum up what is folded", async () => {
   const long = Array.from({ length: 14 }, (_, i) => comment(i + 1, anna, i === 13 ? "@sam-l?" : `Part ${i}`, 20 - i));
   const issue = { ...discussion(187, "you", long), organization: "example-labs/atlas", project: "atlas", type: "Bug" };
   const onSetAside = vi.fn();
-  const sumUp = vi.fn(never);
-  render(
-    <View discussions={read([issue])} onReadNow={vi.fn()} {...{ onSetAside, sumUp }} item={async () => details(187)} />,
-  );
+  const sumUp = vi.fn(async (_: unknown, upTo: number) => ({ upTo, text: "Both are pasted." }));
+  const item = async () => details(187, { organization: "example-labs/atlas", comments: long });
+  render(<View discussions={read([issue])} onReadNow={vi.fn()} {...{ onSetAside, sumUp, item }} />);
   fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
   expect(screen.getByText("#187 · Bug")).toBeTruthy();
   expect(screen.getByRole("textbox", { name: "Write to the team on #187" })).toBeTruthy();
-  expect(sumUp).not.toHaveBeenCalled();
+  expect(await screen.findByText("Both are pasted.")).toBeTruthy();
   pressKey("X");
   expect(onSetAside).toHaveBeenCalledExactlyOnceWith(issue, true);
 });

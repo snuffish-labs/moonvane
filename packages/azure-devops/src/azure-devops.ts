@@ -927,7 +927,9 @@ export class AzureDevOps {
           (p) => !("error" in p) && p.status === "active" && this.mayRead({ ...p, organization: key.organization }),
         );
       const draft = (cwd: string, source: string | null) =>
-        this.reads.ask(draftRequest(cwd, item, source, anyway), (output) => draftOf(output, cwd, item, anyway));
+        this.reads.ask(draftRequest(cwd, item, source, { anyway, markdown: false }), (output) =>
+          draftOf(output, cwd, item, anyway),
+        );
       const alone = () => this.askAlone("reply", (cwd) => draft(cwd, null));
       if (!pull) return alone();
       return this.askLinked(key, pull.id, ({ cwd, pull: { source } }) => draft(cwd, source)).catch((err: unknown) => {
