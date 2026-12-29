@@ -112,6 +112,11 @@ describe("the key map", () => {
       keys: { ...DEFAULT_KEYS, ...both, "window.sessionAbove": "F3" },
       wrong: new Map(),
     });
+    const home = { "window.home": "Shift+I" };
+    expect(keysIn(home, true)).toEqual({
+      keys: { ...DEFAULT_KEYS, ...home, "window.pipelines": "Mod+Alt+Shift+I" },
+      wrong: new Map(),
+    });
     // A key asked for now is still refused, and so is the shortcut's own while the other has it.
     expect(() => withKey({}, "window.palette", "Mod+Shift+K", true)).toThrow("⇧⌘K is taken: “Show the session above");
     expect(() => withKey(older, "window.sessionAbove", null, true)).toThrow("⇧⌘K is taken: “Jump with the palette”");

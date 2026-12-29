@@ -157,6 +157,7 @@ import {
   syncedPulls,
   yourPulls as yourPullsOf,
 } from "./pulls/main-pulls.js";
+import { servePipelines } from "./pulls/pipelines.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { FolderEditors } from "./sessions/editors.js";
@@ -191,6 +192,7 @@ import {
 } from "./windows/dock.js";
 import { launchBanner } from "./windows/launch-failures.js";
 import { MainWindows } from "./windows/main-windows.js";
+import { whenSeen } from "./windows/when-seen.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
 
 /** This repository: main.js runs from dist/main/. */
@@ -1873,6 +1875,8 @@ function repositories(): NamedRepo[] {
     ...(onGitHub.state === "on" ? (onGitHub.read?.open ?? []) : []),
     ...waitingBuilds(devOps.buildsState()),
     ...devOps.linkedRepositories(),
+    ...devOps.runRepositories(),
+    ...gitHub.runRepositories(),
   ];
 }
 
@@ -2344,6 +2348,7 @@ app.whenReady().then(async () => {
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });
+    servePipelines({ handle, devOps, gitHub, seen: () => whenSeen(win) });
     appPages = new AppPages({
       session: session.fromPartition(PANE_PARTITION),
       createView: (options) => new WebContentsView(options),

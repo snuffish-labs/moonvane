@@ -1624,6 +1624,20 @@ describe("the Space leader", () => {
     expect(off).toEqual(["r", "a", "v", "c", "m", "w", "z"]);
   });
 
+  it("says how the pipelines do in the title bar, but not in zen mode", () => {
+    const pipelines = <button type="button">2 failed</button>;
+    const shown = (zen: string | null) => {
+      win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        zen,
+        pipelines,
+      });
+      const there = screen.queryByRole("button", { name: "2 failed" });
+      cleanup();
+      return there !== null;
+    };
+    expect([shown(null), shown("2 of 7")]).toEqual([true, false]);
+  });
+
   it("asks the open pull request's review for zen mode, which hides the sidebar, and does nothing while none is open", () => {
     const zen = vi.fn();
     window.addEventListener(TOGGLE_ZEN, zen);

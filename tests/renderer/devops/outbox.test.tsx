@@ -10,6 +10,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
 import { keyText } from "../../../src/shared/key-map.js";
+import { NOTHING_RAN } from "./no-outbox.js";
 import { details, html } from "./work-item-details.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -38,6 +39,7 @@ function View({
   return (
     <DevOpsView
       {...given}
+      pipelines={NOTHING_RAN}
       at={at}
       discussions={{ state: "syncing" }}
       onSetAside={vi.fn()}

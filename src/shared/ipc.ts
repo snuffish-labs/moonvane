@@ -18,6 +18,7 @@ import type {
   Inbox,
   InboxRepo,
   ItemHistory,
+  Kept,
   KnownItem,
   KnownSprint,
   LinkAsk,
@@ -94,6 +95,7 @@ import type {
   Repository,
   Verdict,
 } from "@moonvane/github/protocol";
+import type { BuildCause, PipelineRun, RunDetails, RunKey, RunLog } from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../main/app/error-banner.js";
 import type { HomeAnswer, HomeAsk } from "../main/cloud/cloud-home.js";
@@ -929,6 +931,7 @@ export type MoonVaneBridge = {
   settings: SettingsBridge;
   pulls: PullsBridge;
   sprint: SprintBridge;
+  pipelines: PipelinesBridge;
   work: WorkBridge;
   discussions: DiscussionsBridge;
   builds: BuildsBridge;
@@ -959,6 +962,21 @@ export type SprintBridge = {
   onLooks(fn: (looks: Settings["sprintLooks"]) => void, onError: (err: Error) => void): () => void;
   /** Remembers how the sprints of a team show, by its "organization/team id"; `onLooks` gives it back. */
   look(team: string, look: SprintLook): Promise<void>;
+};
+
+/** What pipelines ran in each place. */
+export type BothRuns = { azure: Kept<PipelineRun>; gitHub: Kept<PipelineRun> };
+
+/** The runs of your pipelines for the main window (plan PI), all of them reads; main answers only MoonVane's page. */
+export type PipelinesBridge = {
+  /** Asks both places for the last runs now, whoever started them. */
+  runs(): Promise<BothRuns>;
+  /** A run's jobs and their steps, and whether Claude may read their logs. */
+  jobs(run: RunKey): Promise<RunDetails>;
+  /** The log of a step, or of its job for null. */
+  log(run: RunKey, job: string, step: string | null): Promise<RunLog>;
+  /** Has Claude say why it failed, from that log alone. */
+  explain(run: RunKey, job: string, step: string | null): Promise<BuildCause>;
 };
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */

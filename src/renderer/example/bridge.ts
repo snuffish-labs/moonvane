@@ -35,6 +35,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { Noted, SessionPreview } from "@moonvane/core/protocol";
 import type { FoundIssues, GitHubState, Repositories } from "@moonvane/github/protocol";
+import type { BuildCause, RunDetails, RunLog } from "@moonvane/pulls/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { AppError } from "../../main/app/error-banner.js";
 import type { HomeAsk } from "../../main/cloud/cloud-home.js";
@@ -56,6 +57,7 @@ import type { PullText } from "../../shared/cloud-pull-text.js";
 import type { AtWork, DecidedBy } from "../../shared/decided.js";
 import type {
   AppBridge,
+  BothRuns,
   MoonVaneBridge,
   PastSession,
   SessionDiff,
@@ -116,6 +118,8 @@ export type BridgeData = {
   sprint?: SprintFound;
   /** Why the followed team's sprint can't be read; null while its first read is on its way. */
   sprintFails?: string | null;
+  /** What the pipelines ran, the jobs of the runs by their ids, the log of any part, and why it failed. */
+  pipelines?: { runs: BothRuns; jobs: Record<number, RunDetails>; log?: RunLog; why?: BuildCause };
   /** The sprint read before, when that was, and that there is no network now. */
   sprintOffline?: KnownSprint;
   /** That the sign-in has no access to the followed team. */
@@ -836,6 +840,12 @@ export function installBridge(data: BridgeData): void {
         signOut: refused,
         teams: refused,
       },
+    },
+    pipelines: {
+      runs: async () => data.pipelines?.runs ?? { azure: { state: "signed-out" }, gitHub: { state: "signed-out" } },
+      jobs: async (run) => data.pipelines?.jobs[run.id] ?? { jobs: [], claudeReads: false },
+      log: async () => data.pipelines?.log ?? refused(),
+      explain: async () => data.pipelines?.why ?? refused(),
     },
     sprint: {
       onTeam: (fn) => {

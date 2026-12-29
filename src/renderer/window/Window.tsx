@@ -260,6 +260,8 @@ interface WindowProps {
   newerBuild: ReactNode;
   /** A banner across the window under the title bar, such as the plan's limit; usually nothing. */
   banner: ReactNode;
+  /** How the pipelines do, in the title bar; nothing while none has run. */
+  pipelines?: ReactNode;
   /** The shown session's menu (model · effort · ctx), at the status bar's right end; nothing outside a session. */
   sessionMenu?: ReactNode;
   /** What is dragged (WS4): a row up or down the list, or a session onto a pane or "Drop here for its own row". */
@@ -1050,6 +1052,9 @@ function Breadcrumb(
   );
 }
 
+/** What zen mode takes away with its keys, not only out of sight. */
+const OutsideZen = ({ zen, children }: Pick<WindowProps, "zen"> & { children: ReactNode }) => (zen ? null : children);
+
 /** The title bar's end in zen mode (board ZM-change): how far through the changes you are, and the way out. */
 function ZenEnd({ zen, mac }: Pick<WindowProps, "zen" | "mac">) {
   const chips = useKeys(mac);
@@ -1402,6 +1407,7 @@ export function Window(props: WindowProps) {
         </button>
         <div className="kd-titlebar-end">
           <DragHint drag={drag} rows={rows} shown={paneSession} />
+          <OutsideZen zen={props.zen}>{props.pipelines}</OutsideZen>
           {waiting > 0 && (
             <button type="button" className="kd-titlebar-waiting" onClick={() => go({ view: "needs-you" })}>
               <StatusRing state="waiting" size={12} />

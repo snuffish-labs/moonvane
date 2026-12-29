@@ -53,8 +53,8 @@ shortcut at a time.
   `write.markdown` while you type, so they can't
   have such a key.
 
-- **When a new shortcut's key was yours already.** If your file gave ⇧⌘J or ⇧⌘K to another shortcut, that one keeps it, and
-  `window.sessionBelow` or `window.sessionAbove` is on ⌥⇧⌘J or ⌥⇧⌘K (or a free F key, when you gave those away too) until you give it a key.
+- **When a new shortcut's key was yours already.** If your file gave ⇧⌘J, ⇧⌘K or ⇧I to another shortcut, that one keeps it,
+  and `window.sessionBelow`, `window.sessionAbove` or `window.pipelines` is on ⌥⇧⌘J, ⌥⇧⌘K or ⌥⇧⌘I (or a free F key, when you gave those away too) until you give it a key.
 
 - **From any app.** `window.nextCardAnywhere` is asked of the system, so it must be an F key, or one of A to Z or a
   digit with ⌘, Ctrl or ⌥. When another app already has the key, a message says so and the last keys that worked stay.
@@ -85,6 +85,7 @@ more than one press.
 | ⌥⌘J | Go to the next card that waits, from any app | `window.nextCardAnywhere` |
 | ⌘Y | Show History | `window.history` |
 | ⇧F | Show one repository or project in the lists, or all of them | `window.place` |
+| ⇧I | Show how the pipelines do, under the title bar | `window.pipelines` |
 | ⌘↵ | Continue a past session or handoff, in History | |
 | ⌘1–9 | Show workspace 1 to 9 | |
 | ⇧⌘J | Show the session below, in the sidebar | `window.sessionBelow` |
@@ -303,7 +304,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | Keys | Does | Id |
 | --- | --- | --- |
 | ↵ | Open the work item | |
-| S | Start a session from the work item, fix its failed build, or go to the session that is open | `devops.start` |
+| S | Start a session from the work item, fix its failed build or run, or go to the session that is open | `devops.start` |
 | R | Write in the discussion, on a work item's page and in Threads | `devops.reply` |
 | @ | Name someone, in a comment on a work item | |
 | # | Link a work item, in a comment on one | |
@@ -316,7 +317,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | E | Edit Claude's draft, on a work item's page and in Threads | `devops.editDraft` |
 | I | Edit the text of the work item, on its page | `devops.edit` |
 | → / ← | Open the next part of a long description on a work item's page, or fold the last one; with ⇧, all of them | |
-| ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items | |
+| ⇥ / ⇧⇥ | Step between My work, Sprint, Threads, All items and Pipelines | |
 | N | Go to the next discussion that waits for you, in Threads | `devops.nextDiscussion` |
 | X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page | `devops.notNow` |
 | PgUp / PgDn | Scroll the picked discussion, in Threads | |
@@ -325,7 +326,11 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | D | Show or hide a work item's details, in a narrow window | `devops.details` |
 | H | Show or hide a work item's history, on its page | `devops.history` |
 | U | Write your stand-up, in My work | `devops.standUp` |
-| O | Open the log of the failed build, in My work and on a work item's page | `devops.log` |
+| ↵ | Open the run, in Pipelines | |
+| Esc | Leave the run for the list, in Pipelines | |
+| A | Show all of them in Work, from the pipelines under the title bar | `pipelines.all` |
+| W | Have Claude say why the picked run failed, in Pipelines | `devops.why` |
+| O | Open the log of the failed build, in My work and on a work item's page, or the run where it ran, in Pipelines | `devops.log` |
 | L / H | Open a row in place, or close it, in My work | |
 | Y | Keep the open item that nobody has touched for over a month, in My work | `devops.keep` |
 | B / X | Move that item to the backlog, or take you off an issue, or close either, on a sheet you send | |
@@ -338,7 +343,7 @@ A teammate's pull request (its foot lists up to six keys for what has the focus,
 | V | Group the sprint and pick what it shows, in Sprint | `devops.sprintView` |
 | / | Go to the find field, in All items or from a sprint without items | `devops.find` |
 | V | Pick the order and whether done items show, in All items | `devops.itemsView` |
-| ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again | `devops.refresh` |
+| ⌘R | Read your work, the sprint, your discussions, all items, the pipelines or the open work item again | `devops.refresh` |
 
 ## Space
 

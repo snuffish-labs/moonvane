@@ -30,6 +30,7 @@ import {
   TEAMMATES,
 } from "../devops-data.js";
 import { ITEMS, itemData, LONG_DESCRIPTION, readsOf } from "../item-data.js";
+import { FAILED_JOBS, FAILED_LOG, pipelineRuns } from "../pipelines-data.js";
 import { claudeAccount, devOpsAccount, gitHubRepositories, gitHubState, settings, teams } from "../settings-data.js";
 import { type Start, say } from "../start.js";
 import { DRAFT, discussions, SUMMARY, THREADS } from "../thread-data.js";
@@ -497,6 +498,18 @@ const readBefore = (): Start => {
   };
 };
 
+const pipelines = (): Start => ({
+  data: team({
+    pipelines: {
+      ...{ runs: pipelineRuns(now), jobs: { 3127: FAILED_JOBS }, log: FAILED_LOG },
+      why: {
+        title: "the price has a point",
+        why: "The price formatter now writes a point, and the test in receipt.test.ts wants a comma. It changed in 7c1e09b.",
+      },
+    },
+  }),
+});
+
 export const starts: Record<string, () => Start> = {
   "signed out": signedOut,
   "GitHub not used yet": gitHubOff,
@@ -513,6 +526,7 @@ export const starts: Record<string, () => Start> = {
   "other sprints": otherSprints,
   "a sprint to come": toSplit,
   "all items": allItems,
+  "a pipeline that failed": pipelines,
   "two places": twoPlaces,
   "a failed build": failed,
   "old items": oldItems,

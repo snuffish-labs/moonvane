@@ -53,6 +53,8 @@ const ITEM = ".kd-item";
 /** A text edited as it looks, or as markdown. */
 const WRITING = ".kd-prose-ways";
 const THREADS = ".kd-work .kd-thread-row";
+/** A pipeline's run, beside its list or on its own page. */
+const RUNS = ".kd-run";
 const SEARCH = ".kd-search";
 const HISTORY = ".kd-history";
 const PANES = ".kd-workspace-panes";
@@ -462,6 +464,15 @@ export const USES: Record<string, readonly Use[]> = {
   ],
   "a-long-discussion": [...press("{devops.earlier}", { in: THREADS }), inside(".kd-thread-earlier")],
   "all-items": [...press("{devops.find} · {devops.itemsView}", { in: SEARCH }), ...click("All items", ".kd-work-tabs")],
+  pipelines: [
+    ...press("↵ · {devops.why} · {devops.start} · {devops.log}", { in: RUNS }),
+    ...click("Pipelines", ".kd-work-tabs"),
+  ],
+  "pipelines-in-the-title-bar": [
+    ...press("{window.pipelines}"),
+    ...press("{pipelines.all} · ↵", { in: ".kd-runs" }),
+    inside(".kd-runs-button, .kd-runs"),
+  ],
   "one-place": [...press("{window.place}"), inside(".kd-place-switch")],
   "stand-up": [...press("{devops.standUp}", { in: WORK }), ...click("Stand-up", WORK)],
   "a-failed-build-on-my-work": [

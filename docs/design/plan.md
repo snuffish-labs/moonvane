@@ -2539,11 +2539,11 @@ title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tra
 
 - ✓ **PI1.** Read the runs, jobs and logs on both hosts ([#2413](https://github.com/snuffish-labs/moonvane/issues/2413)).
 
-- **PI2.** The Pipelines tab in Work lists the runs ([#2414](https://github.com/snuffish-labs/moonvane/issues/2414)).
+- ✓ **PI2.** The Pipelines tab in Work lists the runs ([#2414](https://github.com/snuffish-labs/moonvane/issues/2414)).
 
-- **PI3.** A run opens to its jobs, steps and log ([#2415](https://github.com/snuffish-labs/moonvane/issues/2415)).
+- ✓ **PI3.** A run opens to its jobs, steps and log ([#2415](https://github.com/snuffish-labs/moonvane/issues/2415)).
 
-- **PI4.** The panel in the title bar; its look waits for a pick from three directions ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
+- ✓ **PI4.** The panel in the title bar, a short list that leads to the tab ([#2416](https://github.com/snuffish-labs/moonvane/issues/2416)).
 
 - **PI5.** The guide, its pictures and the Tour ([#2417](https://github.com/snuffish-labs/moonvane/issues/2417)).
 

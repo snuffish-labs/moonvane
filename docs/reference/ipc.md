@@ -151,6 +151,15 @@ sending to the page, which listens with `on`.
 | `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
 | `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |
 
+## Pipelines
+
+| Channel | Kind | Bridge | Does |
+| --- | --- | --- | --- |
+| `pipelines:runs` | ask | `pipelines.runs()` | The last runs on GitHub and in Azure DevOps, each as its own list, or what was read last and why it couldn't be read since. |
+| `pipelines:jobs` | ask | `pipelines.jobs(run)` | A run's jobs with their steps, as they stand now, and whether Claude may read its log. |
+| `pipelines:log` | ask | `pipelines.log(run, job, step)` | The log of a job, or of one step of it, cut around its errors. |
+| `pipelines:explain` | ask | `pipelines.explain(run, job, step)` | Why Claude thinks that part failed, asked once for each try. Refused where Claude may not read the code. |
+
 ## The sprint
 
 | Channel | Kind | Bridge | Does |

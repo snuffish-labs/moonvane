@@ -4322,7 +4322,7 @@ describe("the builds of every pipeline", () => {
   const KEY = { organization: "shop", project: "Payments", id: 7 };
   const BUILD = {
     ...{ id: 7, buildNumber: "20261220.7", status: "completed", result: "succeeded" },
-    ...{ definition: { id: 3, name: "api-ci" }, repository: { id: "r1", name: "web" } },
+    ...{ definition: { id: 3, name: "api-ci" }, repository: { id: "r1", name: "web", type: "TfsGit" } },
     ...{ sourceBranch: "refs/heads/main", sourceVersion: "c1", queueTime: "2026-12-20T11:00:00Z" },
   };
   /** `devOpsFetch` with one project that has one build, and what was asked of it. */
@@ -4346,7 +4346,7 @@ describe("the builds of every pipeline", () => {
     await expect(d.jobs(KEY)).rejects.toThrow("hasn't read that build");
     expect(asked).toEqual([]);
     expect(await d.runs()).toMatchObject({ runs: [{ id: 7, pipeline: "api-ci", state: "passed" }], missing: [] });
-    expect(await d.jobs(KEY)).toEqual([]);
+    expect(await d.jobs(KEY)).toEqual({ jobs: [], claudeReads: false });
     await expect(d.jobs({ ...KEY, project: ".." })).rejects.toThrow("hasn't read that build");
     await d.signOut();
     await expect(d.jobs(KEY)).rejects.toThrow();
@@ -4370,12 +4370,84 @@ describe("the builds of every pipeline", () => {
     await refused;
   });
 
+  it("has Claude say why a build failed once, only when you ask, and never where it may not read", async () => {
+    const { site } = withBuilds();
+    const job = { id: "t1", type: "Job", name: "Test", order: 1, state: "completed", result: "failed", log: { id: 5 } };
+    const withLog = ((url: string, init?: RequestInit) => {
+      if (url.includes("/logs/5")) return Promise.resolve(new Response("##[error]1 of 212 tests failed"));
+      if (url.includes("/timeline")) return Promise.resolve(Response.json({ records: [job] }));
+      return site(url, init);
+    }) as typeof fetch;
+    const reading: Reading = { readCode: true, neverRead: {} };
+    const { d, hosts } = devOps(withLog, reading);
+    await d.signIn({ kind: "token", token: "good" });
+    await d.runs();
+    expect((await d.jobs(KEY)).claudeReads).toBe(true);
+    await d.runLog(KEY, "t1", null);
+    expect(hosts).toHaveLength(0);
+    const cause = { title: "a test failed", why: "One of 212 tests failed." };
+    const asked = [d.explainRun(KEY, "t1", null), d.explainRun(KEY, "t1", null)];
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: cause });
+    expect(await Promise.all(asked)).toEqual([cause, cause]);
+    reading.neverRead = { "shop/r1": "web" };
+    expect((await d.jobs(KEY)).claudeReads).toBe(false);
+    await expect(d.explainRun(KEY, "t1", null)).rejects.toThrow();
+    expect(hosts).toHaveLength(1);
+  });
+
+  it("asks Claude again once a build was tried again", async () => {
+    const job = { id: "t1", type: "Job", name: "Test", order: 1, state: "completed", result: "failed", log: { id: 5 } };
+    let finishTime = "2026-12-20T11:05:00Z";
+    const { site } = withBuilds(() => Response.json({ value: [{ ...BUILD, result: "failed", finishTime }] }));
+    const withLog = ((url: string, init?: RequestInit) => {
+      if (url.includes("/logs/5")) return Promise.resolve(new Response("##[error]1 of 212 tests failed"));
+      if (url.includes("/timeline")) return Promise.resolve(Response.json({ records: [job] }));
+      return site(url, init);
+    }) as typeof fetch;
+    const { d, hosts } = devOps(withLog, { readCode: true, neverRead: {} });
+    await d.signIn({ kind: "token", token: "good" });
+    const why = async (title: string) => {
+      await d.runs();
+      const answer = d.explainRun(KEY, "t1", null);
+      const before = hosts.length;
+      await vi.waitFor(() => expect(hosts.length).toBeGreaterThan(before));
+      hosts.at(-1)?.child.reply({ type: "done", result: "", structuredOutput: { title, why: "Because." } });
+      return (await answer).title;
+    };
+    expect(await why("first")).toBe("first");
+    finishTime = new Date().toISOString();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000);
+    expect(await why("second")).toBe("second");
+    vi.restoreAllMocks();
+  });
+
+  it("keeps Claude out of a repository on GitHub that Azure Pipelines builds, as Settings can't name it", async () => {
+    const outside = { ...BUILD, repository: { id: "harbor/web", name: "harbor/web", type: "GitHub" } };
+    const { d } = devOps(withBuilds(() => Response.json({ value: [outside] })).site, { readCode: true, neverRead: {} });
+    await d.signIn({ kind: "token", token: "good" });
+    await d.runs();
+    expect((await d.jobs(KEY)).claudeReads).toBe(false);
+    await expect(d.explainRun(KEY, "t1", null)).rejects.toThrow();
+    expect(d.runRepositories()).toEqual([]);
+  });
+
+  it("puts no run in Needs you, though somebody else's failed on main", async () => {
+    const failed = { ...BUILD, result: "failed", requestedFor: { id: "someone-else", displayName: "Sam L." } };
+    const { d, states } = devOps(withBuilds(() => Response.json({ value: [failed] })).site);
+    await d.signIn({ kind: "token", token: "good" });
+    states.length = 0;
+    expect(await d.runs()).toMatchObject({ runs: [{ state: "failed", by: "Sam L." }] });
+    expect(states).toEqual([]);
+    expect(d.runRepositories()).toMatchObject([{ organization: "shop", project: "Payments", repositoryId: "r1" }]);
+  });
+
   it("asks nothing more while Azure DevOps wants to be left alone", async () => {
     const { asked, site } = withBuilds(() => Response.json({ value: [BUILD] }, { headers: { "retry-after": "60" } }));
     const { d } = devOps(site);
     await d.signIn({ kind: "token", token: "good" });
     const wait = "Azure DevOps asks MoonVane to wait before it reads more";
-    expect(await d.runs()).toEqual({ runs: [], missing: [wait] });
+    expect(await d.runs()).toMatchObject({ runs: [], missing: [wait] });
     asked.length = 0;
     await expect(d.runs()).rejects.toThrow(wait);
     expect(asked).toEqual([]);

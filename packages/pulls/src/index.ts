@@ -86,7 +86,7 @@ export {
   stepOf,
 } from "./review/review.js";
 export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./review/viewed.js";
-export { isGoing, jobsDone, mergeRuns } from "./runs/runs.js";
+export { failedName, isGoing, jobsDone, mergeRuns, runKey, worthAsking } from "./runs/runs.js";
 export { BuildCauses, causeOf, causeRequest } from "./waits/build-causes.js";
 export {
   commentsIn,

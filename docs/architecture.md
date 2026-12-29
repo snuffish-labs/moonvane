@@ -127,6 +127,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **GitHub.** `packages/github` (`GitHub` in `github.ts`, `sync-child.ts`, `account/`, `pulls/`, `issues/`, `waits/`, `runs/`), `src/main/main.ts` (`gitHub`), `src/main/github/serve-github.ts`, `src/main/github/issues.ts`, `src/renderer/settings/GitHubAccount.tsx`. The GitHub CLI's sign-in, the repositories you track and the sync of your pull requests and issues in them, with the mentions and the failed runs that wait for you. [GitHub](#github)
 
+- **Pipelines.** `src/main/pulls/pipelines.ts` (`servePipelines`), `src/renderer/devops/pipelines/`, `runs/` in `packages/azure-devops`, `packages/github` and `packages/pulls`. The last runs of the pipelines on both hosts for the title bar (`RunsButton.tsx`) and Work's Pipelines tab, a run's jobs, steps and logs, and why one failed. It only reads. [Azure DevOps](#azure-devops)
+
 - **Any pull request.** `packages/pulls` (`inbox/`, `review/`, `reads/`, `clones/`, `waits/`, `runs/`). What is true of a pull request wherever it lives: its shapes, the inbox's groups and the list kept for the next launch, Claude's reads, the files you viewed and a review on its way out, and beside it who a discussion waits for, why a build failed and what a pipeline ran ([decision 2054](decisions/2054-github-is-a-second-source.md)). [Azure DevOps](#azure-devops)
 
 - **PR clones.** `packages/pulls/src/clones/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
@@ -1675,6 +1677,13 @@ keeps what was read before; without the Build (Read) scope the answer says so. W
 build's are. Only a build in a project that a read has brought can be opened. GitHub's are in the same shape
 (`packages/pulls/src/runs/runs.ts`), under [GitHub](#github). A pipeline that builds a repository outside Azure Repos has its
 builds listed too, but MoonVane doesn't know which of its branches is the main one.
+`servePipelines` in main asks both hosts at once and gives the window a list for each. When one can't be read, it gives
+what that one brought last and why. The window joins the two lists and asks for them every minute (`usePipelines.ts`), since
+the title bar says how they do in every view: every 15 seconds while you look at the tab or the title bar's list and a run
+goes on, and at once when a sign-in comes or goes. While the window is hidden or minimised main asks nobody and answers
+once it is back (`when-seen.ts`), since the page itself runs on at full speed. A run's jobs are read again with the runs while
+it goes on. Claude says why a run failed only when you ask, from the log alone and without tools, as for a failed build,
+and never where Settings › Accounts keeps the code from it; you still see the log. Nothing here reaches Needs you.
 
 **Item history.** `history.ts` in main reads an item's updates only when its page asks for them: the last 200 or so, and
 200 before those each time after. Fields that Azure DevOps keeps for itself are left out, and so is an update with

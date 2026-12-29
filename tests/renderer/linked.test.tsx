@@ -23,7 +23,7 @@ import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
 import { type Route, type To, useRoute } from "../../src/renderer/window/route.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
-import { NOTHING_WAITS } from "./devops/no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details } from "./devops/work-item-details.js";
 
 const NOW = Date.parse("2026-12-26T12:00:00Z");
@@ -112,7 +112,15 @@ function Views() {
       <main ref={main} tabIndex={-1}>
         {view === "pulls" && <PullsView {...calls} inbox={inbox} now={NOW} at={at} onAt={change.pulls} />}
         {view === "devops" && (
-          <DevOpsView {...devOps} outbox={outbox} work={work} now={NOW} at={devops} onAt={change.devops} />
+          <DevOpsView
+            {...devOps}
+            outbox={outbox}
+            pipelines={NOTHING_RAN}
+            work={work}
+            now={NOW}
+            at={devops}
+            onAt={change.devops}
+          />
         )}
         {view === "session" && (
           <section aria-label={`Session ${route.session.id}, ${route.session.over ?? "chat"}`}>

@@ -35,6 +35,7 @@ const PLACES: Record<
   "devops:sprint": { name: "Sprint", to: { view: "devops", tab: "sprint", open: [] } },
   "devops:threads": { name: "Threads", to: { view: "devops", tab: "threads", open: [] } },
   "devops:all": { name: "All items", to: { view: "devops", tab: "all", open: [] } },
+  "devops:pipelines": { name: "Pipelines", to: { view: "devops", tab: "pipelines", open: [] } },
   history: { name: "History", to: { view: "history" } },
   "history:decisions": { name: "Decisions", to: historyAt("decisions") },
   "history:plans": { name: "Plans", to: historyAt("plans") },

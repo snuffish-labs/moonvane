@@ -16,7 +16,7 @@ import type { SearchBridge } from "../../../src/shared/ipc.js";
 import { keyText } from "../../../src/shared/key-map.js";
 import { bindKeys } from "../../helpers/bind-keys.js";
 import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
-import { NOTHING_WAITS } from "./no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
 afterEach(() => {
@@ -273,7 +273,14 @@ it("keeps to the words you typed since when a comment you sent from an item arri
   const comment = vi.fn(() => new Promise<Sent>((resolve) => (arrive = resolve)));
   const never = () => new Promise<never>(() => {});
   const props: ComponentProps<typeof View> = {
-    ...{ work: SYNCED, now: NOW, discussions: { state: "syncing" }, builds: [], outbox: NOTHING_WAITS },
+    ...{
+      work: SYNCED,
+      now: NOW,
+      discussions: { state: "syncing" },
+      builds: [],
+      outbox: NOTHING_WAITS,
+      pipelines: NOTHING_RAN,
+    },
     items: {
       ...{ known: async () => null, read: async ({ id }) => details(id), comment, people: async () => [] },
       ...{ start: vi.fn(), picture: vi.fn(), organizations: vi.fn(), states: vi.fn(), sprints: vi.fn() },

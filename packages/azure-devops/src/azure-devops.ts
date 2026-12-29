@@ -59,6 +59,7 @@ import {
   reopenedContext,
   repairCheckouts,
   reviewedHead,
+  runKey,
   type SeenComments,
   type SentReview,
   type Summary,
@@ -86,7 +87,7 @@ import {
   type ReadPush,
   readable,
 } from "@moonvane/pulls/code-reads";
-import type { PullThread, PushRange, RunJob, RunKey, RunLog, RunsRead } from "@moonvane/pulls/protocol";
+import type { PullThread, PushRange, RunDetails, RunKey, RunLog, RunsRead } from "@moonvane/pulls/protocol";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account/account.js";
 import type { NamedRepo } from "./account/never-read.js";
 import { tokenRights } from "./account/rights.js";
@@ -543,14 +544,36 @@ export class AzureDevOps {
     });
   }
 
+  /** What the last read of the builds that worked brought for who is signed in; null before one did. */
+  lastRuns(): RunsRead | null {
+    return this.person.runs.last;
+  }
+
+  /** The repositories in Azure Repos those builds are of, for Settings to keep Claude out of. */
+  runRepositories(): NamedRepo[] {
+    return (this.lastRuns()?.runs ?? []).filter((run) => this.seenRun(run).repositoryId !== null);
+  }
+
   /** A build's jobs and their steps, as they stand now. */
-  jobs(run: RunKey): Promise<RunJob[]> {
-    return this.ofRuns((auth, get) => readJobs(this.known(run), auth, get));
+  async jobs(run: RunKey): Promise<RunDetails> {
+    const claudeReads = this.readsRun(run);
+    return { jobs: await this.ofRuns((auth, get) => readJobs(run, auth, get)), claudeReads };
   }
 
   /** The log of a job, or of one step of it. */
-  runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
-    return this.ofRuns((auth, get) => readLog(this.known(run), step ?? job, auth, get));
+  async runLog(run: RunKey, job: string, step: string | null): Promise<RunLog> {
+    this.readsRun(run);
+    return this.ofRuns((auth, get) => readLog(run, step ?? job, auth, get));
+  }
+
+  /** Why a step of a build failed, or its job when `step` is null: Claude reads its log, once and only when you ask. */
+  async explainRun(run: RunKey, job: string, step: string | null): Promise<BuildCause> {
+    if (!this.readsRun(run)) throw new Error(NO_READING);
+    // A build keeps its number when it is tried again.
+    const { finished } = this.seenRun(run);
+    return this.person.askForGood(["why", runKey(run), finished, job, step], async () =>
+      this.explain(await this.runLog(run, job, step)),
+    );
   }
 
   /** What `read` brings about builds, for whoever is signed in now and nobody after them. */
@@ -563,11 +586,16 @@ export class AzureDevOps {
     );
   }
 
-  /** The same key, unless no read of the builds has brought its project: the window's words go into an address. */
-  private known(run: RunKey): RunKey {
-    if (!this.person.runs.projects.get(run.organization)?.names.includes(run.project))
-      throw new Error("MoonVane hasn't read that build");
-    return run;
+  /** Whether Claude may read a build's logs. Throws for one no read has brought: its project's name goes into an address. */
+  private readsRun(run: RunKey): boolean {
+    const { repositoryId } = this.seenRun(run);
+    return repositoryId !== null && this.mayRead({ organization: run.organization, repositoryId });
+  }
+
+  private seenRun(run: RunKey) {
+    const seen = this.person.runs.seen.get(runKey(run));
+    if (!seen) throw new Error("MoonVane hasn't read that build");
+    return seen;
   }
 
   /** `fetch` for builds, which are asked for often: not while Azure DevOps wants to be left alone, and noting when it does. */
@@ -2364,6 +2392,11 @@ export class AzureDevOps {
 
   private causeOfBuild({ step }: FailedBuild): Promise<BuildCause> {
     if (!step || "error" in step) throw new Error("A build without a log has nothing to read");
+    return this.explain(step);
+  }
+
+  /** Why a step failed, from its log alone. */
+  private explain(step: Parameters<typeof causeRequest>[1]): Promise<BuildCause> {
     return this.askAlone("build", (cwd) => this.reads.ask(causeRequest(cwd, step), causeOf));
   }
 
