@@ -145,6 +145,7 @@ jobs:
               "@moonvane/core/plan-draft",
               "@moonvane/core/protocol",
               "@moonvane/core/read-only",
+              "@moonvane/core/stored-usage",
               "@moonvane/core/surface-history",
               "@moonvane/core/surface-kit",
               "@moonvane/azure-devops",

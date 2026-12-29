@@ -359,9 +359,9 @@ then verifies the packaged modules with `node` against the isolated copy:
   the isolated resources folder, and stop with the line that says they run only inside MoonVane.
 - Every workspace package entry main imports values from (`@moonvane/dsl`, `@moonvane/core` and its lean subpaths
   `asked-lines`, `checklist-store`, `cwd`, `default-model`, `diff`, `env`, `generated`, `git-feeds`, `handoff`,
-  `history`, `host-ask`, `json-file`, `plan`, `plan-draft`, `protocol`, `read-only`, `surface-history`, `surface-kit`,
-  plus `@moonvane/pulls`, `@moonvane/azure-devops` and `@moonvane/github`, each with its `protocol` subpath) resolves
-  and imports from an extracted copy of `app.asar`. A test (`tests/build/packaging.test.ts`) fails when main imports
+  `history`, `host-ask`, `json-file`, `plan`, `plan-draft`, `protocol`, `read-only`, `stored-usage`,
+  `surface-history`, `surface-kit`, plus `@moonvane/pulls`, `@moonvane/azure-devops` and `@moonvane/github`, each with
+  its `protocol` subpath) resolves and imports from an extracted copy of `app.asar`. A test (`tests/build/packaging.test.ts`) fails when main imports
   one that the workflow's list leaves out.
 
 Last, it starts the isolated packaged app itself with an empty profile (`--user-data-dir`) and an empty folder
