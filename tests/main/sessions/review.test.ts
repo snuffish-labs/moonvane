@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -556,6 +565,73 @@ describe("Reviews", () => {
         ["del", "mine"],
         ["add", "theirs"],
       ]);
+    });
+  });
+
+  describe("for a rewind", () => {
+    const begins = (id: string) => ({ type: "begins", id }) as const;
+
+    it("lists what changed since a message, says what Claude didn't do alone, and puts back what you ask for", async () => {
+      const cwd = repo();
+      const by = { self: true, others: ["Refund"] };
+      const reviews = new Reviews(async () => (path) => (path === "both.txt" ? by : { self: true, others: [] }));
+      await reviews.track("1", cwd);
+      writeFileSync(join(cwd, "both.txt"), "0\n");
+      reviews.heard("1", begins("m1"));
+      // The folder is kept as it was when Claude began.
+      await reviews.sinceMessage("1", "m1");
+      writeFileSync(join(cwd, "a.txt"), "Claude\n");
+      writeFileSync(join(cwd, "both.txt"), "1\n");
+      writeFileSync(join(cwd, "new.txt"), "Claude\n");
+      reviews.heard("1", { type: "idle" });
+      const done = await reviews.sinceMessage("1", "m1");
+      expect(done?.files.map((f) => [f.path, f.outside, f.editors?.others])).toEqual([
+        ["a.txt", false, []],
+        ["both.txt", false, ["Refund"]],
+        ["new.txt", false, []],
+      ]);
+      expect(Object.keys(done?.files[0] ?? {})).not.toContain("hunks");
+      writeFileSync(join(cwd, "a.txt"), "Claude\nyou\n");
+      const since = await reviews.sinceMessage("1", "m1");
+      expect(since?.files.map((f) => f.outside)).toEqual([true, false, false]);
+
+      await expect(reviews.putBack("1", "m1", ["new.txt"], String(done?.seen))).rejects.toThrow(/listed again/);
+      await reviews.putBack("1", "m1", ["a.txt", "new.txt"], String(since?.seen));
+      expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("a\n");
+      expect(existsSync(join(cwd, "new.txt"))).toBe(false);
+      expect(readFileSync(join(cwd, "both.txt"), "utf8")).toBe("1\n");
+    });
+
+    it("knows the message by its id in the copy that a rewind goes on in", async () => {
+      const cwd = repo();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      reviews.heard("1", begins("m1"));
+      await reviews.sinceMessage("1", "m1");
+      writeFileSync(join(cwd, "a.txt"), "b\n");
+      expect(await reviews.sinceMessage("1", "n1")).toBeNull();
+      reviews.heard("1", { type: "copied", ids: [["m1", "n1"]] });
+      expect(paths((await reviews.sinceMessage("1", "n1"))?.files ?? [])).toEqual(["a.txt"]);
+    });
+
+    it("leaves out a file that git only began to ignore since, which is still there", async () => {
+      const cwd = repo();
+      writeFileSync(join(cwd, ".env"), "was\n");
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      reviews.heard("1", begins("m1"));
+      await reviews.sinceMessage("1", "m1");
+      writeFileSync(join(cwd, ".gitignore"), ".env\n");
+      expect(paths((await reviews.sinceMessage("1", "m1"))?.files ?? [])).toEqual([".gitignore"]);
+    });
+
+    it("has nothing for a folder outside git, and errors on a session it doesn't track", async () => {
+      const reviews = new Reviews();
+      await reviews.track("1", mkdtempSync(join(tmpdir(), "kladler-plain-")));
+      reviews.heard("1", begins("m1"));
+      expect(await reviews.sinceMessage("1", "m1")).toBeNull();
+      await expect(reviews.sinceMessage("2", "m1")).rejects.toThrow("No session 2 to rewind");
+      await expect(reviews.putBack("2", "m1", [], "")).rejects.toThrow("No session 2 to rewind");
     });
   });
 

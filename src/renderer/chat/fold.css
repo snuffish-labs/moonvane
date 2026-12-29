@@ -113,7 +113,7 @@ button.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
 .kd-fold[aria-expanded="false"] + .kd-turn.kd-turn-asked > :is(.kd-turn-mine, .kd-turn-claude) {
   border-top: 0;
 }
-.kd-turn-claude > .kd-remove-ask {
+.kd-turn-claude > :is(.kd-remove-ask, .kd-rewind-ask) {
   margin-top: 0;
 }
 .kd-fold-mine > :is(.kd-review-note, .kd-review-error) {

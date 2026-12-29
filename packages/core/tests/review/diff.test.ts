@@ -8,6 +8,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -23,6 +24,7 @@ import {
   editLines,
   hunkOf,
   missingBlobs,
+  putBack,
   revertHunk,
   git as run,
   snapshot,
@@ -343,6 +345,79 @@ describe("editLines", () => {
     const made = hunkOf({ ...edit(1, [], ["x"]), whole: { change: "added", mode: "100755" } });
     await expect(editLines(cwd, "new.sh", made)).rejects.toThrow("has to replace a line");
     expect(existsSync(join(cwd, "new.sh"))).toBe(false);
+  });
+});
+
+describe("putBack", () => {
+  it("puts back what was changed, removed and made since, and leaves the rest and what is staged", async () => {
+    const cwd = repo({ "a.txt": "a\n", "gone.txt": "was\n", "mine.txt": "mine\n" });
+    writeFileSync(join(cwd, "loose.txt"), "never added\n");
+    const was = await snapshot(cwd);
+    writeFileSync(join(cwd, "a.txt"), "A\n");
+    git(cwd, "add", "a.txt");
+    git(cwd, "rm", "-q", "--cached", "gone.txt");
+    unlinkSync(join(cwd, "gone.txt"));
+    unlinkSync(join(cwd, "loose.txt"));
+    writeFileSync(join(cwd, "mine.txt"), "and more\n");
+    mkdirSync(join(cwd, "made/deep"), { recursive: true });
+    writeFileSync(join(cwd, "made/deep/new.txt"), "new\n");
+    const staged = git(cwd, "diff", "--cached", "--name-status");
+    await putBack(cwd, was, await snapshot(cwd), ["a.txt", "gone.txt", "loose.txt", "made/deep/new.txt"]);
+    expect(read(cwd, "a.txt")).toBe("a\n");
+    expect(read(cwd, "gone.txt")).toBe("was\n");
+    expect(read(cwd, "loose.txt")).toBe("never added\n");
+    expect(read(cwd, "mine.txt")).toBe("and more\n");
+    expect(existsSync(join(cwd, "made"))).toBe(false);
+    expect(git(cwd, "diff", "--cached", "--name-status")).toBe(staged);
+  });
+
+  it("keeps a script's right to run, and works on a path git quotes from a folder below the top", async () => {
+    const sub = join(repo({ "a.txt": "a\n" }), "sub");
+    mkdirSync(sub);
+    writeFileSync(join(sub, "smörgås bord.sh"), "one\n");
+    chmodSync(join(sub, "smörgås bord.sh"), 0o755);
+    const was = await snapshot(sub);
+    unlinkSync(join(sub, "smörgås bord.sh"));
+    await putBack(sub, was, await snapshot(sub), ["sub/smörgås bord.sh"]);
+    expect(statSync(join(sub, "smörgås bord.sh")).mode & 0o111).not.toBe(0);
+  });
+
+  it("changes nothing when one of them changed after the user read the list", async () => {
+    const cwd = repo({ "a.txt": "a\n", "b.txt": "b\n" });
+    const was = await snapshot(cwd);
+    writeFileSync(join(cwd, "a.txt"), "A\n");
+    writeFileSync(join(cwd, "b.txt"), "B\n");
+    const seen = await snapshot(cwd);
+    writeFileSync(join(cwd, "b.txt"), "typed just now\n");
+    await expect(putBack(cwd, was, seen, ["a.txt", "b.txt"])).rejects.toThrow("nothing was put back: b.txt");
+    expect(read(cwd, "a.txt")).toBe("A\n");
+    expect(read(cwd, "b.txt")).toBe("typed just now\n");
+  });
+
+  it("never takes a folder away for a file that stood there, nor goes outside the repository", async () => {
+    const cwd = repo({ "a.txt": "a\n", ".gitignore": "*.log\n" });
+    const was = await snapshot(cwd);
+    unlinkSync(join(cwd, "a.txt"));
+    mkdirSync(join(cwd, "a.txt"));
+    writeFileSync(join(cwd, "a.txt", "kept.log"), "ignored\n");
+    await expect(putBack(cwd, was, await snapshot(cwd), ["a.txt"])).rejects.toThrow("is a folder now");
+    expect(read(cwd, "a.txt/kept.log")).toBe("ignored\n");
+    await expect(putBack(cwd, was, was, ["../a.txt"])).rejects.toThrow("Not a path in the repository");
+  });
+
+  it("leaves what git ignores as it is, also a file it began to ignore since", async () => {
+    const cwd = repo({ "a.txt": "a\n", ".gitignore": "*.log\n" });
+    writeFileSync(join(cwd, ".env"), "was\n");
+    const was = await snapshot(cwd);
+    writeFileSync(join(cwd, ".gitignore"), "*.log\n.env\n");
+    writeFileSync(join(cwd, ".env"), "yours\n");
+    writeFileSync(join(cwd, "kept.log"), "ignored\n");
+    const seen = await snapshot(cwd);
+    await expect(putBack(cwd, was, seen, [".gitignore", ".env"])).rejects.toThrow(".env is ignored by git now");
+    await expect(putBack(cwd, was, seen, ["kept.log"])).rejects.toThrow("kept.log hasn't changed");
+    expect(read(cwd, ".env")).toBe("yours\n");
+    expect(read(cwd, "kept.log")).toBe("ignored\n");
+    expect(read(cwd, ".gitignore")).toBe("*.log\n.env\n");
   });
 });
 

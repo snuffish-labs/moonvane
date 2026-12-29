@@ -55,6 +55,13 @@ describe("the MCP servers in Settings", () => {
     expect(screen.getByText(/Everyone who has the project gets the keys in it/)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Every folder" }));
     expect(screen.queryByText(/gets the keys/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Shared, in .mcp.json" }));
+    for (const line of ["https://x.dev/mcp?apiKey=1", "https://me:1@x.dev/mcp", "npx db-mcp --api-key 1"]) {
+      paste(line);
+      expect(screen.getByText(/gets the keys/), line).toBeTruthy();
+    }
+    paste("https://x.dev/mcp");
+    expect(screen.queryByText(/gets the keys/)).toBeNull();
   });
 
   it("keeps the text and says why when it can't be read or Claude Code refuses it", async () => {
