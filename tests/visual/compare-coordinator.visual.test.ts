@@ -55,7 +55,7 @@ const exportDraft = pull({
 const coordinateOnHome = async (p: Page) => {
   // Home opens in the folder of the session shown last, shop-api.
   await p.keyboard.press("Meta+o");
-  await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+  await p.getByRole("menuitemcheckbox", { name: /^shop-web/ }).click();
   await p.getByRole("textbox", { name: "Message Claude" }).fill(COORDINATE_GOAL);
   await whereMenu(p);
   await p.keyboard.press("2");
