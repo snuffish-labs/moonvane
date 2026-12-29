@@ -1,4 +1,4 @@
-# NNNN. Another folder gives a session its files, not its settings
+# 2412. Another folder gives a session its files, not its settings
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
