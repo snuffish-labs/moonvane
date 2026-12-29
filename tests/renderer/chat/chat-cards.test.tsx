@@ -38,6 +38,21 @@ describe("Approval", () => {
     expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
+  it("names the app Claude wants to use, and says so when that app can run commands", () => {
+    const app = { id: "com.apple.calculator", name: "Calculator" };
+    const card = { ...bash, tool: "mcp__moonvane-other-apps__open_other_app", detail: app.id, app };
+    const { rerender } = render(<Approval card={card} onAnswer={vi.fn()} />);
+    const shown = screen.getByRole("region", { name: "Let Claude use Calculator?" });
+    expect(shown.textContent).toContain("com.apple.calculator");
+    expect(shown.textContent).toContain("⌃⌥⎋ stops it");
+    expect(shown.textContent).not.toContain("run commands");
+    const terminal = { id: "com.apple.Terminal", name: "Terminal", runsCommands: true as const };
+    rerender(<Approval card={{ ...card, app: terminal }} onAnswer={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Let Claude use Terminal?" }).textContent).toContain(
+      "This app can run commands",
+    );
+  });
+
   it("offers Always only with a rule to save", () => {
     const onAnswer = vi.fn();
     const { rerender } = render(<Approval card={bash} onAnswer={onAnswer} />);

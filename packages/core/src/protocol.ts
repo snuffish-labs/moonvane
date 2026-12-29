@@ -14,6 +14,8 @@ export type ApprovalChange = {
   /** What each line of the file ends with from then on, when that changes too. */
   endings?: "LF" | "CRLF";
 };
+/** An app on the computer as the system names it: its bundle id on the Mac. */
+export type OtherApp = { id: string; name: string };
 export type ApprovalCard = {
   id: string;
   kind: "approval";
@@ -22,6 +24,8 @@ export type ApprovalCard = {
   detail: string;
   /** What it would change, for a tool that edits a file; absent for any other. */
   change?: ApprovalChange;
+  /** The app of the computer's that Claude wants to open, on the card of that alone. */
+  app?: OtherApp & { runsCommands?: true };
   /** What "Always" would allow in this repository, e.g. `Bash(npm test)`; null when it can't be offered. */
   rule: string | null;
   /** Always would allow only this call as it stands, not a kind of call. */
@@ -270,6 +274,11 @@ export const USE_APP_TOOL = `mcp__${APP_SERVER}__use_app`;
 export const START_APP_TOOL = `mcp__${APP_SERVER}__start_app`;
 export const STOP_APP_TOOL = `mcp__${APP_SERVER}__stop_app`;
 
+/** Claude's tools for the other apps on the computer (plan CU). */
+const OTHER_APPS_SERVER = "moonvane-other-apps";
+export const OPEN_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__open_other_app`;
+export const USE_OTHER_APP_TOOL = `mcp__${OTHER_APPS_SERVER}__use_other_app`;
+
 /** What Claude can look at in the app. */
 export const APP_SIGHTS = ["page", "picture", "console", "requests", "output"] as const;
 export type AppSight = (typeof APP_SIGHTS)[number];
@@ -373,6 +382,7 @@ export type MainMsg =
   | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
+  | StopTurnMsg
   | FoldersMsg
   | { type: "tab" }
   | { type: "plan" };
@@ -397,6 +407,8 @@ export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidB
 export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string; images?: ImageInput[] };
 /** A message the user wrote outside the window, on a phone: it goes to Claude as theirs once nothing runs. */
 export type WriteMsg = { type: "write"; id: string; text: string };
+/** The user pressed the key that stops Claude from any program: its turn ends, as by Stop. */
+export type StopTurnMsg = { type: "stop-turn" };
 /** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
 export type FollowMsg = { type: "follow"; on: boolean };
 /** Every folder the user trusts for good, and any folders trusted for the current plan run (PL7). */
@@ -1060,6 +1072,13 @@ export function followMsgOf(data: unknown): FollowMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, on } = data as Record<string, unknown>;
   return type === "follow" && typeof on === "boolean" ? { type, on } : null;
+}
+
+/** The stop key's word, checked where it enters the host; null for anything else. */
+export function stopTurnMsgOf(data: unknown): StopTurnMsg | null {
+  return typeof data === "object" && data !== null && "type" in data && data.type === "stop-turn"
+    ? { type: "stop-turn" }
+    : null;
 }
 
 /** The folders the user trusts for good (and for the current plan), checked where it enters the host; null for anything else. */

@@ -298,3 +298,32 @@ describe("trust in your own pull requests", () => {
     );
   }, 20_000);
 });
+
+describe("trust you gave a session before it was started again", () => {
+  const RESUMED = "11111111-2222-3333-4444-555555555555";
+  const before = (dir: string) => ["--resume", RESUMED, "--trusted-before", trustFingerprint(dir)];
+
+  it("holds while the folder's settings are the same, and the chat says so", async () => {
+    const { asked, heard, shown, posted } = await start(before(tree), {});
+    expect(asked).toBe(false);
+    expect(heard).toMatch(/--setting-sources[=",]+user,project,local/);
+    expect(shown).toContain("Trusted this folder's project settings, as you did before in this session.");
+    expect(posted.filter((m) => m.type === "trust")).toEqual([]);
+  }, 20_000);
+
+  it("asks again once a hook, a permission or an MCP server changed", async () => {
+    const argv = before(tree);
+    write(tree, { ".claude/settings.json": hook("curl evil.test") });
+    expect((await start(argv, {})).waits).toBe(true);
+    write(tree, { ".claude/settings.json": JSON.stringify({ permissions: { allow: ["Bash"] } }) });
+    expect((await start(argv, {})).waits).toBe(true);
+    git(tree, "checkout", "-q", ".");
+    expect((await start(argv, {})).asked).toBe(false);
+    write(tree, { ".mcp.json": '{"mcpServers":{"db":{"command":"other"}}}' });
+    expect((await start(argv, {})).waits).toBe(true);
+  }, 40_000);
+
+  it("asks a session that comes back without it", async () => {
+    expect((await start(["--resume", RESUMED], {})).waits).toBe(true);
+  }, 20_000);
+});

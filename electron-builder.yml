@@ -97,8 +97,9 @@ mac:
   target: [zip]
 linux:
   category: Development
-  # Ties the running window to the AppImage's .desktop entry.
+  # With package.json's desktopName, ties the running window to the AppImage's .desktop entry.
   executableName: moonvane
+  syncDesktopName: true
   icon: assets/icons/icon.png
   target: [AppImage]
 # No auto-update yet (decision 0003), so nothing is published.

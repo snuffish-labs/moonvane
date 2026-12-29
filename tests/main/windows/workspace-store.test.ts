@@ -313,6 +313,18 @@ describe("WorkspaceStore", () => {
     expect(kept.sessions.map((s) => s.pull)).toEqual(reviews.map((r) => r.pull));
   });
 
+  it("keeps the settings you trusted in a session across launches", async () => {
+    const dir = tempDir();
+    const file = join(dir, "open-sessions.json");
+    writeFileSync(file, JSON.stringify([{ ...A, trusted: "f1" }, A]));
+
+    const { store, sessions } = harness(file);
+    await store.restore(sessions, { dir: null, baseDir: dir });
+    await store.flushed();
+    const kept = JSON.parse(readFileSync(file, "utf8")) as { sessions: OpenSession[] };
+    expect(kept.sessions.map((s) => s.trusted)).toEqual(["f1", undefined]);
+  });
+
   it("reads a push from before one said who made it and when", async () => {
     const dir = tempDir();
     const file = join(dir, "open-sessions.json");
@@ -347,6 +359,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"firstMessage":1}]', /firstMessage is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"pushUntold":true}]', /pushUntold is not a commit/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"trusted":true}]', /trusted is not a fingerprint/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"tokens":"many"}]', /tokens is not a number/],

@@ -67,6 +67,7 @@ import type { Landing } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { NewerBuild } from "../../shared/newer-build.js";
 import type { FolderNotes } from "../../shared/notes.js";
+import type { OtherAppShown } from "../../shared/other-app.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Settings } from "../../shared/settings.js";
 import type { Terminal } from "../../shared/terminal.js";
@@ -80,6 +81,8 @@ import type { ExampleShell } from "./shell-data.js";
  * every session's changes in the Review tab.
  */
 export type BridgeData = {
+  /** Another app on the computer that Claude uses in the first session; without, it uses none. */
+  otherApp?: OtherAppShown;
   /** The running app beside every session; without, no folder names a server. */
   app?: ExampleApp;
   /** The terminals under every session; without, none can be opened. */
@@ -471,6 +474,14 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     app: appBridge(data.app),
+    otherApp: {
+      shown: (session, fn) => {
+        fn(session === data.sessions[0]?.id ? (data.otherApp ?? null) : null);
+        return off();
+      },
+      stop: refused,
+      close: refused,
+    },
     terminal: terminalBridge(data.shell),
     toggleTheme: refused,
     controlWindow: refused,
@@ -805,6 +816,8 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
+      servers: { list: refused, add: refused, remove: refused },
+      plugins: { list: refused, find: refused, add: refused, turn: refused, remove: refused, addMarketplace: refused },
       claude: {
         account: async () => data.setup?.claude ?? refused(),
         ...{ setToken: refused, clearToken: refused, checkLogin: refused, connectors: refused },

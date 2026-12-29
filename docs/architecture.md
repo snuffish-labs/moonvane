@@ -1088,6 +1088,15 @@ foot, and `use-place.ts` follows where the page goes and what lies over it. `use
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
 loads with the first App tab, not with the window.
 
+**Other apps on the computer.** What guards you while Claude uses one is in `src/main/other-apps/`
+([decision 2405](decisions/2405-you-allow-each-app-claude-uses.md)). `AppGuard` knows which apps each session may use and which
+none may. It holds the stop key through Electron's `globalShortcut`, from a turn's first use of an app until the session's
+host says `idle`; between turns no app can be used. The key, and Stop beside the app (`other-app:stop`), ends what runs there and sends the host `stop-turn`, so Claude's turn ends as by Stop. `OtherApps`
+passes each call through the guard and keeps what shows of it: the app, its window as a picture, what Claude does and where.
+The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
+(`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. Nothing calls `OtherApps` yet: the helper that
+sees and clicks (CU3) and Claude's tools (CU4) come next.
+
 **A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
 ([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
 its own that main forks with the first terminal: `Shells` starts each in a terminal of the system's own with `node-pty`,
@@ -1324,6 +1333,14 @@ from main:
   working, which also counts what a session started and goes on after once its turn is over. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
   builds waited before: those can wait for days.
 
+- **A Linux dock or taskbar** finds a window's icon in the `.desktop` entry named after its app id, `desktopName` in
+  `package.json`. At launch, before the window opens, `src/main/windows/linux-launcher.ts` writes
+  `moonvane.desktop` to `~/.local/share/applications` (`$XDG_DATA_HOME` when set) and copies the icon to
+  `~/.local/share/moonvane`, and again when `dockIcon` or Auto's theme changes. The icon has the look, not the states: a
+  desktop reads all its entries again at each write. An entry you wrote yourself stays as it is
+  ([decision 2431](decisions/2431-moonvane-writes-its-own-desktop-entry.md)), and a launch with
+  `--user-data-dir` writes none.
+
 - **Menu bar.** The Spark turns into an orange tile while something waits, on macOS and on Linux (`trayIcon`, [decision 2409](decisions/2409-an-orange-tile-while-something-waits.md)), with the count in its tooltip, and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the list, answering and the sessions' names, and main pre-creates it at load only when Status ring
   is on.
@@ -1471,7 +1488,14 @@ the window gets focus, since the CLI may change them, and written in place, keep
 that doesn't parse is never written over. A change to a project is written only into a folder on the recent list,
 never a path the window names. Trusted folders ([decision 0011](decisions/0011-remembered-trust.md)) go to each host
 as `MOONVANE_TRUSTED`; the host skips the trust card while the folder's fingerprint matches. A session continued from
-a past one (`--fork`) or resumed asks like a new one, since the past one may have run without the folder's settings.
+a past one (`--fork`) or reopened from History asks like a new one, since the past one may have run without the folder's settings.
+
+A session keeps its own yes too ([decision 2420](decisions/2420-a-session-keeps-its-trust.md)). When you trust the folder
+without *Remember*, the host's `trust` message has the fingerprint, and `Sessions` saves it with the session in
+`open-sessions.json`. The next start of that session passes it as `--trusted-before`, and the host skips the card while
+the folder's fingerprint is that one. A card that opens in the session ends it, whatever you answer, and so does Forget
+for its folder or for the repository of its worktree (`Sessions.forgetTrust`).
+
 The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
 `.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree.
@@ -1518,6 +1542,14 @@ host asks the same before its one prompt goes out. Read-only sessions, coordinat
 server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
 (`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
 nothing.
+
+**Servers and plugins.** Claude Code keeps the MCP servers and plugins, and its own command changes them
+([decision 2430](decisions/2430-claude-code-adds-its-servers-and-plugins.md)). `ClaudeServers`
+(`src/main/settings/claude-servers.ts`) reads the servers from `~/.claude.json` and each project's `.mcp.json`, and gives
+the window what each runs without its keys. It adds and removes one with `claude mcp`. `pastedServer`
+(`src/shared/pasted-server.ts`) reads the text you paste: the window to say what it would add, and main once more before
+it does. `ClaudePlugins` (`claude-plugins.ts`) lists, installs, turns and removes plugins with `claude plugin`. The
+marketplaces offer thousands, so main keeps that list and searches it for the window. Both go through `run-claude.ts`.
 
 ## Phone
 

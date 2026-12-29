@@ -536,6 +536,14 @@ describe("a session as a phone follows it", () => {
     expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }] }]);
   });
 
+  it("ends Claude's turn on the key that stops it, and tells main that you did", async () => {
+    const { hub, tab, calls, main, posted } = following();
+    hub.handle(tab, { type: "send", text: "Try Calculator" });
+    main({ type: "stop-turn" });
+    expect(posted).toContainEqual({ type: "interrupted" });
+    expect(calls.interrupts).toBe(1);
+  });
+
   it("tells the question about lines of code that you asked, without the code", () => {
     const { hub, tab, main, latest } = following();
     main({ type: "follow", on: true });

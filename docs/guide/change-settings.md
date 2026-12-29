@@ -25,7 +25,7 @@ Under **Appearance**:
 - **Density**, **Text size** and **Code font** change how much fits on screen. Text size zooms the whole app, from 75 to
   150 percent. ⌘+ and ⌘− (Ctrl elsewhere) step it from anywhere by 10, and **Actual size** in the View menu, or
   **Zoom to actual size** in the palette, goes back to 100.
-- **Dock icon**, on a Mac, follows the theme, or stays on one look.
+- **Dock icon** follows the theme, or stays on one look. On Linux it is the icon in your dock or taskbar.
 - **Working spinner** picks how a working session's Crescent Vane moves; Still keeps it still.
 - **Reduce motion** follows the system, or turns motion down in every window.
 

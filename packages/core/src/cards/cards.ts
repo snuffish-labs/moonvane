@@ -19,12 +19,15 @@ import {
 import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
 import { isItself, kindsOf } from "./kinds.js";
+import { openingOf } from "./other-app.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
 
 /** Why MoonVane's own hook asks. Claude Code passes it on to `canUseTool`, unless a rule of the user's asks too. */
 export const SENDS_REASON = "It sends something to a remote.";
+/** And of a call that opens another app on the computer. */
+export const OPENS_REASON = "It opens another app on the computer.";
 
 /** More calls than Claude starts at once. */
 const MOST_SEEN = 500;
@@ -60,6 +63,8 @@ export function approvalDetail(input: Record<string, unknown>): string {
   }
   return pick("command") ?? pick("file_path") ?? pick("url") ?? pick("pattern") ?? JSON.stringify(input);
 }
+
+const isOwnReason = (reason: string | undefined) => reason === SENDS_REASON || reason === OPENS_REASON;
 
 /** What a tool call says of itself before it runs, which `canUseTool` isn't told: where it runs, and in which mode. */
 type Seen = { cwd: string; mode: string | undefined };
@@ -191,7 +196,7 @@ export class CardBroker {
     if (allowed !== undefined) {
       this.allowed.delete(opts.toolUseID);
       // Another reason than MoonVane's own is an "ask" rule of the user's, which an Always doesn't answer.
-      const stands = !allowed.always || (opts.decisionReason === SENDS_REASON && !opts.matchedAskRule);
+      const stands = !allowed.always || (isOwnReason(opts.decisionReason) && !opts.matchedAskRule);
       if (stands && allowed.input === JSON.stringify(input)) {
         return Promise.resolve({ behavior: "allow", updatedInput: input });
       }
@@ -287,16 +292,19 @@ export class CardBroker {
   ): Promise<PermissionResult> {
     const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
+    const app = openingOf(tool, input);
     const card: ApprovalCard = {
       id: this.newId(),
       kind: "approval",
       tool,
       detail: (tool === USE_APP_TOOL && stepsInWords(input)) || approvalDetail(input),
       ...(change && { change }),
+      ...(app && { app }),
       rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
       ...(kinds?.every(isItself) && { exact: true }),
       ...(kinds && this.holds),
       ...more,
+      ...(app && { detail: app.id }),
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): ApprovalAnswer | null => {

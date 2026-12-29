@@ -16,7 +16,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
 import type { CardBroker } from "../cards/cards.js";
-import { askBeforeSending, seeCalls } from "../cards/sends.js";
+import { askBeforeOpening, askBeforeSending, seeCalls } from "../cards/sends.js";
 import { buildSdkEnv, claudePath, loadToken } from "../claude-code/env.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../claude-code/folder-settings.js";
 import { sessionCwd } from "../conversation/cwd.js";
@@ -88,6 +88,8 @@ type ParsedArgs = {
   worktreeOf: string | null;
   /** What your own pull requests in its repository are remembered under, ending in its name, with a fingerprint for each settings you trusted; null for any other folder. */
   trustFor: string | null;
+  /** The fingerprint of the folder's settings you trusted in this session before it was started again; null for none. */
+  trustedBefore: string | null;
   /** Tool specs disallowed for this session via `--disallow-tool`. */
   disallowedTools: string[];
 };
@@ -101,19 +103,22 @@ function takeFlagValue(
   return { value: argv[idx + 1] ?? "", next: idx + 1 };
 }
 
+/** The flags whose value is taken as it is. */
+const TEXT_FLAGS = {
+  "--model": "model",
+  "--resume": "resume",
+  "--fork": "fork",
+  "--worktree-of": "worktreeOf",
+  "--trust-for": "trustFor",
+  "--trusted-before": "trustedBefore",
+} as const;
+const isTextFlag = (flag: string): flag is keyof typeof TEXT_FLAGS => Object.hasOwn(TEXT_FLAGS, flag);
+
 function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
   if (flag === "--permission-mode" && (PERMISSION_MODES as readonly string[]).includes(value)) {
     out.permissionMode = value as PermissionMode;
-  } else if (flag === "--model" && value) {
-    out.model = value;
-  } else if (flag === "--resume" && value) {
-    out.resume = value;
-  } else if (flag === "--fork" && value) {
-    out.fork = value;
-  } else if (flag === "--worktree-of" && value) {
-    out.worktreeOf = value;
-  } else if (flag === "--trust-for" && value) {
-    out.trustFor = value;
+  } else if (isTextFlag(flag) && value) {
+    out[TEXT_FLAGS[flag]] = value;
   } else if (flag === "--disallow-tool" && value) {
     out.disallowedTools.push(value);
   }
@@ -125,15 +130,7 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set([
-  "--permission-mode",
-  "--model",
-  "--resume",
-  "--fork",
-  "--worktree-of",
-  "--trust-for",
-  "--disallow-tool",
-]);
+const VALUE_FLAGS = new Set(["--permission-mode", "--disallow-tool", ...Object.keys(TEXT_FLAGS)]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -147,6 +144,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
     trustFor: null,
+    trustedBefore: null,
     disallowedTools: [],
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -327,8 +325,8 @@ function buildCombinedFeature(
         ],
       },
     ],
-    PreToolUse: seeCalls(cards),
     ...started?.hooks,
+    PreToolUse: [...(started?.hooks.PreToolUse ?? seeCalls(cards)), ...askBeforeOpening(cards)],
     PreCompact: [
       {
         timeout: COMPACT_PAUSE_SECONDS,
@@ -371,15 +369,15 @@ function buildCombinedFeature(
   };
 }
 
-/** Whose a folder is, as main says. */
-type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor">;
+/** Whose a folder is and what you trusted there in this session before, as main says. */
+type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor" | "trustedBefore">;
 /** The name `trustFor` ends in. */
 const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
 
 /** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
 function trustedAlready(
   cwd: string,
-  { worktreeOf, trustFor }: Whose,
+  { worktreeOf, trustFor, trustedBefore }: Whose,
   remembered: ReadonlyMap<string, string>,
   planTrusted: ReadonlyMap<string, string>,
   fp: string,
@@ -393,6 +391,7 @@ function trustedAlready(
   if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
   if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
     return `Trusted this worktree's project settings for this plan (${worktreeOf}).`;
+  if (trustedBefore === fp) return "Trusted this folder's project settings, as you did before in this session.";
   return null;
 }
 
@@ -1021,7 +1020,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   if (!boot) return;
   const { args, cwd, remembered, planTrusted, readOnly } = boot;
   // Main said it of the folder it named: a copy of a past session can run in another.
-  const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null };
+  const whose = cwd === opts.cwd ? args : { worktreeOf: null, trustFor: null, trustedBefore: null };
   const effort = args.coordinator ? COORDINATOR_EFFORT : null;
 
   let stopping = false;
