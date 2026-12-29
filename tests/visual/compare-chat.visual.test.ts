@@ -364,6 +364,13 @@ const orderPull = (over: Partial<InboxPull>): BridgeData => {
   return { ...orderEmail, inbox: inboxOf([opened]), sessionPull: { open: { key, draft } } };
 };
 
+/** Scrolls up from the end, where a session opens, to the log's top, which these boards draw. */
+const scrollUp = (p: Page) =>
+  p.locator(".kd-chat:visible").evaluate((log) => {
+    log.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    log.scrollTo(0, 0);
+  });
+
 const BOARDS: Board[] = [
   {
     board: "PN-menu",
@@ -542,7 +549,10 @@ const BOARDS: Board[] = [
   {
     board: "CT-wide",
     keys: ["Meta+1"],
-    open: (p) => p.getByText("Stripe amounts are untouched.").waitFor(),
+    open: async (p) => {
+      await p.getByText("Stripe amounts are untouched.").waitFor();
+      await scrollUp(p);
+    },
     data: {
       past,
       sessions: cartSessions,
@@ -555,7 +565,10 @@ const BOARDS: Board[] = [
   {
     board: "CT-open",
     keys: ["Meta+1"],
-    open: (p) => p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor(),
+    open: async (p) => {
+      await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      await scrollUp(p);
+    },
     data: {
       past,
       sessions: cartSessions,
@@ -586,6 +599,8 @@ const BOARDS: Board[] = [
     board: "TD-row",
     keys: ["Meta+1"],
     open: async (p) => {
+      await p.getByRole("button", { name: "npm test -- refund" }).waitFor();
+      await scrollUp(p);
       await p.getByRole("button", { name: "npm test -- refund" }).click();
       await p.getByText("Step 21 of 52").waitFor();
     },
@@ -677,6 +692,7 @@ const BOARDS: Board[] = [
     // Past the rows that fit, to the command with the most to say.
     open: async (p) => {
       await p.getByRole("region", { name: "Surface stage" }).getByText("279.92").first().waitFor();
+      await scrollUp(p);
       const box = p.getByRole("textbox", { name: "Message Claude" });
       await box.fill("/");
       const picked = p.getByRole("option", { selected: true });
@@ -737,6 +753,7 @@ const BOARDS: Board[] = [
       if (agent) await pane.getByRole("button", { name: new RegExp(`^${agent}`) }).click();
       if (board === "SG-open") await pane.getByText("Refunds read the lines").click();
       await pane.getByText(shows).first().waitFor();
+      if (board === "SG-empty") await scrollUp(p);
     },
     data: {
       ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" as const }, diffs: [] },

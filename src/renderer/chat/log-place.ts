@@ -1,5 +1,5 @@
-// Where the chat's log is scrolled: at the bottom, following what comes; at the newest turn's start, where you land
-// when you come back; or wherever you have scrolled it.
+// Where the chat's log is scrolled: at the bottom, where you land each time you go to the session, following what
+// comes; or wherever you have scrolled it.
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { uncoverChat } from "../window/maximize.js";
@@ -70,22 +70,28 @@ interface PlaceProps {
   /** What else moves the bottom when it changes. */
   cards: unknown;
   working: boolean;
-  /** The newest turn waits on you, perhaps with a surface at the log's end. */
-  waits: boolean;
   /** Which turn ended or waits on you, and how; null while the newest one runs or its end isn't known. */
   news: string | null;
 }
 
 /** The log's scrolling. `missed`: the newest turn ended, or waits, under the older ones you are reading. */
-export function useLogPlace({ follows, holds, messages, cards, working, waits, news }: PlaceProps) {
+export function useLogPlace({ follows, holds, messages, cards, working, news }: PlaceProps) {
   const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const newest = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const reading = useRef<Reading | null>(null);
-  const now = useRef({ messages, working, waits, holds });
-  now.current = { messages, working, waits, holds };
+  const now = useRef({ messages, holds });
+  now.current = { messages, holds };
+  /** Keeps you at the end you just landed on while more is drawn there; null once you have pressed or scrolled. */
+  const settling = useRef<ResizeObserver | null>(null);
   const [missed, setMissed] = useState(false);
+
+  const toEnd = useCallback(() => end.current?.scrollIntoView({ block: "end" }), []);
+  const settled = useCallback(() => {
+    settling.current?.disconnect();
+    settling.current = null;
+  }, []);
 
   /** Keeps what you read at the top if the log's width has changed since you got there. */
   const goOn = useCallback(() => {
@@ -104,32 +110,29 @@ export function useLogPlace({ follows, holds, messages, cards, working, waits, n
     if (!isBelow(newest.current, log.current)) setMissed(false);
   }, [goOn]);
 
-  /** Goes to the newest turn's start, at once or, when you ask for it, in a glide you can stop by scrolling. */
-  const land = useCallback(
-    (glides = false) => {
-      if (!newest.current || !log.current) return;
-      if (glides && mayMove(log.current)) {
-        const { scrollTop, scrollHeight, clientHeight } = log.current;
-        const last = scrollHeight - clientHeight;
-        const down = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
-        const top = down - rowsOver(newest.current, log.current);
-        log.current.scrollBy({ top, behavior: "smooth" });
-        if (scrollTop + top < last) return;
-        // The strip goes on the way, and the message box may grow, so the log's end is further down than it was.
-        const arrive = () => {
-          if (log.current && log.current.scrollTop > last - 1) end.current?.scrollIntoView({ block: "end" });
-        };
-        log.current.addEventListener("scrollend", arrive, { once: true });
-        return;
-      }
-      newest.current.scrollIntoView({ block: "start" });
-      // A short turn stops lower, at the log's end, with those rows or more over it already.
-      const over = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
-      log.current.scrollTop -= Math.max(0, rowsOver(newest.current, log.current) - over);
-      onScroll();
-    },
-    [onScroll],
-  );
+  /** Goes to the newest turn's start, in a glide you can stop by scrolling, or at once where nothing may move. */
+  const jump = useCallback(() => {
+    if (!newest.current || !log.current) return;
+    if (mayMove(log.current)) {
+      const { scrollTop, scrollHeight, clientHeight } = log.current;
+      const last = scrollHeight - clientHeight;
+      const down = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
+      const top = down - rowsOver(newest.current, log.current);
+      log.current.scrollBy({ top, behavior: "smooth" });
+      if (scrollTop + top < last) return;
+      // The strip goes on the way, and the message box may grow, so the log's end is further down than it was.
+      const arrive = () => {
+        if (log.current && log.current.scrollTop > last - 1) toEnd();
+      };
+      log.current.addEventListener("scrollend", arrive, { once: true });
+      return;
+    }
+    newest.current.scrollIntoView({ block: "start" });
+    // A short turn stops lower, at the log's end, with those rows or more over it already.
+    const over = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
+    log.current.scrollTop -= Math.max(0, rowsOver(newest.current, log.current) - over);
+    onScroll();
+  }, [onScroll, toEnd]);
 
   /**
    * Goes to what `find` finds, then calls `then`. A turn that was opened for it isn't drawn yet, and the log goes to its
@@ -140,6 +143,7 @@ export function useLogPlace({ follows, holds, messages, cards, working, waits, n
       let frame = requestAnimationFrame(() => {
         uncoverChat();
         frame = requestAnimationFrame(() => {
+          settled();
           find()?.scrollIntoView({ block: "center" });
           // The browser tells of it a frame later, and until then the log follows its end when anything is drawn again.
           onScroll();
@@ -148,42 +152,59 @@ export function useLogPlace({ follows, holds, messages, cards, working, waits, n
       });
       return () => cancelAnimationFrame(frame);
     },
-    [onScroll],
+    [onScroll, settled],
   );
 
-  const landed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
-    if (!follows || holds) return;
-    const first = !landed.current && messages.length > 0;
-    if (first) landed.current = true;
-    if (first && !working && !waits) land();
-    else if (pinned.current) end.current?.scrollIntoView({ block: "end" });
+    if (follows && !holds && pinned.current) toEnd();
   }, [messages, cards, working, holds]);
 
   // What stands under the log (a queued message, a growing message box) takes its height from the log's bottom. A
   // session you switch away from is hidden, so its log has no height until you come back.
   useEffect(() => {
     if (!follows) return;
-    let left: readonly unknown[] | null = null;
-    const comeBack = (seen: readonly unknown[]) => {
-      const { messages, working, waits } = now.current;
-      // Scrolled up in a session where nothing has happened since, you go on where you were.
-      if (!pinned.current && seen === messages) return goOn();
-      if (waits || (pinned.current && working)) end.current?.scrollIntoView({ block: "end" });
-      else land();
+    /** What the log had when it was hidden, and whether its session stayed in view, as with only the stage shown. */
+    let left: { seen: readonly unknown[]; stays: boolean } | null = null;
+    // A coordinator's next step or a diagram is drawn after the messages are. What you open yourself grows too, and that
+    // stays where you pressed, so this ends with your first press. Landing's own scroll is told of a frame later, when
+    // more may stand under it, so `pinned` can't say here whether you are at the end.
+    const settle = () => {
+      settled();
+      settling.current = new ResizeObserver(() => {
+        if (now.current.holds) return;
+        pinned.current = true;
+        toEnd();
+      });
+      for (const row of [newest.current, end.current?.previousElementSibling]) if (row) settling.current.observe(row);
+    };
+    const comeBack = ({ seen, stays }: NonNullable<typeof left>) => {
+      // Scrolled up in a session you didn't leave, where nothing has happened since, or with a note half written, you go
+      // on where you were.
+      if (now.current.holds || (stays && !pinned.current && seen === now.current.messages)) return goOn();
+      pinned.current = true;
+      toEnd();
+      settle();
     };
     const resized = new ResizeObserver(() => {
-      if (log.current?.clientHeight === 0) left ??= now.current.messages;
-      else if (left) {
+      if (log.current?.clientHeight === 0) {
+        left ??= { seen: now.current.messages, stays: !!log.current.closest("[data-session]")?.clientHeight };
+      } else if (left) {
         comeBack(left);
         left = null;
-      } else if (pinned.current && !now.current.holds) end.current?.scrollIntoView({ block: "end" });
+      } else if (pinned.current && !now.current.holds) toEnd();
       else goOn();
     });
     if (log.current) resized.observe(log.current);
-    return () => resized.disconnect();
-  }, [follows, land, goOn]);
+    settle();
+    const presses = ["pointerdown", "keydown", "wheel"] as const;
+    for (const press of presses) window.addEventListener(press, settled, { capture: true, passive: true });
+    return () => {
+      resized.disconnect();
+      settled();
+      for (const press of presses) window.removeEventListener(press, settled, { capture: true });
+    };
+  }, [follows, toEnd, settled, goOn]);
 
   const was = useRef(news);
   useLayoutEffect(() => {
@@ -192,5 +213,5 @@ export function useLogPlace({ follows, holds, messages, cards, working, waits, n
     setMissed(news !== null && isBelow(newest.current, log.current));
   }, [news]);
 
-  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, land, goTo };
+  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, jump, goTo };
 }

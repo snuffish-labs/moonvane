@@ -2960,7 +2960,7 @@ describe("the chat in two sides", () => {
 
 describe("older turns (CT8)", () => {
   it.each([700, 448])(
-    "keep the reader's place in a chat %i wide, with no serious or critical axe issues",
+    "leave the chat at its end each time you go to it, %i wide, with no serious or critical axe issues",
     async (width) => {
       const page = await browser.newPage({
         viewport: { width: 1440, height: 900 },
@@ -3002,35 +3002,32 @@ describe("older turns (CT8)", () => {
           el.scrollTo(0, to);
           for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
         }, y);
-      /** How far the newest turn starts under the log's top. */
-      const start = () =>
-        log.evaluate((el) => {
-          const turn = el.querySelector(".kd-turn:not(.kd-turn-tail):nth-last-child(3)");
-          return Math.round((turn?.getBoundingClientRect().top ?? 0) - el.getBoundingClientRect().top);
-        });
+      /** How far the log is from its end. */
+      const left = () => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
       await expect.poll(top).toBeGreaterThan(0);
-      // Two rows stand over it, whole.
-      const landed = await start();
-      expect(landed).toBeGreaterThan(80);
-      expect(landed).toBeLessThan(784 / 3);
-      const reachesTop = () =>
-        log.evaluate((el) =>
-          [...el.querySelectorAll(".kd-fold")].some(
-            (row) => Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top) < 1,
-          ),
-        );
-      expect(await reachesTop()).toBe(true);
+      await expect.poll(left).toBe(0);
 
-      // Left at the end, the session comes back at the newest turn's start.
-      await scrollTo(100_000);
-      await page.keyboard.press("Meta+2");
-      await page.keyboard.press("Meta+1");
-      await expect.poll(start).toBe(landed);
-      // Left among the older ones, with nothing new since, it comes back there.
+      // Left among the older ones, it comes back at its end too.
       await scrollTo(90);
       await page.keyboard.press("Meta+2");
       await page.keyboard.press("Meta+1");
-      await expect.poll(top).toBe(90);
+      await expect.poll(left).toBe(0);
+
+      // What is drawn under the newest turn after that, such as a coordinator's next step, comes into view, until you
+      // press something: from then on it leaves you where you are.
+      const grow = () =>
+        log.evaluate(async (el) => {
+          const late = document.createElement("div");
+          late.style.height = "120px";
+          el.querySelector(".kd-turn:not(.kd-turn-tail):nth-last-child(3) .kd-turn-claude")?.append(late);
+          for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        });
+      await grow();
+      expect(await left()).toBe(0);
+      await page.keyboard.press("Shift");
+      await grow();
+      expect(await left()).toBeGreaterThan(100);
+      await scrollTo(90);
 
       // The keyboard opens a row and folds it again, which moves neither the focus nor the row.
       const row = log.locator(".kd-fold").nth(2);
@@ -3057,9 +3054,7 @@ describe("older turns (CT8)", () => {
       await page.locator(".kd-composer:visible").getByRole("textbox").fill("Thanks. Gift cards too?");
       await page.keyboard.press("Enter");
       await log.getByRole("button", { name: /^Fix it properly now/, expanded: false }).waitFor();
-      await expect
-        .poll(() => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight)))
-        .toBe(0);
+      await expect.poll(left).toBe(0);
       await page.close();
     },
   );

@@ -237,7 +237,6 @@ export function ChatLog(props: ChatLogProps) {
     messages,
     cards: props.cards,
     working,
-    waits: props.waiting !== null,
     news: news && `${newest?.user?.id} ${news.what}`,
   });
   // Your `/compact` becomes a row, so the turn before it stays the one you read.
@@ -402,7 +401,7 @@ export function ChatLog(props: ChatLogProps) {
   );
 
   const jump = () => {
-    place.land(true);
+    place.jump();
     // The button goes, and the arrow keys go on from here.
     place.log.current?.focus({ preventScroll: true });
   };

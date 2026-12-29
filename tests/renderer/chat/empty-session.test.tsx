@@ -158,10 +158,9 @@ describe("an empty session", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(fn: () => void) {
-          resizes.add(fn);
-        }
-        observe() {}
+        constructor(private fn: () => void) {}
+        // The log's own height, not what is drawn in it.
+        observe = (el: Element) => el.classList.contains("kd-chat") && resizes.add(this.fn);
         disconnect() {}
       },
     );

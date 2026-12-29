@@ -485,17 +485,24 @@ describe("older turns", () => {
   const folds = () => [...document.querySelectorAll<HTMLElement>(".kd-fold")];
   const names = () => folds().map((f) => f.textContent?.replace(/\s[AP]M/, "").trim());
 
-  /** Where the turns lie in a log 600px tall, whose place and height a test sets; `resize` is its observer's word. */
+  /** Where the turns lie in a log 600px tall, whose place and height a test sets; `resize` and `grow` are its observers' word. */
   function layout(tops: Record<string, [number, number]>) {
     const box = { top: 0, scrollHeight: 2000, clientHeight: 600 };
     const resizes = new Set<() => void>();
+    const grows = new Set<() => void>();
     const landings: string[] = [];
     vi.stubGlobal(
       "ResizeObserver",
       class {
         constructor(private fn: () => void) {}
-        observe = (el: Element) => el.classList.contains("kd-chat") && resizes.add(this.fn);
-        disconnect = () => resizes.delete(this.fn);
+        observe = (el: Element) => {
+          if (el.classList.contains("kd-chat")) resizes.add(this.fn);
+          if (el.classList.contains("kd-turn")) grows.add(this.fn);
+        };
+        disconnect = () => {
+          resizes.delete(this.fn);
+          grows.delete(this.fn);
+        };
       },
     );
     vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => box.clientHeight);
@@ -520,7 +527,13 @@ describe("older turns", () => {
         for (const fn of resizes) fn();
       });
     };
-    return { scrollTo, resize, landings, tops };
+    const grow = () => {
+      box.scrollHeight += 100;
+      act(() => {
+        for (const fn of grows) fn();
+      });
+    };
+    return { scrollTo, resize, grow, landings, tops };
   }
   beforeEach(() => vi.setSystemTime(at(10, 0)));
   afterEach(() => {
@@ -791,19 +804,47 @@ describe("older turns", () => {
     expect(screen.getByText("Fix it", { selector: ".kd-said *" })).toBeTruthy();
   });
 
-  it("let you land on the newest turn's start when you open the session and come back to it", () => {
+  it("leave the log at its end when you open the session, and each time you come back to it", () => {
     const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
     const again = chat({ messages: [first, answer, second, answer2] });
-    expect(landings).toEqual(["u2"]);
+    expect(landings).toEqual(["end"]);
     resize(0);
     again({ messages: [first, answer, second, claude("a2", [said("Fixed.")])] });
+    landings.length = 0;
     resize(600);
-    expect(landings).toEqual(["u2", "u2"]);
-    // Scrolled up, with nothing new since, you go on where you were.
+    expect(landings).toEqual(["end"]);
+    // Also when you had scrolled up, with nothing new since.
     scrollTo(200);
     resize(0);
     resize(600);
-    expect(landings).toHaveLength(2);
+    expect(landings).toEqual(["end", "end"]);
+  });
+
+  it("keep your place when only the chat was away, as behind a coordinator's Landing", () => {
+    const { resize, scrollTo, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    render(
+      <div data-session="1">
+        <ChatLog {...base} messages={[first, answer, second, answer2]} />
+      </div>,
+    );
+    const session = document.querySelector("[data-session]") as Element;
+    Object.defineProperty(session, "clientHeight", { value: 800 });
+    scrollTo(200);
+    landings.length = 0;
+    resize(0);
+    resize(600);
+    expect(landings).toEqual([]);
+  });
+
+  it("stay at the end as more is drawn under the newest once you have opened it, until you press something", () => {
+    const { grow, landings } = layout({ u1: [-50, 0], u2: [0, 1400] });
+    chat({ messages: [first, answer, second, answer2] });
+    landings.length = 0;
+    grow();
+    expect(landings).toEqual(["end"]);
+    fireEvent.pointerDown(document.body);
+    grow();
+    expect(landings).toEqual(["end"]);
   });
 
   it("follow on at the bottom when you come back while Claude works", () => {
