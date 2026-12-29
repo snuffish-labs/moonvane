@@ -2471,6 +2471,42 @@ A new computer has no Claude token, no GitHub and no Azure DevOps, and nothing s
 - ✓ **GS2.** The guide starts from the welcome, with its pictures
   ([#2334](https://github.com/snuffish-labs/moonvane/issues/2334)).
 
+## LD · Leave Claude Desktop
+
+What MoonVane lacks for Snuffish to stop using the Code tab of Claude Desktop. Asked for on 2026-12-29. The tracking issue,
+with what is left out and why, is [#2367](https://github.com/snuffish-labs/moonvane/issues/2367). In order: the running app, connectors, the terminal, then the rest.
+Each view waits for a pick from three directions.
+
+- ✓ **LD1.** Find out how the running app can show, sealed off from the window ([#2368](https://github.com/snuffish-labs/moonvane/issues/2368)).
+
+- **LD2.** Find out whether a session can run on Claude Code's own login ([#2369](https://github.com/snuffish-labs/moonvane/issues/2369)).
+
+- **LD3.** The running app beside the session: start its server, and see its page ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)).
+
+- **LD4.** Claude looks at the app, uses it and reads its console ([#2371](https://github.com/snuffish-labs/moonvane/issues/2371)).
+
+- **LD5.** claude.ai connectors in a session, if LD2 finds a way ([#2372](https://github.com/snuffish-labs/moonvane/issues/2372)).
+
+- **LD6.** A terminal in the session's folder ([#2373](https://github.com/snuffish-labs/moonvane/issues/2373)).
+
+- **LD7.** `@` finds a file's name in the message box ([#2374](https://github.com/snuffish-labs/moonvane/issues/2374)).
+
+- **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
+
+- **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
+
+- **LD10.** A notice when a newer build is out ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)).
+
+- **LD11.** Going back to an earlier message can put the files back too ([#2378](https://github.com/snuffish-labs/moonvane/issues/2378)).
+
+- **LD12.** Add MCP servers and plugins ([#2379](https://github.com/snuffish-labs/moonvane/issues/2379)).
+
+- **LD13.** A question on the side, outside the conversation ([#2380](https://github.com/snuffish-labs/moonvane/issues/2380)).
+
+- **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
+
+- **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -2587,8 +2623,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **Layout:** breakpoints (inspector sheet below 1200, rail below 960). (The docked inspector moved into MM3; split
   view moved into M8 as workspaces.)
 
-- **Update notice.** (About moved into MM6a.)
-
 - **Audit of what an agent was allowed to do:** every approval, permission rule and mode change per session, kept
   with History.
 
@@ -2620,8 +2654,6 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 - **More for sessions in a worktree** ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)): start
   from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
   your folder to an archived session's branch.
-
-- **Add, edit and remove MCP servers in MoonVane**, after MC. Until then `claude mcp add` in a terminal does it.
 
 ## Open questions
 
