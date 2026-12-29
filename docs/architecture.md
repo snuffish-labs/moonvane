@@ -106,7 +106,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
-- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
+- **Settings.** `src/main/settings/main-settings.ts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/always.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/shared/default-keys.ts`, `src/shared/shortcut-list.ts`, `src/renderer/bound-keys.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, what the user always allows, the key map, the list of every shortcut, the window's look-up of a key and per-window look. [Settings](#settings)
 
 - **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `keep-awake.ts`, `phone-follows.ts`, `phone-messages.ts`, `phone-pushes.ts`, `web-push.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
@@ -344,6 +344,12 @@ hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellC
 kinds the user pressed Always for, and lets a call through when it has every one of the call's.
 A card that waits already stays, since what it is about can have changed. Claude Code isn't told. `canUseTool` doesn't hear where a call runs or in which mode, so a `PreToolUse` hook (`seeCalls`)
 notes both for each call.
+
+Main keeps them in `always.json` by repository, a worktree counted as the repository it was made from, and a folder in it
+apart (`allowed-in.ts` in `src/main/settings`, and `always.ts` there, [decision 2325](decisions/2325-always-is-kept-by-repository.md)). A host tells main what the user
+pressed Always for, and main sends every running session all that counts in its repository (`AlwaysMsg`), also when one
+gets ready and when the user removes one. That list replaces what the session had. The file is encrypted, since a session could
+otherwise write itself a permission.
 
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
 its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` of each folder (`worksIn` in

@@ -48,11 +48,13 @@ function settings(section: "Keyboard" | "Vim", first: KeysFile = {}) {
           file: "~/.config/moonvane/settings.json",
           launchAtLogin: false,
           keyMap: keysIn(file, true).keys,
+          always: {},
           keysFile: "~/.config/moonvane/keys.json",
         }}
         effort={null}
         onChange={spies.onChange}
         onRemoveRule={none}
+        onRemoveAlways={none}
         onForgetFolder={none}
         onAction={spies.onAction}
         onForgetTour={none}

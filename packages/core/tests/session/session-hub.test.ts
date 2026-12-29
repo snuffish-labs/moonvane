@@ -57,6 +57,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const report = (costUsd: number, input: number) =>
@@ -78,6 +79,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const week = { window: "seven_day", utilization: 31, resetsAt: 2, status: "allowed" as const };
@@ -104,6 +106,7 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     expect(host.sent.some((m) => m.type === "ready")).toBe(true);
@@ -501,6 +504,7 @@ describe("a session as a phone follows it", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     const main = (data: object) => host.emitter.emit("message", { data });
@@ -606,6 +610,7 @@ describe("what MoonVane says to a session", () => {
       plan: () => undefined,
       context: () => undefined,
       trusted: () => undefined,
+      always: () => undefined,
       codeDrawings: () => undefined,
     });
     posted.length = 0;

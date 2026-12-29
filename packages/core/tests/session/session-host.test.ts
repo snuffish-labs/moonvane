@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { trustFingerprint } from "../../src/claude-code/folder-settings.js";
-import type { HostMsg } from "../../src/protocol.js";
+import type { ApprovalCard, HostMsg } from "../../src/protocol.js";
 import type { HostPort } from "../../src/runtime/pool.js";
 import { SESSION_CAPS } from "../../src/session/caps.js";
 import { MOONVANE_AUTO_ALLOWED_TOOLS } from "../../src/session/hub.js";
@@ -527,8 +527,15 @@ describe("a push", () => {
     await vi.waitFor(() => expect(cards(s)).toHaveLength(3), { timeout: 10_000 });
     s.fromMain({ type: "answer", id: cards(s)[2]?.id, answer: { decision: "always" } });
     await always;
+    const said = s.posted.filter((m) => m.type === "always");
+    expect(said).toEqual([
+      { type: "always", kinds: [{ key: expect.any(String), text: (cards(s)[2] as ApprovalCard).rule }] },
+    ]);
     expect(await s.turn("run git push")).toMatchObject({ hookSpecificOutput: { permissionDecision: "ask" } });
     expect(cards(s)).toHaveLength(3);
+    s.fromMain({ type: "always", kinds: [] });
+    void s.turn("run git push");
+    await vi.waitFor(() => expect(cards(s)).toHaveLength(4), { timeout: 10_000 });
     await s.stop();
   }, 20_000);
 

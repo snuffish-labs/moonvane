@@ -67,6 +67,9 @@ export function Question(props: {
   );
 }
 
+/** Whether what Always would allow is this one call, too long to say again under it. Any wider kind is said in full. */
+const isWhole = ({ rule, exact }: ApprovalCard) => exact && rule && (rule.includes("\n") || rule.length > 200);
+
 /** What an approval asks to do: a file's change, or the command, path or input whole. */
 function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; keys: boolean; mac: boolean }) {
   const [all, setAll] = useState(false);
@@ -77,13 +80,25 @@ function Asked({ card: { change, detail }, keys, mac }: { card: ApprovalCard; ke
   return <Change change={change} all={all} onAll={showAll} {...(keys ? { kbd: chips("briefs.edit") } : {})} />;
 }
 
+/** What Always would allow, where and for how long. */
+function AlwaysAllows({ card }: { card: ApprovalCard }) {
+  if (!card.rule) return null;
+  return (
+    <p className="kd-card-note">
+      Always allows {isWhole(card) ? "exactly this" : <code className="kd-card-rule">{card.rule}</code>} in this{" "}
+      {card.inFolder ? "folder" : "repository"},{" "}
+      {card.untilQuit ? "until you quit MoonVane" : "until you remove it in Settings"}.
+    </p>
+  );
+}
+
 function deniedBy({ change, tool }: ApprovalCard): string {
   if (change) return "the change";
   return tool === "Bash" ? "the command" : "it";
 }
 
 /**
- * A tool call waiting for the user's yes: Allow, Always (saves the rule for this session) or Deny with a note. In the
+ * A tool call waiting for the user's yes: Allow, Always (allows that kind of call in the repository) or Deny with a note. In the
  * chat it also offers the session's Review tab on This turn, to look at what Claude changed before answering.
  */
 export function Approval(props: {
@@ -107,11 +122,7 @@ export function Approval(props: {
   return (
     <Card label={band && denying ? `Deny ${card.tool}` : approvalAsks(card)} ring="waiting" band={band}>
       <Asked card={card} keys={keys} mac={mac} />
-      {card.rule && (
-        <p className="kd-card-note">
-          Always saves <code className="kd-card-rule">{card.rule}</code> for this session only.
-        </p>
-      )}
+      <AlwaysAllows card={card} />
       {props.closes && !denying && (
         <p className="kd-card-note">Or write what you want instead. That denies {deniedBy(card)}.</p>
       )}

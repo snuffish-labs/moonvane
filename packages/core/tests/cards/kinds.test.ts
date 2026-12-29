@@ -200,6 +200,13 @@ describe("the kind of another call that sends", () => {
     expect(call(merge, { owner: "acme", repo: "other", pullNumber: 1 })).not.toBe(first);
     const files = (branch: string) => call("mcp__github__push_files", { owner: "acme", repo: "shop-web", branch });
     expect(files("refunds")).not.toBe(files("main"));
+    const long = "x".repeat(300);
+    const [sent] = kindsOf({
+      ...{ tool: "mcp__github__push_files", cwd: repo, folder: repo },
+      input: { branch: "a", files: [{ path: "a.ts", content: long }] },
+    });
+    expect(sent?.text).toBe('mcp__github__push_files (branch "a", files exactly as given)');
+    expect(sent?.key).toContain(long);
     const rest = (body: object) => call("mcp__azure_devops__rest_api", { method: "PATCH", path: "/pr/4", body });
     expect(rest({ title: "x" })).not.toBe(rest({ status: "completed" }));
     const post = (body: string) => call("mcp__net__request", { url: "https://api.github.com/x", body });
@@ -212,10 +219,10 @@ describe("the kind of an edit", () => {
     kindsOf({ tool: "Edit", input: { file_path, old_string: "a", new_string: "b" }, cwd: folder, folder })[0]?.text;
 
   it("is any file in the folder, also in a worktree that stands under .claude", () => {
-    expect(edit("src/a.ts")).toBe("edits in the session's folder");
+    expect(edit("src/a.ts")).toBe("file edits");
     const worktree = join(repo, ".claude/worktrees/vat");
     mkdirSync(worktree, { recursive: true });
-    expect(edit(join(worktree, "a.ts"), worktree)).toBe("edits in the session's folder");
+    expect(edit(join(worktree, "a.ts"), worktree)).toBe("file edits");
     expect(edit(join(worktree, ".claude/settings.json"), worktree)).toMatch(/^Edit \{/);
   });
 
@@ -227,7 +234,7 @@ describe("the kind of an edit", () => {
     execFileSync("ln", ["-s", join(outside, "new"), join(repo, "dangling")]);
     expect(edit("dangling")).toBe(`edits of ${join(outside, "new")}`);
     execFileSync("ln", ["-s", "loop", join(repo, "loop")]);
-    expect(edit("loop")).toBe("edits in the session's folder");
+    expect(edit("loop")).toBe("file edits");
   });
 
   it.each([".bashrc", ".envrc", ".claude.json"])("is itself alone for %s, which decides what runs", (file) => {

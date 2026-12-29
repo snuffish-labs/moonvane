@@ -2,10 +2,8 @@
 // whether it overwrites or deletes one. Always on such a card covers the same kind of push, not every push.
 
 import { spawnSync } from "node:child_process";
+import type { Kind } from "../protocol.js";
 import { UNKNOWN } from "./shell-commands.js";
-
-/** What Always remembers of a call, and what the user reads of it. */
-export type Kind = { key: string; text: string };
 
 /** Git took too long or broke off, so what a call would do isn't known. */
 export class NoAnswer extends Error {}

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { CardBroker } from "../../src/cards/cards.js";
-import type { Card, CardOutcome, ProposalCard } from "../../src/protocol.js";
+import type { Card, CardOutcome, Kind, ProposalCard } from "../../src/protocol.js";
 
 /** A feature's own tools, allowed without a card from its in-process server. */
 const SHOW_SCREEN_TOOL = "mcp__vc__show_screen";
@@ -17,6 +17,7 @@ function broker(askRules: string[] = []) {
   let n = 0;
   const b = new CardBroker(
     {
+      onAlways: () => undefined,
       onCard: (c) => cards.push(c),
       onClosed: (id, outcome) => {
         closed.push(id);
@@ -140,6 +141,38 @@ describe("cards.ts CardBroker approvals", () => {
       { suggestions: rule("npm test *", "npm publish *") },
     );
     expect(cards).toHaveLength(3);
+  });
+
+  it("tells main what you allowed, and goes by what main then says, also when you took it back", async () => {
+    const said: Kind[][] = [];
+    const cards: Card[] = [];
+    // Quitting waits for the card, so main has to hear it before the card closes.
+    let saidAtClose = 0;
+    const onClosed = () => {
+      saidAtClose = said.length;
+    };
+    const b = new CardBroker(
+      { onCard: (c) => cards.push(c), onClosed, onAlways: (kinds) => said.push(kinds) },
+      ...([new Set<string>(), "/repo", () => []] as const),
+    );
+    const test = () => callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    void test();
+    b.answer(cards[0]?.id ?? "", { decision: "always" });
+    expect(said).toEqual([[{ key: expect.any(String), text: "Bash(npm test *)" }]]);
+    expect(saidAtClose).toBe(1);
+    b.allow({ kinds: [], untilQuit: true, inFolder: true });
+    void test();
+    expect(cards).toHaveLength(2);
+    expect(cards[1]).toMatchObject({ untilQuit: true, inFolder: true });
+    b.allow({ kinds: said[0] ?? [] });
+    expect(await test()).toMatchObject({ behavior: "allow" });
+  });
+
+  it("says on the card whether Always would allow only that one call", () => {
+    const { b, cards } = broker();
+    void callIn(b, "Bash", { command: "npm test" }, { suggestions: rule("npm test *") });
+    void callIn(b, "Bash", { command: "rm x" }, { suggestions: rule("rm *"), suppressAlwaysAllowRule: true });
+    expect(cards.map((c) => c.kind === "approval" && c.exact)).toEqual([undefined, true]);
   });
 
   it("leaves a card that waits already to the user, who may be denying it", () => {
@@ -387,7 +420,7 @@ describe("cards.ts askTrust", () => {
   it("says a folder is remembered before its card closes, so a quit that waits for the card keeps it", () => {
     const said: string[] = [];
     const b = new CardBroker(
-      { onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
+      { onAlways: () => undefined, onCard: () => {}, onClosed: (id) => said.push(`closed ${id}`) },
       new Set(),
       "/repo",
       () => [],

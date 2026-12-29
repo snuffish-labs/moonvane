@@ -113,6 +113,7 @@ describe("protocol edge parsers", () => {
       { type: "rate-limits", rateLimits: [{ window: "five_hour", utilization: "80", resetsAt: 5, status: "allowed" }] },
       { type: "rate-limits", rateLimits: [{ window: "five_hour", utilization: 80, resetsAt: 5, status: "fine" }] },
       { type: "trust", cwd: "/a" },
+      { type: "always", kinds: [{ key: "a" }] },
       { type: "cards", cards: "none" },
       { type: "card", card: null },
       { type: "card-closed" },

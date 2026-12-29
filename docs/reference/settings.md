@@ -126,7 +126,7 @@ in `keys.json`, not here: see [keyboard shortcuts](keys.md#rebinding) and the [p
 | `sprintLooks` | `organization/team id` to `mode` (`items` or `board`), `group` (`progress`, `person`, `epic` or `type`), `boardGroup` (`item`, `person` or `nothing`), `mine`, `done` and `bugsOnly` | `{}` | How each team's sprints show. Picked in Work, with List or Board over a sprint (B) and in its View menu (V). |
 | `keptItems` | `organization/item number` to when the item had last changed | `{}` | Old work items you said are still yours. Each stays out of *Untouched for over a month* until it changes. Kept in Work, on My work (Y). |
 
-The Azure DevOps sign-in is kept in `devops.json`, not here; see the [profile folder](profile.md).
+The Azure DevOps sign-in is kept in `devops.json`, and what you pressed Always for on approval cards in `always.json`, not here; see the [profile folder](profile.md).
 
 ## Claude Code's settings in the window
 
@@ -138,5 +138,5 @@ and writes them in place, keeping every other key and the file's mode, and never
 | --- | --- | --- |
 | `~/.claude/settings.json` | `model`, `permissions.defaultMode` | Yes. `bypassPermissions` is never offered or accepted. |
 | `~/.claude/settings.json` | `modelSettings.<model>.effortLevel`, for the model the default stands for today | Yes: `low`, `medium`, `high` or `xhigh`, of those the model takes. Each model keeps its own. `ANTHROPIC_MODEL` goes before the file's model, and `CLAUDE_CODE_EFFORT_LEVEL` before any effort. Claude Code's default also removes the file's one `effortLevel` when an older model takes it. |
-| `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule. |
+| `~/.claude/settings.json` | `permissions.allow`, `ask`, `deny` | Remove only, one exact rule. Nothing adds a rule: Always on an approval card is kept by MoonVane, in `always.json`. |
 | A project's `.claude/settings.local.json`, then `.claude/settings.json` | `model`, `permissions.defaultMode` | Yes, in `settings.local.json` only, and only for a folder on the Projects list. |
