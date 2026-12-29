@@ -23,7 +23,7 @@ import { Person } from "../item/people.js";
 import { isOurs, pressedIn } from "../ours.js";
 import { branchOf, lasted, type Part } from "./groups.js";
 import { RunRing, STATE_WORDS } from "./RunRing.js";
-import { type Loaded, useJobs, useLog, useWhy } from "./usePipelines.js";
+import { type Loaded, useJobs, useLog, useWhy } from "./useRun.js";
 
 export type RunProps = {
   run: PipelineRun;
