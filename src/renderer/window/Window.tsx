@@ -930,21 +930,37 @@ const OWN_TABS = [
  */
 function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry }) {
   const chips = useKeys(mac);
+  const app = (
+    <Button
+      variant="quiet"
+      kbd={chips("session.app")}
+      onClick={() => {
+        // What stands over the chat stands over the app too.
+        if (over) onOver(null);
+        dispatchSurfaceCommand({ kind: over ? "show-app" : "toggle-app" }, shown.id);
+      }}
+    >
+      App
+    </Button>
+  );
   if (shown.own)
     return (
-      <span className="kd-crumb-places">
-        {OWN_TABS.map(([place, name]) => (
-          <button
-            key={name}
-            type="button"
-            className="kd-crumb-tab"
-            aria-current={place === over ? "page" : undefined}
-            onClick={() => onOver(place)}
-          >
-            {name}
-          </button>
-        ))}
-      </span>
+      <>
+        <span className="kd-crumb-places">
+          {OWN_TABS.map(([place, name]) => (
+            <button
+              key={name}
+              type="button"
+              className="kd-crumb-tab"
+              aria-current={place === over ? "page" : undefined}
+              onClick={() => onOver(place)}
+            >
+              {name}
+            </button>
+          ))}
+        </span>
+        {app}
+      </>
     );
   return (
     <>
@@ -955,9 +971,12 @@ function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { ma
         </>
       )}
       {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && (
-        <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
-          Review
-        </Button>
+        <>
+          <Button variant="quiet" kbd={chips("session.review")} onClick={() => onOver("review")}>
+            Review
+          </Button>
+          {app}
+        </>
       )}
     </>
   );

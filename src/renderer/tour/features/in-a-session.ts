@@ -658,7 +658,7 @@ export const IN_A_SESSION: FeatureGroup = {
       id: "running-app",
       name: "The running app",
       does: "Starts your project's own server and shows its page beside the chat, so you see what Claude changed. Claude can look at it, use it and read its console too. Only addresses on this computer open there.",
-      wayIn: "Its key, or Show the running app in the palette.",
+      wayIn: "App in the title bar, beside Review.",
       keys: "{session.app} · {leader} {space.app}",
       shortcuts: ["Session: Show the running app beside the chat, or put it away", "Space: The running app"],
       commands: ["app"],

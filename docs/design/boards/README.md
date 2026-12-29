@@ -10,7 +10,8 @@ boards changed.
 The `AP-*` boards are the running app beside a session (LD3), taken from the build in Mocha and Latte on 2026-12-29, after
 Snuffish picked direction A, *Beside the chat*, that day ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)):
 its page, the page while Claude uses it (LD4, [#2371](https://github.com/snuffish-labs/moonvane/issues/2371)), the page in a phone's size, a server that starts, one that ended, a page nothing answers for, and a project that
-hasn't said how its app starts.
+hasn't said how its app starts. `AP-button` is the button that opens it
+([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)), which Snuffish picked the same day.
 
 The `TE-*` boards are a session's terminals under its conversation (LD6), taken from the build in Mocha and Latte on
 2026-12-29, after Snuffish picked *A · Under the conversation*.

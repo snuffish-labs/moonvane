@@ -358,8 +358,11 @@ body,
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-/* In a narrower window the search leaves the middle and gives way, down to its icon and key, before the breadcrumb. */
-@media (max-width: 1199px) {
+/*
+ * In a narrower window the search leaves the middle and gives way, down to its icon and key, before the breadcrumb: a
+ * session's name, Review and App take more than their third there.
+ */
+@media (max-width: 1399px) {
   .kd-crumb {
     flex-basis: auto;
   }

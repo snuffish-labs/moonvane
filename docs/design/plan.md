@@ -2507,6 +2507,8 @@ Each view waits for a pick from three directions.
 
 - **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
 
+- ✓ **LD16.** A button that opens the running app ([#2386](https://github.com/snuffish-labs/moonvane/issues/2386)).
+
 ## CU · Claude tests any app on your computer
 
 Claude opens, sees, clicks and types in another program, not only the app you are building, on the Mac and on Linux. Asked

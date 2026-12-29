@@ -24,6 +24,7 @@ import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/review/toggle-zen.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
 import type { SettingsAt } from "../../../src/renderer/settings/place.js";
+import { onSurfaceCommand } from "../../../src/renderer/surface/surface-commands.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
 import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import { moved, type Route } from "../../../src/renderer/window/route.js";
@@ -443,7 +444,7 @@ describe("the window", () => {
     win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
-      "~/Projects/kladler/kladlerReview⇧⌘R",
+      "~/Projects/kladler/kladlerReview⇧⌘RApp⇧⌘L",
     );
     fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
     cleanup();
@@ -475,12 +476,28 @@ describe("the window", () => {
     });
     expect(screen.getByText("Reviewing !1507 · 2 comments drafted")).toBeTruthy();
     const crumb = screen.getByRole("navigation", { name: "Where you are" });
-    expect(crumb.textContent).toBe("~/Projects/!1507 Retry status/!1507 Retry statusChatPull requestReview");
+    expect(crumb.textContent).toBe("~/Projects/!1507 Retry status/!1507 Retry statusChatPull requestReviewApp⇧⌘L");
     expect(within(crumb).getByRole("button", { current: "page" }).textContent).toBe("Pull request");
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
     expect(go).not.toHaveBeenCalled();
     fireEvent.click(within(crumb).getByRole("button", { name: "Chat" }));
     expect(go).toHaveBeenCalledExactlyOnceWith({ view: "session", id: "a", over: null });
+  });
+
+  it("opens the running app from the breadcrumb, over the pull request too", () => {
+    const go = vi.fn();
+    const heard: string[] = [];
+    onTestFinished(onSurfaceCommand("a", ({ kind }) => void heard.push(kind)));
+    win(true, [entry("a", "kladler")], vi.fn(), go);
+    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
+    expect(go).not.toHaveBeenCalled();
+    cleanup();
+    win(true, [{ ...entry("a", "Retry"), own: true }], vi.fn(), go, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      route: onSession("a", "pull"),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
+    expect(go).toHaveBeenCalledExactlyOnceWith({ view: "session", id: "a", over: null });
+    expect(heard).toEqual(["toggle-app", "show-app"]);
   });
 
   it("names the window's own views across all projects in the breadcrumb, and home has none", () => {
@@ -2971,7 +2988,7 @@ describe("the sidebar's workspaces", () => {
       cleanup();
       show("s1");
       expect(status()).toBe("Idle · now");
-      expect(crumb()).toBe("~/code/shop-web/Date filterReview⇧⌘R");
+      expect(crumb()).toBe("~/code/shop-web/Date filterReview⇧⌘RApp⇧⌘L");
     });
 
     it("shows alone without tabs over it, and in panes once one of its sessions stands beside it", () => {
