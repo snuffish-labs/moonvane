@@ -20,12 +20,16 @@ import {
 
 /**
  * The switcher's values in effect. null means "Default": the model, effort or mode from the user's
- * settings. Always what the SDK reported in effect, never only what was asked for.
+ * settings. A change the SDK refused is never in them; what it took but runs as another stands apart (`answeredBy`, `runsIn`).
  */
 export type SessionSettings = {
   model: string | null;
   effort: EffortLevel | null;
   mode: string | null;
+  /** The model that last answered since `model` was picked, by its full id: it can be another one. */
+  answeredBy?: string;
+  /** The mode Claude Code says it runs in, while that isn't `mode`: it leaves Auto by itself for a model without it. */
+  runsIn?: string;
   models: ModelOption[];
   /** The session only reads, for good: its mode can't change. */
   readOnly: boolean;
@@ -65,6 +69,10 @@ export class SettingsController {
   private ranOn: string | null = null;
   /** The model in effect is only the row found for `ranOn`: nobody picked it. */
   private found = false;
+  /** The settings when Claude went into Plan. */
+  private beforePlan: SessionSettings | null = null;
+  /** Changes asked for that have no answer yet. */
+  private pending = 0;
 
   constructor(
     private hub: SettingsHub,
@@ -99,6 +107,37 @@ export class SettingsController {
   /** The model the user picked; null when Claude Code chose, also for one a resumed session goes on with. */
   picked(): string | null {
     return this.found ? null : this.settings.model;
+  }
+
+  /** Claude Code says the mode it runs in, and the one `before`; null for the first it says. */
+  runsInMode(mode: string, before: string | null): void {
+    const was = this.settings;
+    const { beforePlan } = this;
+    // Claude goes in and out of Plan with your approval, so that is a pick of yours too.
+    const planned = before !== null && (before === "plan" || mode === "plan");
+    if (mode === "plan" && planned) this.beforePlan = was;
+    if (before === "plan" && beforePlan?.runsIn === mode) this.setMode(beforePlan.mode, mode);
+    // What your own default was, Claude Code said before it left it.
+    else this.setMode(planned ? mode : (was.mode ?? before), mode);
+    if (planned) this.hub.keepMode(this.settings.mode);
+    this.report();
+  }
+
+  private setMode(picked: string | null, runsIn: string): void {
+    const { runsIn: _, ...settings } = this.settings;
+    this.settings = { ...settings, mode: picked, ...(runsIn !== picked && { runsIn }) };
+  }
+
+  /** The model that answers. Said only beside one that was picked: Claude Code chose the others itself. */
+  answeredBy(model: string): void {
+    if (this.picked() === null || model === this.settings.answeredBy) return;
+    this.settings = { ...this.settings, answeredBy: model };
+    this.report();
+  }
+
+  /** Tells the window, unless a change is under way: it takes the next settings for the answer to that, which has this too. */
+  private report(): void {
+    if (this.pending === 0) this.broadcast();
   }
 
   goesOnWith(model: string | null): void {
@@ -150,7 +189,8 @@ export class SettingsController {
     }
     await control.setModel(model);
     this.found = false;
-    this.settings = { ...this.settings, model };
+    const { answeredBy: _, ...settings } = this.settings;
+    this.settings = { ...settings, model };
   }
 
   private async applyMode(control: SessionControl, mode: unknown, own: boolean): Promise<void> {
@@ -158,8 +198,12 @@ export class SettingsController {
       throw new Error(`mode must be one of: ${PERMISSION_MODES.join(", ")}`);
     }
     const inEffect = await control.setMode(mode as PermissionMode);
-    this.settings = { ...this.settings, mode: inEffect };
-    this.hub.keepMode(own ? null : inEffect);
+    // Which model answers can go by the mode.
+    const { answeredBy: _, ...settings } = this.settings;
+    this.settings = settings;
+    this.beforePlan = null;
+    this.setMode(mode, inEffect);
+    this.hub.keepMode(own ? null : mode);
   }
 
   private async applyEffort(agent: SessionAgent, control: SessionControl, effort: unknown): Promise<void> {
@@ -192,6 +236,7 @@ export class SettingsController {
 
   private async apply(client: SessionClient<ErrorMsg>, msg: SettingsMsg): Promise<void> {
     const agent = this.hub.agent();
+    this.pending++;
     try {
       if (msg.type === "set-mode" && this.settings.readOnly) throw new Error(READ_ONLY_REASON);
       if (msg.type === "set-mode" && this.settings.coordinator) throw new Error(COORDINATOR_REASON);
@@ -201,8 +246,10 @@ export class SettingsController {
       if (msg.type === "set-model") await this.applyModel(agent, control, msg.model);
       else if (msg.type === "set-mode") await this.applyMode(control, msg.mode, msg.own === true);
       else await this.applyEffort(agent, control, msg.effort);
+      this.pending--;
       this.broadcast();
     } catch (e) {
+      this.pending--;
       this.broadcast();
       replyError(client, e);
     }

@@ -51,6 +51,12 @@ function pathOf({ protocol, host, pathname }: URL): string | null {
   return organization ? `/${organization}${pathname.replace(/^\/DefaultCollection(?=\/)/i, "")}` : null;
 }
 
+/** A pull request on GitHub, also its files, where a comment on them can be linked to. */
+const GITHUB_PULL = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d{0,9})(?:\/(?:files|changes))?\/?$/;
+
+/** The one comment a pull request's address on GitHub is of. A comment's number there has outgrown ten digits. */
+const GITHUB_COMMENT = /^#(?:issuecomment-|discussion_r|r)([1-9]\d{0,14})$/;
+
 /** The comment or the file in a pull request that an address is of. Whether there is such a one, the review finds out. */
 function placeIn(query: URLSearchParams): LinkPlace | null {
   const thread = query.get("discussionId") ?? "";
@@ -60,12 +66,29 @@ function placeIn(query: URLSearchParams): LinkPlace | null {
   return path && !path.endsWith("/") ? { path } : null;
 }
 
-type Target = { kind: "item" | "pull"; organization: string; id: number; place?: LinkPlace };
+/** `repository`: a pull request's by its name on GitHub, where `organization` is its owner. */
+type Target = {
+  kind: "item" | "pull";
+  organization: string;
+  repository?: string;
+  id: number;
+  place?: LinkPlace;
+};
 
-/** The work item or the pull request an address in Azure DevOps is of; null for any other address. */
+/** The pull request an address on GitHub is of; null for any other page there. */
+function onGitHubOf({ pathname, hash }: URL): Target | null {
+  const [, organization, repository, id] = GITHUB_PULL.exec(pathname) ?? [];
+  if (organization === undefined || repository === undefined) return null;
+  const [, comment] = GITHUB_COMMENT.exec(hash) ?? [];
+  const place = comment === undefined ? {} : { place: { thread: Number(comment) } };
+  return { kind: "pull", organization, repository, id: Number(id), ...place };
+}
+
+/** The work item or the pull request an address in Azure DevOps or on GitHub is of; null for any other address. */
 export function targetOf(href: string): Target | null {
   if (!URL.canParse(href)) return null;
   const url = new URL(href);
+  if (url.origin === "https://github.com") return onGitHubOf(url);
   const path = pathOf(url);
   if (path === null) return null;
   const item = ITEM.exec(path);
@@ -79,15 +102,16 @@ export function targetOf(href: string): Target | null {
 function openerOf(href: string, on: On, links: Links, organizations: readonly string[]): (() => void) | null {
   const target = targetOf(href);
   if (!target) return null;
-  const { kind, id, place = null } = target;
+  const { kind, id, place = null, repository } = target;
+  const pull = "pull" in on ? on.pull : undefined;
+  // The inbox has only repositories you track, so it says which are yours to open.
+  if (repository !== undefined)
+    return links.toPull({ organization: target.organization, repository, id, place }, pull, href);
   // Azure DevOps ignores case in it. From here on it is spelled as the sign-in has it, as everything read is.
   const organization = organizations.find((one) => one.toLowerCase() === target.organization.toLowerCase());
   if (organization === undefined) return null;
-  const from = "pull" in on ? on.pull : on.item;
-  const its = "pull" in on ? "pull" : "item";
-  if (kind === its && from.organization === organization && from.id === id) return null;
-  const pull = "pull" in on ? on.pull : undefined;
   if (kind === "pull") return links.toPull({ organization, id, place }, pull, href);
+  if ("item" in on && on.item.organization === organization && on.item.id === id) return null;
   const item = { organization, id, title: "" };
   return "pull" in on ? () => links.onItem(item, pull, href) : () => on.onItem({ ...item, link: href });
 }

@@ -29,7 +29,7 @@ const gone: Partial<SessionInfo> = {
 
 function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlotProps> = {}) {
   let sessions: SessionSnapshot[] = [];
-  const list = (next: Partial<SessionInfo>) => {
+  const list = (next: Partial<SessionInfo>, says: Partial<SessionSnapshot> = {}) => {
     sessions = [
       {
         info: { id: "1", cwd: "/work/shop-web", state: "running", startedAt: AT, ...next },
@@ -43,6 +43,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
           mcp: { servers: null, said: null },
           starting: false,
         },
+        ...says,
       },
     ];
   };
@@ -102,9 +103,9 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
     />,
   );
-  const now = (next: Partial<SessionInfo>) =>
+  const now = (next: Partial<SessionInfo>, says?: Partial<SessionSnapshot>) =>
     act(() => {
-      list(next);
+      list(next, says);
       changed();
     });
   return { ...on, startAgain, makeFolder, onArchive, now };
@@ -335,5 +336,27 @@ describe("the chat of a session whose folder another one switched (SS8)", () => 
   it("names nobody it doesn't know, and says that a turn under way has it", () => {
     chat({ switched: { ...switched, by: null } }, { startedAt: AT, end: "done" } as TurnInfo, { busy: true });
     expect(says()).toContain("It was switched 2 min ago. Claude has been told.");
+  });
+});
+
+describe("the line on what runs in place of your pick", () => {
+  it("says so until OK, also after you looked at another session, and again the next time", () => {
+    const picked = { model: null, effort: null, mode: "auto", models: [], readOnly: false };
+    const asks = { settings: { ...picked, runsIn: "default" } };
+    const line = () => document.querySelector(".kd-switched [role=status]")?.textContent;
+    const { now } = chat({}, { startedAt: AT });
+    now({}, { settings: picked });
+    expect(line()).toBeUndefined();
+    now({}, asks);
+    expect(line()).toBe("Claude Code asks first now. You picked Auto.");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(line()).toBeUndefined();
+    cleanup();
+    const again = chat({}, { startedAt: AT });
+    again.now({}, asks);
+    expect(line()).toBeUndefined();
+    again.now({}, { settings: picked });
+    again.now({}, asks);
+    expect(line()).toBe("Claude Code asks first now. You picked Auto.");
   });
 });

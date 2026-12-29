@@ -757,6 +757,15 @@ export class SessionHub {
     }
   }
 
+  /** Claude Code runs in another mode than `before`, or says for the first time which one it is in. */
+  onMode(mode: string, before: string | null): void {
+    this.settings.runsInMode(mode, before);
+  }
+
+  onAnsweredBy(model: string): void {
+    this.settings.answeredBy(model);
+  }
+
   /** Tells main the permission mode a restart goes on in; null is the user's own default. */
   keepMode(mode: string | null): void {
     const known = PERMISSION_MODES.find((m) => m === mode);

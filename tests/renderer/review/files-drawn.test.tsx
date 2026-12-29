@@ -68,7 +68,7 @@ function openPull() {
         ...yours,
         ...{
           failedBuilds: [],
-          buildsTrouble: null,
+          buildsTrouble: () => null,
           fixBuild: refused,
           setWaiting: refused,
           suggest: refused,

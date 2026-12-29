@@ -299,7 +299,11 @@ the menu open and `SM-rail` is the rail. They win over every older board on the 
 
 The `ST-*` boards are the session menu ([#2323](https://github.com/snuffish-labs/moonvane/issues/2323)), at 1440×900 in both
 themes, taken from the build on 2026-12-29 after direction *A · Everything in one menu* that Snuffish picked from
-[three](https://claude.ai/artifact/E9Yyfmz3kVefUpvquX3hUv). `ST-older` has the older models open, and `CO-menu` is a
+[three](https://claude.ai/artifact/E9Yyfmz3kVefUpvquX3hUv). `ST-runs-model` and `ST-runs-mode` have another model or
+mode running than the one picked, the second with the menu open. They are drawn over the build in Mocha and Latte on
+2026-12-29, after directions *A · Both, side by side* and *C · A line over the message box*, both of which Snuffish picked from
+[three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh) for
+[#2330](https://github.com/snuffish-labs/moonvane/issues/2330). `ST-older` has the older models open, and `CO-menu` is a
 coordinator's. They replace the canvas's `V-Menu`.
 
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),

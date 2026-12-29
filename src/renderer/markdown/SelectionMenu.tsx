@@ -133,9 +133,11 @@ export function SelectionMenu(props: { view: EditorView; onlyLines: boolean; pre
       onFocus={() => setInside(true)}
       onBlur={() => setInside(false)}
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || open) return;
+        if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
+        // A menu that just opened doesn't have the focus yet.
+        setOpen(false);
         back();
       }}
     >

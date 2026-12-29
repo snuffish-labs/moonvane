@@ -167,7 +167,7 @@ const view = (
         bringIn: nope,
         setWaiting: nope,
         failedBuilds: [],
-        buildsTrouble: null,
+        buildsTrouble: () => null,
         fixBuild: nope,
         suggest: () => Promise.resolve([]),
         ringOf: () => "working",
@@ -955,13 +955,12 @@ describe("Your PR on GitHub (plan GH6)", () => {
     await waitFor(() => expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 87 }), sent));
   });
 
-  it("doesn't call a failed check optional, nor give Azure DevOps' trouble as why it can't be read", async () => {
+  it("doesn't call a failed check optional", async () => {
     const failed = { id: "t", name: "test", about: "build", state: "failed", blocking: false } as const;
     const checks = { build: "failed", policies: { passed: 0, required: 0 }, list: [failed] } as const;
     open(
       synced([{ ...hub, checks: { ...checks, list: [failed] } }]),
       vi.fn(() => Promise.resolve(THREADS)),
-      { buildsTrouble: "the sign-in ran out" },
     );
     const view = await screen.findByRole("region", { name: "Your PR #87" });
     fireEvent.click(within(view).getByRole("tab", { name: /^Checks/ }));
@@ -1131,7 +1130,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
           bringIn: () => Promise.reject(new Error("no")),
           setWaiting: () => Promise.reject(new Error("no")),
           failedBuilds: [],
-          buildsTrouble: null,
+          buildsTrouble: () => null,
           fixBuild: () => Promise.reject(new Error("no")),
           suggest: () => Promise.resolve([]),
           ringOf: () => null,
@@ -1294,6 +1293,34 @@ describe("Checks of your own pull request (#2077)", () => {
     expect(cards()[0]).toContain("failed 35m agoA test");
   });
 
+  it("shows a failed job's log on GitHub on that job's own check, and only the way to another service's", async () => {
+    const at = { organization: "harbor/web", project: "web", repositoryId: "501", repository: "web", pull: 87 };
+    const url = "https://github.com/harbor/web/actions/runs/7";
+    const run = { ...FAILED, ...at, url, step: { ...FAILED.step, page: "/job/70#step:3:1" } } as ExplainedBuild;
+    const scan: ExplainedBuild = {
+      ...{ ...FAILED, ...at, id: 0, pipeline: "Scan", elsewhere: true, step: null, cause: null },
+      url: "https://scan.example/1",
+    };
+    const failed = (name: string, over: Partial<Policy>) =>
+      policy(name, "build", "failed", { blocking: false, ...over });
+    const list = checks(
+      failed("test", { build: 7, job: 70 }),
+      failed("test, again", { build: 7, job: 700 }),
+      failed("Scan", {}),
+    );
+    const on = { host: "github", organization: "harbor", repository: "web", repositoryId: "501", id: 87 } as const;
+    // The same number in a repository of another owner is another pull request.
+    const others = [{ ...run, organization: "else/web" }, run, scan];
+    const { panel } = await openChecks({ ...on, checks: list }, { failedBuilds: others });
+    expect(cards()).toEqual([
+      "testfailed 35m ago on abcA test still expects 8 columns.86 passed, 1 failed\nexit code 1\nOpen the log ↗",
+      "test, againfailed",
+      "Scanfailed 35m ago on abcAnother service ran this check, and only its own page says why it failed.Open the check ↗",
+    ]);
+    expect(panel.getByRole("link", { name: "Open the log ↗" }).getAttribute("href")).toBe(`${url}/job/70#step:3:1`);
+    expect(panel.getByRole("button", { name: /^Fix in a session/ })).toBeTruthy();
+  });
+
   it("picks with J and K, and ↵ sends the picked build to the session, then opens that", async () => {
     const fixBuild = vi.fn(() => Promise.resolve("s-7"));
     const onOpenSession = vi.fn();
@@ -1323,7 +1350,7 @@ describe("Checks of your own pull request (#2077)", () => {
     expect(panel.queryByRole("button")).toBeNull();
     expect(panel.queryByText(/Fixes go to its session/)).toBeNull();
     cleanup();
-    await openChecks(of, { buildsTrouble: "The token can't read your builds." });
+    await openChecks(of, { buildsTrouble: () => "The token can't read your builds." });
     expect(cards()).toEqual(["CImust pass · failedCouldn't read why it failed: The token can't read your builds."]);
   });
 

@@ -556,7 +556,7 @@ export function serveSessions<
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
   /**
-   * The default model's label, kept a minute: asking takes a Claude Code process, and home and the sheet ask as they
+   * The default model's label, kept a minute once known: asking takes a Claude Code process, and home and the sheet ask as they
    * show. A label only: when Claude Code can't say, the log has why and the picker says "Default model".
    */
   let modelLabel: { at: number; label: Promise<string | null> } | null = null;
@@ -1109,7 +1109,14 @@ export function serveSessions<
   handle(CLAUDE_MODE, (cwd) => settings.defaultMode(cwd === undefined ? undefined : knownFolders.check(cwd, home)));
   const globalModelLabel = () => {
     const t = now();
-    if (!modelLabel || t - modelLabel.at > MODEL_LABEL_MS) modelLabel = { at: t, label: readModelLabel() };
+    if (!modelLabel || t - modelLabel.at > MODEL_LABEL_MS) {
+      const entry = { at: t, label: readModelLabel() };
+      modelLabel = entry;
+      // One it couldn't tell isn't kept: Claude Code can be too slow once and answer the next time.
+      void entry.label.then((label) => {
+        if (label === null && modelLabel === entry) modelLabel = null;
+      });
+    }
     return modelLabel.label;
   };
   handle(CLAUDE_MODEL, async (cwd) => {
@@ -1132,6 +1139,9 @@ export function serveSessions<
     if (!cached || cached.key !== key || t - cached.at > MODEL_LABEL_MS) {
       const entry = { at: t, key, label: readModelLabel(folder, project) };
       folderModelLabels.set(folder, entry);
+      void entry.label.then((label) => {
+        if (label === null && folderModelLabels.get(folder) === entry) folderModelLabels.delete(folder);
+      });
       return entry.label;
     }
     return cached.label;

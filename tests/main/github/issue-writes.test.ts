@@ -29,6 +29,7 @@ async function opened(hub = issueOnGitHub(), profile = mkdtempSync(join(tmpdir()
     readSettings: () => ({ readCode: false, neverRead: {} }),
     reviewFolders: () => [],
     onComments: () => undefined,
+    onMergeFailed: () => undefined,
     fetch: hub.get,
     onChange: () => undefined,
     log,

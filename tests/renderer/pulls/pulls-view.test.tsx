@@ -119,7 +119,7 @@ const noYours = {
   bringIn: nope,
   setWaiting: nope,
   failedBuilds: [],
-  buildsTrouble: null,
+  buildsTrouble: () => null,
   fixBuild: nope,
   suggest: nope,
   ringOf: () => null,
@@ -1142,6 +1142,19 @@ describe("the pull request inbox", () => {
         cleanup();
         show(synced([hub(null)], { failures: [failure] }));
         expect(bodyOf("Change 4").getByText("Merge when synced")).toBeTruthy();
+      });
+
+      it("isn't offered while GitHub is still at it, and is again once that came to nothing", () => {
+        const at = (sent: object) => {
+          const pull = hub(null);
+          const inbox = synced([{ ...pull, merging: { ...merging, queue: null, ...sent } }]);
+          return <PullsView {...props()} inbox={inbox} />;
+        };
+        const shown = render(at({ sent: true }));
+        expect(rowOf("Change 4").getByText("Merge sent")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /^Merge…/ })).toBeNull();
+        shown.rerender(at({}));
+        screen.getByRole("button", { name: /^Merge…/ });
       });
 
       it("isn't offered in the queue, and is again once it is thrown out, though it was sent before", async () => {
