@@ -47,6 +47,7 @@ export {
 } from "./inbox/inbox.js";
 export { KeptInbox } from "./inbox/kept-inbox.js";
 export { hostOfKey, numberOfKey } from "./number.js";
+export { fileIn } from "./reads/file-in.js";
 export {
   type FirstRead,
   type FirstReadAsk,
@@ -85,6 +86,16 @@ export {
 } from "./review/review.js";
 export { type ViewedFile, ViewedFiles, viewedKey, viewedMarkOf } from "./review/viewed.js";
 export { BuildCauses, causeOf, causeRequest } from "./waits/build-causes.js";
+export {
+  commentsIn,
+  draftOf,
+  draftRequest,
+  type ReplyDraft,
+  type Summary,
+  summaryOf,
+  summaryRequest,
+  upToOf,
+} from "./waits/discussion-words.js";
 export { aroundFailure } from "./waits/failed-log.js";
 export { MentionNotes } from "./waits/mention-notes.js";
 export { plainText, waiting } from "./waits/waiting.js";

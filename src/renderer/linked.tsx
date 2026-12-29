@@ -1,5 +1,5 @@
 // Links between pull requests and work items (issue 1805): one MoonVane can show opens here, and Esc there comes back.
-// Any other opens in Azure DevOps, and says so with ↗.
+// Any other opens in Azure DevOps or on GitHub, and says so with ↗.
 
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { createContext, type ReactNode, type Ref, useContext } from "react";
@@ -12,12 +12,12 @@ export type Links = {
   /** `on`: the pull request the link stands on, if it stands on one. `written`: its address, where a text holds it. */
   onItem: (item: OpenItem, on?: PullKey, written?: string) => void;
   /**
-   * Opens a pull request; null for one that isn't in the inbox, such as an abandoned one. An address in a text doesn't
-   * have the repository's id, and needs none: Azure DevOps numbers pull requests across the organization. `place`: what
-   * in it the address is of.
+   * Opens a pull request; null for one that isn't in the inbox, such as an abandoned one, and for `on` itself. An
+   * address in a text doesn't have the repository's id: Azure DevOps numbers pull requests across the organization, and
+   * one on GitHub has the `repository`'s name. `place`: what in it the address is of.
    */
   toPull: (
-    pull: Omit<PullKey, "repositoryId"> & Partial<PullKey> & { place?: LinkPlace | null },
+    pull: Omit<PullKey, "repositoryId"> & Partial<PullKey> & { repository?: string; place?: LinkPlace | null },
     on?: PullKey,
     written?: string,
   ) => (() => void) | null;
@@ -28,7 +28,7 @@ export type Links = {
   backFrom?: number | string | null;
 };
 
-/** Null outside the window, as in the gallery, where every link goes to Azure DevOps. */
+/** Null outside the window, as in the gallery, where every link goes to the browser. */
 export const Linked = createContext<Links | null>(null);
 
 function Way(props: {

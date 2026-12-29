@@ -149,5 +149,7 @@ same view, with the same keys. What differs:
 - **Set Waiting for Reviewer** adds a label of that name. GitHub makes the label the first time you set it in a repository.
 - Comments on the whole pull request stand under the threads, with yours among them. Nobody can resolve one on GitHub,
   so they don't count as comments to work through. **Reply** (R) posts your answer as one more comment.
-- **Checks** doesn't say why a check failed, nor which must pass: GitHub doesn't tell. **Open on GitHub** has their logs.
+- **Checks** doesn't say which checks must pass: GitHub doesn't tell. A failed one that GitHub Actions ran for you says why,
+  with the end of its log and **Fix in a session**. Where several jobs of one run failed, only the first has its log. A
+  check that another service ran has only its link.
 - **Merge…** has [GitHub's ways to merge](review-a-teammates-pr.md#merge-your-own), and its merge queue.

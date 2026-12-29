@@ -70,7 +70,7 @@ const PULLS = `query ($ids: [ID!]!) {
       }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes {
         __typename
-        ... on CheckRun { id name status conclusion }
+        ... on CheckRun { id name status conclusion detailsUrl }
         ... on StatusContext { id context state }
       } } } } } }
     }
@@ -130,6 +130,13 @@ function stateOf(check: Json): Policy["state"] {
   return ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(String(check.conclusion)) ? "passed" : "failed";
 }
 
+/** The GitHub Actions run and the job in it a check is of, which only its address has; none for another service's. */
+function jobOf({ detailsUrl }: Json): Pick<Policy, "build" | "job"> {
+  const [, run, job] =
+    /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(String(detailsUrl)) ?? [];
+  return run === undefined || job === undefined ? {} : { build: Number(run), job: Number(job) };
+}
+
 /** GitHub's own word for all of them, also those past the ones in the list. */
 const BUILDS: Record<string, "passed" | "failed" | "running"> = {
   SUCCESS: "passed",
@@ -144,7 +151,10 @@ function checksOf(pull: Json): Checks {
   const rollup = inside(last.statusCheckRollup);
   const list = nodes(rollup.contexts).map((check): Policy => {
     const name = text(check.name ?? check.context, "a check");
-    return { id: text(check.id, "a check"), name, about: "build", state: stateOf(check), blocking: false };
+    return {
+      ...{ id: text(check.id, "a check"), name, about: "build", state: stateOf(check), blocking: false },
+      ...jobOf(check),
+    };
   });
   // Null when the branch asks for no review.
   if (typeof pull.reviewDecision === "string") {

@@ -289,6 +289,18 @@ describe("a pull request's checks and comments on GitHub", () => {
     });
   });
 
+  it("name the GitHub Actions run and the job a check is of, and none for another service's", async () => {
+    const at = (detailsUrl: string | null) => ({ ...passed, conclusion: "FAILURE", detailsUrl });
+    const job = at("https://github.com/harbor/web/actions/runs/17000000001/job/48000000002");
+    const said = await build("FAILURE", job, at("https://scan.example/actions/runs/1/job/2"), at(null));
+    if (!said || "error" in said) throw new Error("It has checks");
+    expect(said.list.map((p) => [p.build, p.job])).toEqual([
+      [17000000001, 48000000002],
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+  });
+
   it("are said to be cut when there are more than one read takes", async () => {
     const reviewThreads = { nodes: [], pageInfo: { hasNextPage: true } };
     const { missing } = await readPulls(WEB, "sam-l", "made-up", github([pull(1, { reviewThreads })]).get);

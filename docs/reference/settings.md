@@ -114,7 +114,7 @@ in `keys.json`, not here: see [keyboard shortcuts](keys.md#rebinding) and the [p
 | `readCode` | `true`, `false` | `true` | Claude reads the code of pull requests that wait on you, in MoonVane's own clone. |
 | `phone` | `true`, `false` | `false` | Phones you paired reach MoonVane over Tailscale ([decision 1651](../decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). While it is off, MoonVane opens no port and has no address there. |
 | `phoneAwake` | `true`, `false` | `false` | While `phone` is on and a session works or waits for you, main keeps the computer from sleeping. The screen may turn off, and closing the lid still puts it to sleep. |
-| `readDiscussions` | `true`, `false` | `true` | A session started from a work item gets the discussion under it. |
+| `readDiscussions` | `true`, `false` | `true` | A session started from a work item or an issue gets the discussion under it, and Claude may draft your replies and sum up long discussions. |
 | `followPulls` | `true`, `false` | `true` | A session started from a work item offers to link its pull request and move its tasks, when the pull request opens and when it is merged. |
 | `neverRead` | `organization/repository id` to the repository's name | `{}` | Azure DevOps repositories Claude never reads. The window takes one off with `readAgain`. |
 | `gitHub` | `true`, `false` | `false` | MoonVane uses the GitHub CLI's sign-in ([decision 2054](../decisions/2054-github-is-a-second-source.md)). Set with **Use the GitHub CLI** and **Stop using it** in Settings › Accounts. |

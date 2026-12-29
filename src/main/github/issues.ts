@@ -2,7 +2,7 @@
 // any other item of Azure DevOps. No Electron import: main passes both features in.
 
 import type { AzureDevOps } from "@moonvane/azure-devops";
-import type { TaskSuggestion, Unsent } from "@moonvane/azure-devops/protocol";
+import type { ReplyDraft, Summary, TaskSuggestion, Unsent } from "@moonvane/azure-devops/protocol";
 import { isObject } from "@moonvane/core/json-file";
 import type { GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
@@ -13,6 +13,7 @@ type DevOps = Pick<
   | "change"
   | "comment"
   | "createTasks"
+  | "draftReply"
   | "dropWaiting"
   | "item"
   | "itemPicture"
@@ -23,6 +24,7 @@ type DevOps = Pick<
   | "people"
   | "sendHeld"
   | "suggestTasks"
+  | "sumUp"
   | "teammates"
   | "waiting"
 >;
@@ -35,7 +37,10 @@ type LinkAsk = Parameters<DevOps["linkables"]>[1];
 
 export function bothItems(
   devOps: DevOps,
-  gitHub: Pick<GitHub, "createSubIssues" | "knownIssue" | "issue" | "linkables" | "people" | "suggestSubIssues">,
+  gitHub: Pick<
+    GitHub,
+    "createSubIssues" | "draftReply" | "issue" | "knownIssue" | "linkables" | "people" | "suggestSubIssues" | "sumUp"
+  >,
   writes: Pick<IssueWrites, "change" | "comment" | "drop" | "has" | "sendHeld" | "states" | "waiting">,
 ) {
   return {
@@ -57,6 +62,10 @@ export function bothItems(
       const issues = await gitHub.suggestSubIssues(key, discussion);
       return { tasks: issues.map((one) => ({ ...one, hours: null })), like: [], discussion };
     },
+    draft: (key: Key, anyway: boolean): Promise<ReplyDraft> =>
+      isIssue(key) ? gitHub.draftReply(key, anyway) : devOps.draftReply(key, anyway),
+    sumUp: (key: Key, upTo: number): Promise<Summary | null> =>
+      isIssue(key) ? gitHub.sumUp(key, upTo) : devOps.sumUp(key, upTo),
     teammates: (key: Key) => (isIssue(key) ? gitHub.people(key) : devOps.teammates(key)),
     createTasks: (key: Key, asked: NewTasks) => {
       if (!isIssue(key)) return devOps.createTasks(key, asked);

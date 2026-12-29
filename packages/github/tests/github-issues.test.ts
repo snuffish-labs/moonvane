@@ -39,7 +39,7 @@ afterEach(() => {
   for (const one of running.splice(0)) one.stop();
 });
 
-function started(profile = folder(), gitHub = true, get?: typeof fetch, suggested?: unknown) {
+function started(profile = folder(), gitHub = true, get?: typeof fetch, answer?: object) {
   const children: (EventEmitter & { sent: unknown[] })[] = [];
   const searches: string[] = [];
   const errors: string[] = [];
@@ -58,18 +58,18 @@ function started(profile = folder(), gitHub = true, get?: typeof fetch, suggeste
       return child as unknown as SyncChild;
     },
     forkHost: () => {
-      if (!suggested) throw new Error("Claude isn't asked here");
+      if (!answer) throw new Error("Claude isn't asked here");
       const host = Object.assign(new EventEmitter(), {
         kill: () => true,
-        postMessage: () =>
-          void host.emit("message", { type: "done", result: "", structuredOutput: { issues: suggested } }),
+        postMessage: () => void host.emit("message", { type: "done", result: "", structuredOutput: answer }),
       });
       return host as unknown as HostProcess;
     },
     ...{
-      readSettings: () => ({ readCode: false, neverRead: {} }),
+      readSettings: () => ({ readCode: true, readDiscussions: true, neverRead: {} }),
       reviewFolders: () => [],
       onComments: () => undefined,
+      onMergeFailed: () => undefined,
     },
     fetch:
       get ??
@@ -185,7 +185,9 @@ it("writes to an issue with the sign-in you have, and to none while you don't us
 
 it("suggests sub-issues, and makes them only under an issue you have open, then reads again", async () => {
   const site = issueOnGitHub();
-  const { hub, children, said } = started(folder(), true, site.get, [{ title: "Take a comma", text: "As in 59,33." }]);
+  const { hub, children, said } = started(folder(), true, site.get, {
+    issues: [{ title: "Take a comma", text: "As in 59,33." }],
+  });
   children[0]?.emit("message", { type: "ready" });
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
   children[0]?.emit("message", READ);
@@ -198,4 +200,54 @@ it("suggests sub-issues, and makes them only under an issue you have open, then 
   expect(await hub.createSubIssues(KEY, [], wanted)).toEqual({ state: "sent", made: [188] });
   expect(said.at(-1)).toMatch(/^github: sub-issues of .+#187 are sent, 1 made$/);
   await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(2));
+});
+
+it("drafts a reply and sums up the discussion of an issue you have open, and sends neither", async () => {
+  const site = issueOnGitHub();
+  const answer = { text: "It takes both.", why: null, path: null, line: null, summary: "Tove wrote first." };
+  const { hub, children } = started(folder(), true, site.get, answer);
+  children[0]?.emit("message", READ);
+  await expect(hub.draftReply(KEY, false)).rejects.toThrow("#187 has to be read again first");
+  await hub.issue(KEY);
+  expect(await hub.draftReply(KEY, false)).toEqual({ after: 31, text: "It takes both.", from: null });
+  expect(await hub.sumUp(KEY, 31)).toEqual({ upTo: 31, text: "Tove wrote first." });
+  expect(site.sent).toEqual([]);
+});
+
+it("gets no code for a draft while GitHub said to wait", async () => {
+  const linked = { number: 9, title: "Paste", url: "https://x", state: "OPEN", headRefOid: "a1" };
+  const none = { reviewRequests: { totalCount: 0 }, latestOpinionatedReviews: list() };
+  const comment = { fullDatabaseId: "31", body: "Both?", createdAt: SINCE.toISOString(), author: ISSUE.author };
+  const issue = {
+    ...ISSUE,
+    pulls: { totalCount: 1, nodes: [{ ...linked, ...none, repository: ISSUE.repository }] },
+    comments: { ...ISSUE.comments, nodes: [comment] },
+  };
+  const site = vi.fn(async () => Response.json({ data: { viewer: { login: "sam-l" }, repository: { issue } } }));
+  const { hub, children } = started(folder(), true, site as unknown as typeof fetch, { text: "It takes both." });
+  const pull = { organization: "harbor", repositoryId: "501", repository: "web", id: 9, source: "paste" };
+  children[0]?.emit("message", { ...READ, pulls: [pull] });
+  await hub.issue(KEY);
+  site.mockResolvedValueOnce(Response.json({}, { status: 429, headers: { "retry-after": "600" } }) as never);
+  await expect(hub.issue(KEY)).rejects.toThrow("asks MoonVane to wait");
+  await expect(hub.draftReply(KEY, false)).rejects.toThrow("asks MoonVane to wait");
+});
+
+it("drops a draft that comes after you stopped using GitHub", async () => {
+  const { hub, settings, children } = started(folder(), true, issueOnGitHub().get, { text: "It takes both." });
+  children[0]?.emit("message", READ);
+  await hub.issue(KEY);
+  const draft = hub.draftReply(KEY, false);
+  settings.gitHub = false;
+  hub.follow();
+  await expect(draft).rejects.toThrow("sign-in changed while Claude read");
+});
+
+it("drops a draft that comes after someone else signed in", async () => {
+  const { hub, children } = started(folder(), true, issueOnGitHub().get, { text: "It takes both." });
+  children[0]?.emit("message", READ);
+  await hub.issue(KEY);
+  const draft = hub.draftReply(KEY, false);
+  children[0]?.emit("message", { ...READ, account: { id: 8, login: "tove", name: "Tove N." } });
+  await expect(draft).rejects.toThrow("sign-in changed while Claude read");
 });

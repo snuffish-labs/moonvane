@@ -27,7 +27,7 @@ import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { TypeIcon } from "../../parts/TypeIcon.js";
 import { Nowhere } from "../../places/Nowhere.js";
 import { useWrittenBack, WrittenOn } from "../../written.js";
-import { inPlace, onGitHub } from "../host.js";
+import { inPlace } from "../host.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { linksTo, ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
@@ -214,7 +214,6 @@ function Picked(props: {
   const read = useItem(thread, items, SETTLE_MS, props.readAt);
   const { item, again } = read;
   const waits = waitsForYou(thread);
-  const hub = onGitHub(thread);
   const drafted = isDrafted(props.drafting.draft);
   const { comments } = thread;
   const folded = foldedCount(comments, waits ? thread.comment.id : null);
@@ -265,13 +264,7 @@ function Picked(props: {
         onScroll={onScroll}
       >
         {first && (
-          // Claude sums up an item of Azure DevOps only.
-          <Earlier
-            comments={[first, ...rest]}
-            {...{ open, onOpen, now, items }}
-            item={hub ? null : item}
-            root={props.root}
-          />
+          <Earlier comments={[first, ...rest]} {...{ open, onOpen, now, items }} item={item} root={props.root} />
         )}
         {!open && first && (
           <Folded

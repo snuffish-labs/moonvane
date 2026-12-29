@@ -921,12 +921,14 @@ opened over another keeps the address of the link that opened it (`link`), which
 
 A link written in a description or a discussion is untrusted text. `src/renderer/written.tsx` parses its address once
 (`targetOf`), and takes only `https://dev.azure.com` or the older `https://<organization>.visualstudio.com`, an
-organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path. Any other
+organization the sign-in reaches, in upper or lower case, and a work item's or a pull request's own path, or
+`https://github.com` with a pull request's path, which opens when the inbox has it by its owner, repository and number. Any other
 address goes to the browser, as every link did. `App` asks main for the organizations after each sync that worked
 (`SignedIn`). A view says what its texts are written on with `WrittenOn`; a
 text outside one, such as a cloud session's, and one you are about to send have links to the browser only.
 
-An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`) carries that as a
+An address of one comment or file in a pull request (`discussionId`, or `_a=files` with `path`; on GitHub only a
+comment's, which can be a reply's) carries that as a
 `LinkPlace`: a thread's number, digits only, or a path, which is only ever compared with the paths the pull request
 changes. It stays in the route (`place` in `PullsAt`) until you pick another row or go elsewhere.
 `src/renderer/pulls/linked-place.tsx` says in the panel what it is, with the threads read over `moonvane.pulls.threads`,
@@ -1596,7 +1598,7 @@ asked for the pull request first, as it may be in nobody's inbox. For each crite
 by: *met* without a file that is there counts as unclear. What it found is kept with the item, with the commit, so a
 later push shows that it is old. Settings › Accounts' *Code in PRs and branches* and *Per-repo opt out* stop it.
 
-**Drafts and summaries.** `item-words.ts` in main has Claude draft your reply to an opened item's discussion when you ask, and
+**Drafts and summaries.** `discussion-words.ts` in `packages/pulls`, run in main, has Claude draft your reply to an opened item's discussion when you ask, and
 sum up the older comments of a long one as you stop on it in *Threads*, and keeps it until they change or you sign out. A draft goes by the item and, when it links an open pull request that Claude may read, by
 its branch, read as for the criteria; without one, and for a summary, Claude gets no tools and an empty folder. What
 others wrote stands in the prompt as escaped JSON, so no comment can end the block it is quoted in. Neither is sent
@@ -1933,7 +1935,9 @@ Merging your own goes by the rules of [decision 0061](decisions/0061-merge-from-
 [2118](decisions/2118-the-merge-button-says-how-it-merges-on-github.md), in `merge.ts`. Main compares
 the commit you saw with GitHub's before it sends, and GitHub compares it again when it merges. GitHub answers with an id
 and merges after that (`merge-async`), so main looks for up to ten seconds how it went, and passes on the rule GitHub
-names when it says no. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
+names when it says no. One GitHub is still at after that answers `merging`. Main then follows it for up to ten minutes, and
+its row says *Merge sent* (`sent` in `HowToMerge`) until it is merged or in the queue. When it comes to nothing the row
+gets its button back, and a banner over the window says why. A branch you chose to delete goes only once it is merged, and only without a newer push. Where the
 target has a merge queue the same request puts it there. Each read brings its place in the queue, or why it was thrown
 out while that is the last thing that happened to it.
 
@@ -1950,6 +1954,11 @@ CLI is signed in as someone else, or you don't use GitHub, it stays and nothing 
 an empty folder and without tools (`sub-issues.ts`). What you approve is made one after the other, as
 [tasks](#azure-devops) are: main stops at the first that isn't made, says which are, and looks for one of yours with the
 same title before it makes any again. They don't wait for a connection.
+
+**Claude's words on an issue.** `issue-words.ts` in `packages/github` has Claude draft your reply and sum up a long
+discussion with the requests that [work items](#azure-devops) use. A draft goes by the code of the open pull
+request that was linked to the issue last, of those in your list that Claude may read; else by the issue alone, without
+tools. Of a very long discussion Claude gets the newest part. What Claude wrote is dropped when you stop using GitHub or sign in as someone else.
 
 ## Logs and feedback
 

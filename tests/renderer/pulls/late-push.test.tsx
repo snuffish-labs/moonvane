@@ -87,7 +87,7 @@ function Shown(props: {
       threads={() => Promise.resolve([])}
       yours={{
         ...{ fix: nope, reply: nope, push: nope, bringIn: nope, setWaiting: nope, fixBuild: nope },
-        ...{ failedBuilds: [], buildsTrouble: null, onOpenSession: vi.fn(), ringOf: () => "working" },
+        ...{ failedBuilds: [], buildsTrouble: () => null, onOpenSession: vi.fn(), ringOf: () => "working" },
         fixState: () => Promise.resolve(null),
         suggest: () => Promise.resolve([]),
         seen: () => Promise.resolve(),

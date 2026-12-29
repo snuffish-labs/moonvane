@@ -330,6 +330,9 @@ there stand in **My work** too, in the same groups. Under the title a row names 
   sheet or the box you write in shows all that is sent, and the sheet's title names the repository, and nothing goes before you press Send or Post. Where a
   repository has no statuses, you can close an issue as done or not planned, or open it again. **Duplicate** asks for
   the issue it repeats. Milestones and who is assigned are changed on GitHub.
+- **Draft with Claude**, on the page and in **Threads** (D), writes your answer as on a work item. It goes by the issue,
+  and by the code of the open pull request that closes it when that one is in your list. A long discussion in
+  **Threads** is summed up too.
 - **Break an issue down.** Press **T** on its page, or click **Add** beside its sub-issues. Claude reads the issue and
   suggests sub-issues, each with a text, and N adds one of your own, also while Claude reads. Open a row to change its
   text, pick who gets it, untick what you don't want, and press **Create** (⌘↵). Nothing is created before that. Claude

@@ -90,10 +90,13 @@ describe("merging on GitHub", () => {
     expect(merge).toHaveBeenCalledOnce();
   });
 
-  it("says the branch stays when GitHub is still at it", async () => {
-    const { dialog } = open(pull(), "merging");
+  it("says GitHub is still at it, and leaves it to the row to say so after that", async () => {
+    const { dialog, onSent } = open(pull(), "merging");
     await press(/^Squash and merge/);
-    expect(dialog.textContent).toContain("#7 leaves the list when it is done. The branch pay isn't deleted.");
+    expect(dialog.textContent).toContain(
+      "#7 leaves the list when it is done. If it can't be merged, MoonVane says why.",
+    );
+    expect(onSent).not.toHaveBeenCalled();
   });
 
   it("says the way it merges in the button, the one you used last, and has the others the repository allows beside it", async () => {

@@ -47,20 +47,24 @@ function cameFrom(
   };
 }
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Whether a link to `to` is to this pull request. */
+function isTo(p: InboxPull, to: Parameters<Links["toPull"]>[0]): boolean {
+  if (p.id !== to.id) return false;
+  if (to.repositoryId !== undefined) return p.organization === to.organization && p.repositoryId === to.repositoryId;
+  // An owner on GitHub can have an organization's name in Azure DevOps, and the same numbers. GitHub ignores case.
+  if (to.repository === undefined) return !onGitHub(p) && p.organization === to.organization;
+  return onGitHub(p) && same(p.organization, to.organization) && same(p.repository, to.repository);
+}
+
 /** What the links that stand in `at` do. */
 export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
   onItem: (item, on) => go({ view: "devops", open: [item], from: cameFrom(at, { on }, sessionName) }),
   toPull: (to, on, written) => {
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
-    const pull = pulls.find(
-      (p) =>
-        // Links lead to Azure DevOps's: an owner on GitHub can have an organization's name, and the same numbers.
-        !onGitHub(p) &&
-        p.organization === to.organization &&
-        p.id === to.id &&
-        (to.repositoryId === undefined || p.repositoryId === to.repositoryId),
-    );
-    if (!pull) return null;
+    const pull = pulls.find((p) => isTo(p, to));
+    if (!pull || (on && keyOf(on) === keyOf(pull))) return null;
     return () =>
       go({
         ...{ view: "pulls", row: keyOf(pull), open: null, place: to.place ?? null },

@@ -93,8 +93,8 @@ export type YoursActions = {
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
   /** The failed builds on your branches, as last read. */
   failedBuilds: readonly ExplainedBuild[];
-  /** Why some may be missing from those; null when they all came. */
-  buildsTrouble: string | null;
+  /** Why some on the pull request's host may be missing from those; null when they all came. */
+  buildsTrouble: (pull: InboxPull) => string | null;
   /** Sends a failed build of the pull request to its session to fix, as `fix` does a thread. */
   fixBuild: (pull: InboxPull, build: ExplainedBuild, step: FailedStep) => Promise<string>;
   /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
@@ -586,7 +586,7 @@ export function YourPull(props: {
           <YourChecks
             {...{ pull, now, fixOf, ringOf: actions.ringOf, asks: Boolean(props.asks) }}
             of={checkList}
-            trouble={actions.buildsTrouble}
+            trouble={actions.buildsTrouble(pull)}
           />
         )}
         {shown === "iterations" && (
@@ -610,7 +610,7 @@ export function YourPull(props: {
                 <>
                   <CommentsHead open={open.length} asked={asked.length} suggesting={suggesting} onNext={next} />
                   <YoursAlerts seenError={seenError} openError={openError} />
-                  <NoCard place={place} threads={loaded.threads} cards={[...open, ...talk]} />
+                  <NoCard pull={pull} place={place} threads={loaded.threads} cards={[...open, ...talk]} />
                   <ul className="kd-yours-list">{open.map(card)}</ul>
                   <Talk>{talk.map(card)}</Talk>
                 </>

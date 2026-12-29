@@ -12,10 +12,12 @@ function places() {
     itemPicture: vi.fn(() => Promise.reject(new Error("azure picture"))),
     ...{ change: asked("azure"), comment: asked("azure"), itemStates: asked("azure"), itemSprints: asked("azure") },
     ...{ people: asked("azure"), linkables: asked("azure"), dropWaiting: asked("azure"), sendHeld: asked("azure") },
+    ...{ draftReply: asked("azure"), sumUp: asked("azure") },
     ...{ suggestTasks: asked("azure"), teammates: asked("azure"), createTasks: asked("azure") },
   };
   const gitHub = {
     ...{ knownIssue: vi.fn(() => null), issue: asked("github"), people: asked("github"), linkables: asked("github") },
+    ...{ draftReply: asked("github"), sumUp: asked("github") },
     suggestSubIssues: vi.fn(async () => [{ title: "Take a comma", text: "As in 59,33." }]),
     createSubIssues: vi.fn(async () => ({ state: "sent" as const, made: [188] })),
   };
@@ -73,6 +75,8 @@ it("sends each change to the place its item is in, and lists what waits for both
     await expect(both.comment(key, comment)).rejects.toThrow(place);
     await expect(both.change(key, move)).rejects.toThrow(place);
     await expect(both.people(key)).rejects.toThrow(place);
+    await expect(both.draft(key, false)).rejects.toThrow(place);
+    await expect(both.sumUp(key, 1)).rejects.toThrow(place);
     await expect(both.linkables(key, { sign: "#", query: "12" })).rejects.toThrow(place);
   }
   expect(both.states(issue)).toEqual([]);

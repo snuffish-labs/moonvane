@@ -37,12 +37,14 @@ import {
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
+  type ReplyDraft,
   readSeenComments,
   readyToSolve,
   reopenedContext,
   repairCheckouts,
   type SeenComments,
   type SentReview,
+  type Summary,
   type ThreadSuggestion,
   type Unpushed,
   unpushed,
@@ -77,6 +79,7 @@ import { RateLimited } from "./api/ask.js";
 import { readChanged } from "./issues/changed.js";
 import { readIssue } from "./issues/issue.js";
 import { linkablesFor, peopleOf } from "./issues/issue-names.js";
+import { IssueWords } from "./issues/issue-words.js";
 import { type Changed, type Commented, changeIssue, commentOn } from "./issues/issue-write.js";
 import { KeptIssues } from "./issues/kept-issues.js";
 import { searchIssues } from "./issues/search.js";
@@ -102,7 +105,7 @@ import type {
 } from "./protocol.js";
 import { type BranchOf, type PullOf, pullFrom } from "./pulls/branch-pull.js";
 import { askEnd, type LeftPull, openPull } from "./pulls/ends.js";
-import { type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
+import { BranchLeft, type GitHubMergeAsk, type GitHubMergeState, mergeOnGitHub } from "./pulls/merge.js";
 import { type DraftPull, type OpenedPull, openDraft } from "./pulls/open-pull.js";
 import { type Placement, placeOnGitHub } from "./pulls/place.js";
 import {
@@ -148,12 +151,15 @@ export class GitHub {
   private readonly firstReads: FirstReads;
   private readonly keptIssues: KeptIssues;
   private readonly waits: Waits;
+  private words: IssueWords;
   /** Claude's reads of pushes, by the push: each costs a read of code. */
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** Claude's next steps on your own, by the pull request, its head and what was said. */
   private readonly suggestions = new Map<string, Promise<ThreadSuggestion[]>>();
   /** Your pull requests being merged now, by `viewedKey`: each merge is sent once. */
   private readonly merging = new Set<string>();
+  /** The commit of each merge GitHub took long over, by `viewedKey`, unless it came to nothing. */
+  private readonly slow = new Map<string, string>();
   /** Pull requests that no longer ask you, by `viewedKey`, while your drafts go there: each is sent once. */
   private readonly postingLeft = new Set<string>();
   /** Reviewers' comments on your own pull requests that you haven't seen. */
@@ -179,8 +185,8 @@ export class GitHub {
       forkSync: () => SyncChild;
       /** Forks Claude's read-only host (decision 0007) in a pull request's worktree. */
       forkHost: (cwd: string) => HostProcess;
-      /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
-      readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** Settings › Accounts' Code in PRs and branches, Per-repo opt out and Discussions, as they are now. */
+      readSettings: () => { readCode: boolean; neverRead: Record<string, string>; readDiscussions: boolean };
       /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the list. */
       reviewFolders: () => readonly string[];
       fetch: typeof fetch;
@@ -188,6 +194,8 @@ export class GitHub {
       onChange: (state: GitHubState, added: readonly Discussion[]) => void;
       /** The reviewers' new comments changed; `added` are those a read just found. */
       onComments: (added: NewComment[]) => void;
+      /** What went wrong with a merge that GitHub was still at when `merge` answered; it can be merged all the same. */
+      onMergeFailed: (why: string) => void;
       log: GitHubLog;
     },
   ) {
@@ -215,6 +223,7 @@ export class GitHub {
     this.keptIssues = new KeptIssues(join(folder, "issues.json"), (err) =>
       deps.log.error("keeping your issues on GitHub for offline", err),
     );
+    this.words = this.newWords();
     this.waits = new Waits({
       file: join(folder, "mentions.json"),
       reads: this.reads,
@@ -233,6 +242,7 @@ export class GitHub {
       {
         read: (read) => {
           const at = new Date().toISOString();
+          if (read.account.login !== this.login()) this.words = this.newWords();
           this.read = { ...read, at, issues: this.keptIssues.read(read.account.login, at, read.issues) };
           this.error = null;
           this.wantReads();
@@ -287,6 +297,7 @@ export class GitHub {
       this.read = null;
       this.error = null;
       this.keptIssues.forget();
+      this.words = this.newWords();
       this.waits.forget();
       this.firstReads.want([], []);
       this.firstReads.stop();
@@ -355,12 +366,50 @@ export class GitHub {
    */
   async suggestSubIssues(key: IssueKey, discussion: boolean): Promise<SuggestedIssue[]> {
     const issue = await this.issue(key);
-    const cwd = await mkdtemp(join(tmpdir(), "moonvane-split-"));
+    return this.alone((cwd) => this.reads.ask(suggestRequest(cwd, issue, discussion), suggestedOf));
+  }
+
+  /** Runs `ask` in an empty folder, for what needs no code. */
+  private async alone<T>(ask: (cwd: string) => Promise<T>): Promise<T> {
+    const cwd = await mkdtemp(join(tmpdir(), "moonvane-issue-"));
     try {
-      return await this.reads.ask(suggestRequest(cwd, issue, discussion), suggestedOf);
+      return await ask(cwd);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
+  }
+
+  private newWords(): IssueWords {
+    return new IssueWords({
+      known: (key) => this.knownIssue(key)?.item ?? null,
+      mayRead: () => this.deps.readSettings().readDiscussions,
+      ask: (request, parse) => this.reads.ask(request, parse),
+      alone: (ask) => this.alone(ask),
+      pull: (key) => {
+        const pull = this.find(key);
+        return pull && this.mayRead(pull) ? pull : null;
+      },
+      inCode: (pull, ask) =>
+        this.whileOn((token) => this.reads.read(pull, this.codeOf(pull, null, token), ({ cwd }) => ask(cwd))),
+    });
+  }
+
+  /** Claude drafts your reply to an issue you opened. Nothing is sent. */
+  draftReply(key: IssueKey, anyway: boolean): Promise<ReplyDraft> {
+    return this.forYou((words) => words.draft(key, anyway));
+  }
+
+  /** Claude sums up an opened issue's discussion, up to and with the comment `upTo`; null when it may read none. */
+  sumUp(key: IssueKey, upTo: number): Promise<Summary | null> {
+    return this.forYou((words) => words.sumUp(key, upTo));
+  }
+
+  /** What Claude answers, unless someone else is signed in by then, or MoonVane no longer uses GitHub. */
+  private async forYou<T>(ask: (words: IssueWords) => Promise<T>): Promise<T> {
+    const { words } = this;
+    const said = await ask(words);
+    if (words !== this.words) throw new Error("The GitHub sign-in changed while Claude read.");
+    return said;
   }
 
   // A write to GitHub: only Create on the sheet that shows them leads here (decision 0059).
@@ -503,6 +552,8 @@ export class GitHub {
       firstRead: this.firstReads.stateOf(pull),
       toWorkThrough: pull.group === "yours" && !("error" in pull.comments) ? pull.comments.open : null,
       ...this.viewedOf(pull),
+      ...(pull.merging &&
+        this.slow.get(viewedKey(pull)) === pull.head && { merging: { ...pull.merging, sent: true as const } }),
     };
   }
 
@@ -796,14 +847,42 @@ export class GitHub {
     if (this.merging.has(at)) throw new Error(`#${key.id} is being merged already`);
     this.merging.add(at);
     try {
-      const state = await this.write(key, ask.way ? "merging" : "putting in the merge queue", (pull, token) =>
+      const took = await this.write(key, ask.way ? "merging" : "putting in the merge queue", (pull, token) =>
         mergeOnGitHub(pull, ask, token, this.deps.fetch),
       );
-      if (state === "queued") this.isQueued(at);
-      return state;
+      if (took.state === "queued") this.isQueued(at);
+      if (took.state === "merging") void this.followMerge(key, ask.head, took.end);
+      return took.state;
+    } finally {
+      if (!this.slow.has(at)) this.merging.delete(at);
+      // Merged, it leaves the list; refused for a new push, it gets the new head.
+      this.readNow();
+    }
+  }
+
+  /** Waits for a merge that GitHub is still at, which its row says meanwhile, and says why when it comes to nothing. */
+  private async followMerge(key: PullKey, head: string, end: () => Promise<"merged" | "queued">): Promise<void> {
+    const at = viewedKey(key);
+    this.slow.set(at, head);
+    this.tell();
+    let isMerged = false;
+    const ended = () =>
+      end().catch((err: unknown) => {
+        isMerged = err instanceof BranchLeft;
+        throw err;
+      });
+    try {
+      const state = await this.write(key, "a merge GitHub took long over", ended);
+      if (state === "queued") {
+        this.slow.delete(at);
+        this.isQueued(at);
+      }
+    } catch (err) {
+      if (!isMerged) this.slow.delete(at);
+      this.tell();
+      this.deps.onMergeFailed(err instanceof Error ? err.message : String(err));
     } finally {
       this.merging.delete(at);
-      // Merged, it leaves the list; refused for a new push, it gets the new head.
       this.readNow();
     }
   }

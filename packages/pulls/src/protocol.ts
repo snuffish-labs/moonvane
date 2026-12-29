@@ -40,6 +40,7 @@ export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./
 export { WAITING_FOR_REVIEWER } from "./review/reviewer-tag.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./review/threads.js";
 export type { ViewedFile } from "./review/viewed.js";
+export type { ReplyDraft, Summary } from "./waits/discussion-words.js";
 export type {
   BuildCause,
   CauseState,
@@ -76,7 +77,8 @@ export type Reviewer = {
 /**
  * One branch policy that applies to a pull request, by the name the host gives it, and where it stands. Two can
  * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
- * `build` is the number of the build a build policy last asked for; absent before it has, and on the others.
+ * `build` is the number of the build a build policy last asked for; absent before it has, and on the others. `job` is
+ * the check's own job in it on GitHub, where a build has a check for each.
  */
 export type Policy = {
   id: string;
@@ -85,6 +87,7 @@ export type Policy = {
   state: "passed" | "failed" | "running";
   blocking: boolean;
   build?: number;
+  job?: number;
 };
 
 /**
@@ -145,6 +148,8 @@ export type HowToMerge = {
    * after it was put there. `thrown` until it is put there again or gets a push.
    */
   queue: { state: "out" } | { state: "in"; place: number | null } | { state: "thrown"; why: string | null } | null;
+  /** GitHub took your merge at this commit and is still at it, or has just merged it; absent otherwise. */
+  sent?: true;
 };
 
 /**
