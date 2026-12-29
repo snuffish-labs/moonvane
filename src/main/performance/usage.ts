@@ -87,15 +87,8 @@ export class Usage {
         ...(looked.get(process.pid) ?? { name: process.file, memory: 0 }),
       });
     }
-    const main = used?.get(MAINS);
-    if (seconds && main) add(passedOn({ part: "main" }), { ...ENDED, cpu: main / seconds });
-    // The system has one sum for all of them, so sessions that each had one share it alike.
-    const theirs = used?.get(SESSIONS);
-    if (seconds && theirs)
-      for (const session of new Set(endedIn)) {
-        const its = endedIn.filter((one) => one === session).length / endedIn.length;
-        add({ session }, { ...ENDED, cpu: (theirs * its) / seconds });
-      }
+    if (used && seconds)
+      for (const [owner, took] of ofEnded(used, endedIn)) add(owner, { ...ENDED, cpu: took / seconds });
     const all = [...by.values()];
     return {
       seconds,
@@ -161,6 +154,18 @@ export class Usage {
     // Who started it may not have asked how it ended yet, and then the system hasn't added it either.
     return new Map([...used].map(([key, seconds]) => [key, Math.max(seconds, 0)]));
   }
+}
+
+/** Whose the ended commands were, and the seconds they took. */
+function ofEnded(used: ReadonlyMap<string, number>, endedIn: readonly string[]): [Owner, number][] {
+  const main = used.get(MAINS) ?? 0;
+  const theirs = used.get(SESSIONS) ?? 0;
+  // The system has one sum for all of them, so sessions that each had one share it alike.
+  const shares = [...new Set(endedIn)].map((session): [Owner, number] => [
+    { session },
+    (theirs * endedIn.filter((one) => one === session).length) / endedIn.length,
+  ]);
+  return [[passedOn({ part: "main" }), main] as [Owner, number], ...shares].filter(([, took]) => took > 0);
 }
 
 function sum(processes: ProcessUse[]): Use {

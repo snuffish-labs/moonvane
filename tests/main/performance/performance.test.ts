@@ -62,7 +62,7 @@ it("puts a busy process on the session it runs under, and on no other", async ()
 }, 20_000);
 
 it("puts a command that ended before it was read on the session that ran it, for each reader", async () => {
-  const command = "const until = Date.now() + 700; while (Date.now() < until);";
+  const command = "const until = Date.now() + 1500; while (Date.now() < until);";
   const runs = `process.stdin.once("data", () => {
     const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(command)}]);
     console.log(c.pid); c.once("exit", () => console.log("ended"));
@@ -83,7 +83,8 @@ it("puts a command that ended before it was read on the session that ran it, for
   for (const read of readers) {
     const reading = await read();
     expect(of(reading, "a")).toMatchObject({ processes: [{ name: "Ended commands" }] });
-    expect((of(reading, "a")?.cpu ?? 0) * (reading.seconds ?? 0)).toBeGreaterThan(0.1);
+    expect((of(reading, "a")?.cpu ?? 0) * (reading.seconds ?? 0)).toBeGreaterThan(0.3);
+    // The host's own work: starting node and the command, which takes longer on a busy computer.
     expect((reading.parts.find(({ part }) => part === "sessions")?.cpu ?? 1) * (reading.seconds ?? 0)).toBeLessThan(
       0.1,
     );
