@@ -1,5 +1,6 @@
 // Your comments in a review: the drafts under a line, the box one is written in, and a suggested change.
 
+import { quoteOf } from "@moonvane/pulls/protocol";
 import { createContext, type ReactNode, useContext, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isKey, useKeys } from "../bound-keys.js";
@@ -33,6 +34,8 @@ export type FileComments = {
   onDiscard: (draft: DraftComment) => void;
   /** What a suggested change's mini diff says of where it goes, such as that the author can apply it. */
   suggestedNote?: string;
+  /** On GitHub, which marks whole lines only, a comment on a part of them goes with a quote of it first. */
+  quotesPart?: boolean;
 };
 
 /** What a pull request's drafts have and a session's don't: their words can be changed, and a push can move them. */
@@ -121,7 +124,7 @@ export function Drafts({
   /** Zen mode has the drafts under the change and the box under its line. */
   shows?: "all" | "box" | "drafts";
 }) {
-  const { drafts, writing, onWrite, onAdd, onDiscard, suggestedNote } = comments;
+  const { drafts, writing, onWrite, onAdd, onDiscard, suggestedNote, quotesPart = false } = comments;
   return (
     <>
       {drafts
@@ -143,6 +146,7 @@ export function Drafts({
           spot={writing}
           picked={picked}
           note={suggestedNote}
+          quotesPart={quotesPart}
           mac={mac}
           onAdd={onAdd}
           onCancel={() => onWrite(null)}
@@ -221,6 +225,20 @@ function DraftCard(props: {
 /** The code a comment on part of its lines is about, where its file isn't there to mark it in. */
 export const Quote = ({ part }: { part: Part | undefined }) =>
   part ? <blockquote className="kd-review-quote">{part.text}</blockquote> : null;
+
+/** What GitHub gets above the words of a comment on a part of its lines, and why. */
+function GoesAbove({ at, part }: { at: Spot; part: Part }) {
+  const quote = quoteOf(part.text);
+  if (quote === null) return null;
+  return (
+    <>
+      <blockquote className="kd-review-above">{quote}</blockquote>
+      <p className="kd-review-above-why">
+        Goes above your words: GitHub marks {at.end === undefined ? "line" : "lines"} {linesOf(at)} whole.
+      </p>
+    </>
+  );
+}
 
 /** Whose comment it is, and which lines one on a range covers; one on a single line sits under it. */
 const DraftHead = ({ at, was = null }: { at: Spot; was?: string | null }) => (
@@ -301,6 +319,7 @@ function CommentBox({
   spot,
   picked,
   note,
+  quotesPart,
   mac,
   onAdd,
   onCancel,
@@ -308,6 +327,7 @@ function CommentBox({
   spot: Spot;
   picked: string[] | null;
   note: string | undefined;
+  quotesPart: boolean;
   mac: boolean;
   onAdd: (d: DraftComment) => void;
   onCancel: () => void;
@@ -352,6 +372,7 @@ function CommentBox({
       }}
     >
       <DraftHead at={at} />
+      {quotesPart && !suggested && spot.part && <GoesAbove at={spot} part={spot.part} />}
       {written}
       {suggested && <SuggestedChange before={picked} after={suggested.after} note={note} />}
       <span className="kd-review-box-actions">

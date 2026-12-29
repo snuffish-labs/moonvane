@@ -309,7 +309,10 @@ coordinator's. They replace the canvas's `V-Menu`.
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),
 800px tall at twice the pixels, drawn over the build on 2026-12-27 after direction *B · The rows make room* that Snuffish
 picked from three. `WO-move` is a row on its way down the list, and `WO-join` the same row over the open session. The
-picture under the pointer is the system's own, so a screenshot of the build has none.
+picture under the pointer is the system's own, so a screenshot of the build has none. `WO-menu` is a row's menu with Move up
+and Move down ([#2114](https://github.com/snuffish-labs/moonvane/issues/2114)), taken from the build on 2026-12-29 after
+direction *A · Keys, and the same in the menu* that Snuffish picked from
+[three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh).
 
 The `FN-*` boards come from [the *Find* canvas](https://claude.ai/artifact/3DG8jKNrNDaWzVAMRnEutA), direction *1 · Box in the
 pane* ([#1711](https://github.com/snuffish-labs/moonvane/issues/1711)), at 1440×900 in both themes: `FN-diff` over a review,
@@ -414,7 +417,11 @@ repository that stood over the list ([decision 2243](../../decisions/2243-only-t
 that Snuffish picked for [#2047](https://github.com/snuffish-labs/moonvane/issues/2047). `GH-merge` is the merge dialog for
 one on GitHub with its ways to merge open, after direction B that Snuffish picked for
 [#2048](https://github.com/snuffish-labs/moonvane/issues/2048), and `GH-queue` the same dialog where the target has a merge
-queue.
+queue. `GH-no-write` is one of yours that is ready where you can't merge, and `GH-part-of-a-line` a comment being written
+on a part of lines, drawn over the build on 2026-12-29 after what Snuffish picked for
+[#2203](https://github.com/snuffish-labs/moonvane/issues/2203) from the [three drawn](https://claude.ai/artifact/6bhcfykNDewW5U88rkWZQa). In the first, the open
+group stands as `PL-folds` has it, with its other rows, and in the second the quote's last line is all that is selected of
+line 28.
 
 The `SG-*` boards show the subagents beside the chat, drawn over the build in Mocha and Latte on 2026-12-27 after
 direction A that Snuffish picked for [#2060](https://github.com/snuffish-labs/moonvane/issues/2060). `SG-agents` is six of

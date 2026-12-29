@@ -106,6 +106,11 @@ function keepsRows({ workspaces = [] }: BridgeData) {
             : [row],
         ),
       );
+    asked.order = async (ids) => {
+      const next = ids.values();
+      const row = (id: string | undefined) => rows.find((r) => r.id === id);
+      now(rows.map((was) => (ids.includes(was.id) ? (row(next.next().value) ?? was) : was)));
+    };
     asked.pin = async (session, on) =>
       now(
         rows.map((row) => {

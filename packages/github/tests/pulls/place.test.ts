@@ -56,11 +56,20 @@ it("moves a comment written on an earlier push to where its line is on the one y
   expect(at).toMatchObject({ commit: next, placed: [{ line: 4 }], quoted: [{ line: 2 }] });
 });
 
-it("says which part of a line a comment is on, since GitHub marks only whole lines", async () => {
+it("quotes the part of a line a comment is on, since GitHub marks only whole lines", async () => {
   const { first, now } = pushedOn();
   const part = { from: 1, to: 4 };
   const at = await placeOnGitHub({ ...now, heads: [head(first)] }, { comments: [on("pay.ts", 3, first, { part })] });
-  expect(at.placed[0]?.text).toBe("On `hre`:\n\nSaid on pay.ts");
+  expect(at.placed[0]?.text).toBe("> ```\n> hre\n> ```\n\nSaid on pay.ts");
+});
+
+it("quotes where a part of several lines starts and ends, in a fence its code can't end", async () => {
+  const { push, base, dir } = origin();
+  const now = push(base, "Add", { "say.md": "Run this:\n```sh\nnpm ci\nnpm test now\n" });
+  const comment = on("say.md", 2, now, { end: 4, part: { from: 0, to: 8 } });
+  const at = await placeOnGitHub({ repo: dir, base, heads: [head(now)] }, { read: now, comments: [comment] });
+  expect(at.placed[0]).toMatchObject({ line: 2, end: 4 });
+  expect(at.placed[0]?.text).toBe("> ````\n> ```sh\n> … npm test\n> ````\n\nSaid on say.md");
 });
 
 it("refuses a push GitHub doesn't list", async () => {
@@ -102,7 +111,7 @@ it("finds a removed line in a file with a new name", async () => {
     { repo: dir, base: was, heads: [head(renamed)] },
     { read: renamed, comments: [comment] },
   );
-  expect(at.placed).toMatchObject([{ path: "card.ts", line: 2, text: "On `wo`:\n\nSaid on card.ts" }]);
+  expect(at.placed).toMatchObject([{ path: "card.ts", line: 2, text: "> ```\n> wo\n> ```\n\nSaid on card.ts" }]);
 });
 
 it("moves a comment on a removed line with a rebase, and quotes it when the new target changed the line", async () => {

@@ -1,7 +1,9 @@
 import type { ComponentProps } from "react";
+import { systemText } from "../../shared/key-map.js";
 import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/components/Menu.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import { type Chips, useKeys } from "../bound-keys.js";
+import type { Nudge } from "./row-order.js";
 import type { SessionEntry } from "./Window.js";
 
 /** What a session's right-click menu and row do to the session with this id, which may not be the one shown. */
@@ -32,10 +34,13 @@ export interface RowActions {
 
 interface MenuContext {
   chips: Chips;
+  mac: boolean;
   /** Settings › Vim's Vim keys: V, S and T place a session only with them on. */
   vimKeys: boolean;
   /** Whether the session's workspace is pinned; absent outside the sidebar, whose rows a pin orders. */
   pinned?: boolean;
+  /** Moves the session's workspace; absent where a drag of the row wouldn't. */
+  nudge?: Nudge | undefined;
   actions: RowActions;
   /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
   onPlace: (session: string, key: "v" | "s" | "t") => void;
@@ -98,6 +103,14 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     pinned === undefined
       ? []
       : [{ label: pinned ? "Unpin workspace" : "Pin workspace", onSelect: () => actions.pin(s.id, !pinned) }];
+  const { nudge } = c;
+  const move = (label: string, keys: string, onSelect: (() => void) | null): MenuAction => ({
+    label,
+    keys: systemText(keys, c.mac),
+    disabled: onSelect === null,
+    onSelect: () => onSelect?.(),
+  });
+  const moves = nudge ? [move("Move up", "⌥↑", nudge.up), move("Move down", "⌥↓", nudge.down)] : [];
   const end: (MenuAction | MenuSubmenu)[][] = [
     [
       ...landsOnMenu(s, actions),
@@ -106,6 +119,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
         groups: [[place("Beside", "v"), place("Below", "s"), place("As a tab", "t")]],
       },
       ...pin,
+      ...moves,
     ],
     [{ label: "Archive", keys: chips("session.archive"), destructive: true, onSelect: () => actions.archive(s.id) }],
   ];
@@ -144,10 +158,11 @@ export function RowMenu({
   mac,
   vimKeys,
   pinned,
+  nudge,
   actions,
   onPlace,
   ...area
-}: Omit<MenuContext, "chips"> & { mac: boolean; session: SessionEntry } & Omit<
+}: Omit<MenuContext, "chips"> & { session: SessionEntry } & Omit<
     ComponentProps<typeof ContextMenu>,
     "top" | "groups"
   >) {
@@ -155,7 +170,15 @@ export function RowMenu({
   return (
     <ContextMenu
       top={{ kind: "header", ring: session.ring, name: session.name, folder: session.path }}
-      groups={sessionMenu(session, { chips, vimKeys, actions, onPlace, ...(pinned === undefined ? {} : { pinned }) })}
+      groups={sessionMenu(session, {
+        chips,
+        mac,
+        vimKeys,
+        nudge,
+        actions,
+        onPlace,
+        ...(pinned === undefined ? {} : { pinned }),
+      })}
       {...area}
     />
   );

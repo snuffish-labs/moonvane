@@ -47,6 +47,14 @@ function List({ rows, dragged = false, row = null, place = async () => true }: L
           </button>
         ))}
       </div>
+      {order.rows.map((r) => {
+        const nudge = order.nudge(r.id);
+        return (["up", "down"] as const).map((way) => (
+          <button type="button" key={r.id + way} disabled={!nudge?.[way]} onClick={() => nudge?.[way]?.()}>
+            {`${way} ${r.focus.id}`}
+          </button>
+        ));
+      })}
     </>
   );
 }
@@ -369,6 +377,51 @@ describe("dragging a workspace up or down", () => {
     render(<List rows={before} dragged />);
     expect(at("dragOver", 115)).toBe(false);
     expect(shown()).toBe("a b c");
+  });
+});
+
+describe("moving a workspace one place", () => {
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const press = (name: string) => act(async () => void fireEvent.click(button(name)));
+
+  it("asks main for the new order and shows it meanwhile, and a press before that is done does nothing", async () => {
+    let done = (_: boolean): void => undefined;
+    const place = vi.fn(() => new Promise<boolean>((resolve) => (done = resolve)));
+    const { rerender } = render(<List rows={before} place={place} />);
+    await press("down a");
+    expect(shown()).toBe("b a c");
+    await press("down a");
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wb", "wa", "wc"]);
+    const [a, b, c] = before as [WorkspaceEntry, WorkspaceEntry, WorkspaceEntry];
+    rerender(<List rows={[b, a, c]} place={place} />);
+    await act(async () => done(true));
+    await press("down a");
+    expect(shown()).toBe("b c a");
+    await act(async () => done(false));
+    expect(shown()).toBe("b a c");
+  });
+
+  it("stops at the ends of the rows of its kind, and never moves a cloud session's", () => {
+    const [a, b, c, d] = oneRowEach(["a", "b", "c", "d"].map((id) => entry(id, 1))) as [
+      WorkspaceEntry,
+      WorkspaceEntry,
+      WorkspaceEntry,
+      WorkspaceEntry,
+    ];
+    const cloud = { ...a, focus: { ...a.focus, cloud: true } } as WorkspaceEntry;
+    render(<List rows={[cloud, { ...b, pinned: 1 }, c, d]} />);
+    const can = (id: string) => (["up", "down"] as const).filter((way) => !button(`${way} ${id}`).disabled);
+    expect(["a", "b", "c", "d"].map(can)).toEqual([[], [], ["down"], ["up"]]);
+  });
+
+  it("starts your order from the one you see when the rows were sorted by recent activity", async () => {
+    localStorage.setItem("moonvane.workspaceSort", "recent");
+    const place = vi.fn(async () => true);
+    render(<List rows={before} place={place} />);
+    expect(shown()).toBe("b c a");
+    await press("up a");
+    expect(place).toHaveBeenCalledExactlyOnceWith(["wb", "wa", "wc"]);
+    expect(localStorage.getItem("moonvane.workspaceSort")).toBe("own");
   });
 });
 

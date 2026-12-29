@@ -37,6 +37,7 @@ export type Why =
   | "asked"
   /* Nothing for you to do but merge or wait. */
   | "building"
+  | "no-write"
   | "rest";
 
 /** Why a pull request stands where it does. */
@@ -228,6 +229,9 @@ function missingVotes(p: InboxPull, left: Reviewer[]): string {
   return b ? `${a} and ${b} haven't ${voted}` : `${a} hasn't ${voted}`;
 }
 
+/** Whether someone's vote is for it. */
+export const isApproved = (p: InboxPull) => voters(p).some((r) => r.vote > 0);
+
 /** Your own pull request with nothing for you to fix: ready, or what it still waits for. */
 function onItsWay(p: InboxPull): Place {
   const others = (text: string): Place => ({ group: "others", rank: 0, reason: plain(text) });
@@ -236,10 +240,9 @@ function onItsWay(p: InboxPull): Place {
   const onVotes = mustPass(p).filter((c) => c.about === "votes");
   // Without a policy on votes nothing says how many are enough, so everyone asked has to have voted.
   const enough = onVotes.length > 0 ? onVotes.every((c) => c.state === "passed") : left.length === 0;
-  const approved = voters(p).some((r) => r.vote > 0);
   if (required.length > 0) return others(missingVotes(p, required));
   const alone = voters(p).length === 0 && !asksVotes(p);
-  if (!enough || !(approved || alone)) {
+  if (!enough || !(isApproved(p) || alone)) {
     if (left.length > 0) return others(missingVotes(p, left));
     return { group: "stuck", rank: 5, reason: plain("Needs one more reviewer", "reviewers") };
   }
@@ -307,10 +310,18 @@ export function lateWords(late: LatePush, approvers = "they"): string {
   return `${who} pushed ${late.commits > 0 ? `${count(late.commits, "commit")} ` : ""}after ${approvers} approved`;
 }
 
+/** One that is done, where you can't merge: nothing is left for you to do (issue 2203). */
+const forWhoCan = (p: InboxPull): Place => ({
+  group: "others",
+  rank: 0,
+  reason: plain(`${isApproved(p) ? "Approved" : "Needs no review"}, waits for someone who can merge`, "no-write"),
+});
+
 /** One ready to merge, unless someone else pushed after the approval: that is yours to look at first (issue 1859). */
 function sinceApproved(p: InboxPull, ready: Place): Place {
   const late = pushedLate(p);
   if (late) return { group: "stuck", rank: 5, reason: plain(lateRow(late), "late") };
+  if (p.merging?.cannot) return forWhoCan(p);
   // It may be merged, but what isn't known never looks like a pass.
   return p.late ? { ...ready, reason: plain("Approved, pushes since not known") } : ready;
 }

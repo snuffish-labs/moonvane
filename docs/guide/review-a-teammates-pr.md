@@ -98,7 +98,8 @@ tells of, and the Threads tab puts what people said on the whole pull request un
 has GitHub's three verdicts: *Approve*, *Request changes* and *Comment*. Your comments on the code and the verdict go as
 one review, then your replies and the threads you resolved. *Request changes* needs at least one comment on the
 code. GitHub takes comments only on lines it shows among the changes, so one on another line goes in the review's text,
-with its file and line. You [work through the comments on your own](work-through-comments-on-your-pr.md) and
+with its file and line. It also marks whole lines only, so a comment on part of a line, or from the middle of one
+to another, begins with a quote of where your selection starts and ends. The box shows the quote while you write. You [work through the comments on your own](work-through-comments-on-your-pr.md) and
 [merge them](#merge-your-own) here too.
 
 ## Have Claude start on your own
@@ -133,6 +134,9 @@ has **Merge…** again.
 Where the branch you target has a merge queue, the button is **Put in the queue**. GitHub then tests the pull request
 with those ahead of it and merges it. Its row says *In the merge queue, 2nd in line* under *Waiting for others* until it
 is merged. If GitHub throws it out, it moves to *Yours, needs you* with the reason, and **Merge…** puts it back.
+
+In a repository on GitHub where you can't merge, one that is ready stands under *Waiting for others* and says *Approved,
+waits for someone who can merge*. There is nothing left for you to do.
 
 ### When someone pushed after the approval
 

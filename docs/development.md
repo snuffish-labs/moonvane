@@ -121,8 +121,9 @@ its older run; runs on `main` are never cancelled, so every merge is checked.
 `check` passes. A pull request doesn't need to be up to date with `main` to join the queue. One that conflicts with
 `main` still has to merge `main` in and resolve it first; one that fails in the queue leaves it, and has to be queued again once fixed.
 
-A job whose checkout of the repository stalls gives up on it after about 30 seconds and tries again (the `GIT_HTTP_LOW_SPEED`
-lines in `ci.yml`), rather than standing still until its time is up.
+A checkout of the repository that stalls is stopped after a minute and done once more (the *Check out again after a stall*
+step in `ci.yml`), so its job doesn't stand still until its time is up. A new job that checks out uses the same two steps:
+`*checkout` and `*checkout-again`, or `*checkout-all` and `*checkout-all-again` when it needs the whole history.
 
 ### App launch
 

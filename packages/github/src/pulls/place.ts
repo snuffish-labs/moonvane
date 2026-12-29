@@ -3,7 +3,7 @@
 // the review goes on the latest, with each comment on the line it moved to.
 
 import { diffTrees, type FileDiff, git } from "@moonvane/core/diff";
-import { isShown, type Lines, landingOf, type Newer, type PostComment, type SentParts } from "@moonvane/pulls";
+import { isShown, type Lines, landingOf, type Newer, type PostComment, quoteOf, type SentParts } from "@moonvane/pulls";
 import { isIn, type Listed } from "./pushes.js";
 
 /** A comment on the lines it is about, as they are on the review's commit. */
@@ -33,13 +33,22 @@ async function removedLines(repo: string, was: Changes, now: Changes, c: PostCom
   return { ...at, path: file?.path ?? at.path };
 }
 
-/** GitHub marks whole lines only, so a comment on a part of one says which. */
+/** A quoted block of code, whose fence no backticks in it end. */
+function inQuote(code: string): string {
+  const fence = "`".repeat(Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  return [fence, ...code.split("\n"), fence].map((l) => `> ${l}`).join("\n");
+}
+
+/** GitHub marks whole lines only, so a comment on a part of them quotes it first (issue 2203). */
 async function saying(repo: string, commit: string, changes: Changes, c: PostComment): Promise<PostComment> {
-  if (!c.part || c.end !== undefined) return c;
+  if (!c.part) return c;
   const file = c.removed ? `${changes.from}:${oldPathOf(changes, c.path)}` : `${commit}:${c.path}`;
-  const line = (await git(repo, ["show", file])).split("\n")[c.line - 1] ?? "";
-  const part = line.slice(c.part.from, c.part.to).trim();
-  return part === "" || part.includes("`") ? c : { ...c, text: `On \`${part}\`:\n\n${c.text.trim()}` };
+  const lines = (await git(repo, ["show", file])).split("\n").slice(c.line - 1, c.end ?? c.line);
+  // The end first: on one line, cutting its start moves it.
+  lines.push((lines.pop() ?? "").slice(0, c.part.to));
+  lines.unshift((lines.shift() ?? "").slice(c.part.from));
+  const quote = quoteOf(lines.join("\n"));
+  return quote === null ? c : { ...c, text: `${inQuote(quote)}\n\n${c.text.trim()}` };
 }
 
 async function newerOf(now: Listed, since: number, landings: Newer["landings"], quoted: boolean[]): Promise<Newer> {

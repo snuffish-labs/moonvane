@@ -1,0 +1,53 @@
+// The page's side of a session's app (plan LD3): MoonVane's page names a session and one of its servers, never a folder
+// or a command.
+
+import { isObject } from "@moonvane/core/json-file";
+import type { AppPlace } from "../../shared/app-pane.js";
+import type { AppPages } from "./app-pages.js";
+import type { AppServers } from "./app-servers.js";
+
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** Where the page says the app shows; null to take it out of sight. */
+export function placeOf(value: unknown): AppPlace | null {
+  if (value === null) return null;
+  if (isObject(value)) {
+    const { x, y, width, height, screen } = value;
+    const sized = (of: Record<string, unknown>) =>
+      isNumber(of.width) && isNumber(of.height) && of.width > 0 && of.height > 0
+        ? { width: of.width, height: of.height }
+        : null;
+    const size = sized({ width, height });
+    const laidOut = isObject(screen) ? sized(screen) : null;
+    if (isNumber(x) && isNumber(y) && size && (screen === null || laidOut)) return { x, y, ...size, screen: laidOut };
+  }
+  throw new Error("The app has no place in the window.");
+}
+
+export function serveApp(deps: {
+  handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
+  servers: AppServers;
+  pages: AppPages;
+  /** The folder of a session that runs on this computer; null for any other. */
+  folderOf: (session: string) => string | null;
+}): void {
+  const { handle, servers, pages } = deps;
+  const inFolder = (session: unknown) => {
+    const folder = deps.folderOf(String(session));
+    if (folder === null) throw new Error("That session has no folder to run an app in.");
+    return folder;
+  };
+  handle("app:servers", (session) => servers.list(String(session), inFolder(session)));
+  handle("app:start", (session, name) => servers.start(String(session), inFolder(session), String(name)));
+  handle("app:stop", (session, name) => servers.stop(String(session), String(name)));
+  handle("app:output", (session, name) => servers.output(String(session), String(name)));
+  handle("app:page", (session) => pages.page(String(session)));
+  handle("app:go", (session, address) => {
+    inFolder(session);
+    return pages.go(String(session), String(address));
+  });
+  handle("app:step", (session, how) => pages.step(String(session), how === "back" ? "back" : "reload"));
+  handle("app:place", (session, place) => pages.place(String(session), placeOf(place)));
+  handle("app:picture", (session) => pages.picture(String(session)));
+  handle("app:close", (session) => pages.close(String(session)));
+}

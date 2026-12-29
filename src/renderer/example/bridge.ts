@@ -320,6 +320,16 @@ export function installBridge(data: BridgeData): void {
     },
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
+    app: {
+      servers: async () => [],
+      onServers: () => () => undefined,
+      page: (_session, fn) => {
+        fn(null);
+        return () => undefined;
+      },
+      ...{ start: refused, stop: refused, output: refused, go: refused, step: refused },
+      ...{ place: refused, picture: refused, close: refused },
+    },
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",

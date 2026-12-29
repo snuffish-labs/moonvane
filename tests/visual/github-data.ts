@@ -117,8 +117,8 @@ export const gitHubRead = (now: number): GitHubState => ({
   error: null,
 });
 
-/** The boards GH-merge and GH-queue: one of yours that can be merged, whose target has a merge queue or not. */
-export const mergingOnGitHub = (now: number, hasQueue: boolean): GitHubState => {
+/** The boards GH-merge and GH-queue: one of yours that can be merged, whose target has a merge queue or not. In GH-no-write you `cannot`. */
+export const mergingOnGitHub = (now: number, hasQueue: boolean, cannot = false): GitHubState => {
   const state = gitHubRead(now);
   if (state.state === "off" || !state.read) return state;
   const merging = { ways: ["squash", "merge", "rebase"], first: "squash", deletesBranch: false } as const;
@@ -135,7 +135,7 @@ export const mergingOnGitHub = (now: number, hasQueue: boolean): GitHubState => 
   const more = [
     on("atlas", now, DAY, {
       ...{ ...ready, id: 221, title: "Tiles: load the next ring before you pan to it", source: "next-ring" },
-      ...how(hasQueue ? { state: "out" } : null),
+      merging: { ...how(hasQueue ? { state: "out" } : null).merging, ...(cannot && { cannot }) },
     }),
     on("atlas", now, DAY, {
       ...{ ...ready, id: 219, title: "Labels: draw street names along their street", source: "street-names" },

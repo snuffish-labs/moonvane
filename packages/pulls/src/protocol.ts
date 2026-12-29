@@ -36,6 +36,7 @@ export { NEXT_STEPS, newsOf } from "./reads/pull-ask.js";
 export { isShown, landingOf, type Newer } from "./review/landing.js";
 export type { SentReview } from "./review/posting.js";
 export type { PullIteration, PushRange } from "./review/pushes.js";
+export { quoteOf } from "./review/quote.js";
 export type { PostAt, PostComment, PostOutcome, PostReply, PostSettle } from "./review/review.js";
 export { WAITING_FOR_REVIEWER } from "./review/reviewer-tag.js";
 export type { PullThread, ThreadComment, ThreadStatus } from "./review/threads.js";
@@ -151,6 +152,8 @@ export type HowToMerge = {
   queue: { state: "out" } | { state: "in"; place: number | null } | { state: "thrown"; why: string | null } | null;
   /** GitHub took your merge at this commit and is still at it, or has just merged it; absent otherwise. */
   sent?: true;
+  /** You can't merge in its repository: someone else has to. */
+  cannot?: true;
 };
 
 /**

@@ -119,6 +119,13 @@ describe("your pull requests on GitHub", () => {
     const gone = await one({ repository: repository({ ...ways, viewerDefaultMergeMethod: "MERGE" }) });
     expect(gone?.merging).toMatchObject({ first: "squash", deletesBranch: false });
 
+    const cannot = async (viewerPermission: string | null) =>
+      (await one({ repository: repository({ ...ways, viewerPermission }) }))?.merging?.cannot;
+    expect(await Promise.all(["READ", "TRIAGE", "WRITE", "MAINTAIN", "ADMIN", null].map(cannot))).toEqual([
+      ...[true, true],
+      ...[undefined, undefined, undefined, undefined],
+    ]);
+
     const queueOf = async (extra: object) => (await one({ isMergeQueueEnabled: true, ...extra }))?.merging?.queue;
     expect(await queueOf({})).toEqual({ state: "out" });
     expect(await queueOf({ mergeQueueEntry: { position: 2 } })).toEqual({ state: "in", place: 2 });
