@@ -10,6 +10,7 @@ import {
   blobLines,
   branchBase,
   diffSince,
+  editLines,
   type FileDiff,
   git,
   type Hunk,
@@ -211,6 +212,13 @@ export class Reviews {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     return revertHunk(session.cwd, path, hunk);
+  }
+
+  /** Writes the user's own edit of `path` in session `id`'s folder: the lines they read as `del`, theirs as `add`. */
+  edit(id: string, path: string, hunk: Hunk): Promise<void> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return editLines(session.cwd, path, hunk);
   }
 
   /** What Review shows in `scope`. */

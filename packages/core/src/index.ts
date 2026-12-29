@@ -132,6 +132,7 @@ export {
   type Hunk,
   hunkOf,
   missingBlobs,
+  editLines,
   revertHunk,
   snapshot,
   storeBlob,

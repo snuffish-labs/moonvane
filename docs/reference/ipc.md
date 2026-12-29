@@ -226,6 +226,7 @@ sending to the page, which listens with `on`.
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
+| `review:edit` | ask | `review.edit(sessionId, path, hunk)` | Writes the lines you changed yourself into a file; rejects when the file is not what you read any more. |
 | `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in Antigravity, at a line: a relative path in the session's folder, refused when it leads outside it; an absolute path wherever it is, if it names a file ([decision 0034](../decisions/0034-claude-opens-absolute-paths.md)). |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |

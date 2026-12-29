@@ -190,6 +190,11 @@ export type ReviewBridge = {
   image(sessionId: string, blob: string): Promise<string>;
   /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
+  /**
+   * Writes the user's own edit into `path`: in `hunk` the lines as the user read them are `del` and theirs are `add`.
+   * Rejects when the file isn't what they read any more.
+   */
+  edit(sessionId: string, path: string, hunk: Hunk): Promise<void>;
   /** Opens `path` in the session's folder in Antigravity, at `line` (null: the top); rejects for a path outside it. */
   open(sessionId: string, path: string, line: number | null): Promise<void>;
 };

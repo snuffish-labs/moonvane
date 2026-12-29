@@ -228,6 +228,7 @@ function createHarness(
     lines: vi.fn(async () => ["a"]),
     image: vi.fn(async () => "iVBO"),
     revert: vi.fn(async () => {}),
+    edit: vi.fn(async () => {}),
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
   const looked = { look: vi.fn() };
@@ -1692,6 +1693,55 @@ describe("serveSessions Review channels", () => {
     expect(() => h.invoke("review:revert", "1", ["a.txt"], hunk)).toThrow(/revert request/);
     expect(() => h.invoke("review:revert", "1", "a.txt", { ...hunk, lines: "a" })).toThrow(/hunk it can't read/);
     expect(h.reviews.revert).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves only an edit it can read, in a session and at a path that are strings", async () => {
+    const h = createHarness();
+    await h.invoke("review:edit", "1", "a.txt", { ...hunk, extra: "dropped" });
+    expect(h.reviews.edit).toHaveBeenCalledWith("1", "a.txt", { ...hunk, section: "" });
+    expect(() => h.invoke("review:edit", 1, "a.txt", hunk)).toThrow(/edit it can't read/);
+    expect(() => h.invoke("review:edit", "1", ["a.txt"], hunk)).toThrow(/edit it can't read/);
+    expect(() => h.invoke("review:edit", "1", "a.txt", { ...hunk, lines: "a" })).toThrow(/hunk it can't read/);
+    expect(h.reviews.edit).toHaveBeenCalledTimes(1);
+  });
+
+  it("never saves an edit outside the session's repository, or in its .git", async () => {
+    const reviews = new Reviews();
+    const h = createHarness({ reviews });
+    execFileSync("git", ["-C", h.repoA, "init", "-q"]);
+    const outside = join(h.repoB, "secret.txt");
+    writeFileSync(outside, "secret\n");
+    writeFileSync(join(h.repoA, "inside.txt"), "secret\n");
+    symlinkSync(h.repoB, join(h.repoA, "linked-dir"));
+    symlinkSync(outside, join(h.repoA, "linked-file"));
+    await reviews.track("1", h.repoA);
+    const owned = {
+      ...hunk,
+      lines: [
+        { kind: "del", text: "secret" },
+        { kind: "add", text: "owned" },
+      ],
+    };
+    const head = {
+      ...hunk,
+      lines: [
+        { kind: "del", text: "ref: refs/heads/main" },
+        { kind: "add", text: "owned" },
+      ],
+    };
+    writeFileSync(join(h.repoA, ".git", "HEAD"), "ref: refs/heads/main\n");
+    for (const [path, edit, why] of [
+      ["../repo-b/secret.txt", owned, /Not a path in the repository/],
+      [outside, owned, /Not a path in the repository/],
+      ["linked-dir/secret.txt", owned, /beyond a symbolic link/],
+      ["linked-file", owned, /patch does not apply/],
+      [".git/HEAD", head, /invalid path/],
+    ] as const)
+      await expect(h.invoke("review:edit", "1", path, edit)).rejects.toThrow(why);
+    expect(readFileSync(outside, "utf8")).toBe("secret\n");
+    expect(readFileSync(join(h.repoA, ".git", "HEAD"), "utf8")).toBe("ref: refs/heads/main\n");
+    await h.invoke("review:edit", "1", "inside.txt", owned);
+    expect(readFileSync(join(h.repoA, "inside.txt"), "utf8")).toBe("owned\n");
   });
 
   it("never reverts into a file outside the session's repository, or into its .git", async () => {

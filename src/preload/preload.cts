@@ -457,6 +457,7 @@ const bridge: MoonVaneBridge = {
     lines: (sessionId, blob) => ipcRenderer.invoke("review:lines", sessionId, blob),
     image: (sessionId, blob) => ipcRenderer.invoke("review:image", sessionId, blob),
     revert: (sessionId, path, hunk) => ipcRenderer.invoke("review:revert", sessionId, path, hunk),
+    edit: (sessionId, path, hunk) => ipcRenderer.invoke("review:edit", sessionId, path, hunk),
     open: (sessionId, path, line) => ipcRenderer.invoke("review:open", sessionId, path, line),
   },
   handoff: {
