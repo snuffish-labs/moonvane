@@ -20,12 +20,17 @@ type Entry = Record<string, unknown> & {
   forkedFrom?: { messageUuid?: string };
 };
 
+type Call = { id: string; name: string; input: unknown };
+
 /** What was taken out of a conversation. */
 export type TakenOut = {
   /** The calls Claude made in it. */
-  calls: { id: string; name: string; input: unknown }[];
-  /** What Claude said when something the turn started reported back, which stands under a later turn. */
-  late: { calls: ReadonlySet<string>; texts: ReadonlySet<string> };
+  calls: Call[];
+  /**
+   * What Claude did when something the turn started reported back, which stands under a later turn: `after` has the
+   * messages before it, newest first.
+   */
+  late: { after: string[]; calls: Call[]; texts: string[] }[];
   /** When each part of it was written. */
   spans: RemovedSpan[];
 };
@@ -47,6 +52,9 @@ const resultsIn = (e: Entry) =>
   e.type === "user" ? blocks(e).flatMap((b) => (b.type === "tool_result" ? [String(b.tool_use_id)] : [])) : [];
 const isLinked = (e: Entry | undefined): e is Entry & { uuid: string } =>
   e !== undefined && "parentUuid" in e && typeof e.uuid === "string";
+/** Whether it is what you sent while Claude worked, rather than what Claude Code tells of what ran. */
+const isYoursMidTurn = (e: Entry) =>
+  e.type === "attachment" && e.attachment?.type === "queued_command" && !REPORT.test(wordsOf(e));
 const isCaveat = (e: Entry | undefined) => isLinked(e) && e.type === "user" && CAVEAT.test(wordsOf(e));
 
 /** Whether Claude is given something new to go on with here: your words, or a report. */
@@ -87,10 +95,14 @@ function reportsOn(e: Entry, calls: ReadonlySet<string>): boolean {
   return on.includes(true);
 }
 
-type Call = TakenOut["calls"][number];
+type Message = { type: string; message?: unknown };
+const claudes = (part: readonly Message[]) =>
+  part
+    .filter((m) => m.type === "assistant")
+    .flatMap((m) => blocksOf((m.message as { content?: unknown } | undefined)?.content));
 
-const claudes = (part: readonly Entry[]) => part.filter((e) => e.type === "assistant").flatMap(blocks);
-const callsIn = (part: readonly Entry[]): Call[] =>
+/** The calls Claude made in `part`, in order. */
+export const callsIn = (part: readonly Message[]): Call[] =>
   claudes(part).flatMap((b) =>
     b.type === "tool_use" ? [{ id: String(b.id), name: String(b.name), input: b.input }] : [],
   );
@@ -104,22 +116,27 @@ const textsIn = (part: readonly Entry[]): string[] =>
 function partsOf(all: readonly Entry[], id: string, next: string | null): { part: Entry[]; end: number }[] {
   const [from, to] = rangeOf(all, id, next);
   const out = [{ part: all.slice(from, to), end: to }];
-  let calls = callsIn(all.slice(from, to));
-  for (let i = to; i < all.length; ) {
-    const e = all[i];
-    if (e && AGENT_WORDS.test(wordsOf(e)) && calls.some((c) => STARTS_AGENTS.has(c.name)))
+  const calls = callsIn(all.slice(from, to));
+  for (const [i, e] of all.entries()) {
+    if (i < (out.at(-1)?.end ?? 0)) continue;
+    if (AGENT_WORDS.test(wordsOf(e)) && calls.some((c) => STARTS_AGENTS.has(c.name)))
       throw new Error("A subagent wrote to Claude after it, and that can be one it started.");
-    let end = i + 1;
-    if (e && reportsOn(e, new Set(calls.map((c) => c.id)))) {
-      const after = all.findIndex((other, at) => at > i && opens(other));
-      if (e.type === "user") end = after === -1 ? all.length : after;
-      const part = all.slice(i, end);
-      out.push({ part, end });
-      calls = [...calls, ...callsIn(part)];
-    }
-    i = end;
+    if (!reportsOn(e, new Set(calls.map((c) => c.id)))) continue;
+    const end = e.type === "user" ? answeredBy(all, i) : i + 1;
+    const part = all.slice(i, end);
+    out.push({ part, end });
+    calls.push(...callsIn(part));
   }
   return out;
+}
+
+/** Where Claude's answer to the report at `i` ends. */
+function answeredBy(all: readonly Entry[], i: number): number {
+  const next = all.findIndex((e, at) => at > i && opens(e));
+  const end = next === -1 ? all.length : next;
+  if (all.slice(i, end).some(isYoursMidTurn))
+    throw new Error("You wrote to Claude later, as it went on with something the turn started.");
+  return end;
 }
 
 const written = (e: Entry | undefined) => Date.parse(String(e?.timestamp));
@@ -150,14 +167,20 @@ function takeOut(all: readonly Entry[], id: string, next: string | null): { left
   const ids = new Set(calls.map((c) => c.id));
   if (all.some((e) => resultsIn(e).some((call) => ids.has(call) !== gone.has(e))))
     throw new Error("A tool's result stands in another turn than its call.");
-  const later = parts.slice(1).flatMap(({ part }) => part);
   // A report read in the middle of another turn is no time of this one's.
   const own = parts.filter(({ part }) => part[0]?.type !== "attachment");
   const spans = own.map(({ part, end }) => {
     const after = all.slice(end).find((e) => isLinked(e) && !Number.isNaN(written(e)));
     return { from: written(part.find(isLinked)), to: after ? written(after) : null };
   });
-  const late = { calls: new Set(callsIn(later).map((c) => c.id)), texts: new Set(textsIn(later)) };
+  const late = own.slice(1).map(({ part, end }) => ({
+    after: all
+      .slice(0, end - part.length)
+      .flatMap((e) => (opens(e) && !gone.has(e) ? [e.forkedFrom?.messageUuid ?? ""] : []))
+      .reverse(),
+    calls: callsIn(part),
+    texts: textsIn(part),
+  }));
   return { left: relinked(all, gone), out: { calls, late, spans } };
 }
 
@@ -165,13 +188,14 @@ function takeOut(all: readonly Entry[], id: string, next: string | null): { left
  * Copies the session `from` without the turn that begins at the user's message `turn.id` and ends before `turn.next`,
  * null for the last one, and without what Claude heard later from what the turn started. `stored` is all of its
  * messages. `idOf` has the new id of each message that stays, by its old one, and `sessionId` is null when none does.
- * Throws when it can't be sure of the result, and leaves no copy then.
+ * Throws when it can't be sure of the result or `confirm` throws, and leaves no copy then.
  */
 export async function withoutTurn(
   from: string,
   turn: { id: string; next: string | null },
   stored: readonly SessionMessage[],
   title: string | null,
+  confirm: () => Promise<void>,
 ): Promise<{ sessionId: string | null; idOf: ReadonlyMap<string, string>; out: TakenOut }> {
   const { sessionId } = await forkSession(from, title ? { title } : {});
   const file = findTranscript(sessionId);
@@ -179,14 +203,18 @@ export async function withoutTurn(
     const { left, out } = takeOut(await entriesOf(file), turn.id, turn.next);
     await writeFile(file, left.map((e) => `${JSON.stringify(e)}\n`).join(""));
     const idOf = new Map(
-      left.flatMap((e): [string, string][] =>
-        e.uuid && e.forkedFrom?.messageUuid ? [[e.forkedFrom.messageUuid, e.uuid]] : [],
-      ),
+      left.flatMap((e): [string, string][] => {
+        // A message sent into a turn goes by the id it was sent with, which a copy keeps.
+        const sent = e.attachment?.source_uuid;
+        if (typeof sent === "string") return [[sent, sent]];
+        return e.uuid && e.forkedFrom?.messageUuid ? [[e.forkedFrom.messageUuid, e.uuid]] : [];
+      }),
     );
     // As Claude Code itself reads it, everything else has to be there still, in the same order.
     const ours = new Set(idOf.values());
     const reads = (await storedMessages(sessionId)).map((m) => m.uuid).filter((id) => ours.has(id));
     const expected = stored.flatMap((m) => idOf.get(m.uuid) ?? []);
+    await confirm();
     if (reads.join() !== expected.join()) throw new Error("Claude Code wouldn't read the rest as it was.");
     // Claude Code can't go on with a session that has no messages.
     if (expected.length === 0) await rm(file);

@@ -47,15 +47,34 @@ const removedLine = (): UIMessage => ({
   metadata: { [REMOVED_FLAG]: true },
 });
 
-/** `m` without the calls and words in `late`. */
-function withoutLate(m: UIMessage, late: TakenOut["late"]): UIMessage {
-  if (m.role !== "assistant") return m;
+const begins = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
+
+/** `messages` without the calls and words of `late`, which stand last under the message they came after. */
+function withoutLate(messages: UIMessage[], late: TakenOut["late"][number]): UIMessage[] {
+  const under = late.after.map((id) => messages.findIndex((m) => m.id === id)).find((at) => at !== -1) ?? -1;
+  const next = messages.findIndex((m, i) => i > under && begins(m));
+  const end = next === -1 ? messages.length : next;
+  const calls = new Set(late.calls.map((c) => c.id));
+  const texts = [...late.texts];
   const isLate = (p: UIMessage["parts"][number]) => {
-    if (p.type === "tool-call") return late.calls.has(p.id);
-    if (p.type === "tool-result") return late.calls.has(p.toolCallId);
-    return (p.type === "text" || p.type === "thinking") && late.texts.has(p.content);
+    if (p.type === "tool-call") return calls.has(p.id);
+    if (p.type === "tool-result") return calls.has(p.toolCallId);
+    const at = p.type === "text" || p.type === "thinking" ? texts.lastIndexOf(p.content) : -1;
+    if (at !== -1) texts.splice(at, 1);
+    return at !== -1;
   };
-  return { ...m, parts: m.parts.filter((p) => !isLate(p)) };
+  // From the end, as Claude can have said the same before.
+  return messages
+    .toReversed()
+    .map((m, i) => {
+      const at = messages.length - 1 - i;
+      const parts = m.parts.toReversed();
+      return m.role === "assistant" && at > under && at < end
+        ? { ...m, parts: parts.filter((p) => !isLate(p)).reverse() }
+        : m;
+    })
+    .reverse()
+    .filter((m) => m.parts.length > 0);
 }
 
 /**
@@ -263,30 +282,25 @@ export class Transcript {
   }
 
   /**
-   * The turn a user message began: the ids of its messages, the message the next one begins at, and the chat without
-   * it, given what was `late`. Null when the message began none, or isn't in the chat.
+   * The turn a user message began: its messages, the id of the one the next begins at, and the chat without it, given
+   * what was `late`. Null when the message began none, or isn't in the chat.
    */
   turnOf(
     id: string,
-  ): { ids: Set<string>; next: string | null; without: (late: TakenOut["late"]) => UIMessage[] } | null {
-    const all = this.proc.getMessages();
-    const begins = (m: UIMessage) => m.role === "user" && !m.metadata?.[STEERED_FLAG];
+  ): { turn: UIMessage[]; next: string | null; without: (late: TakenOut["late"]) => UIMessage[] } | null {
+    const all = this.all();
     const at = all.findIndex((m) => m.id === id && begins(m));
     if (at === -1) return null;
-    const end = all.findIndex((m, i) => i > at && begins(m));
-    const [turn, after] = end === -1 ? [all.slice(at), []] : [all.slice(at, end), all.slice(end)];
+    const next = all.findIndex((m, i) => i > at && begins(m));
+    const end = next === -1 ? all.length : next;
     return {
-      ids: new Set(turn.map((m) => m.id)),
-      next: after[0]?.id ?? null,
-      without: (late) =>
-        structuredClone([
-          ...all.slice(0, at).filter((m) => !isRemoved(m)),
-          removedLine(),
-          ...after
-            .filter((m) => !isRemoved(m))
-            .map((m) => withoutLate(m, late))
-            .filter((m) => m.parts.length > 0),
-        ]),
+      turn: all.slice(at, end),
+      next: all[end]?.id ?? null,
+      without: (late) => [
+        ...all.slice(0, at).filter((m) => !isRemoved(m)),
+        removedLine(),
+        ...late.reduce(withoutLate, all.slice(end)).filter((m) => !isRemoved(m)),
+      ],
     };
   }
 

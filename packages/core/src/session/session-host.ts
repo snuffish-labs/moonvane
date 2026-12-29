@@ -1,6 +1,7 @@
 // MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
+import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
   forkSession,
@@ -31,7 +32,7 @@ import {
 import { keepSaid, keepSaidOfCopy, unattributed } from "../conversation/said.js";
 import { storedUsage, type UsageTotals } from "../conversation/stored-usage.js";
 import { newestPart } from "../conversation/whole-conversation.js";
-import { type TakenOut, withoutTurn } from "../conversation/without-turn.js";
+import { callsIn, type TakenOut, withoutTurn } from "../conversation/without-turn.js";
 import type { Feature } from "../feature.js";
 import {
   COMPACT_FLAG,
@@ -584,12 +585,13 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
 /** The session from before a turn was removed, and before the one removed ahead of that. */
 type Removed = ReturnType<SessionHub["keep"]> & { from: string; earlier: Removed | null };
 
-/** The surfaces a call of Claude's opened. */
-function openedBy({ name, input }: TakenOut["calls"][number]): string[] {
-  const dsl = (input as { dsl?: unknown } | null)?.dsl;
-  if (name !== "mcp__kladler_ui__surface_open" || typeof dsl !== "string") return [];
-  return parseDsl(dsl).nodes.map((node) => extractSurfaceSummary(node).id);
-}
+/** The surfaces that `calls` of Claude's opened. */
+const openedBy = (calls: TakenOut["calls"]): string[] =>
+  calls.flatMap(({ name, input }) => {
+    const dsl = (input as { dsl?: unknown } | null)?.dsl;
+    if (name !== "mcp__kladler_ui__surface_open" || typeof dsl !== "string") return [];
+    return parseDsl(dsl).nodes.map((node) => extractSurfaceSummary(node).id);
+  });
 
 /** The subagents `all` but those that `calls` started, and those they did. Its Claude Code ends, and with it any that still runs. */
 function subagentsWithout(all: readonly SubagentInfo[], calls: ReadonlySet<string>): SubagentInfo[] {
@@ -603,44 +605,87 @@ function subagentsWithout(all: readonly SubagentInfo[], calls: ReadonlySet<strin
   });
 }
 
+/** What Claude noted, but for what it noted under the messages in `turn` or with the calls in `late`. */
+function notedWithout(noted: readonly Noted[], turn: ReadonlySet<string>, late: TakenOut["calls"]): Noted[] {
+  const inputs = (tool: string) =>
+    late.filter((c) => c.name === `mcp__${CHECKLIST_SERVER}__${tool}`).map((c) => c.input);
+  const choices = inputs("note_choice");
+  const texts = (items: unknown) => (Array.isArray(items) ? items.map((i: { text?: unknown }) => i.text) : []);
+  const lists = inputs("checklist").map((input) => texts((input as { items?: unknown }).items));
+  return noted
+    .filter((n) => !turn.has(n.message))
+    .map(({ items, ...n }) => ({
+      ...n,
+      ...(items && !lists.some((list) => isDeepStrictEqual(list, texts(items))) && { items }),
+      choices: n.choices.filter((c) => !choices.some((input) => isDeepStrictEqual(input, c))),
+    }));
+}
+
 /** The conversation without the turn that message `messageId` began, on a copy, and what to go back to. */
 async function withoutTheTurn(
   hub: SessionHub,
   messageId: string,
   cwd: string,
+  stopping: () => boolean,
 ): Promise<{ before: Omit<Removed, "earlier">; next: GoesOn }> {
   const from = hub.context.sessionId ?? hub.context.forkOf;
   if (!from) throw new Error("Claude Code hasn't saved this conversation yet.");
-  const { next: after } = hub.turnToRemove(messageId);
+  const { turn, next: after, without } = hub.turnToRemove(messageId);
+  const newest = hub.lastFromUser();
   const stored = await storedMessages(from);
   const { sessionId, idOf, out } = await withoutTurn(
     from,
     { id: messageId, next: after },
     stored,
     await sessionTitle(from, cwd),
+    async () => {
+      await hub.settingsSettled();
+      hub.turnToRemove(messageId);
+      // The copy would be without it.
+      if (hub.lastFromUser() !== newest) throw new Error("Claude was told something meanwhile. Try again.");
+      if (stopping()) throw new Error("The session stops.");
+    },
   );
-  // As in a rewind: what was picked or sent meanwhile counts.
-  await hub.settingsSettled();
-  const turn = hub.turnToRemove(messageId);
   const before = { ...hub.keep(), from };
-  const history = turn.without(out.late).map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id }));
-  const kept = toUIMessages(
-    stored.filter((m) => idOf.has(m.uuid)),
-    Number.POSITIVE_INFINITY,
-  );
-  const opened = new Set(out.calls.flatMap(openedBy));
+  const idNow = (id: string) => idOf.get(id) ?? id;
+  const isLeft = stored.map((m) => idOf.has(m.uuid));
+  const chatOf = (left: boolean) =>
+    toUIMessages(
+      stored.filter((_, i) => isLeft[i] === left),
+      Number.POSITIVE_INFINITY,
+    );
+  const history = without(out.late).map((m) => ({ ...m, id: idNow(m.id) }));
+  const subagents = subagentsWithout(before.subagents, new Set(out.calls.map((c) => c.id)));
+  const stays = new Set(subagents.map((s) => s.id));
+  // One that a later turn opened again is as that turn has it.
+  const again = new Set(openedBy(callsIn(stored.filter((_, i) => isLeft[i] && isLeft.lastIndexOf(false, i) !== -1))));
+  const opened = [
+    ...openedBy(out.calls),
+    ...before.surfaces.open.flatMap(({ id, asker }) =>
+      asker.kind === "subagent" && !stays.has(asker.id ?? "") ? [id] : [],
+    ),
+  ];
   return {
     before,
     next: {
       sessionId,
       idOf,
       history,
-      checklist: before.checklist
-        .filter((n) => !turn.ids.has(n.message))
-        .map((n) => ({ ...n, message: idOf.get(n.message) ?? n.message })),
-      subagents: subagentsWithout(before.subagents, new Set(out.calls.map((c) => c.id))),
-      openSurfaces: () => hub.surfaces.broker.goOnWith(before.surfaces, opened, (id) => idOf.get(id)),
-      left: { left: [...new Set([...kept, ...history].flatMap(yourWords))], removed: out.spans },
+      checklist: notedWithout(
+        before.checklist,
+        new Set(turn.map((m) => m.id)),
+        out.late.flatMap((l) => l.calls),
+      ).map((n) => ({ ...n, message: idNow(n.message) })),
+      subagents,
+      openSurfaces: () =>
+        hub.surfaces.broker.goOnWith(before.surfaces, (id) => idOf.get(id), {
+          message: messageId,
+          opened: new Set(opened.filter((id) => !again.has(id))),
+        }),
+      left: {
+        left: [...new Set([...chatOf(true), ...history].flatMap(yourWords))],
+        removed: { spans: out.spans, said: [...chatOf(false), ...turn].flatMap(yourWords) },
+      },
     },
   };
 }
@@ -659,7 +704,7 @@ async function withTheTurn(hub: SessionHub, before: Removed, cwd: string): Promi
     history: before.chat.map((m) => ({ ...m, id: idNow(m.id) })),
     checklist: before.checklist.map((n) => ({ ...n, message: idNow(n.message) })),
     subagents: subagentsWithout(before.subagents, new Set()),
-    openSurfaces: () => hub.surfaces.broker.goOnWith(before.surfaces, new Set(), idNow),
+    openSurfaces: () => hub.surfaces.broker.goOnWith(before.surfaces, idNow),
   };
 }
 
@@ -846,7 +891,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   };
 
   const remove = async (messageId: string): Promise<GoesOn> => {
-    const { before, next } = await withoutTheTurn(hub, messageId, boot.cwd);
+    const { before, next } = await withoutTheTurn(hub, messageId, boot.cwd, l.stopping);
     const { chat } = before;
     removed = { ...before, earlier: chat.some((m) => m.metadata?.[REMOVED_FLAG]) ? removed : null };
     return next;
@@ -927,6 +972,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       } finally {
         cutting = false;
       }
+      if (l.stopping()) return;
       // From here on another cut may come, and ends the Claude Code this one starts.
       await launch(next);
     };
@@ -985,9 +1031,9 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
     askRules: () => askRules,
-    onRewind: (messageId) => cutting().rewind(messageId),
-    onRemoveTurn: (messageId) => cutting().remove(messageId),
-    onPutBack: () => cutting().putBack(),
+    onRewind: async (messageId) => cutting().rewind(messageId),
+    onRemoveTurn: async (messageId) => cutting().remove(messageId),
+    onPutBack: async () => cutting().putBack(),
     onSurfaceRecord: (sessionId, record) => {
       try {
         appendSurfaceRecord(sessionId, record);

@@ -60,13 +60,23 @@ describe("Transcript", () => {
       message("a2", "assistant", "Started it"),
       { ...message("s2", "user", "And this"), metadata: { [STEERED_FLAG]: true } },
       message("u3", "user", "three"),
-      message("a3", "assistant", "Answer to three"),
+      message("a3", "assistant", "It is done"),
       message("a4", "assistant", "It is done"),
+      message("u4", "user", "four"),
+      message("a5", "assistant", "It is done"),
     ]);
     const turn = t.turnOf("u2");
-    expect(turn).toMatchObject({ ids: new Set(["u2", "a2", "s2"]), next: "u3" });
-    const left = turn?.without({ calls: new Set(), texts: new Set(["It is done"]) }) ?? [];
-    expect(left.map((m) => (m.metadata?.[REMOVED_FLAG] ? "line" : m.id))).toEqual(["u1", "line", "u3", "a3"]);
+    expect(turn?.turn.map((m) => m.id)).toEqual(["u2", "a2", "s2"]);
+    expect(turn?.next).toBe("u3");
+    const left = turn?.without([{ after: ["not shown", "u3", "u1"], calls: [], texts: ["It is done"] }]) ?? [];
+    expect(left.map((m) => (m.metadata?.[REMOVED_FLAG] ? "line" : m.id))).toEqual([
+      "u1",
+      "line",
+      "u3",
+      "a3",
+      "u4",
+      "a5",
+    ]);
     // It was sent into the turn, and began none.
     expect(t.turnOf("s2")).toBeNull();
 

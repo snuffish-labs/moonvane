@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -663,6 +664,31 @@ describe("removing a turn", () => {
     await s.stop();
   }, 30_000);
 
+  it("has a surface that other turns opened too as they have it", async () => {
+    const s = session();
+    const plan = (says: string) => `surface "plan" wait=false { text "${says}" }`;
+    const by = (says: string) => `patch "plan" { data /by = "${says}" }`;
+    for (const text of [plan("First"), by("first"), plan("Second")]) await s.turn(text);
+    s.remove(plan("Second"));
+    await s.started(2);
+    expect(s.surfaces()).toEqual({ plan: { by: "first" } });
+    for (const text of [plan("Third"), by("third")]) await s.turn(text);
+    s.remove(plan("First"));
+    await s.started(3);
+    expect(s.surfaces()).toEqual({ plan: { by: "third" } });
+    await s.stop();
+  }, 30_000);
+
+  it("leaves no copy when you go on while it is made", async () => {
+    const s = await three();
+    s.remove("two");
+    s.send({ type: "send", text: "hang" });
+    await s.wait(() => expect(s.words().at(-1)).toMatch(/^Couldn't remove the turn: Claude is still working/));
+    const folder = join(home, ".claude/projects", project.replace(/[^a-zA-Z0-9]/g, "-"));
+    expect(readdirSync(folder)).toHaveLength(1);
+    await s.stop();
+  }, 30_000);
+
   it("takes what Claude noted in it from the checklist, and brings that back with it", async () => {
     const s = session();
     const note = (choice: string) => `note_choice ${JSON.stringify({ choice, over: "x", why: "y" })}`;
@@ -686,7 +712,8 @@ describe("removing a turn", () => {
     await s.started(2);
     const [told] = s.posted.flatMap((m) => (m.type === "rewound" ? [m] : []));
     expect(told?.left).toEqual(["one", "three"]);
-    const [span] = told?.removed ?? [];
+    expect(told?.removed?.said).toEqual(["two", "two"]);
+    const [span] = told?.removed?.spans ?? [];
     expect(span?.from).toBeLessThanOrEqual(span?.to ?? 0);
     await s.stop();
   }, 30_000);
@@ -956,6 +983,20 @@ describe("a resumed session", () => {
     const twice = s.agents().get("a7");
     expect(twice).toMatchObject({ status: "stopped", result: null, summary: null });
     expect(Number(twice?.endedAt) - Number(twice?.startedAt)).toBe(2000);
+    await s.stop();
+  }, 30_000);
+});
+
+describe("before Claude Code runs", () => {
+  it("says in the chat that nothing can be cut yet", async () => {
+    mkdirSync(join(project, ".claude"), { recursive: true });
+    writeFileSync(join(project, ".claude", "settings.json"), JSON.stringify({ model: "sonnet" }));
+    const t = new TranscriptFile(project);
+    t.you("one");
+    const s = session(["--resume", t.save(home)]);
+    await s.wait(() => expect(s.words()).toContain("one"));
+    s.rewind("one");
+    await s.wait(() => expect(s.words().at(-1)).toBe("Couldn't rewind: Claude Code has not started yet."));
     await s.stop();
   }, 30_000);
 });

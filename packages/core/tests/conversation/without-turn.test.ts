@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
@@ -26,11 +27,13 @@ afterAll(() => {
 const textIn = (id: string) => readFileSync(join(folder, `${id}.jsonl`), "utf8");
 const ids = () => readdirSync(folder).map((f) => f.replace(".jsonl", ""));
 
+const sure = () => Promise.resolve();
+
 /** The words left once the turn from `id` to `next` is taken out of `t`, with the copy's transcript. */
 async function without(t: TranscriptFile, id: string, next: string | null) {
   const from = t.save(home);
   const original = textIn(from);
-  const { sessionId, idOf, out } = await withoutTurn(from, { id, next }, await storedMessages(from), "Shop");
+  const { sessionId, idOf, out } = await withoutTurn(from, { id, next }, await storedMessages(from), "Shop", sure);
   expect(textIn(from)).toBe(original);
   if (sessionId === null) return { said: [], raw: "", idOf, out };
   const said = toUIMessages(await storedMessages(sessionId)).map((m) =>
@@ -89,9 +92,12 @@ it("takes out what you sent into the turn, and Claude Code's word that you stopp
   t.claude("Looking");
   t.you([{ type: "text", text: "[Request interrupted by user]" }]);
   const next = t.you("three");
+  const sent = randomUUID();
+  t.attach({ type: "queued_command", prompt: "And four", commandMode: "prompt", source_uuid: sent });
   t.claude("Answer to three");
-  const { said, raw } = await without(t, two, next);
-  expect(said).toEqual(["one", "Answer to one", "three", "Answer to three"]);
+  const { said, raw, idOf } = await without(t, two, next);
+  expect(said).toEqual(["one", "Answer to one", "three", "And four", "Answer to three"]);
+  expect(idOf.get(sent)).toBe(sent);
   expect(raw).not.toMatch(/MANGO|interrupted/);
 });
 
@@ -118,8 +124,9 @@ it("takes out a later report on what the turn started, with Claude's answer to i
   expect(said.slice(-2)).toEqual(["three", "Answer to three The first is done"]);
   expect(raw).not.toMatch(/MANGO|t2|t4/);
   expect(raw).toContain("<tool-use-id>t1</tool-use-id>");
-  expect([...out.late.texts]).toEqual(["MANGO is done", "MANGO is read"]);
-  expect([...out.late.calls]).toEqual(["t4"]);
+  expect(out.late.map((l) => l.texts)).toEqual([["MANGO is done"], ["MANGO is read"]]);
+  expect(out.late.map((l) => l.calls.map((c) => c.id))).toEqual([["t4"], []]);
+  expect(out.late[0]?.after[0]).toBe(next);
   // Of the turn itself, and of the answers to its reports.
   expect(out.spans).toHaveLength(3);
   expect(out.spans.every((s) => s.to !== null && s.from < s.to)).toBe(true);
@@ -180,7 +187,14 @@ it("refuses what it doesn't understand, and leaves no copy", async () => {
   await refused("A tool's result stands in another turn", starts, (t) =>
     t.you([{ type: "tool_result", tool_use_id: "t1", content: "Late" }]),
   );
+  await refused("You wrote to Claude later", starts, (t) => {
+    t.claude("Answer to two");
+    t.report("t1");
+    t.attach({ type: "queued_command", prompt: "Use CEDAR", commandMode: "prompt" });
+  });
   const { t, two } = three();
+  const stops = () => Promise.reject(new Error("It stops."));
+  await expect(withoutTurn(t.save(home), { id: two, next: null }, [], null, stops)).rejects.toThrow();
   await expect(without(t, two, "gone")).rejects.toThrow("The message after it isn't in the saved session.");
   await expect(without(t, "gone", null)).rejects.toThrow("It isn't in the saved session.");
   expect(ids()).toEqual([t.id]);

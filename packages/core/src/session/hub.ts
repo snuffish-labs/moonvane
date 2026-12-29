@@ -668,6 +668,11 @@ export class SessionHub {
     return turn;
   }
 
+  /** The last message in the chat that was given to Claude; null when there is none. */
+  lastFromUser(): string | null {
+    return this.transcript.lastFromUser();
+  }
+
   /** Throws when something was said since a turn was removed: put back, the conversation would be without that. */
   canPutBack(): void {
     if (this.busy || !this.transcript.hasRemoved())

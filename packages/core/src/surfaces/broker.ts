@@ -280,21 +280,33 @@ export class SurfaceBroker {
   }
 
   /**
-   * Goes on with what was kept, but for the surfaces in `gone` and the checkpoints of messages the conversation no longer
-   * has: `idNow` gives each message's id in it.
+   * Goes on with what was kept; `idNow` gives each message's id in the conversation, if it has it still. Without the turn
+   * `cut.message` began, the surfaces in `cut.opened` are again as they were before it, or gone when they weren't there.
    */
-  goOnWith(kept: KeptSurfaces, gone: ReadonlySet<string>, idNow: (id: string) => string | undefined): void {
-    const left = <T>(of: ReadonlyMap<string, T>) => new Map([...of].filter(([id]) => !gone.has(id)));
+  goOnWith(
+    kept: KeptSurfaces,
+    idNow: (id: string) => string | undefined,
+    cut?: { message: string; opened: ReadonlySet<string> },
+  ): void {
+    const ids = [...kept.checkpoints.keys()];
+    const at = cut ? ids.indexOf(cut.message) : -1;
+    const before = cut && kept.checkpoints.get(cut.message);
+    const back = <T>(now: ReadonlyMap<string, T>, then: ReadonlyMap<string, T> | undefined) =>
+      new Map([
+        ...[...now].filter(([id]) => !cut?.opened.has(id)),
+        ...[...(then ?? [])].filter(([id]) => cut?.opened.has(id)),
+      ]);
     const without = (c: Checkpoint): Checkpoint => ({
-      open: c.open.filter((e) => !gone.has(e.id)),
-      history: left(c.history),
-      lastReplies: left(c.lastReplies),
+      open: c.open.flatMap((e) => (cut?.opened.has(e.id) ? (before?.open.filter((b) => b.id === e.id) ?? []) : [e])),
+      history: back(c.history, before?.history),
+      lastReplies: back(c.lastReplies, before?.lastReplies),
     });
     const { open, history, lastReplies } = without(kept);
     this.checkpoints = new Map(
-      [...kept.checkpoints].flatMap(([id, c]): [string, Checkpoint][] => {
+      ids.flatMap((id, i): [string, Checkpoint][] => {
         const now = idNow(id);
-        return now === undefined ? [] : [[now, without(c)]];
+        const c = kept.checkpoints.get(id);
+        return now === undefined || !c ? [] : [[now, i > at ? without(c) : c]];
       }),
     );
     this.history = new Map(history);

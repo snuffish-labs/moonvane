@@ -158,9 +158,9 @@ export type HostMsg =
   | { type: "session"; id: string | null }
   /**
    * The user rewound a coordinator, or removed a turn of it: the messages of theirs that are still in its conversation.
-   * `removed`: when each part of the removed turn was.
+   * `removed`: what they said in the removed turn, and when each part of it was.
    */
-  | { type: "rewound"; left: string[]; removed?: RemovedSpan[] }
+  | { type: "rewound"; left: string[]; removed?: RemovedTurn }
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
@@ -501,7 +501,9 @@ function isSpan(v: unknown): v is RemovedSpan {
 function rewoundOf(left: unknown, removed: unknown): HostMsg | null {
   if (!Array.isArray(left) || !left.every(isText)) return null;
   if (removed === undefined) return { type: "rewound", left };
-  return Array.isArray(removed) && removed.every(isSpan) ? { type: "rewound", left, removed } : null;
+  const { said, spans } = (typeof removed === "object" && removed !== null ? removed : {}) as Record<string, unknown>;
+  const isTurn = Array.isArray(said) && said.every(isText) && Array.isArray(spans) && spans.every(isSpan);
+  return isTurn ? { type: "rewound", left, removed: { said, spans } } : null;
 }
 
 function askedOf(m: Record<string, unknown>): HostMsg | null {
@@ -1155,6 +1157,7 @@ export const SAID_FLAG = "mvSaid";
 export const COMPACT_FLAG = "mvCompact";
 /** A part of a removed turn, in ms since the epoch; `to` is null for one that ended the conversation. */
 export type RemovedSpan = { from: number; to: number | null };
+export type RemovedTurn = { said: string[]; spans: RemovedSpan[] };
 /** Metadata flag on the system message that stands where a turn was removed, until something is said after it. */
 export const REMOVED_FLAG = "mvRemoved";
 /** When it was compacted, in ms since the epoch, and the tokens the conversation held before and after; each where it is known. */

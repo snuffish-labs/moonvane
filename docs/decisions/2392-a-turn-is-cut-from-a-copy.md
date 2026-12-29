@@ -1,4 +1,4 @@
-# NNNN. A turn is removed by cutting a copy of the transcript
+# 2392. A turn is removed by cutting a copy of the transcript
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
