@@ -751,7 +751,10 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
-      claude: { account: async () => data.setup?.claude ?? refused(), setToken: refused, clearToken: refused },
+      claude: {
+        account: async () => data.setup?.claude ?? refused(),
+        ...{ setToken: refused, clearToken: refused, checkLogin: refused, connectors: refused },
+      },
       phone: {
         onChange: off,
         look: refused,

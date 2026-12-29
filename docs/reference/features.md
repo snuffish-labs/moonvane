@@ -325,7 +325,8 @@ claims.
 | Alerts and quiet hours | Hear when a session finishes too, and set the hours when only the badge changes. | Settings › Needs you & alerts. | | |
 | Permission rules | What Claude may run without asking, always asks for or never does, and the folders you trust. Remove any of them here. | Settings › Permissions. | | |
 | Projects | The folders Claude Code worked in, each with a model and a mode of its own if you want. | Settings › Projects. | | |
-| Your Claude sign-in | The subscription token your sessions run on, checked with Claude Code and kept encrypted. | Settings › Accounts. | | |
+| Your Claude sign-in | The subscription token your sessions run on, checked with Claude Code and kept encrypted, or Claude Code's own login. | Settings › Accounts. | | |
+| Your claude.ai connectors | Sessions sign in with Claude Code's own login, and the connectors you have on claude.ai come with it. | Settings › Accounts › Sessions sign in with. | | Claude Code signed in with your subscription. |
 | What Claude can read | Keep Claude from the code of your pull requests or from discussions, everywhere or for one repository. | Settings › Accounts. | | An Azure DevOps sign-in, or repositories you track on GitHub. |
 | Usage meters | How much of your plan's 5-hour and weekly windows is used, and by which session. | The foot of the sidebar; click for the details. | | |
 | A banner at the limit | Says when your sessions go on. You can read, review and answer meanwhile. | Shows by itself. | | |

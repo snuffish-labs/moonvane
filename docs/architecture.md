@@ -1505,7 +1505,9 @@ environment variables or arguments.
 `buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
 folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
 host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP
-server of yours (`strictMcpConfig`), so they get no connectors either.
+server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
+(`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
+nothing.
 
 ## Phone
 

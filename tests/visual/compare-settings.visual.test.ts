@@ -5,7 +5,7 @@ import { installBridge } from "../../src/renderer/example/bridge.js";
 import { railData } from "../../src/renderer/example/rail-data.js";
 import { boards, browser, builtWindow, out, url } from "./compare-boards.js";
 import { brokenLabels } from "./labels.js";
-import { showSettings } from "./settings-bridge.js";
+import { settingsStub, settingsStubOnLogin, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 import { windowReady } from "./window-ready.js";
 
@@ -27,6 +27,8 @@ const SETTINGS_BOARDS = [
   { board: "F-Set-Sessions", section: "Sessions", mode: "latte" },
   { board: "GH-track", section: "Accounts", mode: "mocha" },
   { board: "GH-track", section: "Accounts", mode: "latte" },
+  { board: "SE-login", section: "Accounts", mode: "mocha" },
+  { board: "SE-login", section: "Accounts", mode: "latte" },
 ] as const;
 
 describe("the Settings boards beside the build", () => {
@@ -41,9 +43,10 @@ describe("the Settings boards beside the build", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await showSettings(page, url, section);
+      await showSettings(page, url, section, [board === "SE-login" ? settingsStubOnLogin : settingsStub]);
+      if (board === "SE-login") await page.getByText("5 connectors").waitFor();
       if (section === "Code and diffs") await page.locator(".kd-settings-code .kd-code").first().waitFor();
-      if (section === "Accounts") {
+      if (board === "GH-track") {
         await page.getByRole("combobox", { name: "Find a repository to track" }).fill("map");
         const account = page.getByRole("heading", { name: "GitHub", exact: true });
         await account.evaluate((heading) => heading.scrollIntoView({ block: "start" }));

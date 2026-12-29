@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import type { AccountInfo, Options } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, Query } from "@anthropic-ai/claude-agent-sdk";
 import type { SignIn } from "../protocol.js";
 
 /** Credentials that outrank CLAUDE_CODE_OAUTH_TOKEN in Claude Code's auth precedence. */
@@ -166,34 +166,28 @@ export type ClaudeAccount = {
   subscriptionType: string | null;
 };
 
-type AccountQuery = {
-  accountInfo(): Promise<AccountInfo>;
-  close(): void;
-};
+type QuietQuery = Pick<Query, "accountInfo" | "supportedModels" | "mcpServerStatus" | "close">;
 
-/** Options for testing `checkClaudeAccount` without spawning Claude Code. */
-type CheckAccountOpts = {
+/** Options for asking a quiet Claude Code without spawning one. */
+type QuietOpts = {
   timeoutMs?: number;
   claude?: string;
   cwd?: string;
-  queryFn?: (params: { prompt: AsyncIterable<never>; options: Options }) => AccountQuery;
+  queryFn?: (params: { prompt: AsyncIterable<never>; options: Options }) => Partial<QuietQuery> & Pick<Query, "close">;
 };
 
-/** How long Claude Code gets to answer `accountInfo()` before verification times out. */
-const ACCOUNT_CHECK_MS = 15_000;
+/** How long Claude Code gets to answer. */
+const ANSWER_MS = 15_000;
 
-/**
- * Checks what `env` signs in with live against Claude Code (`accountInfo()`, no model call) and enforces the same
- * subscription billing guard (`assertAccount`) a session runs.
- */
-export async function checkClaudeAccount(
+/** Starts a Claude Code that is sent nothing, so no model answers, asks it what `ask` does and ends it. */
+export async function askQuietClaude<T>(
   env: Record<string, string | undefined>,
-  opts: CheckAccountOpts = {},
-): Promise<ClaudeAccount> {
+  opts: QuietOpts,
+  ask: (q: QuietQuery) => Promise<T>,
+): Promise<T> {
   const queryFn =
     opts.queryFn ??
-    ((await import("@anthropic-ai/claude-agent-sdk")).query as unknown as NonNullable<CheckAccountOpts["queryFn"]>);
-  const timeoutMs = opts.timeoutMs ?? ACCOUNT_CHECK_MS;
+    ((await import("@anthropic-ai/claude-agent-sdk")).query as unknown as NonNullable<QuietOpts["queryFn"]>);
   let done: () => void = () => undefined;
   const idle = (async function* (): AsyncGenerator<never> {
     await new Promise<void>((resolve) => {
@@ -205,6 +199,7 @@ export async function checkClaudeAccount(
     options: {
       pathToClaudeCodeExecutable: opts.claude ?? claudePath(),
       env,
+      // Never a project's settings: MoonVane's own folder isn't one the user trusted, and its hooks mustn't run for this.
       cwd: opts.cwd ?? homedir(),
       settingSources: ["user"],
     },
@@ -213,18 +208,11 @@ export async function checkClaudeAccount(
   const timer = setTimeout(() => {
     timedOut = true;
     q.close();
-  }, timeoutMs);
+  }, opts.timeoutMs ?? ANSWER_MS);
   try {
-    const info = await q.accountInfo();
-    assertAccount(info, env);
-    return {
-      email: typeof info.email === "string" && info.email.trim() !== "" ? info.email : null,
-      organization: typeof info.organization === "string" && info.organization.trim() !== "" ? info.organization : null,
-      subscriptionType:
-        typeof info.subscriptionType === "string" && info.subscriptionType.trim() !== "" ? info.subscriptionType : null,
-    };
+    return await ask(q as QuietQuery);
   } catch (err) {
-    if (timedOut) throw new Error("Claude Code didn't answer in time while checking your sign-in.");
+    if (timedOut) throw new Error("Claude Code didn't answer in time.");
     throw err;
   } finally {
     clearTimeout(timer);
@@ -232,6 +220,45 @@ export async function checkClaudeAccount(
     q.close();
   }
 }
+
+const textOf = (value: string | undefined) => (value === undefined || value.trim() === "" ? null : value);
+
+/**
+ * Checks what `env` signs in with live against Claude Code (`accountInfo()`, no model call) and enforces the same
+ * subscription billing guard (`assertAccount`) a session runs.
+ */
+export const checkClaudeAccount = (
+  env: Record<string, string | undefined>,
+  opts: QuietOpts = {},
+): Promise<ClaudeAccount> =>
+  askQuietClaude(env, opts, async (q) => {
+    const info = await q.accountInfo();
+    assertAccount(info, env);
+    return {
+      email: textOf(info.email),
+      organization: textOf(info.organization),
+      subscriptionType: textOf(info.subscriptionType),
+    };
+  });
+
+/** Claude Code asks claude.ai for the connectors as it starts, and says nothing when they are in or when there are none. */
+const CONNECTORS_MS = 8_000;
+const LOOK_AGAIN_MS = 500;
+
+/** How many claude.ai connectors come with what `env` signs in with, whether or not they work. */
+export const countConnectors = (
+  env: Record<string, string | undefined>,
+  opts: QuietOpts & { waitMs?: number } = {},
+): Promise<number> =>
+  askQuietClaude(env, opts, async (q) => {
+    const until = Date.now() + (opts.waitMs ?? CONNECTORS_MS);
+    for (;;) {
+      const servers = await q.mcpServerStatus();
+      const count = servers.filter((s) => (s.source ?? s.scope) === "claudeai").length;
+      if (count > 0 || Date.now() >= until) return count;
+      await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    }
+  });
 
 /** Options for a single-turn, tool-free Agent SDK prompt billed strictly to a subscription OAuth token. */
 export type SubscriptionPromptOpts = {

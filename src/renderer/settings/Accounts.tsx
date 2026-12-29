@@ -9,10 +9,12 @@ import type {
   Team,
   TokenRights,
 } from "@moonvane/azure-devops/protocol";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, GitHubBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { errorText } from "../error-text.js";
 import { GitHubAccount } from "./GitHubAccount.js";
 import { TeamList, TeamRow } from "./TeamPicker.js";
@@ -79,7 +81,7 @@ function ClaudeTokenForm({
   );
 }
 
-function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
+function ClaudeToken({ claude }: { claude: ClaudeAccountBridge }) {
   const [state, setState] = useState<ClaudeAccountState | null>(null);
   const [token, setToken] = useState("");
   const [editing, setEditing] = useState(false);
@@ -111,91 +113,215 @@ function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
   return (
     <>
       {error && (
-        <p className="kd-settings-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="kd-settings-group">
-        <h2 className="kd-settings-caps">Claude</h2>
-        <div className="kd-settings-rows">
-          {state === null && (
-            <div className="kd-settings-row">
-              <span className="kd-settings-note">Checking Claude sign-in…</span>
-            </div>
-          )}
-          {state?.state === "signed-in" && (
-            <>
-              <div className="kd-settings-row">
-                <div className="kd-settings-text">
-                  <span className="kd-settings-label">{state.account.email ?? "Claude subscription"}</span>
-                  <span className="kd-settings-note">{claudeNote(state)}</span>
-                </div>
-                <span className="kd-settings-buttons">
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      setError(null);
-                      setEditing((open) => !open);
-                    }}
-                  >
-                    {editing ? "Cancel" : state.via === "keychain" ? "Replace token" : "Save in keychain"}
-                  </Button>
-                  {state.via === "keychain" && (
-                    <Button variant="secondary" disabled={busy} onClick={clear}>
-                      Remove token
-                    </Button>
-                  )}
-                </span>
-              </div>
-              {editing && <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />}
-            </>
-          )}
-          {state?.state === "error" && (
-            <>
-              <div className="kd-settings-row">
-                <div className="kd-settings-text">
-                  <span className="kd-settings-label">{claudeErrorTitle(state.via)}</span>
-                  <span className="kd-settings-note kd-settings-error">{state.error}</span>
-                </div>
-                <span className="kd-settings-buttons">
-                  <Button variant="secondary" disabled={busy} onClick={ask}>
-                    Try again
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      setError(null);
-                      setEditing((open) => !open);
-                    }}
-                  >
-                    {editing ? "Cancel" : "Replace token"}
-                  </Button>
-                  {state.via !== "file" && (
-                    <Button variant="secondary" disabled={busy} onClick={clear}>
-                      Remove token
-                    </Button>
-                  )}
-                </span>
-              </div>
-              {editing && <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />}
-            </>
-          )}
-          {state?.state === "signed-out" && (
-            <>
-              <div className="kd-settings-row">
-                <span className="kd-settings-note">
-                  Sessions use your Claude subscription, not an API key. Run{" "}
-                  <code className="kd-settings-file">claude setup-token</code> in a terminal and paste the token here.
-                </span>
-              </div>
-              <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />
-            </>
-          )}
+        <div className="kd-settings-row">
+          <span className="kd-settings-note kd-settings-error" role="alert">
+            {error}
+          </span>
         </div>
-      </div>
+      )}
+      {state === null && (
+        <div className="kd-settings-row">
+          <span className="kd-settings-note">Checking Claude sign-in…</span>
+        </div>
+      )}
+      {state?.state === "signed-in" && (
+        <>
+          <div className="kd-settings-row">
+            <div className="kd-settings-text">
+              <span className="kd-settings-label">{state.account.email ?? "Claude subscription"}</span>
+              <span className="kd-settings-note">{claudeNote(state)}</span>
+            </div>
+            <span className="kd-settings-buttons">
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  setEditing((open) => !open);
+                }}
+              >
+                {editing ? "Cancel" : state.via === "keychain" ? "Replace token" : "Save in keychain"}
+              </Button>
+              {state.via === "keychain" && (
+                <Button variant="secondary" disabled={busy} onClick={clear}>
+                  Remove token
+                </Button>
+              )}
+            </span>
+          </div>
+          {editing && <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />}
+        </>
+      )}
+      {state?.state === "error" && (
+        <>
+          <div className="kd-settings-row">
+            <div className="kd-settings-text">
+              <span className="kd-settings-label">{claudeErrorTitle(state.via)}</span>
+              <span className="kd-settings-note kd-settings-error">{state.error}</span>
+            </div>
+            <span className="kd-settings-buttons">
+              <Button variant="secondary" disabled={busy} onClick={ask}>
+                Try again
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  setEditing((open) => !open);
+                }}
+              >
+                {editing ? "Cancel" : "Replace token"}
+              </Button>
+              {state.via !== "file" && (
+                <Button variant="secondary" disabled={busy} onClick={clear}>
+                  Remove token
+                </Button>
+              )}
+            </span>
+          </div>
+          {editing && <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />}
+        </>
+      )}
+      {state?.state === "signed-out" && (
+        <>
+          <div className="kd-settings-row">
+            <span className="kd-settings-note">
+              Sessions use your Claude subscription, not an API key. Run{" "}
+              <code className="kd-settings-file">claude setup-token</code> in a terminal and paste the token here.
+            </span>
+          </div>
+          <ClaudeTokenForm token={token} busy={busy} onChange={setToken} onSubmit={save} />
+        </>
+      )}
     </>
+  );
+}
+
+/** What the login's row or the connectors' has heard: nothing yet, its answer, or why there is none. */
+type Heard<T> = { value: T } | { error: string } | null;
+
+/** Asks `ask` as the row shows, and again when told to. */
+function useHeard<T>(ask: () => Promise<T>): [Heard<T>, () => void] {
+  const [heard, setHeard] = useState<Heard<T>>(null);
+  const again = useCallback(() => {
+    setHeard(null);
+    ask().then(
+      (value) => setHeard({ value }),
+      (err: unknown) => setHeard({ error: errorText(err) }),
+    );
+  }, [ask]);
+  useEffect(again, [again]);
+  return [heard, again];
+}
+
+function ClaudeLogin({ claude }: { claude: ClaudeAccountBridge }) {
+  const [login, again] = useHeard(claude.checkLogin);
+  const failed = login !== null && "error" in login;
+  return (
+    <>
+      <div className="kd-settings-row">
+        <div className="kd-settings-text">
+          <span className="kd-settings-label">Claude Code's login</span>
+          <span className={failed ? "kd-settings-note kd-settings-error" : "kd-settings-note"}>
+            {failed
+              ? login.error
+              : `${login ? "Signed in with your subscription. " : ""}MoonVane never reads or keeps the login; Claude Code does.`}
+          </span>
+        </div>
+        {failed ? (
+          <Button variant="secondary" onClick={again}>
+            Try again
+          </Button>
+        ) : (
+          <span className="kd-settings-state" role="status">
+            {login && <StatusRing state="done" size={14} />}
+            {login ? "Works" : "Checking…"}
+          </span>
+        )}
+      </div>
+      {login && !failed && <Connectors claude={claude} />}
+    </>
+  );
+}
+
+function Connectors({ claude }: { claude: ClaudeAccountBridge }) {
+  const [count, again] = useHeard(claude.connectors);
+  const failed = count !== null && "error" in count;
+  // Claude Code also lists none when it couldn't get them, and doesn't say which it was.
+  const none = count !== null && "value" in count && count.value === 0;
+  return (
+    <div className="kd-settings-row">
+      <div className="kd-settings-text">
+        <span className="kd-settings-label">Your claude.ai connectors</span>
+        <span className={failed ? "kd-settings-note kd-settings-error" : "kd-settings-note"}>
+          {failed
+            ? count.error
+            : none
+              ? "Claude Code found none. If you have some on claude.ai, try again in a while."
+              : "Come with that login. Pick which ones a session gets in its list of MCP servers."}
+        </span>
+      </div>
+      {failed || none ? (
+        <Button variant="secondary" onClick={again}>
+          Try again
+        </Button>
+      ) : (
+        <span className="kd-settings-note" role="status">
+          {count === null ? "Looking…" : count.value === 1 ? "1 connector" : `${count.value} connectors`}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What sessions sign in with (board SE-login), then the sign-in you picked. */
+function ClaudeAccountSection({ claude, claudeLogin, onClaudeLogin }: ClaudeSignIn) {
+  const [error, setError] = useState<string | null>(null);
+  const pick = (on: boolean) => {
+    setError(null);
+    onClaudeLogin(on).catch((err: unknown) => setError(errorText(err)));
+  };
+  return (
+    <div className="kd-settings-group">
+      <h2 className="kd-settings-caps">Claude</h2>
+      <div className="kd-settings-rows">
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label" id="kd-claude-signs-in">
+              Sessions sign in with
+            </span>
+            <span className="kd-settings-note">
+              A new session uses it. Those that run keep what they started with.
+              {!claudeLogin && " Your claude.ai connectors come only with Claude Code's login."}
+            </span>
+            {error && (
+              <span className="kd-settings-note kd-settings-error" role="alert">
+                {error}
+              </span>
+            )}
+          </div>
+          <RadioGroup
+            className="kd-segmented"
+            aria-labelledby="kd-claude-signs-in"
+            value={claudeLogin ? "login" : "token"}
+            onValueChange={(v) => pick(v === "login")}
+          >
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+            <label className="kd-segment">
+              <Radio value="token" className="kd-sr-only" />
+              MoonVane's token
+            </label>
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names. */}
+            <label className="kd-segment">
+              <Radio value="login" className="kd-sr-only" />
+              Claude Code's login
+            </label>
+          </RadioGroup>
+        </div>
+        {claudeLogin ? <ClaudeLogin claude={claude} /> : <ClaudeToken claude={claude} />}
+      </div>
+    </div>
   );
 }
 
@@ -348,21 +474,30 @@ type Following = {
   follow: (team: Team) => Promise<void>;
 };
 
+type ClaudeSignIn = {
+  claude: ClaudeAccountBridge;
+  /** Sessions sign in with Claude Code's own login, not with MoonVane's token. */
+  claudeLogin: boolean;
+  onClaudeLogin: (on: boolean) => Promise<void>;
+};
+
 export function Accounts({
   claude,
+  claudeLogin,
+  onClaudeLogin,
   gitHub,
   tracked,
   ...azure
-}: Following & {
-  claude: ClaudeAccountBridge;
-  devOps: DevOpsBridge;
-  gitHub: GitHubBridge;
-  /** The GitHub repositories you track, by id, each with its name. */
-  tracked: Record<string, string>;
-}) {
+}: Following &
+  ClaudeSignIn & {
+    devOps: DevOpsBridge;
+    gitHub: GitHubBridge;
+    /** The GitHub repositories you track, by id, each with its name. */
+    tracked: Record<string, string>;
+  }) {
   return (
     <>
-      <ClaudeAccountSection claude={claude} />
+      <ClaudeAccountSection claude={claude} claudeLogin={claudeLogin} onClaudeLogin={onClaudeLogin} />
       <DevOpsAccount {...azure} />
       <GitHubAccount gitHub={gitHub} tracked={tracked} />
     </>

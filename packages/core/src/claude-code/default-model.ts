@@ -4,7 +4,7 @@
 import { homedir } from "node:os";
 import type { ModelInfo, Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import { EFFORT_LEVELS, type EffortLevel } from "../protocol.js";
-import { claudePath } from "./env.js";
+import { askQuietClaude } from "./env.js";
 import { modelKey, modelName } from "./model-name.js";
 
 export type { ModelInfo };
@@ -71,9 +71,6 @@ export async function modelFromSettings(options: Options): Promise<string | unde
   return (await resolveSettings({ cwd, settingSources })).effective.model;
 }
 
-/** How long Claude Code gets to list its models before the label stays generic. */
-const LIST_MS = 15_000;
-
 /** The real sources: the settings cascade read in-process, and the model list from a Claude Code that sends nothing. */
 export function claudeSources(env: Record<string, string | undefined>): DefaultModelSources {
   // Never a project's settings: MoonVane's own folder isn't one the user trusted, and its hooks mustn't run for a label.
@@ -84,27 +81,6 @@ export function claudeSources(env: Record<string, string | undefined>): DefaultM
       const { resolveSettings } = await import("@anthropic-ai/claude-agent-sdk");
       return (await resolveSettings({ cwd, settingSources: ["user"] })).effective;
     },
-    models: async () => {
-      const { query } = await import("@anthropic-ai/claude-agent-sdk");
-      // Sends nothing, and ends once the list is in, so Claude Code isn't left waiting for a message.
-      let done: () => void = () => undefined;
-      const idle = (async function* () {
-        await new Promise<void>((resolve) => {
-          done = resolve;
-        });
-      })();
-      const q = query({
-        prompt: idle,
-        options: { pathToClaudeCodeExecutable: claudePath(), env, cwd, settingSources: ["user"] },
-      });
-      const timer = setTimeout(() => q.close(), LIST_MS);
-      try {
-        return await q.supportedModels();
-      } finally {
-        clearTimeout(timer);
-        done();
-        q.close();
-      }
-    },
+    models: () => askQuietClaude(env, {}, (q) => q.supportedModels()),
   };
 }

@@ -311,7 +311,8 @@ that Snuffish picked. `SE-settings` is Settings › Appearance. `SE-entry` is fo
 the session beside it is filler. They win over the older Settings boards on where the sections and rows stand.
 `SE-code` is the section Code and diffs, direction 2 of [*Settings for the code and diff
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
-build's has one.
+build's has one. `SE-login` is Accounts with Claude Code's login picked, direction *In Settings, Accounts* of
+[the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,
