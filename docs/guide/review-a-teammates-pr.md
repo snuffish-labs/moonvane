@@ -138,6 +138,9 @@ A pull request of yours that a teammate pushed to after it was approved stands u
 pushed what. **See the push** (↵) shows only the changes since the approval, and then the pull request is ready to merge
 again. **Merge…** works before that too.
 
+Reading the push another way counts as well: comparing from the approved push, or one before it, in *Iterations*, or marking
+the files it changed as viewed in *Start review*.
+
 GitHub often doesn't say who pushed, so there the row names who wrote the new commit. When MoonVane can't tell what came
 after the approval, the row stays under *Yours, ready to merge* and says *Approved, pushes since not known*. Look at its
 pushes under **Iterations** before you merge.

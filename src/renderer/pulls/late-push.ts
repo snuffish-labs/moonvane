@@ -2,9 +2,12 @@
 // have seen is kept in the page's own storage since the host doesn't know.
 
 import type { InboxPull, LatePush, PullIteration, PushRange } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { errorText } from "../error-text.js";
+import { isGenerated } from "../review/generated.js";
 import { readLists, writeList } from "../review/kept.js";
+import { isViewed, type Viewed } from "../review/viewed.js";
 import type { PullKey } from "../window/came-from.js";
 import type { Asked } from "./asked.js";
 import type { BothInbox } from "./host.js";
@@ -20,9 +23,14 @@ function subscribe(tell: () => void): () => void {
   return () => listeners.delete(tell);
 }
 
-/** Keeps that you have seen what was pushed. Throws when the page's storage refuses it. */
-function markSeen(pull: InboxPull, late: LatePush): void {
-  writeList(STORE, isText, keyOf(pull), [late.head]);
+/** Keeps that you have seen what was pushed; `onError` gets why it couldn't. */
+function keepSeen(pull: InboxPull, late: LatePush, onError: (why: string) => void): void {
+  try {
+    writeList(STORE, isText, keyOf(pull), [late.head]);
+  } catch (err) {
+    onError(`Couldn't keep that you have seen this push: ${errorText(err)}`);
+    return;
+  }
   for (const tell of listeners) tell();
 }
 
@@ -66,15 +74,15 @@ export const asksPush = (asked: Asked | null | undefined) => asked != null && "p
 
 /**
  * Has Files show what was pushed since the approval, once, when See the push `asked` for it. `finding`: which pushes to
- * compare isn't known yet, so there is nothing to read. `trouble`: what went wrong, in words. `onShown` keeps that you
- * saw it, once Files has what was asked for.
+ * compare isn't known yet, so there is nothing to read. `trouble`: what went wrong, in words, also what `onTrouble` is
+ * told. `onShown` keeps that you saw it, once Files has what was asked for.
  */
 export function useSeePush(props: {
   pull: InboxPull;
   asked: Asked | null | undefined;
   iterations: (pull: PullKey) => Promise<PullIteration[]>;
   setRange: (range: PushRange | null) => void;
-}): { finding: boolean; trouble: string | null; onShown: () => void } {
+}): { finding: boolean; trouble: string | null; onShown: () => void; onTrouble: (why: string) => void } {
   const { pull, asked, iterations, setRange } = props;
   // As it was when it was asked for: it leaves the pull request once it is seen.
   const [late] = useState(() => (asksPush(asked) ? pushedLate(pull) : null));
@@ -102,13 +110,9 @@ export function useSeePush(props: {
   const onShown = () => {
     if (state !== "showing" || !late) return;
     setState("done");
-    try {
-      markSeen(pull, late);
-    } catch (err) {
-      setTrouble(`Couldn't keep that you have seen this push: ${errorText(err)}`);
-    }
+    keepSeen(pull, late, setTrouble);
   };
-  return { finding: state === "finding", trouble, onShown };
+  return { finding: state === "finding", trouble, onShown, onTrouble: setTrouble };
 }
 
 /** Counts the push as seen once Files is the tab `shown` and its changes are `read`. */
@@ -116,4 +120,48 @@ export function useSeen({ onShown }: ReturnType<typeof useSeePush>, shown: YourT
   useEffect(() => {
     if (shown === "files" && read === "ready") onShown();
   });
+}
+
+/** What Files shows: the pushes compared, null for every change, with its files and which of them you marked viewed. */
+type InFiles = { range: PushRange | null; files: FileDiff[]; viewed: Viewed };
+/** `onFiles`: Files is the tab shown. `stale`: its files are still those of the pushes compared before. */
+type Files = InFiles & { onFiles: boolean; active: boolean; state: "loading" | "ready" | "error"; stale: boolean };
+
+/**
+ * Whether `shown` has had you read what was pushed: a comparison that begins at the approved push or before it, or among
+ * every change, where nothing says which are new, each file it changed marked viewed.
+ */
+function hasRead(late: LatePush, head: string | null, pushes: PullIteration[], shown: InFiles): boolean {
+  const { range, files, viewed } = shown;
+  const since = pushes.findLast((p) => p.head === late.since)?.id;
+  const last = pushes.at(-1)?.id;
+  // A list from before the latest push would leave that one out.
+  if (since === undefined || last === undefined || !pushes.some((p) => p.head === head)) return false;
+  // Their last commit needn't be the last of its push.
+  const theirs = pushes.find((p) => p.id > since && p.head === late.head)?.id ?? last;
+  // From 0, the target branch, it is every change again.
+  if (range && range.from > 0) return range.from <= since && range.to >= theirs;
+  if (range && range.to < theirs) return false;
+  const paths = new Set(pushes.filter((p) => p.id > since && p.id <= theirs).flatMap((p) => p.paths));
+  const changed = files.filter((f) => paths.has(f.path) && !isGenerated(f));
+  return changed.length > 0 && changed.every((f) => isViewed(viewed, f));
+}
+
+/**
+ * Counts what was pushed after the approval as seen once you have read it another way than with See the push (issue 2261).
+ * Nothing counts while Files isn't what you see, or its changes aren't read.
+ */
+export function useReadPush(
+  pull: InboxPull,
+  pushes: PullIteration[],
+  shown: Files,
+  onError: (why: string) => void,
+): void {
+  const late = pull.group === "yours" ? pushedLate(pull) : null;
+  const sees = shown.active && shown.onFiles && shown.state === "ready" && !shown.stale;
+  const read = late !== null && sees && hasRead(late, pull.head, pushes, shown);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: kept once for each push read, not for each sync's new `pull`.
+  useEffect(() => {
+    if (read && late) keepSeen(pull, late, onError);
+  }, [read, late?.head]);
 }

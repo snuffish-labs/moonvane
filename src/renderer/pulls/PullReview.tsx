@@ -93,6 +93,7 @@ import { isOlder, linesWord, pushesToFollow, type Stand, standOf } from "./follo
 import { useGoTo } from "./GoTo.js";
 import { hostOf, numberOf, onGitHub } from "./host.js";
 import { IterationsTab } from "./Iterations.js";
+import { useReadPush } from "./late-push.js";
 import { backToWords, useHoldsLinks, useLeft, useStays } from "./left.js";
 import { useGoesOn } from "./linked-place.js";
 import { useListKeys } from "./list-keys.js";
@@ -867,6 +868,8 @@ export function PullReview({
     () => (loaded.state === "ready" ? generatedLast(inReadOrder(loaded.value, pull.firstRead)) : []),
     [loaded, pull.firstRead],
   );
+  const inFiles = { range, files, viewed, onFiles: tab === "files", active, state: loaded.state, stale };
+  useReadPush(pull, readyOr(pushes, []), inFiles, setDraftError);
   const chapters = chaptersOf(pull);
   const reading = useChapters(chapters, files, (f) => isViewed(viewed, f), {
     onNarrow: () => order.keepPlace(),

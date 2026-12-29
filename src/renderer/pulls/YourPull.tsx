@@ -42,9 +42,10 @@ import type { LinkPlace } from "../window/came-from.js";
 import type { Asked } from "./asked.js";
 import { type Act, CardAction, type Fix, useFixes } from "./CardAction.js";
 import { hostOf, numberOf, onGitHub, openThere } from "./host.js";
-import { asksPush, useSeen, useSeePush } from "./late-push.js";
+import { asksPush, useReadPush, useSeen, useSeePush } from "./late-push.js";
 import { useHoldsLinks, useLeft, useStays, YOUR_TABS, type YourTab } from "./left.js";
 import { NoCard, noFile, useLedToFile } from "./linked-place.js";
+import { pushedLate } from "./next.js";
 import { asksYou, isOpen, isTalk } from "./open-threads.js";
 import { ReviewersTurn, useReviewersTurn } from "./ReviewersTurn.js";
 import { useLate } from "./refused.js";
@@ -437,7 +438,7 @@ export function YourPull(props: {
   const push = useSeePush({ pull, asked: props.asked, iterations: props.iterations, setRange });
   const files = useFilesRead(props.diff, pull, range, shown === "files", push.finding);
   useSeen(push, shown, files.state);
-  const pushes = usePushes(props.iterations, pull, shown === "iterations");
+  const pushes = usePushes(props.iterations, pull, needsPushes(shown, pull));
   const next = () => threadList.move(1);
   const list: CardList | null = {
     comments: { ...threadList, press: current ? () => press(current) : null, next },
@@ -576,6 +577,8 @@ export function YourPull(props: {
             openFile={openInCheckout}
             split={split}
             trouble={push.trouble}
+            pushes={pushes.loaded}
+            onTrouble={push.onTrouble}
             {...led}
           />
         )}
@@ -640,10 +643,16 @@ function Talk({ children }: { children: ReactNode[] }) {
 }
 
 const NO_COMMENTS: ReadonlyMap<string, number> = new Map();
-type FilesLoading = { state: "loading" } | { state: "ready"; files: FileDiff[] } | { state: "error"; message: string };
+type FilesLoading =
+  /** `of`: which push and which pushes they are of. */
+  { state: "loading" } | { state: "ready"; files: FileDiff[]; of: string } | { state: "error"; message: string };
 
 const fileHints = (of: FilesLoading, chips: Chips) =>
   of.state === "ready" && of.files.length > 0 ? shellKeys(chips) : [];
+
+/** Files needs the pushes only to tell whether you have read what came after the approval. */
+const needsPushes = (shown: YourTab, pull: InboxPull) =>
+  shown === "iterations" || (shown === "files" && pushedLate(pull) !== null);
 
 /** The files, read when their tab first opens and again after a push or for other pushes; kept while another tab shows. */
 function useFilesRead(
@@ -663,7 +672,7 @@ function useFilesRead(
     asked.current = what;
     setLoaded({ state: "loading" });
     diff({ organization, repositoryId, id }, ...(range ? [range] : [])).then(
-      (files) => asked.current === what && setLoaded({ state: "ready", files }),
+      (files) => asked.current === what && setLoaded({ state: "ready", files, of: what }),
       (err: unknown) => {
         if (asked.current !== what) return;
         // Opening the tab again tries again.
@@ -672,7 +681,8 @@ function useFilesRead(
       },
     );
   }, [diff, organization, repositoryId, id, range, open, finding, what]);
-  return loaded;
+  // For one render after other pushes are asked for, it still has the ones before.
+  return loaded.state === "ready" && loaded.of !== what ? { state: "loading" } : loaded;
 }
 
 /**
@@ -689,6 +699,9 @@ function YourFiles(props: {
   split: boolean;
   /** Why it isn't only what See the push asked for, or that isn't kept; null when nothing is wrong. */
   trouble: string | null;
+  pushes: ReturnType<typeof usePushes>["loaded"];
+  /** Why it couldn't be kept that you read what was pushed after the approval. */
+  onTrouble: (why: string) => void;
   /** The file a link led to, which it goes to once read; it then says so (`onLed`). */
   ledTo: string | null;
   onLed: () => void;
@@ -697,6 +710,9 @@ function YourFiles(props: {
   const [viewedError, setViewedError] = useState<string | null>(null);
   const { viewed, mark } = useViewed(pull, setViewedError);
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
+  const pushes = props.pushes.state === "ready" ? props.pushes.value : [];
+  const inFiles = { range, files, viewed, onFiles: true, active: true, state: loaded.state, stale: false };
+  useReadPush(pull, pushes, inFiles, props.onTrouble);
   const diffs = useDiffs(files, viewed);
   const [notThere, setNotThere] = useState<string | null>(null);
   useEffect(() => {

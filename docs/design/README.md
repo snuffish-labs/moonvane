@@ -253,7 +253,8 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
   someone else pushed to after the newest approval stands last under *Yours, needs you*: *Jonas pushed after the approval*,
   or *New commit by Jonas after the approval* on GitHub, which doesn't say who pushed. *See the push* (↵) is its main button
   and opens its Files on only the pushes since the approval, with Merge… (M) beside it. Once they have shown it is ready
-  again, until the next such push. When MoonVane can't tell what was pushed since, it stays ready to merge and the row says
+  again, until the next such push. So it is once Files has shown another comparison that holds them, or, among every
+  change, once each file they changed is marked viewed, on its own page and in *Start review*. When MoonVane can't tell what was pushed since, it stays ready to merge and the row says
   *Approved, pushes since not known*
   ([decision 2242](../decisions/2242-a-push-after-the-approval-is-yours-to-see.md)).
 
