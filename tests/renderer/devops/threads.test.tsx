@@ -27,7 +27,7 @@ import { NEW_KEYS, pressKey } from "../../helpers/press-key.js";
 import "../../helpers/setup-ui-sdk.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import { keyText } from "../../../src/shared/key-map.js";
-import { NOTHING_WAITS } from "./no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 import { writingField } from "./writing.js";
 
@@ -147,6 +147,7 @@ function View(props: {
       onAt={setAt}
       search={{ find: never, issues: async () => null, more: never }}
       outbox={NOTHING_WAITS}
+      pipelines={NOTHING_RAN}
       sprint={{
         onTeam: () => () => {},
         read: never,
@@ -384,6 +385,7 @@ it("takes the focus itself while it has no row, and gives it to the first row th
 it("says so when no discussion concerns you, with the way to the sprint", () => {
   show(read([]));
   expect(screen.getByText("No discussion mentions you, and none is on your items.")).toBeTruthy();
+  press("Tab");
   press("Tab");
   press("Tab");
   expect(screen.getByRole("tab", { name: "My work · 0" }).getAttribute("aria-selected")).toBe("true");

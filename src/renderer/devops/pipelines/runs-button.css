@@ -1,0 +1,20 @@
+/* The pipelines in the title bar (board PI-short). */
+.kd-button.kd-runs-button {
+  flex: none;
+  height: var(--control-sm);
+  white-space: nowrap;
+}
+.kd-button.kd-runs-button[data-open] {
+  background: var(--surface-high);
+}
+/* The popover's own trigger makes a picture in it larger. */
+.kd-button.kd-runs-button > svg {
+  width: var(--ring-sm);
+  height: var(--ring-sm);
+}
+/* The ring and the key say enough where the breadcrumb needs the room. */
+@media (max-width: 899px) {
+  .kd-button.kd-runs-button > span {
+    display: none;
+  }
+}

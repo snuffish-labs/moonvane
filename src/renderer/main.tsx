@@ -111,6 +111,8 @@ import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import { bothBuilds, bothDiscussions, bothWork, hostOf, readInPlace } from "./devops/host.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
+import { RunsInBar } from "./devops/pipelines/RunsInBar.js";
+import { usePipelines } from "./devops/pipelines/usePipelines.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
@@ -2382,6 +2384,19 @@ function contextActions(views: SessionViews, shown: SessionSnapshot | undefined,
   };
 }
 
+/** What the pipelines ran, read for the whole window, and what their button in the title bar opens. */
+function useTitleBarRuns({ view, devops }: Route, go: Go, signedIn: string) {
+  const [open, setOpen] = useState(false);
+  const inWork = view === "devops" && devops.tab === "pipelines";
+  const pipelines = usePipelines(bridge().pipelines, open || inWork, signedIn);
+  const onShow = (run: string | null) =>
+    go(({ devops: at }) => ({
+      ...{ view: "devops", tab: "pipelines", open: [] },
+      pipelines: run === null ? { ...at.pipelines, open: false } : { picked: run, open: true },
+    }));
+  return { pipelines, runsButton: { runs: pipelines.runs, open, onOpen: setOpen, onShow } };
+}
+
 /** The sessions as the record knows them, by the links they keep across launches. */
 function useRuns(entries: readonly SessionEntry[], sessions: readonly SessionSnapshot[]) {
   return useMemo(() => {
@@ -2461,6 +2476,7 @@ function App({ views }: { views: SessionViews }) {
   const azureDiscussions = useDiscussions(setNotice);
   const discussions = useMemo(() => bothDiscussions(azureDiscussions, gitHub), [azureDiscussions, gitHub]);
   const onlyIn = useNarrowedPlace();
+  const { pipelines, runsButton } = useTitleBarRuns(route, go, `${azureWork.state === "signed-out"} ${gitHub.state}`);
   const workSays = workWords(readInPlace(work, onlyIn), route.devops.open, tabWords);
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
@@ -3051,6 +3067,11 @@ function App({ views }: { views: SessionViews }) {
       notice={notice ?? connection(shown)}
       onNotice={setNotice}
       messages={messages}
+      pipelines={
+        <ErrorBoundary view="The pipelines' button">
+          <RunsInBar {...{ now, mac, place: onlyIn, ...runsButton }} />
+        </ErrorBoundary>
+      }
       banner={
         <div className="kd-window-banners">
           <ErrorBoundary view="The error banner">
@@ -3198,6 +3219,7 @@ function App({ views }: { views: SessionViews }) {
                   onFix={startFix}
                   sprint={bridge().sprint}
                   search={bridge().search}
+                  pipelines={pipelines}
                   outbox={bridge().outbox}
                   onWords={setTabWords}
                   onError={setNotice}

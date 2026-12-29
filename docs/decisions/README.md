@@ -176,6 +176,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2251. A coordinator's sessions stay in its workspace](2251-a-coordinators-sessions-stay-with-it.md) | Accepted; other sessions beside them amended by 2456 | 2026-12-28 |
 | [2285. Design directions are drawn on the running app](2285-directions-are-drawn-on-the-running-app.md) | Accepted | 2026-12-28 |
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
+| [2435. Pipelines show how each one went last](2435-pipelines-show-how-each-one-went-last.md) | Accepted | 2026-12-29 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Superseded by [2312](2312-one-job-for-the-app-and-its-tests.md) | 2026-12-28 |
 | [2312. The app launch and the unit tests share a CI job again](2312-one-job-for-the-app-and-its-tests.md) | Accepted | 2026-12-28 |
 | [2336. A new profile opens on a guided start](2336-a-new-profile-opens-on-a-guided-start.md) | Accepted | 2026-12-29 |

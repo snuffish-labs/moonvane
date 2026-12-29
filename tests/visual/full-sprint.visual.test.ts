@@ -96,7 +96,7 @@ describe("the head and the keys of Work", () => {
     await page.screenshot({ path: resolve(shots, `full-rows-${mode}-${width}.png`) });
     // The team, every tab with the key that steps them, and the way out: none is cut or pushed out of the row.
     const parts = head.locator(":is(.kd-work-team, [role=tab], .kd-kbd, a)");
-    expect(await parts.count()).toBe(7);
+    expect(await parts.count()).toBe(8);
     expect(await head.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
     expect((await head.boundingBox())?.height).toBe(44);
     expect(await notUnderlined(head)).toEqual([]);

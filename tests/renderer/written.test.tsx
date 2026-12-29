@@ -30,7 +30,7 @@ import { commentEntries, mentionEntry } from "../../src/shared/entries.js";
 import { focusedFile } from "../helpers/code-lines.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
 import { heldBy, writeIn } from "../helpers/write-in.js";
-import { NOTHING_WAITS } from "./devops/no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./devops/no-outbox.js";
 import { details, html } from "./devops/work-item-details.js";
 
 const NOW = Date.parse("2026-12-26T12:00:00Z");
@@ -127,7 +127,7 @@ const work = {
   items: [{ organization: "harbor/web", id: 12, title: "Pay twice", tags: [], changed: inbox.at }],
 } as unknown as Work;
 const devOps = {
-  ...{ onSetAside: () => {}, builds: [], outbox: NOTHING_WAITS },
+  ...{ onSetAside: () => {}, builds: [], outbox: NOTHING_WAITS, pipelines: NOTHING_RAN },
   discussions: {
     state: "synced",
     at: inbox.at,

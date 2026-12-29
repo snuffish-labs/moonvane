@@ -13,7 +13,9 @@ import type {
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
 import { type GitHubState, isIssue } from "@moonvane/github/protocol";
+import type { PipelineRun } from "@moonvane/pulls/protocol";
 import { waitsOnGitHub } from "../../shared/github-waits.js";
+import type { BothRuns } from "../../shared/ipc.js";
 import { type Place, placeOfItem } from "../../shared/place.js";
 
 type Key = Pick<WorkItemKey, "organization">;
@@ -69,9 +71,9 @@ export const inPlace = <T extends Parameters<typeof placeOfItem>[0]>(some: reado
   place === null ? [...some] : some.filter((s) => placeOfItem(s).id === place.id);
 
 /** What a tab's sync read, less what is in other places. */
-export const readInPlace = <T extends BothWork | Discussions>(read: T, place: Place | null): T =>
+export const readInPlace = <T extends BothWork | Discussions | Kept<PipelineRun>>(read: T, place: Place | null): T =>
   place !== null && read.state === "synced"
-    ? { ...read, items: inPlace<WorkItemRow | Discussion>(read.items, place) }
+    ? { ...read, items: inPlace<WorkItemRow | Discussion | PipelineRun>(read.items, place) }
     : read;
 
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
@@ -156,6 +158,16 @@ export function bothDiscussions(azure: Discussions, gitHub: GitHubState): Discus
   const onIssues =
     discussions.state === "synced" ? { ...discussions, items: discussions.items.filter((d) => !d.pull) } : discussions;
   return both(azure, onIssues, (d) => d.comment.created);
+}
+
+/** What pipelines ran in both places, the last asked for first. */
+export function bothRuns({ azure, gitHub }: BothRuns): Kept<PipelineRun> {
+  // An earlier read of GitHub's goes beside Azure DevOps' as what GitHub couldn't give now: the list has one trouble only.
+  const beside: Kept<PipelineRun> =
+    azure.state === "synced" && gitHub.state === "synced" && gitHub.error !== null
+      ? { ...gitHub, failures: [{ organization: "GitHub", error: gitHub.error, partial: false }, ...gitHub.failures] }
+      : gitHub;
+  return both(azure, beside, (r) => r.queued);
 }
 
 export const bothBuilds = (azure: Builds, gitHub: GitHubState): Builds =>

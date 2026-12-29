@@ -9,7 +9,7 @@ import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { StandUpSheet } from "../../../src/renderer/devops/StandUpSheet.js";
 import { MergeDialog } from "../../../src/renderer/pulls/MergeDialog.js";
 import type { MergePull } from "../../../src/renderer/pulls/MergeFrame.js";
-import { NOTHING_WAITS } from "./no-outbox.js";
+import { NOTHING_RAN, NOTHING_WAITS } from "./no-outbox.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 afterEach(cleanup);
@@ -175,6 +175,7 @@ describe("daily Work workflow picks", () => {
           look: never,
         }}
         outbox={NOTHING_WAITS}
+        pipelines={NOTHING_RAN}
         items={{} as never}
         claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}
         onWords={() => {}}

@@ -535,6 +535,15 @@ name open, and a file with one use. They are drawn over the build in Mocha and L
 Snuffish picked for [#2119](https://github.com/snuffish-labs/moonvane/issues/2119). They are for that section; the rest of
 the window is filler.
 
+`PI-runs` is Work's Pipelines tab with a run that failed on `main` picked. It is drawn over the build in Mocha and Latte on
+2026-12-29 after direction A that Snuffish picked for [#2411](https://github.com/snuffish-labs/moonvane/issues/2411). In
+the build a run that waits says *waits to start*, since neither host says what it waits for, and your own runs have your
+name rather than *You*.
+
+`PI-short` is the short list of the pipelines under the title bar, over My work, with a run that failed picked. It is panel 1
+that Snuffish picked for the same issue on 2026-12-29, drawn over the build in Mocha and Latte. In the build a failed run
+names the step alone, since the hosts give no more without its log, and a run that waits says *waits to start*.
+
 `PM-lanes` and `PM-foot` show Performance at a slow moment, and the card of the line at the sidebar's foot. They are taken
 from the build in Mocha and Latte on 2026-12-29, after the direction *A lane for each* that Snuffish picked that day for
 [#2446](https://github.com/snuffish-labs/moonvane/issues/2446). In the drawing the view also has *Improve MoonVane with
