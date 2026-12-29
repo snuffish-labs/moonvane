@@ -27,6 +27,7 @@ export function PerformanceFoot(props: {
 }) {
   const { performance, sessions, onOpen, onError } = props;
   const [hour, setHour] = useState<Timeline | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(
     () => performance.hour(setHour, (err) => onError(`Couldn’t read what MoonVane uses: ${err.message}`)),
     [performance, onError],
@@ -36,12 +37,16 @@ export function PerformanceFoot(props: {
   const last = lane.findLast((its) => its !== null);
   if (!last) return null;
   return (
-    <HoverCard>
+    <HoverCard open={open} onOpenChange={setOpen}>
       <HoverCardTrigger
         render={<button type="button" />}
         className="kd-performance-foot"
         aria-label={`Performance: CPU ${percent(last.cpu)}, ${size(last.mb)}`}
-        onClick={onOpen}
+        onClick={() => {
+          // The card would lie over the view it leads to.
+          setOpen(false);
+          onOpen();
+        }}
       >
         <span className="kd-performance-foot-cpu">
           <span className="kd-performance-foot-name">CPU </span>

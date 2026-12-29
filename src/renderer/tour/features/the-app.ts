@@ -557,7 +557,7 @@ export const THE_APP: FeatureGroup = {
           {
             says: "[ goes back to the last time something stood still. The numbers are then those of that moment.",
             does: [{ press: "[" }],
-            shows: "The window stood still for 640 ms",
+            shows: "The numbers are those at the line",
           },
           {
             says: "{performance.now} is now again, and {performance.open} opens a session to what it runs: here its tests take most.",

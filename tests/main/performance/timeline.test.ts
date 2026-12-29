@@ -26,12 +26,21 @@ it("leaves a gap where nothing was read, and begins with the first reading", () 
   const { from, step, steps, parts } = timelineOf(lines, NOW, 24 * HOUR);
   expect({ from, step, steps }).toEqual({ from: NOW - 40.5 * MINUTE, step: 30_000, steps: 81 });
   expect(parts.main?.flatMap((its, i) => (its ? [[i, its.cpu]] : []))).toEqual([
-    [1, 0.1],
-    [2, 0.2],
+    [0, 0.1],
+    [1, 0.2],
     [80, 0.3],
   ]);
   // Ten minutes at least: a lane that starts a moment ago would be one step wide.
   expect(timelineOf([line(NOW, 0.3)], NOW, HOUR)).toMatchObject({ from: NOW - 10 * MINUTE, steps: 20 });
+});
+
+it("has no gap between readings that are a little over 30 seconds apart, and one where the computer slept", () => {
+  const apart = 31_700;
+  const lines = Array.from({ length: 19 }, (_, i) => line(NOW - 20_000 - i * apart, 0.1, { seconds: 32 })).reverse();
+  const filled = (all: RecordLine[]) => timelineOf(all, NOW, 10 * MINUTE).parts.main?.map((its) => its !== null);
+  expect(filled(lines)).toEqual(new Array(20).fill(true));
+  // Asleep for the time of four of them.
+  expect(filled(lines.filter((_, i) => i < 8 || i > 11))?.filter((has) => !has)).toHaveLength(4);
 });
 
 it("adds up the processes of one name, and has the slow moments in order", () => {

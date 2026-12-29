@@ -191,7 +191,8 @@ const cells = (used: ProcessRow["used"]) => [used ? percent(used.cpu) : "–", u
 type Session = Runs & { ring: RingState; path: string };
 type Change = (to: Partial<PerformanceAt>) => void;
 
-const opens = (row: Row | undefined): boolean => row !== undefined && row.processes.length > 0;
+/** One process says nothing that its row doesn't. */
+const opens = (row: Row | undefined): boolean => row !== undefined && row.processes.length > 1;
 /** What opens a row to its processes, or closes it. */
 const toggled = (row: Row | undefined, { open }: PerformanceAt): Partial<PerformanceAt> =>
   row && opens(row) ? { open: open === row.key ? null : row.key } : {};
@@ -341,8 +342,8 @@ function Lanes(props: {
     if (share >= 0 && share <= 1) goTo(Math.round(share * (timeline.steps - 1)));
   };
   const groups = [
-    { title: "Sessions", its: rows.sessions },
-    { title: "MoonVane", its: rows.parts },
+    { title: "Sessions", count: sessions.length, its: rows.sessions },
+    { title: "MoonVane", count: rows.parts.length, its: rows.parts },
   ];
   return (
     <>
@@ -353,9 +354,9 @@ function Lanes(props: {
         )}
         <GroupedList columns={COLUMNS} title="minmax(160px, 1fr)">
           {groups.map(
-            ({ title, its }) =>
+            ({ title, count, its }) =>
               its.length > 0 && (
-                <ListGroup key={title} title={title} count={its.length}>
+                <ListGroup key={title} title={title} count={count}>
                   {its.map((row) => (
                     <OneRow
                       key={row.key}
