@@ -89,7 +89,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 9. Click in the code to put a cursor there. It moves and selects as in an editor: the arrows, a word at a time with
    ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Linux), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
    with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
-   type changes the code; Tab goes on to the next button. In Split the cursor is in one side at a time, and a selection
+   type changes the code until you [open a field for it](#change-lines-yourself) with E; Tab goes on to the next button. In Split the cursor is in one side at a time, and a selection
    stays in the side it started on. Click in the other side to go there, or press Tab, and ⇧Tab to go back.
 10. Put the cursor on a name, or double-click it, to see where else the file says it: the lines shown get a grey ground
     behind each use, a comment's too.
@@ -170,6 +170,22 @@ review from there with **Request changes** or **Approve**.
 
 Press ⇧Z or Esc to go back to all the files, at the line you were on. In a window narrower than 960px the review is one
 column already, so ⇧Z does nothing.
+
+## Change lines yourself
+
+For a small thing you don't have to ask Claude. In a session's review you can write in the diff:
+
+![A field in the diff over four lines of code, with their numbers, and Cancel and Save under it](images/edit-lines.png#gh-dark-mode-only)
+![A field in the diff over four lines of code, with their numbers, and Cancel and Save under it](images/edit-lines-latte.png#gh-light-mode-only)
+
+1. Put the cursor on a line and press E. The field takes all the new lines around it. To change other lines, select them
+   first. A right-click has **Change this line** too.
+2. Write, and press **Save** (⌘↵). Your lines are in the file, and the diff shows them. With all the text gone, Save takes
+   the lines away.
+3. Esc leaves the file as it was.
+
+It changes the file, not git's index, and Claude isn't told. When the file has changed since you read it, MoonVane says so
+and keeps what you wrote. Lines that were removed, and files of another session, can't be changed here.
 
 ## Undo one change
 

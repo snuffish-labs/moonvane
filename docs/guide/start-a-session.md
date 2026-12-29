@@ -58,7 +58,8 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   own commands, such as `/compact`, run only at the start.
 - Start with `!` to run a shell command in the session's folder. The box then says so, and its button is **Run**. With
   an image attached, a `!` line goes to Claude as a message instead.
-  While Claude works a command can't run: MoonVane says so and keeps it in the box.
+  While Claude works a command can't run: MoonVane says so and keeps it in the box. A command that asks you for
+  something needs [a terminal](run-commands-in-a-terminal.md).
 - Press ↑ in an empty box to bring back what you sent before.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead, and **Delete** drops it.
@@ -80,6 +81,32 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
 send it, point at its mark and press **Edit** or **Remove**. Rewinding to a message puts its notes back in the box.
 
 Text on a surface isn't quoted this way: use its own **Comment**.
+
+## Ask something on the side
+
+A question on the side stays out of the conversation. Claude answers it from what the session knows while its work goes
+on, and reads neither the question nor the answer later.
+
+![A card over the message box with a question on the side and its answer: Put in the message, Beside the chat and Close at its top, and Ask more about it under it](images/aside.png#gh-dark-mode-only)
+![A card over the message box with a question on the side and its answer: Put in the message, Beside the chat and Close at its top, and Ask more about it under it](images/aside-latte.png#gh-light-mode-only)
+
+1. Write the question in the message box and press **Ask on the side** (⌥↵) in place of **Send**. `/btw` with the question
+   after it does the same.
+2. Read the answer in the card over the box. **Ask more about it** takes what you asked before along.
+3. Press **Put in the message** to use the answer in your next message, or **Beside the chat** to keep all you asked in a
+   tab there.
+4. Press **Close** (Esc). Claude forgets what you asked, and MoonVane keeps none of it.
+
+Images, files and notes stay in the box for your message. A pull request's review, a coordinator and a cloud session
+have no questions on the side.
+
+## Go on in a terminal
+
+**Back to CLI** (⇧⌘E) in the session menu copies the command that goes on with the session in a terminal, and archives it
+here. While Claude works it asks first: **Stop and copy the command** (↵) ends the turn, **Copy it when its turn ends**
+(E) waits for it, and **Stay here** (Esc) changes nothing.
+
+For a command of your own beside the conversation, [open a terminal](run-commands-in-a-terminal.md) in the session.
 
 ## Follow its subagents
 
