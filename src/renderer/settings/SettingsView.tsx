@@ -1,8 +1,8 @@
-// Settings (plan M2, SE2): its sections in the sidebar's place, with one search over every row, and the chosen section's
-// rows in the rest of the window. Saved as you change; there is no Apply.
+// Settings (plan M2, SE2, SF1): its sections in the sidebar's place, with one search over every row, and every section's
+// rows on one page in the rest of the window. Saved as you change; there is no Apply.
 
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { ageOf } from "../clock.js";
 import "./settings.css";
 import type { Kind } from "@moonvane/core/protocol";
@@ -20,6 +20,7 @@ import { errorText } from "../error-text.js";
 import { useFindField } from "../find/find-key.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { typing } from "../keys.js";
+import { useNear } from "../review/near.js";
 import { findShortcuts, shortcutGroups } from "../shortcuts/shortcut-groups.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
@@ -28,9 +29,10 @@ import { CodePreview } from "./CodePreview.js";
 import { type KeyChanges, useKeyBox } from "./KeyBox.js";
 import { AllKeys, KEYS_START, KeyboardKeys, KeyGroups } from "./KeyboardKeys.js";
 import { PhoneSettings } from "./Phone.js";
-import type { SettingsAt } from "./place.js";
+import { type SettingsAt, topOf } from "./place.js";
 import { ON_OFF, SECTIONS, type Section, type Setting, sectionsOn, type VimKey } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
+import { useScrollPlace } from "./use-scroll-place.js";
 
 const RULE_GROUPS: { list: RuleList; title: string; empty: string }[] = [
   { list: "allow", title: "Allowed without asking", empty: "No tool runs without asking." },
@@ -338,14 +340,16 @@ export function SettingsView({
   onSetProject,
   onAbout,
   mac,
-  at: { section: shown, query },
+  at,
   onAt,
   onBack,
 }: Props) {
+  const { section: shown, query } = at;
   const chips = useKeys(mac);
   const [error, setError] = useState<string | null>(null);
   const [keysAt, setKeysAt] = useState(KEYS_START);
   const search = useRef<HTMLInputElement>(null);
+  const page = useRef<HTMLDivElement>(null);
 
   useFindField(search);
   useEffect(() => {
@@ -369,38 +373,40 @@ export function SettingsView({
     return () => window.removeEventListener("keydown", onKey);
   }, [onBack]);
 
-  const q = query.trim().toLowerCase();
+  // The field shows each letter at once, and the rows come as soon as they are drawn.
+  const q = useDeferredValue(query.trim().toLowerCase());
+  // Settings opens with the section you go to and the one under it. The others are drawn right after, in between frames.
+  const isWhole = useDeferredValue(true, false);
+  useScrollPlace(page, at, onAt, { searching: q, isWhole });
   const keys = shortcutGroups(mac, settings.keyMap);
   const matchesAccounts = !q || fuzzyMatches(q, ACCOUNT_WORDS);
   const matchesServers = !q || fuzzyMatches(q, SERVER_WORDS);
   const matchesPhone = !q || fuzzyMatches(q, PHONE_WORDS);
-  // Searching looks through every section; otherwise only the chosen one shows.
+  const all = sectionsOn(mac);
   const sections = q
-    ? sectionsOn(mac)
+    ? all
         .map((s) => ({
           ...s,
           groups: s.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matches(r, q, mac)) })),
         }))
         .map((s) => ({ ...s, groups: s.groups.filter((g) => g.rows.length > 0) }))
-        .filter(
-          (s) =>
-            s.groups.length > 0 ||
-            (s.rules &&
-              (anyRule(rulesFor(settings, q)) ||
-                alwaysFor(settings, q).length > 0 ||
-                foldersFor(settings, q).length > 0)) ||
-            (s.keys && (findShortcuts(keys, q).length > 0 || fuzzyMatches(q, KEY_MAP_WORDS))) ||
-            (s.advanced && actionsFor(q).length > 0) ||
-            (s.accounts && matchesAccounts) ||
-            (s.servers && matchesServers) ||
-            (s.phone && matchesPhone) ||
-            (s.projects && anyProject(projectsFor(projects, q))),
-        )
-    : sectionsOn(mac).filter((s) => s.id === shown);
-
-  /** What a section that asks main itself shows. */
-  const ownPage = (s: Section) =>
-    (s.accounts && matchesAccounts && accounts) || (s.servers && matchesServers && servers) || null;
+    : all;
+  const isFound = (s: Section) =>
+    !q ||
+    s.groups.length > 0 ||
+    (s.rules &&
+      (anyRule(rulesFor(settings, q)) || alwaysFor(settings, q).length > 0 || foldersFor(settings, q).length > 0)) ||
+    (s.keys && (findShortcuts(keys, q).length > 0 || fuzzyMatches(q, KEY_MAP_WORDS))) ||
+    (s.advanced && actionsFor(q).length > 0) ||
+    (s.accounts && matchesAccounts) ||
+    (s.servers && matchesServers) ||
+    (s.phone && matchesPhone) ||
+    (s.projects && anyProject(projectsFor(projects, q)));
+  // A section that asks main itself stays in the page through a search, so what it heard and what you typed in it do too.
+  const first = all.findIndex((s) => s.id === shown);
+  const drawnSections = sections.filter(
+    (s, i) => (isFound(s) || s.accounts || s.servers || s.phone) && (isWhole || q || i === first || i === first + 1),
+  );
 
   /** Shows why `work` failed; resolves true once it succeeded. */
   const shownError = useCallback((work: Promise<void>): Promise<boolean> => {
@@ -421,7 +427,8 @@ export function SettingsView({
     bridge: keyBridge,
     shownError: reportError,
     onShow: ({ tab, name }) => {
-      onAt(() => ({ section: "keyboard", query: "" }));
+      // Its focus brings the row into sight, wherever in the section it is.
+      onAt(() => ({ section: "keyboard", down: null, query: "" }));
       setKeysAt({ tab, find: "", row: name });
     },
   };
@@ -450,6 +457,17 @@ export function SettingsView({
       </div>
     ));
 
+  const foundKeys = () => (
+    <>
+      {fuzzyMatches(q, KEY_MAP_WORDS) && (
+        <div className="kd-key-bar">
+          <AllKeys onReset={resetKeys} onOpen={openKeys} />
+        </div>
+      )}
+      <KeyGroups groups={findShortcuts(keys, q)} changes={changes} />
+    </>
+  );
+
   return (
     <div className="kd-settings">
       <nav className="kd-settings-nav" aria-label="Settings sections" data-nav-list=".kd-settings-section">
@@ -466,26 +484,26 @@ export function SettingsView({
             value={query}
             onChange={(e) => {
               const { value } = e.target;
-              onAt((was) => ({ ...was, query: value }));
+              onAt((was) => ({ ...was, down: null, query: value }));
             }}
             onKeyDown={(e) => {
               if (e.key !== "Escape") return;
               e.preventDefault();
               e.stopPropagation();
-              if (query !== "") onAt((was) => ({ ...was, query: "" }));
+              if (query !== "") onAt((was) => ({ ...was, down: null, query: "" }));
               else e.currentTarget.blur();
             }}
           />
           <Kbd keys={chips("window.find")} />
         </div>
-        {SECTIONS.map((s) => (
+        {all.map((s) => (
           <button
             key={s.id}
             type="button"
             className="kd-settings-section"
             aria-current={!q && s.id === shown ? "page" : undefined}
             data-view-focus={(!q && s.id === shown) || undefined}
-            onClick={() => onAt(() => ({ section: s.id, query: "" }))}
+            onClick={() => onAt(() => topOf(s.id))}
           >
             <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" className="kd-settings-icon">
               {ICONS[s.id]}
@@ -498,24 +516,35 @@ export function SettingsView({
           MoonVane · About
         </button>
       </nav>
-      <div className="kd-settings-main">
+      <div className="kd-settings-main" ref={page} data-searching={q ? true : undefined}>
         {error && (
-          <p className="kd-settings-error" role="alert">
+          <p className="kd-settings-error kd-settings-failed" role="alert">
             {error}
           </p>
         )}
-        {sections.length === 0 && <p className="kd-settings-note">No setting matches “{query.trim()}”.</p>}
-        {sections.map((s) => (
-          <section key={s.id} className="kd-settings-page" aria-labelledby={`kd-settings-${s.id}`}>
+        {!sections.some(isFound) && <p className="kd-settings-note">No setting matches “{query.trim()}”.</p>}
+        {drawnSections.map((s) => (
+          <section
+            key={s.id}
+            className="kd-settings-page"
+            aria-labelledby={`kd-settings-${s.id}`}
+            data-section={s.id}
+            hidden={!isFound(s)}
+          >
             <header className="kd-settings-head">
               <h1 id={`kd-settings-${s.id}`}>{s.title}</h1>
               {!s.advanced && !s.projects && <span className="kd-settings-saved">{savedWhere(s, settings)}</span>}
             </header>
-            {ownPage(s)}
+            {s.accounts && <WhenNear hidden={!matchesAccounts}>{accounts}</WhenNear>}
+            {s.servers && <WhenNear hidden={!matchesServers}>{servers}</WhenNear>}
             {/* A search is for a row, so it leaves the preview out. */}
             {s.code && !q && <CodePreview look={codeLookOf(settings)} />}
             {(!s.keys || q) && groupsOf(s)}
-            {s.phone && matchesPhone && <PhoneSettings bridge={phone} shownError={reportError} />}
+            {s.phone && (
+              <WhenNear hidden={!matchesPhone}>
+                <PhoneSettings bridge={phone} shownError={reportError} />
+              </WhenNear>
+            )}
             {s.rules && (
               <>
                 <Rules
@@ -547,18 +576,13 @@ export function SettingsView({
                 everywhere={groupsOf(s)}
               />
             )}
-            {s.keys && q && fuzzyMatches(q, KEY_MAP_WORDS) && (
-              <div className="kd-key-bar">
-                <AllKeys onReset={resetKeys} onOpen={openKeys} />
-              </div>
-            )}
-            {s.keys && q && <KeyGroups groups={findShortcuts(keys, q)} changes={changes} />}
+            {s.keys && q && foundKeys()}
             {s.advanced && <Actions actions={actionsFor(q)} run={(a) => shownError(onAction(a))} />}
-            {s.accounts && matchesAccounts && (
-              <>
+            {s.accounts && (
+              <WhenNear hidden={!matchesAccounts}>
                 <LocalCheckouts repoCheckouts={settings.repoCheckouts} optOut={optOut} shownError={reportError} />
                 <HowItIsSent neverRead={settings.neverRead} optOut={optOut} shownError={reportError} />
-              </>
+              </WhenNear>
             )}
             {s.projects && (
               <ProjectList
@@ -570,6 +594,20 @@ export function SettingsView({
           </section>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A part that asks something outside the window as it is drawn, such as whether Claude Code is signed in. It waits until
+ * you come near it, so opening Settings asks nothing you don't look at, and then stays (decision NNNN).
+ */
+function WhenNear({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const part = useRef<HTMLDivElement>(null);
+  const near = useNear(part, ".kd-settings-main");
+  return (
+    <div ref={part} className="kd-settings-part" hidden={hidden}>
+      {near && children}
     </div>
   );
 }

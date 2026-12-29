@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { worktreesOf } from "@moonvane/core/protocol";
 import "../../helpers/setup-ui-sdk.js";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OptOut } from "../../../src/renderer/settings/Accounts.js";
@@ -98,8 +98,12 @@ function view(
 }
 
 const on = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked") === "true";
-const checked = (name: string) =>
-  screen.getAllByRole("radio", { name }).map((r) => r.getAttribute("aria-checked") === "true");
+/** One section of the page. */
+const inSection = (name: string) => within(screen.getByRole("region", { name }));
+const checked = (name: string, section?: string) =>
+  (section ? inSection(section) : screen)
+    .getAllByRole("radio", { name })
+    .map((r) => r.getAttribute("aria-checked") === "true");
 
 describe("Settings", () => {
   it("goes back with its button and with Esc, but not while Esc is for a field, a dialog or another listener", () => {
@@ -169,7 +173,7 @@ describe("Settings", () => {
       "Advanced",
       "MoonVane · About",
     ]);
-    expect(screen.getByText("Saved as you change · ~/.config/moonvane/settings.json")).toBeTruthy();
+    expect(inSection("General").getByText("Saved as you change · ~/.config/moonvane/settings.json")).toBeTruthy();
     fireEvent.click(within(nav).getByRole("button", { name: "MoonVane · About" }));
     expect(onAbout).toHaveBeenCalledOnce();
   });
@@ -184,7 +188,7 @@ describe("Settings", () => {
 
   it("opens the section a find names, as the shortcuts sheet's Keyboard settings button asks", () => {
     view(undefined, undefined, undefined, undefined, undefined, "Keyboard");
-    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Keyboard"]);
+    expect(screen.getByRole("button", { name: "Keyboard" }).getAttribute("aria-current")).toBe("page");
     expect((screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement).value).toBe("");
     expect(screen.getByRole("switch", { name: "Next waiting card from any app" })).toBeTruthy();
   });
@@ -200,10 +204,10 @@ describe("Settings", () => {
     expect(within(motion).getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(motion).getByText("On"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("reduceMotion", "on"));
-    expect(checked("Comfortable")).toEqual([true]);
+    expect(checked("Comfortable", "Appearance")).toEqual([true]);
     fireEvent.click(screen.getByText("Compact"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("density", "compact"));
-    expect(checked("JetBrains Mono")).toEqual([true]);
+    expect(checked("JetBrains Mono", "Appearance")).toEqual([true]);
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Code font" })).getByText("System"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("codeFont", "system"));
     const accent = screen.getByRole("radiogroup", { name: "Accent" });
@@ -211,13 +215,13 @@ describe("Settings", () => {
     fireEvent.click(within(accent).getByTitle("Teal"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("accent", "teal"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("theme", "latte"));
-    expect(checked("Default")).toEqual([true]);
+    expect(checked("Default", "Appearance")).toEqual([true]);
     fireEvent.click(screen.getByText("Large"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "large"));
     // Custom starts from the size showing, as a percent.
     fireEvent.click(screen.getByText("Custom"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("textSize", "100"));
-    expect(checked("Auto")).toEqual([true]);
+    expect(checked("Auto", "Appearance")).toEqual([true]);
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Dock icon" })).getByText("Latte"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("dockIcon", "latte"));
     const spinner = screen.getByRole("combobox", { name: "Working spinner" }) as HTMLSelectElement;
@@ -241,11 +245,11 @@ describe("Settings", () => {
   it("sets the usage warning under Needs you & alerts, Off included", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Needs you & alerts" }));
-    expect(checked("80%")).toEqual([true]);
+    expect(checked("80%", "Needs you & alerts")).toEqual([true]);
     const usage = screen.getByRole("radiogroup", { name: "Warn about usage at" });
     fireEvent.click(within(usage).getByText("Off"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "off"));
-    fireEvent.click(screen.getByText("90%"));
+    fireEvent.click(within(usage).getByText("90%"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("usageWarning", "90"));
   });
 
@@ -298,7 +302,7 @@ describe("Settings", () => {
   it("picks what happens at a phase's end and when to suggest a handoff, saved in MoonVane's own file", async () => {
     const onChange = view();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-    expect(screen.getByText(`Saved as you change · ${snapshot.file}`)).toBeTruthy();
+    expect(inSection("Sessions").getByText(`Saved as you change · ${snapshot.file}`)).toBeTruthy();
     expect(checked("Start the next on its own")).toEqual([true]);
     const at = within(screen.getByRole("radiogroup", { name: "Suggest a handoff at" }));
     expect(at.getByRole("radio", { name: "60%" }).getAttribute("aria-checked")).toBe("true");
@@ -331,9 +335,13 @@ describe("Settings", () => {
 
   it("finds the handoff rows by search", () => {
     view();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "handoffs saved" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "handoffs saved" },
+    });
     expect(screen.getByText("At the end of a phase")).toBeTruthy();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "suggest a handoff" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "suggest a handoff" },
+    });
     expect(screen.getByText("Suggest a handoff at")).toBeTruthy();
   });
 
@@ -341,10 +349,9 @@ describe("Settings", () => {
     view(undefined, snapshot, undefined, undefined, undefined, "Permission mode");
     const search = screen.getByRole("searchbox", { name: "Search settings" }) as HTMLInputElement;
     expect(search.value).toBe("Permission mode");
-    // The label's own words, not the ~/.claude chip beside them.
-    expect(screen.getAllByText(/./, { selector: ".kd-settings-label" }).map((l) => l.firstChild?.textContent)).toEqual([
-      "Permission mode",
-    ]);
+    // The label's own words, not the ~/.claude chip beside them. What asks outside the window stays, hidden.
+    const labels = screen.getAllByText(/./, { selector: ".kd-settings-label" }).filter((l) => !l.closest("[hidden]"));
+    expect(labels.map((l) => l.firstChild?.textContent)).toEqual(["Permission mode"]);
   });
 
   it("shows Claude Code's defaults under Sessions, each marked as kept in its own file", async () => {
@@ -373,7 +380,8 @@ describe("Settings", () => {
     cleanup();
     view(vi.fn(), { ...snapshot, claude: { error: "Unexpected end of JSON input" } });
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
-    expect(screen.getAllByText("Can't read Claude Code's settings: Unexpected end of JSON input")).toHaveLength(3);
+    const unread = "Can't read Claude Code's settings: Unexpected end of JSON input";
+    expect(inSection("Sessions").getAllByText(unread)).toHaveLength(3);
     expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Permission mode" })).toBeNull();
   });
@@ -418,7 +426,7 @@ describe("Settings", () => {
     const [, second] = screen.getAllByRole("button", { name: `Remove ${push.text}` });
     fireEvent.click(second as HTMLElement);
     await waitFor(() => expect(onRemoveAlways).toHaveBeenCalledWith("/work/shop", "p"));
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "own branch" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "own branch" } });
     expect(screen.getAllByText(push.text)).toHaveLength(2);
     expect(screen.queryByText(/^Edit x/)).toBeNull();
     cleanup();
@@ -460,18 +468,18 @@ describe("Settings", () => {
 
   it("finds a rule by its text in the search", () => {
     view();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "docs/**" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "docs/**" } });
     expect(screen.getByText("Read(./docs/**)")).toBeTruthy();
     expect(screen.queryByText("Bash(npm test)")).toBeNull();
     expect(screen.queryByText("Never allowed")).toBeNull();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "bnpm" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "bnpm" } });
     expect(screen.getByText("Bash(npm test)")).toBeTruthy();
     expect(screen.queryByText("Read(./docs/**)")).toBeNull();
   });
 
   it("finds a remembered folder by a fuzzy search", () => {
     view(vi.fn(), { ...snapshot, trustedFolders: { "/work/shop": "ab", "/work/api": "cd" } });
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "wshop" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "wshop" } });
     expect(screen.getByText("/work/shop")).toBeTruthy();
     expect(screen.queryByText("/work/api")).toBeNull();
   });
@@ -525,9 +533,9 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     fireEvent.click(screen.getByRole("button", { name: "Reveal logs" }));
     await waitFor(() => expect(onAction).toHaveBeenCalledWith("revealLogs"));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(inSection("Advanced").queryByRole("status")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
-    expect((await screen.findByRole("status")).textContent).toBe("Copied to the clipboard.");
+    expect((await inSection("Advanced").findByRole("status")).textContent).toBe("Copied to the clipboard.");
     cleanup();
     view(
       vi.fn(),
@@ -539,19 +547,19 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     expect((await screen.findByRole("alert")).textContent).toBe("EACCES: main.log");
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(inSection("Advanced").queryByRole("status")).toBeNull();
   });
 
   it("finds Advanced's actions in the search", () => {
     view();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "bug report" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "bug report" } });
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reveal logs" })).toBeNull();
   });
 
   it("finds a shortcut by its name in the search", () => {
     view();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "archive" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "archive" } });
     expect(screen.getByRole("heading", { level: 1, name: "Keyboard" })).toBeTruthy();
     expect(screen.getByText("Archive the session")).toBeTruthy();
     expect(screen.queryByText("Show History")).toBeNull();
@@ -560,7 +568,7 @@ describe("Settings", () => {
 
   it("lists a pull request's own review keys apart from those every review has", () => {
     view();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "suggestion" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "suggestion" } });
     const own = within(screen.getByLabelText("Review, PR only"));
     expect(own.getByText("Go to Claude's next suggestion")).toBeTruthy();
     const every = screen.queryByLabelText("Review");
@@ -572,8 +580,8 @@ describe("Settings", () => {
     try {
       view();
       fireEvent.keyDown(window, { key: "f", metaKey: true });
-      expect(document.activeElement).toBe(screen.getByRole("searchbox"));
-      expect(screen.getByText("⌘F")).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search settings" }));
+      expect(within(screen.getByRole("navigation", { name: "Settings sections" })).getByText("⌘F")).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -754,10 +762,10 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     fireEvent.click(screen.getByRole("button", { name: "Change shop-api" }));
     // A project's rows save to its own file, so they carry no ~/.claude chip.
-    expect(screen.queryByText("~/.claude")).toBeNull();
+    expect(inSection("Projects").queryByText("~/.claude")).toBeNull();
     // Only the local file's value is the project's pick here; the shared file's plan is shown, not picked.
-    const model = screen.getByRole("radiogroup", { name: "Model" });
-    const mode = screen.getByRole("radiogroup", { name: "Permission mode" });
+    const model = inSection("Projects").getByRole("radiogroup", { name: "Model" });
+    const mode = inSection("Projects").getByRole("radiogroup", { name: "Permission mode" });
     const on = (group: HTMLElement, name: string) =>
       within(group).getByRole("radio", { name }).getAttribute("aria-checked") === "true";
     expect(on(model, "Opus")).toBe(true);
@@ -767,7 +775,7 @@ describe("Settings", () => {
     fireEvent.click(within(model).getByText("Not set"));
     await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/shop-api", "model", null));
     fireEvent.click(screen.getByRole("button", { name: "Done with shop-api" }));
-    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
+    expect(inSection("Projects").queryByRole("radiogroup", { name: "Model" })).toBeNull();
   });
 
   it("shows Ctrl instead of ⌘ in Settings off macOS", () => {
@@ -855,9 +863,9 @@ describe("Code and diffs", () => {
     expect(preview().style.getPropertyValue("--code-size")).toBe("16px");
     expect(preview().style.getPropertyValue("--tab-width")).toBe("2");
     expect(preview().querySelector("[data-split]")).not.toBeNull();
-    expect([...checked("16"), ...checked("2"), ...checked("Split"), on("Wrap long lines")]).toEqual([
-      ...[true, true, true, false],
-    ]);
+    expect([...["16", "2", "Split"].flatMap((name) => checked(name, "Code and diffs")), on("Wrap long lines")]).toEqual(
+      [...[true, true, true, false]],
+    );
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Tab width" })).getByText("4"));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("tabWidth", "4"));
     fireEvent.click(screen.getByRole("switch", { name: "Wrap long lines" }));
@@ -868,6 +876,48 @@ describe("Code and diffs", () => {
     open();
     expect(preview().querySelector("[data-wrap]")).not.toBeNull();
     expect(preview().firstElementChild?.hasAttribute("inert")).toBe(true);
+  });
+});
+
+describe("What asks outside the window", () => {
+  it("waits until you come near it, and then stays through a search that hides it", () => {
+    const watched: { part: Element; near: () => void }[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private seen: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe = (part: Element) => void watched.push({ part, near: () => this.seen([{ isIntersecting: true }]) });
+        disconnect = () => undefined;
+      },
+    );
+    try {
+      const repos = vi.fn(async () => []);
+      view(...([undefined, snapshot, undefined, undefined, undefined, ""] as const), [], undefined, undefined, {
+        ...noOptOut,
+        repos,
+      });
+      expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toBeTruthy();
+      expect(screen.queryByText("The Azure DevOps sign-in")).toBeNull();
+      expect(screen.queryByText("Local checkouts")).toBeNull();
+      expect(repos).not.toHaveBeenCalled();
+
+      const accounts = screen.getByRole("region", { name: "Accounts" });
+      act(() => {
+        for (const w of watched) if (accounts.contains(w.part)) w.near();
+      });
+      expect(screen.getByText("Local checkouts")).toBeTruthy();
+      expect(repos).toHaveBeenCalled();
+      const signIn = screen.getByText("The Azure DevOps sign-in");
+      const search = screen.getByRole("searchbox", { name: "Search settings" });
+      fireEvent.change(search, { target: { value: "bounce the dock" } });
+      expect(accounts.hidden).toBe(true);
+      fireEvent.change(search, { target: { value: "" } });
+      expect(accounts.hidden).toBe(false);
+      expect(screen.getByText("The Azure DevOps sign-in")).toBe(signIn);
+      expect(screen.queryByRole("heading", { level: 2, name: "Pair your phone" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -962,8 +1012,8 @@ describe("CS5 keyboard, search, select, and project guards", () => {
 
     fireEvent.change(search, { target: { value: "read code" } });
     expect(screen.getByText("Code in PRs and branches")).toBeTruthy();
-    expect(screen.queryByText("The Azure DevOps sign-in")).toBeNull();
-    expect(screen.queryByText("Local checkouts")).toBeNull();
+    expect(screen.getByText("The Azure DevOps sign-in").closest("[hidden]")).not.toBeNull();
+    expect(screen.getByText("Local checkouts").closest("[hidden]")).not.toBeNull();
 
     fireEvent.change(search, { target: { value: "paph" } });
     expect(screen.getByRole("heading", { level: 1, name: "Phone" })).toBeTruthy();
@@ -996,7 +1046,7 @@ describe("CS5 keyboard, search, select, and project guards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     expect(screen.queryByRole("button", { name: "Change broken-plain" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Change broken-git" }));
-    expect(screen.queryByRole("radiogroup", { name: "Model" })).toBeNull();
+    expect(inSection("Projects").queryByRole("radiogroup", { name: "Model" })).toBeNull();
     expect(screen.getByText(/Model and mode are unavailable until the project's settings file parses\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Always start in a new worktree" }));
     await waitFor(() => expect(onSetProject).toHaveBeenCalledWith("/home/me/broken-git", "newWorktree", "on"));

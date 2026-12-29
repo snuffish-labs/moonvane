@@ -154,10 +154,27 @@
   padding: var(--space-6) var(--space-8);
   overflow: auto;
 }
-.kd-settings-page {
+.kd-settings-page,
+.kd-settings-part {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+:is(.kd-settings-page, .kd-settings-part)[hidden] {
+  display: none;
+}
+/* Room under the last section, so that it can come to the top as the others do. */
+.kd-settings-main:not([data-searching]) > .kd-settings-page:last-child {
+  min-height: 100%;
+}
+/* Why a change failed stays in sight, wherever on the page the row is. */
+.kd-settings-failed {
+  position: sticky;
+  z-index: var(--z-raised);
+  /* The page's own padding counts as its edge, and rows would pass over the line there. */
+  top: calc(-1 * var(--space-6));
+  padding-block: var(--space-2);
+  background: var(--surface);
 }
 .kd-settings-page + .kd-settings-page {
   margin-top: var(--space-8);

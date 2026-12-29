@@ -1500,7 +1500,8 @@ in an inline error banner and the defaults hold. Settings, a view of the main wi
 main window's own page ([decision 1666](decisions/1666-the-main-window-changes-the-settings.md)), checks each change (`changeOf`), and applies it to every window as
 it saves: the theme as `nativeTheme.themeSource`, text size as zoom (⌘+ and ⌘− step it, caught in main so they work inside a drawing's frame too), reduce motion through Chromium's media emulation,
 and density, code font and accent as inserted CSS. Each key is on the
-[settings reference](reference/settings.md).
+[settings reference](reference/settings.md). The view draws every section on one page, and one that asks main something
+as it is drawn waits until you come near it ([decision NNNN](decisions/NNNN-settings-loads-as-you-come-near.md)).
 
 Claude Code's own settings (model, mode, permissions, projects) are read from its files each time Settings opens or
 the window gets focus, since the CLI may change them, and written in place, keeping every other key and the file's mode. A file

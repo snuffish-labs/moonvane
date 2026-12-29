@@ -7,8 +7,9 @@ change saves as you make it. Each setting, with its values and default, is in th
 ## Open Settings
 
 Press ⌘, or pick **Settings** in **More** (•••), the menu at the foot of the sidebar. The sections take the sidebar's place: General, Appearance,
-Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Servers and plugins, Projects, Keyboard, Vim and Advanced. Type in the search
-field to find a row in any section; the letters only need to come in order.
+Code and diffs, Sessions, Needs you & alerts, Permissions, Phone, Accounts, Servers and plugins, Projects, Keyboard, Vim and Advanced. They all stand on one page: scroll through them, or click one in the list to go to it. The
+list marks the one you are in. Type in the search field to find a row in any section; the letters only need to come in
+order. When you clear it, you are back where you were.
 
 Press Esc, or **Back to your sessions**, to go back to where you were. Your sessions run on meanwhile.
 
