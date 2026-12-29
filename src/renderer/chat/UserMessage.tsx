@@ -4,7 +4,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { createContext, memo, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { taskIn } from "../../shared/home-task.js";
 import { Button } from "../../ui/components/Button.js";
-import { ContextMenu } from "../../ui/components/Menu.js";
+import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { cutsOff, Folded, useUnfold } from "../find/unfold.js";
 import { ImageView } from "../parts/ImageView.js";
 import type { Spot } from "../review/comments.js";
@@ -292,6 +292,16 @@ function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
   );
 }
 
+type Act = (() => void) | undefined;
+
+const menuOf = (rewind: Act, copy: Act, remove: Act): MenuAction[][] => [
+  [
+    ...(rewind ? [{ label: "Rewind to here", onSelect: rewind }] : []),
+    ...(copy ? [{ label: "Copy", onSelect: copy }] : []),
+  ],
+  ...(remove ? [[{ label: "Remove this turn", onSelect: remove }]] : []),
+];
+
 /**
  * The user's message: their text, then their pasted images. A `! <cmd>` message reads as a command. Rewind to here,
  * where there is one, and Copy show under it on hover or focus, and are its right-click menu (board B2) too. Copy says
@@ -300,9 +310,12 @@ function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
 export const UserMessage = memo(function UserMessage({
   message,
   onRewind,
+  onRemove,
 }: {
   message: UIMessage;
   onRewind?: ((message: UIMessage) => void) | undefined;
+  /** Asks whether to remove the turn it began. */
+  onRemove?: ((message: UIMessage) => void) | undefined;
 }) {
   const images = message.parts.flatMap((p) =>
     p.type === "image" && p.source.type === "data" ? [`data:${p.source.mimeType};base64,${p.source.value}`] : [],
@@ -317,12 +330,7 @@ export const UserMessage = memo(function UserMessage({
     <ContextMenu
       className="kd-msg kd-msg-user"
       top={{ kind: "none", label: by ? `${writerName(by)}'s message` : "Your message" }}
-      groups={[
-        [
-          ...(rewind ? [{ label: "Rewind to here", onSelect: rewind }] : []),
-          ...(text ? [{ label: "Copy", onSelect: copyIt }] : []),
-        ],
-      ]}
+      groups={menuOf(rewind, text ? copyIt : undefined, onRemove && (() => onRemove(message)))}
       data-command={(!by && text.startsWith("! ")) || undefined}
       data-said={by?.who}
     >

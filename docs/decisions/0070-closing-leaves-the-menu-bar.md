@@ -1,6 +1,6 @@
 # 0070. Closing the window leaves MoonVane in the menu bar
 
-- **Status:** Accepted
+- **Status:** Accepted; its dot superseded by [2409](2409-an-orange-tile-while-something-waits.md)
 - **Date:** 2026-12-23
 
 ## Context

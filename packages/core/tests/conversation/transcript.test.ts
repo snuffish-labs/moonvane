@@ -1,7 +1,7 @@
 import type { StreamChunk, UIMessage } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
 import { Transcript } from "../../src/conversation/transcript.js";
-import { BASH_FLAG, NOTICE_FLAG } from "../../src/protocol.js";
+import { BASH_FLAG, NOTICE_FLAG, REMOVED_FLAG, STEERED_FLAG } from "../../src/protocol.js";
 
 type Shown = {
   id: string;
@@ -51,6 +51,40 @@ describe("Transcript", () => {
     expect(cmd?.parts[0]?.content).toBe("! ls");
     expect(out?.metadata?.[BASH_FLAG]).toMatchObject({ output: "a.txt", exitCode: 0 });
     expect(notice?.metadata?.[NOTICE_FLAG]).toBe(true);
+  });
+
+  it("is without a turn, and without what came of it under a later one", () => {
+    const t = new Transcript([
+      message("u1", "user", "one"),
+      message("u2", "user", "two"),
+      message("a2", "assistant", "Started it"),
+      { ...message("s2", "user", "And this"), metadata: { [STEERED_FLAG]: true } },
+      message("u3", "user", "three"),
+      message("a3", "assistant", "It is done"),
+      message("a4", "assistant", "It is done"),
+      message("u4", "user", "four"),
+      message("a5", "assistant", "It is done"),
+    ]);
+    const turn = t.turnOf("u2");
+    expect(turn?.turn.map((m) => m.id)).toEqual(["u2", "a2", "s2"]);
+    expect(turn?.next).toBe("u3");
+    const left = turn?.without([{ after: ["not shown", "u3", "u1"], calls: [], texts: ["It is done"] }]) ?? [];
+    expect(left.map((m) => (m.metadata?.[REMOVED_FLAG] ? "line" : m.id))).toEqual([
+      "u1",
+      "line",
+      "u3",
+      "a3",
+      "u4",
+      "a5",
+    ]);
+    // It was sent into the turn, and began none.
+    expect(t.turnOf("s2")).toBeNull();
+
+    const removed = new Transcript(left);
+    expect(removed.hasRemoved()).toBe(true);
+    // Claude goes on by itself.
+    removed.resumeTurn(1);
+    expect(removed.hasRemoved()).toBe(false);
   });
 
   it("keeps only the latest 500 messages", () => {

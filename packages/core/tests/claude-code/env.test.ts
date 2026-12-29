@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,8 +9,11 @@ import {
   buildSdkEnv,
   checkClaudeAccount,
   claudePath,
+  countConnectors,
   loadToken,
+  ownLogin,
   STRIPPED_CREDENTIALS,
+  STRIPPED_FOR_LOGIN,
 } from "../../src/claude-code/env.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-env-"));
@@ -52,17 +55,35 @@ describe("claudePath", () => {
 describe("server/env.ts buildSdkEnv", () => {
   it("drops the 5 credentials that outrank the OAuth token and adds the token", () => {
     const parent = Object.fromEntries([...STRIPPED_CREDENTIALS.map((k) => [k, "x"]), ["PATH", "/bin"]]);
-    const env = buildSdkEnv(parent, TOKEN);
+    const env = buildSdkEnv(parent, { token: TOKEN });
     for (const k of STRIPPED_CREDENTIALS) expect(env).not.toHaveProperty(k);
     expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe(TOKEN);
     expect(env.PATH).toBe("/bin");
   });
 
+  it("leaves Claude Code's own login alone to pay: no other credential, and no saved profile", () => {
+    const outrank = [...STRIPPED_CREDENTIALS, ...STRIPPED_FOR_LOGIN];
+    const parent = Object.fromEntries([...outrank, "ANTHROPIC_CONFIG_DIR", "HOME"].map((k) => [k, "x"]));
+    expect(buildSdkEnv(parent, { noProfiles: "/empty" })).toEqual({ HOME: "x", ANTHROPIC_CONFIG_DIR: "/empty" });
+  });
+
   it("puts Homebrew's folder on PATH for a Claude Code found there, which may be a script that needs its node", () => {
-    const pathFor = (claude: string, PATH: string) => buildSdkEnv({ PATH }, TOKEN, claude).PATH;
+    const pathFor = (claude: string, PATH: string) => buildSdkEnv({ PATH }, { token: TOKEN }, claude).PATH;
     expect(pathFor("/opt/homebrew/bin/claude", "/usr/bin:/bin")).toBe("/usr/bin:/bin:/opt/homebrew/bin");
     expect(pathFor("/opt/homebrew/bin/claude", "/opt/homebrew/bin:/bin")).toBe("/opt/homebrew/bin:/bin");
     expect(pathFor("claude", "/usr/bin:/bin")).toBe("/usr/bin:/bin");
+  });
+});
+
+describe("ownLogin", () => {
+  it("makes a folder nothing can be saved in, and refuses one that has something in it", () => {
+    const folder = join(tempDir(), "none");
+    expect(ownLogin(folder)).toEqual({ noProfiles: folder });
+    expect(ownLogin(folder)).toEqual({ noProfiles: folder });
+    expect(statSync(folder).mode & 0o777).toBe(0o500);
+    chmodSync(folder, 0o700);
+    writeFileSync(join(folder, "active_config"), "default");
+    expect(() => ownLogin(folder)).toThrow(/has to be empty/);
   });
 });
 
@@ -88,19 +109,48 @@ describe("server/env.ts billing guards", () => {
     }
   });
   it("assertAccount: the token must be the credential, first party, no API key (spike P1c)", () => {
-    expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "firstParty" })).not.toThrow();
-    expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiKeySource: "ANTHROPIC_API_KEY" })).toThrow(
+    const onToken = buildSdkEnv({}, { token: TOKEN });
+    expect(() =>
+      assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "firstParty" }, onToken),
+    ).not.toThrow();
+    expect(() =>
+      assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiKeySource: "ANTHROPIC_API_KEY" }, onToken),
+    ).toThrow(AuthError);
+    expect(() => assertAccount({ tokenSource: "claude.ai" }, onToken)).toThrow(AuthError);
+    expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "bedrock" }, onToken)).toThrow(
       AuthError,
     );
-    expect(() => assertAccount({ tokenSource: "claude.ai" })).toThrow(AuthError);
-    expect(() => assertAccount({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiProvider: "bedrock" })).toThrow(AuthError);
+  });
+
+  it("assertAccount: Claude Code's own login only when the plan pays and nothing else is named", () => {
+    const onLogin = buildSdkEnv({}, { noProfiles: "/empty" });
+    const plan = { subscriptionType: "Claude Max", apiProvider: "firstParty" };
+    expect(() => assertAccount(plan, onLogin)).not.toThrow();
+    expect(() => assertAccount({ ...plan, apiKeySource: "none" }, onLogin)).not.toThrow();
+    for (const other of [
+      // What Claude Code 2.1.358 says when it is signed out.
+      { tokenSource: "none", apiProvider: "firstParty" },
+      { apiProvider: "firstParty" },
+      { ...plan, subscriptionType: " " },
+      { ...plan, tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" },
+      { ...plan, apiKeySource: "/login managed key" },
+      { ...plan, apiProvider: "gateway" },
+      { subscriptionType: "Claude Max" },
+    ]) {
+      expect(() => assertAccount(other, onLogin), JSON.stringify(other)).toThrow(/claude auth login/);
+    }
+    expect(() => assertAccount({ ...plan, apiKeySource: "apiKeyHelper" }, onLogin)).toThrow(
+      "isn't signed in with your subscription, but with another API key (apiKeyHelper). Run",
+    );
+    // The login never stands in for a token that isn't used.
+    expect(() => assertAccount(plan, buildSdkEnv({}, { token: TOKEN }))).toThrow(AuthError);
   });
 });
 
 describe("server/env.ts checkClaudeAccount", () => {
   it("returns account details when Claude Code confirms the OAuth token", async () => {
     let closed = false;
-    const account = await checkClaudeAccount(buildSdkEnv({ PATH: "/bin" }, TOKEN), {
+    const account = await checkClaudeAccount(buildSdkEnv({ PATH: "/bin" }, { token: TOKEN }), {
       claude: "/bin/claude",
       cwd: "/tmp",
       queryFn: ({ options }) => {
@@ -130,7 +180,7 @@ describe("server/env.ts checkClaudeAccount", () => {
   it("rejects when Claude Code would not bill the subscription token", async () => {
     let closed = false;
     await expect(
-      checkClaudeAccount(buildSdkEnv({}, TOKEN), {
+      checkClaudeAccount(buildSdkEnv({}, { token: TOKEN }), {
         queryFn: () => ({
           accountInfo: async () => ({ tokenSource: "claude.ai", apiKeySource: "ANTHROPIC_API_KEY" }),
           close: () => {
@@ -145,7 +195,7 @@ describe("server/env.ts checkClaudeAccount", () => {
   it("times out and closes the query when Claude Code stalls", async () => {
     let closed = false;
     await expect(
-      checkClaudeAccount(buildSdkEnv({}, TOKEN), {
+      checkClaudeAccount(buildSdkEnv({}, { token: TOKEN }), {
         timeoutMs: 20,
         queryFn: () => ({
           accountInfo: () =>
@@ -159,5 +209,30 @@ describe("server/env.ts checkClaudeAccount", () => {
       }),
     ).rejects.toThrow(/didn't answer in time/);
     expect(closed).toBe(true);
+  });
+});
+
+describe("countConnectors", () => {
+  /** A Claude Code that lists these servers one look after another, and goes on with the last. */
+  const lists = (...looks: { name: string; status: "pending" | "connected"; scope: string }[][]) => {
+    const asked = { times: 0 };
+    const queryFn = () => ({
+      mcpServerStatus: async () => looks[Math.min(asked.times++, looks.length - 1)] ?? [],
+      close: () => undefined,
+    });
+    return { asked, queryFn };
+  };
+  const env = buildSdkEnv({}, { noProfiles: "/empty" });
+  const own = { name: "db", status: "connected" as const, scope: "user" };
+  const connector = (name: string) => ({ name, status: "pending" as const, scope: "claudeai" });
+
+  it("waits for claude.ai's to come in, and counts those alone", async () => {
+    const { queryFn } = lists([own], [own, connector("a"), connector("b")]);
+    expect(await countConnectors(env, { queryFn })).toBe(2);
+  });
+
+  it("says none once it has waited", async () => {
+    const { queryFn } = lists([own]);
+    expect(await countConnectors(env, { queryFn, waitMs: 0 })).toBe(0);
   });
 });

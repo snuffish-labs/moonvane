@@ -16,6 +16,7 @@ import {
   emailHello,
   endedHello,
   mcpServers,
+  removedHello,
   SHOP_FILES,
   scrolledHello,
   yoursHello,
@@ -121,6 +122,11 @@ const cartSessions: SessionInfo[] = [
   { title: "Search filters", cwd: "/Users/me/work/shop-web" },
   { title: "Docs screenshots", cwd: "/Users/me/Projects/moonvane" },
 ].map((s, i) => ({ ...s, id: String(i + 1), state: "running", startedAt: now - HOUR }));
+
+/** The session alone, with nothing waiting beside it. */
+const cartWide = (hello: object): BridgeData => ({
+  ...{ past, sessions: cartSessions, waiting: [], inbox: { state: "signed-out" }, diffs: [], said: { "1": [hello] } },
+});
 
 /** What Account header's vc says on connecting, for the ST boards: every model Claude Code lists, high effort and Ask. */
 const menuHello = {
@@ -558,6 +564,24 @@ const BOARDS: Board[] = [
       diffs: [],
       said: { "1": [cartHello(now, false)] },
     },
+  },
+  {
+    board: "CT-remove-asks",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Stripe amounts are untouched.").waitFor();
+      await p.getByRole("button", { name: /^Write a failing test/ }).click({ button: "right" });
+      await p.getByRole("menuitem", { name: "Remove this turn" }).click();
+      await p.getByText("Remove this turn?").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: cartWide(cartHello(now, false)),
+  },
+  {
+    board: "CT-removed",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("button", { name: "Put back" }).waitFor(),
+    data: cartWide(removedHello(now)),
   },
   {
     board: "CT-open",

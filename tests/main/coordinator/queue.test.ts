@@ -531,9 +531,9 @@ const texts = (c: Awaited<ReturnType<typeof launch>>) => c.heard().flatMap((m) =
 it("queues what you start while the 5-hour window is at the share, and starts it once the window resets", async () => {
   const c = await launchAt();
   await c.start("a");
-  c.held.heard(window5(79));
+  c.held.heard(window5(79), Date.now());
   expect(c.held.now().window).toBeNull();
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   const said = await c.start("b");
   expect(c.card()).toMatchObject({ waitsUntil: RESETS });
   expect(said).toMatchObject({
@@ -547,7 +547,7 @@ it("queues what you start while the 5-hour window is at the share, and starts it
   ]);
   // One done frees a place, and the window still holds the next one back.
   c.sessions.markDone(c.named("a").id, true);
-  c.held.heard(window5(84));
+  c.held.heard(window5(84), Date.now());
   await vi.advanceTimersByTimeAsync(45 * 60_000);
   expect(c.its()).toEqual(["a done", "b queued"]);
   await vi.advanceTimersByTimeAsync(6 * 60_000);
@@ -562,7 +562,7 @@ it("lets sessions start up to 90% once you raise it, for that day only", async (
   const c = await launchAt(late);
   expect(() => c.held.raise()).toThrow("nothing to raise");
   await c.start("a");
-  c.held.heard(window5(81, until));
+  c.held.heard(window5(81, until), Date.now());
   await c.start("b");
   expect(c.its()).toEqual(["a running", "b queued"]);
   c.held.raise();
@@ -575,14 +575,14 @@ it("lets sessions start up to 90% once you raise it, for that day only", async (
   await c.start("c");
   expect(c.its()).toEqual(["a running", "b running", "c queued"]);
   // At 90% there is nothing left to raise it to.
-  c.held.heard(window5(90, until));
+  c.held.heard(window5(90, until), Date.now());
   expect(() => c.held.raise()).toThrow("nothing to raise");
 });
 
 it("has no call of the coordinator's that starts one past the share, or raises it", async () => {
   const c = await launchAt();
   await c.start("a");
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   await c.start("b");
   const before = c.held.now();
   const session = c.named("b").link ?? "";
@@ -601,14 +601,14 @@ it("has no call of the coordinator's that starts one past the share, or raises i
 it("goes on after a relaunch with the window and the raise as they were, and tells the coordinator nothing twice", async () => {
   const before = await launchAt();
   await before.start("a");
-  before.held.heard(window5(82));
+  before.held.heard(window5(82), Date.now());
   await before.start("b");
   await before.store.flushed();
   before.store.freezeForQuit();
 
   const c = await launch();
   await c.settles(["a running", "b queued"]);
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   expect(c.held.now().window).toEqual({ used: 82, resetsAt: RESETS });
   await vi.advanceTimersByTimeAsync(2 * WAKE_MS);
   expect(texts(c)).toEqual([]);
@@ -621,21 +621,25 @@ it("goes on after a relaunch with the window and the raise as they were, and tel
 
 it("takes a refused window as used up, and one that doesn't say when it resets as no limit", async () => {
   const c = await launchAt();
-  c.held.heard(window5(99, { resetsAt: null }));
+  c.held.heard(window5(99, { resetsAt: null }), Date.now());
   expect(c.held.now().window).toBeNull();
-  c.held.heard(window5(85));
-  c.held.heard([{ window: "five_hour", utilization: null, resetsAt: RESETS / 1000, status: "rejected" }]);
+  c.held.heard(window5(85), Date.now());
+  c.held.heard([{ window: "five_hour", utilization: null, resetsAt: RESETS / 1000, status: "rejected" }], Date.now());
   expect(c.held.now().window).toEqual({ used: 100, resetsAt: RESETS });
 });
 
 it("forgets how full the window was when you sign in to another account", async () => {
   const c = await launchAt();
   await c.start("a");
-  c.held.heard(window5(95));
+  c.held.heard(window5(95), Date.now());
   await c.start("b");
+  const before = Date.now() - 1;
   c.held.forget();
+  // A session that runs goes on with the account from before.
+  c.held.heard(window5(95), before);
+  expect(c.held.now().window).toBeNull();
   await c.settles(["a running", "b running"]);
-  c.held.heard(window5(10, { resetsAt: RESETS / 1000 - 1800 }));
+  c.held.heard(window5(10, { resetsAt: RESETS / 1000 - 1800 }), Date.now());
   expect(c.held.now().window).toBeNull();
 });
 
@@ -644,7 +648,7 @@ it("tells of both when a queued one waits for a place and for the window", async
   c.limits.sessions = 2;
   c.held.look();
   await c.start("a");
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   const said = await c.start("b", "c");
   const both = /^It starts once one of your sessions is done: .+; and once the 5-hour window resets at 15:00: .+\.$/;
   expect(said).toMatchObject({
@@ -660,12 +664,12 @@ it("tells of both when a queued one waits for a place and for the window", async
 it("tells the coordinator nothing of a full window that you raised before it could hear so", async () => {
   const c = await launchAt();
   await c.start("a");
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   c.held.raise();
   await vi.advanceTimersByTimeAsync(2 * WAKE_MS);
   expect(texts(c)).toEqual([]);
   // The next one is told as ever.
-  c.held.heard(window5(90));
+  c.held.heard(window5(90), Date.now());
   await vi.advanceTimersByTimeAsync(WAKE_MS);
   expect(texts(c)).toEqual([expect.stringContaining("The 5-hour window is at 90%")]);
 });
@@ -676,10 +680,10 @@ it("keeps a proposal that waits for you saying what Start would do now", async (
   await c.call({ tool: "start_sessions", sessions: ["b", "c"].map((name) => ({ ...wanted(name), folder: web })) });
   const id = c.card()?.id;
   expect(c.card()).not.toHaveProperty("waitsUntil");
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   expect(c.card()).toMatchObject({ id, waitsUntil: RESETS });
   const shown = c.heard().length;
-  c.held.heard(window5(81));
+  c.held.heard(window5(81), Date.now());
   expect(c.heard()).toHaveLength(shown);
   c.held.raise();
   expect(c.card()).toMatchObject({ id });
@@ -698,7 +702,7 @@ it("says why coordinator-limits.json can't be read, and goes by the next reading
   });
   expect(() => limits.load()).toThrow("coordinator-limits.json holds no reading, raise and dollars");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: AT });
-  limits.heard(window5(88));
+  limits.heard(window5(88), Date.now());
   expect(changed).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ window: { used: 88, resetsAt: RESETS } }),
     expect.objectContaining({ window: null }),
@@ -810,7 +814,7 @@ it("tells of all three in one order when a queued one waits for a place, the dol
   c.held.look();
   await c.start("a");
   says(c, c.id, cost(40));
-  c.held.heard(window5(80));
+  c.held.heard(window5(80), Date.now());
   const said = await c.start("b");
   expect(c.card()).toMatchObject({ atATime: 1, spentToday: 40, waitsUntil: RESETS });
   const all =

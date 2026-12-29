@@ -19,7 +19,7 @@
   padding-inline: var(--space-6) var(--space-4);
   background: var(--pick-surface);
 }
-.kd-fold:is([data-said], [data-compact]) > .kd-fold-mine {
+.kd-fold:is([data-said], [data-compact], [data-removed]) > .kd-fold-mine {
   background: var(--surface-high);
 }
 .kd-fold-claude {
@@ -62,7 +62,7 @@
   font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
 }
 .kd-fold-again,
-.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
+button.kd-fold:hover :is(.kd-fold-words, .kd-fold-what > strong) {
   text-decoration: underline;
   text-underline-offset: var(--space-half);
 }
@@ -73,17 +73,53 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
+/* A right-click outlines the row its menu is open on, as it does a message of yours (mine.css). */
+.kd-fold[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 /* Opened, the turn goes on right under its row. */
 .kd-fold[aria-expanded="true"] > span {
   padding-bottom: 0;
 }
 :is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > span,
-:is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+:is(.kd-fold[aria-expanded="false"], .kd-fold[data-removed], [data-folded-text])
+  + .kd-turn:not(.kd-turn-tail)
+  > .kd-turn-claude {
   border-top: var(--rule) solid var(--line);
 }
 :is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > .kd-fold-mine,
-:is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-mine {
+:is(.kd-fold[aria-expanded="false"], .kd-fold[data-removed], [data-folded-text])
+  + .kd-turn:not(.kd-turn-tail)
+  > .kd-turn-mine {
   border-top: var(--rule) solid var(--line-frame);
+}
+
+/* Where a turn was removed: no button but Put back in it. */
+.kd-fold[data-removed] {
+  cursor: default;
+}
+.kd-fold[data-removed] > span {
+  display: flex;
+  align-items: center;
+}
+.kd-fold[data-removed] > .kd-fold-when {
+  flex-direction: row;
+}
+/* Asked about, a turn that stays folded has the question under its row. */
+.kd-turn-asked > .kd-turn-claude {
+  padding-block: 0 var(--space-4);
+}
+.kd-fold[aria-expanded="false"] + .kd-turn.kd-turn-asked > :is(.kd-turn-mine, .kd-turn-claude) {
+  border-top: 0;
+}
+.kd-turn-claude > .kd-remove-ask {
+  margin-top: 0;
+}
+.kd-fold-mine > :is(.kd-review-note, .kd-review-error) {
+  padding: 0;
+  /* As under a message of yours (mine.css). */
+  color: var(--fg);
 }
 
 /* On your side of an opened summary: when it was compacted, and what that freed. */
@@ -181,7 +217,7 @@
     background: var(--pick-surface);
     color: var(--fg);
   }
-  .kd-fold:is([data-said], [data-compact]) > .kd-fold-when {
+  .kd-fold:is([data-said], [data-compact], [data-removed]) > .kd-fold-when {
     background: var(--surface-high);
   }
   .kd-fold > .kd-fold-claude {
@@ -195,7 +231,9 @@
   :is(.kd-fold, .kd-turn, [data-folded-text]) + .kd-fold > .kd-fold-when {
     border-top-color: var(--line-frame);
   }
-  :is(.kd-fold[aria-expanded="false"], [data-folded-text]) + .kd-turn:not(.kd-turn-tail) > .kd-turn-claude {
+  :is(.kd-fold[aria-expanded="false"], .kd-fold[data-removed], [data-folded-text])
+    + .kd-turn:not(.kd-turn-tail)
+    > .kd-turn-claude {
     border-top: 0;
   }
 }

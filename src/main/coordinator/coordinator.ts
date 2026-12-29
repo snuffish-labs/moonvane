@@ -651,7 +651,7 @@ export class Coordinators {
     if (msg.type === "sent") {
       this.#deps.words.typed(link, msg.text);
       if (msg.images) this.#deps.pictures.add(link, msg.images, ownPart(msg.text));
-    } else this.#deps.words.rewound(link, msg.left);
+    } else this.#deps.words.rewound(link, msg.left, msg.removed);
     this.follow(this.#sessions().list());
   }
 

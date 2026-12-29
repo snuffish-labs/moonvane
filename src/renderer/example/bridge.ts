@@ -406,6 +406,20 @@ export function installBridge(data: BridgeData): void {
     start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     app: appBridge(data.app),
+    terminal: {
+      list: (_session, fn) => {
+        fn([]);
+        return () => undefined;
+      },
+      start: () => Promise.reject(new Error("The example has no shell.")),
+      show: () => () => undefined,
+      ...{
+        write: async () => undefined,
+        read: async () => undefined,
+        resize: async () => undefined,
+        end: async () => undefined,
+      },
+    },
     toggleTheme: refused,
     controlWindow: refused,
     pathOf: () => "",
@@ -737,7 +751,10 @@ export function installBridge(data: BridgeData): void {
       resetKeyMap: refused,
       projects: async () => [],
       setProject: refused,
-      claude: { account: async () => data.setup?.claude ?? refused(), setToken: refused, clearToken: refused },
+      claude: {
+        account: async () => data.setup?.claude ?? refused(),
+        ...{ setToken: refused, clearToken: refused, checkLogin: refused, connectors: refused },
+      },
       phone: {
         onChange: off,
         look: refused,

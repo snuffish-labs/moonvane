@@ -88,6 +88,7 @@ describe("packaging configuration and release gate", () => {
       "@moonvane/dsl",
       "@moonvane/github",
       "@moonvane/pulls",
+      "node-pty",
     ]);
   });
 
@@ -128,6 +129,16 @@ describe("packaging configuration and release gate", () => {
     // One that main imports itself, and one that only src/shared does.
     expect(loaded).toEqual(expect.arrayContaining(["@moonvane/core/history", "@moonvane/core/asked-lines"]));
     expect(loaded.filter((name) => !checked.includes(name))).toEqual([]);
+  });
+
+  it("packs every menu bar icon main loads, and looks for each in the packaged app", () => {
+    const loaded = [...read("src", "main", "windows", "main-windows.ts").matchAll(/"(tray\w+)\.png"/g)].map(
+      (m) => m[1],
+    );
+    expect(loaded).toHaveLength(4);
+    expect(read("electron-builder.yml")).toMatch(/^ {2}- assets\/icons\/tray\*\.png$/m);
+    const workflow = read(".github", "workflows", "package.yml");
+    for (const name of loaded) expect(workflow).toContain(` ${name}.png `);
   });
 
   it("packages again when a job never got a runner, and not when one broke", () => {

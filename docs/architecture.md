@@ -23,6 +23,7 @@ flowchart LR
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
   Hub["GitHub sync<br/>packages/github"]
   Ask["Read-only host<br/>first read, PR questions, handoffs, plans"]
+  Terms["Terminal host<br/>your shells"]
   Main --> Win
   Main --> Panel
   Win <-->|"one typed message each way"| Example
@@ -30,6 +31,7 @@ flowchart LR
   Main -->|"utilityProcess.fork"| Sync
   Main -->|"utilityProcess.fork"| Hub
   Main -->|"utilityProcess.fork, one query each"| Ask
+  Main -->|"utilityProcess.fork"| Terms
   Win <-->|"MessageChannelMain port"| Host
   Main <-->|"parent port: cards, surfaces, answers, status"| Host
   Main -->|"notifications, Dock, menu bar"| OS["Operating system"]
@@ -45,6 +47,7 @@ flowchart LR
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
 | GitHub sync | While MoonVane uses the GitHub CLI's sign-in | Lists the pull requests that concern you and the open issues assigned to you in the repositories you track, the discussions that name you and the failed runs on your branches, every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, writes a handoff or drafts a plan, with Read, Grep and Glob only. |
+| Terminal host | From the first terminal until quit | Holds the shells of the sessions' terminals, each in a terminal of the system's own. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
 and Electron ends them when the app quits.
@@ -105,6 +108,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 - **Find.** `src/renderer/find/` (`FindBox`, `useFindKey`, `useFindField`, `markFound`). The box ⌘F opens over a pane, the key, and the marks, which are highlights over the text. What is searched is the pane's own: a review's lines come from the diff itself (`src/renderer/review/matches.ts`), since the page draws only the files near the view, and `FindInDiffs` opens the file of a match. Every other pane's text is read from the page (`FindInPage`, `page-text.ts`; `Findable` puts it around a view), where a fold (`Folded`) draws what it holds, hidden, while the box is open.
 
 - **Text editor.** `src/renderer/markdown/` (`MarkdownField` in `Field.tsx`, `useMarkdownSwitch`). The field for a text that is shown as markdown, edited as it looks or as its marks. Its value is always the markdown. `read.ts` parses it (remark's parser) and remembers which part of the source each node of the document came from; `write.ts` copies the parts that are still the same nodes, and writes only the changed ones (`inline.ts` does the same within a paragraph) ([decision 2240](decisions/2240-markdown-is-edited-as-it-looks.md)). `format.ts` has the two kinds of text: markdown, and the lines of a text that Azure DevOps keeps as HTML. The view (`Preview.tsx`) is ProseMirror's and loads when it is first needed; until then a plain field takes what you type. `Resting.tsx` (`useRestingField`) has the field of a comment, a move and a sub-issue, one line until you write in it. `Box.tsx` (`useWritingBox`) has the field of a comment on code, a reply and a suggested comment, with the keys of the box around it. `PullDescription.tsx` is the description in the two sheets that open a pull request, and `src/renderer/handoff/Outline.tsx` the sections of a handoff, which turn together. `signs.ts` lets the lists of `@`, `#` and `!` (`devops/item/Mention.tsx`) read and write the view. The lines themselves are `packages/azure-devops/src/work/lines.ts`, which main also uses to send a comment as HTML.
+
+- **Terminals.** `src/main/terminal/` (`Terminals`, `serve-terminal.ts`; `terminal-host.ts` and `shells.ts` run in the terminal host), `src/shared/terminal.ts`. Your own shells beside a session. [The window](#the-window)
 
 - **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`), `src/main/app/watch-file.ts` (`watchFile`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
@@ -254,7 +259,8 @@ coordinator either way. `queued` in `open-sessions.json` is the branch, so the q
 `coordinator-limits.json`, by the rule the usage meters go by (`src/shared/plan-window.ts`). While it is at or past
 `coordinatorShare`, `Coordinators` finds no free place, so a session you start is queued. `coordinator:raise` is the
 only way to lift that before the window resets: it keeps when you pressed Raise for today, which counts until midnight.
-While either matters the clock is looked at once a minute. Signing in to Claude with another token forgets the reading.
+While either matters the clock is looked at once a minute. Signing in to Claude with another token, or turning
+`claudeLogin` on or off, forgets the reading, and those of the sessions that started before that no longer count.
 Each change goes to the window and moves the queue up, and `Wakes.limitsChanged` tells the coordinators with work that
 isn't done when no new session may start any more.
 
@@ -408,7 +414,10 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   A coordinator that was archived is forgotten.
 
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
-  the stored one, since the chat holds only its newest part. The others go, with the words from them.
+  the stored one, since the chat holds only its newest part. The others go, with the words from them. When you removed a
+  turn, `removed` has what you said in it and when it was. An answer you gave the coordinator then is no word either, and
+  neither is another message that says the same. Putting the turn back doesn't bring those words back: the coordinator has
+  to ask again.
 
 **A question of a coordinator's own.** `ask_user` opens a question card in the coordinator's own host (`CardBroker.ask`),
 marked `coordinator`, and returns once you answered it
@@ -864,6 +873,21 @@ them go in the new session's surface log, so a revision still has them after a r
 The whole conversation stays in History under the old
 session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
 
+**Remove a turn.** The window's `remove-turn` takes one turn out of the conversation, and the turns after it stay
+([decision 2392](decisions/2392-a-turn-is-cut-from-a-copy.md)). `withoutTurn` in core's `without-turn.ts` copies the
+session with the Agent SDK, takes the turn's entries out of the copy's transcript and links the rest over the gap. A turn
+is what the chat shows as one: from its message to the next one that began a turn. With it go a later report on something
+it started in the background, and Claude's answer to that. It then reads the copy as Claude Code does, and when anything
+else changed, or the turn is in the summary of a compact, it deletes the copy and the chat says why; the session runs on
+as it was. Otherwise the session goes on with the copy the way it does after a rewind. The subagents the turn started go,
+and so does what Claude noted in it on the checklist. A surface it opened is again as it was before the turn, unless a
+later turn opened it again; one that wasn't there goes.
+
+Where the turn was stands a message with `REMOVED_FLAG`, until something is said after it. As long as it is there,
+`put-back` has the session go on with the conversation it had, from the host's memory: a restart takes that away, and the
+whole conversation is then in History only. A session that was a copy without a turn of its own gets another copy, since
+main would start it afresh otherwise.
+
 ### The session port
 
 The page talks to a session over a `MessageChannelMain` port, not a socket. The page asks with `moonvane.connect(id)`;
@@ -1053,6 +1077,14 @@ In the window, `src/renderer/app-pane/` is the App tab of a session's stage: `Ap
 foot, and `use-place.ts` follows where the page goes and what lies over it. `useAppTab`
 (`src/renderer/session/app-tab.ts`) says whether the tab is there and whether it stands before the surfaces. The page
 loads with the first App tab, not with the window.
+
+**A session's terminals.** `src/main/terminal/` runs your own shell in the session's folder
+([decision 2410](decisions/2410-terminals-run-in-a-process-of-their-own.md)). `terminal-host.ts` is a `utilityProcess` of
+its own that main forks with the first terminal: `Shells` starts each in a terminal of the system's own with `node-pty`,
+a native module, looks up the command that runs in it, and holds one back while the window can't keep up. `Terminals`
+in main knows which there are and keeps the last 200,000 characters each wrote, to draw it again after a reload. The
+window's page names a session or a terminal, never a folder or a program. Claude has no way to open one or to read it.
+Archiving the session or quitting MoonVane ends them, with all that runs in them, in the background too.
 
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
@@ -1282,7 +1314,7 @@ from main:
   working, which also counts what a session started and goes on after once its turn is over. The Dock bounces once for what comes while the main window is out of sight, when nothing but mentions and failed
   builds waited before: those can wait for days.
 
-- **Menu bar.** The Spark shows a dot while something waits, the count in its tooltip, and a menu that answers a card as its notification would, or opens
+- **Menu bar.** The Spark turns into an orange tile while something waits, on macOS and on Linux (`trayIcon`, [decision 2409](decisions/2409-an-orange-tile-while-something-waits.md)), with the count in its tooltip, and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the list, answering and the sessions' names, and main pre-creates it at load only when Status ring
   is on.
 
@@ -1466,6 +1498,16 @@ Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo(
 call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
 passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
 environment variables or arguments.
+
+**Claude Code's own login.** With `claudeLogin` on, main sends no token but the path of an empty folder (`SignIn` in
+`packages/core/src/protocol.ts`), and Claude Code signs in with the login it keeps itself
+([decision 2408](decisions/2408-a-session-can-use-claude-codes-own-login.md)). MoonVane never reads that login.
+`buildSdkEnv` takes every token, key and named profile out of the environment and has `ANTHROPIC_CONFIG_DIR` point at the
+folder. `assertAccount` then lets a session go on only when Claude Code names a plan and no other credential. A read-only
+host asks the same before its one prompt goes out. Read-only sessions, coordinators and read-only hosts load no MCP
+server of yours (`strictMcpConfig`), so they get no connectors either. Settings › Accounts asks whether the login works
+(`checkClaudeAccount`) and how many connectors come with it (`countConnectors`), each of a Claude Code that is sent
+nothing.
 
 ## Phone
 

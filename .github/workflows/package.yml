@@ -17,6 +17,8 @@ on:
       - src/main/plans/plans.ts
       - assets/icons/**
       - scripts/core-deps.mjs
+      - scripts/pty-helper.mjs
+      - src/main/terminal/**
       - packages/dsl/package.json
       - packages/dsl/src/**
       - packages/core/package.json
@@ -80,7 +82,7 @@ jobs:
         shell: bash
         run: |
           files=$(npx asar list "$ISOLATED_RES/app.asar")
-          for f in icon.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
+          for f in trayTemplate.png trayWaiting.png trayWaiting@2x.png trayLinux.png trayLinuxWaiting.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
             grep -q "/assets/icons/$f\$" <<< "$files" || { echo "missing assets/icons/$f"; exit 1; }
           done
       # electron-builder.yml leaves the workspace packages' sources out of the asar by name, so nothing else would notice
@@ -116,6 +118,21 @@ jobs:
           out=$(node "$ISOLATED_RES/github/dist/sync.js" 2>&1 || true)
           echo "$out"
           grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
+      # The terminals' native module and, on macOS, the helper beside it have to lie outside the asar, and the helper has
+      # to keep its execute bit. Its interface is Node's stable one, so plain Node can start a shell with it.
+      - name: Packaged terminal runs a shell
+        shell: bash
+        run: |
+          # node-pty looks for its helper outside the asar by its path, which already is outside here.
+          cp -a "$ISOLATED_RES/app.asar.unpacked/node_modules/node-pty" "$RUNNER_TEMP/node-pty"
+          out=$(PTY="$RUNNER_TEMP/node-pty" node -e '
+            const { spawn } = require(process.env.PTY);
+            const shell = spawn("/bin/sh", ["-c", "read x; echo it is $x"], {});
+            shell.onData((text) => process.stdout.write(text));
+            shell.write("7\r");
+          ')
+          echo "$out"
+          grep -q "it is 7" <<< "$out"
       # Main imports the workspace packages from app.asar's node_modules; extract the asar outside the checkout and
       # import every entry with Node so nothing can resolve from the repo's node_modules.
       - name: Packaged main loads the workspace packages

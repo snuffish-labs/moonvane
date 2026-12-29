@@ -63,7 +63,7 @@ async function continuePast(trusted: boolean, remembered: Record<string, string>
     cwd: root,
     pageOrigin: "app://moonvane",
     liveKey: "",
-    token: "test-token",
+    signIn: { token: "test-token" },
     trustedEnv: JSON.stringify(remembered),
     host,
     stdout: () => undefined,

@@ -6,6 +6,7 @@ import {
   coordinatedMsgOf,
   feedMsgOf,
   hostMsgOf,
+  isSignIn,
   phaseDoneReplyMsgOf,
   poolHostMsgOf,
   poolMainMsgOf,
@@ -184,6 +185,14 @@ describe("protocol edge parsers", () => {
     const rewound = { type: "rewound", left: ["Do #4211."] };
     expect(hostMsgOf({ ...rewound, extra: 1 })).toEqual(rewound);
     for (const left of [undefined, "Do #4211.", [1]]) expect(hostMsgOf({ ...rewound, left })).toBeNull();
+    const spans = [
+      { from: 1, to: 2 },
+      { from: 3, to: null },
+    ];
+    const removed = { said: ["Do #4212."], spans };
+    expect(hostMsgOf({ ...rewound, removed })).toEqual({ ...rewound, removed });
+    for (const wrong of [spans, { spans }, { said: [1], spans }, { said: [], spans: [{ from: 1 }] }])
+      expect(hostMsgOf({ ...rewound, removed: wrong })).toBeNull();
   });
 
   it("parses what is asked of the notes", () => {
@@ -307,6 +316,20 @@ describe("protocol edge parsers", () => {
     }
   });
 
+  it("takes a sign-in that is a token or Claude Code's own login, never both or an empty folder", () => {
+    for (const good of [{ token: "tok" }, { noProfiles: "/empty" }]) expect(isSignIn(good)).toBe(true);
+    for (const bad of [
+      null,
+      "tok",
+      {},
+      { token: "tok", noProfiles: "/empty" },
+      { noProfiles: "" },
+      { noProfiles: 1 },
+    ]) {
+      expect(isSignIn(bad)).toBe(false);
+    }
+  });
+
   it("parses PoolMainMsg and rejects malformed control messages", () => {
     expect(poolMainMsgOf({ type: "stop", id: "1", extra: true })).toEqual({ type: "stop", id: "1" });
     expect(poolMainMsgOf({ type: "spawn", id: "2", cwd: "/a", args: ["--mode=plan"], trusted: "{}" })).toEqual({
@@ -317,14 +340,21 @@ describe("protocol edge parsers", () => {
       trusted: "{}",
     });
     expect(
-      poolMainMsgOf({ type: "spawn", id: "2", cwd: "/a", args: ["--mode=plan"], trusted: "{}", token: "tok-123" }),
+      poolMainMsgOf({
+        type: "spawn",
+        id: "2",
+        cwd: "/a",
+        args: ["--mode=plan"],
+        trusted: "{}",
+        signIn: { token: "tok-123" },
+      }),
     ).toEqual({
       type: "spawn",
       id: "2",
       cwd: "/a",
       args: ["--mode=plan"],
       trusted: "{}",
-      token: "tok-123",
+      signIn: { token: "tok-123" },
     });
     for (const bad of [
       null,
@@ -332,7 +362,7 @@ describe("protocol edge parsers", () => {
       { type: "stop", id: 1 },
       { type: "spawn", id: "1", cwd: "/a", args: [1], trusted: "{}" },
       { type: "spawn", id: "1", cwd: "/a", args: [], trusted: null },
-      { type: "spawn", id: "1", cwd: "/a", args: [], trusted: "{}", token: 42 },
+      { type: "spawn", id: "1", cwd: "/a", args: [], trusted: "{}", signIn: { token: 42 } },
       { type: "spawn", id: "1", args: [], trusted: "{}" },
       { type: "other", id: "1" },
     ]) {

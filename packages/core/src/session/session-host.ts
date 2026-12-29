@@ -1,6 +1,7 @@
 // MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
+import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
   forkSession,
@@ -10,6 +11,7 @@ import {
   type SyncHookJSONOutput,
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
+import { extractSurfaceSummary, parseDsl } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent/agent.js";
 import { storedSubagents } from "../agent/stored-subagents.js";
@@ -30,6 +32,7 @@ import {
 import { keepSaid, keepSaidOfCopy, unattributed } from "../conversation/said.js";
 import { storedUsage, type UsageTotals } from "../conversation/stored-usage.js";
 import { newestPart } from "../conversation/whole-conversation.js";
+import { callsIn, type TakenOut, withoutTurn } from "../conversation/without-turn.js";
 import type { Feature } from "../feature.js";
 import {
   APP_SERVER,
@@ -40,7 +43,9 @@ import {
   PERMISSION_MODES,
   type PermissionMode,
   type PhaseDoneReplyMsg,
+  REMOVED_FLAG,
   SAID_FLAG,
+  type SignIn,
   type SubagentInfo,
 } from "../protocol.js";
 import {
@@ -449,7 +454,7 @@ const COORDINATOR_EFFORT = "low";
 
 type SessionBootstrap = {
   args: ParsedArgs;
-  token: string;
+  signIn: SignIn;
   cwd: string;
   remembered: Map<string, string>;
   planTrusted: Map<string, string>;
@@ -463,7 +468,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
   try {
     return {
       args,
-      token: opts.token ?? loadToken(),
+      signIn: opts.signIn ?? { token: loadToken() },
       cwd: args.fork ? sessionCwd(args.fork) : opts.cwd,
       remembered: rememberedTrustOf(opts.trustedEnv),
       planTrusted: rememberedTrustOf(opts.planTrustedEnv),
@@ -578,10 +583,137 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
     sessionId: fork?.sessionId ?? null,
     idOf,
     history: next.history
+      .filter((m) => !m.metadata?.[REMOVED_FLAG])
       // A compact stands before the turn it came in, so a rewind to that turn leaves it behind.
       .filter((m) => !m.metadata?.[COMPACT_FLAG] || kept.some((k) => k.uuid === m.id))
       .map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id })),
     notice: next.notice,
+  };
+}
+
+/** The session from before a turn was removed, and before the one removed ahead of that. */
+type Removed = ReturnType<SessionHub["keep"]> & { from: string; earlier: Removed | null };
+
+/** The surfaces that `calls` of Claude's opened. */
+const openedBy = (calls: TakenOut["calls"]): string[] =>
+  calls.flatMap(({ name, input }) => {
+    const dsl = (input as { dsl?: unknown } | null)?.dsl;
+    if (name !== "mcp__kladler_ui__surface_open" || typeof dsl !== "string") return [];
+    return parseDsl(dsl).nodes.map((node) => extractSurfaceSummary(node).id);
+  });
+
+/** The subagents `all` but those that `calls` started, and those they did. Its Claude Code ends, and with it any that still runs. */
+function subagentsWithout(all: readonly SubagentInfo[], calls: ReadonlySet<string>): SubagentInfo[] {
+  const gone = new Set<string>();
+  return all.flatMap((s) => {
+    if (calls.has(s.toolUseId ?? "") || gone.has(s.parentId ?? "")) {
+      gone.add(s.id);
+      return [];
+    }
+    return [s.status === "running" ? { ...s, status: "stopped", endedAt: Date.now() } : s];
+  });
+}
+
+/** What Claude noted, but for what it noted under the messages in `turn` or with the calls in `late`. */
+function notedWithout(noted: readonly Noted[], turn: ReadonlySet<string>, late: TakenOut["calls"]): Noted[] {
+  const inputs = (tool: string) =>
+    late.filter((c) => c.name === `mcp__${CHECKLIST_SERVER}__${tool}`).map((c) => c.input);
+  const choices = inputs("note_choice");
+  const texts = (items: unknown) => (Array.isArray(items) ? items.map((i: { text?: unknown }) => i.text) : []);
+  const lists = inputs("checklist").map((input) => texts((input as { items?: unknown }).items));
+  return noted
+    .filter((n) => !turn.has(n.message))
+    .map(({ items, ...n }) => ({
+      ...n,
+      ...(items && !lists.some((list) => isDeepStrictEqual(list, texts(items))) && { items }),
+      choices: n.choices.filter((c) => !choices.some((input) => isDeepStrictEqual(input, c))),
+    }));
+}
+
+/** The conversation without the turn that message `messageId` began, on a copy, and what to go back to. */
+async function withoutTheTurn(
+  hub: SessionHub,
+  messageId: string,
+  cwd: string,
+  stopping: () => boolean,
+): Promise<{ before: Omit<Removed, "earlier">; next: GoesOn }> {
+  const from = hub.context.sessionId ?? hub.context.forkOf;
+  if (!from) throw new Error("Claude Code hasn't saved this conversation yet.");
+  const { turn, next: after, without } = hub.turnToRemove(messageId);
+  const newest = hub.lastFromUser();
+  const stored = await storedMessages(from);
+  const { sessionId, idOf, out } = await withoutTurn(
+    from,
+    { id: messageId, next: after },
+    stored,
+    await sessionTitle(from, cwd),
+    async () => {
+      await hub.settingsSettled();
+      hub.turnToRemove(messageId);
+      // The copy would be without it.
+      if (hub.lastFromUser() !== newest) throw new Error("Claude was told something meanwhile. Try again.");
+      if (stopping()) throw new Error("The session stops.");
+    },
+  );
+  const before = { ...hub.keep(), from };
+  const idNow = (id: string) => idOf.get(id) ?? id;
+  const isLeft = stored.map((m) => idOf.has(m.uuid));
+  const chatOf = (left: boolean) =>
+    toUIMessages(
+      stored.filter((_, i) => isLeft[i] === left),
+      Number.POSITIVE_INFINITY,
+    );
+  const history = without(out.late).map((m) => ({ ...m, id: idNow(m.id) }));
+  const subagents = subagentsWithout(before.subagents, new Set(out.calls.map((c) => c.id)));
+  const stays = new Set(subagents.map((s) => s.id));
+  // One that a later turn opened again is as that turn has it.
+  const again = new Set(openedBy(callsIn(stored.filter((_, i) => isLeft[i] && isLeft.lastIndexOf(false, i) !== -1))));
+  const opened = [
+    ...openedBy(out.calls),
+    ...before.surfaces.open.flatMap(({ id, asker }) =>
+      asker.kind === "subagent" && !stays.has(asker.id ?? "") ? [id] : [],
+    ),
+  ];
+  return {
+    before,
+    next: {
+      sessionId,
+      idOf,
+      history,
+      checklist: notedWithout(
+        before.checklist,
+        new Set(turn.map((m) => m.id)),
+        out.late.flatMap((l) => l.calls),
+      ).map((n) => ({ ...n, message: idNow(n.message) })),
+      subagents,
+      openSurfaces: () =>
+        hub.surfaces.broker.goOnWith(before.surfaces, (id) => idOf.get(id), {
+          message: messageId,
+          opened: new Set(opened.filter((id) => !again.has(id))),
+        }),
+      left: {
+        left: [...new Set([...chatOf(true), ...history].flatMap(yourWords))],
+        removed: { spans: out.spans, said: [...chatOf(false), ...turn].flatMap(yourWords) },
+      },
+    },
+  };
+}
+
+/** The conversation as it was with the turn: the session itself, or a copy where it had none of its own yet. */
+async function withTheTurn(hub: SessionHub, before: Removed, cwd: string): Promise<GoesOn> {
+  const stored = before.context.sessionId ? [] : await storedMessages(before.from);
+  const last = stored.at(-1);
+  const copy = last && (await forkAt(before.from, last.uuid, stored, cwd));
+  await hub.settingsSettled();
+  hub.canPutBack();
+  const idNow = (id: string) => copy?.idOf.get(id) ?? id;
+  return {
+    sessionId: copy?.sessionId ?? before.from,
+    ...(copy && { idOf: copy.idOf }),
+    history: before.chat.map((m) => ({ ...m, id: idNow(m.id) })),
+    checklist: before.checklist.map((n) => ({ ...n, message: idNow(n.message) })),
+    subagents: subagentsWithout(before.subagents, new Set()),
+    openSurfaces: () => hub.surfaces.broker.goOnWith(before.surfaces, idNow),
   };
 }
 
@@ -614,7 +746,7 @@ function createSessionAgent(
   const agent = new Agent(
     {
       claudePath: claudePath(),
-      env: buildSdkEnv(process.env, boot.token),
+      env: buildSdkEnv(process.env, boot.signIn),
       cwd: boot.cwd,
       ...start,
       trusted,
@@ -660,6 +792,28 @@ function createSessionAgent(
   };
 }
 
+/** What the user can do to the conversation behind them. */
+type Cuts = {
+  rewind: (messageId: string) => Promise<void>;
+  remove: (messageId: string) => Promise<void>;
+  putBack: () => Promise<void>;
+};
+
+/** The conversation a session goes on with in place of its own, and what of the session goes along. */
+type GoesOn = {
+  sessionId: string | null;
+  history: UIMessage[];
+  checklist: readonly Noted[];
+  /** Opens its surfaces, once those of the conversation before are closed. */
+  openSurfaces: () => void;
+  /** The new ids of the messages a copy has, by their old ones; absent when it is no copy. */
+  idOf?: ReadonlyMap<string, string>;
+  subagents?: SubagentInfo[];
+  /** What main hears of a coordinator's. */
+  left?: Omit<Extract<HostMsg, { type: "rewound" }>, "type">;
+  notice?: string | undefined;
+};
+
 type Launcher = {
   hub: SessionHub;
   boot: SessionBootstrap;
@@ -669,8 +823,10 @@ type Launcher = {
   phaseDone: ReturnType<typeof createPhaseDoneCheck>;
   host: HostPort;
   stopping: () => boolean;
-  /** The agent the session now runs, and what rewinds it. */
-  onCurrent: (agent: Agent, rewind: (messageId: string) => Promise<void>) => void;
+  /** The agent the session now runs, and what cuts its conversation. */
+  onCurrent: (agent: Agent, cuts: Cuts) => void;
+  /** Main hears only what comes on top of what the session cost before. */
+  countOn: (sessionId: string) => Promise<void>;
   /** Its Claude Code runs; one that couldn't start never gets here. */
   onStarted: () => void;
 };
@@ -725,43 +881,85 @@ function modeAfter(
   return mode !== null && runsIn !== undefined ? mode : (ran ?? mode);
 }
 
-/** Starts the session's Claude Code, and another in its place for each rewind. */
+/** Starts the session's Claude Code, and another in its place each time its conversation is cut. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
-  let rewinding = false;
+  let cutting = false;
+  /** The conversation with the turn that was removed last, for as long as that can be put back. */
+  let removed: Removed | null = null;
 
-  /** Cuts the session, and gives what to start on the rest of it; null when the session is stopping. */
-  const rewind = async (
-    running: ReturnType<typeof createSessionAgent>,
-    started: AgentStart,
-    messageId: string,
-  ): Promise<AgentStart | null> => {
+  const rewind = async (messageId: string): Promise<GoesOn> => {
     const next = await rewound(hub, messageId, boot.cwd, trusted);
-    if (l.stopping()) return null;
-    if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
-    const { model: shown, effort } = hub.sessionSettings();
-    const checklist = checklistBefore(hub, messageId, next);
-    // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
-    const model = next.sessionId ? hub.pickedModel() : shown;
-    const inEffect = modeAfter(hub.sessionSettings(), running.agent.mode ?? started.permissionMode);
+    removed = null;
+    return {
+      ...next,
+      checklist: checklistBefore(hub, messageId, next),
+      openSurfaces: () => hub.surfaces.broker.rewindTo(messageId, next.idOf),
+      left: { left: next.left },
+    };
+  };
+
+  const remove = async (messageId: string): Promise<GoesOn> => {
+    const { before, next } = await withoutTheTurn(hub, messageId, boot.cwd, l.stopping);
+    const { chat } = before;
+    removed = { ...before, earlier: chat.some((m) => m.metadata?.[REMOVED_FLAG]) ? removed : null };
+    return next;
+  };
+
+  const putBack = async (): Promise<GoesOn> => {
+    hub.canPutBack();
+    if (!removed) throw new Error("There is no removed turn.");
+    const next = await withTheTurn(hub, removed, boot.cwd);
+    removed = removed.earlier;
+    return next;
+  };
+
+  /** What the session's next Claude Code starts with, read while the one before runs. */
+  const settingsNow = (
+    { agent }: ReturnType<typeof createSessionAgent>,
+    started: AgentStart,
+    sessionId: string | null,
+  ) => {
+    const settings = hub.sessionSettings();
+    const inEffect = modeAfter(settings, agent.mode ?? started.permissionMode);
+    return {
+      permissionMode: PERMISSION_MODES.find((m) => m === inEffect) ?? null,
+      // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
+      model: sessionId ? hub.pickedModel() : settings.model,
+      effort: settings.effort,
+    };
+  };
+
+  /** Shows the conversation `next` in place of the one before, with what goes along. */
+  const show = ({ sessionId, history, subagents = [], openSurfaces, checklist, idOf, notice }: GoesOn) => {
+    hub.reset({ cwd: boot.cwd, sessionId, forkOf: null }, history);
+    for (const s of subagents) hub.setSubagent(s);
+    openSurfaces();
+    hub.reopenChecklist(checklist);
+    if (idOf) {
+      keepShown(hub, sessionId);
+      keepSaidBefore(hub, idOf);
+    }
+    hub.setProjectSettings(trusted);
+    if (notice) hub.notice(notice);
+  };
+
+  /** Has the session go on with `next`, and gives what to start on it. */
+  const goOn = (running: ReturnType<typeof createSessionAgent>, started: AgentStart, next: GoesOn): AgentStart => {
+    const { sessionId, subagents, left } = next;
+    if (sessionId && boot.readOnly) markReadOnly(sessionId);
+    const settings = settingsNow(running, started, sessionId);
     running.retire();
     l.compact.reset("Session rewound");
     l.phaseDone.reset();
-    hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
-    hub.surfaces.broker.rewindTo(messageId, next.idOf);
-    hub.reopenChecklist(checklist);
-    keepShown(hub, next.sessionId);
-    keepSaidBefore(hub, next.idOf);
-    l.host.postMessage({ type: "session", id: next.sessionId });
-    if (boot.args.coordinator) l.host.postMessage({ type: "rewound", left: next.left });
-    hub.setProjectSettings(trusted);
-    if (next.notice) hub.notice(next.notice);
+    show(next);
+    l.host.postMessage({ type: "session", id: sessionId });
+    if (boot.args.coordinator && left) l.host.postMessage({ type: "rewound", ...left });
     return {
+      ...settings,
       forkOf: null,
-      resume: next.sessionId ? { id: next.sessionId, fork: false } : null,
-      permissionMode: PERMISSION_MODES.find((m) => m === inEffect) ?? null,
-      model,
-      effort,
+      resume: sessionId ? { id: sessionId, fork: false } : null,
+      ...(subagents && { subagents }),
     };
   };
 
@@ -769,15 +967,28 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     const running = createSessionAgent(hub, boot, start, trusted, l.feature(), (err) => {
       if (!l.stopping()) hub.onAgentExit(err);
     });
-    l.onCurrent(running.agent, async (messageId) => {
+    const cut = async (to: () => Promise<GoesOn>) => {
       // A second click while the first one reads the saved session.
-      if (rewinding) return;
-      rewinding = true;
-      const next = await rewind(running, start, messageId).finally(() => {
-        rewinding = false;
-      });
-      // From here on another rewind may come, and ends the Claude Code this one starts.
-      if (next) await launch(next);
+      if (cutting) return;
+      cutting = true;
+      let next: AgentStart | null = null;
+      try {
+        const goesOn = await to();
+        if (l.stopping()) return;
+        next = goOn(running, start, goesOn);
+        // A copy starts at zero by itself.
+        if (goesOn.sessionId && !goesOn.idOf) await l.countOn(goesOn.sessionId);
+      } finally {
+        cutting = false;
+      }
+      if (l.stopping()) return;
+      // From here on another cut may come, and ends the Claude Code this one starts.
+      await launch(next);
+    };
+    l.onCurrent(running.agent, {
+      rewind: (messageId) => cut(() => rewind(messageId)),
+      remove: (messageId) => cut(() => remove(messageId)),
+      putBack: () => cut(putBack),
     });
     try {
       const started = running.agent.start();
@@ -803,7 +1014,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   let stopping = false;
   let agent: Agent | null = null;
-  let rewind: ((messageId: string) => Promise<void>) | null = null;
+  let cuts: Cuts | null = null;
   let checklistKept = true;
   let resolveDone!: () => void;
   const donePromise = new Promise<void>((r) => {
@@ -820,15 +1031,19 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       askRules = null;
     }
   };
+  const cutting = (): Cuts => {
+    if (!cuts) throw new Error("Claude Code has not started yet.");
+    return cuts;
+  };
   const hub = new SessionHub({
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    ownLogin: "noProfiles" in boot.signIn,
     askRules: () => askRules,
-    onRewind: async (messageId) => {
-      if (!rewind) throw new Error("Claude Code has not started yet.");
-      await rewind(messageId);
-    },
+    onRewind: async (messageId) => cutting().rewind(messageId),
+    onRemoveTurn: async (messageId) => cutting().remove(messageId),
+    onPutBack: async () => cutting().putBack(),
     onSurfaceRecord: (sessionId, record) => {
       try {
         appendSurfaceRecord(sessionId, record);
@@ -982,11 +1197,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     phaseDone,
     host: opts.host,
     stopping: () => stopping,
-    onCurrent: (running, onRewind) => {
+    countOn: (id) => countOn(hub, id, countFrom),
+    onCurrent: (running, itsCuts) => {
       agent = running;
       unsure = [];
       for (const msg of untold.splice(0)) tell(running, msg);
-      rewind = onRewind;
+      cuts = itsCuts;
     },
     onStarted: () => {
       for (const id of unsure ?? []) told(id);

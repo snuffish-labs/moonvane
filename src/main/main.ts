@@ -30,10 +30,10 @@ import {
 import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { claudeSources, type ModelInfo } from "@moonvane/core/default-model";
-import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
+import { buildSdkEnv, checkClaudeAccount, countConnectors, ownLogin } from "@moonvane/core/env";
 import { historyMessages, lastCalls, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
-import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
+import type { Doing, FollowMsg, HostMsg, SignIn, WriteMsg } from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
 import { upToOf } from "@moonvane/pulls";
@@ -178,6 +178,8 @@ import { MainSettings } from "./settings/main-settings.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
+import { serveTerminal } from "./terminal/serve-terminal.js";
+import { Terminals } from "./terminal/terminals.js";
 import { builtFrom, NewerBuilds } from "./updates/newer-build.js";
 import {
   createOpenFileQueue,
@@ -229,6 +231,8 @@ const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 const APP_CHANGED = "app:changed";
 const APP_PAGE_CHANGED = "app:page-changed";
+const TERMINALS_CHANGED = "terminal:changed";
+const TERMINAL_WROTE = "terminal:wrote";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -658,7 +662,10 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
     const by = costs(all.list(), id);
     if (by) limits.spent(all.linkOf(by.id), msg.usd);
   }
-  if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
+  if (msg.type === "rate-limits") {
+    const session = all.list().find((s) => s.id === id);
+    if (session) limits.heard(msg.rateLimits, session.startedAt);
+  }
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
 }
@@ -775,7 +782,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
         ],
         JSON.stringify(settingsStore.current.trustedFolders),
-        claudeAccount.token(),
+        signIn(),
         Object.keys(planTrusted).length > 0 ? JSON.stringify(planTrusted) : undefined,
       );
     },
@@ -974,11 +981,8 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   watchDrawings: () => drawingGuard.watch(),
   codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
-  createTray: ({ path, resizeHeight }) => {
-    const icon = nativeImage.createFromPath(path);
-    // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
-    return resizeHeight === null ? new Tray(icon, TRAY_ID) : new Tray(icon.resize({ height: resizeHeight }));
-  },
+  // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
+  createTray: (icon) => (process.platform === "darwin" ? new Tray(icon, TRAY_ID) : new Tray(icon)),
   menu: {
     build: (template) => Menu.buildFromTemplate(template),
     setApplication: (m) => Menu.setApplicationMenu(m),
@@ -1027,7 +1031,9 @@ const createWindow = (url: string): BrowserWindow => {
   });
   // The page starts over, and says anew where an app shows.
   w.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) appPages?.hideAll();
+    if (!isMainFrame || isSameDocument) return;
+    appPages?.hideAll();
+    terminals.leaveAll();
   });
   return w;
 };
@@ -1251,7 +1257,7 @@ const doneChecks = new DoneChecks({
 /** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), stopped on quit. */
 const readOnlyHosts = new HostRegistry();
 
-/** Forks a host module of MoonVane's build in `cwd`, for one ask, passing the active Claude token over IPC. */
+/** Forks a host module of MoonVane's build in `cwd`, for one ask, passing what Claude Code signs in with over IPC. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
   if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run build.`);
   const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
@@ -1262,9 +1268,9 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
     stdout: child.stdout,
     stderr: child.stderr,
     postMessage(msg: unknown) {
-      // Without a token no request goes out, but the host still has to stop.
+      // Without a sign-in no request goes out, but the host still has to stop.
       if (msg === STOP || typeof msg !== "object" || msg === null) child.postMessage(msg);
-      else child.postMessage({ ...msg, token: claudeAccount.token() });
+      else child.postMessage({ ...msg, signIn: signIn() });
     },
     once: (event, fn) => child.once(event as never, fn as never),
     kill: () => child.kill(),
@@ -1503,11 +1509,20 @@ const appFolderOf = (id: string): string | null => {
   return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
-/** Stops and closes the app of each session that is gone. */
+/** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
+  for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
   for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
   for (const id of appPages?.sessions() ?? []) if (!sessions.has(id)) appPages?.close(id);
 }
+
+const TERMINAL_HOST = join(import.meta.dirname, "terminal", "terminal-host.js");
+const terminals: Terminals = new Terminals({
+  fork: () => utilityProcess.fork(TERMINAL_HOST, [], { serviceName: "MoonVane terminals" }),
+  shell: process.env.SHELL || "/bin/sh",
+  onChange: (session) => win?.webContents.send(TERMINALS_CHANGED, session, terminals.list(session)),
+  onWrote: (id, text) => win?.webContents.send(TERMINAL_WROTE, id, text),
+});
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
@@ -1569,9 +1584,8 @@ const quitSequence = new QuitSequence({
     const active = sessions;
     const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll()]).then(
-      () => undefined,
-    );
+    const hosts = [readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll(), terminals.stop()];
+    return Promise.allSettled([...stops, ...hosts]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () =>
@@ -1676,6 +1690,7 @@ const settingsStore = new MainSettings({
     followPulls: () => void follows.look(devOps.state(), true),
     phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
+    claudeLogin: () => signInChanged(),
     codeDrawings: (on) => {
       for (const { id } of sessions?.list() ?? []) sessions?.send(id, { type: "code-drawings", on });
     },
@@ -1812,21 +1827,29 @@ const always = new Always({
 /** The Claude subscription token, kept encrypted in the profile with fallback to `~/.claude/settings.api-key.json`. */
 const claudeAccount = new ClaudeAccountStore({
   file: claudeTokenFile(join(app.getPath("userData"), "claude-token.json"), safeStorage),
-  verify: (token) => checkClaudeAccount(buildSdkEnv(process.env, token)),
+  verify: (token) => checkClaudeAccount(buildSdkEnv(process.env, { token })),
   onChange: () => {
-    invalidateModelLabel();
-    // Which models there are follows the plan you sign in with.
-    modelList = null;
+    signInChanged();
     settingsStore.pushSettings().catch((err: unknown) => log.error("couldn't send the settings again", err));
     pushSetupChecks();
-    limits.forget();
   },
 });
+
+/** What a session or an ask that starts now signs in with: MoonVane's token, unless you picked Claude Code's own login. */
+const signIn = (): SignIn => (settingsStore.current.claudeLogin ? ownClaude() : { token: claudeAccount.token() });
+const ownClaude = () => ownLogin(join(app.getPath("userData"), "no-anthropic-profiles"));
+
+/** Which models there are, and how full the plan is, follow the account that pays. */
+function signInChanged(): void {
+  invalidateModelLabel();
+  modelList = null;
+  limits.forget();
+}
 
 /** Claude Code's model list, asked for once while MoonVane runs: it takes a Claude Code process. */
 let modelList: Promise<ModelInfo[]> | null = null;
 function claudeModels(): Promise<ModelInfo[]> {
-  modelList ??= claudeSources(buildSdkEnv(process.env, claudeAccount.token()))
+  modelList ??= claudeSources(buildSdkEnv(process.env, signIn()))
     .models()
     .catch((err: unknown) => {
       modelList = null;
@@ -2037,6 +2060,8 @@ app.whenReady().then(async () => {
     ipcMain: ipc,
     fromSettings,
     claudeAccount,
+    checkLogin: () => checkClaudeAccount(buildSdkEnv(process.env, ownClaude())),
+    connectors: () => countConnectors(buildSdkEnv(process.env, ownClaude())),
   });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
@@ -2263,7 +2288,7 @@ app.whenReady().then(async () => {
       platform: process.platform,
       packaged: app.isPackaged,
       notificationsSupported: () => Notification.isSupported(),
-      loadToken: () => claudeAccount.token(),
+      signIn,
       log,
     });
     pushSetupChecks = () => {
@@ -2331,6 +2356,7 @@ app.whenReady().then(async () => {
       pages: appPages,
       folderOf: appFolderOf,
     });
+    serveTerminal({ handle, terminals, folderOf: appFolderOf });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));

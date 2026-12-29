@@ -152,7 +152,7 @@ const HARNESS =
 const BASH_INPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/;
 const unescapeTags = (s: string) => s.replace(/<\\\/(bash-input|bash-stdout|bash-stderr)>/g, "</$1>");
 
-type Block = { type?: string; [k: string]: unknown };
+export type Block = { type?: string; [k: string]: unknown };
 
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
@@ -162,11 +162,11 @@ function resultText(content: unknown): string {
     .join("\n");
 }
 
-const blocksOf = (content: unknown): Block[] =>
+export const blocksOf = (content: unknown): Block[] =>
   typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
 
 /** What Claude Code writes as the user's message when they stop a turn. */
-const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
+export const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
 
 /** One block of a user entry as a part; a tool result goes to `open`, the assistant message that made the call. */
 function userPart(b: Block, open: UIMessage | null): MessagePart | null {

@@ -114,6 +114,16 @@ sending to the page, which listens with `on`.
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
+| `terminal:list` | ask | `terminal.list(session, fn)` | The session's terminals, each with the command that runs in it and why it is over, once, as `fn` subscribes. |
+| `terminal:changed` | push | `terminal.list(session, fn)` | The same again after each change. |
+| `terminal:start` | ask | `terminal.start(session, size)` | Opens a terminal with your shell in the session's folder, and answers with its id. Main has the folder and the shell. |
+| `terminal:show` | ask | `terminal.show(id, fn)` | The last 200,000 characters a terminal wrote, for a page that shows it from now on. |
+| `terminal:wrote` | push | `terminal.show(id, fn)` | Each piece a terminal writes after that. |
+| `terminal:leave` | ask | `terminal.show(id, fn)` | The page shows it no more, once `fn` is unsubscribed. |
+| `terminal:read` | ask | `terminal.read(id, chars)` | The page has drawn this much. A terminal waits once 200,000 characters aren't drawn yet. |
+| `terminal:write` | ask | `terminal.write(id, text)` | You typed or pasted this. |
+| `terminal:resize` | ask | `terminal.resize(id, size)` | How many characters fit in it now. |
+| `terminal:end` | ask | `terminal.end(id)` | Ends a terminal with what runs in it. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |
@@ -341,6 +351,8 @@ sending to the page, which listens with `on`.
 | `claude:account` | ask | `settings.claude.account()` | Who the active Claude subscription token signs in as, asked of Claude Code. |
 | `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. |
 | `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. |
+| `claude:check-login` | ask | `settings.claude.checkLogin()` | Asks Claude Code whether its own login pays for a session. Rejects with why not, and says nothing of who it is. |
+| `claude:connectors` | ask | `settings.claude.connectors()` | How many claude.ai connectors come with that login. |
 | `devops:account` | ask | `settings.devOps.account()` | The Azure DevOps sign-in and how its last sync went. |
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut(drops)` | Signs out. While changes you approved still wait to go out it only says how many, unless `drops` is that many. |

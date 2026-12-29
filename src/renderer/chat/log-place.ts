@@ -16,11 +16,11 @@ function isBelow(turn: Element | null, log: Element | null): boolean {
   return turn.getBoundingClientRect().top > log.getBoundingClientRect().bottom - PIN_SLACK;
 }
 
-/** How tall the folded rows right over the newest turn are: two at most, and less than a third of the log. */
+/** How tall the folded rows right over the newest turn are, with the line of a removed one: two at most, and less than a third of the log. */
 function rowsOver(turn: Element, log: Element): number {
   let over = 0;
   let row = turn.previousElementSibling;
-  for (let i = 0; i < 2 && row?.getAttribute("aria-expanded") === "false"; i++) {
+  for (let i = 0; i < 2 && row?.matches('[aria-expanded="false"], [data-removed]'); i++) {
     const height = turn.getBoundingClientRect().top - row.getBoundingClientRect().top;
     if (height > log.clientHeight / 3) break;
     over = height;
