@@ -2551,6 +2551,22 @@ title bar. It covers GitHub Actions and Azure Pipelines, and only reads. The tra
 
 - ✓ **MB1.** The menu bar icon turns into an orange tile while something waits, on the Mac and on Linux ([#2406](https://github.com/snuffish-labs/moonvane/issues/2406)).
 
+## NY · Needs you with room
+
+Needs you is a narrow column in a wide window, showed comments as raw text, and a number such as `#123` in one led nowhere.
+Snuffish asked for a new look on 2026-12-29. The tracking issue is
+[#2437](https://github.com/snuffish-labs/moonvane/issues/2437).
+
+- ✓ **NY1.** Mentions and comments show as they were written, and their links open in MoonVane ([#2438](https://github.com/snuffish-labs/moonvane/issues/2438)).
+
+- ✓ **NY2.** A bare `#123` or `!123` in what people wrote is a link ([#2439](https://github.com/snuffish-labs/moonvane/issues/2439)).
+
+- **NY3.** The new layout: a list with the open entry beside it, picked by Snuffish on 2026-12-29 ([#2440](https://github.com/snuffish-labs/moonvane/issues/2440)).
+
+- **NY4.** The guide and its pictures ([#2441](https://github.com/snuffish-labs/moonvane/issues/2441)).
+
+- ✓ **NY5.** A comment only a program wrote no longer needs you, picked by Snuffish on 2026-12-29 ([#2449](https://github.com/snuffish-labs/moonvane/issues/2449)).
+
 ## PM · What MoonVane and its sessions use
 
 You can't see what MoonVane costs the computer: which session keeps a core busy, whether memory grows over a day, or why

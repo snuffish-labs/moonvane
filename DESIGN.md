@@ -235,6 +235,8 @@ The card in Needs you for several new comments on one pull request of yours (boa
 - A line has a `--line` rule over it and `--space-1` plus `--space-half` above and below: where the comment is in mono `--text-xs` `--fg-2`, who wrote it in `--text-sm` `--fg-2`, and what in `--text-base`, on one baseline.
 - The columns stand `--space-6` apart. The first two are as wide as their longest line, up to 28% and 18% of the card. A long path, name or comment wraps; none is cut.
 
+- What people wrote, here and on the card of a mention, is a teammate's comment as in a pull request (`CommentMarkdown`, or `RichText` for a work item's), in `--text-base`.
+
 ### Asked in the chat
 
 The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the cards and the same caps heading as *Your reviews*, with its count.

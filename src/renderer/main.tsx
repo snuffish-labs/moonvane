@@ -23,7 +23,7 @@ import { ageOf } from "./clock.js";
 import { errorText } from "./error-text.js";
 import { Findable } from "./find/Findable.js";
 import { lazyView } from "./lazy-view.js";
-import { Linked } from "./linked.js";
+import { Linked, SignedIn } from "./linked.js";
 import { CodeLooks, codeLookCss } from "./review/code-look.js";
 import type { ReviewAsk, ZenAt } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
@@ -31,7 +31,6 @@ import { useSessionPull } from "./review/use-session-pull.js";
 import type { McpAsk, SettingMsg } from "./session/types.js";
 import { settingsAt } from "./settings/place.js";
 import { linksOf } from "./window/came-from.js";
-import { SignedIn } from "./written.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -127,7 +126,7 @@ import { useLaunchView } from "./launch-view.js";
 import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { listed, opening } from "./needs-you/place.js";
+import { listed, named, opening } from "./needs-you/place.js";
 import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
@@ -2567,7 +2566,13 @@ function App({ views }: { views: SessionViews }) {
   // From the palette: over what is open in Work, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
-  const links = linksOf(behind, go, inbox, sessionName);
+  const links = linksOf(
+    { ...behind, "needs-you": named(waiting.here, behind["needs-you"]) },
+    go,
+    inbox,
+    work,
+    sessionName,
+  );
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
@@ -3253,6 +3258,7 @@ function App({ views }: { views: SessionViews }) {
                 devOpsOffline={isDevOpsOffline(azureWork, azureDiscussions)}
                 repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
                 onOpenMentioned={openMentioned}
+                picture={bridge().items.picture}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}

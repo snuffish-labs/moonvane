@@ -469,7 +469,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     data: needsYou,
     open: async (p) => {
       await p.keyboard.press("Meta+0");
-      await p.getByRole("heading", { name: /^Should the email/ }).waitFor();
+      await p.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor();
     },
   },
   {
@@ -477,7 +477,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     data: needsYou,
     open: async (p) => {
       await p.keyboard.press("Meta+0");
-      await p.getByRole("heading", { name: /^Should the email/ }).waitFor();
+      await p.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor();
       for (let i = 0; i < 3; i++) await p.keyboard.press("j");
       await p.getByRole("heading", { name: /^The build failed/ }).waitFor();
     },
