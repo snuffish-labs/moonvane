@@ -65,6 +65,12 @@ unfinished. Search each for what your change touches (`grep -n`), and read that 
     README wins on what it does. Put a mockup-vs-build side-by-side in Mocha and Latte in the PR, and list each
     difference that is left under *Follow-ups* with why. A view that works but doesn't look like its board isn't
     done. Run `/design-review` on the side-by-side before you turn on auto-merge.
+14. **Check for a right-click option.** When a change adds or alters something a person can point at (a row, card, tab,
+    message, line or block), check whether a right-click menu makes sense on it, and whether an action the change adds
+    belongs in a menu it already has. If so, build it in the same PR with `ContextMenu`, as
+    [decision 0029](docs/decisions/0029-right-click-menus.md) says; it is part of the step, but only for what the step
+    touches. If not, say why in the PR. A menu that follows 0029 and its boards, with actions the app already has,
+    needs no new design pick.
 
 ## Which page a change updates
 
