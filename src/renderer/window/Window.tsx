@@ -378,16 +378,19 @@ function stepSession(by: -1 | 1, p: Steps): void {
   if (to && to !== all[from]) p.onPick(to.id);
 }
 
-/** Which way ⇧⌘↓ and ⇧⌘↑ step; 0 for any other key, and in a text field with text, where they select it. */
+/** Which way ⇧⌘↓ and ⇧⌘↑ step; 0 for any other key, and in a text field with text or a diff's code, where they select. */
 function arrowStep(e: KeyboardEvent, mac: boolean): -1 | 0 | 1 {
   const key = windowKey(e, mac);
   if (key !== "⇧arrowdown" && key !== "⇧arrowup") return 0;
-  if (typing(e.target) && textIn(e.target) !== "") return 0;
+  if (textIn(e.target)) return 0;
   return key === "⇧arrowdown" ? 1 : -1;
 }
 
-const textIn = (at: EventTarget | null) =>
-  at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? at.value : (at as Node).textContent;
+/** The text a key could select where it went: what a field holds, or a diff's code, which takes no typing. */
+function textIn(at: EventTarget | null): string | null | undefined {
+  if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return typing(at) ? at.value : "";
+  return at instanceof Element ? at.closest('[contenteditable="true"]')?.textContent : "";
+}
 
 /** What each of the window's own shortcuts does. */
 const WINDOW_ACTS = {

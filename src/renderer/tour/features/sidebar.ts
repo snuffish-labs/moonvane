@@ -43,7 +43,7 @@ export const SIDEBAR: FeatureGroup = {
       shortcuts: [
         "Everywhere: Show the session below, in the sidebar",
         "Everywhere: Show the session above, in the sidebar",
-        "Everywhere: Show the session below or above too; in a text field, only while it is empty",
+        "Everywhere: Show the session below or above too; in a text field, only while it is empty, and not in a diff's code",
       ],
       place: "session",
       demonstration: {

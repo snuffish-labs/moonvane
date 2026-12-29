@@ -20,7 +20,7 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - ⌘1–9 opens the session a row focuses.
 - ⇧⌘J shows the session below and ⇧⌘K the one above, and so do ⇧⌘↓ and ⇧⌘↑. They stop at every session in the order you
   see: a coordinator, then each one under it, and those in a group or split one by one. They work from any view and
-  while you write; in a text field with text, the arrows select it instead. From a view without a session, down goes to the
+  while you write; in a text field with text and in a diff's code, the arrows select instead. From a view without a session, down goes to the
   first and up to the last.
 - A [cloud session](run-work-in-the-cloud.md) has a row of its own before the workspaces. Once you
   [bring it home](run-work-in-the-cloud.md#bring-it-home) its row says **Brought home** and when, and the session that goes

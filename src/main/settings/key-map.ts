@@ -30,12 +30,13 @@ const WHILE_TYPING: readonly ShortcutId[] = ["handoff.save", "plan.save", "revie
 
 /**
  * Shortcuts that came after a file could have their key, and the key each has instead while another one in the file has
- * it: a key you chose goes on working.
+ * it, or else the first of the F keys that is free: a key you chose goes on working.
  */
 const CAME_LATER = {
   "window.sessionBelow": "Mod+Alt+Shift+J",
   "window.sessionAbove": "Mod+Alt+Shift+K",
 } as const satisfies Partial<KeyMap>;
+const F_KEYS = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `F${n}`);
 
 /** Keys that mean one thing in every app, and those that go ahead: no shortcut can have them. */
 const NEVER = /(^|\+)(Enter|Tab|Escape|Arrow\w+|Home|End|Page\w+|ContextMenu)$/;
@@ -137,7 +138,8 @@ export function keysIn(file: KeysFile, mac: boolean): ReadKeys {
     }
   }
   for (const id of Object.keys(CAME_LATER) as (keyof typeof CAME_LATER)[])
-    if (!asked.includes(id) && takenBy(id, keys)) keys[id] = CAME_LATER[id];
+    if (!asked.includes(id) && takenBy(id, keys))
+      keys[id] = [CAME_LATER[id], ...F_KEYS].find((key) => !holderOf(id, key, keys)) ?? DEFAULT_KEYS[id];
   const clash = () =>
     asked.find((id) => keys[id] !== DEFAULT_KEYS[id] && takenBy(id, keys) && !isFromBefore(id, keys[id], keys));
   // One that goes back to its own key may have it taken by another that asked for it, which then goes back too.

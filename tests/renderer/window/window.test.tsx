@@ -3039,6 +3039,17 @@ describe("the sidebar's workspaces", () => {
       expect(box.value).toBe("a draft");
     });
 
+    it("leave the arrows to a diff's code, which selects with them", () => {
+      const onPick = show(onSession("a"));
+      const code = inView("div");
+      code.innerHTML = '<div contenteditable="true" aria-readonly="true"><span>const a = 1;</span></div>';
+      const line = code.querySelector("span") as Element;
+      expect(press("ArrowDown", line)).toBe(true);
+      expect(onPick).not.toHaveBeenCalled();
+      press("J", line);
+      expect(onPick).toHaveBeenCalledTimes(1);
+    });
+
     it("take the arrows from a list that has the focus, and do nothing more while held down", () => {
       const onList = vi.fn();
       const onPick = show(onSession("a"));
