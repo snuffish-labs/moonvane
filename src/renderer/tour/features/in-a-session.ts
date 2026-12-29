@@ -803,7 +803,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "mcp-servers",
       name: "MCP servers",
-      does: "Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, or look through its tools.",
+      does: "Says whether each of the session's MCP servers works, and why not. Try one again, sign in, turn it off, look through its tools, or add one.",
       wayIn: "MCP at the status bar, beside the model.",
       keys: "{session.mcp}",
       shortcuts: [

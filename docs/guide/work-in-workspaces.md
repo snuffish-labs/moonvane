@@ -101,7 +101,8 @@ Below 960px wide the window shows only the session you picked.
 3. Or, for a session that shares its workspace, drop it on **Drop here for its own row**, under the rows, to take it out.
 
 A session that a coordinator started stays with it: you can split it beside its coordinator or the others there, but not
-move it to another workspace or a row of its own.
+move it to another workspace or a row of its own. No other session goes in a coordinator's workspace, and a coordinator
+goes in no other.
 
 A drop on another row in the list doesn't join the two. To add a session to a workspace that isn't open, open that one
 first.

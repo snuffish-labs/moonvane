@@ -25,7 +25,7 @@ beforeEach(() => {
     { path: shop, name: "shop" },
     { path: api, name: "api" },
   ];
-  servers = new ClaudeServers({ run, folders, home });
+  servers = new ClaudeServers({ run, folders, open: () => ["/tmp/tree"], home });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -91,6 +91,8 @@ describe("ClaudeServers", () => {
     });
     await servers.add({ text: "npx a-mcp", scope: "user", folder: shop });
     expect(run.mock.calls[1]?.[1]).toBe(home);
+    await servers.add({ text: "npx a-mcp", scope: "local", folder: "/tmp/tree" });
+    expect(run.mock.calls[2]?.[1]).toBe("/tmp/tree");
   });
 
   it("adds nothing in a folder that isn't a project, or from no server", async () => {

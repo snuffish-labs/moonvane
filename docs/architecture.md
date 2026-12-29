@@ -149,7 +149,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Core.** `packages/core` (`@moonvane/core`). The Claude Code session host, `SessionHub`, AG-UI surface broker/feature, Agent SDK bridge, read-only host (one query) and read-only sessions (`readOnlyOptionsFor` in `agent/agent.ts`, `session/read-only-mark.ts`). [Core and features](#core-and-features)
 
-- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
+- **MCP servers.** `packages/core/src/agent/mcp.ts`, `session/mcp-controller.ts`. Reads the user's MCP servers from the running query, and tries one again, turns it on or off, or starts its sign-in. It also starts one that was added since the session began. The window gets names, status, errors and tools, never a server's `config`, which can hold keys. [Core and features](#core-and-features)
 
 - **Feature contract.** `packages/core/src/feature.ts`, `packages/core/src/surfaces/feature.ts`. What a feature adds to a session (in-process MCP tools, hooks and system prompt). [Core and features](#core-and-features)
 
@@ -382,7 +382,7 @@ at it.
 
 `WorkspaceStore` keeps a session that has a `startedBy` in its coordinator's workspace (`gather` in
 `src/shared/workspaces.ts`): after each change and at launch, one that stands elsewhere joins it as a tab that isn't
-shown. `WorkLeft` reads the branch in such a session's folder, and whether a
+shown, and sessions it didn't start go to a row of theirs. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 

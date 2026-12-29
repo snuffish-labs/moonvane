@@ -2197,7 +2197,11 @@ app.whenReady().then(async () => {
   serveServers({
     ipcMain: ipc,
     fromSettings,
-    servers: new ClaudeServers({ run, folders: () => settingsStore.projects() }),
+    servers: new ClaudeServers({
+      run,
+      folders: () => settingsStore.projects(),
+      open: () => sessions?.list().map((s) => s.cwd) ?? [],
+    }),
     plugins: new ClaudePlugins(run),
   });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });

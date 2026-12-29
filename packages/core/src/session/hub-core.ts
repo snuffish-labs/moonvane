@@ -30,7 +30,7 @@ export type SessionAgent = {
   /** Stops one subagent by its task id (D5); absent on agents that cannot. */
   stopTask?: (taskId: string) => Promise<void>;
   /** The user's MCP servers; absent on agents without them. */
-  mcp?: Pick<McpServers, "refresh" | "retry" | "turn" | "signIn">;
+  mcp?: Pick<McpServers, "refresh" | "retry" | "start" | "turn" | "signIn">;
   /** Answers a question beside the conversation, which keeps neither; absent on agents that cannot. */
   aside?: (question: string, history: Aside[], signal: AbortSignal) => Promise<{ text: string; unfinished: boolean }>;
   /** Reads again how full the context is and what fills it; absent on agents that don't know. */
