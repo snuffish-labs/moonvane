@@ -292,7 +292,7 @@ const session: Row[] = [
   change("steps.nextFailure", "Go to the next step that failed, in a turn's steps", ["steps"]),
   change("session.archive", "Archive the session", [...OVER_SESSION, ...PULL]),
   fixed("go", "↵", "Stop the turn and archive, when Archive asks", ["archive"]),
-  change("session.archiveLater", "Archive once the turn ends, when Archive asks", ["archive"]),
+  change("session.archiveLater", "Archive or go to a terminal once the turn ends, when asked", ["archive"]),
   fixed("app", "Esc", "Keep the session, when Archive asks", ["archive"]),
   fixed("go", "↵", "Send the message", ["session"]),
   fixed("app", "↑ ↓", "Step through messages you sent", ["session"]),

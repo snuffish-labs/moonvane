@@ -562,7 +562,7 @@ export const IN_A_SESSION: FeatureGroup = {
         "Session: Mark the session done, or not done",
         "Session: Archive the session",
         "Session: Stop the turn and archive, when Archive asks",
-        "Session: Archive once the turn ends, when Archive asks",
+        "Session: Archive or go to a terminal once the turn ends, when asked",
         "Session: Keep the session, when Archive asks",
       ],
       place: "session",

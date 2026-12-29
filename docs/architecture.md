@@ -317,8 +317,9 @@ a turn or wait for you, as their states change after the read.
 
 **Archiving a session at work.** `SessionViews.asksToArchive` says whether the chat asks first: in a turn, and while a
 subagent or a background command that isn't a server works on after one. The window keeps the
-answer (`Archiving`), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
-(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over. It waits a second first, since main
+answer (`Archiving`, which also says whether it goes to the archive or, by Back to CLI, to a terminal), not main, so a reload of the page forgets one that was to go later. `ArchiveAsk`
+(`src/renderer/session/ArchiveAsk.tsx`) calls `session:archive` once the turn is over; the command for a terminal is copied
+before that, and only once the window has the focus, which the clipboard asks for. It waits a second first, since main
 hears what Claude asks at a turn's end after the chat hears that it ended, and up to 15 seconds after one of those, since
 Claude then takes a turn that shows only with its first word.
 

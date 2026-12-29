@@ -209,6 +209,8 @@ picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH)
 
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
+`CO-cli-asks` and `CO-cli-later` are the same after ⇧⌘E, taken on 2026-12-29 from the build of direction *A · Asks first, as Archive does*
+that Snuffish picked for [#1823](https://github.com/snuffish-labs/moonvane/issues/1823).
 
 The `AC-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *1 · The change is in the card* that
 Snuffish picked for [#1939](https://github.com/snuffish-labs/moonvane/issues/1939).

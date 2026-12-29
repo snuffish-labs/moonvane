@@ -180,7 +180,7 @@ more than one press.
 | N | Go to the next step that failed, in a turn's steps | `steps.nextFailure` |
 | ⌘⌫ | Archive the session | `session.archive` |
 | ↵ | Stop the turn and archive, when Archive asks | |
-| E | Archive once the turn ends, when Archive asks | `session.archiveLater` |
+| E | Archive or go to a terminal once the turn ends, when asked | `session.archiveLater` |
 | Esc | Keep the session, when Archive asks | |
 | ↵ | Send the message | |
 | ↑ ↓ | Step through messages you sent | |

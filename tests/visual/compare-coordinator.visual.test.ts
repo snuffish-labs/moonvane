@@ -117,6 +117,14 @@ function dateFilterAtWork(): BridgeData {
   return { ...data, sessions: data.sessions.map((s) => (s.link === "9f2c41d7" ? { ...s, ...left } : s)) };
 }
 
+/** The same, with a conversation that a terminal can go on with. */
+function dateFilterToTerminal(): BridgeData {
+  const data = dateFilterAtWork();
+  const id = data.sessions.find((s) => s.link === "9f2c41d7")?.id ?? "";
+  const context = { cwd: "/Users/me/code/shop-web", sessionId: "9f2c41d7-3b1e-4c55-9d20-6a7be1c0f4d2", forkOf: null };
+  return { ...data, said: { ...data.said, [id]: [...(data.said?.[id] ?? []), { type: "context", context }] } };
+}
+
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
 async function twoWork(p: Page): Promise<void> {
   await p.getByText("3 sessions · 1 working · 1 done").first().waitFor();
@@ -284,6 +292,28 @@ const BOARDS: Board[] = [
       await p.getByText("Archived when this turn ends.").waitFor();
     },
     data: dateFilterAtWork(),
+  },
+  {
+    board: "CO-cli-asks",
+    keys: [],
+    open: async (p) => {
+      await openDateFilter(p);
+      await p.keyboard.press("Meta+Shift+e");
+      await p.getByText("Go on in a terminal anyway?").waitFor();
+    },
+    data: dateFilterToTerminal(),
+  },
+  {
+    board: "CO-cli-later",
+    keys: [],
+    open: async (p) => {
+      await openDateFilter(p);
+      await p.keyboard.press("Meta+Shift+e");
+      await p.getByRole("button", { name: "Copy it when its turn ends" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Goes to a terminal when this turn ends.").waitFor();
+    },
+    data: dateFilterToTerminal(),
   },
   {
     board: "CO-stopped",
