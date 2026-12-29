@@ -3,7 +3,7 @@
 // (without what came in from main since), where its branch left main, where it parted from the work it would conflict
 // with, or its last commit.
 
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import {
   blobBase64,
@@ -28,6 +28,7 @@ import type { HostMsg } from "@moonvane/core/protocol";
 import type { Editors, SessionDiff } from "../../shared/ipc.js";
 import type { FilesSince } from "../../shared/rewind-files.js";
 import { sessionEditorLink } from "../settings/editor.js";
+import { checkoutOf } from "./repository.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
 import { type Kept, TurnFiles } from "./turn-files.js";
 
@@ -158,10 +159,11 @@ export class Reviews {
     if (msg.type === "copied") session.turns.copied(msg.ids);
   }
 
-  /** The files that changed since your message `of`, for Rewind; null when the folder wasn't kept then. */
+  /** The files that changed since your message `of`, for Rewind; null when the folder wasn't kept then, or is outside git. */
   async sinceMessage(id: string, of: string): Promise<FilesSince | null> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to rewind`);
+    if (!existsSync(join(checkoutOf(session.cwd), ".git"))) return null;
     const seen = await pointNow(session.cwd);
     const since = await session.turns.since(session.cwd, of, seen);
     if (!since) return null;

@@ -646,7 +646,7 @@ describe("what MoonVane says to a session", () => {
     say("Fix the date filter.");
     expect(calls.sent).toEqual([`${LINE}Fix the date filter.`]);
     expect(chat()).toEqual([["Fix the date filter.", BRIEF]]);
-    expect(posted.map((m) => m.type)).toEqual(["work", "said"]);
+    expect(posted.map((m) => m.type)).toEqual(["begins", "work", "said"]);
     expect(host.sent.at(-1)).toEqual({ type: "turn" });
   });
 
@@ -698,7 +698,7 @@ describe("what MoonVane says to a session", () => {
     expect(calls.sent).toEqual(["First this"]);
     hub.onAgentChunk(ended);
     expect(calls.sent).toEqual(["First this", `${LINE}Then this.`]);
-    expect(posted.map((m) => m.type)).toEqual(["work", "sent", "work", "said"]);
+    expect(posted.map((m) => m.type)).toEqual(["begins", "work", "sent", "begins", "work", "said"]);
     hub.setBusy(false);
     hub.onAgentChunk(ended);
     expect(calls.steered).toEqual([]);

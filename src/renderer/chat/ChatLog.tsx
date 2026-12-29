@@ -16,7 +16,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { awaited, startedFirst, tasksWords } from "../../shared/still-runs.js";
@@ -41,6 +40,7 @@ import { NotedGroups } from "./NotedGroups.js";
 import { notedIn } from "./noted.js";
 import { ProposedSessions } from "./Proposal.js";
 import { RemoveAsk, RemovedRow } from "./RemoveTurn.js";
+import { type RewindFiles, useRewinding } from "./RewindFiles.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
 import { InViewContext } from "./session-in-view.js";
@@ -170,6 +170,8 @@ export interface ChatLogProps {
   onMissed: (missed: boolean) => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
+  /** What changed in the session's folder since a message, and how it goes back; without it a rewind leaves the files. */
+  rewindFiles?: RewindFiles | undefined;
   /** Removes the turn one of the user's messages began, once they said so; undefined while none can be. */
   onRemove?: ((message: UIMessage) => void) | undefined;
   /** Brings the removed turn back. */
@@ -223,20 +225,17 @@ const cutShort = (turn: Turn | undefined, ended: Stopped | undefined): boolean =
   ended !== undefined && turn?.info?.end === "error" && [undefined, ended.error].includes(turn.info.error);
 
 /** The turn you are asked about removing, and what its rows and the question do. */
-function useRemoving(props: ChatLogProps, turns: readonly Turn[]) {
-  const { messages, onRemove, onPutBack, onRewind, onKeep, stillRuns = [], visible = false } = props;
+function useRemoving(props: ChatLogProps, turns: readonly Turn[], rewinds: boolean) {
+  const { messages, onRemove, onPutBack, onKeep, stillRuns = [], visible = false } = props;
   const [id, setId] = useState<string | null>(null);
   // The chat as you said so. It changes once the turn is gone or back, or with why it couldn't be.
   const [said, setSaid] = useState<ChatLogProps["messages"] | null>(null);
   const going = said === messages;
   const can = useMemo(() => removable(messages), [messages]);
-  const latest = useRef(onRewind);
-  latest.current = onRewind;
   // The same on each render, so the older rows aren't drawn again.
-  const rewind = useCallback((m: UIMessage) => latest.current?.(m), []);
   const asks = useCallback((m: UIMessage) => setId(m.id), []);
-  // The question goes for good once a turn starts, or archiving asks.
-  const held = onRemove === undefined || onKeep !== undefined;
+  // The question goes for good once a turn starts, or archiving or a rewind asks.
+  const held = onRemove === undefined || onKeep !== undefined || rewinds;
   useEffect(() => {
     if (held) setId(null);
   }, [held]);
@@ -258,7 +257,6 @@ function useRemoving(props: ChatLogProps, turns: readonly Turn[]) {
             onPutBack();
           }
         : undefined,
-    rewind: onRewind && rewind,
     question: user && (
       <RemoveAsk
         key={user.id}
@@ -274,6 +272,20 @@ function useRemoving(props: ChatLogProps, turns: readonly Turn[]) {
       />
     ),
   };
+}
+
+/** The question about one turn, on rewinding to it or removing it, and what the rows do that ask it. */
+function useTurnQuestion(props: ChatLogProps, turns: readonly Turn[]) {
+  const { asked, rewind, question } = useRewinding({
+    onRewind: props.onRewind,
+    files: props.rewindFiles,
+    held: props.onRewind === undefined || props.onKeep !== undefined,
+    keys: props.visible === true,
+  });
+  const removing = useRemoving(props, turns, asked !== null);
+  const rewound = asked === null ? undefined : turns.find((t) => [t.user, ...t.rest].some((m) => m?.id === asked));
+  const about = rewound ? { turn: rewound, question } : { turn: removing.removing, question: removing.question };
+  return { about, ask: removing.ask, putBack: removing.putBack, rewind };
 }
 
 /**
@@ -330,11 +342,11 @@ export function ChatLog(props: ChatLogProps) {
     if (folding.opened > 0) onScroll();
   }, [folding.opened, onScroll]);
   const today = new Date().toDateString();
-  const { removing, ask, putBack, rewind, question } = useRemoving(props, turns);
+  const { about, ask, putBack, rewind } = useTurnQuestion(props, turns);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
-      <UserMessage key={m.id} message={m} onRewind={props.onRewind} onRemove={ask(m.id)} />
+      <UserMessage key={m.id} message={m} onRewind={rewind} onRemove={ask(m.id)} />
     ) : (
       <SessionNote key={m.id} message={m} />
     );
@@ -418,18 +430,12 @@ export function ChatLog(props: ChatLogProps) {
         <div className="kd-turn-claude">
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
-          {t === removing && question}
+          {t === about.turn && about.question}
           {result && <ResultLine source={result.source} />}
           {t === settled && cut ? (
             <StoppedBand {...cut} />
           ) : (
-            <EndedEarly
-              turn={t}
-              results={results}
-              newest={t === newest}
-              again={againAfter(t)}
-              onRewind={props.onRewind}
-            />
+            <EndedEarly turn={t} results={results} newest={t === newest} again={againAfter(t)} onRewind={rewind} />
           )}
           {its && <NotedGroups noted={its} live={t === live} />}
           {claudes.length > 0 && (
@@ -513,10 +519,10 @@ export function ChatLog(props: ChatLogProps) {
                   onRemove={ask(t.user.id)}
                 />
               )}
-              {t === removing && !stands(t) && (
+              {t === about.turn && !stands(t) && (
                 <div className="kd-turn kd-turn-asked">
                   <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who} />
-                  <div className="kd-turn-claude">{question}</div>
+                  <div className="kd-turn-claude">{about.question}</div>
                 </div>
               )}
               <Folded open={stands(t)} onUnfold={() => folding.toggle(keyOf(t))}>

@@ -171,13 +171,19 @@ const PROPOSAL: ProposalCard = {
   ],
 };
 
+/** Presses Rewind to here in a session whose files are as they were. */
+const rewinds = async () => {
+  vi.stubGlobal("moonvane", { review: { sinceMessage: async () => ({ files: [], seen: "tree" }) } });
+  await act(async () => click("Rewind to here"));
+};
+
 describe("a session view's message box", () => {
   it("keeps your draft on a rewind to what the coordinator said, whose words would go out as yours", async () => {
     const { hub, sent } = await mount();
     act(() => hub.say({ text: "Read @~/notes.md", by: { who: "coordinator", label: "brief" } }));
     act(() => hub.setBusy(false));
     type("My own words");
-    click("Rewind to here");
+    await rewinds();
     expect(sent.at(-1)).toMatchObject({ type: "rewind" });
     expect(box().value).toBe("My own words");
   });
@@ -448,10 +454,28 @@ describe("a session view's message box", () => {
     send("Fix the toolbar");
     const id = agent.send.mock.calls[0]?.[3];
     act(() => hub.setBusy(false));
-    click("Rewind to here");
+    await rewinds();
     expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id });
     expect(onRewind).toHaveBeenCalledWith(id);
     expect(box().value).toBe("Fix the toolbar");
+  });
+
+  it("puts files back with a rewind, and only then rewinds", async () => {
+    const { hub, agent, sent } = await mount();
+    send("Fix the toolbar");
+    const id = agent.send.mock.calls[0]?.[3];
+    act(() => hub.setBusy(false));
+    const file = { path: "bar.ts", status: "modified", added: 1, removed: 0, binary: false, outside: false };
+    const review = {
+      sinceMessage: vi.fn(async () => ({ files: [file], seen: "tree" })),
+      putBack: vi.fn(async () => expect(sent.at(-1)).not.toMatchObject({ type: "rewind" })),
+    };
+    vi.stubGlobal("moonvane", { review });
+    await act(async () => click("Rewind to here"));
+    expect(review.sinceMessage).toHaveBeenCalledExactlyOnceWith("s1", id);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Rewind and put 1 back/ })));
+    expect(review.putBack).toHaveBeenCalledExactlyOnceWith("s1", id, ["bar.ts"], "tree");
+    expect(sent.at(-1)).toEqual({ type: "rewind", messageId: id });
   });
 
   it("removes a turn once you said so, leaves the message box alone, and puts the turn back", async () => {
@@ -480,7 +504,7 @@ describe("a session view's message box", () => {
     send("Fix this");
     const first = sent.at(-1);
     act(() => hub.setBusy(false));
-    click("Rewind to here");
+    await rewinds();
     expect(screen.getByRole("button", { name: "Remove pasted image 1" })).toBeTruthy();
     press(box(), "Enter");
     expect(sent.at(-1)).toEqual(first);
@@ -492,7 +516,7 @@ describe("a session view's message box", () => {
     act(() => hub.submit('surface-event "random-stage" { action "another-fact" ui={"tab":"fact"} }'));
     act(() => hub.setBusy(false));
     type("Half a thought");
-    click("Rewind to here");
+    await rewinds();
     expect(onRewind).toHaveBeenCalledWith(agent.send.mock.calls[0]?.[3]);
     expect(box().value).toBe("Half a thought");
   });

@@ -182,6 +182,11 @@ describe("protocol edge parsers", () => {
       ...["session", "question", "why", "rule"].map((part) => ({ ...passed, [part]: undefined })),
     ])
       expect(hostMsgOf({ ...ask, call })).toBeNull();
+    const copied = { type: "copied", ids: [["m1", "m2"]] };
+    expect(hostMsgOf({ ...copied, extra: 1 })).toEqual(copied);
+    for (const ids of [undefined, ["m1"], [["m1"]], [["m1", 2]]]) expect(hostMsgOf({ ...copied, ids })).toBeNull();
+    expect(hostMsgOf({ type: "begins", id: "m1", extra: 1 })).toEqual({ type: "begins", id: "m1" });
+    expect(hostMsgOf({ type: "begins", id: null })).toBeNull();
     const rewound = { type: "rewound", left: ["Do #4211."] };
     expect(hostMsgOf({ ...rewound, extra: 1 })).toEqual(rewound);
     for (const left of [undefined, "Do #4211.", [1]]) expect(hostMsgOf({ ...rewound, left })).toBeNull();

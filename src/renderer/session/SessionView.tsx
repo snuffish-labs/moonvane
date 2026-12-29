@@ -542,6 +542,10 @@ export function SessionView({
                             attachments.restore(imagesOf(m));
                           }
                         : undefined,
+                    rewindFiles: {
+                      since: (m) => bridge().review.sinceMessage(sessionId, m.id),
+                      putBack: (m, paths, seen) => bridge().review.putBack(sessionId, m.id, paths, seen),
+                    },
                     ...takingOut(client, live, snap.state.busy),
                     errors: [attachError, snap.state.error].filter((e) => e !== null),
                     commands: withBtw(snap.state.commands, aside.slot),

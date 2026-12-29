@@ -380,6 +380,7 @@ export function ChatColumn(props: ChatColumnProps) {
                   onStop={stop}
                   onMissed={setMissed}
                   onRewind={props.rewind}
+                  rewindFiles={props.rewindFiles}
                   onRemove={props.remove}
                   onPutBack={props.putBack}
                   visible={props.visible}
