@@ -195,6 +195,8 @@ const REVIEW_LINES = "review:lines";
 const REVIEW_IMAGE = "review:image";
 const REVIEW_REVERT = "review:revert";
 const REVIEW_EDIT = "review:edit";
+const REVIEW_SINCE_MESSAGE = "review:since-message";
+const REVIEW_PUT_BACK = "review:put-back";
 const REVIEW_OPEN = "review:open";
 /** Plan runs and handoffs (plan M4). */
 const PLAN_OPEN = "plan:open";
@@ -421,7 +423,17 @@ export interface MainSessionsDeps<
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
   reviews: Pick<
     Reviews,
-    "diff" | "changed" | "newer" | "reviewed" | "lines" | "image" | "revert" | "edit" | "editorLink"
+    | "diff"
+    | "changed"
+    | "newer"
+    | "reviewed"
+    | "lines"
+    | "image"
+    | "revert"
+    | "edit"
+    | "sinceMessage"
+    | "putBack"
+    | "editorLink"
   >;
   looked: Pick<Looked, "look">;
   forecasts: Pick<Forecasts, "landOn" | "targetsOf">;
@@ -1274,6 +1286,12 @@ export function serveSessions<
     if (typeof sessionId !== "string" || typeof path !== "string")
       throw new Error("MoonVane got an edit it can't read.");
     return reviews.edit(sessionId, path, hunkOf(hunk));
+  });
+  handle(REVIEW_SINCE_MESSAGE, (sessionId, messageId) => reviews.sinceMessage(String(sessionId), String(messageId)));
+  handle(REVIEW_PUT_BACK, (sessionId, messageId, paths, seen) => {
+    if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string"))
+      throw new Error("MoonVane got a list of files it can't read.");
+    return reviews.putBack(String(sessionId), String(messageId), paths, String(seen));
   });
   handle(REVIEW_OPEN, (sessionId, path, line) => {
     const open = parseReviewOpenArg(sessionId, path, line);

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { layerOpen } from "../../ui/sheet-open.js";
 import { UNREAD_MS } from "../answer-key.js";
 import { isKey } from "../bound-keys.js";
 import { pressed, typing } from "../keys.js";
 
-const FIXED = ["Enter", "i", "o", "Escape"] as const;
+const FIXED = ["Enter", "e", "i", "o", "Escape"] as const;
 const SHORTCUTS = ["session.archiveLater", "coordinator.takeBackLater"] as const;
 
 /** What each key of a question does, by the key itself or by the shortcut that can change. */
@@ -47,4 +47,26 @@ export function useAskKeys(on: boolean, acts: AskActs) {
       window.removeEventListener("keydown", onKey, true);
     };
   }, [on, shownAt]);
+}
+
+/** The box of a question about one turn: it takes the focus while it asks, and gives it back if it still has it. */
+export function useAskFocus() {
+  const box = useRef<HTMLDivElement>(null);
+  const before = useRef<Element | null>(null);
+  // Out of the message box, where the menu puts the focus back and ↵ would send what you wrote. On no button, as a
+  // held ↵ would press it.
+  useEffect(() => {
+    before.current = document.activeElement;
+    box.current?.scrollIntoView({ block: "nearest" });
+    box.current?.focus({ preventScroll: true });
+  }, []);
+  // Before the box leaves the page, which says whether you are still in it.
+  useLayoutEffect(() => {
+    const el = box.current;
+    return () => {
+      if (el?.contains(document.activeElement) && before.current instanceof HTMLElement)
+        before.current.focus({ preventScroll: true });
+    };
+  }, []);
+  return box;
 }

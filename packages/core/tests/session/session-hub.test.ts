@@ -646,7 +646,7 @@ describe("what MoonVane says to a session", () => {
     say("Fix the date filter.");
     expect(calls.sent).toEqual([`${LINE}Fix the date filter.`]);
     expect(chat()).toEqual([["Fix the date filter.", BRIEF]]);
-    expect(posted.map((m) => m.type)).toEqual(["work", "said"]);
+    expect(posted.map((m) => m.type)).toEqual(["begins", "work", "said"]);
     expect(host.sent.at(-1)).toEqual({ type: "turn" });
   });
 
@@ -698,7 +698,7 @@ describe("what MoonVane says to a session", () => {
     expect(calls.sent).toEqual(["First this"]);
     hub.onAgentChunk(ended);
     expect(calls.sent).toEqual(["First this", `${LINE}Then this.`]);
-    expect(posted.map((m) => m.type)).toEqual(["work", "sent", "work", "said"]);
+    expect(posted.map((m) => m.type)).toEqual(["begins", "work", "sent", "begins", "work", "said"]);
     hub.setBusy(false);
     hub.onAgentChunk(ended);
     expect(calls.steered).toEqual([]);
@@ -1664,20 +1664,23 @@ describe("SessionHub control messages", () => {
   });
 
   it("rewind asks for the cut at the message, says in the chat why it failed, and ignores a message without an id", async () => {
-    const asked: string[] = [];
+    const asked: [string, readonly string[]][] = [];
     const { hub, tab, sent } = setup({
-      onRewind: async (id) => {
-        asked.push(id);
+      onRewind: async (id, files) => {
+        asked.push([id, files]);
         if (id === "gone") throw new Error("That message is not in the saved session, so it cannot be rewound to.");
       },
     });
 
-    hub.handle(tab, { type: "rewind", messageId: "m-1" });
+    hub.handle(tab, { type: "rewind", messageId: "m-1", files: ["b.txt", 3] });
     hub.handle(tab, { type: "rewind", messageId: "gone" });
     hub.handle(tab, { type: "rewind", messageId: 7 });
     await flush();
 
-    expect(asked).toEqual(["m-1", "gone"]);
+    expect(asked).toEqual([
+      ["m-1", ["b.txt"]],
+      ["gone", []],
+    ]);
     expect(JSON.stringify(sent.at(-1))).toContain("Couldn't rewind: That message is not in the saved session");
   });
 
