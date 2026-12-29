@@ -78,7 +78,7 @@
 .kd-performance-axis {
   position: absolute;
   inset-block: 0;
-  z-index: 1;
+  z-index: var(--z-raised);
   pointer-events: none;
 }
 .kd-performance-times {
@@ -130,7 +130,7 @@
 .kd-lane-line {
   fill: none;
   stroke: var(--series-1);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-3);
   stroke-linejoin: round;
 }
 .kd-lane :is(.kd-lane-line, .kd-lane-floor) {

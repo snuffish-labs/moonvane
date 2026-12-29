@@ -794,7 +794,7 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
 What each row of a list used over time, all on one time (boards `PM-lanes` and `PM-foot`). In code
 `src/renderer/performance/`.
 
-- **Lane.** 22px high, on a `--line-control` floor: a 1.5px `--series-1` line over the same colour at 30%. One hue for all,
+- **Lane.** 22px high, on a `--line-control` floor: a `--stroke-3` `--series-1` line over the same colour at 30%. One hue for all,
   since the row's name says whose it is. It breaks where there was no reading, and is cut at its top. Rows are those of a
   [list in groups](#list-in-groups), with three parts of the width for the lane to one for the name.
 - **Over the lanes.** The times in mono `--text-xs` `--fg-2`, as many as fit, then "now" at the right; under them a 14px

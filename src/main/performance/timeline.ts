@@ -48,6 +48,15 @@ function stepsOf(line: RecordLine, from: number, step: number, steps: number): n
   return all.map((at) => Math.min(at, steps - 1)).filter((at) => at >= 0);
 }
 
+function putLine({ parts, sessions, processes, steps }: Timeline, line: RecordLine, at: number): void {
+  for (const [part, used] of Object.entries(line.parts)) put(parts, part, at, steps, used);
+  for (const [session, used] of Object.entries(line.sessions)) put(sessions, session, at, steps, used);
+  for (const [of, names] of byName(line)) {
+    processes[of] ??= {};
+    for (const [name, used] of names) put(processes[of], name, at, steps, used);
+  }
+}
+
 /**
  * `lines`, oldest first, over the last `ms` before `now`, or since the first of them. A step has the most that was used
  * in it, so that a short burst shows in a week too.
@@ -57,23 +66,15 @@ export function timelineOf(lines: readonly RecordLine[], now: number, ms: number
   const from = Math.max(now - ms, Math.min(first, now - 10 * MINUTE));
   const step = Math.ceil(Math.max((now - from) / STEPS, READING_MS) / READING_MS) * READING_MS;
   const steps = Math.ceil((now - from) / step);
-  const { parts, sessions, processes, slow }: Omit<Timeline, "from" | "step" | "steps"> = {
-    ...{ parts: {}, sessions: {}, processes: {}, slow: [] },
-  };
+  const all: Timeline = { from, step, steps, parts: {}, sessions: {}, processes: {}, slow: [] };
   for (const line of lines) {
     const its = stepsOf(line, from, step, steps);
     if (its.length === 0) continue;
     // The next reading is on its way, and until then this one says what is used.
     if (line === lines.at(-1) && now - Date.parse(line.at) < 1.5 * READING_MS) its.push(steps - 1);
-    for (const at of its) {
-      for (const [part, used] of Object.entries(line.parts)) put(parts, part, at, steps, used);
-      for (const [session, used] of Object.entries(line.sessions)) put(sessions, session, at, steps, used);
-      for (const [of, names] of byName(line)) {
-        processes[of] ??= {};
-        for (const [name, used] of names) put(processes[of], name, at, steps, used);
-      }
-    }
-    slow.push(...line.slow.longest.map((moment): SlowMoment => ({ ...moment, at: Date.parse(moment.at) })));
+    for (const at of its) putLine(all, line, at);
+    all.slow.push(...line.slow.longest.map((moment): SlowMoment => ({ ...moment, at: Date.parse(moment.at) })));
   }
-  return { from, step, steps, parts, sessions, processes, slow: slow.sort((a, b) => a.at - b.at) };
+  all.slow.sort((a, b) => a.at - b.at);
+  return all;
 }
