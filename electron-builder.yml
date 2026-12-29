@@ -92,7 +92,7 @@ mac:
   # "-" is an ad-hoc signature: free, enough for notifications and a stable bundle id; macOS warns on first open.
   identity: "-"
   hardenedRuntime: false
-  # The app that sees and uses other apps (decision NNNN). It keeps the signature its own build gave it: macOS ties the
+  # The app that sees and uses other apps (decision 2451). It keeps the signature its own build gave it: macOS ties the
   # permissions you give it to exactly that.
   extraFiles:
     - from: app-control

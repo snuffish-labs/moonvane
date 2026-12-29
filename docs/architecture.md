@@ -1094,7 +1094,7 @@ passes each call through the guard and keeps what shows of it: the app, its wind
 The window hears of that on `other-app:changed`; `OtherAppPane` draws it, and `useOtherAppTab`
 (`src/renderer/session/other-app-tab.ts`) says when its tab comes forward. On the Mac, MoonVane
 App Control (`native/app-control`, in Swift) sees and uses the app: a small app of its own in `Contents/Helpers`, since the
-two permissions this takes should be its alone ([decision NNNN](decisions/NNNN-a-helper-of-our-own-uses-the-mac.md)).
+two permissions this takes should be its alone ([decision 2451](decisions/2451-a-helper-of-our-own-uses-the-mac.md)).
 `AppControl` (`app-control.ts`) starts it when first asked and speaks lines of JSON with it over a socket in a private
 folder. Nothing calls either yet: Claude's tools (CU4) come next.
 

@@ -1,4 +1,4 @@
-# NNNN. A helper of our own sees and uses apps on the Mac
+# 2451. A helper of our own sees and uses apps on the Mac
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
