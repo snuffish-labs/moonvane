@@ -1141,6 +1141,47 @@ describe("SessionHub control messages", () => {
     expect(mode()).toEqual(["acceptEdits", undefined]);
   });
 
+  it("keeps a pick Claude Code left by itself through Plan, and one it took but doesn't run in", async () => {
+    const posted: HostMsg[] = [];
+    const { hub, tab, sent } = setup({
+      settings: { mode: "auto" },
+      onHostMsg: (m) => void (m.type === "mode" && posted.push(m)),
+    });
+    hub.onMode("default", null);
+    hub.onMode("plan", "default");
+    expect(hub.sessionSettings()).toMatchObject({ mode: "plan" });
+    hub.onMode("default", "plan");
+    expect(hub.sessionSettings()).toMatchObject({ mode: "auto", runsIn: "default" });
+    expect(posted.map((m) => m.type === "mode" && m.mode)).toEqual(["plan", "auto"]);
+
+    let answer: (mode: string) => void = () => undefined;
+    const setMode = () =>
+      new Promise<string>((resolve) => {
+        answer = resolve;
+      });
+    hub.attachAgent(fakeAgent({ control: { setMode } } as never).agent);
+    hub.handle(tab, { type: "set-mode", mode: "acceptEdits" });
+    // The window takes the next settings for the answer to its change.
+    const before = sent.filter((m) => m.type === "session-settings").length;
+    hub.onMode("auto", "default");
+    expect(sent.filter((m) => m.type === "session-settings")).toHaveLength(before);
+    answer("default");
+    await vi.waitFor(() => expect(hub.sessionSettings()).toMatchObject({ mode: "acceptEdits", runsIn: "default" }));
+  });
+
+  it("says which model answered a picked one, until you pick again, and nothing for one nobody picked", async () => {
+    const { hub, tab } = setup({ settings: { model: "opus" } });
+    hub.attachAgent(fakeAgent().agent);
+    await flush();
+    hub.onAnsweredBy("claude-sonnet-5-6");
+    expect(hub.sessionSettings().answeredBy).toBe("claude-sonnet-5-6");
+    hub.handle(tab, { type: "set-mode", mode: "plan" });
+    await vi.waitFor(() => expect(hub.sessionSettings().answeredBy).toBeUndefined());
+    const { hub: other } = setup();
+    other.onAnsweredBy("claude-sonnet-5-6");
+    expect(other.sessionSettings().answeredBy).toBeUndefined();
+  });
+
   it("says the mode your own settings chose, and still does once Claude Code left it", () => {
     const { hub } = setup();
     hub.onMode("auto", null);

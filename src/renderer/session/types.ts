@@ -112,6 +112,8 @@ export type SessionSettings = {
   model: string | null;
   effort: EffortLevel | null;
   mode: string | null;
+  /** The model that last answered since `model` was picked, by its full id: it can be another one. */
+  answeredBy?: string;
   /** The mode Claude Code says it runs in, while that isn't `mode`. */
   runsIn?: string;
   models: ModelOption[];

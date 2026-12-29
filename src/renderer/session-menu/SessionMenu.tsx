@@ -80,7 +80,7 @@ function modeNote({ mode, coordinator, readOnly }: SessionSettings): string | nu
  * `Haiku 5.5 → Sonnet 5.6 · Plan`.
  */
 export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
-  const other = modelRunsAs(s, current);
+  const other = modelRunsAs(s);
   const model = other ? both(other) : (modelRow(s, current)?.displayName ?? s.model ?? "Default model");
   return [model, s.effort, modeWords(s), context === null ? null : `ctx ${Math.round(context.percent)}%`]
     .filter(Boolean)
@@ -362,7 +362,7 @@ export function SessionMenu(props: {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className="kd-session-menu-trigger"
-        data-runs-as={modelRunsAs(settings, current) || modeRunsAs(settings) ? "" : undefined}
+        data-runs-as={modelRunsAs(settings) || modeRunsAs(settings) ? "" : undefined}
       >
         <span className="kd-sr-only">Model, effort and mode:</span>
         {menuLabel(settings, current, props.context)}
@@ -373,7 +373,7 @@ export function SessionMenu(props: {
           models={settings.models}
           picked={settings.model}
           defaultNote={defaultNote}
-          runsAs={modelRunsAs(settings, current)}
+          runsAs={modelRunsAs(settings)}
           disabled={!live}
           onPick={(model) => change({ type: "set-model", model })}
         />

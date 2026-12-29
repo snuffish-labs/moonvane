@@ -988,32 +988,43 @@ describe("agent.ts session controls", () => {
     await vi.waitFor(() => expect(usage.at(-1)?.fields?.model).toBe("claude-opus-5-6"));
   });
 
-  it("names the model that answers, whichever its reading names, until another one or a mode is picked", async () => {
-    // Haiku in Plan: the reading names the model picked, and Sonnet answers.
-    const context = {
-      ...{ model: "claude-haiku-5-5", totalTokens: 1, rawMaxTokens: 100, percentage: 1 },
-      ...NO_PARTS,
-    };
+  it("names the model that answers, but not from an answer that can be older than a change", async () => {
     const answer = (model: string, id: string) =>
       ({ type: "assistant", parent_tool_use_id: null, message: { id, model, content: [] } }) as unknown as SDKMessage;
-    const turn = [answer("claude-sonnet-5-6", "m1"), answer("<synthetic>", "m2"), result as SDKMessage];
-    const q = scriptedQuery([turn, []]);
-    const fn: QueryFn = (params) =>
-      Object.assign(q.fn(params), {
-        getContextUsage: async () => context,
+    const end = result as SDKMessage;
+    let changed: () => void = () => undefined;
+    const change = new Promise<void>((resolve) => {
+      changed = resolve;
+    });
+    const fn: QueryFn = ({ prompt }) => {
+      const said = prompt[Symbol.asyncIterator]();
+      async function* gen(): AsyncGenerator<SDKMessage, void> {
+        await said.next();
+        // Haiku in Plan: Sonnet answers, and Claude Code writes one itself.
+        yield* [answer("claude-sonnet-5-6", "m1"), answer("<synthetic>", "m2")];
+        await change;
+        yield* [answer("claude-sonnet-5-6", "m3"), end];
+        await said.next();
+        yield* [answer("claude-haiku-5-5", "m4"), end];
+        await said.next();
+      }
+      const control = {
         setPermissionMode: async () => undefined,
-      });
-    const usage: UsageUpdate[] = [];
-    const agent = new Agent(config(), { ...events(), onUsage: (u) => usage.push(u) }, fn);
-    const readings = () => usage.filter((u) => u.fields?.context).map((u) => u.fields?.model);
+        accountInfo: async () => ({ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" }),
+      };
+      return Object.assign(gen(), { ...control, close: () => undefined }) as unknown as ReturnType<QueryFn>;
+    };
+    const onAnsweredBy = vi.fn();
+    const onBusy = vi.fn();
+    const agent = new Agent(config(), { ...events(), onAnsweredBy, onBusy }, fn);
     await agent.start();
-    await vi.waitFor(() => expect(readings()).toEqual(["claude-haiku-5-5"]));
     agent.send("a");
-    await vi.waitFor(() => expect(usage.some((u) => u.fields?.turns === 1)).toBe(true));
-    await vi.waitFor(() => expect(readings().at(-1)).toBe("claude-sonnet-5-6"));
-    expect(usage.map((u) => u.fields?.model)).not.toContain("<synthetic>");
+    await vi.waitFor(() => expect(onAnsweredBy.mock.calls).toEqual([["claude-sonnet-5-6"]]));
     await agent.control.setMode("auto");
-    await vi.waitFor(() => expect(readings().at(-1)).toBe("claude-haiku-5-5"));
+    changed();
+    await vi.waitFor(() => expect(onBusy).toHaveBeenLastCalledWith(false));
+    agent.send("b");
+    await vi.waitFor(() => expect(onAnsweredBy.mock.calls).toEqual([["claude-sonnet-5-6"], ["claude-haiku-5-5"]]));
   });
 
   it("setMode falls back to the asked mode when the CLI names none; controls reject once closed", async () => {

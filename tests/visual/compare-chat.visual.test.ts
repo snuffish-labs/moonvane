@@ -979,7 +979,7 @@ const openMenu = async (p: Page) => {
   await p.getByText("Opus 5.5 · high, from your settings").waitFor();
 };
 /** The session menu's session with another model or mode picked, which Claude Code runs as another. */
-const runsAs = (model: string, id: string, settings: object, runs: string): BridgeData => ({
+const runsAs = (model: string, id: string, settings: object): BridgeData => ({
   ...menuData,
   said: {
     "3": [
@@ -989,7 +989,6 @@ const runsAs = (model: string, id: string, settings: object, runs: string): Brid
           ...{ ...menuHello.settings, model, effort: null, ...settings },
           models: everyModel.map((m) => (m.value === model ? { ...m, resolvedModel: id } : m)),
         },
-        usage: { ...menuHello.usage, model: runs },
       },
     ],
   },
@@ -999,7 +998,7 @@ writesBesideBoards([
     board: "ST-runs-model",
     keys: ["Meta+3"],
     open: (p) => p.getByText("Claude Code runs Sonnet 5.6 now.").waitFor(),
-    data: runsAs("haiku", "claude-haiku-5-5", { mode: "plan" }, "claude-sonnet-5-6"),
+    data: runsAs("haiku", "claude-haiku-5-5", { mode: "plan", answeredBy: "claude-sonnet-5-6" }),
   },
   {
     board: "ST-runs-mode",
@@ -1009,7 +1008,7 @@ writesBesideBoards([
       await openMenu(p);
       await p.getByText("Runs as Ask first now.").waitFor();
     },
-    data: runsAs("Haiku 4.5", "claude-haiku-4-5", { mode: "auto", runsIn: "default" }, "claude-haiku-4-5"),
+    data: runsAs("Haiku 4.5", "claude-haiku-4-5", { mode: "auto", runsIn: "default" }),
   },
   { board: "ST-menu", keys: ["Meta+3"], open: openMenu, data: menuData },
   {

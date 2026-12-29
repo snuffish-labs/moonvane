@@ -628,6 +628,7 @@ function createSessionAgent(
       onCompact: whileCurrent((compact) => hub.onCompact(compact)),
       onSessionId: whileCurrent(keepId),
       onMode: whileCurrent((mode, before) => hub.onMode(mode, before)),
+      onAnsweredBy: whileCurrent((model) => hub.onAnsweredBy(model)),
       onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);
         hub.notice(`Claude Code could not sign in: ${err.message}`);
@@ -705,6 +706,17 @@ function checklistBefore(hub: SessionHub, messageId: string, next: Awaited<Retur
   return before.map((n) => ({ ...n, message: next.idOf.get(n.message) ?? n.message }));
 }
 
+/**
+ * The mode a rewound session starts in: the one Claude Code says it is in, as `ran`. One it left by itself is picked
+ * again, as only a process that was started in it, or told of it, can go back to it.
+ */
+function modeAfter(
+  { mode, runsIn }: ReturnType<SessionHub["sessionSettings"]>,
+  ran: string | null | undefined,
+): string | null {
+  return mode !== null && runsIn !== undefined ? mode : (ran ?? mode);
+}
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -719,12 +731,11 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     const next = await rewound(hub, messageId, boot.cwd, trusted);
     if (l.stopping()) return null;
     if (next.sessionId && boot.readOnly) markReadOnly(next.sessionId);
-    const { mode, model: shown, effort } = hub.sessionSettings();
+    const { model: shown, effort } = hub.sessionSettings();
     const checklist = checklistBefore(hub, messageId, next);
     // A saved conversation goes on with its own model, which the one shown may only be close to: without its `[1m]`.
     const model = next.sessionId ? hub.pickedModel() : shown;
-    // Claude Code says its mode in its first turn: before that, it is the one it was started in.
-    const inEffect = running.agent.mode ?? started.permissionMode ?? mode;
+    const inEffect = modeAfter(hub.sessionSettings(), running.agent.mode ?? started.permissionMode);
     running.retire();
     l.compact.reset("Session rewound");
     l.phaseDone.reset();

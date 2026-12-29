@@ -760,7 +760,10 @@ export class SessionHub {
   /** Claude Code runs in another mode than `before`, or says for the first time which one it is in. */
   onMode(mode: string, before: string | null): void {
     this.settings.runsInMode(mode, before);
-    if (before !== null) this.keepMode(mode);
+  }
+
+  onAnsweredBy(model: string): void {
+    this.settings.answeredBy(model);
   }
 
   /** Tells main the permission mode a restart goes on in; null is the user's own default. */

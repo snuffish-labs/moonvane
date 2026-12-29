@@ -25,12 +25,12 @@ export interface RunsAs {
   runs: string;
 }
 
-/** The model that runs (`current`) in place of the one picked; null when it is that one, or either isn't known. */
-export function modelRunsAs({ model, models }: SessionSettings, current: string | null): RunsAs | null {
+/** The model that answers in place of the one picked; null when it is that one, or either isn't known. */
+export function modelRunsAs({ model, models, answeredBy }: SessionSettings): RunsAs | null {
   const row = models.find((m) => m.value === model);
-  if (!row?.resolvedModel || current === null || isModel(row, current)) return null;
-  const other = models.find((m) => m.value !== "default" && isModel(m, current));
-  return { picked: row.displayName, runs: other?.displayName ?? modelName(current) ?? current };
+  if (!row?.resolvedModel || answeredBy === undefined || isModel(row, answeredBy)) return null;
+  const other = models.find((m) => m.value !== "default" && isModel(m, answeredBy));
+  return { picked: row.displayName, runs: other?.displayName ?? modelName(answeredBy) ?? answeredBy };
 }
 
 /** The mode Claude Code is in, in place of the one picked. */

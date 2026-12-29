@@ -11,10 +11,10 @@ import "./switched.css";
 /** The sessions whose line you said OK to, with what it said: a session's chat goes away while you look at another. */
 const seen = new Map<string, string>();
 
-function Line(props: { id: string; settings: SessionSettings; current: string | null }) {
-  const { id, settings, current } = props;
+function Line(props: { id: string; settings: SessionSettings }) {
+  const { id, settings } = props;
   const [, draw] = useState(0);
-  const model = modelRunsAs(settings, current);
+  const model = modelRunsAs(settings);
   const mode = modeRunsAs(settings);
   const now = [
     model && `runs ${model.runs}`,
@@ -48,9 +48,12 @@ function Line(props: { id: string; settings: SessionSettings; current: string | 
   );
 }
 
-/** Reads the session itself, so that the chat isn't drawn again with each reading of its usage. */
+/** Reads the session itself, so that the chat isn't drawn again with it. */
 export function RunsAsLine({ views, id }: { views: Pick<SessionViews, "subscribe" | "getSnapshot">; id: string }) {
-  const session = useSyncExternalStore(views.subscribe, () => views.getSnapshot().find((s) => s.info.id === id));
-  if (!session?.settings) return null;
-  return <Line id={id} settings={session.settings} current={session.usage.model} />;
+  const settings = useSyncExternalStore(
+    views.subscribe,
+    () => views.getSnapshot().find((s) => s.info.id === id)?.settings,
+  );
+  if (!settings) return null;
+  return <Line id={id} settings={settings} />;
 }
