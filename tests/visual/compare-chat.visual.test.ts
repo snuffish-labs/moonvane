@@ -708,6 +708,48 @@ const BOARDS: Board[] = [
     },
   },
   {
+    board: "V-Trust-worktree",
+    keys: ["Meta+1"],
+    open: (p) => p.getByRole("region", { name: "Load this folder's settings?" }).waitFor(),
+    data: {
+      past,
+      sessions: quiet,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          {
+            ...phaseHello,
+            context: {
+              cwd: "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-5978ec6c/fix-cart-total",
+              forkOf: null,
+              sessionId: null,
+            },
+            auth: "starting",
+            cards: [
+              {
+                id: "t1",
+                kind: "trust",
+                worktreeOf: "shop-web",
+                cwd: "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-5978ec6c/fix-cart-total",
+                settings: {
+                  files: [".claude/settings.json", "CLAUDE.md"],
+                  hooks: [
+                    { event: "After edits", matcher: null, command: "npm run lint" },
+                    { event: "Before Bash", matcher: null, command: "./scripts/guard.sh" },
+                  ],
+                  mcpServers: [{ name: "playwright", run: "npx @playwright/mcp" }],
+                  unreadable: [],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
     board: "CT-files",
     keys: ["Meta+1"],
     open: async (p) => {

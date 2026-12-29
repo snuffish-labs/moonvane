@@ -211,7 +211,12 @@ export function rememberedTrustOf(env: string | undefined): Map<string, string> 
   return new Map(entries as [string, string][]);
 }
 
-/** Whether the user trusted `folder` (a real path) with the settings `fingerprint` stands for, also through a link to it. */
+/**
+ * Whether the user trusted `folder` (a real path) with the settings `fingerprint` stands for, also through a link to it.
+ * A repository can have several fingerprints, one for each settings trusted in it or a worktree of it.
+ */
 export function isRemembered(remembered: ReadonlyMap<string, string>, folder: string, fingerprint: string): boolean {
-  return [...remembered].some(([dir, fp]) => fp === fingerprint && existsSync(dir) && realpathSync(dir) === folder);
+  return [...remembered].some(
+    ([dir, fps]) => fps.split(" ").includes(fingerprint) && existsSync(dir) && realpathSync(dir) === folder,
+  );
 }

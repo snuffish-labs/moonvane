@@ -42,6 +42,10 @@ are made up.
 `CT-files` is the `@` menu in the message box, taken from the build in Mocha and Latte on 2026-12-29, after direction *A · One line for
 each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moonvane/issues/2374). The files are made up.
 
+`V-Trust-worktree` is the trust card in a worktree MoonVane made, taken from the build in Mocha and Latte on 2026-12-29, after
+direction *A · The box means the repository* that Snuffish picked for [#2419](https://github.com/snuffish-labs/moonvane/issues/2419).
+The folder and its settings are made up.
+
 `CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
 [#2300](https://github.com/snuffish-labs/moonvane/issues/2300).

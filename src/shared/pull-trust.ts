@@ -8,11 +8,11 @@ export const pullTrustKey = (pull: { organization: string; repositoryId: string;
   `${FIRST}${pull.organization}/${pull.repositoryId}/${pull.repository}`;
 
 /**
- * What is kept for `key` once `fingerprint` is trusted there too. Two pull requests can have other settings, so theirs
- * holds each one you trusted; a folder has only the settings it has now.
+ * What is kept for a repository once `fingerprint` is trusted in one of its pull requests or worktrees: they can have
+ * other settings than the rest, so it holds each one you trusted.
  */
-export const trustedAlso = (key: string, kept: string | undefined, fingerprint: string) =>
-  key.startsWith(FIRST) && kept ? [...new Set([...kept.split(" "), fingerprint])].join(" ") : fingerprint;
+export const trustedAlso = (kept: string | undefined, fingerprint: string) =>
+  [...new Set([...(kept?.split(" ") ?? []), fingerprint])].join(" ");
 
 /** What Settings calls a remembered folder: itself, or whose pull requests it stands for. */
 export function trustedName(key: string): string {

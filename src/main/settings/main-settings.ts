@@ -599,16 +599,19 @@ export class MainSettings {
     return this.settings.archivedSessions;
   }
 
-  /** A trust card's "Remember for this folder" (plan M2, S3), as the session reports it. `then` runs once it is saved. */
-  rememberTrust(cwd: string, fingerprint: string, then: () => void): void {
+  /**
+   * A trust card's "Remember for this folder" (plan M2, S3), as the session in `from` reports it: `place` is that folder,
+   * or the repository it is a worktree or a clone of. `then` runs once it is saved.
+   */
+  rememberTrust(place: string, fingerprint: string, from: string, then: () => void): void {
     this.inTurn(async () => {
       const { trustedFolders } = this.settings;
-      const kept = trustedAlso(cwd, trustedFolders[cwd], fingerprint);
-      await this.saveSettings({ trustedFolders: { ...trustedFolders, [cwd]: kept } });
+      const kept = place === from ? fingerprint : trustedAlso(trustedFolders[place], fingerprint);
+      await this.saveSettings({ trustedFolders: { ...trustedFolders, [place]: kept } });
       then();
       await this.pushSettings();
     }).catch((err: unknown) => {
-      const id = this.deps.log.error(`remembering trust in ${cwd}`, err);
+      const id = this.deps.log.error(`remembering trust in ${place}`, err);
       this.deps.onError(
         "MoonVane could not remember this folder",
         withErrorId(

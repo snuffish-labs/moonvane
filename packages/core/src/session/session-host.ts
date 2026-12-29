@@ -1,6 +1,8 @@
 // MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
+import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
@@ -380,7 +382,8 @@ function trustedAlready(
   planTrusted: ReadonlyMap<string, string>,
   fp: string,
 ): string | null {
-  if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  if (isRemembered(remembered, realpathSync(cwd), fp))
+    return "Trusted this folder's project settings, as you asked to remember.";
   if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
     return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
   // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
@@ -430,13 +433,21 @@ async function askFolderTrust(
     hub.notice(said);
     return true;
   }
+  const { at, as, named } = rememberedAs(cwd, whose, fp);
   return hub.cards.askTrust(
     cwd,
     settings,
-    () => onTrust(whose.trustFor ?? cwd, fp, true),
+    () => onTrust(at, as, true),
     () => onTrust(cwd, fp, false),
-    whose.trustFor === null ? undefined : repositoryIn(whose.trustFor),
+    named,
   );
+}
+
+/** What Remember on the card holds for, the fingerprint kept there, and what the card calls it. */
+function rememberedAs(cwd: string, { worktreeOf, trustFor }: Whose, fp: string) {
+  if (trustFor !== null) return { at: trustFor, as: fp, named: { repository: repositoryIn(trustFor) } };
+  if (worktreeOf === null) return { at: cwd, as: fp, named: {} };
+  return { at: worktreeOf, as: worktreeFingerprint(cwd, worktreeOf), named: { worktreeOf: basename(worktreeOf) } };
 }
 
 /** Runs one MoonVane session over `opts.host`, reporting completion via `opts.onExit`. */

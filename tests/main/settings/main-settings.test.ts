@@ -333,7 +333,7 @@ describe("MainSettings", () => {
     expect(archived).toEqual([id]);
 
     const saved = vi.fn();
-    h.store.rememberTrust("/tmp/repo", "fp-123", saved);
+    h.store.rememberTrust("/tmp/repo", "fp-123", "/tmp/repo", saved);
     await h.store.flushed();
     expect(saved).toHaveBeenCalledOnce();
     expect(h.store.current.trustedFolders["/tmp/repo"]).toBe("fp-123");
@@ -341,22 +341,24 @@ describe("MainSettings", () => {
 
   it("says which folder you forgot, once it is off the list, so a session's own trust there goes too", async () => {
     const h = harness();
-    h.store.rememberTrust("/tmp/repo", "one", () => undefined);
+    h.store.rememberTrust("/tmp/repo", "one", "/tmp/repo", () => undefined);
     await expect(h.store.set("forgetFolder", "/tmp/other")).rejects.toThrow("not a remembered folder");
     expect(h.onForgotFolder).not.toHaveBeenCalled();
     await h.store.set("forgetFolder", "/tmp/repo");
     expect(h.onForgotFolder).toHaveBeenCalledExactlyOnceWith("/tmp/repo");
   });
 
-  it("keeps each settings you trusted in your pull requests, and only a folder's last", async () => {
+  it("keeps each settings you trusted in your pull requests and worktrees, and only a folder's last", async () => {
     const h = harness();
     const key = "pull-requests/contoso/r-1/web-shop";
     for (const fp of ["one", "two", "one"]) {
-      h.store.rememberTrust(key, fp, () => undefined);
-      h.store.rememberTrust("/tmp/repo", fp, () => undefined);
+      h.store.rememberTrust(key, fp, "/clones/7", () => undefined);
+      h.store.rememberTrust("/tmp/repo", fp, "/tmp/repo", () => undefined);
+      h.store.rememberTrust("/tmp/web", fp, "/trees/web/a", () => undefined);
     }
     await h.store.flushed();
-    expect(h.store.current.trustedFolders).toEqual({ [key]: "one two", "/tmp/repo": "one" });
+    const { trustedFolders } = h.store.current;
+    expect(trustedFolders).toEqual({ [key]: "one two", "/tmp/repo": "one", "/tmp/web": "one two" });
   });
 
   it("tells the main window which team you follow, and only when it changes", async () => {
@@ -821,7 +823,7 @@ describe("MainSettings Claude Code defaults and trust", () => {
     writeFileSync(blocker, "");
     const h = harness({ settingsFile: join(blocker, "settings.json") });
     const saved = vi.fn();
-    h.store.rememberTrust("/tmp/repo", "fp-123", saved);
+    h.store.rememberTrust("/tmp/repo", "fp-123", "/tmp/repo", saved);
     await vi.waitFor(() => expect(h.errors).toHaveLength(1));
     expect(h.errors[0]?.title).toBe("MoonVane could not remember this folder");
     expect(h.errors[0]?.detail).toMatch(/asks again next time.*Error id [0-9a-f]{6}/s);

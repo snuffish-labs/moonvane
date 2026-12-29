@@ -75,6 +75,8 @@ export type TrustCard = {
   settings: FolderSettings;
   /** The repository whose pull requests of yours a remembered answer holds for; absent when it holds for the folder. */
   repository?: string;
+  /** The repository MoonVane made the folder as a worktree of: a remembered answer holds for it and all its worktrees. */
+  worktreeOf?: string;
 };
 /** A plan session paused in PreCompact before an automatic compact (PL12): hand off or compact. */
 export type CompactCard = { id: string; kind: "compact" };
