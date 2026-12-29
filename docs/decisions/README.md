@@ -191,7 +191,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2340. Every interface change checks for a right-click option](2340-check-for-a-right-click-option.md) | Accepted | 2026-12-29 |
 | [2403. MoonVane asks GitHub for newer builds, and downloads none](2403-moonvane-asks-github-for-newer-builds.md) | Accepted | 2026-12-29 |
 | [2408. A session can use Claude Code's own login, when you choose it](2408-a-session-can-use-claude-codes-own-login.md) | Accepted | 2026-12-29 |
-| [NNNN. You untick on Landing what stays out of a push](NNNN-you-untick-what-stays-out-of-landing.md) | Accepted | 2026-12-29 |
+| [2428. You untick on Landing what stays out of a push](2428-you-untick-what-stays-out-of-landing.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 

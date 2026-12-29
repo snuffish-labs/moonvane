@@ -531,7 +531,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
 
 - `left-out.json` holds the sessions you unticked there, by the same links, which the window changes over
-  `coordinator:leave-out` ([decision NNNN](decisions/NNNN-you-untick-what-stays-out-of-landing.md)). Such a row has `leftOut`,
+  `coordinator:leave-out` ([decision 2428](decisions/2428-you-untick-what-stays-out-of-landing.md)). Such a row has `leftOut`,
   keeps its place and is compared with those that go, but none of those with it. `leftOf` and `wayOutOf` in
   `src/shared/landing.ts` say that nothing of it is to be sent, so no other place counts it as waiting.
 
