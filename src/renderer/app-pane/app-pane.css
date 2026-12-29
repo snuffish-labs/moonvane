@@ -58,6 +58,26 @@
   max-height: 100%;
 }
 
+/* Another app's window: a picture as large as it fits, never larger than the window is. */
+.kd-app-window {
+  container-type: size;
+  background: var(--surface-sunken);
+}
+.kd-app-seen {
+  position: relative;
+  display: flex;
+}
+.kd-app-seen > img {
+  max-width: calc(100cqw - 2 * var(--space-4));
+  max-height: calc(100cqh - 2 * var(--space-4));
+}
+.kd-app-at {
+  position: absolute;
+  border-radius: var(--radius-2);
+  outline: var(--focus-width) solid var(--primary);
+  outline-offset: var(--space-half);
+}
+
 .kd-app-foot {
   display: flex;
   flex: none;

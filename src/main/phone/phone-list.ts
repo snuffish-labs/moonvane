@@ -120,6 +120,8 @@ export function phoneListOf(from: Sources): Omit<PhoneList, "computer"> {
 
 /** What a phone can answer of a card: only what is one answer, and all of whose words it shows. */
 function askOf(card: Ask | Counted["card"]): PhoneCard["ask"] {
+  // You allow another app where you can see it, and where the key that stops Claude is.
+  if (card.kind === "approval" && card.app) return { kind: "elsewhere" };
   if (card.kind === "approval" && "detail" in card)
     return { kind: "approval", detail: card.detail, ...(card.change && { change: card.change }) };
   if (card.kind === "question" && "questions" in card) return { kind: "question", questions: card.questions };

@@ -127,8 +127,10 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { IssueWrites } from "./github/issue-writes.js";
 import { bothItems, pageOf, withinOf } from "./github/issues.js";
 import { serveGitHub } from "./github/serve-github.js";
-import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
+import { Alerts, dockIconFile, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { AppGuard } from "./other-apps/guard.js";
+import { OtherApps } from "./other-apps/other-apps.js";
 import { KeepAwake } from "./phone/keep-awake.js";
 import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
@@ -191,6 +193,7 @@ import {
   folderFromSecondInstance,
 } from "./windows/dock.js";
 import { launchBanner } from "./windows/launch-failures.js";
+import { writeLauncher } from "./windows/linux-launcher.js";
 import { MainWindows } from "./windows/main-windows.js";
 import { whenSeen } from "./windows/when-seen.js";
 import { WorkspaceStore } from "./windows/workspace-store.js";
@@ -233,6 +236,10 @@ const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
 const APP_CHANGED = "app:changed";
 const APP_PAGE_CHANGED = "app:page-changed";
+const OTHER_APP_CHANGED = "other-app:changed";
+const OTHER_APP = "other-app:shown";
+const OTHER_APP_CLOSE = "other-app:close";
+const OTHER_APP_STOP = "other-app:stop";
 const TERMINALS_CHANGED = "terminal:changed";
 const TERMINAL_WROTE = "terminal:wrote";
 
@@ -810,6 +817,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
           void claudesApp.answer(id, call).then((said) => all.send(id, { type: "app-answered", ask, ...said }));
         }
         if (msg.type === "app-stop") claudesApp.stop(id);
+        otherApps.heard(id, msg);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
@@ -827,6 +835,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
       },
       exited(id, unexpected) {
+        otherApps.rest(id);
         plans.sessionExited(id, unexpected);
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
@@ -865,6 +874,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         doneChecks.look();
         looked.track(list);
         leaveApps(activeIds);
+        otherApps.prune(activeIds);
         editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
@@ -1518,6 +1528,11 @@ const appFolderOf = (id: string): string | null => {
   return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
 };
 const claudesApp = new ClaudesApp(appServers, () => appPages, appFolderOf);
+/** What sessions do in the other apps on the computer (plan CU2), and the guard it all goes through. */
+const otherApps = new OtherApps(
+  new AppGuard(globalShortcut, (id) => sessions?.send(id, { type: "stop-turn" })),
+  (id, shown) => win?.webContents.send(OTHER_APP_CHANGED, id, shown),
+);
 /** Stops and closes the app and the terminals of each session that is gone. */
 function leaveApps(sessions: ReadonlySet<string>): void {
   for (const id of terminals.sessions()) if (!sessions.has(id)) terminals.endSession(id);
@@ -1661,6 +1676,32 @@ async function copyDiagnostics(): Promise<void> {
   }
 }
 
+// An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
+// From source, APPIMAGE would be of the app whose terminal started this.
+const linuxExecPath = (app.isPackaged && process.env.APPIMAGE) || process.execPath;
+
+let launcherIcon: string | null = null;
+let launcherWrites: Promise<void> = Promise.resolve();
+/** Gives MoonVane its icon in a Linux dock, in the look Settings picks. An isolated launch leaves your desktop alone. */
+function applyLauncher(): Promise<void> {
+  if (process.platform !== "linux" || explicitProfile) return Promise.resolve();
+  const iconName = dockIconFile("idle", settingsStore.current.dockIcon, nativeTheme.shouldUseDarkColors);
+  if (iconName === launcherIcon) return launcherWrites;
+  launcherIcon = iconName;
+  // One at a time: two quick picks would otherwise write the same file at once.
+  launcherWrites = launcherWrites
+    .then(() =>
+      writeLauncher({
+        dataHome: process.env.XDG_DATA_HOME || join(app.getPath("home"), ".local", "share"),
+        command: app.isPackaged ? [linuxExecPath] : [linuxExecPath, root],
+        icon: join(root, "assets", "icons", iconName),
+        iconName,
+      }),
+    )
+    .catch(showFailure("MoonVane couldn't set its Dock icon", "writing the desktop entry"));
+  return launcherWrites;
+}
+
 /** MoonVane's settings, key map, Claude Code defaults and window look (src/main/settings/main-settings.ts). */
 const settingsStore = new MainSettings({
   settingsFile: join(app.getPath("userData"), "settings.json"),
@@ -1669,8 +1710,7 @@ const settingsStore = new MainSettings({
   appData: app.getPath("appData"),
   platform: process.platform,
   isPackaged: app.isPackaged,
-  // An AppImage runs from a temporary mount; the system has to start the AppImage file itself.
-  linuxExecPath: process.env.APPIMAGE ?? process.execPath,
+  linuxExecPath,
   log,
   always: { all: () => always.all(), remove: (repository, key) => always.remove(repository, key) },
   onError: (title, detail) => reportError(title, detail),
@@ -1708,6 +1748,7 @@ const settingsStore = new MainSettings({
   onSettingsChanged: () => {
     tourMarks.look();
     alerts.onSettingsChanged();
+    void applyLauncher();
     keepAwake.look();
     pushSetupChecks();
   },
@@ -1723,6 +1764,7 @@ const settingsStore = new MainSettings({
   },
   onGitHubChanged: () => gitHub.follow(),
   onClaudeDefaultsChanged: () => invalidateModelLabel(),
+  onForgotFolder: (place) => sessions?.forgetTrust(place),
   claudeModels,
   env: process.env,
   repositories,
@@ -2368,6 +2410,9 @@ app.whenReady().then(async () => {
       pages: appPages,
       folderOf: appFolderOf,
     });
+    handle(OTHER_APP, (id) => otherApps.of(String(id)));
+    handle(OTHER_APP_STOP, (id) => otherApps.end(String(id)));
+    handle(OTHER_APP_CLOSE, (id) => otherApps.close(String(id)));
     serveTerminal({ handle, terminals, folderOf: appFolderOf });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
@@ -2477,11 +2522,16 @@ app.whenReady().then(async () => {
       },
       openExternal: (url) => shell.openExternal(url),
     });
+    // Auto follows the system's appearance while the theme is System.
+    nativeTheme.on("updated", () => {
+      alerts.onThemeUpdated();
+      void applyLauncher();
+    });
+    // Before the window: a desktop looks its entry up when the window opens.
+    await applyLauncher();
     win = createWindow(PAGE_URL);
     applyJump();
     alerts.onSettingsChanged();
-    // Auto follows the system's appearance while the theme is System.
-    nativeTheme.on("updated", () => alerts.onThemeUpdated());
     applyStatusRing();
     void refreshDockMenu();
     // Made hidden once the window has its page, when Status ring is on, so the first click shows a page that has loaded.

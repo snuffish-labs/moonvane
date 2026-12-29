@@ -128,6 +128,7 @@ import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { NewerBuild } from "./newer-build.js";
 import type { FolderNotes } from "./notes.js";
+import type { OtherAppShown } from "./other-app.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
@@ -583,6 +584,16 @@ export interface AppBridge {
   close(session: string): Promise<void>;
 }
 
+/** The app of the computer's that Claude uses in a session (plan CU). */
+export interface OtherAppBridge {
+  /** Calls `fn` with what shows of it, null while there is none, then after each change. */
+  shown(session: string, fn: (shown: OtherAppShown | null) => void): () => void;
+  /** Ends Claude's turn, as the stop key does. */
+  stop(session: string): Promise<void>;
+  /** Closes what shows, and not the app; rejects while Claude uses it. */
+  close(session: string): Promise<void>;
+}
+
 /** The terminals of a session (plan LD6). Each is the user's own shell, in the session's folder. */
 export interface TerminalBridge {
   /** Calls `fn` with the session's terminals now, then after each change, until the returned function is called. */
@@ -865,6 +876,7 @@ export type MoonVaneBridge = {
   cloud: CloudBridge;
   setup: SetupBridge;
   app: AppBridge;
+  otherApp: OtherAppBridge;
   terminal: TerminalBridge;
   tour: TourBridge;
   newerBuild: NewerBuildBridge;

@@ -790,13 +790,13 @@ describe("the settings a system or model doesn't have", () => {
     view(undefined, undefined, undefined, undefined, undefined, find, ...rest(), over);
   const rest = () => [undefined, undefined, undefined, undefined, undefined] as const;
 
-  it("shows Dock icon and Bounce the Dock on a Mac only", () => {
+  it("shows Bounce the Dock on a Mac only, and Dock icon on Linux too", () => {
     shown("dock", { mac: true });
     expect(screen.getByText("Dock icon")).toBeDefined();
     expect(screen.getByText("Bounce the Dock")).toBeDefined();
     cleanup();
     shown("dock", { mac: false });
-    expect(screen.queryByText("Dock icon")).toBeNull();
+    expect(screen.getByText("Dock icon")).toBeDefined();
     expect(screen.queryByText("Bounce the Dock")).toBeNull();
   });
 
