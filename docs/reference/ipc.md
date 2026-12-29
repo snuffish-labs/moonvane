@@ -359,6 +359,15 @@ sending to the page, which listens with `on`.
 | `settings:reveal-logs` | ask | `settings.revealLogs()` | Shows the log folder. |
 | `settings:copy-diagnostics` | ask | `settings.copyDiagnostics()` | Copies the diagnostics. |
 | `settings:about` | ask | `settings.about()` | The system's About panel. |
+| `servers:list` | ask | `settings.servers.list()` | The MCP servers in Claude Code's files, without their keys, and the files that can't be read. |
+| `servers:add` | ask | `settings.servers.add(server)` | Has Claude Code add the server a pasted text names. Main reads the text again, and takes only one of your projects as its folder. |
+| `servers:remove` | ask | `settings.servers.remove(server)` | Has Claude Code remove one that is there. |
+| `plugins:list` | ask | `settings.plugins.list()` | The plugins Claude Code has, its marketplaces and how many more they offer. |
+| `plugins:find` | ask | `settings.plugins.find(words)` | The best few of those for some words. |
+| `plugins:add` | ask | `settings.plugins.add(id)` | Has Claude Code install one a marketplace offers, in every folder. |
+| `plugins:turn` | ask | `settings.plugins.turn(plugin, on)` | Turns one on or off where it is. |
+| `plugins:remove` | ask | `settings.plugins.remove(plugin)` | Uninstalls one where it is, and keeps what it saved. |
+| `plugins:add-marketplace` | ask | `settings.plugins.addMarketplace(source)` | Adds a marketplace by its `owner/repo` or address. |
 | `claude:account` | ask | `settings.claude.account()` | Who the active Claude subscription token signs in as, asked of Claude Code. |
 | `claude:set-token` | ask | `settings.claude.setToken(token)` | Checks a pasted `claude setup-token` live with Claude Code, then encrypts and keeps it in `claude-token.json`. |
 | `claude:clear-token` | ask | `settings.claude.clearToken()` | Removes `claude-token.json`, falling back to `~/.claude/settings.api-key.json` when present. |
@@ -372,7 +381,7 @@ sending to the page, which listens with `on`.
 | `github:changed` | push | `settings.gitHub.onChange(fn)` | The same again after each change. |
 | `github:use` | ask | `settings.gitHub.use()` | Uses the GitHub CLI's sign-in from now on, or reads again with it. Refused, with what to do, when GitHub doesn't take it. |
 | `github:repositories` | ask | `settings.gitHub.repositories()` | The repositories you can track, the last pushed to first. |
-| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
+| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Only for the main window's page, as are all `phone:`, `settings:`, `servers:`, `plugins:`, `claude:` account and `github:` channels, and the `devops:` account ones. |
 | `phone:changed` | push | `settings.phone.onChange(fn)` | The same again after each change. |
 | `phone:look` | ask | `settings.phone.look()` | Looks at Tailscale and the address again. |
 | `phone:offer` | ask | `settings.phone.offer()` | Shows a new code that pairs one phone within two minutes; rejects while the address doesn't work. |

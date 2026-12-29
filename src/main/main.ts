@@ -177,9 +177,13 @@ import { WaitingMessages } from "./sessions/waiting-messages.js";
 import { branchIn, WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { allowedIn } from "./settings/allowed-in.js";
 import { Always } from "./settings/always.js";
+import { ClaudePlugins } from "./settings/claude-plugins.js";
+import { ClaudeServers } from "./settings/claude-servers.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
+import { runClaude } from "./settings/run-claude.js";
 import { byKeychain } from "./settings/sealed-file.js";
+import { serveServers } from "./settings/serve-servers.js";
 import { TourMarksFile } from "./settings/tour-marks.js";
 import { FirstRun } from "./setup/first-run.js";
 import { findTools, openSignIn } from "./setup/tools.js";
@@ -2118,6 +2122,13 @@ app.whenReady().then(async () => {
     claudeAccount,
     checkLogin: () => checkClaudeAccount(buildSdkEnv(process.env, ownClaude())),
     connectors: () => countConnectors(buildSdkEnv(process.env, ownClaude())),
+  });
+  const run = runClaude(() => buildSdkEnv(process.env, ownClaude()));
+  serveServers({
+    ipcMain: ipc,
+    fromSettings,
+    servers: new ClaudeServers({ run, folders: () => settingsStore.projects() }),
+    plugins: new ClaudePlugins(run),
   });
   servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();

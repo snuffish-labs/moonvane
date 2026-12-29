@@ -127,6 +127,7 @@ import type { Limits } from "./limits.js";
 import type { NewerBuild } from "./newer-build.js";
 import type { FolderNotes } from "./notes.js";
 import type { OtherAppShown } from "./other-app.js";
+import type { ServerScope } from "./pasted-server.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
 import type { QuitBridge } from "./quitting.js";
@@ -395,10 +396,49 @@ export type SettingsBridge = {
    * projects again. Rejects for a folder that isn't one of the projects.
    */
   setProject(path: string, key: "model" | "defaultMode" | "newWorktree", value: string | null): Promise<Project[]>;
+  servers: ServersBridge;
+  plugins: PluginsBridge;
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
   gitHub: GitHubBridge;
   phone: PhoneBridge;
+};
+
+/** An MCP server in Claude Code's files: `folder` is null for one in every folder. Its keys stay in main. */
+export type KeptServer = { name: string; scope: ServerScope; folder: string | null; runs: string };
+/** `folder`: the one you worked in last, where a server for one folder goes. `problems`: files that can't be read. */
+export type KeptServers = {
+  servers: KeptServer[];
+  problems: string[];
+  folder: { path: string; name: string } | null;
+};
+
+/** Settings › Servers and plugins (plan LD12). Each change gives the servers as they are after it. */
+export type ServersBridge = {
+  list(): Promise<KeptServers>;
+  /** Adds the server a pasted address, command or `claude mcp add` line names. Rejects with why Claude Code didn't. */
+  add(server: { text: string; scope: ServerScope; folder: string | null }): Promise<KeptServers>;
+  remove(server: Pick<KeptServer, "name" | "scope" | "folder">): Promise<KeptServers>;
+};
+
+/** A plugin Claude Code has: `folder` is null for one in every folder. `has`: what is in it, such as `3 commands`. */
+export type KeptPlugin = { id: string; scope: string; folder: string | null; on: boolean; has: string[] };
+/** `available`: how many more plugins the marketplaces have. */
+export type KeptPlugins = { plugins: KeptPlugin[]; marketplaces: string[]; available: number };
+/** A plugin you don't have in every folder yet. `installs` is as its marketplace counts them, if it does. */
+export type FoundPlugin = { id: string; about: string; installs: number | null };
+
+/** Settings › Servers and plugins, its plugins. Each change gives the plugins as they are after it. */
+export type PluginsBridge = {
+  list(): Promise<KeptPlugins>;
+  /** The best few for some words, those most people have first. */
+  find(words: string): Promise<FoundPlugin[]>;
+  /** Installs one that was found, in every folder. Rejects with why Claude Code didn't. */
+  add(id: string): Promise<KeptPlugins>;
+  turn(plugin: Pick<KeptPlugin, "id" | "scope" | "folder">, on: boolean): Promise<KeptPlugins>;
+  remove(plugin: Pick<KeptPlugin, "id" | "scope" | "folder">): Promise<KeptPlugins>;
+  /** Adds a marketplace: `owner/repo`, or an address. */
+  addMarketplace(source: string): Promise<KeptPlugins>;
 };
 
 /** Settings › Phone (decision 1651); main answers only the main window's page. */
