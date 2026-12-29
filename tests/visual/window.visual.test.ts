@@ -2958,6 +2958,46 @@ describe("the chat in two sides", () => {
   });
 });
 
+describe("the conversation with the keyboard's focus", () => {
+  it("has no ring round it and still scrolls with the arrow keys", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [scrolledHello(now, false)] },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+1");
+    const log = page.locator(".kd-chat:visible");
+    const top = () => log.evaluate((el) => el.scrollTop);
+    await expect.poll(top).toBeGreaterThan(0);
+    await log.focus();
+    // Focused as the keyboard focuses it, which is when a ring would show.
+    expect(await log.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    expect(await log.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+    for (const mode of ["mocha", "latte"] as const) {
+      await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+      await page.screenshot({ path: resolve(shots, `chat-focused-${mode}.png`) });
+    }
+    const before = await top();
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(top).toBeLessThan(before);
+    await page.close();
+  });
+});
+
 describe("older turns (CT8)", () => {
   it.each([700, 448])(
     "keep the reader's place in a chat %i wide, with no serious or critical axe issues",
