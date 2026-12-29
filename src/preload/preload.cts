@@ -310,6 +310,11 @@ const bridge: MoonVaneBridge = {
   },
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   controlWindow: (action) => ipcRenderer.invoke("window:control", action),
+  performance: {
+    timeline: (span) => ipcRenderer.invoke("performance:timeline", span),
+    now: () => ipcRenderer.invoke("performance:now"),
+    hour: (fn, onError) => subscribe("performance:hour-changed", "performance:hour", fn, onError),
+  },
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     screens: () => ipcRenderer.invoke("history:screens"),

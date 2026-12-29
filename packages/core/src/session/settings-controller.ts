@@ -188,6 +188,18 @@ export class SettingsController {
       if (!models.some((m) => m.value === model)) throw new Error(`Unknown model: ${model.slice(0, 80)}`);
     }
     await control.setModel(model);
+    this.pickedModel(model);
+  }
+
+  /** What the user sent. `/model haiku` is a pick as the menu's is, but for that Claude Code itself makes the change. */
+  sent(text: string): void {
+    const named = /^\/model\s+(\S+)$/.exec(text.trim())?.[1];
+    if (!this.settings.models.some((m) => m.value === named)) return;
+    this.pickedModel(named === "default" ? null : (named ?? null));
+    this.report();
+  }
+
+  private pickedModel(model: string | null): void {
     this.found = false;
     const { answeredBy: _, ...settings } = this.settings;
     this.settings = { ...settings, model };

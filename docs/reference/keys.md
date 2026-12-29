@@ -96,16 +96,21 @@ more than one press.
 | ← / → | Go to a demonstration's step before or the next one, in the Tour | |
 | ↵ | Play a demonstration again, in the Tour | |
 | G | Open the place where the feature is, in the Tour | `tour.open` |
+| H / L | Go to a time before or after, in Performance; ← and → too | |
+| [ / ] | Go to the slow moment before or after, in Performance | |
+| N | Go back to now, in Performance | `performance.now` |
+| M | Show memory or CPU over time, in Performance | `performance.memory` |
+| O | Open a row to its processes, in Performance | `performance.open` |
 | ⇧⌘F | Send feedback | `window.feedback` |
 | ? | Show keyboard shortcuts | `window.shortcuts` |
-| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, Work, the pull requests and a pull request's review | |
+| ⇥ / ⇧⇥ | Step through the tabs or filters: the palette, the shortcuts sheet, History, Performance, Work, the pull requests and a pull request's review | |
 | ⇧F10 / Menu | Open the right-click menu for the focused row | |
 | Esc | Leave the text field | |
 | ⌘/ | Show the text you write as markdown, or as it will look | `write.markdown` |
 | ⌘B / ⌘I / ⌘E | Make the selected words bold, italic or code, while you write | |
 | ⌘K | Link the selected words, while you write | |
 | / | Add a table, a list, code or another block, while you write | |
-| J / K | Move through the list: the sidebar, History, pull requests, Work, a turn's steps | |
+| J / K | Move through the list: the sidebar, History, Performance, pull requests, Work, a turn's steps | |
 | gg / G | Go to the list's first or last row | |
 | L / H | Step into a workspace's sessions in the sidebar or History's preview, or back out | |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one | |

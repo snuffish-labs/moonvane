@@ -514,6 +514,7 @@ export const USES: Record<string, readonly Use[]> = {
   "what-claude-can-read": [...click("Add repo · Never read · Read again")],
   "usage-meters": [inside(".kd-usage-trigger, .kd-usage")],
   "at-the-limit": [inside(".kd-limit-banner")],
+  performance: [...click("Performance: CPU", SIDEBAR), ...click("Performance", MORE), inside(".kd-performance")],
   "newer-build": [inside(".kd-newer, .kd-newer-about")],
   "send-feedback": [...press("{window.feedback}", { menu: true }), ...press("{leader} {space.feedback}")],
   zoom: [...press("⌘+ · ⌘= · ⌘− · ⌘-", { menu: true })],

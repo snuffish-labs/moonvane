@@ -254,6 +254,8 @@ interface WindowProps {
   messages: readonly StatusMessage[];
   /** The usage meters, at the sidebar's foot. */
   meters: ReactNode;
+  /** What MoonVane uses of the computer, over the meters. */
+  performance?: ReactNode;
   /** Home's setup checks, above the meters; null on every other view. */
   setup: ReactNode;
   /** A newer build of MoonVane, over the meters; null while there is none. */
@@ -658,6 +660,11 @@ export function lineCommands(p: LeaderProps, chips: Chips): LineCommand[] {
     { name: "search", ...hist },
     { name: "history", ...hist },
     {
+      name: "performance",
+      detail: "What MoonVane and its sessions use",
+      run: done(() => p.go({ view: "performance" })),
+    },
+    {
       name: "send-feedback",
       detail: "Mark the window and file an issue",
       keys: chips("window.feedback"),
@@ -904,6 +911,7 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     pulls: pull ?? "Pull requests",
     devops: item ?? "My work",
     history: "History",
+    performance: "Performance",
   };
   return view === "session" || view === "home" || view === "cloud" || isCover(view) ? null : names[view];
 }
@@ -1469,12 +1477,14 @@ export function Window(props: WindowProps) {
         </div>
         {setup}
         {props.newerBuild}
+        {props.performance}
         <div className="kd-sidebar-foot">
           {meters}
           <MoreMenu
             {...{ mac, onSettings, onTour }}
             view={view}
             onHistory={() => go({ view: "history" })}
+            onPerformance={() => go({ view: "performance" })}
             onFold={sidebar.divider && sidebar.toggle}
             rail={sidebar.rail}
           />
