@@ -2426,6 +2426,9 @@ couldn't open one. Snuffish asked for it on 2026-12-28. The tracking issue is
 - ✓ **OP9.** What you type after a push stays, though MoonVane sees the push later
   ([#2341](https://github.com/snuffish-labs/moonvane/issues/2341)).
 
+- ✓ **OP10.** You choose which sessions go out from Landing
+  ([#2424](https://github.com/snuffish-labs/moonvane/issues/2424)).
+
 ## BR · Big pull requests read whole
 
 On a big pull request the later files got no suggestions from Claude, and nothing said whether it had read them.

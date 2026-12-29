@@ -60,6 +60,7 @@ function show(first: Landing | Landing[] | Error | null, sessions: SessionSnapsh
     }),
     move: vi.fn<(id: string, session: string, by: 1 | -1) => Promise<void>>(async () => undefined),
     push: vi.fn<(id: string, shown: Shown) => Promise<void>>(async () => undefined),
+    leaveOut: vi.fn<(id: string, session: string, out: boolean) => Promise<void>>(async () => undefined),
     commit: vi.fn<(id: string, session: string, files: number) => Promise<void>>(async () => undefined),
   };
   const links = {
@@ -390,6 +391,113 @@ describe("Push in this order", () => {
     await settled();
   });
 
+  const left = (id: string, files: number, more: Partial<SessionInfo> = {}, snapshot: Partial<SessionSnapshot> = {}) =>
+    session(id, { workLeft: { commits: 1, files }, ...more }, snapshot);
+
+  const ticks = () => screen.getAllByRole<HTMLInputElement>("checkbox");
+  const out = { leftOut: true } as const;
+  /** b is left out, and c is built on it. */
+  const builtOnOut = (more: Partial<Landing> = {}) => {
+    const on = order({ a: clean(), b: clean("a"), c: builtOnly("b") }, more);
+    const its: Record<string, Partial<Landing["rows"][number]>> = { b: out, c: { holds: ["b"] } };
+    return { ...on, rows: on.rows.map((r) => ({ ...r, ...its[r.session] })) };
+  };
+
+  it("has a tick on every row, all ticked, and leaves out the one you untick", async () => {
+    const { leaveOut, tell, push, onOpen } = show(landing(GITHUB), three());
+    expect(ticks().map((t) => t.checked)).toEqual([true, true, true]);
+    let kept = () => undefined as void;
+    leaveOut.mockReturnValueOnce(new Promise((done) => (kept = done)));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Send Session b" }));
+    expect(leaveOut).toHaveBeenLastCalledWith("co", "b", true);
+    expect(onOpen).not.toHaveBeenCalled();
+    // Until main has kept it the button would send what the page no longer shows.
+    expect(ticks().map((t) => t.checked)).toEqual([true, false, true]);
+    expect(button(/^Push and open/).disabled).toBe(true);
+    tell(landingWith({ b: out, c: { why: clean("a") } }, GITHUB));
+    kept();
+    await settled();
+    expect(badges()).toEqual([["ready ok"], ["stays here"], ["ready ok"]]);
+    expect(words()).toBe("Pushes 2 branches and opens 2 draft pull requests on GitHub, in this order. 1 stays here.");
+    fireEvent.click(button(/^Push and open 2 drafts/));
+    expect(push.mock.lastCall?.[1].leaves).toEqual(["b"]);
+    expect(push.mock.lastCall?.[1].rows.map((r) => r.opens)).toEqual([true, false, true]);
+    await settled();
+    fireEvent.click(ticks()[1] as HTMLElement);
+    expect(leaveOut).toHaveBeenLastCalledWith("co", "b", false);
+    await settled();
+  });
+
+  it("puts the tick back and says why when the choice isn't kept", async () => {
+    const { leaveOut } = show(landing(), three());
+    leaveOut.mockRejectedValueOnce(new Error("disk full"));
+    fireEvent.click(ticks()[1] as HTMLElement);
+    await settled();
+    expect(ticks()[1]?.checked).toBe(true);
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't keep your choice for Session b. disk full");
+    expect(pushButton().disabled).toBe(false);
+  });
+
+  it("isn't held back by one you left out, whatever is in its way", () => {
+    const [a, , c] = three();
+    const unlike = [works("b"), left("b", 3), session("b", {}, { ring: "idle", status: "Stopped" })];
+    for (const b of unlike) {
+      show(
+        landingWith({ b: out }),
+        [a, b, c].flatMap((s) => s ?? []),
+      );
+      expect(badges()).toEqual([["ready ok"], ["stays here"], ["ready ok"]]);
+      expect(words()).toBe("Pushes 2 branches, in this order. 1 stays here.");
+      expect(pushButton().disabled).toBe(false);
+      cleanup();
+    }
+    show(landingWith({ b: out }), [session("a"), session("b"), left("c", 1)]);
+    expect(words()).toBe(
+      "1 of 2 has work that isn't committed. Commit it here, or push the 1 that is ready. 1 stays here.",
+    );
+    cleanup();
+    show(landingWith({ b: { ...out, failed: "Exports are frozen" } }), three());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps back one built on what you left out, says so, and sends the others", () => {
+    const { push } = show(builtOnOut(AZURE), three());
+    expect(ticks().map((t) => t.checked)).toEqual([true, false, true]);
+    expect(subs()[2]).toBe("built on 2, which stays here");
+    expect(badges()[2]).toEqual(["waits for 2 warn"]);
+    expect(words()).toBe(
+      "Pushes 1 branch and opens 1 draft pull request in Azure DevOps. 1 stays here, and 1 waits for it.",
+    );
+    fireEvent.click(button(/^Push and open 1 draft/));
+    expect(push.mock.lastCall?.[1].leaves).toEqual(["c", "b"]);
+    cleanup();
+    // It can't go now anyway, so nor does it keep the others while it works.
+    show(builtOnOut(), [session("a"), session("b"), works("c")]);
+    expect(badges()[2]).toEqual(["not done warn", "waits for 2 warn"]);
+    expect(pushButton().disabled).toBe(false);
+  });
+
+  it("sends nothing with all of them left out", () => {
+    show(landingWith({ a: out, b: out, c: out }), three());
+    expect(words()).toBe("Nothing is left to push. 3 stay here.");
+    expect(pushButton().disabled).toBe(true);
+    enter();
+  });
+
+  it("lets go of the tick of one that is sent, and keeps that of one you left out", () => {
+    const opened = (id: number) => ({ ...draft(id), at: NINE });
+    const { tell } = show(landingWith({ a: { ...pushed, pull: opened(7) }, b: out }, GITHUB), three());
+    expect(ticks().map((t) => t.disabled)).toEqual([true, false, false]);
+    tell(landingWith({ a: { ...pushed, pull: opened(7) }, b: out, c: { ...pushed, pull: opened(8) } }, GITHUB));
+    expect(badges().map((b) => b.at(-1))).toEqual(["draft open ok", "stays here", "draft open ok"]);
+    expect(button(/^Go to Pull requests/)).toBeTruthy();
+    tell(landingWith({ b: { ...out, ...pushed } }, GITHUB));
+    expect(badges()[1]).toEqual(["pushed, no pull request"]);
+    expect(words()).not.toContain("here");
+    tell(landing({ pushing: "a" }));
+    expect(ticks().every((t) => t.disabled)).toBe(true);
+  });
+
   it("waits while anything is in the way of any session, and says for what", () => {
     const { tell, push } = show(landing(), [session("a"), works("b"), session("c")]);
     expect(words()).toBe("Pushes 3 branches, in this order. It waits until every session is done.");
@@ -402,9 +510,6 @@ describe("Push in this order", () => {
     expect(pushButton().disabled).toBe(true);
     tell(landing());
   });
-
-  const left = (id: string, files: number, more: Partial<SessionInfo> = {}, snapshot: Partial<SessionSnapshot> = {}) =>
-    session(id, { workLeft: { commits: 1, files }, ...more }, snapshot);
 
   it("commits what a row has left, by its button or C, and says what git refused", async () => {
     const { commit, tell } = show(landing(), [session("a"), left("b", 3), left("c", 1)]);

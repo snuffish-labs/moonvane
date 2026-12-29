@@ -773,6 +773,40 @@ describe("waking a coordinator", () => {
       expect((await s.lines(2)).at(-1)).toContain(`${DONE} Nothing waits to be pushed`);
     });
 
+    it("waits for no commit or push of one you left out, and says that it stays", async () => {
+      const s = await finishing();
+      const stays = { stays: "left-out", next: null, others: 0, opens: true } as const;
+      s.sessions.noteWayOut(s.filter, stays);
+      s.sessions.noteWayOut(s.upgrade, stays);
+      s.finish(s.filter);
+      s.finish(s.upgrade);
+      s.settle({ commits: 1, files: 2 });
+      await s.wait(WAKE_MS);
+      expect((await s.lines(1)).at(-1)).toBe(
+        "08:58 Every session you started is done, with all of the work that goes out committed. Nothing waits to be pushed, which is the person's to do or to ask for. The person left 2 sessions out, so nothing of them waits.",
+      );
+      // They never get done with those files, which is no news either.
+      s.wakeTurn();
+      s.settle({ commits: 1, files: 2 });
+      await s.wait(2 * WAKE_MS);
+      expect(s.told()).toBe(0);
+      expect(s.woken()).toHaveLength(1);
+    });
+
+    it("says of one built on what you left out that it stays too", async () => {
+      const s = await finishing();
+      const way = { next: null, others: 0, opens: true } as const;
+      s.sessions.noteWayOut(s.filter, { ...way, stays: "left-out" });
+      s.sessions.noteWayOut(s.upgrade, { ...way, stays: "built-on" });
+      s.finish(s.filter);
+      s.finish(s.upgrade);
+      s.settle();
+      await s.wait(WAKE_MS);
+      expect((await s.lines(1)).at(-1)).toContain(
+        "The person left 1 session out, so nothing of it waits. 1 session built on that stays too.",
+      );
+    });
+
     it("tells it once in a wake, as it is then, when one worked again before that went", async () => {
       const s = await finishing();
       s.finish(s.filter);

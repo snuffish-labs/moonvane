@@ -126,6 +126,7 @@ const COORDINATOR_PUSH = "coordinator:push";
 const COORDINATOR_COMMIT = "coordinator:commit";
 const COORDINATOR_LANDING = "coordinator:landing";
 const COORDINATOR_MOVE = "coordinator:move";
+const COORDINATOR_LEAVE_OUT = "coordinator:leave-out";
 /** The notes of a coordinator's repository, and what the user writes, rewords and removes there (main.ts pushes the changes). */
 const COORDINATOR_NOTES = "coordinator:notes";
 const COORDINATOR_ADD_NOTE = "coordinator:add-note";
@@ -272,8 +273,9 @@ function itsFolderOf(folder: unknown): string {
 function shownOf(arg: unknown): Shown {
   const { folder, onto, to, pulls, leaves, ready, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
-    const { session, branch, tip, opens } = recordOf(row);
-    return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
+    const { session, branch, tip, leftOut, opens } = recordOf(row);
+    const isKnown = typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip);
+    return isKnown && (leftOut === undefined || leftOut === true) && typeof opens === "boolean";
   };
   const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
   const isIds = (all: unknown): all is string[] => Array.isArray(all) && all.every((one) => typeof one === "string");
@@ -288,7 +290,9 @@ function shownOf(arg: unknown): Shown {
   return {
     ...{ folder: itsFolderOf(folder), onto, to, pulls, leaves },
     ...(ready && { ready }),
-    rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })),
+    rows: rows.map(({ session, branch, tip, leftOut, opens }) => ({
+      ...{ session, branch, tip, ...(leftOut && { leftOut }), opens },
+    })),
   };
 }
 
@@ -372,7 +376,7 @@ export interface MainSessionsDeps<
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
-  landings: Pick<Landings, "of" | "move" | "push" | "commit">;
+  landings: Pick<Landings, "of" | "move" | "leaveOut" | "push" | "commit">;
   worktrees: Pick<
     Worktrees,
     | "makeFor"
@@ -866,6 +870,11 @@ export function serveSessions<
     const { id, session, by } = recordOf(arg);
     if (by !== 1 && by !== -1) throw new Error("A session moves one place, by 1 or -1");
     return landings.move(idOf(id), idOf(session), by);
+  });
+  handle(COORDINATOR_LEAVE_OUT, (arg) => {
+    const { id, session, out } = recordOf(arg);
+    if (typeof out !== "boolean") throw new Error("A session is left out or put back, by true or false");
+    return landings.leaveOut(idOf(id), idOf(session), out);
   });
   handle(COORDINATOR_PUSH, (arg) => {
     const { id, shown } = recordOf(arg);

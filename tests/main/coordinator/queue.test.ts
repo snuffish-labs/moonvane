@@ -428,6 +428,7 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
   const landings = new Landings({
     ...{ sessions: () => c.sessions, file: join(root, "landing.json"), landed: join(root, "landed.json") },
     ...{
+      leftOut: join(root, "left-out.json"),
       changed: () => undefined,
       failed: c.failed,
       pushed: () => undefined,

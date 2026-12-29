@@ -14,6 +14,31 @@
   color: var(--fg);
 }
 
+/* Over the row's own target too, and wider than what shows: a click just beside the tick would open the session. */
+.kd-landing-tick {
+  position: relative;
+  z-index: var(--z-raised);
+  display: grid;
+  flex: none;
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+}
+.kd-landing-tick input {
+  width: var(--icon);
+  height: var(--icon);
+  margin: 0;
+  accent-color: var(--primary);
+}
+.kd-landing-tick input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+/* One you left out steps back, and stays as readable. */
+.kd-surf-row[data-left-out] .kd-surf-row-title {
+  color: var(--fg-2);
+  font-weight: 400;
+}
+
 /* What git said, in its own lines. */
 .kd-landing-said {
   white-space: pre-line;

@@ -819,6 +819,8 @@ export type MoonVaneBridge = {
     on(id: string, fn: (landings: Landing[]) => void, onError: (err: Error) => void): () => void;
     /** Moves `session` one place later (1) or earlier (-1), which makes the order yours; rejects with why it isn't kept. */
     move(id: string, session: string, by: 1 | -1): Promise<void>;
+    /** Leaves `session` out of every push until it is put back (`out` false); rejects with why that isn't kept. */
+    leaveOut(id: string, session: string, out: boolean): Promise<void>;
     /**
      * You pressed Landing's button at the order of one folder, as `shown`: pushes the branch of each of its sessions to
      * `origin`, in order, and none of another folder's. Resolves once all are pushed or one failed, which its row says;

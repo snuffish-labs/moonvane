@@ -181,6 +181,7 @@ claims.
 | Notes | What its sessions learned about the repository, for the next ones to read. | The Notes tab over its conversation. | N writes one · E edits | A coordinator. |
 | Landing | The order to push its sessions in, worked out from git, with why each stands where it does. Commit keeps what one left uncommitted. | The Landing tab over its conversation. | J K move a session, C commits | A coordinator. |
 | Push and open drafts | Pushes each branch after the other, and opens a draft pull request for each on GitHub or in Azure DevOps. | The button on Landing. | ⌘↵ | A coordinator; GitHub or Azure DevOps for the pull requests. |
+| Leave a session out | A session you untick on Landing stays on your computer, unpushed and without a pull request, until you tick it again. | The tick on its row on Landing. | | A coordinator. |
 | Several repositories | One coordinator can work in more than one, such as an API and the site that calls it. | Add a folder, over its conversation. | ⇧A | A coordinator. |
 | Its own questions | When two of its sessions would collide and nothing you said settles it, it asks you which goes first. | Over its message box, and a card in Needs you. | | A coordinator. |
 | Start it again | When the coordinator or one of its sessions stops, it says how far it was and you start it again. | On the turn that stopped, or under the coordinator's turn. | R | A coordinator. |

@@ -42,6 +42,8 @@ type LandingsDeps = {
   cardWaits: (id: string) => boolean;
   /** The profile's `landing.json`. */
   file: string;
+  /** The profile's `left-out.json`. */
+  leftOut: string;
   /** The profile's `landed.json`. */
   landed: string;
   /** The orders of coordinator `id` as they are now, one per folder. */
@@ -111,12 +113,24 @@ function isToSend(row: LandingRow, where: Pick<Landing, "pulls">): boolean {
 }
 const isLinks = (v: unknown): v is string[] => Array.isArray(v) && v.every((one) => typeof one === "string");
 
+/** Links of sessions by their coordinator's link, as `file` keeps them; throws when it can't be read. */
+function readLinks(file: string): Record<string, string[]> {
+  if (!existsSync(file)) return {};
+  const data: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const entries = Object.entries(isObject(data) ? data : {});
+  const kept = entries.filter((e): e is [string, string[]] => isLinks(e[1]));
+  if (!isObject(data) || kept.length !== entries.length) throw new Error(`${file} doesn't name sessions`);
+  return Object.fromEntries(kept);
+}
+
 export class Landings {
   #deps: LandingsDeps;
   /** By `keyOf`. */
   #known = new Map<string, Known>();
   /** Your orders, as links of sessions by the coordinator's link: of all its folders in one list. */
   #kept: Record<string, string[]> = {};
+  /** Those you left out, in the same way. */
+  #out: Record<string, string[]> = {};
   /** How many turns of each session have ended: Claude may have changed the same files again. */
   #ended = new Map<string, number>();
   /** The orders that are to be looked at and aren't yet, by `keyOf`: that reads all as it is then, so one is enough. */
@@ -134,12 +148,12 @@ export class Landings {
 
   /** Reads the orders you set. Throws when the file can't be read; the next order you set replaces it. */
   load(): void {
-    if (!existsSync(this.#deps.file)) return;
-    const data: unknown = JSON.parse(readFileSync(this.#deps.file, "utf8"));
-    const entries = Object.entries(isObject(data) ? data : {});
-    const kept = entries.filter((e): e is [string, string[]] => isLinks(e[1]));
-    if (!isObject(data) || kept.length !== entries.length) throw new Error(`${this.#deps.file} holds no orders`);
-    this.#kept = Object.fromEntries(kept);
+    this.#kept = readLinks(this.#deps.file);
+  }
+
+  /** Reads whom you left out. Throws when the file can't be read; the next one you leave out or put back replaces it. */
+  loadLeftOut(): void {
+    this.#out = readLinks(this.#deps.leftOut);
   }
 
   turnEnded(id: string): void {
@@ -222,6 +236,34 @@ export class Landings {
     const looked = this.#look(known);
     writeWhole(this.#deps.file, this.#kept);
     await looked;
+  }
+
+  /**
+   * You leave `session` out of what coordinator `id` sends (`out`), or put it back. That is kept until you change it, and
+   * until then no push has it and it doesn't wait to go.
+   */
+  async leaveOut(id: string, session: string, out: boolean): Promise<void> {
+    const known = this.#foldersOf(id)
+      .map((folder) => this.#of(id, folder))
+      .find((one) => one.own.includes(session));
+    if (!known) throw new Error("This session isn't in the order any more.");
+    if (known.pushing !== null) throw new Error("MoonVane is pushing in this order now.");
+    const sessions = this.#sessions();
+    const link = sessions.linkOf(id);
+    const its = sessions.linkOf(session);
+    const open = this.#links();
+    const others = Object.entries(this.#out).filter(([of]) => of !== link && open.has(of));
+    const left = [...(this.#out[link] ?? []).filter((one) => one !== its), ...(out ? [its] : [])];
+    const next = Object.fromEntries(left.length === 0 ? others : [...others, [link, left]]);
+    // Only what is kept holds: the page never says that one stays which a restart would send.
+    writeWhole(this.#deps.leftOut, next);
+    this.#out = next;
+    await this.#again(known);
+  }
+
+  #isOut(coordinator: string, session: string): boolean {
+    const [link, its] = [this.#linkOf(coordinator), this.#linkOf(session)];
+    return link !== undefined && its !== undefined && (this.#out[link] ?? []).includes(its);
   }
 
   /**
@@ -513,7 +555,8 @@ export class Landings {
       if (!moved && known.landing?.yours === yours && same(shown, arranged(known.own, kept))) return;
       known.at = at;
       if (moved || !known.read) known.read = await readWorks(now, signal);
-      const { own, rows } = await orderOf(home, known.read, kept, known.answers, signal);
+      const out = new Set(its.filter((s) => this.#isOut(id, s.id)).map((s) => s.id));
+      const { own, rows } = await orderOf(home, known.read, kept, out, known.answers, signal);
       known.answers.done();
       known.own = own;
       this.#tell(known, { onto: now.onto.branch, to: now.origin.to, yours, rows });
@@ -571,7 +614,7 @@ export class Landings {
 
   #withPush({ id, stopped }: Known, row: LandingRow, where: Order & { pulls: boolean }): LandingRow {
     const { to } = where;
-    const { pushed: there, pull: _, failed: __, noDrafts: ___, ...rest } = row;
+    const { pushed: there, pull: _, failed: __, noDrafts: ___, leftOut: ____, ...rest } = row;
     const landed = this.landed.of(this.#linkOf(id), this.#linkOf(row.session));
     const kept = landed?.to === to ? landed : null;
     // Also once its branch is gone from `origin`, as after its pull request was completed. When that was another address,
@@ -579,7 +622,12 @@ export class Landings {
     const pushed = landed?.tip === row.tip ? kept && { at: kept.at } : there;
     const pull = this.#pullOf(row, kept, where);
     const here = stopped?.session === row.session && stopped.tip === row.tip ? stopped : null;
-    const now: LandingRow = { ...rest, ...(pushed && { pushed }), ...(pull && { pull }) };
+    const now: LandingRow = {
+      ...rest,
+      ...(this.#isOut(id, row.session) && { leftOut: true }),
+      ...(pushed && { pushed }),
+      ...(pull && { pull }),
+    };
     if (!here) return now;
     // What you did yourself since has nothing left to say.
     const left = leftOf(now, where);

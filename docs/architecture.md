@@ -530,11 +530,17 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
 
+- `left-out.json` holds the sessions you unticked there, by the same links, which the window changes over
+  `coordinator:leave-out` ([decision 2428](decisions/2428-you-untick-what-stays-out-of-landing.md)). Such a row has `leftOut`,
+  keeps its place and is compared with those that go, but none of those with it, nor with what is built on it. `leftOf` and `wayOutOf` in
+  `src/shared/landing.ts` say that nothing of it is to be sent, so no other place counts it as waiting.
+
 - `Landings.push` is the only way to a push ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and only the
   window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
   refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
   (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
-  `shown.leaves` names the sessions a press leaves out, since their work isn't committed or is built on such work.
+  `shown.leaves` names the sessions a press leaves out: you unticked them, their work isn't committed, or it is built on
+  such work.
 
 - `Landings.commit` commits what one session left, when the window asks over `coordinator:commit`. `commitAll`
   (`landing-commit.ts`) first checks that the branch and the number of files are what the row had and that no merge

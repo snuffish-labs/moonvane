@@ -1059,6 +1059,15 @@ describe("a coordinator's tools", () => {
     expect(await pull()).toBeUndefined();
   });
 
+  it("says in its list which session you left out on Landing", async () => {
+    const { sessions, web, ask, id } = await working();
+    const report = await sessions.start(web, null);
+    const listed = async () => JSON.stringify(await ask(id, { tool: "list_sessions" }));
+    expect(await listed()).not.toContain("leftOut");
+    sessions.noteWayOut(report, { stays: "left-out", next: null, others: 0, opens: true });
+    expect(await listed()).toContain('"leftOut":true');
+  });
+
   it("still lists a session whose folder is gone, and says why it has no branch", async () => {
     const { sessions, web, id, ask } = await working();
     const tree = join(web, "trees", "4215");
