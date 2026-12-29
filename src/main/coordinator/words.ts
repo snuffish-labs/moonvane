@@ -18,10 +18,19 @@ import type { QuietCount } from "../sessions/sessions.js";
 
 /** The fewest characters a quote may have, but for one that asks for what `SENDS` finds. */
 const SHORTEST = 8;
-/** "push it", "open PR". Such a quote is widened to its whole sentence, so that no "don't" stays behind. */
-const SENDS = /\bpush|\bprs?\b/iu;
-/** Where a sentence ends: at its mark, an empty line, or what stands for something left out. */
-const ENDS = /[.!?…]+(?=\s|$)|\n\s*\n|\0/gu;
+/** "push it", "open PR", "set auto-merge". Such a quote may be short, and is widened to its whole sentence. */
+const SENDS = /\bpush|\bprs?\b|\b(auto)?merg|\bauto[\s-]?complet/iu;
+/** What turns a sentence around or puts a condition on it, in English and Swedish. A quote that leaves one out is widened too. */
+const TURNS = new RegExp(
+  String.raw`\b(${[
+    "not|cannot|never|no|nor|none|nothing|without|unless|until|till|except|only|if|when|once|before|after|but|first|wait|hold",
+    "as soon as|as long as|(do|does|did|ca|wo|is|are|should|must|would|could)n['’]?t",
+    "inte|ej|aldrig|ingen|inget|inga|utan|om|ifall|när|innan|förrän|tills|efter|först|bara|men|vänta|så fort|så snart",
+  ].join("|")})(?!\p{L})`,
+  "iu",
+);
+/** Where a sentence ends: at its mark, an empty line, the next item of a list, or what stands for something left out. */
+const ENDS = /[.!?…]+(?=\s|$)|\n\s*\n|\n(?=\s*([*•-]|\d+[.)])\s)|\0/gu;
 
 /** Something the user typed to a coordinator, for the work it has now. */
 type Typed = { at: number; text: string };
@@ -140,6 +149,9 @@ function sentenceOf(text: string, start: number, end: number): string {
   const to = /[.!?…]$/.test(text.slice(start, end)) ? end : (ends.find((e) => e.index >= end)?.index ?? text.length);
   return text.slice(from ? from.index + from[0].length : 0, to).replace(/^[\s*•-]+/, "");
 }
+
+/** Whether `whole` says a "not", an "if" or the like that its part `quote` leaves out. */
+const turnsMore = (whole: string, quote: string) => TURNS.test(whole.replace(quote, "\0"));
 
 export class Words {
   #file: string;
@@ -275,7 +287,8 @@ export class Words {
       const [found] = still.matchAll(finder);
       if (!found) continue;
       const { index } = found;
-      const quoted = oneLine(SENDS.test(asked) ? sentenceOf(still, index, index + found[0].length) : found[0]);
+      const whole = sentenceOf(still, index, index + found[0].length);
+      const quoted = oneLine(SENDS.test(asked) || turnsMore(whole, found[0]) ? whole : found[0]);
       const known = kept.words.find((w) => !w.ended && w.saidAt === at && w.quote === quoted);
       if (known) return known;
       const word: Word = { id: newId(), quote: quoted, saidAt: at, ended: null };

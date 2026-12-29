@@ -153,10 +153,14 @@ export function useSearch(props: {
     );
   }, [bridge, search, within]);
 
+  // A send holds on to `readNow` until it ends, and you may look for something else by then.
+  const readTyped = () => read({ words: typed, order, done });
+  const latestRead = useRef(readTyped);
+  latestRead.current = readTyped;
   const readNow = useCallback(() => {
     setSearch((was) => (was.state === "failed" ? { state: "reading" } : was));
-    void read({ words: typed, order, done });
-  }, [read, typed, order, done]);
+    void latestRead.current();
+  }, []);
   // As for the sprint: a new token for the same person shows as their work read without trouble.
   const refused = useRef(false);
   refused.current = shown && "error" in search && search.error?.refused === true;
