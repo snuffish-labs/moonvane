@@ -127,7 +127,7 @@ import { useLaunchView } from "./launch-view.js";
 import { belongsTo, splitAt } from "./needs-you/belongs.js";
 import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { listed, opening } from "./needs-you/place.js";
+import { listed, named, opening } from "./needs-you/place.js";
 import { nextIn } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./parts/Avatar.js";
@@ -2532,7 +2532,7 @@ function App({ views }: { views: SessionViews }) {
   // From the palette: over what is open in Work, so Esc goes to the tab behind it.
   const openItem = ({ organization, id, title }: OpenItem) =>
     go({ view: "devops", open: [{ organization, id, title }] });
-  const links = linksOf(behind, go, inbox, sessionName);
+  const links = linksOf({ ...behind, "needs-you": named(waiting.here, behind["needs-you"]) }, go, inbox, sessionName);
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
@@ -3184,6 +3184,7 @@ function App({ views }: { views: SessionViews }) {
                 devOpsOffline={isDevOpsOffline(azureWork, azureDiscussions)}
                 repositoryOf={(item) => repositoryIn(item, inbox, sessions)}
                 onOpenMentioned={openMentioned}
+                picture={bridge().items.picture}
                 onFix={(build, step) => startFix(build, step, null)}
                 onNotNow={(d) => setAside(d, true)}
                 onOpenComment={(c) => openPullOf(keyOf({ ...c, id: c.pull }), c.thread)}

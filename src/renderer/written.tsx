@@ -20,8 +20,11 @@ import type { LinkPlace, PullKey } from "./window/came-from.js";
 /** The organizations the sign-in reaches: a link to any other opens outside the app. */
 export const SignedIn = createContext<readonly string[]>([]);
 
-/** What a text is written on. `onItem` opens another item from there; a pull request's opens over the window's links. */
-type On = { item: WorkItemKey; onItem: (item: OpenItem) => void } | { pull: PullKey };
+/**
+ * What a text is written on. `onItem` opens another item from there; a pull request's opens over the window's links. In
+ * a `list` you aren't on what the text is about, so a link to that opens too.
+ */
+type On = { item: WorkItemKey; onItem: (item: OpenItem) => void } | { pull: PullKey } | { list: true };
 
 /** `back`: the address of the link you came back to, until it has had the focus. */
 const Written = createContext<{ on: On; back: RefObject<string | null> } | null>(null);
@@ -113,7 +116,7 @@ function openerOf(href: string, on: On, links: Links, organizations: readonly st
   if (kind === "pull") return links.toPull({ organization, id, place }, pull, href);
   if ("item" in on && on.item.organization === organization && on.item.id === id) return null;
   const item = { organization, id, title: "" };
-  return "pull" in on ? () => links.onItem(item, pull, href) : () => on.onItem({ ...item, link: href });
+  return "item" in on ? () => on.onItem({ ...item, link: href }) : () => links.onItem(item, pull, href);
 }
 
 /** A link in a text. With a modifier key it opens outside the app, wherever it leads. */

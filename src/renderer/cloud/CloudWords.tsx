@@ -2,7 +2,6 @@
 
 import type { CloudSaid } from "../../shared/cards.js";
 import { CommentMarkdown } from "../chat/Markdown.js";
-import "../pulls/pulls.css";
 import "./cloud-words.css";
 
 /** The page loads nothing from the web, so a picture is the way to it. */

@@ -94,6 +94,7 @@ function NeedsYou({
       onOpenComment={() => undefined}
       repositoryOf={() => null}
       onOpenMentioned={() => undefined}
+      picture={async () => ""}
       onOpenCloud={() => undefined}
       earlier={[]}
       onReopen={() => undefined}
@@ -198,7 +199,7 @@ describe("Needs you", () => {
       undo: vi.fn(),
     };
     const comment = { id: 1, author: { name: "Mira K." }, text: "Which?", created: new Date(NOW).toISOString() };
-    const about = { organization: "harbor/web", id: 7, title: "Zoom", comment } as Discussion;
+    const about = { organization: "harbor/web", id: 7, title: "Zoom", comments: [], comment } as unknown as Discussion;
     const mention = (project: string) => mentionEntry({ ...about, project });
     const { rerender } = render(<NeedsYou queue={[mention("web")]} only={place} elsewhere={4} {...props} />);
     expect(document.querySelector(".kd-needs-card-head")?.textContent).not.toContain("web");
@@ -781,7 +782,12 @@ describe("mentions on work items (plan DO8)", () => {
     id,
     type: "User Story",
     title: "Retry declined card payments",
-    comments: [],
+    comments: [
+      {
+        ...{ id: 7, author: { name: "Anna L." }, created: new Date(NOW - 2 * 3_600_000).toISOString(), edited: false },
+        text: { format: "markdown", text },
+      },
+    ],
     waits: "you",
     with: { name: "Anna L." },
     comment: { id: 7, author: { name: "Anna L." }, text, created: new Date(NOW - 2 * 3_600_000).toISOString() },
@@ -802,7 +808,8 @@ describe("mentions on work items (plan DO8)", () => {
     render(<Queue queue={[question, ...mentions]} go={go} />);
     expect(screen.getByRole("button", { name: /Mention.*Anna L\.: In which language\?.*2h/ })).toBeTruthy();
     fireEvent.keyDown(window, { key: "j" });
-    expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Retry declined card payments" })).toBeTruthy();
+    expect(screen.getByText("In which language?")).toBeTruthy();
     expect(screen.getByText("Mention · #9012")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Enter" });
     expect(go).toHaveBeenCalledExactlyOnceWith(thread(first));
@@ -844,7 +851,21 @@ describe("mentions on work items (plan DO8)", () => {
     render(<Queue queue={[question, ...mentions]} />);
     fireEvent.click(screen.getByRole("radio", { name: "Work 2" }));
     expect(screen.queryByText("Which page first?")).toBeNull();
-    expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
+    expect(screen.getByText("In which language?")).toBeTruthy();
+  });
+
+  it.each([
+    ["markdown", "@Anna L. see [the item](https://example.test/9012), **not** `main`"],
+    ["html", '<p>@Anna L. see <a href="https://example.test/9012">the item</a>, <b>not</b> <code>main</code></p>'],
+  ] as const)("show the comment as it was written in %s, and its row the words alone", (format, text) => {
+    const words = "@Anna L. see the item, not main";
+    const said = mention(9060, words);
+    said.comments = said.comments.map((c) => ({ ...c, text: { format, text } }));
+    render(<Queue queue={[question, mentionEntry(said)]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Mention.*Anna L\.: @Anna L\. see the item, not main/ }));
+    expect(screen.getByRole("link", { name: "the item" }).getAttribute("href")).toBe("https://example.test/9012");
+    expect(screen.getByText("main").localName).toBe("code");
+    expect(document.querySelector(".kd-needs-words")?.textContent).toBe(words);
   });
 
   it("are something that needs you, with no card", () => {
@@ -1017,10 +1038,36 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
     expect(counts).toEqual(["2", "1", "0", "0", "0", "1", "0"]);
     fireEvent.keyDown(window, { key: "j" });
-    within(pulls).getByText("Jonas B. on Retry status");
+    within(pulls).getByRole("heading", { name: "Retry status" });
+    within(pulls).getByText("Jonas B.");
+    within(pulls).getByText("Chrome, at 1280px.");
     fireEvent.keyDown(window, { key: "Enter" });
     fireEvent.click(within(pulls).getByRole("button", { name: /^Open the pull request/ }));
     expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
+  });
+
+  it("show a program's comment with its fold and its table, and its row without their signs", () => {
+    const text = [
+      "> :heavy_check_mark: Coverage check succeeded.",
+      ">&nbsp;&nbsp;118/120 (98.33 %) lines are covered up to [Update 7](https://example.test/7).",
+      "",
+      "<details>",
+      "<summary>Details</summary>",
+      "",
+      "|File|Covered|",
+      "|:---|:---|",
+      "|[Refund.cs](https://example.test/refund)|12/12|",
+      "",
+      "</details>",
+    ].join("\n");
+    render(<Queue queue={[question, ...commentEntries([{ ...comment, text }])]} />);
+    const row = screen.getByRole("button", { name: /^Comment/ });
+    expect(row.querySelector(".kd-needs-row-text")?.textContent).toBe(
+      "Jonas B.: ✔️ Coverage check succeeded. 118/120 (98.33 %) lines are covered up to Update 7.",
+    );
+    fireEvent.click(row);
+    expect(screen.getByText("Details").closest("details")?.open).toBe(false);
+    expect(screen.getByRole("cell", { name: "Refund.cs", hidden: true })).toBeTruthy();
   });
 
   it("share one card when they are on the same pull request, which lists them and opens at the first", () => {

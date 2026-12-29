@@ -16,6 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../src/renderer/devops/DevOpsView.js";
 import { pullList } from "../../src/renderer/example/pull-list-data.js";
 import { Linked } from "../../src/renderer/linked.js";
+import { NeedsYou } from "../../src/renderer/needs-you/NeedsYou.js";
+import { named } from "../../src/renderer/needs-you/place.js";
 import { keyOf } from "../../src/renderer/pulls/next.js";
 import { PullsView } from "../../src/renderer/pulls/PullsView.js";
 import { ReviewSession } from "../../src/renderer/pulls/ReviewSession.js";
@@ -24,6 +26,7 @@ import { linksOf } from "../../src/renderer/window/came-from.js";
 import { useViewFocus } from "../../src/renderer/window/focus.js";
 import { type To, useRoute } from "../../src/renderer/window/route.js";
 import { SignedIn, targetOf } from "../../src/renderer/written.js";
+import { commentEntries, mentionEntry } from "../../src/shared/entries.js";
 import { focusedFile } from "../helpers/code-lines.js";
 import { windowAt } from "../helpers/setup-ui-sdk.js";
 import { heldBy, writeIn } from "../helpers/write-in.js";
@@ -144,6 +147,21 @@ const devOps = {
   } as unknown as ComponentProps<typeof DevOpsView>["items"],
 };
 
+/** A mention, then a comment on a pull request of yours, with a link to that pull request in it. */
+const newComment = {
+  ...{ organization, repositoryId: the(1482).repositoryId, pull: 1482, title: "Retry", thread: 4, comment: 1 },
+  ...{ author: "Anna Lind", path: null, line: null, published: "2026-12-26T11:00:00Z" },
+  text: `See [this change](${pullUrl(1482)}) and [the task](${itemUrl(9013)})`,
+};
+const queue = [mentionEntry(discussion), ...commentEntries([newComment])];
+const nothing = () => {};
+const needsYou = {
+  ...{ queue, sending: [], said: "", buildsTrouble: null, earlier: [], mac: true, wrap: false, now: NOW },
+  ...{ answer: nothing, undo: nothing, onFix: nothing, onOpenCloud: nothing, onNotNow: nothing, onReopen: nothing },
+  ...{ onOpenComment: nothing, onOpenMentioned: nothing, onHandOff: nothing, onNewSession: nothing },
+  ...{ repositoryOf: () => null, sessionName: String, picture: never },
+};
+
 let go: (to: To) => void;
 const opened = vi.fn();
 
@@ -157,7 +175,14 @@ function Views() {
   inSession.current ||= view === "session";
   return (
     <SignedIn value={[organization]}>
-      <Linked value={linksOf(route, move, inbox, (id) => `Session ${id}`)}>
+      <Linked
+        value={linksOf(
+          { ...route, "needs-you": named(queue, route["needs-you"]) },
+          move,
+          inbox,
+          (id) => `Session ${id}`,
+        )}
+      >
         <main ref={main} tabIndex={-1}>
           {view === "pulls" && (
             <PullsView
@@ -178,6 +203,7 @@ function Views() {
               />
             </div>
           )}
+          {view === "needs-you" && <NeedsYou {...needsYou} at={route["needs-you"]} onAt={change.needsYou} go={move} />}
           {view === "devops" && <DevOpsView {...devOps} now={NOW} at={devops} onAt={change.devops} />}
         </main>
       </Linked>
@@ -288,6 +314,32 @@ describe("the address of a link", () => {
     "https://github.com/harbor/web/pull/87x",
     "https://github.com/harbor/web/issues/87",
   ])("%j is not", (url) => expect(targetOf(url)).toBeNull());
+});
+
+describe("a link in Needs you", () => {
+  it("opens the item that a mention names, and Esc comes back to it on the same card", async () => {
+    show({ view: "needs-you" });
+    expect(await follow("that")).toBe(true);
+    await page(9013);
+    expect(await screen.findByRole("button", { name: "Needs youEsc" })).toBeTruthy();
+    esc();
+    const back = await link("that");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
+  it("opens from a comment that isn't the first card, also the pull request it is on, and comes back to that", async () => {
+    show({ view: "needs-you" });
+    fireEvent.keyDown(window, { key: "j" });
+    expect(await follow("this change")).toBe(true);
+    expect(picked(1482)).toBeTruthy();
+    esc();
+    const back = await link("this change");
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    // Come back to any other way, the card has the focus.
+    act(() => go({ view: "devops" }));
+    act(() => go({ view: "needs-you" }));
+    await waitFor(() => expect(document.activeElement?.className).toBe("kd-needs-open"));
+  });
 });
 
 describe("a link on a work item", () => {

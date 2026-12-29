@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { commentWords } from "../../src/shared/plain-text.js";
+
+describe("a comment's words on one line", () => {
+  it.each([
+    ["**Bold**, `code`\nand [a link](https://example.test)", "Bold, code and a link"],
+    [":warning: 12&nbsp;%<br>of &lt;main&gt; :not_one:", "⚠️ 12 % of <main> :not_one:"],
+    ["|File|Lines|\n|:---|---:|\n|a.ts|12|\n\nDone", "File Lines a.ts 12 Done"],
+    [
+      "Passed.\n<details>\n<summary>More</summary>\n<details>\ninner\n</details>\nouter\n</details>\nBye",
+      "Passed. Bye",
+    ],
+    ["<details>\n<summary>Only this</summary>\n\nand its fold\n</details>", "Only this and its fold"],
+    ["Either a | b or #12", "Either a | b or #12"],
+  ])("%j", (markdown, words) => expect(commentWords(markdown)).toBe(words));
+});

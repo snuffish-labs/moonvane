@@ -1,6 +1,6 @@
 /* Needs you (docs/design/README.md, "Needs you"). Role tokens only. */
 
-/* The page scrolls over the keys at the view's foot. */
+/* The page scrolls over the keys at the view's foot, across the window: its scrollbar stands at the window's edge. */
 .kd-needs {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -11,10 +11,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: var(--composer);
-  max-width: 100%;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-4);
+  padding: var(--space-6) max(var(--space-4), calc((100% - var(--composer)) / 2 + var(--space-4)));
   box-sizing: border-box;
   overflow-y: auto;
   max-height: 100%;
@@ -166,6 +163,11 @@
 .kd-needs-said-to-you {
   margin: 0;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+/* What people wrote reads at the card's text size, a long word or address broken to stay in it. */
+.kd-needs-words .kd-md {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
 }
 .kd-needs-why {
   margin: 0;

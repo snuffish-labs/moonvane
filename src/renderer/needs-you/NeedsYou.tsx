@@ -50,7 +50,7 @@ import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
 import { FILTERS, filtered, fits, type Listed, listed, type NeedsYouAt, shownCard } from "./place.js";
 import { Quiet } from "./Quiet.js";
-import { CommentList, SaidView } from "./Said.js";
+import { Commented, CommentList, Mentioned, SaidView } from "./Said.js";
 import { answeredAt } from "./ways.js";
 
 // Few have a cloud session that asks, so its card stays out of the window's first paint.
@@ -228,11 +228,14 @@ function OpenBody(props: {
   answer: (item: Waiting, answer: QueueAnswer) => void;
   /** Goes where the entry is answered. */
   goTo: (item: Counted) => void;
+  picture: NeedsYouProps["picture"];
+  /** The link in it that you came back to. */
+  back: string | null;
   onNotNow: (item: MentionEntry) => void;
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   onHandOff: (sessionId: string) => boolean | void;
 }) {
-  const { item, inPlan, skip, goTo, onNotNow, onFix, ...rest } = props;
+  const { item, inPlan, skip, goTo, onNotNow, onFix, picture, back, ...rest } = props;
   const chips = useKeys(rest.mac);
   if ("plan" in item) {
     return (
@@ -266,19 +269,28 @@ function OpenBody(props: {
   const said = { way: wayOf(item, chips).label, mac: rest.mac, onOpen: () => goTo(item), skip };
   if ("mention" in item) {
     const { title, comment } = item.mention;
-    return <SaidView note={title} said={comment.text} {...said} onNotNow={() => onNotNow(item)} />;
+    return (
+      <SaidView title={title} from={comment.author.name} {...said} onNotNow={() => onNotNow(item)}>
+        <Mentioned mention={item.mention} {...{ picture, back }} />
+      </SaidView>
+    );
   }
   if ("comments" in item) {
-    const [{ author, title, text }, ...more] = item.comments;
-    if (more.length === 0) return <SaidView note={`${author} on ${title}`} said={text} {...said} />;
+    const [first, ...more] = item.comments;
+    if (more.length === 0)
+      return (
+        <SaidView title={first.title} from={first.author} {...said}>
+          <Commented comment={first} back={back} />
+        </SaidView>
+      );
     return (
-      <SaidView note={null} said={wordsOf(item).title} {...said}>
-        <CommentList comments={item.comments} />
+      <SaidView title={wordsOf(item).title} from={null} {...said}>
+        <CommentList comments={item.comments} back={back} />
       </SaidView>
     );
   }
   const { push } = item.push;
-  return <SaidView note={push.by && `Pushed by ${push.by}`} said={pushSentence(push)} {...said} />;
+  return <SaidView title={pushSentence(push)} from={push.by && `Pushed by ${push.by}`} {...said} />;
 }
 
 /** The keys of a coordinator's proposal. */
@@ -366,6 +378,8 @@ interface NeedsYouProps {
   repositoryOf: (item: Counted) => string | null;
   /** Opens the pull request on GitHub that a mention is on. */
   onOpenMentioned: (mention: Discussion) => void;
+  /** Reads a picture in what someone wrote on a work item of `organization`, as a data URL. */
+  picture: (organization: string, src: string) => Promise<string>;
   /** Not now: the mention leaves Needs you, and stays in Work's Threads. */
   onNotNow: (mention: Discussion) => void;
   /** Answered cards still in the outbox, oldest first. */
@@ -422,7 +436,7 @@ export function NeedsYou(props: NeedsYouProps) {
     sending,
     order = "least-sure",
     said,
-    at: { open, filter },
+    at: { open, filter, linked = null },
     onAt,
     answer,
     undo,
@@ -436,6 +450,7 @@ export function NeedsYou(props: NeedsYouProps) {
     covered = false,
     onOpenComment,
     onOpenMentioned,
+    picture,
     earlier,
     onReopen,
   } = props;
@@ -448,7 +463,7 @@ export function NeedsYou(props: NeedsYouProps) {
   };
   const about = (item: Counted) => aboutOf(item, sessionName);
   const placed = (item: Counted) => [place(item), about(item)].filter((s) => s !== null).join(" ");
-  const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id })), [onAt]);
+  const onOpen = useCallback((id: string) => onAt((was) => ({ ...was, open: id, linked: null })), [onAt]);
   const goTo = useCallback(
     (item: Entry) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
@@ -575,7 +590,8 @@ export function NeedsYou(props: NeedsYouProps) {
         className="kd-needs-open"
         data-plan-state={"plan" in item ? item.plan.state : undefined}
         tabIndex={-1}
-        data-view-focus
+        // The link you came back to has the focus instead.
+        data-view-focus={linked === null || undefined}
       >
         {openCardHead(item)}
         <OpenBody
@@ -587,6 +603,8 @@ export function NeedsYou(props: NeedsYouProps) {
           answer={answer}
           goTo={goTo}
           onNotNow={setAside}
+          picture={picture}
+          back={linked}
           onFix={onFix}
           onHandOff={onHandOff}
         />
@@ -658,7 +676,7 @@ export function NeedsYou(props: NeedsYouProps) {
           value={filter}
           onValueChange={(v) => {
             const picked = FILTERS.find((f) => f.value === v)?.value ?? "all";
-            onAt((was) => ({ ...was, filter: picked }));
+            onAt((was) => ({ ...was, filter: picked, linked: null }));
           }}
         >
           {FILTERS.map((f) => (

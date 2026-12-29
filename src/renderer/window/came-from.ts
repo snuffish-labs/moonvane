@@ -31,6 +31,7 @@ function cameFrom(
       to: { view, tab, open, from, linked: written ?? to?.id ?? null },
     };
   }
+  if (view === "needs-you") return { name: "Needs you", to: { view, ...at[view], linked: written ?? null } };
   const returned = on && keyOf(on);
   // The first row counts as picked before any was.
   if (view === "pulls" && on) {
@@ -60,7 +61,7 @@ function isTo(p: InboxPull, to: Parameters<Links["toPull"]>[0]): boolean {
 
 /** What the links that stand in `at` do. */
 export const linksOf = (at: Route, go: Go, inbox: Inbox, sessionName: (id: string) => string): Links => ({
-  onItem: (item, on) => go({ view: "devops", open: [item], from: cameFrom(at, { on }, sessionName) }),
+  onItem: (item, on, written) => go({ view: "devops", open: [item], from: cameFrom(at, { on, written }, sessionName) }),
   toPull: (to, on, written) => {
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
     const pull = pulls.find((p) => isTo(p, to));

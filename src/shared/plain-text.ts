@@ -27,3 +27,66 @@ export function firstSentence(text: string): string {
   }
   return first.trim();
 }
+
+/** The named entities Azure DevOps comments use; the Markdown parser leaves every entity as literal text. */
+const ENTITIES: Record<string, string> = { nbsp: "\u00a0", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** The shortcodes Azure Pipelines and teammates write; any other stays as typed. */
+const EMOJI: Record<string, string> = {
+  heavy_check_mark: "✔️",
+  white_check_mark: "✅",
+  x: "❌",
+  heavy_multiplication_x: "✖️",
+  warning: "⚠️",
+  information_source: "ℹ️",
+  exclamation: "❗",
+  question: "❓",
+  bulb: "💡",
+  rocket: "🚀",
+  tada: "🎉",
+  thumbsup: "👍",
+  "+1": "👍",
+  thumbsdown: "👎",
+  "-1": "👎",
+  red_circle: "🔴",
+  green_circle: "🟢",
+  yellow_circle: "🟡",
+};
+
+function codePoint(n: number, raw: string): string {
+  return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : raw;
+}
+
+/** Text as a reader sees it: `&nbsp;`, `&#39;` and `:warning:` turned into the characters they stand for. */
+export function commentText(text: string): string {
+  return text
+    .replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (raw, dec, hex, name) => {
+      if (dec) return codePoint(Number.parseInt(dec, 10), raw);
+      if (hex) return codePoint(Number.parseInt(hex, 16), raw);
+      return ENTITIES[name] ?? raw;
+    })
+    .replace(/:([a-z0-9_+-]+):/g, (raw, name: string) => EMOJI[name] ?? raw);
+}
+
+/** What a comment says outside its folds, or all of it where that is nothing. */
+function unfolded(markdown: string): string {
+  let depth = 0;
+  const outside = markdown.split(/(<\/?details>)/i).filter((part) => {
+    if (/^<details>$/i.test(part)) depth++;
+    else if (/^<\/details>$/i.test(part)) depth = Math.max(0, depth - 1);
+    else return depth === 0;
+    return false;
+  });
+  const said = outside.join("\n");
+  return said.trim() ? said : markdown.replace(/<\/?(?:details|summary)>/gi, " ");
+}
+
+/** What someone wrote in a comment, on one line: no Markdown signs, folds or table lines, for a row or a notification. */
+export function commentWords(markdown: string): string {
+  const words = unfolded(markdown)
+    .replace(/<br\s*\/?>/gi, " ")
+    // A table's rule under its head says nothing, and its cells are words apart.
+    .replace(/^[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)+[ \t:-]*$/gm, "")
+    .replace(/^[ \t]*\|.*$/gm, (row) => row.replaceAll("|", " "));
+  return commentText(plainText(words)).replace(/\s+/g, " ").trim();
+}

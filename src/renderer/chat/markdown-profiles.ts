@@ -5,6 +5,7 @@
 import type { BlockNode, InlineNode, MarkdownDocument, MarkdownExtension, ParseOptions } from "@tanstack/markdown";
 import { streamingMarkdownExtension } from "@tanstack/markdown/extensions/streaming";
 import { parseMarkdown } from "@tanstack/markdown/parser";
+import { commentText } from "../../shared/plain-text.js";
 
 /**
  * Claude's text, while it streams and after: each update parses the whole text again, and the streaming extension
@@ -21,46 +22,6 @@ export const FILE: Readonly<ParseOptions> = Object.freeze({ frontmatter: true, h
 
 export function parseFile(source: string): MarkdownDocument {
   return parseMarkdown(source, FILE);
-}
-
-/** The named entities Azure DevOps comments use; the parser leaves every entity as literal text. */
-const ENTITIES: Record<string, string> = { nbsp: "\u00a0", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
-/** The shortcodes Azure Pipelines and teammates write; any other stays as typed. */
-const EMOJI: Record<string, string> = {
-  heavy_check_mark: "✔️",
-  white_check_mark: "✅",
-  x: "❌",
-  heavy_multiplication_x: "✖️",
-  warning: "⚠️",
-  information_source: "ℹ️",
-  exclamation: "❗",
-  question: "❓",
-  bulb: "💡",
-  rocket: "🚀",
-  tada: "🎉",
-  thumbsup: "👍",
-  "+1": "👍",
-  thumbsdown: "👎",
-  "-1": "👎",
-  red_circle: "🔴",
-  green_circle: "🟢",
-  yellow_circle: "🟡",
-};
-
-function codePoint(n: number, raw: string): string {
-  return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : raw;
-}
-
-/** Text as a reader sees it: `&nbsp;`, `&#39;` and `:warning:` turned into the characters they stand for. */
-export function commentText(text: string): string {
-  return text
-    .replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (raw, dec, hex, name) => {
-      if (dec) return codePoint(Number.parseInt(dec, 10), raw);
-      if (hex) return codePoint(Number.parseInt(hex, 16), raw);
-      return ENTITIES[name] ?? raw;
-    })
-    .replace(/:([a-z0-9_+-]+):/g, (raw, name: string) => EMOJI[name] ?? raw);
 }
 
 const DETAILS_OPEN = /^\s*<details>\s*(?:<summary>(.*?)<\/summary>)?\s*$/i;

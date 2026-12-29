@@ -993,6 +993,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         onNotNow={() => undefined}
         repositoryOf={() => null}
         onOpenMentioned={() => undefined}
+        picture={async () => ""}
         onOpenComment={() => undefined}
         onOpenCloud={() => undefined}
         earlier={[]}

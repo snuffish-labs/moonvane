@@ -82,6 +82,9 @@ a pull request that isn't in your list opens on GitHub. The mention leaves once 
 if it was in a review. On your own open pull request it stands with the new comments instead. A mention of a team you are
 in doesn't count.
 
+Mentions and comments look as they do where they were written, with code, tables and links. A link to a work item, an issue or a
+pull request that MoonVane has opens here, and Esc brings you back to the card you were reading.
+
 ## Questions Claude asked in the chat
 
 Claude sometimes asks in plain text at the end of a reply instead of with a card. Those questions stand under the cards

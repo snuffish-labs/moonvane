@@ -68,7 +68,7 @@ it.each([
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Meta+0");
-    await window.getByRole("heading", { name: /^Should the email/ }).waitFor();
+    await window.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor();
     await window.addScriptTag({ content: axe.source });
     for (const width of [1440, 900]) {
       await window.setViewportSize({ width, height: 900 });
@@ -89,10 +89,10 @@ it.each([
     await clean();
     // Skip wraps to the first.
     await window.keyboard.press("s");
-    await window.getByRole("heading", { name: /^Should the email/ }).waitFor();
+    await window.getByRole("heading", { name: /^Retry declined card payments/ }).waitFor();
     // ⌘J walks the mentions too, and ↵ opens the item with Threads behind it.
     await window.keyboard.press("Meta+j");
-    await window.getByRole("heading", { name: /^Can I clean the logs/ }).waitFor();
+    await window.getByRole("heading", { name: /^Refund webhook writes/ }).waitFor();
     await window.keyboard.press("Enter");
     await window.getByRole("region", { name: /#9052$/ }).waitFor();
     await window.keyboard.press("Escape");

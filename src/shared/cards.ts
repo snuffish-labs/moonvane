@@ -14,7 +14,7 @@ import type { ApprovalCard, Card, ChatQuestion, ProposalCard, WaitingSurface } f
 import type { Ended, Pull, Said } from "../main/cloud/cloud-pull.js";
 import type { CloudRow, CloudSession } from "../main/cloud/cloud-sessions.js";
 import { firstWords } from "./cloud-words.js";
-import { plainText } from "./plain-text.js";
+import { commentWords, plainText } from "./plain-text.js";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
 export type SurfaceAsk = WaitingSurface & { kind: "surface" };
@@ -146,6 +146,15 @@ type Words = {
 /** `s`, or its first `n` characters with an ellipsis for the rest. */
 export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** The comment that a mention stands in, as it was written; undefined when the list came without it. */
+export const saidIn = ({ comments, comment: { id } }: Discussion) => comments.find((c) => c.id === id)?.text;
+
+/** A mention's words on one line. */
+function mentionWords(mention: Discussion): string {
+  const said = saidIn(mention);
+  return said?.format === "markdown" ? commentWords(said.text) : mention.comment.text;
+}
+
 /** `s` on one line: a command of several lines reads as one. */
 export const oneLine = (s: string) => s.replace(/\s+/g, " ");
 
@@ -253,13 +262,17 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       body: cut(message, 200),
     };
   },
-  mention: ({ id, comment: { author, text } }) => ({
-    kind: "Mention",
-    row: `${author.name}: ${text}`,
-    menu: `${author.name}: ${line(text)}`,
-    title: `${author.name} mentioned you on #${id}`,
-    body: cut(text, 200),
-  }),
+  mention: (mention) => {
+    const { author } = mention.comment;
+    const words = mentionWords(mention);
+    return {
+      kind: "Mention",
+      row: `${author.name}: ${words}`,
+      menu: `${author.name}: ${line(words)}`,
+      title: `${author.name} mentioned you on #${mention.id}`,
+      body: cut(words, 200),
+    };
+  },
   build: (build) => ({
     kind: build.elsewhere ? "Check" : "Build",
     row: buildWords(build),
@@ -282,12 +295,13 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
       const row = `${all.length} new from ${from}`;
       return { kind: "Comments", row, menu: says, title: says, body: cut(commentedOn(all), 200) };
     }
+    const words = commentWords(text);
     return {
       kind: "Comment",
-      row: `${author}: ${text}`,
-      menu: `${author}: ${line(text)}`,
+      row: `${author}: ${words}`,
+      menu: `${author}: ${line(words)}`,
       title: `${author} commented on ${numbered(all[0])}`,
-      body: cut(text, 200),
+      body: cut(words, 200),
     };
   },
   cloud: (ask) => ({
