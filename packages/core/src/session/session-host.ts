@@ -1,6 +1,8 @@
 // MoonVane's native session host process (utilityProcess entrypoint).
 // Supports `--pool` for multiplexed sessions over transferred MessagePorts, or standalone single-session mode.
 
+import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   createSdkMcpServer,
@@ -47,7 +49,9 @@ import {
   SAID_FLAG,
   type SignIn,
   type SubagentInfo,
+  worktreesOf,
 } from "../protocol.js";
+import { followClaudeCode } from "../runtime/claude-process.js";
 import {
   currentSessionContext,
   installStopHandlers,
@@ -65,6 +69,7 @@ import {
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { APP_PROMPT, appServer } from "./app-tools.js";
+import { runShell } from "./bash.js";
 import { CHECKLIST_PROMPT, CHECKLIST_SERVER, checklistServer } from "./checklist.js";
 import { keepChecklist, readChecklist } from "./checklist-store.js";
 import { coordinatorFeature, STARTED_PROMPT, startedTools } from "./coordinator.js";
@@ -378,6 +383,12 @@ type Whose = Pick<ParsedArgs, "worktreeOf" | "trustFor" | "trustedBefore">;
 /** The name `trustFor` ends in. */
 const repositoryIn = (trustFor: string) => trustFor.slice(trustFor.lastIndexOf("/") + 1);
 
+/** Whether `repository` was remembered on a worktree's card with the settings that `cwd`, it or a worktree of it, loads. */
+function inWorktrees(remembered: ReadonlyMap<string, string>, cwd: string, repository: string): boolean {
+  const kept = remembered.get(worktreesOf(repository));
+  return kept !== undefined && kept === worktreeFingerprint(cwd, repository);
+}
+
 /** Why the folder's settings, which `fp` stands for, need no asking: what the chat says then. Null when they do. */
 function trustedAlready(
   cwd: string,
@@ -387,10 +398,17 @@ function trustedAlready(
   fp: string,
 ): string | null {
   if (remembered.get(cwd) === fp) return "Trusted this folder's project settings, as you asked to remember.";
+  const root = realpathSync(cwd);
+  if (inWorktrees(remembered, root, root))
+    return "Trusted this folder's project settings: they are the ones you asked to remember for it and its worktrees.";
   if (trustFor !== null && remembered.get(trustFor)?.split(" ").includes(fp))
     return `Trusted this pull request's project settings: they are the ones you asked to remember for ${repositoryIn(trustFor)}.`;
   // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
-  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+  if (
+    worktreeOf !== null &&
+    (inWorktrees(remembered, cwd, worktreeOf) ||
+      isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
+  )
     return `Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`;
   if (planTrusted.get(cwd) === fp) return "Trusted this folder's project settings for this plan.";
   if (worktreeOf !== null && isRemembered(planTrusted, worktreeOf, worktreeFingerprint(cwd, worktreeOf)))
@@ -436,20 +454,32 @@ async function askFolderTrust(
     hub.notice(said);
     return true;
   }
+  const { at, as, named } = rememberedAs(cwd, whose, fp);
   return hub.cards.askTrust(
     cwd,
     settings,
-    () => onTrust(whose.trustFor ?? cwd, fp, true),
+    () => onTrust(at, as, true),
     () => onTrust(cwd, fp, false),
-    whose.trustFor === null ? undefined : repositoryIn(whose.trustFor),
+    named,
   );
+}
+
+/** What Remember on the card holds for, the fingerprint kept there, and what the card calls it. */
+function rememberedAs(cwd: string, { worktreeOf, trustFor }: Whose, fp: string) {
+  if (trustFor !== null) return { at: trustFor, as: fp, named: { repository: repositoryIn(trustFor) } };
+  if (worktreeOf === null) return { at: cwd, as: fp, named: {} };
+  return {
+    at: worktreesOf(worktreeOf),
+    as: worktreeFingerprint(cwd, worktreeOf),
+    named: { worktreeOf: basename(worktreeOf) },
+  };
 }
 
 /** Runs one MoonVane session over `opts.host`, reporting completion via `opts.onExit`. */
 export function runSession(opts: SessionRunOpts): Promise<void> {
   const errOut = opts.stderr ?? ((s: string) => process.stderr.write(s));
   const parentCtx = currentSessionContext();
-  const sessionCtx: SessionContext = { stderr: errOut, ...(parentCtx?.onError ? { onError: parentCtx.onError } : {}) };
+  const sessionCtx: SessionContext = { stderr: errOut, onError: parentCtx?.onError, outer: parentCtx };
   return runInSessionContext(sessionCtx, () => runSessionInner(opts, errOut));
 }
 
@@ -557,7 +587,7 @@ function yourWords(m: UIMessage): string[] {
  * The session a rewind to just before a message goes on in (null: a fresh one, before the first message), and the
  * chat up to there.
  */
-async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted: boolean) {
+async function rewound(hub: SessionHub, messageId: string, files: readonly string[], cwd: string, trusted: boolean) {
   // A fork has no id of its own until its first turn: until then its conversation is the one it copies.
   const from = hub.context.sessionId ?? hub.context.forkOf;
   if (!from) throw new Error("Claude Code hasn't saved this conversation yet.");
@@ -565,7 +595,7 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
   const { message, before, fromEnd } = hub.rewindTarget(messageId);
   const text = promptText(message);
   const next = nextSession(
-    { kind: "rewind", sessionId: from, messageId, fromEnd, text, before },
+    { kind: "rewind", sessionId: from, messageId, fromEnd, text, before, files },
     {
       here: cwd,
       current: from,
@@ -807,7 +837,7 @@ function workIn(hub: SessionHub, agent: Agent, folders: readonly string[]): void
 
 /** What the user can do to the conversation behind them. */
 type Cuts = {
-  rewind: (messageId: string) => Promise<void>;
+  rewind: (messageId: string, files: readonly string[]) => Promise<void>;
   remove: (messageId: string) => Promise<void>;
   putBack: () => Promise<void>;
 };
@@ -902,8 +932,8 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   /** The conversation with the turn that was removed last, for as long as that can be put back. */
   let removed: Removed | null = null;
 
-  const rewind = async (messageId: string): Promise<GoesOn> => {
-    const next = await rewound(hub, messageId, boot.cwd, trusted);
+  const rewind = async (messageId: string, files: readonly string[]): Promise<GoesOn> => {
+    const next = await rewound(hub, messageId, files, boot.cwd, trusted);
     removed = null;
     return {
       ...next,
@@ -968,6 +998,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     l.phaseDone.reset();
     show(next);
     l.host.postMessage({ type: "session", id: sessionId });
+    if (next.idOf) l.host.postMessage({ type: "copied", ids: [...next.idOf] });
     if (boot.args.coordinator && left) l.host.postMessage({ type: "rewound", ...left });
     return {
       ...settings,
@@ -1000,7 +1031,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
       await launch(next);
     };
     l.onCurrent(running.agent, {
-      rewind: (messageId) => cut(() => rewind(messageId)),
+      rewind: (messageId, files) => cut(() => rewind(messageId, files)),
       remove: (messageId) => cut(() => remove(messageId)),
       putBack: () => cut(putBack),
     });
@@ -1054,9 +1085,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
     settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
+    shell: (command, folder, signal) =>
+      runShell(command, folder, signal, (pid) => opts.host.postMessage({ type: "started", pid, claude: false })),
     ownLogin: "noProfiles" in boot.signIn,
     askRules: () => askRules,
-    onRewind: async (messageId) => cutting().rewind(messageId),
+    onRewind: async (messageId, files) => cutting().rewind(messageId, files),
     onRemoveTurn: async (messageId) => cutting().remove(messageId),
     onPutBack: async () => cutting().putBack(),
     onSurfaceRecord: (sessionId, record) => {
@@ -1097,9 +1130,13 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
   const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
+  const unfollow = followClaudeCode(claudePath(), (pid) =>
+    opts.host.postMessage({ type: "started", pid, claude: true }),
+  );
   const stop = async (_reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
+    unfollow();
     compact.reset("Session stopped");
     phaseDone.reset();
     hub.sayNoMore();

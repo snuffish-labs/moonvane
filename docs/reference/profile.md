@@ -35,6 +35,7 @@ doesn't list, or one listed here is gone from it.
 | `setup.json` | Whether the guided start is over, as `done`. Written at the first launch: `false` for a new profile, `true` for one that was used before there was a guided start. Remove it and the other files to see the welcome again, or run `:setup`. | `src/main/setup/first-run.ts`, in one rename at the first launch and when you finish or skip it. |
 | `tour.json` | What the Tour marks: by each feature's id the day you first used it, and the ids the list held when you last closed the Tour. No counts, and nothing of what you typed or opened. It never leaves this computer. Not there while Settings › General has *Mark what you haven't tried* off, and removed by **Forget** there. | `src/main/settings/tour-marks.ts`, in one rename each time you use a feature for the first time or close the Tour. |
 | `newer-build.json` | The commit of the newer build you said **Not this one** to, as `notThis`. Optional; without it you are told of the newest build. | `src/main/updates/newer-build.ts`, in one rename when you turn one down. |
+| `performance` | What MoonVane and its sessions used of the computer: `YYYY-MM-DD.jsonl`, a line every 30 seconds, for seven days and at most 30 MB ([below](#performance), [decision 2452](../decisions/2452-moonvane-keeps-what-it-uses.md)). It never leaves this computer by itself. | `src/main/performance/record.ts`, a line at a time. |
 | `needs-you-history.json` | Needs you's Earlier list: each question, approval and surface that left the queue, newest first, kept 30 days and at most 300. One from before surfaces may still hold a `screen`. What it asked (an approval's tool, never its command), how it left, the answer in at most 200 characters, and the session's name, folder, place (its id, when known) and Claude Code session. | `src/main/needs-you/needs-you.ts`, one write at a time. |
 | `spend.json` | What each local day cost at API prices, kept for a week, for the usage popover. | `src/main/sessions/spend.ts`, one write at a time. |
 | `claude-token.json` | The Claude subscription OAuth token, mode 600, encrypted with Electron's `safeStorage`. Refused without a keychain, never kept in the clear. | `src/main/settings/claude-token.ts`. |
@@ -68,3 +69,18 @@ doesn't list, or one listed here is gone from it.
 The rest of the folder is Chromium's own state for MoonVane's pages: local storage (drafts, how the pull requests are listed, and the session shown last),
 cookies and caches. `Partitions/app-pane` is the same for the pages of your own apps, apart from MoonVane's
 ([decision 2384](../decisions/2384-the-running-app-shows-in-a-sealed-view.md)).
+
+## Performance
+
+`performance/YYYY-MM-DD.jsonl` has a line of JSON for each reading, by the local day. A session can read it to find out
+what was slow or busy, and what a change did.
+
+- `at`: when it was read, in UTC.
+- `build`: MoonVane's version, and its commit where that is known.
+- `seconds`: how long the CPU numbers cover, without the time the computer slept.
+- `parts`: MoonVane's own use, by part: `main`, `window`, `graphics`, `sessions` (the host all sessions share), `drawings`, `sync`, `reads`, `terminals` (their host) and `other`.
+- `sessions`: what each session started used, by its link: its Claude Code, terminals and app, and all that those started.
+- `processes`: the busiest, at most 15, of those that used 0.05 of a core or 100 MB: `of` is its part or session, `name` its program.
+- `slow`: the slow moments since the line before: how many `times`, and the `longest` five, each with `where` it was (`main` or `window`), its `ms`, how much of them it worked (`busyMs`) and what it was `doing`, where that is known.
+
+`cpu` is a share of one core, so 1 is a whole one and 2 are two. `mb` is the memory that would come free if it ended.

@@ -235,6 +235,9 @@ sending to the page, which listens with `on`.
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
 | `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
+| `review:edit` | ask | `review.edit(sessionId, path, hunk)` | Writes the lines you changed yourself into a file; rejects when the file is not what you read any more. |
+| `review:since-message` | ask | `review.sinceMessage(sessionId, messageId)` | The files that changed since one of your messages, for Rewind to here, and which of them not only Claude changed; null when MoonVane doesn't have the folder from then. |
+| `review:put-back` | ask | `review.putBack(sessionId, messageId, paths, seen)` | Puts files back as they were at that message; rejects, and changes nothing, when one isn't as the window read it. |
 | `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in Antigravity, at a line: a relative path in the session's folder, refused when it leads outside it; an absolute path wherever it is, if it names a file ([decision 0034](../decisions/0034-claude-opens-absolute-paths.md)). |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
 | `pulls:changed` | push | `pulls.onChange(fn, onError)` | The inbox again after each sync. |
@@ -342,6 +345,7 @@ sending to the page, which listens with `on`.
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
 | `view:failed` | ask | `viewFailed(view, text)` | Puts a view that couldn't be drawn in main's log, with its error, and resolves with the id it has there. The window and the answer panel may ask it. |
+| `performance:slow` | tell | none, the preload itself | The window stood still for 250 ms or more: for how long, how much of that it worked, the view it showed and how much was style and layout, for the [record](profile.md#performance). |
 | `settings:open` | push | `settings.onOpen(fn)` | The application menu's Settings… was chosen, so the window shows Settings. Every other way there stays in the page. |
 | `tour:open` | push | `onOpenTour(fn)` | The Help menu's Tour was chosen, so the window shows the Tour. Every other way there stays in the page. |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |

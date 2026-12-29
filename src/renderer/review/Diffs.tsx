@@ -5,6 +5,7 @@ import type { FileDiff } from "@moonvane/core";
 import { type ComponentProps, Fragment, type ReactNode, useCallback, useRef, useState } from "react";
 import { backToCode, goToTop, land } from "../code/code-field.js";
 import { articleOf, pathAt } from "../code/file-at.js";
+import type { Editing } from "./edit-lines.js";
 import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from "./FileDiffView.js";
 import { FindInDiffs } from "./FindInDiffs.js";
 import type { OpenGaps } from "./gaps.js";
@@ -114,6 +115,8 @@ export function Diffs(props: {
   acts: Omit<FileActs, "onRead" | "onGaps">;
   /** The file a comment is being written in, and where. */
   writing: FileProps["writing"];
+  /** The lines you are changing yourself. */
+  editing?: Editing | null;
   /** What the ruler marks beside the changes, on any file. */
   notes: readonly RulerNote[];
   /** What a file shows of the review's own: whether it is folded, its drafts, and what can be done with it. */
@@ -131,14 +134,14 @@ export function Diffs(props: {
   /** Whether there are comments/threads/drafts outside the ruler marks (e.g. PR/file-level threads or replies). */
   hasNotes?: boolean;
 }) {
-  const { of, writing, notes, file, over, above, below, narrowed = false, onReveal, hasNotes } = props;
+  const { of, writing, editing = null, notes, file, over, above, below, narrowed = false, onReveal, hasNotes } = props;
   const { files, viewed, draw, inView, views } = of;
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead, onGaps: of.onGaps });
   const chars = useRef<HTMLDivElement>(null);
   const sizes = useSizes(of.pane, chars);
   const opened = (f: FileDiff) => {
     const own = file(f);
-    return of.held(f.path, writing) ? { ...own, folded: false, keepDrawn: true } : own;
+    return of.held(f.path, writing) || f.path === editing?.path ? { ...own, folded: false, keepDrawn: true } : own;
   };
   return (
     <WithRuler file={inView.file} notes={notes} whole={inView.whole}>

@@ -5,6 +5,7 @@ import type { Card, ModelOption, SubagentInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../../main/sessions/sessions.js";
 import type { MoonVaneBridge } from "../../../shared/ipc.js";
+import type { FilesSince } from "../../../shared/rewind-files.js";
 import { shop } from "../app-data.js";
 import type { BridgeData } from "../bridge.js";
 import {
@@ -19,7 +20,7 @@ import {
   scrolledHello,
 } from "../cart.js";
 import { FOLDER, hello, start as three } from "../demo-data.js";
-import { type Chunk, came, playedSession, writes } from "../played-session.js";
+import { answersAside, type Chunk, came, playedSession, writes } from "../played-session.js";
 import { shell } from "../shell-data.js";
 import { list, queue, type Start, say } from "../start.js";
 
@@ -162,11 +163,20 @@ function drawArrow(): void {
   at("pointerup", 0.76, 0.78);
 }
 
+/** What changed since the newest message, one file of it also by the user. */
+const changedSince: FilesSince = {
+  files: ["src/cart/total.ts", "src/cart/vat.ts", "src/mail/email.tsx"].map((path, i) => ({
+    ...{ path, status: "modified", added: [2, 18, 7][i] ?? 0, removed: [2, 0, 7][i] ?? 0, binary: false },
+    outside: i === 2,
+  })),
+  seen: "tree",
+};
+
 export const starts: Record<string, () => Start> = {
   "Claude is done": () => {
     const says = done();
     return {
-      data: withCart(says),
+      data: { ...withCart(says), sinceMessage: changedSince },
       happens: {
         ...answersWith(
           says.messages,
@@ -220,6 +230,7 @@ export const starts: Record<string, () => Start> = {
       },
       answers: (bridge) => {
         keepsRows(bridge);
+        bridge.review.putBack = async () => undefined;
         bridge.filePath = (file) => `${FOLDER}/exports/${file.name}`;
         // The example can't reach your clipboard, and shouldn't.
         navigator.clipboard.writeText = async () => undefined;
@@ -252,6 +263,11 @@ export const starts: Record<string, () => Start> = {
       happens: {
         "Claude reads it": () =>
           session.hears(writes("m9", "I'll keep the refund test as it is and add one for discounts beside it.")),
+        "Claude answers it on the side": () =>
+          answersAside(
+            CART,
+            "Four: `vat.ts`, `total.ts`, `email.tsx` and `RefundSummary.tsx`. Only `total.ts` should after this change.",
+          ),
         "The turn ends": () => session.ends("stopped"),
         "Claude asks": () => {
           say(CART, { type: "card", card: push });

@@ -53,6 +53,8 @@ export interface SessionActs {
   archive: (id: string) => void;
   /** Archives it without a question: you answered that in its chat. */
   archiveNow: (id: string) => void;
+  /** Copies the command that goes on with it in a terminal and archives it, without a question. */
+  terminalNow: (id: string) => void;
   go: Go;
   /** Shows a pull request a coordinator's session has open. */
   showPull: (pull: OpenPull) => void;
@@ -124,6 +126,7 @@ function linksOf(id: string, cwd: string, named: string | undefined, acts: RefOb
     retry: () => bridge().restart(id),
     onArchive: () => acts.current.archive(id),
     onArchiveNow: () => acts.current.archiveNow(id),
+    onTerminalNow: () => acts.current.terminalNow(id),
   };
 }
 
@@ -229,15 +232,22 @@ export const WindowSession = memo(function WindowSession(props: {
           stillRuns: info.background,
           archiving: archiving && (
             <ArchiveAsk
-              what={archiving}
-              onTo={(to) => views.setArchiving(id, to)}
+              {...archiving}
+              onTo={(when) => views.setArchiving(id, when && { ...archiving, when })}
               info={info}
               busy={slot.busy}
               queued={slot.queued.length}
               agents={info.state === "running" ? agentsAtWork(slot.subagents.list) : 0}
               failed={infoOf(slot.messages.findLast((m) => infoOf(m) !== undefined))?.end === "error"}
               keys={visible}
-              onArchive={archiving === "asks" ? links.onArchiveNow : links.onArchive}
+              // Later it goes as on ⌘⌫, which says so first when messages wait.
+              onGo={
+                archiving.to === "terminal"
+                  ? links.onTerminalNow
+                  : archiving.when === "asks"
+                    ? links.onArchiveNow
+                    : links.onArchive
+              }
             />
           ),
           fromCloud: since && {
@@ -248,7 +258,7 @@ export const WindowSession = memo(function WindowSession(props: {
               </Suspense>
             ),
           },
-          onKeep: archiving === "asks" ? () => views.setArchiving(id) : undefined,
+          onKeep: archiving?.when === "asks" ? () => views.setArchiving(id) : undefined,
         };
         return info.coordinator ? (
           <CoordinatorChat {...chat} {...links.coordinator} views={views} id={id} drafts={views.ruleDrafts} />

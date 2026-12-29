@@ -2,6 +2,7 @@
 // processing AG-UI StreamChunks into both chat messages and SurfaceStore without visual-companion.
 
 import {
+  type Aside,
   type Card,
   type CardAnswer,
   type CutBy,
@@ -48,6 +49,14 @@ export type SessionContextState = {
 /** A message that waits for Claude's turn to end; `held`, from before MoonVane closed, for you to send it. */
 export type QueuedTurn = { id: string; text: string; images: ImageInput[]; held?: true };
 
+/** A question on the side, outside the conversation (plan LD13). `said` is null while Claude answers it. */
+export type AsideTurn = {
+  id: string;
+  question: string;
+  /** `unfinished`: Claude was cut short, and this is as far as it came. */
+  said: { text: string; unfinished: boolean } | { error: string } | null;
+};
+
 export type SessionClientState = {
   connected: boolean;
   unreachable: boolean;
@@ -82,6 +91,8 @@ export type SessionClientSnapshot = {
   unsent: readonly UnsentMessage[];
   /** What of them is in the message box, as you have it there now. */
   taken: UnsentMessage | null;
+  /** The questions on the side that are open, oldest first. */
+  asides: readonly AsideTurn[];
   /** How MoonVane closed in the middle of the newest turn, until another starts; null when it got to its end. */
   cut: CutBy | null;
 };
@@ -96,12 +107,15 @@ export type SessionOutboundMsg =
   | { type: "interrupt" }
   | { type: "read-context" }
   | { type: "bash"; command: string }
-  | { type: "rewind"; messageId: string }
+  /** `files`: what went back in the folder with it, by name, for the line it leaves. */
+  | { type: "rewind"; messageId: string; files?: readonly string[] }
   | { type: "remove-turn"; messageId: string }
   | { type: "put-back" }
   | { type: "stop-subagent"; id: string }
   | { type: "subagent-note"; id: string; text: string; pins: number[] }
   | { type: "queued"; count: number }
+  | { type: "aside"; id: string; question: string; history: Aside[] }
+  | { type: "aside-stop"; id: string }
   | McpAsk;
 
 const SOCKET_OPEN = 1;
@@ -308,6 +322,16 @@ function reduceSubagentEvent(state: SessionClientState, msg: Record<string, unkn
   return null;
 }
 
+/** The questions on the side with what a session said to one of them; the same list for word of one that was closed. */
+function withSaid(asides: readonly AsideTurn[], msg: Record<string, unknown>): readonly AsideTurn[] {
+  if (!asides.some((a) => a.id === msg.id && a.said === null)) return asides;
+  const said =
+    msg.type === "aside-answer"
+      ? { text: String(msg.text), unfinished: msg.unfinished === true }
+      : { error: String(msg.message) };
+  return asides.map((a) => (a.id === msg.id ? { ...a, said } : a));
+}
+
 function reduceMcp(state: SessionClientState, msg: Record<string, unknown>): SessionClientState | null {
   if (msg.type === "mcp-servers" && Array.isArray(msg.servers))
     return { ...state, mcp: { ...state.mcp, servers: msg.servers as McpServerInfo[] } };
@@ -384,6 +408,7 @@ export class SessionClient {
     queue: [],
     unsent: [],
     taken: null,
+    asides: [],
     cut: null,
   };
   private listeners = new Set<() => void>();
@@ -450,6 +475,7 @@ export class SessionClient {
     this.running = false;
     const { connected, busy } = this.snap.state;
     if (connected || busy) this.patchState({ connected: false, busy: false });
+    this.lostAside();
   }
 
   /**
@@ -542,6 +568,43 @@ export class SessionClient {
       return;
     }
     this.dispatchChat(text, images);
+  }
+
+  /**
+   * Asks something on the side, about what is said here and in the questions on the side before it. False while Claude
+   * still answers the one before: it takes one at a time.
+   */
+  askAside(question: string): boolean {
+    const { asides } = this.snap;
+    if (asides.at(-1)?.said === null) return false;
+    const history = asides.flatMap(({ question, said }) =>
+      said && "text" in said ? [{ question, response: said.text }] : [],
+    );
+    // One that failed goes: it is asked again, or something else is.
+    const kept = asides.filter(({ said }) => said && "text" in said);
+    const id = newLocalId("aside");
+    this.snap = { ...this.snap, asides: [...kept, { id, question, said: null }] };
+    this.emit();
+    this.send({ type: "aside", id, question, history });
+    return true;
+  }
+
+  /** Puts the questions on the side away, and stops the answer that is on its way. */
+  closeAsides(): void {
+    const last = this.snap.asides.at(-1);
+    if (!last) return;
+    this.snap = { ...this.snap, asides: [] };
+    this.emit();
+    if (last.said === null) this.post({ type: "aside-stop", id: last.id });
+  }
+
+  /** An answer goes to the window's own connection, so with that gone it never comes. */
+  private lostAside(): void {
+    const last = this.snap.asides.at(-1);
+    if (last?.said !== null) return;
+    const message = "The session stopped before Claude answered.";
+    this.snap = { ...this.snap, asides: withSaid(this.snap.asides, { id: last.id, message }) };
+    this.emit();
   }
 
   /** Sends what the user wrote instead of answering what waits: it closes that, and goes in at once. */
@@ -649,7 +712,13 @@ export class SessionClient {
       this.handleAguiChunk(msg.chunk as StreamChunk & Record<string, unknown>);
       return;
     }
+    if (msg.type === "aside-answer" || msg.type === "aside-failed") {
+      this.snap = { ...this.snap, asides: withSaid(this.snap.asides, msg) };
+      this.emit();
+      return;
+    }
     if (msg.type === "stopped") {
+      this.lostAside();
       this.running = false;
       this.surfaces.clearPendingActions();
     }
@@ -711,6 +780,7 @@ export class SessionClient {
       this.ready = false;
       if (!opened) this.failures += 1;
       this.patchState({ connected: false, unreachable: this.failures >= UNREACHABLE_AFTER });
+      this.lostAside();
       if (this.closed || this.snap.state.stopped) return;
       const wait = Math.round(this.delay * (0.75 + Math.random() * 0.5));
       this.delay = Math.min(this.delay * 2, MAX_RECONNECT_MS);

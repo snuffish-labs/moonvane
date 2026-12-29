@@ -11,6 +11,7 @@ describe("diagnostics", () => {
         { id: "1", cwd: "/work/a", state: "running", startedAt: 1 },
         { id: "2", cwd: "/work/b", state: "stopped", startedAt: 1, exitCode: 134, error: "out of memory\nat x" },
       ],
+      ["  no readings yet"],
       "/home/me/.config/moonvane/logs",
       "",
     );
@@ -18,16 +19,17 @@ describe("diagnostics", () => {
     expect(text).toContain(
       "  1 running in /work/a\n  2 stopped in /work/b, exit code 134\n    out of memory\n    at x\n",
     );
+    expect(text).toContain("Performance:\n  no readings yet\n");
     expect(text).toContain("Logs: /home/me/.config/moonvane/logs");
   });
 
   it("says when no session is open", () => {
-    expect(diagnostics(versions, [], "/logs", "")).toContain("Sessions:\n  none\n");
+    expect(diagnostics(versions, [], [], "/logs", "")).toContain("Sessions:\n  none\n");
   });
 
   it("ends with the last 60 lines of main's log", () => {
     const log = `${Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join("\n")}\n`;
-    const text = diagnostics(versions, [], "/logs", log);
+    const text = diagnostics(versions, [], [], "/logs", log);
     expect(text).toContain("The last 60 lines of main.log:\nline 41\n");
     expect(text).not.toContain("line 40\n");
     expect(text.trimEnd().endsWith("line 100")).toBe(true);

@@ -19,7 +19,8 @@ function opened({ shell = "/bin/bash", reads = true } = {}) {
   const text = () => said.flatMap((msg) => (msg.type === "wrote" ? [msg.text] : [])).join("");
   const doing = () => said.findLast((msg) => msg.type === "doing")?.command;
   const ended = () => said.find((msg) => msg.type === "ended");
-  return { shells, text, doing, ended };
+  const started = () => said.find((msg) => msg.type === "started")?.pid;
+  return { shells, text, doing, ended, started };
 }
 
 it("answers a program that asks for input, and says what runs", async () => {
@@ -113,4 +114,10 @@ it("keeps MoonVane's own settings from the shell, and gives it a language on a M
   const image = { APPDIR: "/tmp/.mount_a", LD_LIBRARY_PATH: "/tmp/.mount_a/usr/lib:", PATH: "/tmp/.mount_a:/bin" };
   expect(shellEnv(image, "linux")).toEqual({ PATH: "/bin", COLORTERM: "truecolor", TERM_PROGRAM: "MoonVane" });
   expect(shellEnv({ LANG: "sv_SE.UTF-8" }, "darwin")).toMatchObject({ LANG: "sv_SE.UTF-8" });
+});
+
+it("says which process the shell is", async () => {
+  const { shells, text, started } = opened();
+  shells.write("a", 'echo "I am $$."\r');
+  await expect.poll(text).toContain(`I am ${started()}.`);
 });

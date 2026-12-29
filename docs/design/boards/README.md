@@ -43,8 +43,16 @@ where the menu is under 560px. Both are drawn over the build in Mocha and Latte 
 the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
 are made up.
 
+`CT-aside` is the answer to a question on the side in a card over the message box, and `CT-aside-beside` the same in a tab beside the
+chat. Both are taken from the build in Mocha and Latte on 2026-12-29, after directions *A · Over the message box* and *B · Beside the
+chat*, which Snuffish picked together for [#2380](https://github.com/snuffish-labs/moonvane/issues/2380).
+
 `CT-files` is the `@` menu in the message box, taken from the build in Mocha and Latte on 2026-12-29, after direction *A · One line for
 each file* that Snuffish picked for [#2374](https://github.com/snuffish-labs/moonvane/issues/2374). The files are made up.
+
+`V-Trust-worktree` is the trust card in a worktree MoonVane made, taken from the build in Mocha and Latte on 2026-12-29, after
+direction *A · The box means the repository* that Snuffish picked for [#2419](https://github.com/snuffish-labs/moonvane/issues/2419).
+The folder and its settings are made up.
 
 `CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
 in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
@@ -106,6 +114,10 @@ top*, that Snuffish picked from [three](https://claude.ai/artifact/2FGcwbmHTj4ib
 `V-Review` and `CL-review` were taken from the build on 2026-12-26, after D3 of
 [#1730](https://github.com/snuffish-labs/moonvane/issues/1730): Unified or Split in the header, `/` on the filter, and the keys at
 the foot. In a narrow window both open their file list as `F-Narrow-pr` does.
+
+`V-edit` is that review with lines being changed by hand, taken from the build on 2026-12-29 after direction *A · In the
+diff*, that Snuffish picked from [three](https://claude.ai/artifact/BW9bnmrNYquatcoWpBkHuC) for
+[#2381](https://github.com/snuffish-labs/moonvane/issues/2381).
 
 `PRD-Overview` was drawn over the build on 2026-12-26, after direction C that Snuffish picked for
 [#1809](https://github.com/snuffish-labs/moonvane/issues/1809). Its head, with the tabs beside the number, wins over the head on
@@ -209,6 +221,12 @@ that Snuffish picked from three for [#2130](https://github.com/snuffish-labs/moo
 coordinator is a block under the answer. They were then taken from that build, which matched the drawing.
 `CO-session-report` is a longer report, with something left.
 
+`CT-rewind-asks` is `CT-wide` after Rewind to here on its newest message. It is drawn over the build in Mocha and Latte on
+2026-12-29 after *A · Asks first, with the files*, which Snuffish picked from
+[three](https://claude.ai/artifact/SjVnywuxDuXgxV6rGUhkx1) for [#2378](https://github.com/snuffish-labs/moonvane/issues/2378).
+The drawing said "You changed it too"; the build says "You or a command changed it", since MoonVane can't tell the two
+apart, nor whether Claude changed the file as well.
+
 `CT-remove-asks` and `CT-removed` are `CT-wide` with its second turn asked about, and removed. They are drawn over the build in
 Mocha and Latte on 2026-12-29 after *1B · Right-click, and it asks first* and *2A · A line with Put back*, which Snuffish
 picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH) for
@@ -216,6 +234,8 @@ picked from [three and three](https://claude.ai/artifact/6ASN9qDGJ43xa2UEWg84UH)
 
 `CO-archive-asks` and `CO-archive-later` are `CO-session` after ⌘⌫, drawn over the build on 2026-12-26, after direction *A · Asks first*
 that Snuffish picked for [#1798](https://github.com/snuffish-labs/moonvane/issues/1798).
+`CO-cli-asks` and `CO-cli-later` are the same after ⇧⌘E, taken on 2026-12-29 from the build of direction *A · Asks first, as Archive does*
+that Snuffish picked for [#1823](https://github.com/snuffish-labs/moonvane/issues/1823).
 
 The `AC-*` boards are drawn over the build on 2026-12-26 at 1440×900 in both themes, after direction *1 · The change is in the card* that
 Snuffish picked for [#1939](https://github.com/snuffish-labs/moonvane/issues/1939).
@@ -332,6 +352,8 @@ the session beside it is filler. They win over the older Settings boards on wher
 view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
 build's has one. `SE-login` is Accounts with Claude Code's login picked, direction *In Settings, Accounts* of
 [the picks of 2026-12-29](https://claude.ai/artifact/LRKAAaQkqsTCWVN6G2ihwD), drawn over the build that day.
+`SE-servers` is Servers and plugins with a line pasted, direction *In Settings, a section of its own* of
+[three](https://claude.ai/artifact/MjfsVAqYxAVwyP1YS8QUmA), which Snuffish picked that day together with the session's menu.
 
 The `SM-*` boards are the sidebar with its rare entries in a menu, More, at the foot
 ([#1787](https://github.com/snuffish-labs/moonvane/issues/1787)): the left 400px of a window 800px tall, at twice the pixels,

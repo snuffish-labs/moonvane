@@ -4,7 +4,8 @@
 import type { GitHubState } from "@moonvane/github/protocol";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import { DEFAULT_KEYS } from "../../shared/default-keys.js";
-import type { MoonVaneBridge, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
+import type { KeptPlugins, MoonVaneBridge, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
+import { pastedServer } from "../../shared/pasted-server.js";
 import type { PhoneState } from "../../shared/phone.js";
 import { codeLookOf, DEFAULT_SETTINGS, type Settings, vimOf } from "../../shared/settings.js";
 import { isDark, wearOwn } from "./look.js";
@@ -13,9 +14,12 @@ import {
   claudeAccount,
   devOpsAccount,
   effort,
+  foundPlugins,
   gitHubRepositories,
   gitHubState,
+  plugins,
   projects,
+  servers,
   settings,
   teams,
 } from "./settings-data.js";
@@ -58,6 +62,13 @@ export function answerSettings(
   let account = claude;
   let its = phone;
   let folders = projects.map((p, i) => ({ ...p, lastUsed: Date.now() - (i + 1) * 3_600_000 }));
+
+  let itsServers = servers;
+  let itsPlugins = plugins;
+  const pluginsAre = (all: KeptPlugins["plugins"]) => {
+    itsPlugins = { ...itsPlugins, plugins: all };
+    return itsPlugins;
+  };
 
   const snapshot = told(() => now);
   const vim = told(() => ({ ...vimOf(now), keys: now.keyMap }));
@@ -148,6 +159,35 @@ export function answerSettings(
         return { ...p, overrides: { ...p.overrides, [key]: value && { value, file: "settings.local.json" } } };
       });
       return folders;
+    },
+    servers: {
+      list: async () => itsServers,
+      add: async ({ text, scope, folder }) => {
+        const added = pastedServer(text);
+        if (!added) throw new Error("Paste a server first.");
+        const { name, config } = added;
+        const runs = config.type === "stdio" ? [config.command, ...config.args].join(" ") : config.url;
+        const kept = { name, scope, folder: scope === "user" ? null : folder, runs };
+        itsServers = { ...itsServers, servers: [...itsServers.servers, kept] };
+        return itsServers;
+      },
+      remove: async ({ name }) => {
+        itsServers = { ...itsServers, servers: itsServers.servers.filter((s) => s.name !== name) };
+        return itsServers;
+      },
+    },
+    plugins: {
+      list: async () => itsPlugins,
+      find: async (words) =>
+        foundPlugins.filter((p) => p.id.includes(words) && !itsPlugins.plugins.some(({ id }) => id === p.id)),
+      add: async (id) =>
+        pluginsAre([...itsPlugins.plugins, { id, scope: "user", folder: null, on: true, has: ["1 command"] }]),
+      turn: async ({ id }, on) => pluginsAre(itsPlugins.plugins.map((p) => (p.id === id ? { ...p, on } : p))),
+      remove: async ({ id }) => pluginsAre(itsPlugins.plugins.filter((p) => p.id !== id)),
+      addMarketplace: async (source) => {
+        itsPlugins = { ...itsPlugins, marketplaces: [...itsPlugins.marketplaces, source] };
+        return itsPlugins;
+      },
     },
     claude: {
       account: async () => account,

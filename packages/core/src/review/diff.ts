@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, rmdir, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
@@ -579,14 +579,95 @@ export async function blobLines(cwd: string, blob: string): Promise<string[]> {
  * hunk the file has moved on from fails instead of landing in the wrong place.
  */
 export async function revertHunk(cwd: string, path: string, hunk: Hunk): Promise<void> {
+  await applyHunk(await topOf(cwd, path), path, hunk, ["--reverse"], "reverted");
+}
+
+/**
+ * Writes the user's own edit of `path`, sent as a hunk: the lines as they read them are `del`, theirs are `add`. Works
+ * on the files only, and fails as `revertHunk` does when the file isn't what they read any more.
+ */
+export async function editLines(cwd: string, path: string, hunk: Hunk): Promise<void> {
+  // git makes a new file of a hunk that reads nothing.
+  if (hunk.lines.every((l) => l.kind === "add")) throw new Error(`An edit of ${path} has to replace a line of it.`);
+  const top = await topOf(cwd, path);
+  await applyHunk(top, path, toTheEnd(hunk, await readFile(join(top, path), "utf8")), [], "saved");
+}
+
+/** `hunk`, saying so where it reaches the last line of a file that ends without a newline: the diff the user reads doesn't. */
+function toTheEnd({ whole: _, ...hunk }: Hunk, file: string): Hunk {
+  if (file.endsWith("\n") || hunk.oldStart + hunk.oldLines <= file.split("\n").length) return hunk;
+  const last = hunk.lines.findLast((l) => l.kind !== "add");
+  // The user's own last line ends as the one it replaces did.
+  const theirs = last?.kind === "del" ? hunk.lines.findLast((l) => l.kind === "add") : undefined;
+  return { ...hunk, lines: hunk.lines.map((l) => (l === last || l === theirs ? { ...l, noNewline: true } : l)) };
+}
+
+/**
+ * Puts each of `paths` back as `tree` has it, and takes away one it has none of. Works on the files only, so what the
+ * user has staged is untouched. Fails and changes nothing when one isn't as in `seen`, the folder as the user read it.
+ */
+export async function putBack(cwd: string, tree: string, seen: string, paths: readonly string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const [top] = await Promise.all(paths.map((path) => topOf(cwd, path)));
+  if (!top) return;
+  const between = async (...args: string[]) =>
+    new Set((await git(top, ["diff", "--name-only", "--no-renames", "-z", ...args])).split("\0"));
+  const [changed, gone, newer] = await Promise.all([
+    between(tree, seen),
+    between("--diff-filter=D", tree, seen),
+    snapshot(cwd).then((now) => between(seen, now)),
+  ]);
+  const same = paths.filter((path) => !changed.has(path));
+  if (same.length > 0) throw new Error(`Nothing was put back, as ${same.join(", ")} hasn't changed.`);
+  const moved = paths.filter((path) => newer.has(path));
+  if (moved.length > 0)
+    throw new Error(`Changed again since you read them, so nothing was put back: ${moved.join(", ")}`);
+  const dir = await mkdtemp(join(tmpdir(), "moonvane-back-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, "index") };
+    await git(top, ["read-tree", tree], env);
+    const had = new Set((await git(top, ["ls-files", "-z"], env)).split("\0"));
+    const back = paths.filter((path) => had.has(path));
+    for (const path of back) {
+      const there = await lstat(join(top, path)).catch(() => null);
+      // git would take the folder away with all that is in it, also what it ignores.
+      if (there?.isDirectory()) throw new Error(`${path} is a folder now, so nothing was put back.`);
+      // No snapshot has it since, so what is in it now would be lost unseen.
+      if (there && gone.has(path)) throw new Error(`${path} is ignored by git now, so nothing was put back.`);
+    }
+    for (const path of paths) if (!had.has(path)) await takeAway(top, path);
+    if (back.length > 0)
+      await git(top, ["checkout-index", "--force", "-z", "--stdin"], env, back.map((path) => `${path}\0`).join(""));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Removes a file, and the folders it leaves empty. */
+async function takeAway(top: string, path: string): Promise<void> {
+  await rm(join(top, path), { force: true });
+  for (let folder = dirname(path); folder !== "."; folder = dirname(folder)) {
+    // One that holds something else stays, and so do those around it.
+    const left = await rmdir(join(top, folder)).catch((err: NodeJS.ErrnoException) => err);
+    if (left && left.code !== "ENOENT") return;
+  }
+}
+
+/** The top of `cwd`'s repository, which a diff's paths are from: the session's folder can be below it. */
+async function topOf(cwd: string, path: string): Promise<string> {
   if (isAbsolute(path) || path.split("/").includes("..")) throw new Error(`Not a path in the repository: ${path}`);
-  // Diff paths are from the repository's top, and the session's folder can be below it.
-  const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
-  const patch = join(await mkdtemp(join(tmpdir(), "moonvane-revert-")), "hunk.patch");
+  return (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
+}
+
+async function applyHunk(top: string, path: string, hunk: Hunk, how: string[], done: string): Promise<void> {
+  const patch = join(await mkdtemp(join(tmpdir(), "moonvane-hunk-")), "hunk.patch");
   try {
     await writeFile(patch, hunkPatch(path, hunk));
-    await git(top, ["apply", "--reverse", "--whitespace=nowarn", patch]).catch((err: unknown) => {
-      throw new Error(`That change no longer matches ${path}, so it wasn't reverted: ${(err as Error).message}`);
+    await git(top, ["apply", ...how, "--whitespace=nowarn", patch]).catch((err: unknown) => {
+      const why = (err as Error).message;
+      // Its own words for a file that moved on say nothing more.
+      const says = /patch does not apply|already exists in working directory/.test(why) ? "." : `: ${why}`;
+      throw new Error(`That change no longer matches ${path}, so it wasn't ${done}${says}`);
     });
   } finally {
     await rm(dirname(patch), { recursive: true, force: true });

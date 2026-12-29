@@ -21,6 +21,7 @@ import { elapsed } from "../../../src/renderer/chat/turn.js";
 import * as receiptMod from "../../../src/renderer/chat/turn-steps.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { NOTES } from "../../../src/shared/copied.js";
+import type { FileSince, FilesSince } from "../../../src/shared/rewind-files.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
@@ -1047,6 +1048,134 @@ describe("a turn after which you started its session again", () => {
     expect(document.querySelector(".kd-ended-title")?.textContent).toBe(
       "The coordinator stopped. The request failed three times.",
     );
+  });
+});
+
+describe("rewinding when files have changed", () => {
+  const first = you("u1", "Why is it off?");
+  const second = you("u2", "Fix it");
+  const chat = [first, claude("a1", [said("It rounds twice.")]), second, claude("a2", [said("Fixed.")])];
+  const file = (path: string, more: Partial<FileSince> = {}): FileSince => ({
+    ...{ path, status: "modified", added: 2, removed: 1, binary: false, outside: false },
+    ...more,
+  });
+  const files = [
+    file("src/total.ts"),
+    file("src/new.ts", { status: "added" }),
+    file("src/now.ts", { status: "renamed", oldPath: "src/was.ts" }),
+    file("src/email.tsx", { outside: true }),
+    file("src/both.ts", { editors: { self: true, others: ["Refund rounding"] } }),
+  ];
+  const asking = (since: () => Promise<FilesSince | null>, putBack = vi.fn(async () => undefined)) => {
+    const view = log({ messages: chat, visible: true, rewindFiles: { since: vi.fn(since), putBack } });
+    return { ...view, putBack };
+  };
+  const press = async (name: string | RegExp) => {
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+  };
+  const key = async (k: string) => {
+    vi.advanceTimersByTime(1000);
+    await act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key: k }));
+  };
+  const asks = () => screen.queryByRole("group", { name: "Rewind to here" });
+  const ticks = () => within(asks() ?? document.body).getAllByRole<HTMLInputElement>("checkbox");
+
+  it("asks which go back, with those that someone else changed too not ticked, and ↵ puts them back before it rewinds", async () => {
+    const order: string[] = [];
+    const putBack = vi.fn(async () => void order.push("files"));
+    const { onRewind } = asking(async () => ({ files, seen: "tree" }), putBack);
+    onRewind.mockImplementation(() => void order.push("talk"));
+    await press("Rewind to here");
+    expect(onRewind).not.toHaveBeenCalled();
+    expect(asks()?.textContent).toContain("Put the files back too? 5 have changed since this message.");
+    expect(document.activeElement).toBe(asks());
+    expect(ticks().map((t) => [t.parentElement?.textContent, t.checked])).toEqual([
+      ["total.ts+2−1", true],
+      ["new.tsnew", true],
+      ["now.tsrenamed", true],
+      ["email.tsx+2−1You or a command changed it", false],
+      ["both.ts+2−1Refund rounding changed it", false],
+    ]);
+    await key("Enter");
+    expect(putBack).toHaveBeenCalledExactlyOnceWith(
+      second,
+      ["src/total.ts", "src/new.ts", "src/now.ts", "src/was.ts"],
+      "tree",
+    );
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(second, ["total.ts", "new.ts", "now.ts"]);
+    expect(order).toEqual(["files", "talk"]);
+    expect(asks()).toBeNull();
+  });
+
+  it("puts back what you tick, and can't put back nothing", async () => {
+    const { putBack } = asking(async () => ({ files: files.slice(2, 4), seen: "tree" }));
+    await press("Rewind to here");
+    await act(async () => void fireEvent.click(ticks()[0] as Element));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Rewind and put files back/ }).disabled).toBe(true);
+    await key("Enter");
+    expect(asks()).toBeTruthy();
+    await act(async () => void fireEvent.click(ticks()[1] as Element));
+    await press(/^Rewind and put 1 back/);
+    expect(putBack).toHaveBeenCalledExactlyOnceWith(second, ["src/email.tsx"], "tree");
+  });
+
+  it("rewinds only the conversation on E, and nothing on Esc", async () => {
+    const { onRewind, putBack } = asking(async () => ({ files, seen: "tree" }));
+    await press("Rewind to here");
+    await key("Escape");
+    expect(asks()).toBeNull();
+    expect(onRewind).not.toHaveBeenCalled();
+    await press("Rewind to here");
+    await key("e");
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(second);
+    expect(putBack).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no file changed", { files: [], seen: "tree" }],
+    ["MoonVane doesn't have the folder from then", null],
+  ])("rewinds at once when %s", async (_, since) => {
+    const { onRewind } = asking(async () => since);
+    await press("Rewind to here");
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(second);
+    expect(asks()).toBeNull();
+  });
+
+  it("says why it couldn't read what changed, and still rewinds the conversation", async () => {
+    const { onRewind } = asking(async () => {
+      throw new Error("index.lock exists");
+    });
+    await press("Rewind to here");
+    expect(asks()?.textContent).toContain("MoonVane couldn't read what changed since this message.");
+    expect(screen.getByRole("alert").textContent).toBe("index.lock exists");
+    await key("Enter");
+    expect(onRewind).toHaveBeenCalledExactlyOnceWith(second);
+  });
+
+  it("keeps the conversation when the files can't go back, says why, and lists them as they are now", async () => {
+    const lists = [files, files.slice(0, 1)];
+    const { onRewind } = asking(
+      async () => ({ files: lists.shift() ?? [], seen: `tree ${lists.length}` }),
+      vi.fn().mockRejectedValue(new Error("Changed again since you read them")),
+    );
+    await press("Rewind to here");
+    await key("Enter");
+    expect(onRewind).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Changed again since you read them");
+    expect(ticks()).toHaveLength(1);
+  });
+
+  it("asks under the row of a folded turn, and goes for good once Claude is at work", async () => {
+    const { rerender, onRewind, onStop } = asking(async () => ({ files, seen: "tree" }));
+    const row = screen.getByRole("button", { name: /^Why is it off/ });
+    fireEvent.contextMenu(row, { button: 2, clientX: 1, clientY: 1 });
+    await act(async () => void fireEvent.click(screen.getByRole("menuitem", { name: "Rewind to here" })));
+    expect(asks()?.closest(".kd-turn")?.previousElementSibling).toBe(row);
+    const props = { sent: 0, onMissed: () => undefined, waiting: null, cards: null, onStop, messages: chat };
+    rerender(<ChatLog {...props} busy working={false} onRewind={undefined} />);
+    expect(asks()).toBeNull();
+    rerender(<ChatLog {...props} busy={false} working={false} onRewind={onRewind} />);
+    expect(asks()).toBeNull();
   });
 });
 

@@ -25,8 +25,8 @@ function sendFirstTo(session: Session, { text, images }: First, behind: boolean)
   else session.send({ type: "send", text, ...(images.length > 0 ? { images } : {}) });
 }
 
-/** What a session at work does once you archive it. */
-export type Archiving = "asks" | "later";
+/** What a session at work does once you archive it, or go on with it in a terminal, which archives it here too. */
+export type Archiving = { when: "asks" | "later"; to: "archive" | "terminal" };
 
 /** What the sidebar shows of one session, and since when its status reads as it does. */
 export interface SessionSnapshot extends SessionStatus {
@@ -300,17 +300,18 @@ export class SessionViews {
   }
 
   /**
-   * Whether session `id`'s chat asks before it is archived, since Claude is in a turn, or a subagent or a
-   * command it goes on after runs on. Not a review, which has no chat and changes nothing, nor one you archive a second time.
+   * Whether session `id`'s chat asks before it is archived or goes `to` a terminal, since Claude is in a turn, or a subagent or a
+   * command it goes on after runs on. Not a review, which has no chat and changes nothing, nor one you press the same key on a second time.
    */
-  asksToArchive(id: string): boolean {
+  asksToArchive(id: string, to: Archiving["to"]): boolean {
     const view = this.views.get(id);
-    if (!view || view.snap.info.pull || this.archivingOf(id) === "later") return false;
+    const now = this.archivingOf(id);
+    if (!view || view.snap.info.pull || (now?.when === "later" && now.to === to)) return false;
     const { busy, subagents } = view.session.getSnapshot().state;
     const { state, background } = view.snap.info;
     const helped = state === "running" && agentsAtWork(subagents) + commandsIn(background).length > 0;
     if (!busy && !helped) return false;
-    this.setArchiving(id, "asks");
+    this.setArchiving(id, { when: "asks", to });
     return true;
   }
 

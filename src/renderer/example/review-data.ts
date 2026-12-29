@@ -124,6 +124,22 @@ export function repository(now: Partial<Record<ReviewScope, FileDiff[]>> = {}) {
       review.revert = async (_session, path, hunk) => {
         all = out(all, path, hunk);
       };
+      review.edit = async (_session, path, { lines }) => {
+        const [was, is] = (["del", "add"] as const).map((kind) => lines.filter((l) => l.kind === kind));
+        // The example changes lines, and adds or takes away none.
+        const mine = (text: string) => is?.[was?.findIndex((l) => l.text === text) ?? -1]?.text ?? text;
+        all = all.map((f) =>
+          f.path === path
+            ? {
+                ...f,
+                hunks: f.hunks.map((h) => ({
+                  ...h,
+                  lines: h.lines.map((l) => (l.kind === "del" ? l : { ...l, text: mine(l.text) })),
+                })),
+              }
+            : f,
+        );
+      };
     },
     /** Claude goes on: what a scope has from now on. */
     change: (scope: ReviewScope, files: FileDiff[]) => {

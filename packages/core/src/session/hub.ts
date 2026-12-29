@@ -50,6 +50,7 @@ import { MainFeeds, readFeed } from "../surfaces/feeds.js";
 import type { StageSurface, SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
 import { AppCalls } from "./app-tools.js";
+import { type AsideReplyMsg, Asides, asideMsgOf } from "./aside-controller.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
 import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { Checklist } from "./checklist.js";
@@ -107,6 +108,7 @@ export type SessionServerMsg =
   | { type: "mcp-servers"; servers: McpServerInfo[] }
   | { type: "mcp-sign-in-page"; name: string; url: string }
   | { type: "mcp-refused"; name: string; message: string }
+  | AsideReplyMsg
   | { type: "subagent"; subagent: SubagentInfo }
   | { type: "subagent-note-sent"; id: string }
   | { type: "busy"; busy: boolean }
@@ -132,7 +134,8 @@ export type SessionHubOptions = {
   onClientsChanged?: (count: number) => void;
   /** The rules in Claude Code's settings that make it ask; null while they aren't known. */
   askRules?: () => readonly string[] | null;
-  onRewind?: (messageId: string) => Promise<void>;
+  /** `files`: what the user put back in the folder with it, by name. */
+  onRewind?: (messageId: string, files: readonly string[]) => Promise<void>;
   onRemoveTurn?: (messageId: string) => Promise<void>;
   onPutBack?: () => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
@@ -574,6 +577,7 @@ export class SessionHub {
       const resumed = this.transcript.resumeTurn(now);
       if (resumed === null) return false;
       this.openTurns.push(resumed);
+      this.opts.onHostMsg?.({ type: "begins", id: resumed });
       // One sent too late for the turn before it is what Claude goes on with now.
       this.checklist.read(this.transcript.lastFromUser() ?? resumed);
       this.opts.onHostMsg?.({ type: "work" });
@@ -606,6 +610,7 @@ export class SessionHub {
 
   private startTurn(id: string, now: number): void {
     this.transcript.startTurn(id, now, this.status.usage.context?.tokens);
+    this.opts.onHostMsg?.({ type: "begins", id });
   }
 
   /** Claude Code compacts the conversation, as you asked or by itself. How your `/compact` failed is in its own turn. */
@@ -727,6 +732,8 @@ export class SessionHub {
     this.tellLatest();
   }
 
+  private readonly asides = new Asides();
+
   /** Handles an inbound client or host message. */
   handle(client: SessionClient<SessionServerMsg>, raw: unknown): void {
     if (!isObject(raw) || typeof raw.type !== "string") {
@@ -743,6 +750,11 @@ export class SessionHub {
     const mcp = mcpMsgOf(raw);
     if (mcp) {
       void handleMcp(client, mcp, { agent: () => this.agent, servers: () => this.status.mcpServers ?? [] });
+      return;
+    }
+    const aside = asideMsgOf(raw);
+    if (aside) {
+      void this.asides.handle(client, aside, this.agent);
       return;
     }
     client.send({ type: "error", message: `Unknown message type '${raw.type}'` });
@@ -762,7 +774,11 @@ export class SessionHub {
       case "interrupt":
         this.handleInterrupt();
         return true;
-      case "rewind":
+      case "rewind": {
+        const files = Array.isArray(msg.files) ? msg.files.filter((f): f is string => typeof f === "string") : [];
+        this.handleCut(msg.type, msg.messageId, files);
+        return true;
+      }
       case "remove-turn":
       case "put-back":
         this.handleCut(msg.type, msg.messageId);
@@ -798,7 +814,11 @@ export class SessionHub {
   }
 
   /** Cuts the conversation behind the user. Why it couldn't is said in the chat, where they clicked: a tab doesn't show an error message. */
-  private handleCut(cut: "rewind" | "remove-turn" | "put-back", messageId: unknown): void {
+  private handleCut(
+    cut: "rewind" | "remove-turn" | "put-back",
+    messageId: unknown,
+    files: readonly string[] = [],
+  ): void {
     const { onRewind, onRemoveTurn, onPutBack } = this.opts;
     const id = typeof messageId === "string" ? messageId : null;
     const [what, does] = {
@@ -807,7 +827,9 @@ export class SessionHub {
       "put-back": ["put the turn back", onPutBack] as const,
     }[cut];
     if (id === null && cut !== "put-back") return;
-    void does?.(id ?? "").catch((e) => this.notice(`Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`));
+    void does?.(id ?? "", files).catch((e) =>
+      this.notice(`Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`),
+    );
   }
 
   /** Claude Code runs in another mode than `before`, or says for the first time which one it is in. */

@@ -298,7 +298,7 @@ export const inputPath = (call: ToolCall): string | null => {
 const lastOf = (path: string, parts: number) => path.split(/[\\/]/).filter(Boolean).slice(-parts).join("/");
 
 /** Each path's file name, with as many of its folders as tell it from the others. */
-function fileNames(paths: readonly string[]): (path: string) => string {
+export function fileNames(paths: readonly string[]): (path: string) => string {
   const all = [...new Set(paths)];
   return (path) => {
     const depth = path.split(/[\\/]/).filter(Boolean).length;

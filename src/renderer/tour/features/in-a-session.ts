@@ -317,7 +317,7 @@ export const IN_A_SESSION: FeatureGroup = {
     {
       id: "rewind",
       name: "Rewind to here",
-      does: "Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it.",
+      does: "Takes a message and all after it out of the conversation, and puts its text back in the message box. When files have changed since, it asks which of them go back too. Copy stands beside it.",
       wayIn: "Point at one of your messages, or right-click it.",
       place: "session",
       demonstration: {
@@ -330,8 +330,13 @@ export const IN_A_SESSION: FeatureGroup = {
             shows: "Rewind to here",
           },
           {
-            says: "Rewind takes it and Claude's answer out. Your words are back in the message box, to change and send.",
-            does: [{ click: "Rewind to here" }, { happens: "The session goes back" }],
+            says: "Files have changed since, so it asks which go back too. The one you changed yourself has no tick.",
+            does: [{ click: "Rewind to here" }],
+            shows: "Put the files back too?",
+          },
+          {
+            says: "The files go back, and your message and Claude's answer go out. Your words are in the message box again.",
+            does: [{ click: "Rewind and put 2 back" }, { happens: "The session goes back" }],
             shows: "Check every place that shows money",
           },
         ],
@@ -562,7 +567,7 @@ export const IN_A_SESSION: FeatureGroup = {
         "Session: Mark the session done, or not done",
         "Session: Archive the session",
         "Session: Stop the turn and archive, when Archive asks",
-        "Session: Archive once the turn ends, when Archive asks",
+        "Session: Archive or go to a terminal once the turn ends, when asked",
         "Session: Keep the session, when Archive asks",
       ],
       place: "session",
@@ -718,6 +723,40 @@ export const IN_A_SESSION: FeatureGroup = {
             says: "Stop ends the server and closes the page.",
             does: [{ click: "Stop" }],
             shows: "npm run dev",
+          },
+        ],
+      },
+    },
+    {
+      id: "aside",
+      name: "Ask on the side",
+      does: "Ask about the session without a turn in it: the answer stays out of the conversation, and Claude goes on with its work. Ask more about it there, put it in your message, or move it beside the chat, where all you asked on the side stands.",
+      wayIn: "Ask on the side in the message box, or /btw and your question.",
+      keys: "⌥↵",
+      shortcuts: ["Session: Ask on the side, outside the conversation", "Session: Close what you asked on the side"],
+      place: "session",
+      demonstration: {
+        from: "Claude works",
+        steps: [
+          {
+            says: "Claude works, and you wonder about something. Write it, and press ⌥↵ instead of ↵.",
+            does: [{ press: "{session.message}" }, { write: "Which files round money today?" }, { press: "⌥↵" }],
+            shows: "Claude is answering",
+          },
+          {
+            says: "The answer opens over the message box. Neither goes into the conversation.",
+            does: [{ happens: "Claude answers it on the side" }],
+            shows: "Only total.ts should after this change.",
+          },
+          {
+            says: "Beside the chat gives it more room. The button there brings it back.",
+            does: [{ click: "Beside the chat" }],
+            shows: "On the side",
+          },
+          {
+            says: "Esc closes it, and Claude forgets that you asked.",
+            does: [{ press: "Esc" }],
+            shows: { gone: "On the side" },
           },
         ],
       },

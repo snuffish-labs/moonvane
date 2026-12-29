@@ -3,13 +3,14 @@
 // (without what came in from main since), where its branch left main, where it parted from the work it would conflict
 // with, or its last commit.
 
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   blobBase64,
   blobLines,
   branchBase,
   diffSince,
+  editLines,
   type FileDiff,
   git,
   type Hunk,
@@ -23,9 +24,13 @@ import {
 } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { lastCommit } from "@moonvane/core/git-feeds";
+import type { HostMsg } from "@moonvane/core/protocol";
 import type { Editors, SessionDiff } from "../../shared/ipc.js";
+import type { FilesSince } from "../../shared/rewind-files.js";
 import { sessionEditorLink } from "../settings/editor.js";
+import { checkoutOf } from "./repository.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
+import { type Kept, TurnFiles } from "./turn-files.js";
 
 /** This turn, Since I looked (what the row last counted, or your review after it), Since my review, Whole session, Branch vs main, Since they parted, or Not committed. */
 export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "parted" | "uncommitted";
@@ -38,8 +43,6 @@ export type ChangedFile = { file: string; path: string };
 
 /** Whether a scope is of the whole repository, also from a folder inside it. */
 const isWhole = (scope: AskedScope) => scope === "uncommitted" || typeof scope === "object";
-
-type Kept = Point | { error: Error };
 
 /** Whether the work in the folder changed from `was` to `now`, whatever came in from main meanwhile. */
 async function isChanged(cwd: string, was: Point, now: Point): Promise<boolean> {
@@ -110,6 +113,10 @@ export class Reviews {
       looked?: Promise<Kept> | Point;
       /** Where the last count that found changes began, or the review sent after it: what Since I looked shows from. */
       counted?: Promise<Kept> | Point;
+      /** The folder at each of your messages, for Rewind. */
+      turns: TurnFiles;
+      /** The folder as Rewind last listed what changed in it. */
+      listed?: Point;
     }
   >();
 
@@ -120,7 +127,7 @@ export class Reviews {
   async track(id: string, cwd: string): Promise<void> {
     if (this.sessions.has(id)) return;
     const start = keptNow(cwd);
-    this.sessions.set(id, { cwd, start, reads: 0 });
+    this.sessions.set(id, { cwd, start, reads: 0, turns: new TurnFiles() });
     await start;
   }
 
@@ -140,6 +147,47 @@ export class Reviews {
     const [was, now] = await Promise.all([last, session.turn]);
     if (!was || "error" in was || "error" in now) return;
     if (await isChanged(session.cwd, was, now)) session.changedTurn = was;
+  }
+
+  /** What session `id` says of itself: the folder is kept as Claude begins on a message, and as it is done. */
+  heard(id: string, msg: HostMsg): void {
+    if (msg.type === "turn") void this.turnStarted(id);
+    const session = this.sessions.get(id);
+    if (!session) return;
+    if (msg.type === "begins") session.turns.started(msg.id, keptNow(session.cwd));
+    if (msg.type === "idle") session.turns.ended(keptNow(session.cwd));
+    if (msg.type === "copied") session.turns.copied(msg.ids);
+  }
+
+  /** The files that changed since your message `of`, for Rewind; null when the folder wasn't kept then, or is outside git. */
+  async sinceMessage(id: string, of: string): Promise<FilesSince | null> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to rewind`);
+    const top = checkoutOf(session.cwd);
+    if (!existsSync(join(top, ".git"))) return null;
+    const seen = await pointNow(session.cwd);
+    const since = await session.turns.since(session.cwd, of, seen);
+    if (!since) return null;
+    session.listed = seen;
+    // One that git only began to ignore since isn't deleted: it stays as it is.
+    const isThere = (path: string) => statSync(join(top, path), { throwIfNoEntry: false })?.isFile() === true;
+    const listed = since.files.filter((file) => file.status !== "deleted" || !isThere(file.path));
+    const files = await this.withEditors(id, listed, { since: since.at * 1000 });
+    return {
+      files: files.map(({ hunks: _, blob: _blob, oldBlob: _was, generated: _made, ...file }) => ({
+        ...file,
+        outside: since.outside.has(file.path) || since.outside.has(file.oldPath ?? ""),
+      })),
+      seen: seen.tree,
+    };
+  }
+
+  /** Puts `paths` back as they were at your message `of`. `seen`: as `sinceMessage` named the folder it read. */
+  async putBack(id: string, of: string, paths: readonly string[], seen: string): Promise<void> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to rewind`);
+    if (session.listed?.tree !== seen) throw new Error("The files were listed again since. Look at them once more.");
+    await session.turns.putBack(session.cwd, of, paths, session.listed, () => keptNow(session.cwd));
   }
 
   /**
@@ -211,6 +259,13 @@ export class Reviews {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     return revertHunk(session.cwd, path, hunk);
+  }
+
+  /** Writes the user's own edit of `path` in session `id`'s folder: the lines they read as `del`, theirs as `add`. */
+  edit(id: string, path: string, hunk: Hunk): Promise<void> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return editLines(session.cwd, path, hunk);
   }
 
   /** What Review shows in `scope`. */
