@@ -2290,6 +2290,9 @@ GH8–GH10 and GH11–GH12. How the code is split and signs in is
 - ✓ **GH12.** The guide, its pictures and the Tour for GitHub
   ([#2053](https://github.com/snuffish-labs/moonvane/issues/2053)).
 
+- **What issues still lack beside work items** ([#2133](https://github.com/snuffish-labs/moonvane/issues/2133)): ✓ Draft
+  with Claude and the summary of a long discussion; the milestone and who has it; letting go of old issues.
+
 ## RP · One repository or project in every list
 
 A filter by repository or project wherever a list mixes several. Snuffish asked for it on 2026-12-28 and picked one switch

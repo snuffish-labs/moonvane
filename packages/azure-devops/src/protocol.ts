@@ -28,7 +28,6 @@ export type {
   WorkItemDetails,
   WorkItemKey,
 } from "./work/item.js";
-export type { ReplyDraft, Summary } from "./work/item-words.js";
 export type { KnownItem } from "./work/known-items.js";
 export {
   escaped,

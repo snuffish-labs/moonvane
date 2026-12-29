@@ -1,12 +1,25 @@
-// What Claude writes for you about a work item's discussion (plan DO15): a draft of your reply, and a long discussion in
-// short. Only you see either: nothing here sends, and the prompts hold what others wrote as quoted data.
+// What Claude writes for you about the discussion of a work item or an issue (plan DO15): a draft of your reply, and a long
+// discussion in short. Only you see either: nothing here sends, and the prompts hold what others wrote as quoted data.
 
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
-import { plainText, READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
-import type { ItemComment } from "@moonvane/pulls/protocol";
-import { fileIn } from "./criteria.js";
-import type { WorkItemDetails } from "./item.js";
+import { fileIn } from "../reads/file-in.js";
+import { READ_MAX_TURNS, READ_TIMEOUT_MS } from "../reads/first-read.js";
+import { plainText } from "./waiting.js";
+import type { ItemComment } from "./waits.js";
+
+type Words = ItemComment["text"] | null;
+/** What Claude is given of a work item, or of an issue in a work item's parts. */
+export type Discussed = {
+  id: number;
+  type: string;
+  title: string;
+  state: string;
+  description: Words;
+  criteria: Words;
+  steps: Words;
+  comments: ItemComment[] | { error: string };
+};
 
 /**
  * A draft of your reply, or why nothing waits for you (`text: null`, never put in the reply field).
@@ -19,7 +32,7 @@ export type ReplyDraft =
 export type Summary = { upTo: number; text: string };
 
 /** The comments, oldest first; throws when there is nothing to go by. */
-export function commentsIn({ id, comments }: WorkItemDetails): [ItemComment, ...ItemComment[]] {
+export function commentsIn({ id, comments }: Discussed): [ItemComment, ...ItemComment[]] {
   if ("error" in comments) throw new Error(`The discussion of #${id} couldn't be read: ${comments.error}`);
   const [first, ...rest] = comments;
   if (!first) throw new Error(`Nobody has written on #${id} yet`);
@@ -65,13 +78,8 @@ const DRAFT_SCHEMA = {
  * Builds the request for a draft reply. `source`: the branch checked out in `cwd`; null when there is no code to read.
  * `anyway`: true when the user pressed Draft anyway after being told nothing waits.
  */
-export function draftRequest(
-  cwd: string,
-  item: WorkItemDetails,
-  source: string | null,
-  anyway = false,
-): ReadOnlyRequest {
-  const words = (text: WorkItemDetails["description"]) => (text ? plainText(text) : null);
+export function draftRequest(cwd: string, item: Discussed, source: string | null, anyway = false): ReadOnlyRequest {
+  const words = (text: Words) => (text ? plainText(text) : null);
   const opening = anyway
     ? [
         `Draft a brief follow-up comment I could post to the discussion of a work item, even though nothing currently`,
@@ -129,12 +137,7 @@ export function draftRequest(
 }
 
 /** The draft from the query's structured result; code it names counts only when the file is in `cwd`. */
-export async function draftOf(
-  output: unknown,
-  cwd: string,
-  item: WorkItemDetails,
-  anyway = false,
-): Promise<ReplyDraft> {
+export async function draftOf(output: unknown, cwd: string, item: Discussed, anyway = false): Promise<ReplyDraft> {
   const { text, why, path, line } = isObject(output) ? output : {};
   const { id } = commentsIn(item).at(-1) as ItemComment;
   const blank = text === null || (typeof text === "string" && text.trim() === "");
@@ -148,7 +151,7 @@ export async function draftOf(
 }
 
 /** Builds the request for what was said up to and with the comment `upTo`; `cwd` is an empty folder. */
-export function summaryRequest(cwd: string, item: WorkItemDetails, upTo: number): ReadOnlyRequest {
+export function summaryRequest(cwd: string, item: Discussed, upTo: number): ReadOnlyRequest {
   const comments = commentsIn(item);
   const last = comments.findIndex((c) => c.id === upTo);
   if (last === -1) throw new Error(`#${item.id} has changed since. Look at it again.`);

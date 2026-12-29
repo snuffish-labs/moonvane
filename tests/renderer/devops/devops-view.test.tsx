@@ -1644,8 +1644,11 @@ describe("with issues on GitHub", () => {
       expect(link.getAttribute("href")).toBe("https://github.com/example-labs/atlas/issues/187");
     pressKey("R");
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write to the team on #187" }));
-    // Claude reads no discussion on GitHub yet.
-    expect(screen.queryByRole("button", { name: /^Draft with Claude/ })).toBeNull();
+    const drafted = { after: 2, text: "Yes, both ways.", from: null };
+    items.draft.mockResolvedValue(drafted);
+    fireEvent.click(screen.getByRole("button", { name: /^Draft with Claude/ }));
+    expect(await screen.findByText("Yes, both ways.")).toBeTruthy();
+    expect(items.draft.mock.calls[0]?.[0]).toMatchObject({ organization: "example-labs/atlas", id: 187 });
     expect(screen.getAllByRole("button", { name: /^Edit the / })).toHaveLength(2);
     items.states.mockResolvedValue(issuePage(NOW).goes);
     items.sprints.mockResolvedValue([]);

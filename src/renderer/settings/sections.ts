@@ -527,7 +527,7 @@ export const SECTIONS: Section[] = [
           {
             key: "readDiscussions",
             label: "Discussions",
-            note: "What people wrote under a work item, for the sessions you start from it, draft replies and summaries. Claude never writes to Azure DevOps.",
+            note: "What people wrote under a work item or an issue, for the sessions you start from it, draft replies and summaries. Claude never answers there.",
             options: ON_OFF,
           },
         ],

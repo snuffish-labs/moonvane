@@ -324,8 +324,7 @@ export function Reply(
     onLeave();
   };
   const { askClaude, draftAnyway } = claudeAsks({
-    // Claude reads the discussion of an item of Azure DevOps only.
-    off: off || onGitHub(item) || claude?.readDiscussions === false,
+    off: off || claude?.readDiscussions === false,
     empty,
     comments,
     draft,

@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
-import type { WorkItemDetails } from "../../src/protocol.js";
-import { commentsIn, summaryOf, upToOf } from "../../src/work/item-words.js";
+import { commentsIn, summaryOf, upToOf } from "../../src/waits/discussion-words.js";
 
-const item = (comments: unknown) => ({ id: 9063, comments }) as unknown as WorkItemDetails;
+const item = (comments: unknown) => ({ id: 9063, comments }) as unknown as Parameters<typeof commentsIn>[0];
 
 it("says why a discussion can't be read, or that there is none, before Claude is asked", () => {
   expect(() => commentsIn(item({ error: "answered 429" }))).toThrow("of #9063 couldn't be read: answered 429");

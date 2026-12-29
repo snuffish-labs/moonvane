@@ -26,7 +26,7 @@ async function opened(hub = issueOnGitHub(), profile = mkdtempSync(join(tmpdir()
     forkHost: () => {
       throw new Error("Claude reads nothing here");
     },
-    readSettings: () => ({ readCode: false, neverRead: {} }),
+    readSettings: () => ({ readCode: false, readDiscussions: false, neverRead: {} }),
     reviewFolders: () => [],
     onComments: () => undefined,
     fetch: hub.get,

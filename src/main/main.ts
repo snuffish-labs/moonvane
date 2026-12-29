@@ -25,7 +25,6 @@ import {
   searchOf,
   setAsideOf,
   signInFile,
-  upToOf,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
 import type { Builds, InboxPull, NamedRepo, NewComment } from "@moonvane/azure-devops/protocol";
@@ -37,6 +36,7 @@ import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-
 import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import { cliToken, GitHub } from "@moonvane/github";
 import { isIssue } from "@moonvane/github/protocol";
+import { upToOf } from "@moonvane/pulls";
 import type { PullSession } from "@moonvane/pulls/code-reads";
 import { hostOfKey, numberOf, numberOfKey } from "@moonvane/pulls/protocol";
 import {
@@ -2300,12 +2300,12 @@ app.whenReady().then(async () => {
     });
     handle(ITEM_HISTORY, (item) => devOps.history(workItemKeyOf(item), beforeOf(item)));
     handle(ITEM_DRAFT, (ask) =>
-      devOps.draftReply(
+      items.draft(
         workItemKeyOf(ask),
         typeof ask === "object" && ask !== null && "anyway" in ask && ask.anyway === true,
       ),
     );
-    handle(ITEM_SUM_UP, (ask) => devOps.sumUp(workItemKeyOf(ask), upToOf(ask)));
+    handle(ITEM_SUM_UP, (ask) => items.sumUp(workItemKeyOf(ask), upToOf(ask)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
     handle(SEARCH_ISSUES, (search) => gitHub.findIssues(searchOf(search), pageOf(search), withinOf(search)));

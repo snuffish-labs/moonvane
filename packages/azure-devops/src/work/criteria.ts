@@ -1,11 +1,9 @@
 // Claude holds a work item's acceptance criteria against its open pull request (plan DO18): builds the read-only request
 // for the pull request's worktree and checks the answer. Its words count only with a file that is really there.
 
-import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
-import { type FirstReadAsk, READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
+import { type FirstReadAsk, fileIn, READ_MAX_TURNS, READ_TIMEOUT_MS } from "@moonvane/pulls";
 
 /** How far the pull request has come with one criterion; `unclear` when Claude couldn't tell. */
 export const CRITERION_STATES = ["met", "underWay", "notStarted", "unclear"] as const;
@@ -98,19 +96,6 @@ export function criteriaRequest(cwd: string, ask: CriteriaAsk): ReadOnlyRequest 
     timeoutMs: READ_TIMEOUT_MS,
     what: "Claude's check of the acceptance criteria",
   };
-}
-
-/** `path` as it is in the folder, or null when no file there has it: one outside it doesn't count. */
-export async function fileIn(cwd: string, path: string): Promise<string | null> {
-  try {
-    const [root, file] = await Promise.all([realpath(cwd), realpath(resolve(cwd, path))]);
-    const inside = relative(root, file);
-    if (inside.startsWith("..") || isAbsolute(inside) || !(await stat(file)).isFile()) return null;
-    return inside.split(sep).join("/");
-  } catch {
-    // No such file: that is the answer.
-    return null;
-  }
 }
 
 const isState = (v: unknown): v is CriterionCheck["state"] => CRITERION_STATES.some((s) => s === v);

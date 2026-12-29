@@ -37,12 +37,14 @@ import {
   pruneCheckouts,
   pullOfWorktree,
   pushFix,
+  type ReplyDraft,
   readSeenComments,
   readyToSolve,
   reopenedContext,
   repairCheckouts,
   type SeenComments,
   type SentReview,
+  type Summary,
   type ThreadSuggestion,
   type Unpushed,
   unpushed,
@@ -77,6 +79,7 @@ import { RateLimited } from "./api/ask.js";
 import { readChanged } from "./issues/changed.js";
 import { readIssue } from "./issues/issue.js";
 import { linkablesFor, peopleOf } from "./issues/issue-names.js";
+import { IssueWords } from "./issues/issue-words.js";
 import { type Changed, type Commented, changeIssue, commentOn } from "./issues/issue-write.js";
 import { KeptIssues } from "./issues/kept-issues.js";
 import { searchIssues } from "./issues/search.js";
@@ -148,6 +151,7 @@ export class GitHub {
   private readonly firstReads: FirstReads;
   private readonly keptIssues: KeptIssues;
   private readonly waits: Waits;
+  private words: IssueWords;
   /** Claude's reads of pushes, by the push: each costs a read of code. */
   private readonly pushReads = new Map<string, Promise<ReadPush>>();
   /** Claude's next steps on your own, by the pull request, its head and what was said. */
@@ -179,8 +183,8 @@ export class GitHub {
       forkSync: () => SyncChild;
       /** Forks Claude's read-only host (decision 0007) in a pull request's worktree. */
       forkHost: (cwd: string) => HostProcess;
-      /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
-      readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** Settings › Accounts' Code in PRs and branches, Per-repo opt out and Discussions, as they are now. */
+      readSettings: () => { readCode: boolean; neverRead: Record<string, string>; readDiscussions: boolean };
       /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the list. */
       reviewFolders: () => readonly string[];
       fetch: typeof fetch;
@@ -215,6 +219,7 @@ export class GitHub {
     this.keptIssues = new KeptIssues(join(folder, "issues.json"), (err) =>
       deps.log.error("keeping your issues on GitHub for offline", err),
     );
+    this.words = this.newWords();
     this.waits = new Waits({
       file: join(folder, "mentions.json"),
       reads: this.reads,
@@ -233,6 +238,7 @@ export class GitHub {
       {
         read: (read) => {
           const at = new Date().toISOString();
+          if (read.account.login !== this.login()) this.words = this.newWords();
           this.read = { ...read, at, issues: this.keptIssues.read(read.account.login, at, read.issues) };
           this.error = null;
           this.wantReads();
@@ -287,6 +293,7 @@ export class GitHub {
       this.read = null;
       this.error = null;
       this.keptIssues.forget();
+      this.words = this.newWords();
       this.waits.forget();
       this.firstReads.want([], []);
       this.firstReads.stop();
@@ -355,12 +362,52 @@ export class GitHub {
    */
   async suggestSubIssues(key: IssueKey, discussion: boolean): Promise<SuggestedIssue[]> {
     const issue = await this.issue(key);
-    const cwd = await mkdtemp(join(tmpdir(), "moonvane-split-"));
+    return this.alone((cwd) => this.reads.ask(suggestRequest(cwd, issue, discussion), suggestedOf));
+  }
+
+  /** Runs `ask` in an empty folder, for what needs no code. */
+  private async alone<T>(ask: (cwd: string) => Promise<T>): Promise<T> {
+    const cwd = await mkdtemp(join(tmpdir(), "moonvane-issue-"));
     try {
-      return await this.reads.ask(suggestRequest(cwd, issue, discussion), suggestedOf);
+      return await ask(cwd);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
+  }
+
+  private newWords(): IssueWords {
+    return new IssueWords({
+      known: (key) => this.knownIssue(key)?.item ?? null,
+      mayRead: () => this.deps.readSettings().readDiscussions,
+      ask: (request, parse) => this.reads.ask(request, parse),
+      alone: (ask) => this.alone(ask),
+      pull: (key) => {
+        const pull = this.find(key);
+        return pull && this.mayRead(pull) ? pull : null;
+      },
+      inCode: async (pull, ask) => {
+        const token = await this.deps.token();
+        return this.reads.read(pull, this.codeOf(pull, null, token), ({ cwd }) => ask(cwd));
+      },
+    });
+  }
+
+  /** Claude drafts your reply to an issue you opened. Nothing is sent. */
+  draftReply(key: IssueKey, anyway: boolean): Promise<ReplyDraft> {
+    return this.forYou((words) => words.draft(key, anyway));
+  }
+
+  /** Claude sums up an opened issue's discussion, up to and with the comment `upTo`; null when it may read none. */
+  sumUp(key: IssueKey, upTo: number): Promise<Summary | null> {
+    return this.forYou((words) => words.sumUp(key, upTo));
+  }
+
+  /** What Claude answers, unless someone else is signed in by then, or MoonVane no longer uses GitHub. */
+  private async forYou<T>(ask: (words: IssueWords) => Promise<T>): Promise<T> {
+    const { words } = this;
+    const said = await ask(words);
+    if (words !== this.words) throw new Error("The GitHub sign-in changed while Claude read.");
+    return said;
   }
 
   // A write to GitHub: only Create on the sheet that shows them leads here (decision 0059).
