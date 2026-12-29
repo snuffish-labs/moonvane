@@ -1,20 +1,22 @@
 import { randomUUID } from "node:crypto";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
-import type {
-  AlwaysMsg,
-  ApprovalAnswer,
-  ApprovalCard,
-  Card,
-  CardAnswer,
-  CardOutcome,
-  CompactCard,
-  FolderSettings,
-  Kind,
-  ProposalCard,
-  Question,
-  QuestionCard,
-  TrustCard,
+import {
+  type AlwaysMsg,
+  type ApprovalAnswer,
+  type ApprovalCard,
+  type Card,
+  type CardAnswer,
+  type CardOutcome,
+  type CompactCard,
+  type FolderSettings,
+  type Kind,
+  type ProposalCard,
+  type Question,
+  type QuestionCard,
+  type TrustCard,
+  USE_APP_TOOL,
 } from "../protocol.js";
+import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
 import { isItself, kindsOf } from "./kinds.js";
 
@@ -289,7 +291,7 @@ export class CardBroker {
       id: this.newId(),
       kind: "approval",
       tool,
-      detail: approvalDetail(input),
+      detail: (tool === USE_APP_TOOL && stepsInWords(input)) || approvalDetail(input),
       ...(change && { change }),
       rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
       ...(kinds?.every(isItself) && { exact: true }),

@@ -131,6 +131,34 @@ describe.each(["mocha", "latte"] as const)("the sidebar beside its boards, in %s
   });
 });
 
+describe.each(["mocha", "latte"] as const)("a newer build beside its boards, in %s", (mode) => {
+  it.each(["NB-about", "NB-rail"] as const)("looks as %s", async (board) => {
+    const at = new Date();
+    const newerBuild = {
+      commit: "new",
+      builtAt: new Date(at.getFullYear(), at.getMonth(), at.getDate(), 11, 20).getTime(),
+      // Three days before, so its words are a weekday's.
+      yoursAt: new Date(at.getFullYear(), at.getMonth(), at.getDate() - 3, 9).getTime(),
+      changes: 12,
+      newest: ["Show the running app beside the chat", "Move a workspace up or down", "Say what fills the context"],
+      url: "https://github.com/snuffish-labs/moonvane/actions",
+    };
+    const page = await open(mode, board === "NB-rail", { ...sidebarData(), newerBuild });
+    await page.getByRole("button", { name: /^Newer build/ }).click();
+    await page.getByText("and 9 more changes").waitFor();
+    const name = `${board}-${mode}`;
+    const clip = { x: 0, y: 0, width: 400, height: 800 };
+    const build = await page.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run('.kd-newer, .kd-newer-about')")) as axe.AxeResults;
+    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    const drawn = readFileSync(resolve(boards, `${name}.png`));
+    await sideBySide(page, name, drawn, build, resolve(out, `${name}.png`), 400, 800);
+    await page.close();
+  });
+});
+
 it("walks past More with the arrows, opens it with Enter, and leaves the focus where the keys go on", async () => {
   const page = await open("mocha");
   const focused = () => page.evaluate(() => document.activeElement?.textContent ?? "");

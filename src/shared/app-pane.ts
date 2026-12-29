@@ -1,5 +1,18 @@
 // The running app beside a session (plan LD): its servers and its page, as main tells the window of them.
 
+import type { AppSize } from "@moonvane/core/protocol";
+
+/** The size the page is laid out in; null to follow its place. */
+export type AppScreen = { width: number; height: number } | null;
+
+/** The sizes the pane offers, and Claude can ask for. */
+export const APP_SCREENS = {
+  fit: null,
+  phone: { width: 390, height: 844 },
+  tablet: { width: 820, height: 1180 },
+  desktop: { width: 1440, height: 900 },
+} as const satisfies Record<AppSize, AppScreen>;
+
 /** A server of a session's app, as the window shows it. */
 export interface AppServer {
   name: string;
@@ -31,7 +44,21 @@ export interface AppPage {
   failed: string | null;
   /** An address outside this computer that the page wanted to go to. The pane opens none. */
   refused: string | null;
+  /** Drawn smaller when it doesn't fit its place. */
+  screen: AppScreen;
+  /** Who opened it. */
+  by: "you" | "claude";
+  /** What Claude does with it right now, such as `clicks Save`. */
+  act: string | null;
+  /** How many errors its console has had since it was loaded. */
+  errors: number;
 }
+
+/** A page as it opens. */
+export const NEW_PAGE: AppPage = {
+  ...{ url: "", loading: false, back: false, failed: null, refused: null },
+  ...{ screen: null, by: "you", act: null, errors: 0 },
+};
 
 /** Where the page shows in the window, in the window's own pixels. */
 export interface AppPlace {
@@ -39,6 +66,4 @@ export interface AppPlace {
   y: number;
   width: number;
   height: number;
-  /** The size the page is laid out in, drawn smaller when it doesn't fit; null to follow the place. */
-  screen: { width: number; height: number } | null;
 }

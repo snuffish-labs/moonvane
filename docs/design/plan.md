@@ -2483,7 +2483,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD3.** The running app beside the session: start its server, and see its page ([#2370](https://github.com/snuffish-labs/moonvane/issues/2370)).
 
-- **LD4.** Claude looks at the app, uses it and reads its console ([#2371](https://github.com/snuffish-labs/moonvane/issues/2371)).
+- ✓ **LD4.** Claude looks at the app, uses it and reads its console ([#2371](https://github.com/snuffish-labs/moonvane/issues/2371)).
 
 - **LD5.** claude.ai connectors in a session, on Claude Code's own login ([#2372](https://github.com/snuffish-labs/moonvane/issues/2372)).
 
@@ -2495,7 +2495,7 @@ Each view waits for a pick from three directions.
 
 - **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
 
-- **LD10.** A notice when a newer build is out ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)).
+- ✓ **LD10.** A notice when a newer build is out ([#2377](https://github.com/snuffish-labs/moonvane/issues/2377)).
 
 - **LD11.** Going back to an earlier message can put the files back too ([#2378](https://github.com/snuffish-labs/moonvane/issues/2378)).
 
@@ -2506,6 +2506,24 @@ Each view waits for a pick from three directions.
 - **LD14.** Edit a file in MoonVane ([#2381](https://github.com/snuffish-labs/moonvane/issues/2381)).
 
 - **LD15.** The guide, its pictures and the Tour ([#2382](https://github.com/snuffish-labs/moonvane/issues/2382)).
+
+## CU · Claude tests any app on your computer
+
+Claude opens, sees, clicks and types in another program, not only the app you are building, on the Mac and on Linux. Asked
+for on 2026-12-29. Claude Code's own version isn't there in a session MoonVane starts, so MoonVane brings its own, and
+guards it: you allow each app, and one key stops Claude. The tracking issue is [#2396](https://github.com/snuffish-labs/moonvane/issues/2396).
+
+- **CU1.** Find out what a helper app on the Mac can do, and whether its permissions stay between versions ([#2397](https://github.com/snuffish-labs/moonvane/issues/2397)).
+
+- **CU2.** You allow each app, and one key stops Claude; its look waits for a pick from three directions ([#2398](https://github.com/snuffish-labs/moonvane/issues/2398)).
+
+- **CU3.** The helper on the Mac sees and uses one app ([#2399](https://github.com/snuffish-labs/moonvane/issues/2399)).
+
+- **CU4.** Claude's tools for an app ([#2400](https://github.com/snuffish-labs/moonvane/issues/2400)).
+
+- **CU5.** The same on Linux ([#2401](https://github.com/snuffish-labs/moonvane/issues/2401)).
+
+- **CU6.** The guide, its pictures and the Tour ([#2402](https://github.com/snuffish-labs/moonvane/issues/2402)).
 
 ## Docs
 

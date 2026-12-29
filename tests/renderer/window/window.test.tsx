@@ -160,6 +160,7 @@ function win(
       behind={onSession("a")}
       meters={null}
       setup={null}
+      newerBuild={null}
       banner={null}
       onPick={onPick}
       onTheme={vi.fn()}
@@ -214,6 +215,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       behind={route}
       meters={null}
       setup={null}
+      newerBuild={null}
       banner={null}
       onPick={vi.fn()}
       onTheme={vi.fn()}
@@ -682,6 +684,7 @@ describe("the window", () => {
       behind: onSession("a"),
       meters: null,
       setup: null,
+      newerBuild: null,
       banner: null,
       onPick: vi.fn(),
       onTheme: vi.fn(),
@@ -1368,6 +1371,7 @@ describe("the Space leader", () => {
         behind={onSession("a")}
         meters={null}
         setup={null}
+        newerBuild={null}
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
@@ -1675,6 +1679,7 @@ describe("hints", () => {
         behind={onSession("a")}
         meters={null}
         setup={null}
+        newerBuild={null}
         banner={null}
         onPick={onPick}
         onTheme={vi.fn()}
@@ -1896,6 +1901,7 @@ describe("the command line", () => {
         behind={onSession("a")}
         meters={null}
         setup={null}
+        newerBuild={null}
         banner={null}
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
@@ -3709,6 +3715,7 @@ describe("window-wide folder drop", () => {
           behind={opts.sessions[0] ? onSession(opts.sessions[0].id) : HOME}
           meters={null}
           setup={null}
+          newerBuild={null}
           banner={null}
           onPick={vi.fn()}
           onTheme={vi.fn()}

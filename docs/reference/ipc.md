@@ -71,6 +71,9 @@ sending to the page, which listens with `on`.
 | `tour:tried` | ask | `tour.tried(id)` | You used the feature with this id; main adds the day, the first time only. Rejects anything that isn't an id: letters a to z, digits and hyphens, at most 60. |
 | `tour:closed` | ask | `tour.closed(ids)` | You closed the Tour, whose list held these ids, so none of them is new any more. Rejects as `tour:tried` does. |
 | `tour:forget` | ask | `tour.forget()` | Settings › General's Forget: removes the file. |
+| `newer-build:get` | ask | `newerBuild.on(fn, onError)` | The newer build of MoonVane to tell of, once, as `fn` subscribes: its commit, when it was built, when the running one is from, how many changes it has, the newest three titles and its page on GitHub. Null when there is none, when you turned it down, and always in a checkout. |
+| `newer-build:changed` | push | `newerBuild.on(fn, onError)` | The same again after each look at GitHub, and once you turned one down. |
+| `newer-build:not-this` | ask | `newerBuild.notThis(commit)` | Not this one: nothing is said until there is a build after it. Rejects a commit that isn't the one it told of. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change and each read of GitHub or Azure DevOps. |
 | `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and after that on the session, or on the list of sessions when its commits don't name its page. |
@@ -100,11 +103,12 @@ sending to the page, which listens with `on`.
 | `app:start` | ask | `app.start(session, name)` | You pressed Start: runs the server of that name. The page names it, and main reads the command from the file. Once the first of those you started answers, its page opens, when the session has none. Rejects with why it can't, such as a port that is in use. |
 | `app:stop` | ask | `app.stop(session, name)` | Stops a server and everything it started. |
 | `app:output` | ask | `app.output(session, name)` | The last 100,000 characters a server wrote, without colours. |
-| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, once, as `fn` subscribes; null while it has none. |
+| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, its screen size, what Claude does on it and how many errors its console has, once, as `fn` subscribes; null while it has none. |
 | `app:page-changed` | push | `app.page(session, fn)` | The same again after each change. |
 | `app:go` | ask | `app.go(session, address)` | Goes to an address in the session's page, which opens if it hasn't. Rejects one that isn't on this computer. |
 | `app:step` | ask | `app.step(session, how)` | Back, or reload past the cache. |
-| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows, and the size it is laid out in; null takes it out of sight, and it goes on. |
+| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows; null takes it out of sight, and it goes on. |
+| `app:screen` | ask | `app.screen(session, size)` | The size the page is laid out in: `fit`, `phone`, `tablet` or `desktop`. Claude can set it too. |
 | `app:focus` | ask | `app.focus(session)` | Gives the page the keyboard. |
 | `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
 | `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |

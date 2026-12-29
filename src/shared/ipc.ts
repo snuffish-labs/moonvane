@@ -72,6 +72,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
+  AppSize,
   EffortLevel,
   ImageInput,
   Kind,
@@ -122,6 +123,7 @@ import type { ShortcutId } from "./default-keys.js";
 import type { KeyMap, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
+import type { NewerBuild } from "./newer-build.js";
 import type { FolderNotes } from "./notes.js";
 import type { PhoneState } from "./phone.js";
 import type { Place } from "./place.js";
@@ -561,6 +563,8 @@ export interface AppBridge {
   /** Goes to an address on this computer; rejects any other. */
   go(session: string, address: string): Promise<void>;
   step(session: string, how: "back" | "reload"): Promise<void>;
+  /** Lays the page out as on a screen of this size; `fit` follows its place. */
+  screen(session: string, size: AppSize): Promise<void>;
   /** Where the page shows in the window; null takes it out of sight, and it goes on. */
   place(session: string, place: AppPlace | null): Promise<void>;
   /** Gives the page the keyboard, for someone who came to it by the keyboard. */
@@ -582,6 +586,13 @@ interface TourBridge {
   closed(ids: string[]): Promise<void>;
   /** Settings' Forget: removes the file. */
   forget(): Promise<void>;
+}
+
+interface NewerBuildBridge {
+  /** Calls `fn` with the newer build to tell of, or null, then after each change, until the returned function is called. */
+  on(fn: (build: NewerBuild | null) => void, onError: (err: Error) => void): () => void;
+  /** Not this one: nothing is said until there is a build after `commit`'s. */
+  notThis(commit: string): Promise<void>;
 }
 
 /** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
@@ -814,6 +825,7 @@ export type MoonVaneBridge = {
   setup: SetupBridge;
   app: AppBridge;
   tour: TourBridge;
+  newerBuild: NewerBuildBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

@@ -761,6 +761,7 @@ function WindowSample() {
         onNotice={() => undefined}
         messages={[]}
         setup={null}
+        newerBuild={null}
         meters={
           <UsageMeters
             sessions={usageSample}

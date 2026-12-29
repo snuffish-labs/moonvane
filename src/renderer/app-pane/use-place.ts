@@ -2,8 +2,8 @@
 // while a menu or a sheet lies there a picture stands in for it (decision 2384).
 
 import { type RefObject, useLayoutEffect, useState } from "react";
+import type { AppScreen } from "../../shared/app-pane.js";
 import { bridge } from "../bridge.js";
-import type { AppScreen } from "../session/app-tab.js";
 
 /** How far apart the points are that are looked at for something over the place: closer than any menu is wide or tall. */
 const STEP = 48;
@@ -59,7 +59,7 @@ export function usePlace(
       if (box.width === 0 || box.height === 0) return put(null);
       if (!covered(el, box)) {
         over = false;
-        put({ ...fitted(box, screen), screen });
+        put(fitted(box, screen));
         return;
       }
       if (over) return;
