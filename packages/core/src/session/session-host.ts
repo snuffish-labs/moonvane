@@ -48,6 +48,7 @@ import {
   type SignIn,
   type SubagentInfo,
 } from "../protocol.js";
+import { followClaudeCode } from "../runtime/claude-process.js";
 import {
   currentSessionContext,
   installStopHandlers,
@@ -1092,9 +1093,11 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const compact = createCompactHold((signal) => hub.cards.askCompact(signal));
   const phaseDone = createPhaseDoneCheck((msg) => opts.host.postMessage(msg));
+  const unfollow = followClaudeCode(claudePath(), (pid) => opts.host.postMessage({ type: "claude-code", pid }));
   const stop = async (_reason: string, exitCode = 0) => {
     if (stopping) return;
     stopping = true;
+    unfollow();
     compact.reset("Session stopped");
     phaseDone.reset();
     hub.sayNoMore();

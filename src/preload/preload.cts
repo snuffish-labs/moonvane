@@ -619,6 +619,29 @@ ipcRenderer.on("drawing:ask-frames", () => {
   let next = requestAnimationFrame(count);
   const late = setTimeout(done, 1500);
 });
+// A frame of the window that took so long that you feel it (plan PM2), with what took most of it. Those of its first
+// seconds are the page being drawn for the first time.
+const FELT_MS = 250;
+const DRAWN_MS = 3000;
+/** Chromium's `PerformanceLongAnimationFrameTiming`, which TypeScript doesn't know yet. */
+type LongFrame = PerformanceEntry & {
+  blockingDuration: number;
+  styleAndLayoutStart: number;
+  scripts: { invoker: string; sourceURL: string; sourceFunctionName: string; duration: number }[];
+};
+new PerformanceObserver((seen) => {
+  for (const frame of seen.getEntries() as LongFrame[]) {
+    if (frame.duration < FELT_MS || frame.startTime < DRAWN_MS) continue;
+    const [script] = frame.scripts.toSorted((a, b) => b.duration - a.duration);
+    const styleMs = frame.styleAndLayoutStart ? frame.startTime + frame.duration - frame.styleAndLayoutStart : 0;
+    const file = script?.sourceURL.split("/").at(-1);
+    const doing = [
+      ...(script ? [script.invoker, file, script.sourceFunctionName, `${Math.round(script.duration)} ms`] : []),
+      ...(styleMs >= 1 ? [`style and layout ${Math.round(styleMs)} ms`] : []),
+    ].filter(Boolean);
+    ipcRenderer.send("performance:slow", frame.duration, frame.blockingDuration, doing.join(" ") || null);
+  }
+}).observe({ type: "long-animation-frame" });
 // Settings asked for before the page listens waits for it.
 let openSettings: (() => void) | null = null;
 let settingsAsked = false;
