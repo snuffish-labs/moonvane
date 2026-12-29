@@ -5,6 +5,7 @@ import {
   dividers,
   even,
   fromSaved,
+  gather,
   join,
   type Layout,
   move,
@@ -66,6 +67,24 @@ describe("workspaces", () => {
     const joined = join(split, "c", "a", newId);
     expect(draw(joined)).toEqual(["([a* c] | [b*]) @b", "[d*] @d"]);
     expect(join(joined, "d", "gone", newId)).toEqual(joined);
+  });
+
+  it("parts a coordinator from sessions it didn't start, and both keep their layout, sizes and pin", () => {
+    const { newId, rows } = start("a", "b", "lead", "its", "z");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    const sized = resize(split, split[0]?.root.id as string, 0.3);
+    const tab = move(sized, "lead", { pane: paneOf(sized, "a"), zone: "centre" }, newId);
+    const mixed = pin(move(tab, "its", { pane: paneOf(tab, "b"), zone: "bottom" }, newId), "a", true, alone);
+    expect(draw(mixed)).toEqual(["([a lead*] | ([b*] / [its*])) @its", "[z*] @z"]);
+    const sessions = [{ id: "a" }, { id: "b" }, { id: "lead", coordinator: {} }, { id: "its", startedBy: "lead" }];
+    const parted = gather(mixed, sessions, newId);
+    expect(draw(parted)).toEqual(["([lead*] | [its*]) @its", "([a*] | [b*]) @a", "[z*] @z"]);
+    expect(parted.map((r) => r.pinned)).toEqual([1, 1, undefined]);
+    expect(parted[1]?.root).toMatchObject({ ratio: 0.3 });
+    const ids = parted.flatMap((r) => [r.id, r.root.id, ...panes(r.root).map((p) => p.id)]);
+    // A pane alone in its row is the row's root too.
+    expect(new Set(ids).size).toBe(ids.length - 1);
+    expect(gather(parted, sessions, newId)).toEqual(parted);
   });
 
   it("closes the pane a session leaves empty, and the split gives way to the other side", () => {

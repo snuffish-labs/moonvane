@@ -232,13 +232,29 @@ export function join(rows: readonly Workspace[], session: string, beside: string
 
 type Led = { id: string; startedBy?: string; coordinator?: unknown };
 
-/** The rows with every session that shares a coordinator's but wasn't started by it in a row of its own. */
+/** The layout with ids of its own, for a second row made from the same one. */
+function renewed(layout: Layout, newId: NewId): Layout {
+  if (layout.kind === "pane") return { ...layout, id: newId("p") };
+  return { ...layout, id: newId("s"), a: renewed(layout.a, newId), b: renewed(layout.b, newId) };
+}
+
+/**
+ * The rows with each that a coordinator shares with sessions it didn't start as two: its own, and right under it one of
+ * the others. Both keep their part of the layout, and the pin, since either may have been there first.
+ */
 function apart(rows: readonly Workspace[], sessions: readonly Led[], newId: NewId): Workspace[] {
   let next = [...rows];
   for (const { id } of sessions.filter((s) => s.coordinator !== undefined)) {
-    const row = find(next, id)?.row;
     const its = new Set([id, ...sessions.filter((s) => s.startedBy === id).map((s) => s.id)]);
-    for (const other of row ? sessionsOf(row.root) : []) if (!its.has(other)) next = move(next, other, "own", newId);
+    const only = (row: Workspace, keep: (session: string) => boolean) =>
+      sessionsOf(row.root).reduce<Workspace | null>((r, s) => (r && !keep(s) ? rowWithout(r, s) : r), row);
+    next = next.flatMap((row) => {
+      const held = sessionsOf(row.root);
+      if (!held.includes(id) || held.every((s) => its.has(s))) return [row];
+      const others = only(row, (s) => !its.has(s));
+      const second = others && { ...others, id: newId("w"), root: renewed(others.root, newId) };
+      return [only(row, (s) => its.has(s)), second].filter((r) => r !== null);
+    });
   }
   return next;
 }
