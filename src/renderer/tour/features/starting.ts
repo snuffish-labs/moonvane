@@ -105,6 +105,38 @@ export const STARTING: FeatureGroup = {
       },
     },
     {
+      id: "start-on-a-schedule",
+      name: "Start on a schedule",
+      does: "A session starts by itself, once or on the days you pick, while MoonVane is open. What it may not do by itself waits in Needs you.",
+      wayIn: "The clock beside Send on New session. What is scheduled stands under your workspaces.",
+      place: "home",
+      demonstration: {
+        from: "home, with a clock",
+        steps: [
+          {
+            says: "Write what Claude should do each time.",
+            does: [{ press: "{window.newSession}" }, { write: "Read new crash reports" }],
+            shows: "Read new crash reports",
+          },
+          {
+            says: "The clock beside Send has when it starts. 4 picks weekdays, at 08:00 until you write another time.",
+            does: [{ click: "When it starts" }, { press: "4" }],
+            shows: ", weekdays at",
+          },
+          {
+            says: "↵ goes back to your message, and Send now says Schedule.",
+            does: [{ press: "↵" }],
+            shows: { gone: "Runs while MoonVane is open." },
+          },
+          {
+            says: "↵ again schedules it. The sidebar has it, and when it is next.",
+            does: [{ press: "↵" }],
+            shows: "Scheduled",
+          },
+        ],
+      },
+    },
+    {
       id: "resume-a-cli-session",
       name: "Resume a CLI session",
       does: "Go on here with a session you ran in a terminal. History opens with every one Claude Code knows.",
