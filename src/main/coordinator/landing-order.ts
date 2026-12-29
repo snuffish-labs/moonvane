@@ -19,6 +19,12 @@ type Work = { id: string; cwd: string; branch: string | null; head: string; comm
 /** `bases` go before it; `holds` also has one at the same commits, whose work goes with its branch too. */
 type Changed = Work & { own: Set<string>; files: string[]; bases: string[]; holds: string[] };
 
+/** One whose worktree is `gone` or couldn't be read, at the commit its branch has. */
+type Behind = Work & { gone?: true };
+
+/** A session whose commits another one's branch can hold, and what its own branch has that the one it lands on lacks. */
+type Source = Behind & { own: Set<string> };
+
 /** What was read of the folders at one moment. `works` has no session whose worktree is gone or unread. */
 export type Read = {
   onto: { branch: string; commit: string };
@@ -26,6 +32,8 @@ export type Read = {
   home: string;
   ids: string[];
   works: Work[];
+  /** Those whose worktree is gone or unread, by the branch they had: another one can have taken their work before. */
+  behind: Behind[];
   origin: Origin;
   /** What git said of the folders it couldn't read, by session. */
   unread: Map<string, string>;
@@ -81,6 +89,29 @@ export async function addressIn(folder: string): Promise<string | null> {
   return to.map(bare).join(", ");
 }
 
+/** The top of the worktree `cwd` was in, now that it is gone. */
+function topOfGone(cwd: string): string {
+  let folder = cwd;
+  while (!existsSync(dirname(folder))) folder = dirname(folder);
+  return folder;
+}
+
+/** The branch MoonVane made each of `folders` for and the commit it is at, though its worktree is gone. */
+async function branchesOf(home: string, folders: readonly string[]) {
+  if (folders.length === 0) return new Map<string, { head: string; branch: string }>();
+  const format = "--format=%(objectname) %(refname:lstrip=2)";
+  const all = list(await git(home, ["for-each-ref", format, "refs/heads"]), "\n").map((line) => ({
+    head: line.slice(0, line.indexOf(" ")),
+    branch: line.slice(line.indexOf(" ") + 1),
+  }));
+  return new Map(
+    folders.flatMap((folder) => {
+      const its = all.find(({ branch }) => isMadeFor(topOfGone(folder), branch));
+      return its ? [[folder, its]] : [];
+    }),
+  );
+}
+
 async function originIn(home: string, branches: readonly string[]): Promise<Origin> {
   const to = await addressIn(home);
   if (to === null) return { to, tips: new Map() };
@@ -98,14 +129,19 @@ export async function standing(home: string, members: readonly Member[]) {
   const onto = await landingBranch(home);
   if (!onto) throw new Error(`${home} has no branch to land on: neither origin/HEAD, main nor master exists.`);
   const all = await checkouts(home);
-  const heads = members.map((m) => ({
+  const found = members.map((m) => ({
     ...m,
     at: existsSync(m.cwd) ? (all.get(onDisk(checkoutOf(m.cwd))) ?? null) : null,
   }));
+  const gone = await branchesOf(
+    home,
+    found.filter(({ at }) => !at).map(({ cwd }) => cwd),
+  );
+  const heads = found.map((m) => ({ ...m, was: m.at ?? gone.get(m.cwd) ?? null }));
   const own = all.get(onDisk(checkoutOf(home)))?.head ?? onto.commit;
   const origin = await originIn(
     home,
-    heads.flatMap(({ at }) => at?.branch ?? []),
+    heads.flatMap(({ was }) => was?.branch ?? []),
   );
   return { onto, home: own, heads, origin };
 }
@@ -115,17 +151,22 @@ type Standing = Awaited<ReturnType<typeof standing>>;
 /** Reads the folders that hold what isn't committed, one after the other. */
 export async function readWorks({ onto, home, heads, origin }: Standing, signal: AbortSignal): Promise<Read> {
   const works: Work[] = [];
+  const behind: Behind[] = [];
   const unread = new Map<string, string>();
-  for (const { id, cwd, dirty, at } of heads) {
-    if (!at) continue;
+  for (const { id, cwd, dirty, at, was } of heads) {
+    if (!at) {
+      if (was) behind.push({ id, cwd, ...was, commit: was.head, gone: true });
+      continue;
+    }
     try {
       const commit = dirty ? await onBase(cwd, await snapshot(checkoutOf(cwd), signal), at.head) : at.head;
       works.push({ id, cwd, ...at, commit });
     } catch (err) {
       unread.set(id, saidBy(err, signal));
+      behind.push({ id, cwd, ...at, commit: at.head });
     }
   }
-  return { onto, home, origin, ids: heads.map((h) => h.id), works, unread };
+  return { onto, home, origin, ids: heads.map((h) => h.id), works, behind, unread };
 }
 
 /** What git said of one session's folder, which leaves the others their places; no time left is a matter of them all. */
@@ -189,24 +230,105 @@ class Order {
         this.#unread.set(work.id, saidBy(err, this.#signal));
       }
     }
-    const on = new Map<string, string[]>();
-    for (const work of changed) {
-      const bases: string[] = [];
-      for (const other of changed) if (other !== work && (await isOn(work, other))) bases.push(other.id);
-      on.set(work.id, bases);
-    }
-    // Two that merged each other's work are on neither.
-    return changed.map((w) => {
-      const holds = on.get(w.id) ?? [];
-      return { ...w, holds, bases: holds.filter((id) => !on.get(id)?.includes(w.id)) };
+    const on = await this.#heldBy(changed);
+    // One that only took another's commits is built on it, and that one isn't on it. Two that merged each other's work
+    // are on neither. What you left out goes nowhere, so there it only counts that its work is in the branch.
+    const goesFirst = (other: Source, work: Source) =>
+      this.#stay.has(other.id) || !(other.own.has(work.head) || on.get(other.id)?.some(({ id }) => id === work.id));
+    return changed.map((work) => {
+      const holds = on.get(work.id) ?? [];
+      const bases = holds.filter((other) => goesFirst(other, work));
+      return { ...work, holds: holds.map(({ id }) => id), bases: bases.map(({ id }) => id) };
     });
+  }
+
+  /** The sessions whose work the branch of each of `changed` holds. */
+  async #heldBy(changed: readonly Source[]): Promise<Map<string, Source[]>> {
+    const on = new Map<string, Source[]>(changed.map((work) => [work.id, []]));
+    for (const other of [...changed, ...(await this.#leftBehind(changed))]) {
+      const made = await this.#madeBy(other);
+      const copied = this.#stay.has(other.id) ? await this.#authored(made) : new Set<string>();
+      for (const work of changed) {
+        if (other.id === work.id) continue;
+        const has = [...made.keys()].some((commit) => work.own.has(commit));
+        if (has || (await this.#hasCopy(work, copied))) on.get(work.id)?.push(other);
+      }
+    }
+    return on;
+  }
+
+  /**
+   * Those you left out that have nothing to land themselves by now, though another's branch can hold what they made
+   * before: their worktree is gone or unread, or they took it back. Not one whose work landed.
+   */
+  async #leftBehind(changed: readonly { id: string }[]): Promise<Source[]> {
+    const sources: Source[] = [];
+    for (const work of [...this.#read.works, ...this.#read.behind]) {
+      if (!this.#stay.has(work.id) || changed.some(({ id }) => id === work.id)) continue;
+      const own = await this.#ownOf(work.head);
+      if (own.size > 0 && !(await this.#did(work))) continue;
+      sources.push({ ...work, own });
+    }
+    return sources;
+  }
+
+  /** The commits `work` made, also those it amended or rebased since, and how git's log words each. */
+  async #madeBy(work: Source): Promise<Map<string, string>> {
+    const { cwd, branch, head, gone } = work;
+    // A worktree that is made again starts a new log, and its branch's goes on.
+    const here = gone ? undefined : await madeIn(cwd);
+    const there = branch === null ? undefined : await madeIn(this.#home, 0, `refs/heads/${branch}`);
+    // Without a log the branch itself has to do.
+    const made = here || there ? new Map([...(there ?? []), ...(here ?? [])]) : new Map([[head, ""]]);
+    const pushed = branch === null ? undefined : this.#read.origin.tips.get(branch);
+    if (!this.#stay.has(work.id) || pushed === undefined || (await this.#isPushed(work))) return made;
+    // What it had pushed before it went on keeps nobody here.
+    const out = await this.#ownOf(pushed);
+    return new Map([...made].filter(([commit]) => !out.has(commit)));
+  }
+
+  /** What tells a copy of each commit that was written there, and not only taken in: who wrote it, when, and its subject. */
+  async #authored(made: ReadonlyMap<string, string>): Promise<Set<string>> {
+    const its = [...made].filter(([, how]) => how.startsWith("commit"));
+    if (its.length === 0) return new Set();
+    const by = await this.#authors("--no-walk=unsorted", ...its.map(([commit]) => commit));
+    // One that was taken in and then amended is still another's.
+    const written = new Set(
+      its.flatMap(([commit, how]) => (/^commit( \(initial\))?:/.test(how) ? by.get(commit)?.at : [])),
+    );
+    return new Set([...by.values()].filter(({ at }) => written.has(at)).map(({ at, subject }) => `${at} ${subject}`));
+  }
+
+  /** Whether `work`'s branch has a copy of one of `authored`, as a rebase or a cherry-pick makes: only the hash is new. */
+  async #hasCopy({ head }: Work, authored: ReadonlySet<string>): Promise<boolean> {
+    if (authored.size === 0) return false;
+    const { onto, home } = this.#read;
+    const its = await this.#authors(head, "--not", onto.commit, home);
+    return [...its.values()].some(({ at, subject }) => authored.has(`${at} ${subject}`));
+  }
+
+  /** Who wrote each of these commits and when (`at`), which a rebase, a cherry-pick and an amend all keep. */
+  async #authors(...commits: string[]): Promise<Map<string, { at: string; subject: string }>> {
+    const log = await this.#git("log", "--no-show-signature", "--format=%H%x00%at %ae%x00%s", ...commits, "--");
+    return new Map(
+      list(log, "\n").map((line) => {
+        const [commit = "", at = "", subject = ""] = line.split("\0");
+        return [commit, { at, subject }];
+      }),
+    );
+  }
+
+  /** The commits up to `head` that neither the branch the work lands on nor the coordinator's folder has. */
+  async #ownOf(head: string): Promise<Set<string>> {
+    const { onto, home } = this.#read;
+    // Its branch began in the coordinator's folder, which can hold commits that aren't pushed.
+    return new Set(list(await this.#git("rev-list", head, "--not", onto.commit, home), "\n"));
   }
 
   /** The commits of `work`'s own and the files it changed; null when the branch it lands on needs nothing of it. */
   async #did(work: Work): Promise<{ own: Set<string>; files: string[] } | null> {
-    const { onto, home } = this.#read;
-    // Its branch began in the coordinator's folder, which can hold commits that aren't pushed.
-    const own = new Set(list(await this.#git("rev-list", work.head, "--not", onto.commit, home), "\n"));
+    const { onto } = this.#read;
+    const own = await this.#ownOf(work.head);
     if (own.size === 0 && work.commit === work.head) return null;
     const diff = ["diff", "--name-only", "--no-renames", "-z", `${onto.commit}...${work.commit}`, "--"];
     const files = list(await this.#git(...diff), "\0");
@@ -290,8 +412,8 @@ class Order {
 
   /** Those you left out, and each whose branch would take the commits of one along that `origin` doesn't have. */
   async #withBuiltOn(changed: readonly Changed[]): Promise<Set<string>> {
-    const only = new Set<string>();
-    for (const work of changed) if (this.#stay.has(work.id) && !(await this.#isPushed(work))) only.add(work.id);
+    const only = new Set(this.#stay);
+    for (const work of changed) if (this.#stay.has(work.id) && (await this.#isPushed(work))) only.delete(work.id);
     const on = changed.filter(({ holds }) => holds.some((id) => only.has(id)));
     return new Set([...this.#stay, ...on.map((work) => work.id)]);
   }
@@ -335,16 +457,6 @@ class Order {
 function free(left: readonly Changed[]): readonly Changed[] {
   const ready = left.filter((w) => !w.bases.some((base) => left.some((other) => other.id === base)));
   return ready.length > 0 ? ready : left;
-}
-
-/** Whether `work`'s branch is built on `other`'s: it holds all of it, or commits that were made there before it went on. */
-async function isOn(work: Omit<Changed, "bases" | "holds">, other: Omit<Changed, "bases" | "holds">): Promise<boolean> {
-  if (other.own.has(work.head)) return false;
-  const shared = [...other.own].filter((commit) => work.own.has(commit));
-  if (shared.length === 0) return false;
-  const made = await madeIn(other.cwd);
-  // Without a reflog the branch itself has to do.
-  return made ? shared.some((commit) => made.has(commit)) : work.own.has(other.head);
 }
 
 /** Why `work` stands before `after`, and after `before`, with which it merges cleanly. */

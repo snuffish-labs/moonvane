@@ -530,7 +530,9 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   order at a time in all of MoonVane, stopped after 60 seconds.
 
 - `landing-order.ts` does that with core's `mergeTree` and `onBase` (`packages/core/src/review/diff.ts`), in the object store alone.
-  What git answered about two commits is kept for the next order, so one that moved a single branch asks little.
+  What git answered about two commits is kept for the next order, so one that moved a single branch asks little. Which
+  branch is built on which goes by the commits each session made, from the reflogs of its worktree and its branch (`madeIn`),
+  so an amended or rebased commit still counts. For one you left out a copy counts too, by its author, time and subject.
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
