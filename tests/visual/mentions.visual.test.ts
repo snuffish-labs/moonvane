@@ -4,6 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { UNREAD_MS } from "../../src/renderer/answer-key.js";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
 import { failedBuild } from "../../src/renderer/example/devops-data.js";
 import { discussions, THREADS, work } from "../../src/renderer/example/thread-data.js";
@@ -129,6 +130,8 @@ describe("Fix in a session", () => {
     await windowReady(window);
     await window.evaluate(before);
     await window.keyboard.press("Control+0");
+    // A card this new takes no click yet.
+    await window.waitForTimeout(UNREAD_MS);
     await window.getByRole("button", { name: /^Fix in a session/ }).click();
     return window;
   };

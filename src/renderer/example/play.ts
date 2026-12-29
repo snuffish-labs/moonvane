@@ -411,7 +411,7 @@ async function act(does: Act, { keys, happens }: Stage): Promise<void> {
   } else if ("click" in does) {
     await on(does.click, does.in, async (el) => {
       // Nor does it take a click on one.
-      if (el().closest(".kd-band")) await wait(UNREAD_MS);
+      if (el().closest(".kd-band, .kd-needs-foot")) await wait(UNREAD_MS);
       await pressDown();
       (does.twice ? clickTwice : click)(el());
     });

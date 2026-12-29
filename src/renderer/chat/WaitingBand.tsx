@@ -2,9 +2,9 @@
 // first.
 
 import type { Card, CardAnswer } from "@moonvane/core/protocol";
-import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Sending } from "../../shared/cards.js";
-import { UNREAD_MS } from "../answer-key.js";
+import { Fresh } from "../../ui/components/Fresh.js";
 import { CardView } from "./Cards.js";
 import { slideBack, slideOut } from "./motion.js";
 import { closesWithWords, waitedFor } from "./waiting.js";
@@ -61,20 +61,6 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
       />
     </div>
   );
-}
-
-/** What just came into the band, or changed there to another `as`, deaf to a click meant for what stood there before. */
-export function Fresh({ as, children }: { as: string; children: ReactNode }) {
-  const [shown, setShown] = useState(() => ({ as, at: Date.now() }));
-  if (shown.as !== as) setShown({ as, at: Date.now() });
-  // The answers stand in the same place on every card, so a double-click on Allow would allow the next one too.
-  // A click from the keyboard has no detail, and can't land here: the focus went with the answered card.
-  const dropStray = (e: MouseEvent) => {
-    if (e.detail === 0 || Date.now() - shown.at >= UNREAD_MS) return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  return <div onClickCapture={dropStray}>{children}</div>;
 }
 
 /** There while its parent has something in it: that slides out of the message box, and back when this goes. */

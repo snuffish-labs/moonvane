@@ -14,6 +14,7 @@ import { startWords } from "../../shared/cards.js";
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
+import { CardActions } from "../../ui/components/CardActions.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { layerOpen } from "../../ui/sheet-open.js";
 import { useAnswerKey, useShortcut } from "../answer-key.js";
@@ -252,7 +253,7 @@ function useDoneKey(on: boolean, onDone: () => void) {
   }, [on, onDone]);
 }
 
-/** Edit a brief at the left and Start last, with Needs you's own between them. */
+/** Edit a brief at the left and Start last. */
 function Answers(props: {
   card: ProposalCard;
   keys: boolean;
@@ -263,13 +264,11 @@ function Answers(props: {
   edit: Ref<HTMLButtonElement>;
   onEdit: () => void;
   onStart: () => void;
-  onSkip: (() => void) | undefined;
-  onOpen: (() => void) | undefined;
 }) {
-  const { card, keys, mac, editing, going, ready, edit, onSkip, onOpen } = props;
+  const { card, keys, mac, editing, going, ready, edit } = props;
   const chips = useKeys(mac);
   return (
-    <footer className="kd-card-actions kd-proposal-actions">
+    <CardActions className="kd-card-actions kd-proposal-actions">
       <Button
         ref={edit}
         variant="quiet"
@@ -279,20 +278,10 @@ function Answers(props: {
       >
         {editing ? "Done editing" : "Edit a brief"}
       </Button>
-      {onOpen && (
-        <Button variant="quiet" kbd="↵" onClick={onOpen}>
-          Open
-        </Button>
-      )}
-      {onSkip && (
-        <Button variant="secondary" kbd={chips("queue.skip")} onClick={onSkip}>
-          Skip
-        </Button>
-      )}
       <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} disabled={!ready} onClick={props.onStart}>
         {startWords(card)}
       </Button>
-    </footer>
+    </CardActions>
   );
 }
 
@@ -307,13 +296,10 @@ export function Proposal(props: {
   keys: boolean;
   /** Started from Needs you, which still holds it so you can undo it: what would start doesn't change here. */
   held: boolean;
-  /** Needs you's Skip and Open, in the answers' row. */
-  onSkip?: (() => void) | undefined;
-  onOpen?: (() => void) | undefined;
   band?: Band | undefined;
   mac?: boolean | undefined;
 }) {
-  const { card, keys, held, onSkip, onOpen, band, mac = isMac() } = props;
+  const { card, keys, held, band, mac = isMac() } = props;
   const [briefs] = useBriefs(card);
   const [leftOut] = useLeftOut(card);
   const [editing, setEditing] = useState(false);
@@ -347,7 +333,7 @@ export function Proposal(props: {
         <Terms card={card} />
       )}
       <Answers
-        {...{ card, keys, mac, editing, going, ready, edit, onSkip, onOpen }}
+        {...{ card, keys, mac, editing, going, ready, edit }}
         onEdit={editing ? done : () => setEditing(true)}
         onStart={start}
       />

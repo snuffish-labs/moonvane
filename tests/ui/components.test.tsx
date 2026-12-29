@@ -17,18 +17,10 @@ const options = [
 
 function question(props: Partial<Parameters<typeof QuestionCard>[0]> = {}) {
   const onAnswer = vi.fn();
-  const onSkip = vi.fn();
   render(
-    <QuestionCard
-      session="kladler"
-      question="Where to start?"
-      options={options}
-      onAnswer={onAnswer}
-      onSkip={onSkip}
-      {...props}
-    />,
+    <QuestionCard session="kladler" question="Where to start?" options={options} onAnswer={onAnswer} {...props} />,
   );
-  return { onAnswer, onSkip, answer: () => screen.getByRole("button", { name: /Answer/ }) };
+  return { onAnswer, answer: () => screen.getByRole("button", { name: /Answer/ }) };
 }
 
 describe("QuestionCard", () => {
@@ -58,11 +50,7 @@ describe("QuestionCard", () => {
     expect(onAnswer).toHaveBeenCalledWith(["Spark first", "Tokens first (recommended)"]);
   });
 
-  it("skips, and collapses to the chosen label once answered", () => {
-    const { onSkip } = question();
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(onSkip).toHaveBeenCalled();
-    cleanup();
+  it("collapses to the chosen label once answered", () => {
     question({ answered: "Spark first" });
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByText("Spark first")).toBeDefined();
@@ -114,11 +102,6 @@ describe("QuestionCard in the chat", () => {
     fireEvent.click(screen.getByLabelText(/Spark first/));
     fireEvent.keyDown(screen.getByLabelText(/Spark first/), { key: "Enter", metaKey: true });
     expect([onAnswer.mock.calls, inNeedsYou.onAnswer.mock.calls]).toEqual([[], [[["Spark first"]]]]);
-  });
-
-  it("has no Skip without onSkip", () => {
-    render(<QuestionCard session="kladler" question="Where to start?" options={options} onAnswer={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
   });
 
   it("answers with the Other text alone once it is filled", () => {

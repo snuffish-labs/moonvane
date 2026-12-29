@@ -304,7 +304,7 @@ describe("Open, on a feature's page", () => {
     press("ArrowRight");
     press("ArrowRight");
     expect(step()).toBe("3 of 3");
-    example.getByText("The card folds with Undo while the answer waits. Press U, or let it go.");
+    example.getByText("The answer waits at the top of the list, with Undo. Press U, or let it go.");
     press("ArrowLeft");
     expect(step()).toBe("2 of 3");
     within(list()).getByRole("button", { name: "Undo an answer" }).focus();
@@ -327,7 +327,7 @@ describe("Open, on a feature's page", () => {
     press("ArrowRight");
     press("ArrowRight");
     press("ArrowRight");
-    example.getByText("The card folds with Undo while the answer waits. Press F2, or let it go.");
+    example.getByText("The answer waits at the top of the list, with Undo. Press F2, or let it go.");
   });
 });
 

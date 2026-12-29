@@ -1,130 +1,125 @@
-import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import axe from "axe-core";
-import { type Browser, chromium } from "playwright-core";
-import { preview } from "vite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import type { Page } from "playwright-core";
+import { expect, it } from "vitest";
 import { type BridgeData, installBridge } from "../../src/renderer/example/bridge.js";
-import { commented, pushed } from "../../src/renderer/example/needs-you-data.js";
+import { failedBuild } from "../../src/renderer/example/devops-data.js";
+import { pushed } from "../../src/renderer/example/needs-you-data.js";
 import { withEntries } from "../../src/renderer/example/with-entries.js";
-import { sideBySide } from "./side-by-side.js";
+import { browser, builtWindow, out, url, writesBesideBoards } from "./compare-boards.js";
+import { needsYou } from "./needs-you-data.js";
 import { windowReady } from "./window-ready.js";
 
-/** Needs you's part of `npm run compare`: a push and the comments on a pull request of yours, beside the NY boards. */
-const root = resolve(import.meta.dirname, "..", "..");
-const boards = resolve(root, "docs", "design", "boards");
-const shots = resolve(root, "dist", "screenshots");
-const out = resolve(shots, "compare");
-let server: Awaited<ReturnType<typeof preview>>;
-let browser: Browser;
-let url: string;
+/** Needs you's part of `npm run compare`: the list with each kind of entry open beside it, and how it holds up at other sizes. */
+builtWindow(4425);
+const shots = resolve(out, "..");
 
-beforeAll(async () => {
-  server = await preview({
-    configFile: resolve(root, "vite.renderer.config.ts"),
-    preview: { port: 4425, strictPort: false },
-  });
-  const local = server.resolvedUrls?.local[0];
-  if (!local) throw new Error("vite preview printed no local URL");
-  url = new URL("index.html", local).href;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  mkdirSync(resolve(out, "build"), { recursive: true });
-}, 60_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
-});
-
-const now = Date.now();
-/** What waits on the boards. */
-const data: BridgeData = {
-  ...{ past: [], decisions: "[]", diffs: [], inbox: { state: "signed-out" } },
-  sessions: pushed,
-  waiting: [
-    {
-      ...{ sessionId: "1", since: now - 60_000 },
-      card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
-    },
-  ],
-  comments: commented,
+/** Goes down the list to the entry with this heading. */
+const downTo = (steps: number, heading: string | RegExp) => async (p: Page) => {
+  await p.getByRole("region", { name: "Your sessions" }).waitFor();
+  for (let i = 0; i < steps; i++) await p.keyboard.press("j");
+  await p.locator(".kd-needs-read").getByText(heading).waitFor();
 };
 
-/** The boards draw Needs you's column alone. Its chips stand here on them, and lower in the window, under Undo's line. */
-const WIDTH = 760;
-const CHIPS = { x: 32, y: 68 };
-const CARDS = [
-  { shot: "push", height: 495, under: "Your reviews", says: "Push 3 answers 2 of 4 threads" },
-  { shot: "push-old", height: null, under: "Your reviews", says: "Push 2 came, and Claude couldn't read it" },
-  { shot: "comments", height: 576, under: "Your pull requests", says: "3 new comments from Jonas B. and Mira K." },
-];
+writesBesideBoards(
+  [
+    { board: "NY-question", open: downTo(0, "Which formats should the search take?") },
+    { board: "NY-approval", open: downTo(1, "Edit vat.ts?") },
+    {
+      board: "NY-mention",
+      open: async (p: Page) => {
+        await downTo(3, /^Retry declined card payments/)(p);
+        await p.getByRole("link", { name: "#9052" }).waitFor();
+      },
+    },
+    {
+      board: "NY-comments",
+      open: async (p: Page) => {
+        await downTo(6, "5 new comments from Jonas B. and Mira K.")(p);
+        await p.getByRole("link", { name: "keepsRunCompleted" }).waitFor();
+      },
+    },
+  ].map((board) => ({ ...board, keys: ["Meta+0"], data: needsYou })),
+);
+
+/** Those of the boards, a failed build and two pushes. */
+const allKinds: BridgeData = withEntries({
+  ...needsYou,
+  sessions: [...needsYou.sessions, ...pushed.map((s) => ({ ...s, id: `push-${s.id}` }))],
+  builds: failedBuild(Date.now()),
+});
 
 it.each([
   ["mocha", "dark"],
   ["latte", "light"],
 ] as const)(
-  "opens a push, and the comments on a pull request as one, beside their boards (%s)",
-  async (mode, scheme) => {
-    const window = await browser.newPage({
-      ...{ colorScheme: scheme, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } },
+  "keeps each entry's buttons in sight, and nothing cut off, at any width (%s)",
+  async (mode, colorScheme) => {
+    const page = await browser.newPage({
+      colorScheme,
+      reducedMotion: "reduce",
+      viewport: { width: 1440, height: 700 },
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
-    await window.addInitScript(installBridge, withEntries(data));
-    await window.goto(url);
-    await windowReady(window);
-    await window.keyboard.press("Meta+0");
-    await window.addScriptTag({ content: axe.source });
-    for (const { shot, height, under, says } of CARDS) {
-      await window.keyboard.press("Meta+j");
-      await window.getByRole("region", { name: under }).getByRole("heading", { name: says }).waitFor();
-      for (const width of [900, 1440]) {
-        await window.setViewportSize({ width, height: 900 });
-        await window.screenshot({ path: resolve(shots, `needs-you-${shot}-${width}-${mode}.png`) });
+    await page.addInitScript(installBridge, allKinds);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+0");
+    await page.addScriptTag({ content: axe.source });
+    const rows = page.locator(".kd-needs-group .kd-needs-row:not(.kd-needs-past)");
+    await expect.poll(() => rows.count()).toBe(10);
+    for (let i = 0; i < 10; i++) {
+      if (i > 0) await page.keyboard.press("j");
+      const kind = await page.locator(".kd-needs-read").getAttribute("data-kind");
+      // What people wrote is loaded with the first of them.
+      if (kind === "mention" || kind === "comments") await page.locator(".kd-needs-words").first().waitFor();
+      for (const width of [800, 1440, 3440]) {
+        await page.setViewportSize({ width, height: 700 });
+        const held = await page.evaluate(() => {
+          const cut = [...document.querySelectorAll(".kd-needs-open, .kd-needs-list, .kd-needs-foot")];
+          return {
+            sideways: cut.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className),
+            under: [...document.querySelectorAll(".kd-needs-foot .kd-button")].filter(
+              (b) => b.getBoundingClientRect().bottom > innerHeight,
+            ).length,
+          };
+        });
+        expect({ i, kind, width, ...held }).toEqual({ i, kind, width, sideways: [], under: 0 });
+        await page.screenshot({ path: resolve(shots, `needs-you-${i}-${kind}-${width}-${mode}.png`) });
       }
-      if (height !== null) {
-        const name = `NY-${shot}-${mode}`;
-        const chips = await window.getByRole("radiogroup", { name: "Show" }).boundingBox();
-        if (!chips) throw new Error("Needs you has no chips");
-        const clip = { x: chips.x - CHIPS.x, y: chips.y - CHIPS.y, width: WIDTH, height };
-        const build = await window.screenshot({ path: resolve(out, "build", `${name}.png`), clip });
-        const side = await browser.newPage();
-        const board = readFileSync(resolve(boards, `${name}.png`));
-        await sideBySide(side, name, board, build, resolve(out, `${name}.png`), WIDTH, height);
-        await side.close();
-      }
-      const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
+      await page.setViewportSize({ width: 1440, height: 700 });
+      const results = (await page.evaluate("axe.run('.kd-needs')")) as axe.AxeResults;
       expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
     }
-    await window.close();
+    await page.close();
   },
+  90_000,
 );
 
-it("keeps an entry's own words and its age in sight beside a long title", async () => {
-  const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+it("keeps a row's age and its place in sight beside a long title", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   const title = "Show why a refund failed, for each of the payment providers the shop uses today and in the export";
-  await window.addInitScript(
+  await page.addInitScript(
     installBridge,
-    withEntries({ ...data, comments: data.comments?.map((c) => ({ ...c, title })) ?? [] }),
+    withEntries({ ...needsYou, comments: needsYou.comments?.map((c) => ({ ...c, title })) ?? [] }),
   );
-  await window.goto(url);
-  await windowReady(window);
-  await window.keyboard.press("Control+0");
-  const row = window.getByRole("region", { name: "Your pull requests" }).getByRole("button");
+  await page.goto(url);
+  await windowReady(page);
+  await page.keyboard.press("Control+0");
+  const row = page.getByRole("region", { name: "Your pull requests" }).getByRole("button");
   await row.waitFor();
-  await window.screenshot({ path: resolve(shots, "needs-you-long-title.png") });
-  const { text, cut, about, height, others } = await row.evaluate((el) => {
-    const words = el.querySelector(".kd-needs-row-text");
-    const at = el.querySelector(".kd-needs-row-about");
-    const push = document.querySelector(".kd-needs-pulls .kd-needs-row");
+  await page.screenshot({ path: resolve(shots, "needs-you-long-title.png") });
+  const { age, cut, height, other } = await row.evaluate((el) => {
+    const right = (of: string) => el.querySelector(of)?.getBoundingClientRect().right ?? Number.NaN;
+    const words = [".kd-needs-row-text", ".kd-needs-row-about"].map((of) => el.querySelector(of));
     return {
-      text: words?.textContent,
-      cut: (words?.scrollWidth ?? 1) > (words?.clientWidth ?? 0),
-      about: (at?.scrollWidth ?? 1) > (at?.clientWidth ?? 0),
+      age: right(".kd-needs-age") <= el.getBoundingClientRect().right,
+      cut: words.map((w) => (w?.scrollWidth ?? 1) > (w?.clientWidth ?? 0)),
       height: el.getBoundingClientRect().height,
-      others: push?.getBoundingClientRect().height,
+      other: document.querySelector(".kd-needs-row")?.getBoundingClientRect().height,
     };
   });
-  expect({ text, cut, about }).toEqual({ text: "3 new from Jonas B. and Mira K.", cut: false, about: false });
-  expect(height).toBe(others);
-  await window.close();
+  expect({ age, cut }).toEqual({ age: true, cut: [false, false] });
+  expect(height).toBe(other);
+  await page.close();
 });
