@@ -1,4 +1,4 @@
-# 2393. The terminal is xterm.js under the conversation, and most keys are its program's
+# 2427. The terminal is xterm.js under the conversation, and most keys are its program's
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

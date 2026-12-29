@@ -41,7 +41,7 @@ export function bundleCheck(root: string): { report: string; problems: string[];
   const initialPaint = initialFiles.map((file) => ({ bytes: statSync(join(renderer, file)).size }));
   // Shiki and its grammars (decision 0024) load only when code is first coloured, so they have a budget of their own.
   const highlight = chunksIn(join(assets, "highlight"));
-  // xterm.js comes as one file, larger than any other, and loads with the first terminal you open (decision 2393).
+  // xterm.js comes as one file, larger than any other, and loads with the first terminal you open (decision 2427).
   const terminal = chunksIn(join(assets, "terminal"));
   const largest = [...chunks, ...highlight].reduce((a, b) => (b.bytes > a.bytes ? b : a), { file: "none", bytes: 0 });
   const rows = [
