@@ -131,6 +131,7 @@ function createHarness(
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    setFolders: vi.fn(),
     open: vi.fn(() => [{ resume: OPEN }]),
     checkoutOf: vi.fn(() => "/work/web"),
     claudeSession: vi.fn((_id: string): string | null => OPEN),
@@ -573,7 +574,45 @@ describe("serveSessions IPC handlers", () => {
     // Picking a folder hands it to KnownFolders, enabling session:start.
     expect(await h.invoke("folders:pick")).toBe(h.repoB);
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: "sonnet" })).toBe("2");
-    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet", null, null);
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet", null, null, null, []);
+  });
+
+  it("starts a session with more folders to work in, and changes them, each one the page was given", async () => {
+    const h = createHarness();
+    const start = { cwd: h.repoA, mode: null, model: null, folders: [h.repoB, h.repoA] };
+    await expect(h.invoke("session:start", start)).rejects.toThrow("isn't a folder you picked");
+    expect(() => h.invoke("session:folders", "1", [h.repoB])).toThrow("isn't a folder you picked");
+    await h.invoke("folders:pick");
+    await h.invoke("session:start", start);
+    // Its own folder isn't another one.
+    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(
+      ...[h.repoA, null, null, null, null, null, null, null, [h.repoB]],
+    );
+    await h.invoke("session:folders", "1", [h.repoA, h.repoB, h.repoB]);
+    expect(h.sessions.setFolders).toHaveBeenCalledExactlyOnceWith("1", [h.repoB]);
+    await expect(h.invoke("session:start", { ...start, coordinate: true })).rejects.toThrow("on its page");
+    expect(() => h.invoke("session:folders", "1", h.repoB)).toThrow("must be a list");
+    // Claude could write there.
+    const teammates = `${h.repoA}-pr-7`;
+    mkdirSync(teammates);
+    h.knownFolders.hand([teammates]);
+    await expect(h.invoke("session:start", { ...start, folders: [teammates] })).rejects.toThrow("only its review");
+    expect(() => h.invoke("session:folders", "1", [teammates])).toThrow("only its review");
+  });
+
+  it("counts a session as at work in each folder it has, and lets one that is gone from the disk stay or go", async () => {
+    const h = createHarness();
+    h.knownFolders.hand([h.repoB]);
+    const gone = `${h.repoB}-gone`;
+    const [first] = h.sessions.list();
+    if (!first) throw new Error("The harness has no session");
+    h.sessions.list.mockReturnValue([{ ...first, folders: [h.repoB, gone] }]);
+    expect(await h.invoke("folders:read", h.repoB)).toMatchObject({ worktree: { beside: [first.id] } });
+    await h.invoke("session:folders", first.id, [gone]);
+    expect(h.sessions.setFolders).toHaveBeenLastCalledWith(first.id, [gone]);
+    // A worktree that it works in isn't removed under it.
+    await h.invoke("history:kept");
+    expect(h.worktrees.keptFor).toHaveBeenLastCalledWith(expect.anything(), [first.cwd, h.repoB, gone]);
   });
 
   it("finds an issue's folder by where its repository is on GitHub, and keeps the issue with the session", async () => {
@@ -587,7 +626,7 @@ describe("serveSessions IPC handlers", () => {
     );
     expect(await h.invoke("item:start", item)).toEqual({ folder: h.repoA, discussions: true });
     await h.invoke("session:start", { cwd: h.repoA, mode: null, model: null, item });
-    expect(h.sessions.start).toHaveBeenCalledWith(h.repoA, null, null, null, null, null, item);
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoA, null, null, null, null, null, item, null, []);
     // The folder you started in last wins.
     h.settings.itemFolder.mockReturnValue(h.repoB);
     expect(await h.invoke("item:start", item)).toMatchObject({ folder: h.repoB });
@@ -602,7 +641,7 @@ describe("serveSessions IPC handlers", () => {
     // The folder is one main knows, though the page never picked it since this launch.
     expect(h.invoke("item:start", item)).toEqual({ folder: h.repoB, discussions: false });
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: null, model: null, item })).toBe("2");
-    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item);
+    expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item, null, []);
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoB);
     await h.invoke("session:start", { cwd: h.repoB, item: { ...item, fixesBuild: true } });
     expect(h.settings.rememberItemFolder).toHaveBeenLastCalledWith({ ...item, fixesBuild: true }, h.repoB);
@@ -643,7 +682,7 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:start", start)).toBe("2");
     expect(h.worktrees.makeFor).toHaveBeenCalledExactlyOnceWith(h.repoA, "Round the order total", expect.any(Function));
     expect(h.worktrees.makeFor.mock.calls[0]?.[2]()).toEqual(["lanes/4220"]);
-    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(tree, "plan", null, null, "opus", null, item);
+    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(tree, "plan", null, null, "opus", null, item, null, []);
     // The next item of the project starts in the folder you picked, not in this one's worktree.
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
 
@@ -1090,10 +1129,18 @@ describe("serveSessions IPC handlers", () => {
     expect(h.settings.rememberItemFolder).not.toHaveBeenCalled();
     run.mockResolvedValueOnce({ id: "2", message: "Do phase 1" });
     expect(await h.invoke("plan:run", { cwd: h.repoA, item })).toMatchObject({ id: "2" });
-    expect(run).toHaveBeenCalledWith({ cwd: h.repoA, item }, item);
+    expect(run).toHaveBeenCalledWith({ cwd: h.repoA, item }, item, []);
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
     await h.invoke("plan:run", { cwd: h.repoA });
-    expect(run).toHaveBeenLastCalledWith({ cwd: h.repoA }, null);
+    expect(run).toHaveBeenLastCalledWith({ cwd: h.repoA }, null, []);
+    // Refused before a session is there for the phase.
+    run.mockClear();
+    const more = { cwd: h.repoA, folders: [h.repoB] };
+    await expect(h.invoke("plan:run", more)).rejects.toThrow("isn't a folder you picked");
+    expect(run).not.toHaveBeenCalled();
+    h.knownFolders.hand([h.repoB]);
+    await h.invoke("plan:run", more);
+    expect(run).toHaveBeenLastCalledWith(more, null, [h.repoB]);
   });
 
   it("leaves a teammate's worktree out of the recent folders, and names the repository of your own", async () => {

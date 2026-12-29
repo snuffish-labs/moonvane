@@ -268,7 +268,7 @@ describe("starting a session", () => {
     writeIn(message, "Fix the login");
     expect(start).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
-    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined, false, undefined);
+    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined, false, undefined, []);
 
     await w.list([...two, info("c", { state: "starting" })]);
     expect(front()).toBe("Session c");
@@ -300,6 +300,7 @@ describe("starting a session", () => {
       { organization, id, project, title: name },
       false,
       undefined,
+      [],
     );
     await w.list([...two, info("c")]);
     await waitFor(() => expect(w.heard.at(-1)?.[1].text).toContain("Which language?"));
@@ -314,7 +315,15 @@ describe("starting a session", () => {
     await click(/^Where it runs/, await newSession());
     await pressInMenu("2");
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, true, undefined);
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      "/work/a",
+      undefined,
+      undefined,
+      undefined,
+      true,
+      undefined,
+      undefined,
+    );
     expect(front()).toBe("Session b");
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do #4211" }]));
     // The next message is an ordinary session's again.
@@ -345,6 +354,7 @@ describe("starting a session", () => {
       undefined,
       true,
       undefined,
+      undefined,
     );
     expect(front()).toBe("Session b");
     const text = "Picked on New session: /home/me/shop-api\n\nAdd a refund date";
@@ -369,7 +379,7 @@ describe("starting a session", () => {
     await waitFor(() => expect(screen.getByText(/^Session a is working in a now/)).toBeTruthy());
     await click(/^New worktree/, await newSession());
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, false, "Round once");
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, false, "Round once", []);
   });
 
   it("says which worktree a session works in, also over Review, and starts the next in the repository's folder", async () => {
@@ -399,6 +409,7 @@ describe("starting a session", () => {
       undefined,
       false,
       undefined,
+      [],
     );
   });
 
@@ -411,7 +422,7 @@ describe("starting a session", () => {
     await press("n", { ctrlKey: true });
     writeIn(within(await newSession()).getByRole("textbox"), "Fix the footer");
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/work/b", undefined, undefined, undefined, false, undefined);
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/b", undefined, undefined, undefined, false, undefined, []);
   });
 
   it("has no Review and no Hand off on a coordinator, also when another session's Review tab was open", async () => {

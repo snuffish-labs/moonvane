@@ -368,6 +368,7 @@ export type MainMsg =
   | AlwaysMsg
   | PhaseDoneReplyMsg
   | CodeDrawingsMsg
+  | FoldersMsg
   | { type: "tab" }
   | { type: "plan" };
 /** Main's answer to a plan session's `phase_done` call: accepted, or refused with the checkboxes still open in the plan. */
@@ -403,6 +404,8 @@ export type TrustedMsg = {
 export type Kind = { key: string; text: string };
 /** From main it is every kind the user allowed for good in the session's repository, in place of what it said before; `untilQuit` when none is kept longer, `inFolder` when they count in its folder alone. */
 export type AlwaysMsg = { type: "always"; kinds: Kind[]; untilQuit?: true; inFolder?: true };
+/** The folders beside its own that the session may work in, in place of those before: Claude gets their files, never their settings. */
+export type FoldersMsg = { type: "folders"; folders: string[] };
 /** Whether the user has drawings with code on, which counts at once for a session that runs. */
 export type CodeDrawingsMsg = { type: "code-drawings"; on: boolean };
 /**
@@ -1072,6 +1075,13 @@ export function codeDrawingsMsgOf(data: unknown): CodeDrawingsMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, on } = data as Record<string, unknown>;
   return type === "code-drawings" && typeof on === "boolean" ? { type, on } : null;
+}
+
+/** The folders a session may work in too, checked where they enter the host; null for anything else. */
+export function foldersMsgOf(data: unknown): FoldersMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, folders } = data as Record<string, unknown>;
+  return type === "folders" && Array.isArray(folders) && folders.every(isText) ? { type, folders } : null;
 }
 
 /** What main takes back of what it said, checked where it enters the host; null for anything else. */

@@ -830,7 +830,14 @@ describe("needs-you.ts against SessionHub over its host port", () => {
           toHost = fn;
         },
       },
-      { plan: () => {}, context: () => {}, trusted: () => {}, always: () => {}, codeDrawings: () => undefined },
+      {
+        plan: () => {},
+        context: () => {},
+        trusted: () => {},
+        always: () => {},
+        codeDrawings: () => undefined,
+        folders: () => {},
+      },
     );
     return { hub, queue, opened };
   }

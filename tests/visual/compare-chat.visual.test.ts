@@ -1048,6 +1048,19 @@ writesBesideBoards([
     },
     data: menuData,
   },
+  {
+    board: "ST-folders",
+    keys: ["Meta+3"],
+    open: async (p) => {
+      await openMenu(p);
+      await p.getByRole("button", { name: /^Works in/ }).click();
+      await p.getByRole("menuitemcheckbox", { checked: true }).waitFor();
+    },
+    data: {
+      ...menuData,
+      sessions: sessions.map((s) => (s.id === "3" ? { ...s, folders: ["/Users/me/Projects/kladler"] } : s)),
+    },
+  },
 ]);
 
 describe("a narrow window beside its board", () => {

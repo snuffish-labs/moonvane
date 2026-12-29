@@ -155,6 +155,7 @@ import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { keepUnsent } from "./session/unsent.js";
 import type { SessionActs } from "./session/WindowSession.js";
 import { waitsOf } from "./session/waits-of.js";
+import { FoldersMenu } from "./session-menu/FoldersMenu.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { SurfaceHostContext, withPastEnds } from "./surface/host.js";
@@ -624,7 +625,7 @@ function useSetupChecks(
  * Starts a session where home says, in the mode and on the model picked there: the folder's coordinator with `coordinate`,
  * or one in a new worktree, whose branch is named after `text`.
  */
-const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem, where: Where = "folder", text = "") =>
+const startAt = ({ cwd, folders, mode, model }: StartIn, item?: SessionItem, where: Where = "folder", text = "") =>
   bridge().start(
     cwd,
     mode ?? undefined,
@@ -632,6 +633,7 @@ const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem, where: Where
     item,
     where === "coordinate",
     where === "worktree" ? text : undefined,
+    where === "coordinate" ? undefined : folders,
   );
 
 /** What home had when a plan was picked: its folder, picks, message and work item. */
@@ -648,7 +650,8 @@ async function runFromHome(
   commitEachPhase?: boolean,
 ): Promise<void> {
   const { text, images } = first;
-  const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, item, file, commitEachPhase);
+  const [mode, model] = [at.mode ?? undefined, at.model ?? undefined];
+  const run = await bridge().plan.run(at.cwd, mode, model, item, file, commitEachPhase, at.folders);
   if (!run) return;
   onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
   draft.clear();
@@ -721,7 +724,7 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
       beside={from.first.text}
       notice={notice}
       start={(file, next, _where, commitEachPhase) =>
-        runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted, commitEachPhase)
+        runFromHome(draft, { ...from, at: { ...from.at, ...next } }, file, onStarted, commitEachPhase)
       }
       onClose={() => {
         onClose();
@@ -766,7 +769,7 @@ function PlanSheet(
 
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
-  props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
+  props: Pick<HomeProps, "draft" | "lastFolder" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
     newPlan: NewPlanFrom | null;
     views: SessionViews;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
@@ -2609,7 +2612,7 @@ function App({ views }: { views: SessionViews }) {
     const start = async () => {
       const { worktree } = await bridge().folderAt(folder);
       const where = worktree?.always ? "worktree" : "folder";
-      return startAt({ cwd: folder, mode: null, model: null }, draft.item ?? undefined, where, words);
+      return startAt({ cwd: folder, folders: [], mode: null, model: null }, draft.item ?? undefined, where, words);
     };
     start()
       .then(
@@ -3043,6 +3046,7 @@ function App({ views }: { views: SessionViews }) {
               onHandOff={onHandOff}
               starting={shown.starting}
               onRunPlan={() => setPhaseFor(shown.info.id)}
+              folders={<FoldersMenu session={shown.info} onError={setNotice} />}
             />
           </>
         )
@@ -3221,7 +3225,6 @@ function App({ views }: { views: SessionViews }) {
               covered={overlay !== null}
               newPlan={newPlan}
               onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
-              now={now}
               views={views}
               onStarted={started}
               onCloud={(id) => go({ view: "cloud", id })}

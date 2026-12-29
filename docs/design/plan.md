@@ -2491,7 +2491,7 @@ Each view waits for a pick from three directions.
 
 - ✓ **LD7.** `@` finds a file's name in the message box ([#2374](https://github.com/snuffish-labs/moonvane/issues/2374)).
 
-- **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
+- ✓ **LD8.** A session that works in more folders than one ([#2375](https://github.com/snuffish-labs/moonvane/issues/2375)).
 
 - **LD9.** Sessions that start on a schedule ([#2376](https://github.com/snuffish-labs/moonvane/issues/2376)).
 

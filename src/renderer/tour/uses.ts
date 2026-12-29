@@ -64,6 +64,11 @@ export const USES: Record<string, readonly Use[]> = {
     ...click("New session", SIDEBAR),
   ],
   "pick-a-folder": [...press("{home.folder}", { in: HOME }), inside('.kd-home-folders[aria-label="Folder"]')],
+  "more-folders": [
+    inside(".kd-folder-box"),
+    inside('.kd-home-folders[aria-label="Works in"]'),
+    ...press("Space", { at: '.kd-home-folders[aria-label="Folder"]' }),
+  ],
   "resume-a-cli-session": [...press("{home.resume}", { in: HOME }), ...click("Resume a CLI session")],
   "start-in-the-same-folder": [...press("{window.sessionHere}"), ...click("New session in this folder")],
   "new-worktree": [...press("{home.worktree}", { in: HOME }), ...click("New worktree")],

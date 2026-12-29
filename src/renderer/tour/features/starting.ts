@@ -76,6 +76,35 @@ export const STARTING: FeatureGroup = {
       },
     },
     {
+      id: "more-folders",
+      name: "Work in more folders",
+      does: "Tick other folders, and Claude reads and changes files there too. It takes only their files, never their settings.",
+      wayIn:
+        "The boxes in the folder's menu on New session. In a session that runs already, Works in, in the session menu.",
+      keys: "{home.folder}, then Space on a folder",
+      place: "home",
+      demonstration: {
+        from: "home",
+        steps: [
+          {
+            says: "{home.folder} on New session opens the folder's menu. The session starts in the first one.",
+            does: [{ press: "{window.newSession}" }, { press: "{home.folder}" }],
+            shows: "Also works in",
+          },
+          {
+            says: "Space ticks the next folder, as a click on its box does. The button counts it.",
+            does: [{ press: "↓" }, { press: "Space" }],
+            shows: "shop-web + 1",
+          },
+          {
+            says: "Space again takes it back.",
+            does: [{ press: "Space" }],
+            shows: { gone: "shop-web + 1" },
+          },
+        ],
+      },
+    },
+    {
       id: "resume-a-cli-session",
       name: "Resume a CLI session",
       does: "Go on here with a session you ran in a terminal. History opens with every one Claude Code knows.",

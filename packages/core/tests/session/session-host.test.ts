@@ -123,6 +123,48 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(ope
   }, 20_000);
 });
 
+describe("a session's other folders", () => {
+  it("reach Claude Code as it starts and as they change, for their files alone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    const cli = join(dir, "listening-claude.mjs");
+    writeFileSync(
+      cli,
+      `import { appendFileSync } from "node:fs";
+appendFileSync("heard", process.argv.join(" ") + "\\n");
+process.stdin.on("data", (d) => appendFileSync("heard", d));\n`,
+    );
+    process.env.MOONVANE_CLAUDE = cli;
+    let toHost: (data: unknown) => void = () => undefined;
+    const stopped = new AbortController();
+    const done = runSession({
+      argv: [],
+      cwd: dir,
+      pageOrigin: "app://kladler",
+      liveKey: "",
+      token: "test-token",
+      host: { postMessage: () => undefined, on: (_event, fn) => void (toHost = (data) => fn({ data })) },
+      stdout: () => undefined,
+      stderr: () => undefined,
+      installProcessHandlers: false,
+      signal: stopped.signal,
+      onExit: () => undefined,
+    });
+    toHost({ type: "folders", folders: ["/work/checkout-api", "/work/docs"] });
+    const heard = () => (existsSync(join(dir, "heard")) ? readFileSync(join(dir, "heard"), "utf8") : "");
+    const given = () =>
+      [...heard().matchAll(/"additionalDirectories":(\[[^\]]*\])/g)].map(([, folders]) => JSON.parse(folders ?? ""));
+    await vi.waitFor(() => expect(given()).toEqual([["/work/checkout-api", "/work/docs"]]), { timeout: 10_000 });
+    toHost({ type: "folders", folders: ["/work/docs"] });
+    toHost({ type: "folders", folders: [] });
+    await vi.waitFor(() => expect(given().slice(1)).toEqual([["/work/docs"], []]), { timeout: 10_000 });
+    // As `--add-dir` their skills, agents and plugins would load too.
+    expect(heard()).not.toContain("--add-dir");
+    stopped.abort();
+    await done;
+  }, 20_000);
+});
+
 describe("a session host's stop", () => {
   it("ends at once while Claude Code is still starting, without waiting on an interrupt it never answers", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));

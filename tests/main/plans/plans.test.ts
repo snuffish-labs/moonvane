@@ -166,6 +166,8 @@ function makeHarness(opts: HarnessOptions = {}) {
       model: string | null = null,
       handoff: HandoffLink | null = null,
       item: SessionItem | null = null,
+      _coordinator: null = null,
+      folders: string[] = [],
     ) => {
       if (failStart) throw failStart;
       const id = String(nextId++);
@@ -178,6 +180,7 @@ function makeHarness(opts: HarnessOptions = {}) {
           ...(title ? { title } : {}),
           ...(handoff ? { handoff } : {}),
           ...(item ? { item } : {}),
+          ...(folders.length > 0 ? { folders } : {}),
         },
         claude: resume,
       });
@@ -1965,15 +1968,15 @@ describe("Plans", () => {
       }
     });
 
-    it("keeps the work item a phase was started from in the session its handoff starts, and names the handoff by it", async () => {
+    it("keeps the work item and the folders a phase was started with in the session its handoff starts, and names the handoff by it", async () => {
       const h = makeHarness();
       const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
-      await h.plans.run({ cwd: h.cwd }, item);
+      await h.plans.run({ cwd: h.cwd }, item, ["/work/checkout-api"]);
       await h.learn("1", CLAUDE, 400_000);
       const written = await h.plans.writeHandoff("1");
       expect(written.title).toBe("Email the customer");
       const { id } = await h.plans.startHandoff(written.file, null, null);
-      expect(h.sessions.list().find((s) => s.id === id)?.item).toEqual(item);
+      expect(h.sessions.list().find((s) => s.id === id)).toMatchObject({ item, folders: ["/work/checkout-api"] });
     });
 
     it("uses the plan's phase numbers and plan folder even when sessions are renamed or earlier phases wrote no handoff", async () => {

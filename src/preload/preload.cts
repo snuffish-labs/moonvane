@@ -118,7 +118,7 @@ const bridge: MoonVaneBridge = {
   },
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
-  start: (cwd, mode, model, item, coordinate, worktree) =>
+  start: (cwd, mode, model, item, coordinate, worktree, folders) =>
     ipcRenderer.invoke("session:start", {
       cwd,
       mode: mode ?? null,
@@ -126,6 +126,7 @@ const bridge: MoonVaneBridge = {
       item: item ?? null,
       coordinate: coordinate ?? false,
       worktree: worktree ?? null,
+      folders: folders ?? [],
     }),
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);
@@ -193,6 +194,7 @@ const bridge: MoonVaneBridge = {
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
+  setFolders: (id, folders) => ipcRenderer.invoke("session:folders", id, folders),
   filesOf: (id) => ipcRenderer.invoke("session:files", id),
   filesAt: (cwd) => ipcRenderer.invoke("folders:files", cwd),
   cloud: {
@@ -431,13 +433,14 @@ const bridge: MoonVaneBridge = {
   },
   plan: {
     open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
-    run: (cwd, mode, model, item, file, commitEachPhase) =>
+    run: (cwd, mode, model, item, file, commitEachPhase, folders) =>
       ipcRenderer.invoke("plan:run", {
         cwd,
         mode: mode ?? null,
         model: model ?? null,
         item: item ?? null,
         file,
+        folders: folders ?? [],
         ...(commitEachPhase === undefined ? {} : { commitEachPhase }),
       }),
     runIn: (session, file, commitEachPhase) =>

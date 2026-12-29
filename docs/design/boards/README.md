@@ -149,6 +149,10 @@ the sidebar is 1 in the app, as the example's inbox has that pull request.
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
 
+`New-session-folders` is New session with the folder's menu open and a second folder ticked, taken from the build on 2026-12-29
+after two picks of Snuffish's for [#2375](https://github.com/snuffish-labs/moonvane/issues/2375): *A · Tick them in the folder's
+menu*, then *A · The row starts there, its box adds it* from [three](https://claude.ai/artifact/WHwqL5QSBtTaQYrVkB7xMA).
+
 `New-session-mode` is New session with the mode's menu open, drawn from the build on 2026-12-27 after Snuffish asked for it
 in the layout of the model's.
 `New-session-model` is New session with the model's menu open, drawn from the build on 2026-12-26 after Snuffish asked for it
@@ -315,7 +319,8 @@ themes, taken from the build on 2026-12-29 after direction *A · Everything in o
 mode running than the one picked, the second with the menu open. They are drawn over the build in Mocha and Latte on
 2026-12-29, after directions *A · Both, side by side* and *C · A line over the message box*, both of which Snuffish picked from
 [three](https://claude.ai/artifact/V8HKACa63VBpgSWHUn9dNh) for
-[#2330](https://github.com/snuffish-labs/moonvane/issues/2330). `ST-older` has the older models open, and `CO-menu` is a
+[#2330](https://github.com/snuffish-labs/moonvane/issues/2330). `ST-older` has the older models open, `ST-folders` the folders the
+session works in, with the same boxes as `New-session-folders`, and `CO-menu` is a
 coordinator's. They replace the canvas's `V-Menu`.
 
 The `WO-*` boards are the sidebar while a workspace is dragged ([#2111](https://github.com/snuffish-labs/moonvane/issues/2111)),
