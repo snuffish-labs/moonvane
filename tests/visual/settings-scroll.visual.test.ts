@@ -150,3 +150,14 @@ it("says why a change failed over the page, where it covers no section you go to
   expect(said.y + said.height).toBeLessThanOrEqual(name.y);
   await page.close();
 });
+
+it("still leaves on Esc once Accounts has loaded, with its list of repositories in the page", async () => {
+  const page = await open("Accounts");
+  await page.getByRole("combobox", { name: "Find a repository to track" }).fill("moon");
+  await page.getByRole("listbox", { name: "Repositories found" }).waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Vim", exact: true }).click();
+  await expect.poll(() => under(page, "Vim")).toBeLessThan(60);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => scroller(page).count()).toBe(0);
+  await page.close();
+});
