@@ -399,7 +399,7 @@ describe("a move", () => {
     const backlog = moveOf({
       ...move({ what: "sprint", from: "Pay ments\\Sprint 51", to: "Pay ments" }),
       unassign: true,
-    });
+    }) as Move;
     const { get, patches } = board((save) => {
       save();
       return lost();
@@ -506,7 +506,7 @@ describe("a move", () => {
       unassign: true,
       comment: null,
       filled: [],
-    });
+    }) as Move;
     const { get, patches } = board();
     expect(await post(get, unassign)).toEqual({ state: "sent" });
     expect(patches.map((p) => p.body)).toEqual([
