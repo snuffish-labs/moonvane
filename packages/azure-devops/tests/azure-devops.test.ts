@@ -13,6 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core";
@@ -933,12 +934,16 @@ describe("the Azure CLI signed in as someone else in a terminal", () => {
     });
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     d.readWorkNow();
-    rmSync(join(profile, "pull-reviews.json"));
-    // Who it is comes while the list of the one before is still being written down.
+    // A pipe holds up the list of the one before until something is written to it, so who it is always comes first.
+    const reviews = join(profile, "pull-reviews.json");
+    rmSync(reviews);
+    execFileSync("mkfifo", [reviews]);
     child.reply(synced([pull(3)]));
     answer();
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
-    await vi.waitFor(() => expect(existsSync(join(profile, "pull-reviews.json"))).toBe(true));
+    await writeFile(reviews, "{}");
+    // The list is written down in the pipe's place.
+    await vi.waitFor(() => expect(statSync(reviews).isFile()).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(d.state()).toEqual({ state: "syncing", progress: expect.anything() });
     child.reply(synced([{ ...pull(2), me: "kim", askedAs: "kim" }]));
