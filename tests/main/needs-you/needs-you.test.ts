@@ -9,6 +9,7 @@ import {
   hostMsgOf,
   type ProposalCard,
   USE_APP_TOOL,
+  USE_OTHER_APP_TOOL,
   type WaitingSurface,
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -154,6 +155,9 @@ describe("cards.ts summaryOf", () => {
     expect(summaryOf({ id: "u", kind: "approval", tool: USE_APP_TOOL, detail: "", rule: null })).toBe(
       "Use the running app?",
     );
+    const uses = { id: "com.apple.calculator", name: "Calculator" };
+    const click = { id: "o", kind: "approval", tool: USE_OTHER_APP_TOOL, detail: "", rule: null, uses } as const;
+    expect(summaryOf(click)).toBe("Use Calculator?");
     expect(
       summaryOf({
         id: "t",

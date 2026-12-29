@@ -26,6 +26,8 @@ export type ApprovalCard = {
   change?: ApprovalChange;
   /** The app of the computer's that Claude wants to open, on the card of that alone. */
   app?: OtherApp & { runsCommands?: true };
+  /** The app you allowed that Claude wants to click and type in, on the card of that alone. */
+  uses?: OtherApp;
   /** What "Always" would allow in this repository, e.g. `Bash(npm test)`; null when it can't be offered. */
   rule: string | null;
   /** Always would allow only this call as it stands, not a kind of call. */

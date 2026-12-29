@@ -185,3 +185,21 @@ it("opens nothing for a turn you stopped, also when the next has begun", async (
   expect(await ask(open)).toEqual({ error: expect.stringContaining("was stopped") });
   expect(hands.start).not.toHaveBeenCalled();
 });
+
+it("shows the window as each step left it, also the step you stopped Claude at", async () => {
+  const { ask, apps, hands, told } = setUp();
+  await ask(open);
+  let clicks = 0;
+  hands.picture.mockImplementation(async () => `data:after-${clicks}`);
+  hands.click.mockImplementation(async () => {
+    clicks += 1;
+    if (clicks === 2) apps.heard("1", { type: "interrupted" });
+  });
+  await ask({
+    ...{ tool: "use_other_app", ...its, look: 5 },
+    steps: ["7", "7", "7"].map((name) => ({ do: "click", on: 1, name })),
+  });
+  expect(told).toContainEqual(expect.objectContaining({ picture: "data:after-1" }));
+  await vi.waitFor(() => expect(told.at(-1)?.picture).toBe("data:after-2"));
+  expect(clicks).toBe(2);
+});

@@ -239,13 +239,16 @@ export class ClaudesOtherApps {
     const its = this.openedIn(session, app);
     const before = its.looks.get(look);
     if (!before) throw new Error(`There is no look ${look} of ${name} to go by. Look at it again.`);
+    let unseen: string[] = [];
     for (const [done, step] of steps.entries()) {
       try {
         turn.throwIfAborted();
         const at = placeOf(before, step);
-        await this.apps.use(session, app, { act: doing(step), ...(at && { at }) }, async (signal) => {
+        await this.apps.use(session, app, { act: doing(step), ...(at && { at }) }, async (signal, see) => {
           await this.step(its.path, look, step, signal);
           await wait(SETTLE_MS);
+          // Also when you stopped Claude meanwhile: the click was done, and you see what it did.
+          unseen = await this.shows(its, see);
         });
       } catch (err) {
         const named = "name" in step ? `${step.do} ${JSON.stringify(step.name)}` : step.do;
@@ -253,13 +256,13 @@ export class ClaudesOtherApps {
         throw new Error(`Step ${done + 1} (${named}) failed: ${whyOf(err)}${rest} Look before you go on.`);
       }
     }
-    return this.apps.use(session, app, { act: `looks at ${name}` }, async (_signal, see) => {
+    return this.apps.use(session, app, { act: `looks at ${name}` }, async () => {
       // The steps were done also when the window can't be read after them, or Claude would do them again.
       const now = await this.told(its).then(
         (shown) => inWords("Its window now", shown),
         (err: unknown) => `The window can't be read now: ${whyOf(err)}`,
       );
-      return ["Done.", now, ...(await this.shows(its, see))].join("\n\n");
+      return ["Done.", now, ...unseen].join("\n\n");
     });
   }
 

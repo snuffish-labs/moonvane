@@ -3,7 +3,7 @@
 
 import type { Card, SubagentInfo } from "@moonvane/core/protocol";
 import type { ReactNode } from "react";
-import { wantsTo } from "../../shared/cards.js";
+import { appIn, wantsTo } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -43,7 +43,7 @@ function wantOf(card: Card): string {
   if (card.change) return `wants to edit ${fileName(card.change.path)}`;
   return card.tool === "Bash"
     ? "wants to run a command"
-    : `wants to ${wantsTo(card.tool, card.app?.name ?? shortName(card.tool))}`;
+    : `wants to ${wantsTo(card.tool, appIn(card) ?? shortName(card.tool))}`;
 }
 
 /** The second line of a row, and how it looks. */

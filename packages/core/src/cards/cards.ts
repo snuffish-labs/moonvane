@@ -19,7 +19,7 @@ import { OPEN_OTHER_APP_TOOL } from "../protocol.js";
 import { stepsInWords } from "./app-steps.js";
 import { changeOf } from "./card-change.js";
 import { isItself, kindsOf } from "./kinds.js";
-import { openingOf, otherAppLine } from "./other-app.js";
+import { openingOf, otherAppLine, usesOf } from "./other-app.js";
 
 /** Characters in one answer or note on a card (vc's `CAPS.value` is the same number). */
 export const MAX_ANSWER = 2000;
@@ -301,6 +301,7 @@ export class CardBroker {
     const kinds = found && found.length > 0 ? found : undefined;
     const change = changeOf(tool, input, this.cwd);
     const app = openingOf(tool, input);
+    const uses = usesOf(tool, input);
     const card: ApprovalCard = {
       id: this.newId(),
       kind: "approval",
@@ -308,6 +309,7 @@ export class CardBroker {
       detail: detailOf(tool, input),
       ...(change && { change }),
       ...(app && { app }),
+      ...(uses && { uses }),
       rule: kinds?.map((kind) => kind.text).join(", ") ?? null,
       ...(kinds?.every(isItself) && { exact: true }),
       ...(kinds && this.holds),

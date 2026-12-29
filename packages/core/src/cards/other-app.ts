@@ -58,6 +58,10 @@ export function openingOf(tool: string, input: Record<string, unknown>): (OtherA
   return app && { ...app, ...(runsCommands(app.id) && { runsCommands: true }) };
 }
 
+/** The app that a call clicks and types in; null for any other call. */
+export const usesOf = (tool: string, input: Record<string, unknown>): OtherApp | null =>
+  tool === USE_OTHER_APP_TOOL ? otherAppIn(tool, input) : null;
+
 /** What Always covers: opening that one app, or clicks and keys in it. */
 export function otherAppKind(tool: string, input: Record<string, unknown>): Kind | null {
   const app = otherAppIn(tool, input);

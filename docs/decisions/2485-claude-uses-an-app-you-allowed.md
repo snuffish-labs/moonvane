@@ -19,6 +19,8 @@ asks you.
 - **Using it asks as any other tool does.** The card lists each step in words. Auto and the other modes settle whether
   it shows, as they do for the running app. It names the app, says `⏎` where a line end presses Enter, and gives the
   number of a part that has no name.
+- **You see each step as it is done.** The picture beside the chat is taken again after each one, also after the one you
+  stopped Claude at.
 - **The card can't be wrong about the app.** Main opens nothing when the app's real name isn't the one on the card, when
   it takes an id of Apple's without Apple's signature, or when two apps have the id and Claude didn't say which. From then
   on the session uses the app at that one path, under that one name.

@@ -111,6 +111,7 @@ it("says each step in words on the card of a call that uses an app", () => {
   expect(last().detail).toBe(
     'In Calculator (com.apple.calculator):\nClick "7"\nType "8⏎"\nClick [5], which has no name\nScroll up at "7"',
   );
+  expect(last().uses).toEqual(calculator);
 });
 
 it("Always on clicks in one app covers that app alone, and not opening it", async () => {

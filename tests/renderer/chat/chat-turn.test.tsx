@@ -409,6 +409,8 @@ describe("nowDoing", () => {
     expect(nowDoing(call("a", LOOK_AT_APP_TOOL, {}))).toBe("Looking at the running app");
     const asks = (tool: string) => ({ id: "c", kind: "approval", tool, detail: "", rule: null }) as const;
     expect(waitsFor(asks(USE_APP_TOOL))).toBe("to use the running app");
+    const uses = { id: "com.apple.calculator", name: "Calculator" };
+    expect(waitsFor({ ...asks("mcp__moonvane-other-apps__use_other_app"), uses })).toBe("to use Calculator");
     expect(waitsFor(asks(START_APP_TOOL))).toBe("to start a server");
     expect(waitsFor(asks("mcp__tracker__add"))).toBe("to use add");
   });
