@@ -47,6 +47,8 @@ export interface SessionSnapshot extends SessionStatus {
   proposes: number | null;
   /** For the session menu: the model, effort and mode in effect; null until the session reports them. */
   settings: SessionSettings | null;
+  /** Whether it loaded its folder's own Claude Code settings beside the user's; null until it says. */
+  projectSettings: boolean | null;
   mcp: McpState;
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
   starting: boolean;
@@ -74,6 +76,7 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.card === b.card &&
   a.proposes === b.proposes &&
   a.settings === b.settings &&
+  a.projectSettings === b.projectSettings &&
   a.mcp === b.mcp &&
   a.starting === b.starting;
 
@@ -397,6 +400,7 @@ export class SessionViews {
         card: null,
         proposes: null,
         settings: null,
+        projectSettings: null,
         mcp: session.getSnapshot().state.mcp,
         starting: true,
       },
@@ -441,6 +445,7 @@ export class SessionViews {
       card: state.cards[0] ?? null,
       proposes: proposal?.kind === "proposal" ? proposal.sessions.length : null,
       settings: state.settings,
+      projectSettings: state.projectSettings,
       mcp: state.mcp,
       // As the view decides when to show its starting state.
       starting: !state.started && state.cards.length === 0 && !state.stopped,

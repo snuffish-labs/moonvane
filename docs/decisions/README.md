@@ -173,6 +173,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [2284. Claude reads a big pull request one chapter at a time](2284-big-pull-requests-are-read-in-chapters.md) | Accepted | 2026-12-28 |
 | [2290. CI runs the unit tests beside the app launch](2290-unit-tests-beside-the-app-launch.md) | Accepted | 2026-12-28 |
 | [2308. Tokens that restarts counted again are put right, dollars aren't](2308-what-restarts-counted-twice.md) | Accepted | 2026-12-28 |
+| [2324. Claude Code says which models are older](2324-claude-code-says-which-models-are-older.md) | Accepted | 2026-12-29 |
 
 ## Adding a record
 

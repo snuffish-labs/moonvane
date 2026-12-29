@@ -2941,6 +2941,7 @@ function App({ views }: { views: SessionViews }) {
               <McpMenu key={shown.info.id} mac={mac} session={shown} ask={(msg) => configure(shown.info.id, msg)} />
             </Suspense>
             <SessionMenu
+              key={`menu ${shown.info.id}`}
               mac={mac}
               settings={shown.settings}
               review={pullShown}
@@ -2948,6 +2949,8 @@ function App({ views }: { views: SessionViews }) {
               context={shown.usage.context}
               live={isLive(shown)}
               change={(msg) => configure(shown.info.id, msg)}
+              // A folder whose settings you didn't trust has no say in what the session runs.
+              askDefault={() => bridge().claudeDefaultModel(shown.projectSettings ? shown.info.cwd : undefined)}
               onReset={() => {
                 const { id, cwd } = shown.info;
                 void reset(id, cwd, shown.settings?.readOnly ?? false);

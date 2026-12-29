@@ -107,7 +107,7 @@ export const USES: Record<string, readonly Use[]> = {
   "note-on-text": [...press("{session.note}", { in: SESSION }), inside(".kd-noting, .kd-noting-over")],
   "folded-turns": [inside(".kd-fold:not([data-compact])"), ...click("Jump to latest")],
   "waiting-band": [inside(".kd-band"), ...press("⌘↵", { in: ".kd-band", alone: true })],
-  "model-effort-mode": [inside(".kd-session-menu-choices")],
+  "model-effort-mode": [inside(".kd-session-menu-choices, .kd-session-menu-older")],
   "compact-context": [...click("Compact context")],
   "compacted-row": [inside(".kd-fold[data-compact]")],
   "quit-while-busy": click("Quit now · Quit when…"),

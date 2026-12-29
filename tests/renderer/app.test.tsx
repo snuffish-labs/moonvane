@@ -2233,6 +2233,24 @@ describe("the session menu", () => {
     expect(w.heard.map(([, m]) => m.type)).toEqual(["set-model", "set-effort"]);
   });
 
+  it.each([
+    [true, "Haiku 5.5, from your settings"],
+    [false, "Opus 5.6, from your settings"],
+  ])("says on Default what the folder's own settings give it only once they are trusted (%s)", async (loaded, says) => {
+    const claudeDefaultModel = async (cwd?: string) => (cwd === "/work/a" ? "Haiku 5.5" : "Opus 5.6");
+    const w = await open({ sessions: two }, { claudeDefaultModel });
+    await screen.findByRole("button", { name: /Model, effort and mode/ });
+    await w.say("a", { type: "project-settings", loaded });
+    await menu();
+    expect(await screen.findByText(says)).toBeTruthy();
+  });
+
+  it("says on Default why it can't be told", async () => {
+    await open({ sessions: two }, { claudeDefaultModel: async () => Promise.reject(new Error("no such folder")) });
+    await menu();
+    expect(await screen.findByText("Couldn't read your settings: no such folder")).toBeTruthy();
+  });
+
   it("asks the shown session to compact", async () => {
     const w = await open({ sessions: two });
     await click("Compact context", await menu());
