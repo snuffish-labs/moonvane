@@ -148,7 +148,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
     onSaveError: (err) => expect(err).toBeNull(),
   });
   const sessions: Sessions = new Sessions(
-    (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start, null), "{}", "test-token"),
+    (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start, null), "{}", { token: "test-token" }),
     { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined, pushFailed },
     {
       isTeammates: (cwd) => cwd === tree || cwd === `${tree}-moved`,

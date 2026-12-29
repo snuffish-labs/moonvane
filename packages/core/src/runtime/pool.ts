@@ -1,4 +1,4 @@
-import { type HostMsg, type PoolHostMsg, poolMainMsgOf } from "../protocol.js";
+import { type HostMsg, type PoolHostMsg, poolMainMsgOf, type SignIn } from "../protocol.js";
 import { installStopHandlers, runInSessionContext, type SessionContext, type StopProcess } from "./lifecycle.js";
 import { lockFork } from "./lock.js";
 
@@ -132,8 +132,8 @@ export type SessionRunOpts = {
   trustedEnv?: string | undefined;
   /** Folders trusted for this session's current plan run (PL7), JSON-encoded like `trustedEnv`. */
   planTrustedEnv?: string | undefined;
-  /** Subscription OAuth token from main's keychain store; absent falls back to `loadToken()`. */
-  token?: string | undefined;
+  /** What Claude Code signs in with, from main; absent falls back to `loadToken()`. */
+  signIn?: SignIn | undefined;
   host: HostPort;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
@@ -296,7 +296,7 @@ export function attachPoolPort(parentPort: PoolParentPort, runtime: PoolRuntime)
             liveKey: runtime.liveKey,
             trustedEnv: msg.trusted || undefined,
             ...(msg.planTrusted !== undefined ? { planTrustedEnv: msg.planTrusted } : {}),
-            ...(msg.token !== undefined ? { token: msg.token } : {}),
+            ...(msg.signIn !== undefined ? { signIn: msg.signIn } : {}),
             host: tracked.host,
             stdout: sendStdout,
             stderr: sendStderr,

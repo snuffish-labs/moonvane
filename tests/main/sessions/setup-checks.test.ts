@@ -10,7 +10,7 @@ const facts = (
   platform: "linux" as const,
   packaged: true,
   exists: (path: string) => files.includes(path),
-  loadToken: () => "token",
+  signIn: () => ({ token: "token" }),
   sessionHost: "/core/session-host.js",
   notifications: true,
   notificationsSupported: true,
@@ -38,10 +38,15 @@ describe("home's setup checks", () => {
     ).toBe("✓ Claude Code found, signed in");
   });
 
+  it("doesn't say that Claude Code's own login works, which only Claude Code knows", () => {
+    const own = facts({ signIn: () => ({ noProfiles: "/empty" }) });
+    expect(labels(own)[0]).toBe("✓ Claude Code found, on its own login");
+  });
+
   it("says why Claude Code isn't signed in", () => {
     const [claude] = setupChecks(
       facts({
-        loadToken: () => {
+        signIn: () => {
           throw new Error("Token file ~/.claude/settings.api-key.json not found.");
         },
       }),

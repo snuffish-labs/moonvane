@@ -127,7 +127,7 @@ function session(argv: string[] = []) {
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
-    token: "test-token",
+    signIn: { token: "test-token" },
     host,
     stdout: () => undefined,
     stderr: () => undefined,

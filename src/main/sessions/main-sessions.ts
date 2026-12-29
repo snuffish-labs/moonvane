@@ -19,7 +19,7 @@ import {
   SESSION_ID,
   searchHistory,
 } from "@moonvane/core/history";
-import type { StoredSession } from "@moonvane/core/protocol";
+import type { SignIn, StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
 import { isIssue } from "@moonvane/github/protocol";
@@ -468,7 +468,7 @@ export interface MainSessionsDeps<
   log: Log;
   exists?: (path: string) => boolean;
   now?: () => number;
-  loadToken?: () => string;
+  signIn?: () => SignIn;
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
@@ -547,7 +547,7 @@ export function serveSessions<
 
   const exists = deps.exists ?? existsSync;
   const now = deps.now ?? (() => Date.now());
-  const readToken = deps.loadToken ?? (() => loadToken());
+  const signIn = deps.signIn ?? (() => ({ token: loadToken() }));
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
@@ -567,7 +567,7 @@ export function serveSessions<
   const readModelLabel = async (cwd?: string, project?: ProjectModelSettings): Promise<string | null> => {
     try {
       if (deps.readDefaultModel) return await deps.readDefaultModel(cwd);
-      return await defaultModel(claudeSources(buildSdkEnv(env, readToken())), project);
+      return await defaultModel(claudeSources(buildSdkEnv(env, signIn())), project);
     } catch (err) {
       log.warn(`couldn't tell the default model: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -1101,7 +1101,7 @@ export function serveSessions<
       platform,
       packaged,
       exists,
-      loadToken: readToken,
+      signIn,
       sessionHost: sessionHostPath(),
       notifications: settings.notifications(),
       notificationsSupported: notificationsSupported(),

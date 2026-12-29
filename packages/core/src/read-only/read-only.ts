@@ -5,6 +5,7 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { assertSubscription } from "../claude-code/env.js";
 import { isObject } from "../json-file.js";
+import type { SignIn } from "../protocol.js";
 
 export { isMarkedReadOnly } from "../session/read-only-mark.js";
 
@@ -22,8 +23,8 @@ export type ReadOnlyRequest = {
   noTools?: true;
   timeoutMs: number;
   what: string;
-  /** Subscription OAuth token from main's keychain store; absent falls back to `loadToken()`. */
-  token?: string;
+  /** What Claude Code signs in with, from main; absent falls back to `loadToken()`. */
+  signIn?: SignIn;
 };
 
 /**

@@ -18,6 +18,7 @@
  * chip. `listWrap`: j on a list's last row goes to its first, k on its first to its last.
  * `tourMarks`: the Tour marks what you haven't tried and what is new, by a file in the profile (plan TR15).
  * `gitHub`: MoonVane uses the GitHub CLI's sign-in and reads the repositories you track (decision 2054).
+ * `claudeLogin`: new sessions sign in with the login Claude Code keeps itself, not with MoonVane's token.
  */
 export const SWITCHES = [
   "systemJump",
@@ -41,5 +42,6 @@ export const SWITCHES = [
   "listWrap",
   "tourMarks",
   "gitHub",
+  "claudeLogin",
 ] as const;
 export type Switch = (typeof SWITCHES)[number];

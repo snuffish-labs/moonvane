@@ -32,7 +32,7 @@ function config(over: Partial<AgentConfig> = {}): AgentConfig {
     claudePath: "/bin/claude",
     env: buildSdkEnv(
       { ANTHROPIC_API_KEY: "sk-ant-api", ANTHROPIC_AUTH_TOKEN: "x", PATH: "/bin" },
-      `tok-${"x".repeat(30)}`,
+      { token: `tok-${"x".repeat(30)}` },
     ),
     cwd: "/work/repo-with-dash",
     forkOf: null,
@@ -265,6 +265,17 @@ describe("agent.ts Agent billing guard", () => {
     expect(q.calls.closed).toBe(true);
     expect(() => agent.send("hi")).toThrow();
     expect(q.calls.inputs).toHaveLength(0);
+  });
+
+  it("takes Claude Code's own login only for a session that was started on it", async () => {
+    const account = { subscriptionType: "Claude Max", apiProvider: "firstParty" };
+    const start = async (over: Partial<AgentConfig>) => {
+      const ev = events();
+      await new Agent(config(over), ev, fakeQuery({ account }).fn).start();
+      return ev.log[0];
+    };
+    expect(await start({ env: buildSdkEnv({}, { noProfiles: "/empty" }) })).toBe("ready");
+    expect(await start({})).toMatch(/^auth-failed:/);
   });
 
   it("aborts when init apiKeySource is not none", async () => {

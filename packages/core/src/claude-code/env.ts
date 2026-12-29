@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { AccountInfo, Options } from "@anthropic-ai/claude-agent-sdk";
+import type { SignIn } from "../protocol.js";
 
 /** Credentials that outrank CLAUDE_CODE_OAUTH_TOKEN in Claude Code's auth precedence. */
 export const STRIPPED_CREDENTIALS = [
@@ -10,6 +11,13 @@ export const STRIPPED_CREDENTIALS = [
   "CLAUDE_CODE_USE_BEDROCK",
   "CLAUDE_CODE_USE_VERTEX",
   "CLAUDE_CODE_USE_FOUNDRY",
+] as const;
+
+/** What more outranks Claude Code's own login: a token, and a profile or a federation rule named in the environment. */
+export const STRIPPED_FOR_LOGIN = [
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "ANTHROPIC_PROFILE",
+  "ANTHROPIC_FEDERATION_RULE_ID",
 ] as const;
 
 export const DEFAULT_TOKEN_FILE = join(homedir(), ".claude", "settings.api-key.json");
@@ -66,29 +74,68 @@ export function loadToken(file = DEFAULT_TOKEN_FILE): string {
 }
 
 /**
- * Env for the SDK child: the parent env minus higher-ranked credentials, plus the token. A `claude` in one of Homebrew's
- * folders gets that folder on PATH: installed with npm it is a script, and the node it runs on is there too.
+ * Claude Code's own login. When that is signed out, Claude Code goes on with a profile saved in `~/.config/anthropic`
+ * without a word, and another account pays. So it looks for one in `folder`, which has to be empty.
+ */
+export function ownLogin(folder: string): SignIn {
+  mkdirSync(folder, { recursive: true });
+  // A session's commands look here too, and an `ant auth login` in one would otherwise save its login here.
+  chmodSync(folder, 0o500);
+  if (readdirSync(folder).length > 0) {
+    throw new AuthError(`${folder} has to be empty, so that no other saved login pays. Empty it, then try again.`);
+  }
+  return { noProfiles: folder };
+}
+
+/**
+ * Env for the SDK child: the parent env minus higher-ranked credentials, plus the token, or minus every token for Claude
+ * Code's own login. `assertAccount` tells the two apart by it. A `claude` in one of Homebrew's folders gets that folder on PATH: installed with npm it is a script, and the node it runs on is there too.
  */
 export function buildSdkEnv(
   parent: NodeJS.ProcessEnv,
-  token: string,
+  signIn: SignIn,
   claude = claudePath(),
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...parent };
   for (const key of STRIPPED_CREDENTIALS) delete env[key];
-  env.CLAUDE_CODE_OAUTH_TOKEN = token;
+  if ("token" in signIn) env.CLAUDE_CODE_OAUTH_TOKEN = signIn.token;
+  else {
+    for (const key of STRIPPED_FOR_LOGIN) delete env[key];
+    env.ANTHROPIC_CONFIG_DIR = signIn.noProfiles;
+  }
   const folder = dirname(claude);
   const path = (parent.PATH ?? "").split(delimiter).filter(Boolean);
   if (HOMEBREW.includes(folder) && !path.includes(folder)) env.PATH = [...path, folder].join(delimiter);
   return env;
 }
 
+type AccountFacts = {
+  subscriptionType?: unknown;
+  tokenSource?: unknown;
+  apiKeySource?: unknown;
+  apiProvider?: unknown;
+};
+
+/** Whether `env`, from `buildSdkEnv`, has Claude Code sign in with its own login. */
+export const onOwnLogin = (env: Record<string, string | undefined>): boolean =>
+  env.CLAUDE_CODE_OAUTH_TOKEN === undefined;
+
 /**
- * Pre-flight billing guard, before any prompt is sent: `accountInfo()` answers without a
- * model call and names the token as the credential (spike P1c).
+ * Pre-flight billing guard, before any prompt is sent: `accountInfo()` answers without a model call. With a token it
+ * names that as the credential (spike P1c). With Claude Code's own login it names no credential, only the plan (#2369).
  */
-export function assertAccount(info: { tokenSource?: unknown; apiKeySource?: unknown; apiProvider?: unknown }): void {
+export function assertAccount(info: AccountFacts, env: Record<string, string | undefined>): void {
   const keyOk = info.apiKeySource === undefined || info.apiKeySource === "none";
+  if (onOwnLogin(env)) {
+    const planPays = typeof info.subscriptionType === "string" && info.subscriptionType.trim() !== "";
+    if (planPays && info.tokenSource === undefined && keyOk && info.apiProvider === "firstParty") return;
+    const named = Object.entries({ token: info.tokenSource, "API key": info.apiKeySource, provider: info.apiProvider })
+      .filter(([, source]) => source !== undefined && source !== "none" && source !== "firstParty")
+      .map(([what, source]) => `, but with another ${what} (${String(source)})`);
+    throw new AuthError(
+      `Refusing to run: Claude Code isn't signed in with your subscription${named.join("")}. Run \`claude auth login\` in a terminal, then try again.`,
+    );
+  }
   if (
     info.tokenSource !== "CLAUDE_CODE_OAUTH_TOKEN" ||
     !keyOk ||
@@ -112,7 +159,7 @@ export function assertSubscription(init: { apiKeySource?: unknown }): void {
   }
 }
 
-/** The subscription account Claude Code reports for an OAuth token. */
+/** The subscription account Claude Code reports. */
 export type ClaudeAccount = {
   email: string | null;
   organization: string | null;
@@ -136,7 +183,7 @@ type CheckAccountOpts = {
 const ACCOUNT_CHECK_MS = 15_000;
 
 /**
- * Checks a subscription token live against Claude Code (`accountInfo()`, no model call) and enforces the same
+ * Checks what `env` signs in with live against Claude Code (`accountInfo()`, no model call) and enforces the same
  * subscription billing guard (`assertAccount`) a session runs.
  */
 export async function checkClaudeAccount(
@@ -169,7 +216,7 @@ export async function checkClaudeAccount(
   }, timeoutMs);
   try {
     const info = await q.accountInfo();
-    assertAccount(info);
+    assertAccount(info, env);
     return {
       email: typeof info.email === "string" && info.email.trim() !== "" ? info.email : null,
       organization: typeof info.organization === "string" && info.organization.trim() !== "" ? info.organization : null,
@@ -177,7 +224,7 @@ export async function checkClaudeAccount(
         typeof info.subscriptionType === "string" && info.subscriptionType.trim() !== "" ? info.subscriptionType : null,
     };
   } catch (err) {
-    if (timedOut) throw new Error("Claude Code didn't answer in time while checking the token.");
+    if (timedOut) throw new Error("Claude Code didn't answer in time while checking your sign-in.");
     throw err;
   } finally {
     clearTimeout(timer);
@@ -205,7 +252,7 @@ function subscriptionPromptOptions(
 ): Options {
   return {
     ...(opts.claude ? { pathToClaudeCodeExecutable: opts.claude } : {}),
-    env: buildSdkEnv(process.env, token),
+    env: buildSdkEnv(process.env, { token }),
     persistSession: false,
     settingSources: [],
     tools: [],
