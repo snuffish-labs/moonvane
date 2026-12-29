@@ -1023,8 +1023,21 @@ an example: its policy frames nothing, and neither `EXAMPLE_CSP` nor `staysInSub
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
 [decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with
-Node's `fetch`; never Electron's `net` or a page.
+Node's `fetch`; never Electron's `net` or a page. The one page that does is the running app's, below, which isn't in a
+window's page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
+
+**A session's app.** `src/main/app-pane/` runs what a project's `.claude/launch.json` names and shows its page
+([decision 2384](decisions/2384-the-running-app-shows-in-a-sealed-view.md)). `AppServers` starts a server in a process group
+of its own, with the PATH your shell has (`shell-path.ts`), keeps what it writes, and stops it with all it started when
+you say so, archive the session or quit. The window's page names a server and never a command. `AppPages` has one
+`WebContentsView` for each session, over the window and outside its page, in a session of its own
+(`persist:app-pane`): no preload, no permissions, no downloads. Its only way to the network is `PaneProxy`, an http
+proxy in main on 127.0.0.1. The proxy's name is made up at each launch and is the one name that resolves in the app, and
+it wants a password that only main has. The view goes to addresses on this computer alone (`local-host.ts`), however the
+page asks; what a page there loads can come from anywhere. The window tells main where the view goes (`app:place`), and
+takes a picture in its place while something of its own lies there, since the view covers all of the window's page. A key
+with ⌘ or Ctrl goes to the window, but for those that edit text.
 
 **Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 or Azure DevOps ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what

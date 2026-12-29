@@ -95,6 +95,18 @@ sending to the page, which listens with `on`.
 | `setup:done` | ask | `setup.done()` | The user finished or skipped the guided start, so it doesn't open by itself again. |
 | `setup:tools` | ask | `setup.tools()` | Where Claude Code, the GitHub CLI and the Azure CLI are on this computer, each null when it isn't there. Looked for again each time. |
 | `setup:sign-in` | ask | `setup.signIn(tool)` | Opens a terminal that signs in with `claude`, `gh` or `az`: `claude setup-token`, `gh auth login` or `az login`. The page names the tool and main has the command. Rejects any other name, a tool that isn't there, and a computer without a terminal it knows. |
+| `app:servers` | ask | `app.servers(session)` | The servers that `.claude/launch.json` in the session's folder names, each with its command, its address and how it stands ([decision 2384](../decisions/2384-the-running-app-shows-in-a-sealed-view.md)). Reading it starts nothing. Rejects with what is wrong in the file, and for a session without a folder here. |
+| `app:changed` | push | `app.onServers(fn)` | A session's servers changed; the page asks `app:servers` again. |
+| `app:start` | ask | `app.start(session, name)` | You pressed Start: runs the server of that name. The page names it, and main reads the command from the file. Rejects with why it can't, such as a port that is in use. |
+| `app:stop` | ask | `app.stop(session, name)` | Stops a server and everything it started. |
+| `app:output` | ask | `app.output(session, name)` | The last 100,000 characters a server wrote, without colours. |
+| `app:page` | ask | `app.page(session, fn)` | Where the session's page is, whether it loads and why it didn't, once, as `fn` subscribes; null while it has none. |
+| `app:page-changed` | push | `app.page(session, fn)` | The same again after each change. |
+| `app:go` | ask | `app.go(session, address)` | Goes to an address in the session's page, which opens if it hasn't. Rejects one that isn't on this computer. |
+| `app:step` | ask | `app.step(session, how)` | Back, or reload past the cache. |
+| `app:place` | ask | `app.place(session, place)` | Where in the window the page shows, and the size it is laid out in; null takes it out of sight, and it goes on. |
+| `app:picture` | ask | `app.picture(session)` | The page as a PNG in a `data:` address, to stand in for it while a menu or a dialog lies there. |
+| `app:close` | ask | `app.close(session)` | Closes the session's page. Its servers go on. |
 | `launch:open-at` | ask | `openAt()` | Settings › General's Open at launch. |
 | `look:spinner` | ask | `onWorkingSpinner(fn, onError)` | Settings › Appearance's Working spinner, once. |
 | `look:spinner-changed` | push | `onWorkingSpinner(fn, onError)` | The spinner again after each change. |

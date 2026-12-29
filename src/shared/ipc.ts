@@ -113,6 +113,7 @@ import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { SetupTool, SetupTools } from "../main/setup/tools.js";
+import type { AppPage, AppPlace, AppServer } from "./app-pane.js";
 import type { Entry, PastAsk, Sending } from "./cards.js";
 import type { PullText } from "./cloud-pull-text.js";
 import type { AtWork, DecidedBy, ItsTurn } from "./decided.js";
@@ -541,6 +542,29 @@ export interface SetupBridge {
   signIn(tool: SetupTool): Promise<void>;
 }
 
+/** A session's running app (plan LD3): its servers, and its page in a view of its own over the window. */
+export interface AppBridge {
+  /** The servers the session's folder names; rejects with what is wrong in the file. */
+  servers(session: string): Promise<AppServer[]>;
+  /** Calls `fn` with a session's id after each change of its servers, until the returned function is called. */
+  onServers(fn: (session: string) => void): () => void;
+  /** You pressed Start. Resolves once it runs, before its page answers; rejects with why it can't. */
+  start(session: string, name: string): Promise<void>;
+  stop(session: string, name: string): Promise<void>;
+  /** What a server wrote last. */
+  output(session: string, name: string): Promise<string>;
+  /** Calls `fn` with the session's page, null while it has none, then after each change. */
+  page(session: string, fn: (page: AppPage | null) => void): () => void;
+  /** Goes to an address on this computer; rejects any other. */
+  go(session: string, address: string): Promise<void>;
+  step(session: string, how: "back" | "reload"): Promise<void>;
+  /** Where the page shows in the window; null takes it out of sight, and it goes on. */
+  place(session: string, place: AppPlace | null): Promise<void>;
+  /** The page as a picture, to stand in for it while something of the window's lies over it. */
+  picture(session: string): Promise<string | null>;
+  close(session: string): Promise<void>;
+}
+
 interface TourBridge {
   /**
    * Calls `fn` with the features you have used and those the Tour has shown, null while Settings has the marks off, then
@@ -783,6 +807,7 @@ export type MoonVaneBridge = {
   /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
   cloud: CloudBridge;
   setup: SetupBridge;
+  app: AppBridge;
   tour: TourBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;

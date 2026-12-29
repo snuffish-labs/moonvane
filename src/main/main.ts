@@ -64,6 +64,7 @@ import {
   shell,
   Tray,
   utilityProcess,
+  WebContentsView,
 } from "electron";
 import { waitingBuilds } from "../shared/cards.js";
 import { Entries } from "../shared/entries.js";
@@ -101,6 +102,10 @@ import {
   sessionHost,
   staysInWindow,
 } from "./app/shell.js";
+import { AppPages, PANE_PARTITION } from "./app-pane/app-pages.js";
+import { AppServers } from "./app-pane/app-servers.js";
+import { PROXY_HOST } from "./app-pane/pane-proxy.js";
+import { serveApp } from "./app-pane/serve-app.js";
 import { readAzurePull } from "./cloud/cloud-azure.js";
 import { draftPull } from "./cloud/cloud-pull-draft.js";
 import { openAzurePull } from "./cloud/cloud-pull-open.js";
@@ -204,7 +209,8 @@ try {
   // Synchronous on purpose: going on would create an empty profile, and the next launch would no longer move the old.
   process.exit(1);
 }
-app.commandLine.appendSwitch("host-resolver-rules", NO_NETWORK.hostRules);
+// The app pane's session reaches main's own proxy by its name (plan LD3); nothing else resolves.
+app.commandLine.appendSwitch("host-resolver-rules", `MAP ${PROXY_HOST} 127.0.0.1 , ${NO_NETWORK.hostRules}`);
 app.on("web-contents-created", (_e, contents) => contents.setWebRTCIPHandlingPolicy(NO_NETWORK.webRtc));
 const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
 if (pinnedProfile) app.setPath("userData", pinnedProfile);
@@ -219,6 +225,8 @@ for (const { from, to } of profileMoves) log.info(`Moved ${from} to ${to}`);
 const ERRORS_CHANGED = "errors:changed";
 const QUIT_CHANGED = "quit:changed";
 const SETUP_CHECKS_CHANGED = "setup:checks-changed";
+const APP_CHANGED = "app:changed";
+const APP_PAGE_CHANGED = "app:page-changed";
 
 const errorBanners = new ErrorBannerQueue((list) => {
   if (win && !win.isDestroyed()) win.webContents.send(ERRORS_CHANGED, list);
@@ -834,6 +842,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.follow(list);
         doneChecks.look();
         looked.track(list);
+        leaveApps(activeIds);
         editors.track();
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
@@ -1002,6 +1011,10 @@ const createWindow = (url: string): BrowserWindow => {
   w.webContents.on("did-start-navigation", ({ frame, url: address, isSameDocument }) => {
     if (isSameDocument || !frame || !isDrawing(frame.url)) return;
     drawingGuard.left(new URL(frame.url).host, address);
+  });
+  // The page starts over, and says anew where an app shows.
+  w.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) appPages?.hideAll();
   });
   return w;
 };
@@ -1458,6 +1471,15 @@ function loadCoordinators(): void {
 }
 let sessionPool: SessionPool | null = null;
 
+/** The servers and pages of the sessions' apps (plan LD3). The pages need Electron to be ready. */
+const appServers = new AppServers((session) => win?.webContents.send(APP_CHANGED, session));
+let appPages: AppPages | null = null;
+/** Stops and closes the app of each session that is gone. */
+function leaveApps(sessions: ReadonlySet<string>): void {
+  for (const id of appServers.sessions()) if (!sessions.has(id)) void appServers.stopSession(id);
+  for (const id of appPages?.sessions() ?? []) if (!sessions.has(id)) appPages?.close(id);
+}
+
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
@@ -1518,7 +1540,9 @@ const quitSequence = new QuitSequence({
     const active = sessions;
     const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop()]).then(() => undefined);
+    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop(), appServers.stopAll()]).then(
+      () => undefined,
+    );
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () =>
@@ -2251,6 +2275,28 @@ app.whenReady().then(async () => {
       log,
     });
     serveSprint({ handle, devOps, settings: settingsStore });
+    appPages = new AppPages({
+      session: session.fromPartition(PANE_PARTITION),
+      createView: (options) => new WebContentsView(options),
+      window: () => win,
+      platform: process.platform,
+      menuKeys: () =>
+        (Menu.getApplicationMenu()?.items ?? [])
+          .flatMap((item) => item.submenu?.items ?? [])
+          .flatMap((item) => item.accelerator ?? []),
+      onPage: (id, page) => win?.webContents.send(APP_PAGE_CHANGED, id, page),
+      log,
+    });
+    app.on("login", appPages.onLogin);
+    serveApp({
+      handle,
+      servers: appServers,
+      pages: appPages,
+      folderOf: (id) => {
+        const its = all.list().find((s) => s.id === id);
+        return its && !its.coordinator && !its.readOnly && its.state !== "queued" ? its.cwd : null;
+      },
+    });
     handle(SETUP_WELCOME, () => firstRun.welcome());
     handle(SETUP_DONE, () => firstRun.done());
     handle(SETUP_TOOLS, () => findTools(computer));

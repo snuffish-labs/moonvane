@@ -3,6 +3,7 @@
 
 import electron = require("electron");
 
+import type { AppPage } from "../shared/app-pane.js";
 import type { DrawingEnd, MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
@@ -79,6 +80,29 @@ const bridge: MoonVaneBridge = {
     done: () => ipcRenderer.invoke("setup:done"),
     tools: () => ipcRenderer.invoke("setup:tools"),
     signIn: (tool) => ipcRenderer.invoke("setup:sign-in", tool),
+  },
+  app: {
+    servers: (session) => ipcRenderer.invoke("app:servers", session),
+    onServers: (fn) => {
+      const listener = (_e: unknown, session: string) => fn(session);
+      ipcRenderer.on("app:changed", listener);
+      return () => ipcRenderer.removeListener("app:changed", listener);
+    },
+    start: (session, name) => ipcRenderer.invoke("app:start", session, name),
+    stop: (session, name) => ipcRenderer.invoke("app:stop", session, name),
+    output: (session, name) => ipcRenderer.invoke("app:output", session, name),
+    page: (session, fn) =>
+      subscribe("app:page-changed", "app:page", {
+        args: [session],
+        filter: (id: string) => id === session,
+        onPush: (_id: string, page: AppPage | null) => fn(page),
+        onInitial: fn,
+      }),
+    go: (session, address) => ipcRenderer.invoke("app:go", session, address),
+    step: (session, how) => ipcRenderer.invoke("app:step", session, how),
+    place: (session, place) => ipcRenderer.invoke("app:place", session, place),
+    picture: (session) => ipcRenderer.invoke("app:picture", session),
+    close: (session) => ipcRenderer.invoke("app:close", session),
   },
   tour: {
     marks: (fn, onError) => subscribe("tour:marks-changed", "tour:marks", fn, onError),
