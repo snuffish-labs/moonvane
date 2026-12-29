@@ -28,7 +28,7 @@ import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { useFiles } from "./use-files.js";
 import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
-import { waitsFor } from "./waiting.js";
+import { closesWithWords, isCommand, waitsFor } from "./waiting.js";
 
 /** Tells since when each of the session's cards waits, and which are answered in Needs you and still held there. */
 export type WatchWaits = (fn: (since: ReadonlyMap<string, number>, held: ReadonlySet<string>) => void) => () => void;
@@ -397,6 +397,7 @@ export function ChatColumn(props: ChatColumnProps) {
         }}
         disabled={!props.live}
         placeholder={props.placeholder}
+        send={closesWithWords(oldest) && !held && !isCommand(props.draft, props.commands) ? "Send instead" : undefined}
         errors={[...props.errors, ...files.problems]}
         queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text), held: q.held }))}
         holdingPhase={holdingPhase}

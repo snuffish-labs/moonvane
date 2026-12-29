@@ -46,7 +46,7 @@ claims.
 | Rewind to here | Takes a message and all after it out of the conversation, and puts its text back in the message box. Copy stands beside it. | Point at one of your messages, or right-click it. | | |
 | Note on selected text | Quote a part of the conversation and write what you think of it. Notes go with your next message, or by themselves. | Select text in a turn, then Note. | Q · ↵ adds it · ⌘↵ sends it now | |
 | Folded older turns | An older turn is one line that says how it went. Jump to latest brings you back to the newest. | Click a folded turn; Jump to latest shows over the message box when a turn ends below the ones you read. | | |
-| What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. | Shows by itself when Claude asks. | | |
+| What waits on you, in the session | An approval, a question or a folder to trust stands over the message box until you answer, wherever you scroll. What you write instead closes a question. | Shows by itself when Claude asks. | | |
 | Allow a kind of call for good | Always on an approval lets later calls of that kind go without one, in every session in the repository. | Always on an approval. Settings › Permissions takes it back. | | |
 | Model, effort and mode | Change them for this session only. Reset to my settings takes them back. | The session menu, at the right end of the status bar. | | |
 | Compact context | Has Claude Code sum up the conversation, so there is room to go on. The chat says so while it runs. | The session menu. | | |

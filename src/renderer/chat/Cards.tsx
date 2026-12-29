@@ -30,9 +30,11 @@ export function Question(props: {
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
   band?: Band | undefined;
+  /** The chat's: what you write in the message box closes it unanswered. */
+  closes?: boolean | undefined;
   mac?: boolean;
 }) {
-  const { card, onAnswer, keys = false, onSkip, onOpen, band, mac } = props;
+  const { card, onAnswer, keys = false, onSkip, onOpen, band, closes = false, mac } = props;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const q = card.questions[step];
@@ -56,6 +58,7 @@ export function Question(props: {
       other
       keys={keys}
       band={band && card.coordinator ? { ...band, who: "The coordinator" } : band}
+      closes={closes ? count : undefined}
       onAnswer={answer}
       {...(onSkip ? { onSkip } : {})}
       {...(onOpen ? { onOpen } : {})}
@@ -324,6 +327,8 @@ type CardViewProps = {
   keys?: boolean;
   /** The chat's: it is answered in Needs you, which holds the answer so you can undo it. */
   held?: boolean | undefined;
+  /** The chat's: what you write in the message box closes it unanswered. */
+  closes?: boolean;
   /** Needs you's: the answers' row of a question or a proposal also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
@@ -390,6 +395,7 @@ function OpenCard(props: CardViewProps) {
       onSkip={props.onSkip}
       onOpen={props.onOpen}
       band={band}
+      closes={props.closes}
       onAnswer={(a) => answer(card.id, a)}
       {...(mac !== undefined ? { mac } : {})}
     />

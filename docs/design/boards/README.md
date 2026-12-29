@@ -17,6 +17,10 @@ where the menu is under 560px. Both are drawn over the build in Mocha and Latte 
 the picked one in full right* that Snuffish picked for [#2142](https://github.com/snuffish-labs/moonvane/issues/2142). The commands
 are made up.
 
+`CT-question` is the second of four questions in one, with what you want instead in the message box. It is drawn over the build
+in Mocha and Latte on 2026-12-28, after direction *B · Write instead, in the message box* that Snuffish picked for
+[#2300](https://github.com/snuffish-labs/moonvane/issues/2300).
+
 `CT-compact` is a session opened again after Claude Code compacted its conversation, and `CT-compact-open` the same with
 the summary open. Both are drawn over the build in Mocha and Latte on 2026-12-28, after direction *A · A row where it was
 compacted* that Snuffish picked for [#2166](https://github.com/snuffish-labs/moonvane/issues/2166). The summary is made up.
