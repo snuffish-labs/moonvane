@@ -2383,7 +2383,7 @@ function contextActions(views: SessionViews, shown: SessionSnapshot | undefined,
 }
 
 /** What the pipelines ran, read for the whole window, and what their button in the title bar opens. */
-function useRuns({ view, devops }: Route, go: Go, signedIn: string) {
+function useTitleBarRuns({ view, devops }: Route, go: Go, signedIn: string) {
   const [open, setOpen] = useState(false);
   const inWork = view === "devops" && devops.tab === "pipelines";
   const pipelines = usePipelines(bridge().pipelines, open || inWork, signedIn);
@@ -2448,7 +2448,7 @@ function App({ views }: { views: SessionViews }) {
   const azureDiscussions = useDiscussions(setNotice);
   const discussions = useMemo(() => bothDiscussions(azureDiscussions, gitHub), [azureDiscussions, gitHub]);
   const onlyIn = useNarrowedPlace();
-  const { pipelines, runsButton } = useRuns(route, go, `${azureWork.state === "signed-out"} ${gitHub.state}`);
+  const { pipelines, runsButton } = useTitleBarRuns(route, go, `${azureWork.state === "signed-out"} ${gitHub.state}`);
   const workSays = workWords(readInPlace(work, onlyIn), route.devops.open, tabWords);
   const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
