@@ -278,6 +278,12 @@
     display: none;
   }
 }
+/* In a short chat that line would push the text or Send out, so there too only its key is left. */
+@container kd-column (max-width: 480px) and (max-height: 540px) {
+  .kd-composer-aside {
+    display: none;
+  }
+}
 .kd-composer-attach-icon {
   flex: none;
   fill: none;
